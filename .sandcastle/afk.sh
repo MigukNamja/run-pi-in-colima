@@ -1,164 +1,88 @@
 #!/usr/bin/env bash
 # afk.sh — one command to kick off an AFK (headless) sandcastle run.
 #
-#   ./.sandcastle/afk.sh              # build image if needed, then run the queue
-#   ./.sandcastle/afk.sh --rebuild    # force the image rebuild even if up to date
-#   npm run afk                       # same as ./.sandcastle/afk.sh
+#   ./.sandcastle/afk.sh            build the image if needed, then run the queue
+#   ./.sandcastle/afk.sh --rebuild  force the image rebuild even if up to date
+#   npm run afk                     alias for ./.sandcastle/afk.sh
 #
-# What it does:
-#   1. Preflight: docker daemon reachable (colima), keys present in
-#      .sandcastle/.env (GREENPT_API_KEY + GH_TOKEN — values never echoed),
-#      prompt.md actually wired to the ticket queue.
-#   2. Build the AFK sandbox image ONE-TIME / only when its inputs changed
-#      (Dockerfile.afk + models.json, tracked via .sandcastle/.image-build-hash-afk
-#      — same formula as bin/init-repo.sh, so the two never disagree):
-#        npx @ai-hero/sandcastle docker build-image \
-#          --dockerfile .sandcastle/Dockerfile.afk \
-#          --image-name <the tag pinned in .sandcastle/main.mts>
-#      The image tag is parsed FROM main.mts (the runner) — single source of
-#      truth, so the launcher can never build a tag the run won't use.
-#      followed by the compact smoke tests (pi config, gh, writability).
-#   3. AFK: works the ticket queue headlessly:
-#        npx tsx .sandcastle/main.mts
-#      (keys come only from .sandcastle/.env; host env is never inherited —
-#      main.mts deletes the leak paths itself.)
-#
-# Exit codes: 0 on a healthy run; non-zero on preflight/build failure or when
-# main.mts's errored-turn guard (#18) trips.
+# Preflights docker + .sandcastle/.env (GREENPT_API_KEY, GH_TOKEN — never
+# echoed), builds the AFK image from Dockerfile.afk only when its inputs
+# changed (hash: .image-build-hash-afk, the same formula bin/init-repo.sh
+# uses, so the two never disagree), smoke-tests a fresh build in ONE container,
+# then execs main.mts. run() never builds (spec §4) and main.mts pins the image
+# tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
+# runner won't use. Keys come only from .sandcastle/.env; host env is never
+# inherited (main.mts deletes the leak paths itself).
 set -euo pipefail
 
-BOLD=$'\033[1m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; RED=$'\033[31m'; OFF=$'\033[0m'
-info() { printf '%s\n' "${GREEN}==>${OFF} $*"; }
-warn() { printf '%s\n' "${YELLOW}WARNING:${OFF} $*" >&2; }
-die()  { printf '%s\n' "${RED}ERROR:${OFF} $*" >&2; exit 1; }
-have() { command -v "$1" >/dev/null 2>&1; }
+G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; O=$'\033[0m'
+info() { printf '%s\n' "${G}==>${O} $*"; }
+warn() { printf '%s\n' "${Y}WARNING:${O} $*" >&2; }
+die()  { printf '%s\n' "${R}ERROR:${O} $*" >&2; exit 1; }
+usage() { awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; }
 
-# Print the leading comment block (the header above) as help text.
-usage() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+cd "$(dirname "${BASH_SOURCE[0]}")/.."          # repo root
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$REPO_ROOT"
-
-FORCE_REBUILD=0
-PASSTHROUGH=()
+REBUILD=0; ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --rebuild) FORCE_REBUILD=1; shift ;;
+    --rebuild) REBUILD=1 ;;
     -h|--help) usage; exit 0 ;;
-    *) PASSTHROUGH+=("$1"); shift ;;   # forwarded to main.mts verbatim
-  esac
+    *) ARGS+=("$1") ;;                          # forwarded to main.mts verbatim
+  esac; shift
 done
 
-# --- preflight: docker ----------------------------------------------------------
-have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
+# --- preflight: docker + keys (values never echoed; same matrix as init-repo.sh)
+command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
 
-# --- preflight: keys (values never echoed; same matrix as init-repo.sh) ---------
-ENV_FILE=".sandcastle/.env"
-[[ -f "$ENV_FILE" ]] || die "$ENV_FILE missing — copy .sandcastle/.env.example, paste a dedicated low-limit key after each 'KEY=' line (0600, gitignored), then re-run."
-env_value_of() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- || true; }
-MISSING_KEYS=""
-for REQ_KEY in GREENPT_API_KEY GH_TOKEN; do
-  REQ_VAL="$(env_value_of "$REQ_KEY")"
-  if [[ -z "$REQ_VAL" || "$REQ_VAL" == PASTE_* ]]; then
-    MISSING_KEYS="$MISSING_KEYS $REQ_KEY"
-  fi
+ENVF=.sandcastle/.env
+[[ -f $ENVF ]] || die "$ENVF missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
+for k in GREENPT_API_KEY GH_TOKEN; do
+  v="$(sed -n "s/^$k=//p" "$ENVF" | tail -n 1)"
+  [[ -n $v && $v != PASTE_* ]] || die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run."
 done
-if [[ -n "$MISSING_KEYS" ]]; then
-  die "Missing required key(s) in $ENV_FILE:$MISSING_KEYS
-Edit the file (0600, gitignored) and paste the key(s), then re-run."
-fi
-ENV_MODE="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%Lp' "$ENV_FILE" 2>/dev/null || true)"
-if [[ -n "$ENV_MODE" && "$ENV_MODE" != "600" ]]; then
-  warn "$ENV_FILE is mode $ENV_MODE — keys should live at 0600 (chmod 600 $ENV_FILE)."
-fi
+[[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \
+  || warn "$ENVF is not 0600 — chmod 600 $ENVF."
+grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
+  || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
-# --- preflight: the prompt must actually work the queue --------------------------
-if ! grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null; then
-  warn ".sandcastle/prompt.md has no !gh issue list snippet (blank template?) — the AFK run would start with an empty task. Wire it or edit the task first."
-fi
+# --- inputs; image tag parsed from the runner (single source of truth) -----------
+MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
+[[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh --afk to provision."
+[[ -f $DF && -f $MODELS ]] || die "AFK image inputs missing ($DF / $MODELS) — run bin/init-repo.sh --afk."
+IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$MAIN" | head -n 1)"
+[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh --afk (the launcher builds exactly the tag the runner uses)."
+H="$(cat "$DF" "$MODELS" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
 
-# --- image identity: parsed from the runner, not re-derived ----------------------
-# main.mts hardcodes sandbox docker({ imageName: ... }) and is regenerated by
-# bin/init-repo.sh on re-provision. Parsing it here keeps ONE source of truth:
-# deriving the tag from the repo dirname instead can diverge from the runner
-# (renamed checkouts, worktrees, CI) and build an image the run never finds.
-MAIN_MTS=".sandcastle/main.mts"
-[[ -f "$MAIN_MTS" ]] || die "$MAIN_MTS missing — run bin/init-repo.sh --afk to provision."
-IMAGE_AFK="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$MAIN_MTS" | head -n 1)"
-[[ -n "$IMAGE_AFK" ]] || die "Could not read the sandbox imageName from $MAIN_MTS — the launcher builds exactly the tag the runner uses. Re-run bin/init-repo.sh --afk or fix main.mts."
-AFK_DF=".sandcastle/Dockerfile.afk"
-MODELS_FILE=".sandcastle/models.json"
-HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
-[[ -f "$AFK_DF" ]] || die "$AFK_DF missing — this launcher only drives the AFK image (run bin/init-repo.sh --afk to provision)."
-[[ -f "$MODELS_FILE" ]] || die "$MODELS_FILE missing — it is baked into the image (no secrets: apiKey is an env-var reference)."
-
-# --- build ONE-TIME / only when inputs changed -----------------------------------
-# run() never builds (spec §4): a missing/stale image would fail or silently run
-# stale layers, so the launcher is the run-time build point (init-repo.sh owns
-# the install-time one; both hash the same inputs so they agree).
-if command -v shasum >/dev/null 2>&1; then
-  IMAGE_HASH_AFK="$(cat "$AFK_DF" "$MODELS_FILE" | shasum -a 256 | awk '{print $1}')"
+# --- build ONE-TIME / only when inputs changed (hash written only after a
+# --- fully verified build, so a failed build retries next time) ------------------
+if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
+   && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
+  info "AFK image $IMG is up to date — skipping build. (Force: ./.sandcastle/afk.sh --rebuild)"
 else
-  IMAGE_HASH_AFK="$(cat "$AFK_DF" "$MODELS_FILE" | sha256sum | awk '{print $1}')"
-fi
+  info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
+  npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$DF" --image-name "$IMG"
+  docker image inspect "$IMG" >/dev/null 2>&1 || die "built image $IMG not found — see the build output."
 
-if [[ "$FORCE_REBUILD" -eq 1 ]]; then
-  info "--rebuild: forcing image build."
-elif docker image inspect "$IMAGE_AFK" >/dev/null 2>&1 \
-     && [[ -f "$HASH_FILE_AFK" ]] \
-     && [[ "$(cat "$HASH_FILE_AFK" 2>/dev/null)" == "$IMAGE_HASH_AFK" ]]; then
-  info "AFK image $IMAGE_AFK is up to date — skipping build."
-  info "(Force a rebuild: ./.sandcastle/afk.sh --rebuild)"
-else
-  if docker image inspect "$IMAGE_AFK" >/dev/null 2>&1; then
-    info "Dockerfile.afk/models.json changed since the last build — rebuilding $IMAGE_AFK…"
-  else
-    info "Building AFK image $IMAGE_AFK (one-time; dockerfile: $AFK_DF, context: repo root)…"
-  fi
-  npx --yes @ai-hero/sandcastle docker build-image \
-    --dockerfile "$AFK_DF" --image-name "$IMAGE_AFK"
-
-  docker image inspect "$IMAGE_AFK" >/dev/null 2>&1 \
-    || die "Built image '$IMAGE_AFK' not found — check the build output above for the actual tag."
-
-  # Smoke tests (compact re-run of the installer's AFK set: config, pi, gh, perms).
-  # Cheap insurance: a bad rebuild must fail HERE, not burn a headless run.
-  APIKEY_REF="$(node -e 'const fs=require("fs");try{process.stdout.write((JSON.parse(fs.readFileSync(process.argv[1],"utf8")).providers?.greenpt?.apiKey)||"")}catch{process.exit(1)}' "$MODELS_FILE")" \
-    || die "Could not read providers.greenpt.apiKey from $MODELS_FILE."
-  APIKEY_RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
-  if ! [[ "$APIKEY_REF" =~ $APIKEY_RE ]]; then
-    die "$MODELS_FILE greenpt.apiKey is NOT an env-var reference (literal keys must never be baked — fix to \"\${GREENPT_API_KEY}\", key value goes in $ENV_FILE)."
-  fi
-  info "Smoke test: pi config + gh inside $IMAGE_AFK ..."
-  if docker run --rm --entrypoint node -e INIT_EXPECTED_REF="$APIKEY_REF" "$IMAGE_AFK" -e '
-    const fs = require("fs");
-    const expected = process.env.INIT_EXPECTED_REF;
-    const m = JSON.parse(fs.readFileSync("/home/agent/.pi/agent/models.json", "utf8"));
-    const g = m.providers && m.providers.greenpt;
-    if (!g || !g.baseUrl) throw new Error("greenpt provider missing in container models.json");
-    if (g.apiKey !== expected) throw new Error("apiKey is not the expected env-var reference");
-    console.log("container pi config OK:", g.baseUrl);
-  '; then
-    info "container pi config verified (models.json baked, apiKey is an env-var reference)."
-  else
-    die "AFK container pi-config check failed — inspect with:
-  docker run --rm --entrypoint sh $IMAGE_AFK -c 'cat /home/agent/.pi/agent/models.json'"
-  fi
-  docker run --rm --entrypoint gh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version >/dev/null \
-    || die "gh missing in the AFK image — github-issues cannot work. Rebuild the image."
-  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" \
-    -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.pi/agent/models.json' \
-    || die "pi config dir NOT writable in the AFK image (ownership bug) — rebuild."
-  docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version \
-    || warn "pi --version failed inside the AFK image — inspect manually before relying on this run."
-
-  # Hash file written ONLY after a fully verified build — a failed build leaves
-  # the stale hash behind so the next invocation rebuilds.
-  printf '%s\n' "$IMAGE_HASH_AFK" > "$HASH_FILE_AFK"
-  info "wrote $HASH_FILE_AFK (next run skips the build)."
+  # Smoke test — ONE container for all four checks (a bad rebuild must fail
+  # here, not burn a headless run). pi --version is warn-only, as before.
+  REF="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).providers.greenpt.apiKey)' "$MODELS")"
+  RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
+  [[ $REF =~ $RE ]] || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
+  info "Smoke test: pi config + gh + perms inside $IMG ..."
+  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REF="$REF" "$IMG" -c '
+    node -e "const g=require(\"/home/agent/.pi/agent/models.json\").providers.greenpt;
+             if(!g||!g.baseUrl||g.apiKey!==process.env.REF)process.exit(1)" || exit 1
+    gh --version >/dev/null 2>&1 || exit 2
+    test -w /home/agent/.pi/agent && test -w /home/agent/.pi/agent/models.json || exit 3
+    pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
+  ' || die "smoke test failed in $IMG (node=1, gh=2, perms=3) — inspect: docker run --rm --entrypoint sh $IMG"
+  info "smoke test passed (models.json baked with an env-var ref, gh present, pi config writable)."
+  printf '%s\n' "$H" > "$HASHF"
+  info "wrote $HASHF (next run skips the build)."
 fi
 
 # --- AFK: works the ticket queue headlessly --------------------------------------
-info "AFK run starting (image: $IMAGE_AFK): npx tsx .sandcastle/main.mts"
-exec npx --yes tsx .sandcastle/main.mts "${PASSTHROUGH[@]+"${PASSTHROUGH[@]}"}"
+info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
+exec npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}"
