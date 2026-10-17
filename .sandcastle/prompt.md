@@ -1,12 +1,37 @@
 # Context
 
-<!-- Use !`command` to pull in dynamic context. Commands run inside the sandbox. -->
-<!-- Example: !`git log --oneline -10` or !`gh issue list --state open --label Sandcastle --limit 100 --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` -->
+## Ticket queue — issues ready for an agent
+
+!`gh issue list --state open --label ready-for-agent --limit 100 --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`
+
+The list above has already been filtered to issues ready for work and is the sole source of truth for what work exists. Do not run your own unfiltered query to find more issues — if the list is empty, there is nothing to do.
+
+## Recent commits
+
+!`git log --oneline -8`
 
 # Task
 
-<!-- Describe what the agent should do. -->
+You are an autonomous AFK agent working through this repo's ticket queue headlessly, one issue per iteration.
+
+## Workflow
+
+1. **Pick** — the lowest-numbered open issue in the queue.
+2. **Explore** — read the issue carefully, including comments (`gh issue view <number> --comments`), plus the relevant source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md`, and `docs/agents/` before writing any code.
+3. **Implement** — keep the change as small as the issue allows.
+4. **Verify** — run any checks the issue or repo docs define; this repo has no test suite (`npm test` errors by design — ignore that), so otherwise re-read your diff critically before committing.
+5. **Commit** — one commit per issue. The message MUST start with `#<number>:` followed by a summary (e.g. `#42: fix AFK launcher env guard`), matching the existing git log style.
+6. **Close** — `gh issue close <number> --comment "<what was done + how to verify>"`.
+
+## Rules
+
+- Work on **one issue per iteration**. Never bundle several issues into one commit.
+- **Blocked** (missing context, failing checks you cannot fix, external dependency)? Leave a comment on the issue explaining why and move on — do NOT close it.
+- Never close an issue until its work is committed.
+- Do not leave commented-out code or TODO comments in committed code.
 
 # Done
 
-<!-- When the task is complete, output <promise>COMPLETE</promise> to signal early termination. -->
+When the queue is empty (or every remaining issue is blocked), output the completion signal:
+
+<promise>COMPLETE</promise>
