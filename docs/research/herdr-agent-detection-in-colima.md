@@ -4,6 +4,14 @@
 **Scope:** herdr on the macOS host (client+server **0.9.3**), the [Sandcastle](https://github.com/ai-hero/sandcastle) docker sandbox under Colima (Virtualization.Framework, `mountType: virtiofs`), pi inside the container. Answers: how Herdr classifies panes as agents, what the Docker boundary breaks, which wirings make `herdr agent list` show a working pi agent, and how to verify each.
 **Companions:** [docs/specs/install-refactor.md](../specs/install-refactor.md) · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [GLOSSARY.md](../../GLOSSARY.md)
 
+> **IMPLEMENTED (Wiring 1, issue #20, 2026-10-17).** The host-side bridge now ships in the generated `tui.mts`. End-to-end verified on real Colima + herdr 0.9.3: pane classifies in `agent list`, `herdr agent prompt --wait` submits and settles idle, agent released on exit. Three live discoveries correct/extend this note:
+>
+> 1. **Classification ≠ promptability.** `pane report-agent` classifies the pane (§3 test D confirmed), but `agent prompt` additionally validates that the pane's foreground process **argv0 matches the agent kind** (`agent_not_ready: no longer the pane foreground process` otherwise). Host pi shows argv0 `"pi"` via `process.title`; the TUI bridge therefore sets `process.title = "pi"` on its node process. With it, the prompt gate passes.
+> 2. **§2's claim that reported panes are fully promptable was optimistic** — the identity gate above is real. Also §4.1's premise was partially wrong: pi 1.3.0 renders its working spinner **outside the text grid** — the detection buffer, `--source visible`, and the published manifest rules (v2026.10.01.1) are all silent during real turns (verified mid-turn). Screen scraping cannot derive `working` for pi 1.3.0 at all, even in principle.
+> 3. **Working/idle detection** therefore uses the repo-local session JSONL instead: the TUI persists sessions to `.sandcastle/pi-sessions/` (in-container path = repo bind mount, host-visible), pi appends at prompt submission and message completion, so a fresh mtime (< 8 s) = a live turn. Heuristic: a turn reads `working` up to 8 s after its last append; > 8 s mid-turn model latency can read `idle`.
+>
+> Wiring 2 (narrow broker) remains the upgrade path for authoritative states including `blocked`.
+
 ---
 
 ## Prompt, Agent(s), and LLM(s) Used
