@@ -2,4 +2,5 @@
 logs/
 worktrees/
 pi-sessions/
+node_modules/
 .image-build-hash
