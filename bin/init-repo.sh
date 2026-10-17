@@ -38,16 +38,16 @@
 #
 # What it does:
 #   1. npm-install Sandcastle + tsx + zod as repo devDependencies
-#   2. npx @ai-hero/sandcastle init (agent=pi, sandbox=docker) — skipped when
-#      .sandcastle already exists (e.g. the repo was set up by afk-init-repo.sh)
-#   3. Patch .sandcastle/Dockerfile:
-#        - @mariozechner/pi-coding-agent (deprecated) -> @earendil-works/pi-coding-agent
-#        - COPY greenpt-models.json -> /home/agent/.pi/agent/models.json, with the
-#          dir pre-created agent-owned (root-owned breaks pi at startup) and the
-#          models generated from YOUR host ~/.pi/agent/models.json, minus secrets
-#        - bake the tools pi expects (fd, ripgrep, uv as static musl binaries in
-#          /home/agent/.pi/agent/bin + /usr/local/bin symlinks) so containers
-#          never do runtime downloads and web_fetch has its Python runner
+#   2. Write the scaffold DIRECTLY (stock `init` is NEVER run — spec §3, so
+#      AFK-owned files are never emitted on the interactive path):
+#        - Dockerfile: gh baked via the exact stock githubcli apt recipe,
+#          models.json COPY (generated from YOUR host ~/.pi/agent/models.json,
+#          minus secrets, dir pre-created agent-owned — root-owned breaks pi at
+#          startup), advisor.json COPY (secret-free), fd/ripgrep/uv baked as
+#          static musl binaries so containers never do runtime downloads and
+#          web_fetch has its Python runner
+#        - .pi/ extensions (loose + baked npm list), .pi/agent context files,
+#          SETUP_ISSUE_TRACKER.md (custom variant, only if absent)
 #   4. Write .sandcastle/.env with GREENPT_API_KEY= (EMPTY on purpose: the key is
 #      inherited from your shell env at launch). 0600 perms, gitignored.
 #   5. Write .sandcastle/tui.mts (sandcastle interactive() entry: runs the pi TUI
@@ -63,7 +63,8 @@
 #   5c. Copy your pi context files (APPEND_SYSTEM.md, AGENTS.md) from
 #       ~/.pi/agent -> .sandcastle/.pi/agent and bake them into the image at pi
 #       user scope + re-sync them at every TUI start (the sandbox mirror of your
-#       local setup). The scaffold's prompt.md (AFK-only) is removed.
+#       local setup). AFK loops use their own prompt.md instead (AFK-owned,
+#       spec §5 — the interactive installer never touches it).
 #   5d. REMOVED — the --gh-cli runtime mechanism is gone (spec §3): gh is baked
 #       into the image via the stock githubcli apt recipe. Legacy artifacts
 #       from older provisions are cleaned up on re-run.
@@ -102,10 +103,6 @@ TEMPLATE=""               # AFK-only (--template); resolved below (default: blan
 TRACKER=""                # resolved below: custom (interactive) / github-issues (AFK)
 AFK=0
 SKIP_BUILD=0
-# NOTE: the --gh-cli flag is REMOVED (spec §2 — gh is baked into the image;
-# mechanism deletion lands in ticket #13). GH_CLI stays 0 so the legacy
-# cleanup branch below strips artifacts from older provisions on re-run.
-GH_CLI=0
 CLEAN=0
 YES=0
 
@@ -185,7 +182,7 @@ IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
 # --- --clean: uninstall — remove everything the init scripts installed into the
 #     repo, then exit. Removes .sandcastle/ (Dockerfile, main/tui.mts,
-#     pi-tui.sh, .pi/ context + extensions, .env, greenpt-models.json, sessions,
+#     pi-tui.sh, .pi/ context + extensions, .env, models.json, sessions,
 #     caches, build hash) and the devDependencies the scripts add
 #     (@ai-hero/sandcastle, tsx, zod). Runs BEFORE the docker/jq checks so an
 #     uninstall works even without a running daemon.
@@ -369,50 +366,104 @@ else
   npm install --save-dev @ai-hero/sandcastle tsx zod
 fi
 
-# --- 2) sandcastle init (non-interactive) --------------------------------------
+# --- 2) interactive scaffold — installer-AUTHORED, stock init is NEVER run ------
+# (docs/specs/install-refactor.md §3: stock init emits AFK-owned files
+# (main.mts, prompt.md, SETUP_ISSUE_TRACKER.md); the interactive installer
+# writes its own files directly so mode ownership stays structural.)
 DF=".sandcastle/Dockerfile"
-if [[ -f "$DF" ]]; then
-  warn ".sandcastle scaffold already exists — leaving it in place, only patching."
-else
-  # NOTE (ticket #13/B2): the interactive path stops running stock init
-  # entirely — it writes its scaffold directly. Until then, init still runs
-  # with the historical default template; --template (AFK-only) never
-  # reaches the interactive path.
-  info "Running: npx @ai-hero/sandcastle init (agent=pi, sandbox=docker, template=simple-loop, tracker=$TRACKER)…"
-  npx --yes @ai-hero/sandcastle init \
-    --agent pi \
-    --model "$MODEL" \
-    --sandbox docker \
-    --template simple-loop \
-    --issue-tracker "$TRACKER" \
-    --build-image false \
-    --install-template-deps true
+mkdir -p .sandcastle
+
+# 2a) tracker setup doc — custom variant, written ONLY if absent: once an AFK
+#     provisioning exists, its github-issues variant owns this file (spec §5).
+SETUP_DOC=".sandcastle/SETUP_ISSUE_TRACKER.md"
+if [[ ! -f "$SETUP_DOC" ]]; then
+  cat > "$SETUP_DOC" <<'SETUP_DOC_EOF'
+# Set up your custom issue tracker
+
+You are a coding agent. Finish wiring up the **custom issue tracker** for this Sandcastle project. It was scaffolded in a deliberately broken-until-configured state: until you complete the steps below, every Sandcastle run hard-fails with a pointer back to this file.
+
+## Goal
+
+Wire up the issue tracker so the scaffolded prompts can **list**, **view**, and **close** tasks. There is no runtime abstraction to implement — the tracker commands are baked into the scaffolded files, so you edit those files **in place**.
+
+## 1. Interview the user
+
+Ask the user:
+
+- Which issue tracker do they use (e.g. Jira, Linear, a GitHub repo other than this one, an internal API)?
+- How should the sandbox authenticate — a CLI that is already logged in, or an API token? If a token, what is the environment variable name?
+
+## 2. Produce three commands
+
+Work out, together with the user, the shell commands for:
+
+- **list** — print all open tasks **as JSON** (match the shape the built-in trackers emit: an array of objects, each with at least an id/number, title, and body). This is what the agent reads at the start of every iteration.
+- **view** `<ID>` — show a single task by id.
+- **close** `<ID>` — close a single task by id.
+
+## 3. Edit the scaffolded files in place
+
+- **Dockerfile / Containerfile** — replace the line
+
+  ```
+  # TODO: install your issue tracker's CLI here. See .sandcastle/SETUP_ISSUE_TRACKER.md
+  ```
+
+  with the install steps for your tracker's CLI (if it needs one).
+
+- **Prompt files (`.sandcastle/*.md`)** — replace the sentinel
+
+  ```
+  echo 'No issue tracker configured — run .sandcastle/SETUP_ISSUE_TRACKER.md through your coding agent.' >&2; exit 1
+  ```
+
+  with your **list** command. In the prompt file the sentinel sits inside a Sandcastle **shell expression** — a leading `!` followed by the command in backticks — whose output is injected into the prompt before each run. Keep that `!` and the surrounding backticks; replace only the command between them, and **remove the `exit 1`** (leaving it keeps every run hard-failing). Then replace the `<view command — see .sandcastle/SETUP_ISSUE_TRACKER.md>` and `<close command — see .sandcastle/SETUP_ISSUE_TRACKER.md>` markers with your **view** and **close** commands.
+
+- **`.env.example`** — replace the `# TODO` block with the real env var(s) your tracker needs, then tell the user to set them in `.sandcastle/.env`.
+
+## 4. Build the image
+
+Once the files are wired up, build the sandbox image:
+
+```
+sandcastle docker build-image
+```
+
+## 5. Verify
+
+Run your **list** command inside the built image and confirm it returns the open tasks as JSON. If it errors, fix the command or the auth and rebuild.
+SETUP_DOC_EOF
+  info "wrote .sandcastle/SETUP_ISSUE_TRACKER.md (custom-tracker variant)"
 fi
-
-[[ -f "$DF" ]] || die "No .sandcastle/Dockerfile — this scaffold expects the docker sandbox provider."
-
-# --- 2b) baked GreenPT models.json (REGENERATED EVERY RUN) -----------------------
+# --- 2b) baked models.json (REGENERATED EVERY RUN; renamed from greenpt-models.json)
 # Idempotency: always re-derive from the host config so a re-run picks up models
 # you added to ~/.pi/agent/models.json since the last run. Same literal-key
 # validation as the host-side safety check (defense-in-depth).
-MODELS_BAKED=".sandcastle/greenpt-models.json"
+MODELS_FILE=".sandcastle/models.json"
 MODELS_CHANGED=0
-jq '{providers: {greenpt: .providers.greenpt}}' "$MODELS_SRC" > "$MODELS_BAKED.new"
-if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$MODELS_BAKED.new"; then
-  rm -f "$MODELS_BAKED.new"
-  die "Generated greenpt-models.json looks like it contains a literal key — aborted."
+jq '{providers: {greenpt: .providers.greenpt}}' "$MODELS_SRC" > "$MODELS_FILE.new"
+if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$MODELS_FILE.new"; then
+  rm -f "$MODELS_FILE.new"
+  die "Generated models.json looks like it contains a literal key — aborted."
 fi
-if [[ -f "$MODELS_BAKED" ]] && cmp -s "$MODELS_BAKED" "$MODELS_BAKED.new"; then
-  rm -f "$MODELS_BAKED.new"
-  info "greenpt-models.json: matches host config (unchanged)"
+if [[ -f "$MODELS_FILE" ]] && cmp -s "$MODELS_FILE" "$MODELS_FILE.new"; then
+  rm -f "$MODELS_FILE.new"
+  info "models.json: matches host config (unchanged)"
 else
-  if [[ -f "$MODELS_BAKED" ]]; then
+  if [[ -f "$MODELS_FILE" ]]; then
     MODELS_CHANGED=1
-    info "greenpt-models.json: host config changed — image rebuild required"
+    info "models.json: host config changed — image rebuild required"
   else
-    info "greenpt-models.json: generated from host config"
+    info "models.json: generated from host config"
   fi
-  mv "$MODELS_BAKED.new" "$MODELS_BAKED"
+  mv "$MODELS_FILE.new" "$MODELS_FILE"
+fi
+# Legacy name migration: greenpt-models.json is gone (renamed to models.json,
+# spec §3). Interactive-owned — safe to delete; if git-tracked, commit the
+# deletion.
+if [[ -f .sandcastle/greenpt-models.json ]]; then
+  rm -f .sandcastle/greenpt-models.json
+  info "removed legacy .sandcastle/greenpt-models.json (renamed to models.json — commit the deletion)"
 fi
 
 # --- 2c) extensions: loose files into .sandcastle/.pi/extensions -----------------
@@ -420,7 +471,7 @@ fi
 # them (build-time baseline) and pi-tui.sh re-syncs them at every container
 # start (freshness without a rebuild). npm-packaged extensions can't be file-
 # copied (their node_modules deps live in pi's package root) — those are baked
-# in the Dockerfile block in step 3d. Re-runs refresh the listed items without
+# in the Dockerfile in step 3. Re-runs refresh the listed items without
 # touching anything else you may have added to the dir.
 EXT_DIR=".sandcastle/.pi/extensions"
 mkdir -p "$EXT_DIR"
@@ -469,52 +520,68 @@ if [[ -f .sandcastle/prompt.md ]]; then
   info "removed .sandcastle/prompt.md (AFK-only scaffold file; the TUI uses your .pi context instead)"
 fi
 
-# --- 3) patch Dockerfile -------------------------------------------------------
-# 3a) deprecated package -> current one (npm: "please use @earendil-works/pi-coding-agent")
-if grep -q '@mariozechner/pi-coding-agent' "$DF"; then
-  if sed --version >/dev/null 2>&1; then sed -i 's|@mariozechner/pi-coding-agent|@earendil-works/pi-coding-agent|g' "$DF"
-  else sed -i '' 's|@mariozechner/pi-coding-agent|@earendil-works/pi-coding-agent|g' "$DF"; fi
-  info "Dockerfile: switched pi package to @earendil-works/pi-coding-agent"
-fi
-grep -q '@earendil-works/pi-coding-agent' "$DF" \
-  || warn "Dockerfile has no pi install line — check it manually."
-
-# 3b) Upgrade path: Dockerfiles provisioned by older script versions COPY the
-#     models.json without pre-creating an agent-owned /home/agent/.pi/agent —
-#     COPY then creates that directory ROOT-owned, pi can't write auth.json at
-#     startup, models.json fails to load and the greenpt provider silently
-#     disappears in the container. Two historical block styles are rewritten:
-#     (1) plain COPY + 'chown agent:agent … || true' (afk-init-repo.sh),
-#     (2) 'mkdir && chown -R agent:agent' + 'COPY --chown=agent:agent' (early
-#     init-repo.sh — an "agent" GROUP never exists, so that chown hard-fails).
-if grep -q '^RUN chown agent:agent /home/agent/.pi/agent/models.json || true$' "$DF" \
-  || grep -q '^RUN mkdir -p /home/agent/.pi/agent && chown -R agent:agent /home/agent/.pi$' "$DF"; then
-  awk '
-    /^COPY greenpt-models\.json \/home\/agent\/\.pi\/agent\/models\.json$/ {
-      print "RUN mkdir -p /home/agent/.pi/agent"
-      print "COPY greenpt-models.json /home/agent/.pi/agent/models.json"
-      print "RUN chown -R \"$AGENT_UID:$AGENT_GID\" /home/agent/.pi"
-      next
-    }
-    /^COPY --chown=agent:agent greenpt-models\.json \/home\/agent\/\.pi\/agent\/models\.json$/ {
-      print "COPY greenpt-models.json /home/agent/.pi/agent/models.json"
-      print "RUN chown -R \"$AGENT_UID:$AGENT_GID\" /home/agent/.pi"
-      next
-    }
-    /^RUN chown agent:agent \/home\/agent\/\.pi\/agent\/models\.json \|\| true$/ { next }
-    /^RUN mkdir -p \/home\/agent\/\.pi\/agent && chown -R agent:agent \/home\/agent\/\.pi$/ {
-      print "RUN mkdir -p /home/agent/.pi/agent"; next
-    }
-    { print }
-  ' "$DF" > "$DF.tmp" && mv "$DF.tmp" "$DF"
-  info "Dockerfile: upgraded greenpt block (agent-owned .pi/agent dir — pi must be able to write auth.json)"
+# --- 3) Dockerfile — installer-AUTHORED, REWRITTEN EVERY RUN (spec §3) ---------
+# No more in-place patching: the whole file is interactive-owned. gh is baked
+# via the EXACT stock sandcastle githubcli apt recipe (GITHUB_CLI_TOOLS in
+# @ai-hero/sandcastle dist/main.js) so gh releases ride an image rebuild
+# instead of a runtime download. Idempotency: identical content → unchanged
+# .image-build-hash → no rebuild.
+ADV_BAKED=".sandcastle/advisor.json"
+ADVISOR_BLOCK=""
+if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
+  cp -f "$HOME/.pi/agent/advisor.json" "$ADV_BAKED"
+  # Same literal-key pattern check as models.json — advisor.json carries
+  # model/effort config only, and must stay secret-free (spec §3).
+  if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$ADV_BAKED"; then
+    rm -f "$ADV_BAKED"
+    warn "host advisor.json looks like it contains a secret — NOT baked."
+  else
+    ADVISOR_BLOCK='# >>> pi-tui advisor (added by init-repo.sh) >>>
+# Advisor config (pi-advisor-flow) — no literal-key patterns (checked above).
+COPY --chown=${AGENT_UID}:${AGENT_GID} advisor.json /home/agent/.pi/agent/advisor.json
+# <<< pi-tui advisor <<<'
+    info "advisor.json: copied from host config (no literal-key patterns)"
+  fi
+else
+  rm -f "$ADV_BAKED"
 fi
 
-# 3c) GreenPT provider config baked into the image (NO secrets — see safety check above)
-#     Skipped when the block is already there (e.g. afk-init-repo.sh ran first).
-if ! grep -q 'greenpt-models.json /home/agent/.pi/agent/models.json' "$DF"; then
-  BLOCK=$(cat <<'BLOCK_EOF'
-# >>> pi-tui greenpt (added by init-repo.sh) >>>
+NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
+DF_TMP="$(mktemp)"
+cat > "$DF_TMP" <<'DF_EOF'
+FROM node:22-bookworm
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+  git \
+  curl \
+  jq \
+  && rm -rf /var/lib/apt/lists/*
+
+# Install GitHub CLI — the exact stock sandcastle recipe (GITHUB_CLI_TOOLS in
+# @ai-hero/sandcastle dist/main.js), baked so gh releases ride an image rebuild
+# instead of a runtime download (spec §3).
+RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+  | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+  | tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
+  && apt-get update && apt-get install -y gh \
+  && rm -rf /var/lib/apt/lists/*
+
+# TODO: install your issue tracker's CLI here. See .sandcastle/SETUP_ISSUE_TRACKER.md
+
+# Build-args for UID/GID alignment: sandcastle docker build-image
+# defaults these to the host user's UID/GID so image-built files
+# and bind-mounted files share an owner without runtime chown.
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
+
+# Rename the base image's "node" user to "agent" and align UID/GID.
+RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d /home/agent -m -l agent node
+
+# Install pi coding agent (run as root before USER agent)
+RUN npm install -g @earendil-works/pi-coding-agent
+
 # pi provider config for GreenPT (OpenAI-compatible). The API key is NOT in the
 # image: pi interpolates ${GREENPT_API_KEY} from the container env at request time.
 # The dir must pre-exist AND be agent-owned: a root-owned /home/agent/.pi/agent
@@ -522,49 +589,11 @@ if ! grep -q 'greenpt-models.json /home/agent/.pi/agent/models.json' "$DF"; then
 # entirely. Numeric IDs: the scaffold renames the node user's GID without
 # creating an "agent" group, so chown agent:agent would fail.
 RUN mkdir -p /home/agent/.pi/agent
-COPY greenpt-models.json /home/agent/.pi/agent/models.json
+COPY models.json /home/agent/.pi/agent/models.json
 RUN chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi
-# <<< pi-tui greenpt <<<
-BLOCK_EOF
-)
-  if PI_GREENPT_BLOCK="$BLOCK" awk '
-      { print }
-      /RUN npm install -g @earendil-works\/pi-coding-agent/ && !done { print ENVIRON["PI_GREENPT_BLOCK"]; done=1 }
-      END { exit (done ? 0 : 42) }
-    ' "$DF" > "$DF.tmp"; then
-    mv "$DF.tmp" "$DF"
-    info "Dockerfile: added greenpt models.json COPY block"
-  else
-    rm -f "$DF.tmp"
-    warn "Could not find the pi npm-install line in the Dockerfile — add the COPY block manually:"
-    printf '%s\n' "$BLOCK" | sed 's/^/    /'
-  fi
-else
-  info "Dockerfile: greenpt block already present"
-fi
 
-# 3d) Extensions block: loose files (COPY'd from the build context, which IS
-#     .sandcastle/) + npm pi-packages (installed at build time via pi's own
-#     package manager — their deps must come from the registry). Inserted AFTER
-#     the scaffold's USER line so everything runs as the agent user:
-#     mkdir -p pre-creates agent-owned parents (so COPY --chown + pi install
-#     never fight root ownership), pi install writes user-scoped settings +
-#     pi's npm package root. Re-runs REPLACE the block so list changes apply.
-if grep -q 'pi-tui extensions' "$DF"; then
-  awk '
-    /^# >>> pi-tui extensions \(added by init-repo\.sh\) >>>/ { skip=1; next }
-    /^# <<< pi-tui extensions <<</ { skip=0; next }
-    !skip { print }
-  ' "$DF" > "$DF.tmp" && mv "$DF.tmp" "$DF"
-  info "Dockerfile: replacing existing extensions block"
-fi
-NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
-# NOTE: the block is written to a temp file and read back — a quoted heredoc
-# nested inside $( ) gets its body tokenized by bash, and the Dockerfile RUN's
-# case/esac + parentheses then break parsing. Plain heredoc-to-file avoids it.
-EXT_BLOCK_TMP="$(mktemp)"
-cat > "$EXT_BLOCK_TMP" <<'EXT_EOF'
-# >>> pi-tui extensions (added by init-repo.sh) >>>
+__ADVISOR_BLOCK__
+USER ${AGENT_UID}:${AGENT_GID}
 # Extensions baked into the image at pi user scope. The COPY is the baseline
 # (also covers non-TUI flows); pi-tui.mts additionally re-syncs the loose
 # files from the mounted repo at every container start. The second COPY
@@ -573,7 +602,7 @@ cat > "$EXT_BLOCK_TMP" <<'EXT_EOF'
 RUN mkdir -p /home/agent/.pi/agent
 COPY --chown=${AGENT_UID}:${AGENT_GID} .pi/extensions/ /home/agent/.pi/agent/extensions/
 COPY --chown=${AGENT_UID}:${AGENT_GID} .pi/agent/ /home/agent/.pi/agent/
-RUN cd /home/agent && for p in __NPM_EXTENSIONS__; do pi install "npm:$p" --no-approve || exit 1; done
+RUN cd /home/agent && for p in __NPM_EXTENSIONS__ ; do pi install "npm:$p" --no-approve || exit 1; done
 # Tools pi expects, baked so containers never need runtime downloads:
 # fd + ripgrep go into pi's own tool dir (~/.pi/agent/bin — exactly where its
 # auto-downloader would put them, so its checks short-circuit), uv enables
@@ -610,213 +639,35 @@ RUN ln -sf /home/agent/.pi/agent/bin/fd /usr/local/bin/fd \
  && ln -sf /home/agent/.pi/agent/bin/uv /usr/local/bin/uv \
  && ln -sf /home/agent/.pi/agent/bin/uvx /usr/local/bin/uvx
 USER ${AGENT_UID}:${AGENT_GID}
-# <<< pi-tui extensions <<<
-EXT_EOF
-EXT_BLOCK="$(cat "$EXT_BLOCK_TMP")"
-rm -f "$EXT_BLOCK_TMP"
-EXT_BLOCK=${EXT_BLOCK/__NPM_EXTENSIONS__/$NPM_LIST}
-if PI_EXT_BLOCK="$EXT_BLOCK" awk '
-    { print }
-    /^USER \$\{AGENT_UID\}:\$\{AGENT_GID\}$/ && !done { print ENVIRON["PI_EXT_BLOCK"]; done=1 }
-    END { exit (done ? 0 : 42) }
-  ' "$DF" > "$DF.tmp"; then
-  mv "$DF.tmp" "$DF"
-  info "Dockerfile: extensions block written (COPY .pi/extensions + .pi/agent context files + pi install for ${#NPM_EXTENSIONS[@]} npm packages + fd/rg/uv tools)"
-else
-  rm -f "$DF.tmp"
-  warn "Could not find the scaffold USER line in the Dockerfile — add the extensions block manually (after USER, before ENTRYPOINT):"
-  printf '%s\n' "$EXT_BLOCK" | sed 's/^/    /'
+
+WORKDIR /home/agent
+
+# In worktree sandbox mode, Sandcastle bind-mounts the git worktree at /home/agent/workspace
+# and overrides the working directory to /home/agent/workspace at container start.
+# Structure your Dockerfile so that /home/agent/workspace can serve as the project root.
+ENTRYPOINT ["sleep", "infinity"]
+DF_EOF
+DF_CONTENT="$(cat "$DF_TMP")"
+rm -f "$DF_TMP"
+DF_CONTENT="${DF_CONTENT/__NPM_EXTENSIONS__/$NPM_LIST}"
+DF_CONTENT="${DF_CONTENT/__ADVISOR_BLOCK__/$ADVISOR_BLOCK}"
+printf '%s\n' "$DF_CONTENT" > "$DF"
+
+# --- 3e) legacy runtime-gh cleanup (--gh-cli mechanism REMOVED, spec §3) -------
+# gh is baked into the image now (block above). Strip artifacts older provisions
+# left behind; the rewritten Dockerfile already drops the old ENV PATH block.
+# main.mts is AFK-owned (spec §5) — stale gh hook lines there stay as-is (the
+# hook was non-fatal by design).
+if [[ -f .sandcastle/install-gh-cli.sh || -d .sandcastle/.cache/gh ]]; then
+  rm -f .sandcastle/install-gh-cli.sh
+  rm -rf .sandcastle/.cache/gh
+  info "removed legacy runtime-gh artifacts (install-gh-cli.sh, .cache/gh)"
 fi
-
-# --- 3e) gh CLI in the sandbox (opt-in via --gh-cli; default: none) -------------
-# gh is NEVER baked into the image (a baked gh means a rebuild on every gh
-# release): a runtime installer is written into the repo and wired as an
-# onSandboxReady hook in tui.mts below; a Dockerfile ENV block puts pi's
-# agent-owned tool dir on PATH. The hook is NON-FATAL on failure (a failing
-# onSandboxReady hook aborts the whole sandbox start — wrong for a transient
-# download error). Sandcastle's default hook timeout is 60s; a first-run gh
-# download can be slower, so this hook gets 5 minutes.
-GH_INSTALLER=".sandcastle/install-gh-cli.sh"
-GH_HOOK_BLOCK=""
-GH_READY_NOTE=""
-if false; then   # --gh-cli flag REMOVED (spec §2): the installer branch below is dead.
-                 # Kept until ticket #13 deletes the whole mechanism; the else
-                 # branch (legacy-artifact cleanup) is what always runs now.
-  info "Writing $GH_INSTALLER (runtime gh installer — runs INSIDE the container at start)…"
-  cat > "$GH_INSTALLER" <<'GH_INSTALLER_EOF'
-#!/bin/sh
-# install-gh-cli.sh — install the GitHub CLI into the running sandbox.
-# Generated by afk-init-repo.sh / init-repo.sh (--gh-cli). Runs INSIDE the
-# container via the onSandboxReady hook at every container start.
-#
-# gh is deliberately NOT baked into the image (a baked gh means an image
-# rebuild on every gh release). Instead: resolve the latest release, download
-# the tarball into the repo mount (gitignored .sandcastle/.cache/gh — it
-# survives across ephemeral containers, so repeat starts only re-extract), and
-# extract the binary into pi's agent-owned tool dir /home/agent/.pi/agent/bin
-# (put on PATH by the Dockerfile ENV block the init scripts add).
-#
-# Network policy: fresh downloads are checksum-verified against the release's
-# checksums.txt. Offline WARM starts (cache populated) work with NO GitHub API
-# call — the version is derived from the newest cached tarball. Offline COLD
-# starts (empty cache) exit 1; the hook is non-fatal, so the run continues
-# without gh. Re-run the init script WITHOUT --gh-cli to remove all of this.
-set -eu
-
-BIN=/home/agent/.pi/agent/bin
-REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
-CACHE="$REPO_DIR/.sandcastle/.cache/gh"
-
-# Already resolvable (on PATH, or installed earlier in this container)? Done.
-command -v gh >/dev/null 2>&1 && exit 0
-[ -x "$BIN/gh" ] && exit 0
-
-ARCH=amd64
-[ "$(uname -m)" = "aarch64" ] && ARCH=arm64
-
-mkdir -p "$BIN" "$CACHE"
-
-# Best-effort resolve of the latest release — tolerant of no network and of
-# GitHub's unauthenticated API rate limit (60/h per IP): any failure leaves
-# VER empty and the newest cached tarball is used instead.
-VER="$(curl -fsSL --connect-timeout 10 --max-time 20 https://api.github.com/repos/cli/cli/releases/latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null | sed 's/^v//')" || VER=""
-
-# verify <tarball> <filename> <version> — sha256-check against checksums.txt.
-verify() {
-  _t="$1" _f="$2" _v="$3"
-  _csum="$(curl -fsSL --connect-timeout 10 --max-time 20 "https://github.com/cli/cli/releases/download/v${_v}/gh_${_v}_checksums.txt" 2>/dev/null)" \
-    || { echo "install-gh-cli.sh: checksums.txt unavailable — proceeding WITHOUT verification" >&2; return 0; }
-  _want="$(printf '%s\n' "$_csum" | grep -F "  ${_f}" | awk '{print $1}')"
-  [ -n "$_want" ] || { echo "install-gh-cli.sh: ${_f} not listed in checksums.txt — aborting" >&2; return 1; }
-  if command -v sha256sum >/dev/null 2>&1; then
-    _got="$(sha256sum "$_t" | awk '{print $1}')"
-  else
-    _got="$(shasum -a 256 "$_t" | awk '{print $1}')"
-  fi
-  [ "$_got" = "$_want" ] || { echo "install-gh-cli.sh: CHECKSUM MISMATCH for ${_f} — aborting" >&2; return 1; }
-  echo "install-gh-cli.sh: checksum OK for ${_f}"
-}
-
-# extract <tarball> <version>
-extract() {
-  _t="$1" _v="$2"
-  _work="$CACHE/gh_${_v}_linux_${ARCH}"
-  rm -rf "$_work"
-  tar xzf "$_t" -C "$CACHE" || { rm -rf "$_work"; return 1; }
-  install -m 0755 "$_work/bin/gh" "$BIN/gh" || { rm -rf "$_work"; return 1; }
-  rm -rf "$_work"
-}
-
-TARBALL=""
-if [ -n "$VER" ]; then
-  TARBALL="gh_${VER}_linux_${ARCH}.tar.gz"
-  if [ ! -f "$CACHE/$TARBALL" ]; then
-    echo "install-gh-cli.sh: downloading gh v${VER} (linux/${ARCH})…"
-    # --max-time keeps a stalled download inside the hook's 300s timeout, so it
-    # fails via curl's exit code (caught by the hook's || fallback) instead of
-    # being killed by sandcastle (which would bypass the non-fatal fallback).
-    if curl -fsSL --connect-timeout 15 --max-time 240 -o "$CACHE/$TARBALL.part" "https://github.com/cli/cli/releases/download/v${VER}/${TARBALL}"; then
-      mv "$CACHE/$TARBALL.part" "$CACHE/$TARBALL"
-      verify "$CACHE/$TARBALL" "$TARBALL" "$VER" || exit 1
-    else
-      rm -f "$CACHE/$TARBALL.part"
-      echo "install-gh-cli.sh: download failed — falling back to the newest cached release" >&2
-      TARBALL=""
-    fi
-  fi
+if grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null; then
+  GITIGNORE_TMP="$(mktemp)"
+  grep -v '^\.cache/$' .sandcastle/.gitignore > "$GITIGNORE_TMP" || true
+  mv "$GITIGNORE_TMP" .sandcastle/.gitignore
 fi
-
-# Offline / rate-limited / download failed: use the newest tarball already in
-# the cache (version derived from its filename — no GitHub API needed).
-if [ -z "$TARBALL" ]; then
-  TARBALL="$(ls -1 "$CACHE" 2>/dev/null | grep -E "^gh_[0-9][0-9.]*_linux_${ARCH}\.tar\.gz$" | sort -V | tail -n 1)"
-  [ -n "$TARBALL" ] || {
-    echo "install-gh-cli.sh: cannot resolve a gh version (no network + empty cache) — continuing without gh" >&2
-    exit 1
-  }
-  VER="$(printf '%s\n' "$TARBALL" | sed "s/^gh_\(.*\)_linux_${ARCH}\.tar\.gz$/\1/")"
-  echo "install-gh-cli.sh: using cached gh v${VER} (latest could not be resolved)"
-fi
-
-extract "$CACHE/$TARBALL" "$VER" || { echo "install-gh-cli.sh: extract failed — continuing without gh" >&2; exit 1; }
-
-# Keep only the two most recent cached tarballs.
-ls -1t "$CACHE"/gh_*_linux_*.tar.gz 2>/dev/null | tail -n +3 | xargs -r rm -f || true
-
-"$BIN/gh" --version
-echo "install-gh-cli.sh: gh v${VER} installed to $BIN/gh"
-GH_INSTALLER_EOF
-  chmod +x "$GH_INSTALLER"
-  grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null || printf '%s\n' '.cache/' >> .sandcastle/.gitignore
-
-  # Dockerfile: prepend pi's tool dir to PATH (gh itself is NOT baked — the
-  # hook installs it at container start, so gh releases never need a rebuild).
-  if ! grep -q 'gh-cli path' "$DF"; then
-    GH_DF_BLOCK=$(cat <<'GH_DF_EOF'
-# >>> gh-cli path >>>
-# Runtime-installed CLIs (gh) live in pi's agent-owned tool dir — not on the
-# image PATH by default. Prepend it so the agent's shell, hooks and pi's Bash
-# tool resolve them. gh itself is NOT baked into the image: install-gh-cli.sh
-# (onSandboxReady hook) downloads the current release at every container start,
-# cached in .sandcastle/.cache/gh — gh updates never require a rebuild.
-ENV PATH="/home/agent/.pi/agent/bin:${PATH}"
-# <<< gh-cli path <<<
-GH_DF_EOF
-)
-    if GH_DF_BLOCK="$GH_DF_BLOCK" awk '
-        { print }
-        /RUN npm install -g @earendil-works\/pi-coding-agent/ && !done { print ENVIRON["GH_DF_BLOCK"]; done=1 }
-        END { exit (done ? 0 : 42) }
-      ' "$DF" > "$DF.tmp"; then
-      mv "$DF.tmp" "$DF"
-      info "Dockerfile: added gh-cli PATH block (pi tool dir prepended to PATH)"
-    else
-      rm -f "$DF.tmp"
-      warn "Could not find the pi npm-install line in the Dockerfile — add the PATH block manually:"
-      printf '%s\n' "$GH_DF_BLOCK" | sed 's/^/    /'
-    fi
-  else
-    info "Dockerfile: gh-cli PATH block already present"
-  fi
-
-  # Extra onSandboxReady entry spliced into the generated tui.mts below.
-  GH_HOOK_BLOCK='
-      {
-        command:
-          "sh /home/agent/workspace/.sandcastle/install-gh-cli.sh || " +
-          "echo \"WARNING: gh CLI install failed — continuing without it\" >&2",
-        timeoutMs: 300_000,
-      },'
-  GH_READY_NOTE="  - gh CLI (--gh-cli): NOT baked into the image — installed at container start
-    from the latest release into pi's tool dir (cached in gitignored
-    .sandcastle/.cache/gh, so repeat starts only re-extract). Re-run without
-    --gh-cli to remove it."
-  if [[ "$SKIP_BUILD" -eq 1 ]]; then
-    info "note: the Dockerfile PATH block takes effect on the next image build — rebuild before your next run."
-  fi
-else
-  # Default (no --gh-cli): remove leftovers from a previous --gh-cli run.
-  if [[ -f "$GH_INSTALLER" ]] || grep -q 'gh-cli path' "$DF" 2>/dev/null \
-     || grep -q 'install-gh-cli.sh' .sandcastle/main.mts 2>/dev/null; then
-    rm -f "$GH_INSTALLER"
-    rm -rf .sandcastle/.cache/gh
-    if grep -q 'gh-cli path' "$DF"; then
-      awk '
-        /^# >>> gh-cli path >>>/ { skip=1; next }
-        /^# <<< gh-cli path <<</ { skip=0; next }
-        !skip { print }
-      ' "$DF" > "$DF.tmp" && mv "$DF.tmp" "$DF"
-      info "Dockerfile: removed gh-cli PATH block (the next rebuild picks it up)"
-    fi
-    if [[ -f .sandcastle/main.mts ]] && grep -q 'install-gh-cli.sh' .sandcastle/main.mts; then
-      if sed --version >/dev/null 2>&1; then SED_I=(sed -i); else SED_I=(sed -i ''); fi
-      "${SED_I[@]}" '/install-gh-cli\.sh/d' .sandcastle/main.mts
-      info "main.mts: removed gh hook entry (left from an afk-init-repo.sh --gh-cli run)"
-    fi
-    info "gh CLI not enabled (--gh-cli) — removed leftover gh artifacts from a previous run"
-  fi
-fi
-
 # --- 4) .env — handled by the .env gate before any docker checks (spec §6) -------
 
 # --- 5) interactive entry (tui.mts) + launcher ----------------------------------
@@ -902,10 +753,17 @@ const piSyncHooks = {
           "for f in /home/agent/workspace/.sandcastle/.pi/agent/*.md; do " +
           '[ -f "\$f" ] && cp -f "\$f" /home/agent/.pi/agent/ 2>/dev/null; done; true',
         timeoutMs: 30_000,
-      },${GH_HOOK_BLOCK}
+      },
     ],
   },
 };
+
+// Security guard (spec §6): host env values must NEVER reach the container.
+// Deleting these makes sandcastle's dist-level per-key env fallback
+// (file value || process.env[key]) unable to leak host variables —
+// keys arrive only from .sandcastle/.env.
+delete process.env.GREENPT_API_KEY;
+delete process.env.GH_TOKEN;
 
 await interactive({
   name: "pi-tui",
@@ -954,21 +812,24 @@ LAUNCHER_EOF
 chmod +x .sandcastle/pi-tui.sh
 
 # --- 6) build + smoke test ------------------------------------------------------
-IMAGE="sandcastle:$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"
+# IMAGE / IMAGE_AFK are defined right after flag parsing (single source).
 HASH_FILE=".sandcastle/.image-build-hash"
-# Image inputs are the Dockerfile + baked models.json only. If neither changed
-# since the last SUCCESSFUL build, a re-run skips the build entirely — re-running
-# this script to change --model/--thinking (tui.mts-only) never needs a rebuild.
+# Image inputs are the Dockerfile + baked models.json (+ advisor.json when
+# present). If none changed since the last SUCCESSFUL build, a re-run skips
+# the build entirely — re-running this script to change --model/--thinking
+# (tui.mts-only) never needs a rebuild.
+HASH_INPUTS=("$DF" "$MODELS_FILE")
+[[ -f "$ADV_BAKED" ]] && HASH_INPUTS+=("$ADV_BAKED")
 if command -v shasum >/dev/null 2>&1; then
-  IMAGE_HASH="$(cat "$DF" "$MODELS_BAKED" | shasum -a 256 | awk '{print $1}')"
+  IMAGE_HASH="$(cat "${HASH_INPUTS[@]}" | shasum -a 256 | awk '{print $1}')"
 else
-  IMAGE_HASH="$(cat "$DF" "$MODELS_BAKED" | sha256sum | awk '{print $1}')"
+  IMAGE_HASH="$(cat "${HASH_INPUTS[@]}" | sha256sum | awk '{print $1}')"
 fi
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   info "--skip-build: skipping image build. Build later with:"
   info "  npx @ai-hero/sandcastle docker build-image"
   if [[ "$MODELS_CHANGED" -eq 1 ]]; then
-    warn "greenpt-models.json changed but --skip-build is set — rebuild the image before the next TUI session."
+    warn "models.json changed but --skip-build is set — rebuild the image before the next TUI session."
   fi
 elif docker image inspect "$IMAGE" >/dev/null 2>&1 \
      && [[ -f "$HASH_FILE" ]] && [[ "$(cat "$HASH_FILE" 2>/dev/null)" == "$IMAGE_HASH" ]]; then
@@ -1075,6 +936,8 @@ else
 fi
 
 # --- done ------------------------------------------------------------------------
+KEYS_NOTE=""
+if [[ "$AFK" -eq 1 || "$TRACKER" == "github-issues" ]]; then KEYS_NOTE="GH_TOKEN"; fi
 cat <<NEXT_EOF
 
 Interactive sandbox ready. Launch the pi TUI in THIS repo:
@@ -1101,15 +964,14 @@ How it behaves:
   - Your pi context files (APPEND_SYSTEM.md / AGENTS.md) are copied from
     ~/.pi/agent into .sandcastle/.pi/agent (tracked in git), baked into the
     image and re-synced at every TUI start — pi loads them at user scope, so
-    the sandbox mirrors your local agentic setup. The scaffold's prompt.md
-    was AFK-only and has been removed.
+    the sandbox mirrors your local agentic setup. (AFK's prompt.md is AFK-
+    owned; this installer never touches it.)
   - Tools pi expects (fd, ripgrep, uv) are baked into the image as static
     musl binaries in pi's own tool dir (/home/agent/.pi/agent/bin) plus
     /usr/local/bin symlinks — no "fd not found. Downloading..." on session
     start, and web_fetch gets its Python runner (uv) out of the box. Pinned
     versions: fd 10.5.0, ripgrep 15.2.0, uv 0.13.1 — bump in the script and
     re-run to upgrade (any Dockerfile change triggers a rebuild).
-${GH_READY_NOTE}
   - Sessions persist in .sandcastle/pi-sessions/ (gitignored), so -c / -r work
     across runs even though the container itself is ephemeral.
   - TUI defaults: model=$MODEL, thinking=$THINKING. Re-run this script with
@@ -1119,8 +981,9 @@ ${GH_READY_NOTE}
     misbehave (macOS <-> linux), just ask pi to run 'npm install' inside.
 
 Security reminders (same posture as the AFK flow):
-  - Only $KEY_VAR_NAME enters the container — sourced from .sandcastle/.env
-    alone (0600, gitignored). Host env values are never inherited.
+  - Only the key(s) in .sandcastle/.env enter the container
+    (GREENPT_API_KEY${KEYS_NOTE:+ and $KEYS_NOTE}) — 0600, gitignored.
+    Host env values are never inherited.
   - The container has no push credential and no SSH keys; YOU push.
   - Treat repo content as untrusted inside the sandbox; check GreenPT spend
     controls — a TUI session can burn tokens just like an AFK run.

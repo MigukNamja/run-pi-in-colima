@@ -7,6 +7,16 @@ RUN apt-get update && apt-get install -y \
   jq \
   && rm -rf /var/lib/apt/lists/*
 
+# Install GitHub CLI — the exact stock sandcastle recipe (GITHUB_CLI_TOOLS in
+# @ai-hero/sandcastle dist/main.js), baked so gh releases ride an image rebuild
+# instead of a runtime download (spec §3).
+RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+  | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+  | tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
+  && apt-get update && apt-get install -y gh \
+  && rm -rf /var/lib/apt/lists/*
+
 # TODO: install your issue tracker's CLI here. See .sandcastle/SETUP_ISSUE_TRACKER.md
 
 # Build-args for UID/GID alignment: sandcastle docker build-image
@@ -20,7 +30,7 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 
 # Install pi coding agent (run as root before USER agent)
 RUN npm install -g @earendil-works/pi-coding-agent
-# >>> pi-tui greenpt (added by init-repo.sh) >>>
+
 # pi provider config for GreenPT (OpenAI-compatible). The API key is NOT in the
 # image: pi interpolates ${GREENPT_API_KEY} from the container env at request time.
 # The dir must pre-exist AND be agent-owned: a root-owned /home/agent/.pi/agent
@@ -28,12 +38,14 @@ RUN npm install -g @earendil-works/pi-coding-agent
 # entirely. Numeric IDs: the scaffold renames the node user's GID without
 # creating an "agent" group, so chown agent:agent would fail.
 RUN mkdir -p /home/agent/.pi/agent
-COPY greenpt-models.json /home/agent/.pi/agent/models.json
+COPY models.json /home/agent/.pi/agent/models.json
 RUN chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi
-# <<< pi-tui greenpt <<<
 
+# >>> pi-tui advisor (added by init-repo.sh) >>>
+# Advisor config (pi-advisor-flow) — no literal-key patterns (checked above).
+COPY --chown=${AGENT_UID}:${AGENT_GID} advisor.json /home/agent/.pi/agent/advisor.json
+# <<< pi-tui advisor <<<
 USER ${AGENT_UID}:${AGENT_GID}
-# >>> pi-tui extensions (added by init-repo.sh) >>>
 # Extensions baked into the image at pi user scope. The COPY is the baseline
 # (also covers non-TUI flows); pi-tui.mts additionally re-syncs the loose
 # files from the mounted repo at every container start. The second COPY
@@ -42,7 +54,7 @@ USER ${AGENT_UID}:${AGENT_GID}
 RUN mkdir -p /home/agent/.pi/agent
 COPY --chown=${AGENT_UID}:${AGENT_GID} .pi/extensions/ /home/agent/.pi/agent/extensions/
 COPY --chown=${AGENT_UID}:${AGENT_GID} .pi/agent/ /home/agent/.pi/agent/
-RUN cd /home/agent && for p in "@juicesharp/rpiv-ask-user-question" "@shuhaowu/pi-tps-report" "pi-advisor-flow" "pi-agentsmd" "pi-context-tools" "pi-web-access" "pi-web-fetch" ; do pi install "npm:$p" --no-approve || exit 1; done
+RUN cd /home/agent && for p in "@juicesharp/rpiv-ask-user-question" "@shuhaowu/pi-tps-report" "pi-advisor-flow" "pi-agentsmd" "pi-context-tools" "pi-web-access" "pi-web-fetch"  ; do pi install "npm:$p" --no-approve || exit 1; done
 # Tools pi expects, baked so containers never need runtime downloads:
 # fd + ripgrep go into pi's own tool dir (~/.pi/agent/bin — exactly where its
 # auto-downloader would put them, so its checks short-circuit), uv enables
@@ -79,7 +91,6 @@ RUN ln -sf /home/agent/.pi/agent/bin/fd /usr/local/bin/fd \
  && ln -sf /home/agent/.pi/agent/bin/uv /usr/local/bin/uv \
  && ln -sf /home/agent/.pi/agent/bin/uvx /usr/local/bin/uvx
 USER ${AGENT_UID}:${AGENT_GID}
-# <<< pi-tui extensions <<<
 
 WORKDIR /home/agent
 

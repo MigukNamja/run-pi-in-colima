@@ -81,6 +81,13 @@ const piSyncHooks = {
   },
 };
 
+// Security guard (spec §6): host env values must NEVER reach the container.
+// Deleting these makes sandcastle's dist-level per-key env fallback
+// (file value || process.env[key]) unable to leak host variables —
+// keys arrive only from .sandcastle/.env.
+delete process.env.GREENPT_API_KEY;
+delete process.env.GH_TOKEN;
+
 await interactive({
   name: "pi-tui",
   agent,

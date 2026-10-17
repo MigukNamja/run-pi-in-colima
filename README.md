@@ -1,18 +1,25 @@
 # AFK Overnight — pi + GreenPT + Sandcastle on colima
 
+One installer, two modes (docs/specs/install-refactor.md):
+`bin/init-repo.sh` (interactive pi TUI) and `bin/init-repo.sh --afk`
+(unattended loop). Both share the same Docker sandbox (colima) and key
+posture: a dedicated low-limit GreenPT key lives in `.sandcastle/.env`
+(chmod 600, gitignored) — never exported on the host, never inherited from
+host env.
+
 ## Wire up a repo (once per repo)
-  /Users/davidharris/afk/bin/afk-init-repo.sh /path/to/repo
+  bin/init-repo.sh /path/to/repo            # interactive TUI mode
+  bin/init-repo.sh /path/to/repo --afk      # AFK unattended loop mode
 Then, inside the repo:
   1. Paste a DEDICATED low-limit GreenPT key into .sandcastle/.env
-     (GREENPT_API_KEY=...) — not your main key. File is chmod 600 and gitignored.
-  2. Review .sandcastle/prompt.md and .sandcastle/main.mts
-  3. Dry run first (report §10): tiny task, maxIterations: 1
-  4. Walk away:   npx tsx .sandcastle/main.mts
+     (GREENPT_API_KEY=...) — not your main key. The installer writes the
+     template and refuses to provision until the key is real. File is chmod
+     600 and gitignored. AFK also needs GH_TOKEN in the same file.
+  2. Re-run the installer — it validates .env and finishes provisioning.
+  3. AFK: dry run first (tiny task, maxIterations: 1), then walk away:
+     npx tsx .sandcastle/main.mts
 
-## Interactive mode (pi TUI in the same sandbox)
-  /Users/davidharris/afk/bin/init-repo.sh /path/to/repo
-Then, inside the repo:
-  export GREENPT_API_KEY=...        # dedicated low-limit key (or paste into .sandcastle/.env)
+## Interactive mode (pi TUI in the sandbox)
   .sandcastle/pi-tui.sh             # pi TUI in the container, bound to your working tree
   .sandcastle/pi-tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
 Same Docker sandbox and key posture as AFK (head strategy: the container

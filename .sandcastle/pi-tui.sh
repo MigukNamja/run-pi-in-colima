@@ -9,8 +9,7 @@
 #   .sandcastle/pi-tui.sh -c               # continue the most recent session
 #   .sandcastle/pi-tui.sh -r               # pick a session to resume
 #
-# The GreenPT key comes from $GREENPT_API_KEY (export it) or from
-# .sandcastle/.env (0600, gitignored) if you pasted it there.
+# The GreenPT key comes from .sandcastle/.env only (0600, gitignored).
 # Run from a real terminal — the TUI needs a TTY.
 set -euo pipefail
 
@@ -21,10 +20,9 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
-if [[ -z "${GREENPT_API_KEY:-}" ]] && ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
-  echo "WARNING: \$GREENPT_API_KEY is not exported and .sandcastle/.env has no key." >&2
-  echo "         pi will fail on the first request. Export a DEDICATED low-limit key:" >&2
-  echo "           export GREENPT_API_KEY=..." >&2
+if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
+  echo "WARNING: .sandcastle/.env has no key — pi will fail on the first request." >&2
+  echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
 fi
 
 exec npx --yes tsx .sandcastle/tui.mts "$@"
