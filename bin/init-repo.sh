@@ -1011,8 +1011,8 @@ const THINKING = "$THINKING";
 // Herdr identity (issue #20): herdr's agent prompt gate matches the pane's
 // foreground process argv0 against the agent kind. Host pi shows argv0 "pi"
 // (process.title), but our host-side foreground process is node/tsx/docker.
-// Setting the title makes the TUI's node process match kind "pi" so
-// `herdr agent prompt` works on the self-reported pane. Inert elsewhere.
+// Setting the title makes the TUI's node process match kind "pi" so that
+// herdr agent prompt works on the self-reported pane. Inert elsewhere.
 process.title = "pi";
 
 // Pin the provider with pi's documented "provider/id" form: bare model ids can
@@ -1100,7 +1100,7 @@ delete process.env.GH_TOKEN;
 // self-reporting API (verified live, research §3 D) classifies the pane when
 // we tell it. Working/idle detection uses the repo-local session JSONL
 // (pi 1.3.0's spinner is invisible to screen scraping — see issue #20).
-// Fidelity limit: no `blocked` (research §4.1); Wiring 2 (pi extension +
+// Fidelity limit: no blocked state (research §4.1); Wiring 2 (pi extension +
 // narrow broker) is the documented upgrade path if approval states matter.
 // Gated three ways so this is byte-for-byte inert outside a Herdr pane:
 const HERDR_PANE_ID = process.env.HERDR_PANE_ID || "";
@@ -1113,7 +1113,9 @@ function startHerdrBridge(): (() => void) | undefined {
   const source = "custom:pi-colima";
   let seq = Date.now(); // --seq must strictly increase per source
   const run = (args: string[]): string => {
-    const r = spawnSync("herdr", args, { encoding: "utf8" });
+    // Never inherit the process stdio: during TUI teardown the fds can already
+    // be closed/restored, which makes spawnSync fail silently (EBADF).
+    const r = spawnSync("herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return r.status === 0 ? r.stdout || "" : "";
   };
   const report = (state: string) =>
@@ -1155,14 +1157,28 @@ function startHerdrBridge(): (() => void) | undefined {
       /* the bridge must never break the TUI */
     }
   }, 2000);
-  // Release on exit; Herdr's idle-shell cleanup is the documented safety net.
-  return () => {
-    clearInterval(timer);
+  // Release on exit. Empirically the TUI's ctrl+c teardown does NOT run
+  // process.on("exit") handlers nor a finally around interactive() (verified:
+  // an instrumented release never fired while the pane showed "Session
+  // Complete"), so arm the release on the signals that teardown uses as well.
+  // Handlers are additive — sandcastle's own SIGINT cleanup still runs — and
+  // release() is idempotent. herdr's idle-shell cleanup stays as the backup.
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
     try {
       run(["pane", "release-agent", pane, "--source", source, "--agent", "pi", "--seq", String((seq = Math.max(seq + 1, Date.now())))]);
     } catch {
       /* best-effort */
     }
+  };
+  process.on("exit", release);
+  process.on("SIGINT", release);
+  process.on("SIGTERM", release);
+  return () => {
+    clearInterval(timer);
+    release();
   };
 }
 
@@ -1214,7 +1230,21 @@ if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
   echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
 fi
 
-exec npx --yes tsx .sandcastle/tui.mts "$@"
+# Herdr release (issue #20): the TUI's ctrl+c teardown kills the node process
+# in a way that skips every JS handler (verified: instrumented
+# process.on("exit")/SIGINT handlers never fire), so release at the shell
+# level instead. trap INT lets this script survive the ctrl+c that kills the
+# TUI and still run the release. The shell seq (*1000+1000) always exceeds the
+# bridge's Date.now() ms seqs for the same source. Non-Herdr runs keep the
+# plain exec — byte-for-byte unchanged behavior.
+if [ -n "${HERDR_PANE_ID:-}" ] && [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
+  trap ':' INT
+  npx --yes tsx .sandcastle/tui.mts "$@"
+  herdr pane release-agent "$HERDR_PANE_ID" --source custom:pi-colima --agent pi \
+    --seq "$(( $(date +%s) * 1000 + 1000 ))" >/dev/null 2>&1 || true
+else
+  exec npx --yes tsx .sandcastle/tui.mts "$@"
+fi
 LAUNCHER_EOF
 chmod +x .sandcastle/pi-tui.sh
 

@@ -25,4 +25,18 @@ if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
   echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
 fi
 
-exec npx --yes tsx .sandcastle/tui.mts "$@"
+# Herdr release (issue #20): the TUI's ctrl+c teardown kills the node process
+# in a way that skips every JS handler (verified: instrumented
+# process.on("exit")/SIGINT handlers never fire), so release at the shell
+# level instead. trap INT lets this script survive the ctrl+c that kills the
+# TUI and still run the release. The shell seq (*1000+1000) always exceeds the
+# bridge's Date.now() ms seqs for the same source. Non-Herdr runs keep the
+# plain exec — byte-for-byte unchanged behavior.
+if [ -n "${HERDR_PANE_ID:-}" ] && [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
+  trap ':' INT
+  npx --yes tsx .sandcastle/tui.mts "$@"
+  herdr pane release-agent "$HERDR_PANE_ID" --source custom:pi-colima --agent pi \
+    --seq "$(( $(date +%s) * 1000 + 1000 ))" >/dev/null 2>&1 || true
+else
+  exec npx --yes tsx .sandcastle/tui.mts "$@"
+fi
