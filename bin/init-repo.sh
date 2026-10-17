@@ -1,31 +1,40 @@
 #!/usr/bin/env bash
 #
-# init-repo.sh — wire up pi (INTERACTIVE TUI) + GreenPT + Sandcastle in ONE git repo.
+# init-repo.sh — wire up pi + GreenPT + Sandcastle in ONE git repo, in ONE of
+# two modes (docs/specs/install-refactor.md):
 #
-# Companion to afk-init-repo.sh: same Sandcastle docker sandbox and GreenPT
-# provider wiring, but instead of an unattended main.mts loop you get the pi
-# agent TUI running inside the container, attached to your real working tree.
+#   interactive (default)  pi agent TUI inside the container, attached to your
+#                          real working tree (full QoL image: gh, extensions,
+#                          context files, fd/rg/uv)
+#   --afk                  unattended Sandcastle runner (stock main.mts loop,
+#                          minimal image, stock github-issues tracker)
 #
 # Usage:
 #   init-repo.sh /path/to/repo [options]
 #
 # Options:
-#   --model <id>            pi model id used by the TUI          (default: glm-5.3-flash)
-#   --thinking <level>      default --thinking level in the TUI  (default: high;
+#   --model <id>            pi model id                     (default: glm-5.3-flash)
+#   --thinking <level>      thinking level                  (default: medium;
 #                           off|minimal|low|medium|high|xhigh|max)
-#   --template <name>       sandcastle template (first init only) (default: simple-loop;
-#                           blank|parallel-planner|parallel-planner-with-review|sequential-reviewer|simple-loop)
-#   --issue-tracker <name>  custom|github-issues|beads           (default: custom)
-#   --gh-cli                install the GitHub CLI (gh) into the sandbox at
-#                           container start (runtime download, cached in
-#                           gitignored .sandcastle/.cache/gh — NOT baked into
-#                           the image). Default: OFF — no gh in the container.
+#   --issue-tracker <name>  custom|github-issues|beads      (default: custom;
+#                           AFK default: github-issues)
+#   --template <name>       AFK ONLY — sandcastle template passed to
+#                           `sandcastle init` (default: blank)
+#   --afk                   AFK install: unattended runner instead of the TUI
 #   --clean                 uninstall: remove .sandcastle/ and the devDependencies
 #                           this script added (@ai-hero/sandcastle, tsx, zod),
 #                           then exit. Asks for confirmation (skipped with --yes;
 #                           non-TTY without --yes aborts). Nothing else is touched.
-#   --yes                   auto-confirm the --clean prompt (no effect otherwise)
+#   --yes                   auto-confirm the --clean prompt (does NOT bypass
+#                           key validation)
 #   --skip-build            scaffold only; skip the docker image build + smoke tests
+#
+# Keys (docs/specs/install-refactor.md §6): .sandcastle/.env is the ONLY source.
+# The installer writes it once from the canonical template (0600, gitignored)
+# and validates it BEFORE provisioning anything: GREENPT_API_KEY is required in
+# both modes; GH_TOKEN is required for AFK (and interactive
+# --issue-tracker github-issues). Host env values are NEVER inherited — both
+# runner boundaries delete these vars from the process environment.
 #
 # What it does:
 #   1. npm-install Sandcastle + tsx + zod as repo devDependencies
@@ -55,12 +64,9 @@
 #       ~/.pi/agent -> .sandcastle/.pi/agent and bake them into the image at pi
 #       user scope + re-sync them at every TUI start (the sandbox mirror of your
 #       local setup). The scaffold's prompt.md (AFK-only) is removed.
-#   5d. (--gh-cli) write .sandcastle/install-gh-cli.sh + a non-fatal
-#       onSandboxReady hook in tui.mts that runs it at every container start,
-#       and add a Dockerfile ENV PATH block for pi's agent-owned tool dir
-#       (/home/agent/.pi/agent/bin). gh is downloaded at container start and
-#       cached in the repo mount, so gh releases never require a rebuild.
-#       Default: OFF — no gh in the container.
+#   5d. REMOVED — the --gh-cli runtime mechanism is gone (spec §3): gh is baked
+#       into the image via the stock githubcli apt recipe. Legacy artifacts
+#       from older provisions are cleaned up on re-run.
 #   6. Build the image (sandcastle docker build-image) + smoke-test pi inside it —
 #      skipped automatically when neither the Dockerfile nor the baked models.json
 #      changed since the last successful build (tracked via .image-build-hash)
@@ -75,7 +81,6 @@
 # changes apply without a rebuild), Dockerfile blocks are upgraded in place.
 #
 # Launch afterwards (from the repo):
-#   export GREENPT_API_KEY=...          # dedicated low-limit key, NOT your main one
 #   .sandcastle/pi-tui.sh               # TUI bound to your working tree
 #   .sandcastle/pi-tui.sh "some prompt" # start with an initial prompt
 #   .sandcastle/pi-tui.sh -c            # continue the most recent sandbox session
@@ -93,9 +98,13 @@ usage() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$
 
 MODEL="glm-5.3-flash"
 THINKING="medium"
-TEMPLATE="simple-loop"
-TRACKER="custom"
+TEMPLATE=""               # AFK-only (--template); resolved below (default: blank)
+TRACKER=""                # resolved below: custom (interactive) / github-issues (AFK)
+AFK=0
 SKIP_BUILD=0
+# NOTE: the --gh-cli flag is REMOVED (spec §2 — gh is baked into the image;
+# mechanism deletion lands in ticket #13). GH_CLI stays 0 so the legacy
+# cleanup branch below strips artifacts from older provisions on re-run.
 GH_CLI=0
 CLEAN=0
 YES=0
@@ -144,7 +153,9 @@ while [[ $# -gt 0 ]]; do
     --thinking)        THINKING="$2"; shift 2 ;;
     --template)        TEMPLATE="$2"; shift 2 ;;
     --issue-tracker)   TRACKER="$2"; shift 2 ;;
-    --gh-cli)          GH_CLI=1; shift ;;
+    --gh-cli|--greenpt-key|--use-host-key)
+                       die "$1 was removed — gh is baked into the image and keys come only from .sandcastle/.env (docs/specs/install-refactor.md)" ;;
+    --afk)             AFK=1; shift ;;
     --skip-build)      SKIP_BUILD=1; shift ;;
     --clean)           CLEAN=1; shift ;;
     --yes)             YES=1; shift ;;
@@ -157,6 +168,20 @@ done
 [[ -d "$REPO" ]] || die "Repo directory not found: $REPO"
 REPO="$(cd "$REPO" && pwd)"
 [[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository."
+
+# --- mode resolution (docs/specs/install-refactor.md §2) ------------------------
+if [[ "$AFK" -eq 1 ]]; then
+  TRACKER="${TRACKER:-github-issues}"   # AFK default: stock tracker + gh snippet
+  TEMPLATE="${TEMPLATE:-blank}"
+else
+  [[ -n "$TEMPLATE" ]] && die "--template is AFK-only — the interactive scaffold is installer-authored."
+  TRACKER="${TRACKER:-custom}"
+fi
+
+# Image tags (spec §5/§8): neither build may clobber the other's tag.
+IMAGE_NAME="$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"
+IMAGE="sandcastle:$IMAGE_NAME"
+IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
 # --- --clean: uninstall — remove everything the init scripts installed into the
 #     repo, then exit. Removes .sandcastle/ (Dockerfile, main/tui.mts,
@@ -209,10 +234,11 @@ if [[ "$CLEAN" -eq 1 ]]; then
   elif [[ -f package.json ]]; then
     warn "node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."
   fi
-  IMAGE="sandcastle:$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"
-  if have docker && docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    info "sandbox image left in place (outside this repo) — remove with: docker rmi $IMAGE"
-  fi
+  for TAG in "$IMAGE" "$IMAGE_AFK"; do
+    if have docker && docker image inspect "$TAG" >/dev/null 2>&1; then
+      info "sandbox image left in place (outside this repo) — remove with: docker rmi $TAG"
+    fi
+  done
   info "host-side files (~/.pi, ~/.agents) are never touched."
   if [[ "$CLEAN_FAILED" -eq 1 ]]; then
     warn "uninstall finished WITH WARNINGS — see above (scaffold is gone; fix the remaining issue manually)"
@@ -221,6 +247,64 @@ if [[ "$CLEAN" -eq 1 ]]; then
   fi
   exit 0
 fi
+
+# --- .env gate (docs/specs/install-refactor.md §6) -------------------------------
+# .sandcastle/.env is the single key source: write-once, 0600 every run,
+# gitignored, values never echoed. Validated BEFORE anything else is written
+# or checked; --yes does not bypass it. (On a fresh repo this creates the
+# template, then validation fails — nothing else is provisioned until the
+# key(s) are pasted in.)
+ENV_DIR="$REPO/.sandcastle"
+ENV_FILE="$ENV_DIR/.env"
+ENV_EXAMPLE="$ENV_DIR/.env.example"
+[[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
+
+# Canonical template — committed as .env.example (no secrets), rewritten
+# idempotently every run. .env is created from it ONCE; never overwritten.
+ENV_TEMPLATE=$(cat <<'ENV_TEMPLATE_EOF'
+# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.
+GREENPT_API_KEY=
+# GitHub token for the in-container gh CLI — required for AFK (github-issues);
+# optional interactively (only needed if you switch the tracker to github-issues).
+GH_TOKEN=
+# TODO: add any env vars your issue tracker needs (e.g. an API token).
+# See .sandcastle/SETUP_ISSUE_TRACKER.md
+ENV_TEMPLATE_EOF
+)
+
+if [[ -f "$ENV_FILE" ]]; then
+  info "$ENV_FILE already exists — leaving it untouched (write-once)."
+else
+  printf '%s\n' "$ENV_TEMPLATE" > "$ENV_FILE"
+  info "wrote $ENV_FILE from the canonical template — paste your key(s) there."
+fi
+chmod 600 "$ENV_FILE"
+printf '%s\n' "$ENV_TEMPLATE" > "$ENV_EXAMPLE"   # idempotent rewrite, no secrets
+touch "$ENV_DIR/.gitignore"
+grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
+grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
+grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
+
+# Validation matrix (spec §6): required = GREENPT_API_KEY (both modes) +
+# GH_TOKEN (AFK; interactive only with --issue-tracker github-issues). Missing,
+# empty, or PASTE_* placeholder values all fail. Values are never echoed.
+env_value_of() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2-; }
+MISSING_KEYS=""
+for REQ_KEY in GREENPT_API_KEY GH_TOKEN; do
+  if [[ "$REQ_KEY" == "GH_TOKEN" && "$AFK" -eq 0 && "$TRACKER" != "github-issues" ]]; then
+    continue   # optional in this configuration
+  fi
+  REQ_VAL="$(env_value_of "$REQ_KEY")"
+  if [[ -z "$REQ_VAL" || "$REQ_VAL" == PASTE_* ]]; then
+    MISSING_KEYS="$MISSING_KEYS $REQ_KEY"
+  fi
+done
+if [[ -n "$MISSING_KEYS" ]]; then
+  die "Missing required key(s) in $ENV_FILE:$MISSING_KEYS
+Edit the file (0600, gitignored), paste a dedicated low-limit key after each
+'KEY=' line, then re-run this installer. Nothing has been provisioned yet."
+fi
+info "key check OK: $ENV_FILE has all required keys (values not shown)."
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
@@ -238,11 +322,6 @@ esac
 # user.name/user.email) — without it, commits made in the sandbox fail.
 git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name >/dev/null 2>&1 \
   || warn "No git user.name on host — pi cannot commit inside the sandbox until one exists."
-
-if [[ "$TRACKER" == "github-issues" && "$GH_CLI" -eq 0 ]]; then
-  warn "--issue-tracker github-issues without --gh-cli: the scaffold's issue commands run 'gh …' inside the"
-  warn "container, but gh is NOT installed by default. Re-run with --gh-cli (or bake gh into the image yourself)."
-fi
 
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
   || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max)"
@@ -262,12 +341,18 @@ APIKEY_RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
 [[ "$APIKEY_REF" =~ $APIKEY_RE ]] \
   || die "Your models.json greenpt.apiKey is NOT an env-var reference (got: <redacted non-ref value>).
 Refusing to continue: bake env-var references into images, never literal keys.
-Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" and export that var."
+Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env."
 KEY_VAR_NAME="$(printf '%s' "$APIKEY_REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
 BASE_URL="$(jq -r '.providers.greenpt.baseUrl' "$MODELS_SRC")"
 info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at request time)"
 
 cd "$REPO"
+
+# --- AFK scaffold generation lands in ticket #14 (B3) ----------------------------
+if [[ "$AFK" -eq 1 ]]; then
+  info "AFK mode: flags + key gate OK (template=$TEMPLATE, tracker=$TRACKER)."
+  die "AFK scaffold generation is not implemented yet — ticket #14 (B3). Nothing was written."
+fi
 
 # --- 1) repo dependencies ----------------------------------------------------
 info "Ensuring npm package.json + devDependencies ($REPO)…"
@@ -285,21 +370,25 @@ else
 fi
 
 # --- 2) sandcastle init (non-interactive) --------------------------------------
-if [[ -d .sandcastle ]]; then
-  warn ".sandcastle already exists — leaving it in place, only patching."
+DF=".sandcastle/Dockerfile"
+if [[ -f "$DF" ]]; then
+  warn ".sandcastle scaffold already exists — leaving it in place, only patching."
 else
-  info "Running: npx @ai-hero/sandcastle init (agent=pi, sandbox=docker, template=$TEMPLATE, tracker=$TRACKER)…"
+  # NOTE (ticket #13/B2): the interactive path stops running stock init
+  # entirely — it writes its scaffold directly. Until then, init still runs
+  # with the historical default template; --template (AFK-only) never
+  # reaches the interactive path.
+  info "Running: npx @ai-hero/sandcastle init (agent=pi, sandbox=docker, template=simple-loop, tracker=$TRACKER)…"
   npx --yes @ai-hero/sandcastle init \
     --agent pi \
     --model "$MODEL" \
     --sandbox docker \
-    --template "$TEMPLATE" \
+    --template simple-loop \
     --issue-tracker "$TRACKER" \
     --build-image false \
     --install-template-deps true
 fi
 
-DF=".sandcastle/Dockerfile"
 [[ -f "$DF" ]] || die "No .sandcastle/Dockerfile — this scaffold expects the docker sandbox provider."
 
 # --- 2b) baked GreenPT models.json (REGENERATED EVERY RUN) -----------------------
@@ -550,7 +639,9 @@ fi
 GH_INSTALLER=".sandcastle/install-gh-cli.sh"
 GH_HOOK_BLOCK=""
 GH_READY_NOTE=""
-if [[ "$GH_CLI" -eq 1 ]]; then
+if false; then   # --gh-cli flag REMOVED (spec §2): the installer branch below is dead.
+                 # Kept until ticket #13 deletes the whole mechanism; the else
+                 # branch (legacy-artifact cleanup) is what always runs now.
   info "Writing $GH_INSTALLER (runtime gh installer — runs INSIDE the container at start)…"
   cat > "$GH_INSTALLER" <<'GH_INSTALLER_EOF'
 #!/bin/sh
@@ -726,34 +817,7 @@ else
   fi
 fi
 
-# --- 4) .env (key inherited from your shell unless pasted in) -------------------
-ENV_FILE=".sandcastle/.env"
-if [[ -f "$ENV_FILE" ]]; then
-  warn ".sandcastle/.env already exists — not overwriting."
-  grep -q "^${KEY_VAR_NAME}=" "$ENV_FILE" || printf '%s\n' "${KEY_VAR_NAME}=" >> "$ENV_FILE"
-else
-  printf '%s\n' \
-    "# GreenPT key for the interactive pi TUI (the models.json baked into the image" \
-    "# references \${${KEY_VAR_NAME}}). Two options:" \
-    "#   1. Leave the line below EMPTY (recommended): the key is taken from your" \
-    "#      shell env at launch — export ${KEY_VAR_NAME}=... before pi-tui.sh." \
-    "#   2. Paste a DEDICATED low-limit key after the = (file is 0600 + gitignored)." \
-    "${KEY_VAR_NAME}=" > "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
-  info "wrote $ENV_FILE (key inherited from your shell env unless pasted in)."
-fi
-touch .sandcastle/.gitignore
-grep -q '^\.env$' .sandcastle/.gitignore 2>/dev/null || printf '%s\n' '.env' >> .sandcastle/.gitignore
-grep -q '^pi-sessions/$' .sandcastle/.gitignore 2>/dev/null || printf '%s\n' 'pi-sessions/' >> .sandcastle/.gitignore
-grep -q '^\.image-build-hash$' .sandcastle/.gitignore 2>/dev/null || printf '%s\n' '.image-build-hash' >> .sandcastle/.gitignore
-
-# fix the scaffolded .env.example in place (keeps any tracker variables it may carry)
-if [[ -f .sandcastle/.env.example ]] && grep -q 'ANTHROPIC_API_KEY' .sandcastle/.env.example; then
-  if sed --version >/dev/null 2>&1; then SED_I=(sed -i); else SED_I=(sed -i ''); fi
-  "${SED_I[@]}" \
-    -e 's|^# Anthropic API key|# GreenPT (OpenAI-compatible) — leave empty to inherit from your shell env, or paste a DEDICATED low-limit key|' \
-    -e "s|^ANTHROPIC_API_KEY=|${KEY_VAR_NAME}=|" .sandcastle/.env.example
-fi
+# --- 4) .env — handled by the .env gate before any docker checks (spec §6) -------
 
 # --- 5) interactive entry (tui.mts) + launcher ----------------------------------
 # Re-generated on every run so --model/--thinking changes take effect without a
@@ -869,8 +933,7 @@ cat > .sandcastle/pi-tui.sh <<'LAUNCHER_EOF'
 #   .sandcastle/pi-tui.sh -c               # continue the most recent session
 #   .sandcastle/pi-tui.sh -r               # pick a session to resume
 #
-# The GreenPT key comes from $GREENPT_API_KEY (export it) or from
-# .sandcastle/.env (0600, gitignored) if you pasted it there.
+# The GreenPT key comes from .sandcastle/.env only (0600, gitignored).
 # Run from a real terminal — the TUI needs a TTY.
 set -euo pipefail
 
@@ -881,21 +944,14 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
-if [[ -z "${GREENPT_API_KEY:-}" ]] && ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
-  echo "WARNING: \$GREENPT_API_KEY is not exported and .sandcastle/.env has no key." >&2
-  echo "         pi will fail on the first request. Export a DEDICATED low-limit key:" >&2
-  echo "           export GREENPT_API_KEY=..." >&2
+if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
+  echo "WARNING: .sandcastle/.env has no key — pi will fail on the first request." >&2
+  echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
 fi
 
 exec npx --yes tsx .sandcastle/tui.mts "$@"
 LAUNCHER_EOF
 chmod +x .sandcastle/pi-tui.sh
-
-# --- combined key check (host env OR .env) --------------------------------------
-if [[ -z "${GREENPT_API_KEY:-}" ]] && ! grep -q '^GREENPT_API_KEY=.\+' "$ENV_FILE" 2>/dev/null; then
-  warn "\$GREENPT_API_KEY is not set in this shell and $ENV_FILE has no key —"
-  warn "export it before launching (or paste a DEDICATED low-limit key into $ENV_FILE)."
-fi
 
 # --- 6) build + smoke test ------------------------------------------------------
 IMAGE="sandcastle:$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"
@@ -1024,7 +1080,6 @@ cat <<NEXT_EOF
 Interactive sandbox ready. Launch the pi TUI in THIS repo:
 
   cd $REPO
-  export GREENPT_API_KEY=...   # dedicated low-limit key; or paste it into .sandcastle/.env
   .sandcastle/pi-tui.sh        # TUI, bound to your working tree
   .sandcastle/pi-tui.sh "fix the lint errors"   # with an initial prompt
   .sandcastle/pi-tui.sh -c     # continue your most recent sandbox session
@@ -1064,7 +1119,8 @@ ${GH_READY_NOTE}
     misbehave (macOS <-> linux), just ask pi to run 'npm install' inside.
 
 Security reminders (same posture as the AFK flow):
-  - Only $KEY_VAR_NAME enters the container (shell env or .sandcastle/.env).
+  - Only $KEY_VAR_NAME enters the container — sourced from .sandcastle/.env
+    alone (0600, gitignored). Host env values are never inherited.
   - The container has no push credential and no SSH keys; YOU push.
   - Treat repo content as untrusted inside the sandbox; check GreenPT spend
     controls — a TUI session can burn tokens just like an AFK run.
