@@ -13,10 +13,40 @@ delete process.env.GH_TOKEN;
 // Run this with: npx tsx .sandcastle/main.mts
 // Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
 
-await run({
-  agent: pi("glm-5.3-flash:medium"),
+const AFK_AGENT = pi("glm-5.3-flash:medium");
+
+const runResult = await run({
+  agent: AFK_AGENT,
   maxIterations: 3,
   branchStrategy: { type: "merge-to-head" },
   sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk" }),
   promptFile: "./.sandcastle/prompt.md",
 });
+
+// Errored-turn guard (#18, local mitigation for upstream #17): pi exits 0
+// even when the final model turn errored (e.g. 401 from a present-but-invalid
+// key), so run() would report success for a run that did nothing. Inspect the
+// LAST assistant message of the captured session and exit non-zero when its
+// stopReason is "error". Removable once pi fixes print-mode exit semantics.
+try {
+  const lastIteration = runResult.iterations[runResult.iterations.length - 1];
+  const rawSession = lastIteration?.sessionId
+    ? await AFK_AGENT.sessionStorage?.readHostSession?.(process.cwd(), lastIteration.sessionId)
+    : undefined;
+  if (rawSession) {
+    const sessionLines = rawSession.trimEnd().split("\n");
+    for (let i = sessionLines.length - 1; i >= 0; i--) {
+      let entry;
+      try { entry = JSON.parse(sessionLines[i]); } catch { continue; }
+      if (entry?.type === "message" && entry.message?.role === "assistant") {
+        if (entry.message.stopReason === "error") {
+          console.error(`AFK guard: final model turn errored (${entry.message.errorMessage ?? "unknown"}) — exiting 1 (see #17/#18).`);
+          process.exit(1);
+        }
+        break;
+      }
+    }
+  }
+} catch {
+  // The guard must never break a healthy run; diagnostics live in the session log.
+}

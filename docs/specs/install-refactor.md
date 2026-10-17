@@ -59,6 +59,7 @@ mv .sandcastle/Dockerfile .sandcastle/Dockerfile.afk   # check-first, idempotent
 3. `branchStrategy: { type: "merge-to-head" }`
 4. `sandbox: docker({ imageName: "sandcastle:<repo>-afk" })`
 5. security guard at the top of the file: `delete process.env.GREENPT_API_KEY; delete process.env.GH_TOKEN;`
+6. errored-turn exit guard after the `run()` call (#18, local mitigation for upstream #17): pi exits 0 even when the final model turn errored (`stopReason: "error"` — e.g. a 401 from a present-but-invalid key), so a run that did nothing would report success. The guard reads the captured session (`iterations[].sessionId` + the provider's `sessionStorage.readHostSession`), finds the LAST assistant message, and `process.exit(1)` when its `stopReason` is `"error"`. Wrapped in try/catch so it can never break a healthy run; removable once pi fixes print-mode exit semantics.
 
 **"Stock posture", precisely (ADR-0003):** the AFK scaffold is init output plus the enumerated pass — no other machinery. Every pass item is a stock sandcastle/pi option, each verified: `docker({imageName})` — `index.d.ts:505`; the `:<thinking>` model suffix — pi `docs/cli.md:65-70`; `maxIterations`/`branchStrategy` — stock `run()` options, and the exact trio is what the current `.sandcastle/main.mts` already runs in production.
 

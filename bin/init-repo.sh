@@ -30,9 +30,9 @@
 #   --skip-build            scaffold only; skip the docker image build + smoke tests
 #
 # AFK mode (--afk, spec §4): stock `sandcastle init` output + exactly one
-# 5-item parameterization pass on main.mts (thinking-as-model-suffix,
+# 6-item parameterization pass on main.mts (thinking-as-model-suffix,
 # maxIterations 3, merge-to-head, docker({imageName}), host-env deletion
-# guard) — no other machinery (ADR-0003). Init runs in a scratch dir and its
+# guard, errored-turn exit guard #18) — no other machinery (ADR-0003). Init runs in a scratch dir and its
 # own files are copied in: the §6 .env gate creates .sandcastle/ before
 # provisioning and stock scaffold refuses when that directory exists, so
 # in-repo init is impossible by design (the §4 fallback, made deterministic).
@@ -426,7 +426,7 @@ fi
 
 # --- 1b) AFK path (docs/specs/install-refactor.md §4, ADR-0003) ------------------
 # Stock posture: the AFK scaffold is stock `sandcastle init` output plus
-# exactly one 5-item parameterization pass on main.mts. In-repo init can never
+# exactly one 6-item parameterization pass on main.mts. In-repo init can never
 # run: the §6 gate creates .sandcastle/ (write-once .env) BEFORE provisioning
 # and stock scaffold refuses when that directory exists — so the §4 fallback
 # applies, made deterministic: the REAL stock init runs in a scratch dir
@@ -434,7 +434,7 @@ fi
 # files are copied in. Interactive-owned files (Dockerfile, tui.mts,
 # pi-tui.sh, .pi/ dirs — §5) are never read or written here.
 if [[ "$AFK" -eq 1 ]]; then
-  info "AFK mode: stock init → Dockerfile.afk → 5-item pass → image $IMAGE_AFK."
+  info "AFK mode: stock init → Dockerfile.afk → 6-item pass → image $IMAGE_AFK."
   SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
   [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed."
 
@@ -490,7 +490,7 @@ AFK_MODELS_EOF
   grep -q '^COPY .sandcastle/models.json /home/agent/.pi/agent/models.json' "$AFK_DF" \
     || { rm -rf "$AFK_TMP"; die "Dockerfile.afk generation failed (models.json COPY block not inserted)."; }
 
-  # --- main.mts: stock output + the 5-item parameterization pass (the ONLY
+  # --- main.mts: stock output + the 6-item parameterization pass (the ONLY
   # post-init edit, per ADR-0003). Regenerated every run: installer re-runs
   # reset main.mts to the deterministic stock+pass shape (hand-edits do not
   # survive an installer re-run — keep them in git or re-apply them).
@@ -509,8 +509,14 @@ AFK_MODELS_EOF
       print "delete process.env.GH_TOKEN;"
       guard_done=1
     }
+    $0 == "await run({" && !run_done {
+      print "const AFK_AGENT = pi(\"" model ":" thinking "\");"
+      print ""
+      print "const runResult = await run({"
+      run_done=1; next
+    }
     $0 ~ ("^  agent: pi\\(\"" model "\"\\),$") {
-      print "  agent: pi(\"" model ":" thinking "\"),"
+      print "  agent: AFK_AGENT,"
       print "  maxIterations: 3,"
       print "  branchStrategy: { type: \"merge-to-head\" },"
       agent_done=1; next
@@ -523,6 +529,7 @@ AFK_MODELS_EOF
     END {
       missing = ""
       if (!guard_done) missing = missing " env-guard"
+      if (!run_done) missing = missing " run-line"
       if (!agent_done) missing = missing " agent-line/maxIterations/branchStrategy"
       if (!sandbox_done) missing = missing " sandbox-imageName"
       if (missing != "") {
@@ -530,11 +537,49 @@ AFK_MODELS_EOF
         exit 3
       }
     }
-  ' "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "5-item parameterization pass failed — stock main.mts shape unexpected."; }
+  ' "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "6-item parameterization pass failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
+
+  # --- item 6: errored-turn exit guard (#18; mitigates upstream #17). pi exits
+  # 0 even when the final model turn errored, so run() would report success
+  # for a run that did nothing. Appended after run(): read the LAST assistant
+  # message of the captured session; exit 1 on stopReason === "error".
+  cat >> "$AFK_MAIN" <<'AFK_GUARD_EOF'
+
+// Errored-turn guard (#18, local mitigation for upstream #17): pi exits 0
+// even when the final model turn errored (e.g. 401 from a present-but-invalid
+// key), so run() would report success for a run that did nothing. Inspect the
+// LAST assistant message of the captured session and exit non-zero when its
+// stopReason is "error". Removable once pi fixes print-mode exit semantics.
+try {
+  const lastIteration = runResult.iterations[runResult.iterations.length - 1];
+  const rawSession = lastIteration?.sessionId
+    ? await AFK_AGENT.sessionStorage?.readHostSession?.(process.cwd(), lastIteration.sessionId)
+    : undefined;
+  if (rawSession) {
+    const sessionLines = rawSession.trimEnd().split("\n");
+    for (let i = sessionLines.length - 1; i >= 0; i--) {
+      let entry;
+      try { entry = JSON.parse(sessionLines[i]); } catch { continue; }
+      if (entry?.type === "message" && entry.message?.role === "assistant") {
+        if (entry.message.stopReason === "error") {
+          console.error(`AFK guard: final model turn errored (${entry.message.errorMessage ?? "unknown"}) — exiting 1 (see #17/#18).`);
+          process.exit(1);
+        }
+        break;
+      }
+    }
+  }
+} catch {
+  // The guard must never break a healthy run; diagnostics live in the session log.
+}
+AFK_GUARD_EOF
+
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
-  for PAT in "maxIterations: 3" 'branchStrategy: { type: "merge-to-head" }' \
+  for PAT in "const runResult = await run(" "const AFK_AGENT = pi(" \
+             'entry.message.stopReason === "error"' "maxIterations: 3" \
+             'branchStrategy: { type: "merge-to-head" }' \
              "imageName: \"$IMAGE_AFK\"" "pi(\"$MODEL:$THINKING\")" \
              "delete process.env.GREENPT_API_KEY" "delete process.env.GH_TOKEN"; do
     grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
