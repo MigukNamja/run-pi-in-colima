@@ -298,7 +298,10 @@ grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '
 # Validation matrix (spec §6): required = GREENPT_API_KEY (both modes) +
 # GH_TOKEN (AFK; interactive only with --issue-tracker github-issues). Missing,
 # empty, or PASTE_* placeholder values all fail. Values are never echoed.
-env_value_of() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2-; }
+# NB: the || true covers the no-matching-line case (older .env predating a
+# template key) — under pipefail it would otherwise kill the script silently
+# instead of reaching the missing-key die below.
+env_value_of() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- || true; }
 MISSING_KEYS=""
 for REQ_KEY in GREENPT_API_KEY GH_TOKEN; do
   if [[ "$REQ_KEY" == "GH_TOKEN" && "$AFK" -eq 0 && "$TRACKER" != "github-issues" ]]; then
@@ -357,6 +360,19 @@ BASE_URL="$(jq -r '.providers.greenpt.baseUrl' "$MODELS_SRC")"
 info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at request time)"
 
 cd "$REPO"
+
+# --- secret-literal gate (spec §8): generated runner files must never carry
+# --- key material — they are re-buildable, committed artifacts. Patterns are
+# --- deliberately broad (any provider's common token shapes).
+secret_literal_gate() {
+  local f
+  for f in "$@"; do
+    [[ -f "$f" ]] || continue
+    if grep -Eq 'sk-[A-Za-z0-9]{8}|ghp_[A-Za-z0-9]{8}|github_pat_[A-Za-z0-9_]{8}|xox[bap]-[A-Za-z0-9]|AKIA[0-9A-Z]{16}' "$f"; then
+      die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
+    fi
+  done
+}
 
 # --- shared: baked models.json (REGENERATED EVERY RUN; renamed from
 # --- greenpt-models.json) — spec §5: models.json is a shared file, identical
@@ -523,6 +539,9 @@ AFK_MODELS_EOF
              "delete process.env.GREENPT_API_KEY" "delete process.env.GH_TOKEN"; do
     grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
+
+  # --- secret-literal gate over the AFK-generated files (spec §8)
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/prompt.md
 
   # --- prompt.md: copy ONLY if absent — it is the user's task description.
   [[ -f .sandcastle/prompt.md ]] || cp "$INIT_SC/prompt.md" .sandcastle/prompt.md
@@ -1066,7 +1085,10 @@ exec npx --yes tsx .sandcastle/tui.mts "$@"
 LAUNCHER_EOF
 chmod +x .sandcastle/pi-tui.sh
 
-# --- 6) build + smoke test ------------------------------------------------------
+  # --- secret-literal gate over the interactive-generated files (spec §8)
+  secret_literal_gate "$DF" .sandcastle/tui.mts
+
+  # --- 6) build + smoke test ------------------------------------------------------
 # IMAGE / IMAGE_AFK are defined right after flag parsing (single source).
 HASH_FILE=".sandcastle/.image-build-hash"
 # Image inputs are the Dockerfile + baked models.json (+ advisor.json when
