@@ -1,0 +1,4 @@
+# Not part of the repo
+.venv/
+.vscode/
+.DS_Store
