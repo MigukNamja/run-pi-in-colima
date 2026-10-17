@@ -1,0 +1,27 @@
+{
+  "name": "run-pi-in-colima",
+  "version": "1.0.0",
+  "description": "/Users/davidharris/afk/bin/afk-init-repo.sh /path/to/repo Then, inside the repo:   1. Paste a DEDICATED low-limit GreenPT key into .sandcastle/.env      (GREENPT_API_KEY=...) — not your main key. File is chmod 600 and gitignored.   2. Review .sandcastle/prompt.md and .sandcastle/main.mts   3. Dry run first (report §10): tiny task, maxIterations: 1   4. Walk away:   npx tsx .sandcastle/main.mts",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MigukNamja/run-pi-in-colima.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/MigukNamja/run-pi-in-colima/issues"
+  },
+  "homepage": "https://github.com/MigukNamja/run-pi-in-colima#readme",
+  "private": "true",
+  "devDependencies": {
+    "@ai-hero/sandcastle": "^0.12.0",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  }
+}

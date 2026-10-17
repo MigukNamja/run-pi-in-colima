@@ -1,0 +1,5 @@
+.env
+logs/
+worktrees/
+pi-sessions/
+.image-build-hash
