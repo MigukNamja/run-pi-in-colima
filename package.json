@@ -1,7 +1,7 @@
 {
   "name": "run-pi-in-colima",
   "version": "1.0.0",
-  "description": "/Users/davidharris/afk/bin/afk-init-repo.sh /path/to/repo Then, inside the repo:   1. Paste a DEDICATED low-limit GreenPT key into .sandcastle/.env      (GREENPT_API_KEY=...) — not your main key. File is chmod 600 and gitignored.   2. Review .sandcastle/prompt.md and .sandcastle/main.mts   3. Dry run first (report §10): tiny task, maxIterations: 1   4. Walk away:   npx tsx .sandcastle/main.mts",
+  "description": "Wire up pi + GreenPT + Sandcastle in a git repo on colima, in one of two modes: interactive pi TUI (bin/init-repo.sh) or unattended AFK runner (bin/init-repo.sh --afk). Keys live only in .sandcastle/.env (0600, gitignored). See docs/specs/install-refactor.md.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

@@ -29,6 +29,18 @@
 #                           key validation)
 #   --skip-build            scaffold only; skip the docker image build + smoke tests
 #
+# AFK mode (--afk, spec §4): stock `sandcastle init` output + exactly one
+# 5-item parameterization pass on main.mts (thinking-as-model-suffix,
+# maxIterations 3, merge-to-head, docker({imageName}), host-env deletion
+# guard) — no other machinery (ADR-0003). Init runs in a scratch dir and its
+# own files are copied in: the §6 .env gate creates .sandcastle/ before
+# provisioning and stock scaffold refuses when that directory exists, so
+# in-repo init is impossible by design (the §4 fallback, made deterministic).
+# The AFK image (sandcastle:<repo>-afk) is built from Dockerfile.afk = init's
+# Dockerfile + the pi package rename + a models.json COPY. The runner is
+# `npm run sandcastle` (npx tsx .sandcastle/main.mts); run() never builds —
+# this installer is the sole build point.
+#
 # Keys (docs/specs/install-refactor.md §6): .sandcastle/.env is the ONLY source.
 # The installer writes it once from the canonical template (0600, gitignored)
 # and validates it BEFORE provisioning anything: GREENPT_API_KEY is required in
@@ -281,6 +293,7 @@ touch "$ENV_DIR/.gitignore"
 grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
 grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
+grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
 
 # Validation matrix (spec §6): required = GREENPT_API_KEY (both modes) +
 # GH_TOKEN (AFK; interactive only with --issue-tracker github-issues). Missing,
@@ -345,11 +358,40 @@ info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at requ
 
 cd "$REPO"
 
-# --- AFK scaffold generation lands in ticket #14 (B3) ----------------------------
-if [[ "$AFK" -eq 1 ]]; then
-  info "AFK mode: flags + key gate OK (template=$TEMPLATE, tracker=$TRACKER)."
-  die "AFK scaffold generation is not implemented yet — ticket #14 (B3). Nothing was written."
+# --- shared: baked models.json (REGENERATED EVERY RUN; renamed from
+# --- greenpt-models.json) — spec §5: models.json is a shared file, identical
+# --- content from either mode's writer. Called by both install paths.
+# Idempotency: always re-derive from the host config so a re-run picks up models
+# you added to ~/.pi/agent/models.json since the last run. Same literal-key
+# validation as the host-side safety check (defense-in-depth).
+generate_models_file() {
+MODELS_FILE=".sandcastle/models.json"
+MODELS_CHANGED=0
+jq '{providers: {greenpt: .providers.greenpt}}' "$MODELS_SRC" > "$MODELS_FILE.new"
+if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$MODELS_FILE.new"; then
+  rm -f "$MODELS_FILE.new"
+  die "Generated models.json looks like it contains a literal key — aborted."
 fi
+if [[ -f "$MODELS_FILE" ]] && cmp -s "$MODELS_FILE" "$MODELS_FILE.new"; then
+  rm -f "$MODELS_FILE.new"
+  info "models.json: matches host config (unchanged)"
+else
+  if [[ -f "$MODELS_FILE" ]]; then
+    MODELS_CHANGED=1
+    info "models.json: host config changed — image rebuild required"
+  else
+    info "models.json: generated from host config"
+  fi
+  mv "$MODELS_FILE.new" "$MODELS_FILE"
+fi
+# Legacy name migration: greenpt-models.json is gone (renamed to models.json,
+# spec §3). Interactive-owned — safe to delete; if git-tracked, commit the
+# deletion.
+if [[ -f .sandcastle/greenpt-models.json ]]; then
+  rm -f .sandcastle/greenpt-models.json
+  info "removed legacy .sandcastle/greenpt-models.json (renamed to models.json — commit the deletion)"
+fi
+}
 
 # --- 1) repo dependencies ----------------------------------------------------
 info "Ensuring npm package.json + devDependencies ($REPO)…"
@@ -366,7 +408,252 @@ else
   npm install --save-dev @ai-hero/sandcastle tsx zod
 fi
 
-# --- 2) interactive scaffold — installer-AUTHORED, stock init is NEVER run ------
+# --- 1b) AFK path (docs/specs/install-refactor.md §4, ADR-0003) ------------------
+# Stock posture: the AFK scaffold is stock `sandcastle init` output plus
+# exactly one 5-item parameterization pass on main.mts. In-repo init can never
+# run: the §6 gate creates .sandcastle/ (write-once .env) BEFORE provisioning
+# and stock scaffold refuses when that directory exists — so the §4 fallback
+# applies, made deterministic: the REAL stock init runs in a scratch dir
+# (byte-identical output; no bespoke templates anywhere) and the AFK-owned
+# files are copied in. Interactive-owned files (Dockerfile, tui.mts,
+# pi-tui.sh, .pi/ dirs — §5) are never read or written here.
+if [[ "$AFK" -eq 1 ]]; then
+  info "AFK mode: stock init → Dockerfile.afk → 5-item pass → image $IMAGE_AFK."
+  SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
+  [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed."
+
+  AFK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/afk-init.XXXXXX")"
+  # Non-interactive init requires EVERY choice flag — including --create-label,
+  # which the spec's command line omits (verified in @ai-hero/sandcastle
+  # dist/main.js: resolveConfirmFlag fails without it when no TTY). The label
+  # creation itself runs `gh label create` in the scratch dir (a no-git dir —
+  # silently ignored by init), so provisioning stays offline-safe.
+  if ! ( cd "$AFK_TMP" && node "$SC_CLI" init \
+          --agent pi --sandbox docker --template "$TEMPLATE" \
+          --issue-tracker "$TRACKER" --model "$MODEL" \
+          --create-label true --build-image false --install-template-deps true ); then
+    rm -rf "$AFK_TMP"
+    die "stock init failed — see output above. (Every choice flag is passed; if this persists it is an installer bug.)"
+  fi
+  INIT_SC="$AFK_TMP/.sandcastle"
+  [[ -f "$INIT_SC/Dockerfile" && -f "$INIT_SC/main.mts" && -f "$INIT_SC/prompt.md" ]] \
+    || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing."; }
+  mkdir -p .sandcastle
+
+  # --- models.json (shared file, spec §5): regenerated from the host config.
+  generate_models_file
+
+  # --- Dockerfile.afk (spec §4 AFK image): init output + two documented fixes:
+  #   1. the stock template pins the deprecated @mariozechner/pi-coding-agent;
+  #      use the current @earendil-works release (the same package the
+  #      interactive image installs — models.json semantics must match the
+  #      running pi).
+  #   2. COPY models.json into a pre-created agent-owned dir (a root-owned
+  #      ~/.pi/agent makes pi fail to load models.json at startup).
+  # NOTE: `sandcastle docker build-image --dockerfile …` builds with the REPO
+  # ROOT as context (dist/chunk-CP3TYXZA.js: `docker build -f resolve(dockerfile) .`),
+  # so the COPY source path is .sandcastle/models.json.
+  AFK_DF=".sandcastle/Dockerfile.afk"
+  sed 's|@mariozechner/pi-coding-agent|@earendil-works/pi-coding-agent|' \
+    "$INIT_SC/Dockerfile" > "$AFK_TMP/Dockerfile.fixed"
+  cat > "$AFK_TMP/models-block" <<'AFK_MODELS_EOF'
+# models.json — generated from the host ~/.pi/agent/models.json (no secrets:
+# apiKey is an env-var reference resolved at request time). The dir must exist
+# and be agent-owned BEFORE the COPY — a root-owned ~/.pi/agent makes pi fail
+# to load models.json at startup. NOTE: the stock recipe renames the user but
+# NOT the group (it stays "node"), so chown agent:agent would fail — use the
+# numeric build args, same as the interactive Dockerfile.
+RUN mkdir -p /home/agent/.pi/agent
+COPY .sandcastle/models.json /home/agent/.pi/agent/models.json
+RUN chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi
+AFK_MODELS_EOF
+  awk 'NR==FNR { block = block $0 ORS; next }
+       /^USER / && !done { printf "%s", block; done=1 }
+       { print }' \
+    "$AFK_TMP/models-block" "$AFK_TMP/Dockerfile.fixed" > "$AFK_DF"
+  grep -q '^COPY .sandcastle/models.json /home/agent/.pi/agent/models.json' "$AFK_DF" \
+    || { rm -rf "$AFK_TMP"; die "Dockerfile.afk generation failed (models.json COPY block not inserted)."; }
+
+  # --- main.mts: stock output + the 5-item parameterization pass (the ONLY
+  # post-init edit, per ADR-0003). Regenerated every run: installer re-runs
+  # reset main.mts to the deterministic stock+pass shape (hand-edits do not
+  # survive an installer re-run — keep them in git or re-apply them).
+  cp "$INIT_SC/main.mts" ".sandcastle/main.mts"
+  AFK_MAIN=".sandcastle/main.mts"
+  awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" '
+    /^import / { seen_import=1; print; next }
+    !guard_done && seen_import {
+      print ""
+      print "// Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env"
+      print "// values must NEVER reach the container — keys come only from"
+      print "// .sandcastle/.env (resolveEnv reads the file first). Deleting these"
+      print "// kills the only leak path: an empty .env value falling through to an"
+      print "// inherited host variable."
+      print "delete process.env.GREENPT_API_KEY;"
+      print "delete process.env.GH_TOKEN;"
+      guard_done=1
+    }
+    $0 ~ ("^  agent: pi\\(\"" model "\"\\),$") {
+      print "  agent: pi(\"" model ":" thinking "\"),"
+      print "  maxIterations: 3,"
+      print "  branchStrategy: { type: \"merge-to-head\" },"
+      agent_done=1; next
+    }
+    $0 == "  sandbox: docker()," {
+      print "  sandbox: docker({ imageName: \"" image "\" }),"
+      sandbox_done=1; next
+    }
+    { print }
+    END {
+      missing = ""
+      if (!guard_done) missing = missing " env-guard"
+      if (!agent_done) missing = missing " agent-line/maxIterations/branchStrategy"
+      if (!sandbox_done) missing = missing " sandbox-imageName"
+      if (missing != "") {
+        print "parameterization pass incomplete — main.mts shape drifted from the stock template; anchors missing:" missing > "/dev/stderr"
+        exit 3
+      }
+    }
+  ' "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "5-item parameterization pass failed — stock main.mts shape unexpected."; }
+  mv "$AFK_MAIN.new" "$AFK_MAIN"
+  node --experimental-strip-types --check "$AFK_MAIN" \
+    || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
+  for PAT in "maxIterations: 3" 'branchStrategy: { type: "merge-to-head" }' \
+             "imageName: \"$IMAGE_AFK\"" "pi(\"$MODEL:$THINKING\")" \
+             "delete process.env.GREENPT_API_KEY" "delete process.env.GH_TOKEN"; do
+    grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
+  done
+
+  # --- prompt.md: copy ONLY if absent — it is the user's task description.
+  [[ -f .sandcastle/prompt.md ]] || cp "$INIT_SC/prompt.md" .sandcastle/prompt.md
+  # SETUP_ISSUE_TRACKER.md: stock github-issues writes none; only a custom
+  # tracker produces one. Copy only-if-absent (never clobbers the interactive
+  # installer's custom variant, §5).
+  if [[ -f "$INIT_SC/SETUP_ISSUE_TRACKER.md" && ! -f .sandcastle/SETUP_ISSUE_TRACKER.md ]]; then
+    cp "$INIT_SC/SETUP_ISSUE_TRACKER.md" .sandcastle/SETUP_ISSUE_TRACKER.md
+  fi
+  # .gitignore: merge init's extra lines (logs/, worktrees/) — the gate owns
+  # this file (write-once lines, idempotent).
+  for gl in 'logs/' 'worktrees/'; do
+    grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
+  done
+  rm -rf "$AFK_TMP"
+
+  # --- Sandcastle label: stock init (run in-repo) would create the
+  # "Sandcastle" label the github-issues commands filter on; running init in
+  # a scratch dir loses that, so recreate it here — best effort, idempotent.
+  if [[ "$TRACKER" == "github-issues" ]]; then
+    if gh label create "Sandcastle" --description "Issues for Sandcastle to work on" --color "F9A825" 2>/dev/null; then
+      info "created GitHub label 'Sandcastle' (the AFK issue commands filter on it)"
+    elif gh label list 2>/dev/null | grep -q '^Sandcastle'; then
+      info "GitHub label 'Sandcastle' already exists"
+    else
+      warn "could not create GitHub label 'Sandcastle' (host gh unauthenticated?) — create it manually or the AFK loop finds no issues"
+    fi
+  fi
+
+  # --- npm script (spec §4 invocation): ensure, idempotently.
+  node -e '
+    const fs = require("fs");
+    const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    p.scripts = p.scripts || {};
+    if (!p.scripts.sandcastle) {
+      p.scripts.sandcastle = "npx tsx .sandcastle/main.mts";
+      fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
+      console.log("added npm script: sandcastle");
+    }
+  '
+
+  # --- build context hygiene: --dockerfile builds use the REPO ROOT as
+  # context; without a .dockerignore that ships node_modules/.git on every
+  # rebuild. Create one only if absent (never touch an existing one).
+  if [[ ! -f .dockerignore ]]; then
+    printf '%s\n' 'node_modules' '.git' '.sandcastle/pi-sessions/' '.sandcastle/.env' > .dockerignore
+    info "created .dockerignore (repo-root build context for Dockerfile.afk) — commit it"
+  fi
+
+  # --- AFK image build (sole build point; run() never builds — spec §4)
+  HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
+  if command -v shasum >/dev/null 2>&1; then
+    IMAGE_HASH_AFK="$(cat "$AFK_DF" "$MODELS_FILE" | shasum -a 256 | awk '{print $1}')"
+  else
+    IMAGE_HASH_AFK="$(cat "$AFK_DF" "$MODELS_FILE" | sha256sum | awk '{print $1}')"
+  fi
+  AFK_INPUTS_CHANGED=0
+  [[ -f "$HASH_FILE_AFK" && "$(cat "$HASH_FILE_AFK" 2>/dev/null)" != "$IMAGE_HASH_AFK" ]] && AFK_INPUTS_CHANGED=1
+  if [[ "$SKIP_BUILD" -eq 1 ]]; then
+    if docker image inspect "$IMAGE_AFK" >/dev/null 2>&1; then
+      info "--skip-build: image $IMAGE_AFK exists — skipping build."
+      [[ "$AFK_INPUTS_CHANGED" -eq 1 ]] \
+        && warn "Dockerfile.afk/models.json changed but --skip-build is set — rebuild before the next AFK run."
+    else
+      die "--skip-build is set but image $IMAGE_AFK does not exist. Run once WITHOUT --skip-build (run() never builds — the installer is the sole build point)."
+    fi
+  elif docker image inspect "$IMAGE_AFK" >/dev/null 2>&1 \
+       && [[ -f "$HASH_FILE_AFK" ]] \
+       && [[ "$(cat "$HASH_FILE_AFK" 2>/dev/null)" == "$IMAGE_HASH_AFK" ]]; then
+    info "AFK image $IMAGE_AFK is up to date — skipping build."
+    info "(Force a rebuild: rm $HASH_FILE_AFK && npx @ai-hero/sandcastle docker build-image --dockerfile .sandcastle/Dockerfile.afk --image-name $IMAGE_AFK)"
+  else
+    info "Building AFK image $IMAGE_AFK (dockerfile: .sandcastle/Dockerfile.afk, context: repo root)…"
+    npx --yes @ai-hero/sandcastle docker build-image \
+      --dockerfile .sandcastle/Dockerfile.afk --image-name "$IMAGE_AFK"
+    docker image inspect "$IMAGE_AFK" >/dev/null 2>&1 \
+      || die "Built image '$IMAGE_AFK' not found — check the build output above for the actual tag."
+
+    # Smoke tests (trimmed for the minimal AFK image: config, pi, gh, perms).
+    info "Smoke test: pi config + gh inside $IMAGE_AFK ..."
+    if docker run --rm --entrypoint node -e INIT_EXPECTED_REF="$APIKEY_REF" "$IMAGE_AFK" -e '
+      const fs = require("fs");
+      const expected = process.env.INIT_EXPECTED_REF;
+      const m = JSON.parse(fs.readFileSync("/home/agent/.pi/agent/models.json", "utf8"));
+      const g = m.providers && m.providers.greenpt;
+      if (!g || !g.baseUrl) throw new Error("greenpt provider missing in container models.json");
+      if (g.apiKey !== expected) throw new Error("apiKey is not the expected env-var reference");
+      console.log("container pi config OK:", g.baseUrl);
+    '; then
+      info "container pi config verified (models.json baked, apiKey is an env-var reference)."
+    else
+      die "AFK container pi-config check failed — inspect with:
+  docker run --rm --entrypoint sh $IMAGE_AFK -c 'cat /home/agent/.pi/agent/models.json'"
+    fi
+    docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version \
+      || warn "pi --version failed inside the AFK image — inspect manually before the first run."
+    docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" \
+      -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.pi/agent/models.json' \
+      || die "pi config dir NOT writable in the AFK image (ownership bug) — rebuild."
+    docker run --rm --entrypoint gh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version >/dev/null \
+      || die "gh missing in the AFK image — github-issues cannot work. (Stock ISSUE_TRACKER_TOOLS recipe should bake it.)"
+    printf '%s\n' "$IMAGE_HASH_AFK" > "$HASH_FILE_AFK"
+  fi
+
+  cat <<AFK_DONE_EOF
+
+AFK sandbox ready. Task prompt: .sandcastle/prompt.md (edit it, then commit).
+
+  cd $REPO
+  npm run sandcastle          # stock runner: npx tsx .sandcastle/main.mts
+
+How it behaves:
+  - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —
+    no extensions, context files, fd/rg/uv, or advisor.json).
+  - main.mts = stock init output + the 5-item pass: model $MODEL:$THINKING,
+    maxIterations 3, branchStrategy merge-to-head, sandbox pinned to
+    docker({ imageName: "$IMAGE_AFK" }), and the host-env deletion guard.
+    Re-running this installer REGENERATES main.mts (hand-edits are lost —
+    the installer is the sole writer of the stock+pass shape).
+  - Keys come only from .sandcastle/.env (GREENPT_API_KEY + GH_TOKEN,
+    0600, gitignored); host env values are never inherited.
+  - Issues are read from THIS repo's GitHub Issues labeled "Sandcastle";
+    completed issues are closed with a comment (stock github-issues wiring).
+  - Rebuilds happen only when Dockerfile.afk or models.json changes
+    (hash: .sandcastle/.image-build-hash-afk).
+AFK_DONE_EOF
+  exit 0
+fi
+
+# --- 2) interactive scaffold — installer-AUTHORED, stock init is NEVER run on
+# --- this path (spec §3; the AFK path above is the only init caller) ------------
 # (docs/specs/install-refactor.md §3: stock init emits AFK-owned files
 # (main.mts, prompt.md, SETUP_ISSUE_TRACKER.md); the interactive installer
 # writes its own files directly so mode ownership stays structural.)
@@ -435,36 +722,8 @@ Run your **list** command inside the built image and confirm it returns the open
 SETUP_DOC_EOF
   info "wrote .sandcastle/SETUP_ISSUE_TRACKER.md (custom-tracker variant)"
 fi
-# --- 2b) baked models.json (REGENERATED EVERY RUN; renamed from greenpt-models.json)
-# Idempotency: always re-derive from the host config so a re-run picks up models
-# you added to ~/.pi/agent/models.json since the last run. Same literal-key
-# validation as the host-side safety check (defense-in-depth).
-MODELS_FILE=".sandcastle/models.json"
-MODELS_CHANGED=0
-jq '{providers: {greenpt: .providers.greenpt}}' "$MODELS_SRC" > "$MODELS_FILE.new"
-if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$MODELS_FILE.new"; then
-  rm -f "$MODELS_FILE.new"
-  die "Generated models.json looks like it contains a literal key — aborted."
-fi
-if [[ -f "$MODELS_FILE" ]] && cmp -s "$MODELS_FILE" "$MODELS_FILE.new"; then
-  rm -f "$MODELS_FILE.new"
-  info "models.json: matches host config (unchanged)"
-else
-  if [[ -f "$MODELS_FILE" ]]; then
-    MODELS_CHANGED=1
-    info "models.json: host config changed — image rebuild required"
-  else
-    info "models.json: generated from host config"
-  fi
-  mv "$MODELS_FILE.new" "$MODELS_FILE"
-fi
-# Legacy name migration: greenpt-models.json is gone (renamed to models.json,
-# spec §3). Interactive-owned — safe to delete; if git-tracked, commit the
-# deletion.
-if [[ -f .sandcastle/greenpt-models.json ]]; then
-  rm -f .sandcastle/greenpt-models.json
-  info "removed legacy .sandcastle/greenpt-models.json (renamed to models.json — commit the deletion)"
-fi
+# --- 2b) baked models.json — shared file, generated by generate_models_file()
+generate_models_file
 
 # --- 2c) extensions: loose files into .sandcastle/.pi/extensions -----------------
 # The repo dir is the source of truth for loose extension files; the image COPYs
@@ -512,13 +771,9 @@ for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
   fi
 done
 
-# prompt.md drives the AFK unattended loop only — tui.mts never reads it.
-# Remove it so the repo doesn't advertise a flow this script doesn't set up.
-# (afk-init-repo.sh in a FRESH repo regenerates it via sandcastle init.)
-if [[ -f .sandcastle/prompt.md ]]; then
-  rm -f .sandcastle/prompt.md
-  info "removed .sandcastle/prompt.md (AFK-only scaffold file; the TUI uses your .pi context instead)"
-fi
+# prompt.md is AFK-OWNED (spec §5): the interactive installer never touches it.
+# In a coexistence repo the AFK task prompt must survive interactive re-runs —
+# it is only ever written by the AFK path (stock init template, only-if-absent).
 
 # --- 3) Dockerfile — installer-AUTHORED, REWRITTEN EVERY RUN (spec §3) ---------
 # No more in-place patching: the whole file is interactive-owned. gh is baked

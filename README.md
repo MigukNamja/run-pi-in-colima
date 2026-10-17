@@ -16,8 +16,9 @@ Then, inside the repo:
      template and refuses to provision until the key is real. File is chmod
      600 and gitignored. AFK also needs GH_TOKEN in the same file.
   2. Re-run the installer — it validates .env and finishes provisioning.
-  3. AFK: dry run first (tiny task, maxIterations: 1), then walk away:
-     npx tsx .sandcastle/main.mts
+  3. AFK: edit .sandcastle/prompt.md (the task description), then dry run
+     first (tiny task, maxIterations: 1 in main.mts), then walk away:
+     npm run sandcastle        # = npx tsx .sandcastle/main.mts
 
 ## Interactive mode (pi TUI in the sandbox)
   .sandcastle/pi-tui.sh             # pi TUI in the container, bound to your working tree
@@ -38,18 +39,11 @@ its Python runner (uv) out of the box. Arch-detected at build time (x86_64
 and aarch64; verified on an arm64 colima VM — x86_64 uses the same asset
 pattern and its release assets were URL-verified).
 
-GitHub CLI (opt-in): neither script installs gh by default. Pass --gh-cli to
-either script and the sandbox gets gh at CONTAINER start — the latest release
-is downloaded by an onSandboxReady hook (.sandcastle/install-gh-cli.sh) into
-pi's tool dir, with the tarball cached in gitignored .sandcastle/.cache/gh so
-repeat starts only re-extract and gh releases never require an image rebuild
-(a Dockerfile ENV block puts the tool dir on PATH). Fresh downloads are
-sha256-verified against the release's checksums.txt (if checksums.txt itself
-is unreachable, the download proceeds unverified with a loud warning), and
-offline starts use the newest cached release with no GitHub API call — an
-empty cache offline means no gh for that run (the hook warns and continues). Re-run without --gh-cli to
-remove it. --issue-tracker github-issues without --gh-cli prints a warning:
-the scaffold's issue commands need gh inside the container.
+GitHub CLI: baked into BOTH images at build time via the stock github-issues
+apt recipe (the same GITHUB_CLI_TOOLS block `sandcastle init` emits) — no
+runtime download, no cache, no flag. The interactive image additionally
+bakes your pi extensions, context files, and fd/ripgrep/uv; the AFK image is
+the trimmed stock posture (git/curl/jq + gh + pi + models.json).
 
 Uninstall: run either script with --clean to remove everything the scripts
 installed from the repo: the whole .sandcastle/ tree (including .env — your
@@ -75,26 +69,22 @@ pi-advisor-flow, pi-agentsmd, pi-context-tools,
 the image at build time via `pi install` (their npm deps can't be file-copied);
 changing that list means a re-run + rebuild. Versions float to latest-matching
 at build time (bare ranges, mirroring your host settings.json) — pin
-name@version in NPM_EXTENSIONS if you need reproducible builds. Non-TUI flows
-(afk-init-repo.sh / main.mts) see only the image-baked snapshot — the runtime
-sync is a tui.mts hook. Edit the NPM_EXTENSIONS / LOOSE_EXTENSIONS arrays at
-the top of bin/init-repo.sh to change what gets installed.
+name@version in NPM_EXTENSIONS if you need reproducible builds. The AFK
+image (sandcastle:<repo>-afk) bakes none of this — it is the trimmed stock
+posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
+and the generated models.json.
 
-Pi context: the scaffold's prompt.md drives the AFK loop only — init-repo.sh
-removes it (afk-init-repo.sh re-restores it from the sandcastle template if you
-later run the AFK flow in the same repo). Instead, your host
-~/.pi/agent/APPEND_SYSTEM.md and AGENTS.md are copied into .sandcastle/.pi/agent
-(same filenames, tracked in git), baked into the image at pi user scope and
-re-synced at every TUI start (same freshness model and in-container-edit caveat
-as the extensions) — so the sandbox mirrors your local agentic setup. The image
-build hash covers Dockerfile + models.json only, NOT these .md files: host
-edits reach the TUI via the runtime sync without a rebuild; the image baseline
-refreshes on the next Dockerfile-triggered rebuild (or any afk-init-repo.sh
-run, which always rebuilds). Note: keep repos under /Users — colima doesn't share /tmp, so a repo
-there gets an EMPTY bind mount in the container (both scripts warn about this).
-Existing AFK-provisioned repos: re-run either script once to upgrade the
-Dockerfile (older blocks baked a root-owned pi config dir that silently
-disabled the greenpt provider inside the container), then rebuild the image.
+Pi context: your host ~/.pi/agent/APPEND_SYSTEM.md and AGENTS.md are copied
+into .sandcastle/.pi/agent (same filenames, tracked in git), baked into the
+image at pi user scope and re-synced at every TUI start (same freshness model
+and in-container-edit caveat as the extensions) — so the sandbox mirrors your
+local agentic setup. The image build hash covers Dockerfile + models.json
+only, NOT these .md files: host edits reach the TUI via the runtime sync
+without a rebuild; the image baseline refreshes on the next Dockerfile-triggered
+rebuild. The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
+owned — the interactive installer never touches it). Note: keep repos under
+/Users — colima doesn't share /tmp, so a repo there gets an EMPTY bind mount
+in the container (both modes warn about this).
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - Only the dedicated GreenPT key enters the container, via Sandcastle's
