@@ -12,6 +12,15 @@
 #   --template <name>       sandcastle template                (default: simple-loop;
 #                           blank|parallel-planner|parallel-planner-with-review|sequential-reviewer|simple-loop)
 #   --issue-tracker <name>  custom|github-issues|beads         (default: custom)
+#   --gh-cli                install the GitHub CLI (gh) into the sandbox at
+#                           container start (runtime download, cached in
+#                           gitignored .sandcastle/.cache/gh — NOT baked into
+#                           the image). Default: OFF — no gh in the container.
+#   --clean                 uninstall: remove .sandcastle/ and the devDependencies
+#                           this script added (@ai-hero/sandcastle, tsx, zod),
+#                           then exit. Asks for confirmation (skipped with --yes;
+#                           non-TTY without --yes aborts). Nothing else is touched.
+#   --yes                   auto-confirm the --clean prompt (no effect otherwise)
 #   --greenpt-key <key>     write this key into .sandcastle/.env (else a placeholder is written;
 #                           prefer pasting a DEDICATED low-limit key yourself)
 #   --use-host-key          copy $GREENPT_API_KEY from your shell env into .sandcastle/.env
@@ -29,6 +38,17 @@
 #   5. Add { thinking: "<level>" } to the pi() call in .sandcastle/main.mts
 #   6. Build the image (sandcastle docker build-image) + smoke-test pi inside it
 #
+#   (--gh-cli) additionally: write .sandcastle/install-gh-cli.sh, add a
+#   non-fatal onSandboxReady hook to main.mts that runs it at every container
+#   start, and add a Dockerfile ENV PATH block for pi's agent-owned tool dir
+#   (/home/agent/.pi/agent/bin). gh itself is downloaded at container start and
+#   cached in the repo mount, so gh releases never require an image rebuild.
+#
+#   --clean runs none of the above: it uninstalls instead — removes .sandcastle/
+#   (after a confirmation prompt, unless --yes) and the devDependencies this
+#   script adds, then exits. The built docker image is left in place (a
+#   `docker rmi` hint is printed).
+#
 set -euo pipefail
 
 BOLD=$'\033[1m'; DIM=$'\033[2m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; OFF=$'\033[0m'
@@ -37,6 +57,9 @@ warn() { printf '%s\n' "${YELLOW}WARNING:${OFF} $*" >&2; }
 die()  { printf '%s\n' "${RED}ERROR:${OFF} $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# Print the leading comment block (the header above) as help text.
+usage() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
+
 MODEL="glm-5.3-flash"
 THINKING="high"
 TEMPLATE="simple-loop"
@@ -44,6 +67,9 @@ TRACKER="custom"
 GREENPT_KEY=""
 USE_HOST_KEY=0
 SKIP_BUILD=0
+GH_CLI=0
+CLEAN=0
+YES=0
 
 REPO=""
 while [[ $# -gt 0 ]]; do
@@ -54,16 +80,84 @@ while [[ $# -gt 0 ]]; do
     --issue-tracker)   TRACKER="$2"; shift 2 ;;
     --greenpt-key)     GREENPT_KEY="$2"; shift 2 ;;
     --use-host-key)    USE_HOST_KEY=1; shift ;;
+    --gh-cli)          GH_CLI=1; shift ;;
     --skip-build)      SKIP_BUILD=1; shift ;;
-    -h|--help)         sed -n '2,40p' "$0"; exit 0 ;;
+    --clean)           CLEAN=1; shift ;;
+    --yes)             YES=1; shift ;;
+    -h|--help)         usage; exit 0 ;;
     *)                 if [[ -z "$REPO" ]]; then REPO="$1"; shift; else die "Unexpected argument: $1"; fi ;;
   esac
 done
 
-[[ -n "$REPO" ]] || { sed -n '2,40p' "$0"; exit 1; }
+[[ -n "$REPO" ]] || { usage; exit 1; }
 [[ -d "$REPO" ]] || die "Repo directory not found: $REPO"
 REPO="$(cd "$REPO" && pwd)"
 [[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository."
+
+# --- --clean: uninstall — remove everything the init scripts installed into the
+#     repo, then exit. Removes .sandcastle/ (Dockerfile, main/tui.mts,
+#     pi-tui.sh, .pi/ context + extensions, .env, greenpt-models.json, sessions,
+#     caches, build hash) and the devDependencies the scripts add
+#     (@ai-hero/sandcastle, tsx, zod). Runs BEFORE the docker/jq checks so an
+#     uninstall works even without a running daemon.
+if [[ "$CLEAN" -eq 1 ]]; then
+  cd "$REPO" || die "cannot enter $REPO"
+  # Destructive: gate behind an explicit confirmation (skippable with --yes;
+  # non-interactive callers must pass --yes so a scripted typo can't wipe
+  # .env secrets / session history silently).
+  NEEDS_CONFIRM=0
+  [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
+  grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
+  if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
+    if [[ -t 0 ]]; then
+      warn "--clean deletes .sandcastle/ (including .env keys and pi-sessions/ history — NOT recoverable)"
+      warn "          and removes the @ai-hero/sandcastle, tsx, zod devDependencies."
+      printf 'Type "uninstall" to proceed, anything else to abort: '
+      read -r REPLY
+      [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; exit 0; }
+    else
+      die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/)."
+    fi
+  fi
+  info "Uninstalling the sandcastle scaffold from ${REPO}…"
+  CLEAN_FAILED=0
+  if [[ -d .sandcastle ]]; then
+    [[ -s .sandcastle/.env ]] && warn ".sandcastle/.env is being deleted — if you pasted a dedicated GreenPT key into it, it is gone (retrieve it from your records)."
+    [[ -d .sandcastle/pi-sessions ]] && warn ".sandcastle/pi-sessions/ is being deleted — sandbox session history (-c / -r) is not recoverable."
+    rm -rf .sandcastle
+    info "removed .sandcastle/"
+  else
+    info "no .sandcastle/ directory — nothing to remove there"
+  fi
+  if [[ -f package.json ]] && have node && have npm; then
+    REMOVED_DEPS=""
+    for dep in "@ai-hero/sandcastle" "tsx" "zod"; do
+      # bash 3.2-safe dep check via env var (the dep name contains a slash)
+      if SA_DEP="$dep" node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));process.exit(p.devDependencies&&p.devDependencies[process.env.SA_DEP]?0:1)'; then
+        npm pkg delete "devDependencies.$dep" >/dev/null
+        REMOVED_DEPS="$REMOVED_DEPS $dep"
+      fi
+    done
+    if [[ -n "$REMOVED_DEPS" ]]; then
+      info "removing devDependencies:$REMOVED_DEPS (npm install syncs package-lock.json and prunes node_modules)…"
+      npm install --no-fund --no-audit || { CLEAN_FAILED=1; warn "npm install failed — run it manually to sync package-lock.json and prune node_modules."; }
+    fi
+  elif [[ -f package.json ]]; then
+    warn "node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."
+  fi
+  IMAGE="sandcastle:$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"
+  if have docker && docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    info "sandbox image left in place (outside this repo) — remove with: docker rmi $IMAGE"
+  fi
+  info "host-side files (~/.pi, ~/.agents) are never touched."
+  if [[ "$CLEAN_FAILED" -eq 1 ]]; then
+    warn "uninstall finished WITH WARNINGS — see above (scaffold is gone; fix the remaining issue manually)"
+  else
+    info "uninstall complete"
+  fi
+  exit 0
+fi
+
 have docker || die "docker CLI not found — run install-afk-pi-greenpt.sh first."
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
 have jq       || die "jq not found — brew install jq"
@@ -80,6 +174,11 @@ esac
 # user.name/user.email) — without it, commits made in the sandbox fail.
 git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name >/dev/null 2>&1 \
   || warn "No git user.name on host — pi cannot commit inside the sandbox until one exists."
+
+if [[ "$TRACKER" == "github-issues" && "$GH_CLI" -eq 0 ]]; then
+  warn "--issue-tracker github-issues without --gh-cli: the scaffold's issue commands run 'gh …' inside the"
+  warn "container, but gh is NOT installed by default. Re-run with --gh-cli (or bake gh into the image yourself)."
+fi
 
 MODELS_SRC="$HOME/.pi/agent/models.json"
 [[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC"
@@ -255,6 +354,54 @@ else
   info "Dockerfile: greenpt block already present"
 fi
 
+# 3d) gh CLI PATH block (opt-in via --gh-cli; default: none) ---------------------
+# gh is NEVER baked into the image (a baked gh means a rebuild on every gh
+# release). The binary is downloaded at container start by the onSandboxReady
+# hook (section 5b) into pi's agent-owned tool dir — which is NOT on the image
+# PATH, so this ENV block prepends it. The dir may not exist at build time in
+# AFK-only images; a PATH entry pointing at a missing dir is harmless, and the
+# hook mkdir -p's it at runtime.
+GH_INSTALLER=".sandcastle/install-gh-cli.sh"
+if [[ "$GH_CLI" -eq 1 ]]; then
+  if ! grep -q 'gh-cli path' "$DF"; then
+    GH_DF_BLOCK=$(cat <<'GH_DF_EOF'
+# >>> gh-cli path >>>
+# Runtime-installed CLIs (gh) live in pi's agent-owned tool dir — not on the
+# image PATH by default. Prepend it so the agent's shell, hooks and pi's Bash
+# tool resolve them. gh itself is NOT baked into the image: install-gh-cli.sh
+# (onSandboxReady hook) downloads the current release at every container start,
+# cached in .sandcastle/.cache/gh — gh updates never require a rebuild.
+ENV PATH="/home/agent/.pi/agent/bin:${PATH}"
+# <<< gh-cli path <<<
+GH_DF_EOF
+)
+    if GH_DF_BLOCK="$GH_DF_BLOCK" awk '
+        { print }
+        /RUN npm install -g @earendil-works\/pi-coding-agent/ && !done { print ENVIRON["GH_DF_BLOCK"]; done=1 }
+        END { exit (done ? 0 : 42) }
+      ' "$DF" > "$DF.tmp"; then
+      mv "$DF.tmp" "$DF"
+      info "Dockerfile: added gh-cli PATH block (pi tool dir prepended to PATH)"
+    else
+      rm -f "$DF.tmp"
+      warn "Could not find the pi npm-install line in the Dockerfile — add the PATH block manually:"
+      printf '%s\n' "$GH_DF_BLOCK" | sed 's/^/    /'
+    fi
+  else
+    info "Dockerfile: gh-cli PATH block already present"
+  fi
+else
+  # Default (no --gh-cli): remove leftovers from a previous --gh-cli run.
+  if grep -q 'gh-cli path' "$DF"; then
+    awk '
+      /^# >>> gh-cli path >>>/ { skip=1; next }
+      /^# <<< gh-cli path <<</ { skip=0; next }
+      !skip { print }
+    ' "$DF" > "$DF.tmp" && mv "$DF.tmp" "$DF"
+    info "Dockerfile: removed gh-cli PATH block (the next rebuild picks it up)"
+  fi
+fi
+
 # --- 4) .env -------------------------------------------------------------------
 ENV_FILE=".sandcastle/.env"
 if [[ -f "$ENV_FILE" ]]; then
@@ -305,6 +452,164 @@ if grep -qE 'agent:[[:space:]]*pi\("' "$MAIN_FILE" && ! grep -q 'thinking:' "$MA
   fi
 fi
 grep -q "pi(" "$MAIN_FILE" || warn "main.mts does not call pi() — inspect it."
+
+# --- 5b) gh CLI in the sandbox (opt-in via --gh-cli; default: none) -------------
+# Writes the runtime installer into the repo and wires it as an onSandboxReady
+# hook. The hook is NON-FATAL on failure (a failing onSandboxReady hook aborts
+# the whole run — fine for npm install, wrong for a transient download error in
+# an unattended run). Sandcastle's default hook timeout is 60s; a first-run gh
+# download can be slower, so this hook gets 5 minutes.
+if [[ "$GH_CLI" -eq 1 ]]; then
+  info "Writing $GH_INSTALLER (runtime gh installer — runs INSIDE the container at start)…"
+  cat > "$GH_INSTALLER" <<'GH_INSTALLER_EOF'
+#!/bin/sh
+# install-gh-cli.sh — install the GitHub CLI into the running sandbox.
+# Generated by afk-init-repo.sh / init-repo.sh (--gh-cli). Runs INSIDE the
+# container via the onSandboxReady hook at every container start.
+#
+# gh is deliberately NOT baked into the image (a baked gh means an image
+# rebuild on every gh release). Instead: resolve the latest release, download
+# the tarball into the repo mount (gitignored .sandcastle/.cache/gh — it
+# survives across ephemeral containers, so repeat starts only re-extract), and
+# extract the binary into pi's agent-owned tool dir /home/agent/.pi/agent/bin
+# (put on PATH by the Dockerfile ENV block the init scripts add).
+#
+# Network policy: fresh downloads are checksum-verified against the release's
+# checksums.txt. Offline WARM starts (cache populated) work with NO GitHub API
+# call — the version is derived from the newest cached tarball. Offline COLD
+# starts (empty cache) exit 1; the hook is non-fatal, so the run continues
+# without gh. Re-run the init script WITHOUT --gh-cli to remove all of this.
+set -eu
+
+BIN=/home/agent/.pi/agent/bin
+REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
+CACHE="$REPO_DIR/.sandcastle/.cache/gh"
+
+# Already resolvable (on PATH, or installed earlier in this container)? Done.
+command -v gh >/dev/null 2>&1 && exit 0
+[ -x "$BIN/gh" ] && exit 0
+
+ARCH=amd64
+[ "$(uname -m)" = "aarch64" ] && ARCH=arm64
+
+mkdir -p "$BIN" "$CACHE"
+
+# Best-effort resolve of the latest release — tolerant of no network and of
+# GitHub's unauthenticated API rate limit (60/h per IP): any failure leaves
+# VER empty and the newest cached tarball is used instead.
+VER="$(curl -fsSL --connect-timeout 10 --max-time 20 https://api.github.com/repos/cli/cli/releases/latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null | sed 's/^v//')" || VER=""
+
+# verify <tarball> <filename> <version> — sha256-check against checksums.txt.
+verify() {
+  _t="$1" _f="$2" _v="$3"
+  _csum="$(curl -fsSL --connect-timeout 10 --max-time 20 "https://github.com/cli/cli/releases/download/v${_v}/gh_${_v}_checksums.txt" 2>/dev/null)" \
+    || { echo "install-gh-cli.sh: checksums.txt unavailable — proceeding WITHOUT verification" >&2; return 0; }
+  _want="$(printf '%s\n' "$_csum" | grep -F "  ${_f}" | awk '{print $1}')"
+  [ -n "$_want" ] || { echo "install-gh-cli.sh: ${_f} not listed in checksums.txt — aborting" >&2; return 1; }
+  if command -v sha256sum >/dev/null 2>&1; then
+    _got="$(sha256sum "$_t" | awk '{print $1}')"
+  else
+    _got="$(shasum -a 256 "$_t" | awk '{print $1}')"
+  fi
+  [ "$_got" = "$_want" ] || { echo "install-gh-cli.sh: CHECKSUM MISMATCH for ${_f} — aborting" >&2; return 1; }
+  echo "install-gh-cli.sh: checksum OK for ${_f}"
+}
+
+# extract <tarball> <version>
+extract() {
+  _t="$1" _v="$2"
+  _work="$CACHE/gh_${_v}_linux_${ARCH}"
+  rm -rf "$_work"
+  tar xzf "$_t" -C "$CACHE" || { rm -rf "$_work"; return 1; }
+  install -m 0755 "$_work/bin/gh" "$BIN/gh" || { rm -rf "$_work"; return 1; }
+  rm -rf "$_work"
+}
+
+TARBALL=""
+if [ -n "$VER" ]; then
+  TARBALL="gh_${VER}_linux_${ARCH}.tar.gz"
+  if [ ! -f "$CACHE/$TARBALL" ]; then
+    echo "install-gh-cli.sh: downloading gh v${VER} (linux/${ARCH})…"
+    # --max-time keeps a stalled download inside the hook's 300s timeout, so it
+    # fails via curl's exit code (caught by the hook's || fallback) instead of
+    # being killed by sandcastle (which would bypass the non-fatal fallback).
+    if curl -fsSL --connect-timeout 15 --max-time 240 -o "$CACHE/$TARBALL.part" "https://github.com/cli/cli/releases/download/v${VER}/${TARBALL}"; then
+      mv "$CACHE/$TARBALL.part" "$CACHE/$TARBALL"
+      verify "$CACHE/$TARBALL" "$TARBALL" "$VER" || exit 1
+    else
+      rm -f "$CACHE/$TARBALL.part"
+      echo "install-gh-cli.sh: download failed — falling back to the newest cached release" >&2
+      TARBALL=""
+    fi
+  fi
+fi
+
+# Offline / rate-limited / download failed: use the newest tarball already in
+# the cache (version derived from its filename — no GitHub API needed).
+if [ -z "$TARBALL" ]; then
+  TARBALL="$(ls -1 "$CACHE" 2>/dev/null | grep -E "^gh_[0-9][0-9.]*_linux_${ARCH}\.tar\.gz$" | sort -V | tail -n 1)"
+  [ -n "$TARBALL" ] || {
+    echo "install-gh-cli.sh: cannot resolve a gh version (no network + empty cache) — continuing without gh" >&2
+    exit 1
+  }
+  VER="$(printf '%s\n' "$TARBALL" | sed "s/^gh_\(.*\)_linux_${ARCH}\.tar\.gz$/\1/")"
+  echo "install-gh-cli.sh: using cached gh v${VER} (latest could not be resolved)"
+fi
+
+extract "$CACHE/$TARBALL" "$VER" || { echo "install-gh-cli.sh: extract failed — continuing without gh" >&2; exit 1; }
+
+# Keep only the two most recent cached tarballs.
+ls -1t "$CACHE"/gh_*_linux_*.tar.gz 2>/dev/null | tail -n +3 | xargs -r rm -f || true
+
+"$BIN/gh" --version
+echo "install-gh-cli.sh: gh v${VER} installed to $BIN/gh"
+GH_INSTALLER_EOF
+  chmod +x "$GH_INSTALLER"
+  grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null || printf '%s\n' '.cache/' >> .sandcastle/.gitignore
+
+  # main.mts: run the installer as an onSandboxReady hook (idempotent — the
+  # installer exits 0 early when gh is already present).
+  if ! grep -q 'install-gh-cli.sh' "$MAIN_FILE"; then
+    GH_HOOK_ENTRY='        { command: "sh /home/agent/workspace/.sandcastle/install-gh-cli.sh || echo \"WARNING: gh CLI install failed — continuing without it\" >&2", timeoutMs: 300_000 },'
+    if GH_HOOK_ENTRY="$GH_HOOK_ENTRY" awk '
+        /onSandboxReady: \[\{ command: "npm install" \}\],/ && !done {
+          print "      onSandboxReady: ["
+          print "        { command: \"npm install\" },"
+          print ENVIRON["GH_HOOK_ENTRY"]
+          print "      ],"
+          done=1; next
+        }
+        /onSandboxReady: \[$/ && !done { print; print ENVIRON["GH_HOOK_ENTRY"]; done=1; next }
+        { print }
+        END { exit (done ? 0 : 42) }
+      ' "$MAIN_FILE" > "$MAIN_FILE.tmp"; then
+      mv "$MAIN_FILE.tmp" "$MAIN_FILE"
+      info "main.mts: added onSandboxReady hook -> install-gh-cli.sh (runs at container start, non-fatal)"
+    else
+      rm -f "$MAIN_FILE.tmp"
+      warn "Could not find the onSandboxReady array in $MAIN_FILE — add this entry manually:"
+      printf '%s\n' "$GH_HOOK_ENTRY" | sed 's/^/    /'
+    fi
+  else
+    info "main.mts: gh hook already present"
+  fi
+  info "--gh-cli: gh installs at container start; cached in gitignored .sandcastle/.cache/gh."
+  info "          Re-run without --gh-cli to remove it (or --clean to uninstall everything)."
+  if [[ "$SKIP_BUILD" -eq 1 ]]; then
+    info "note: the Dockerfile PATH block takes effect on the next image build — rebuild before your next run."
+  fi
+else
+  if [[ -f "$GH_INSTALLER" ]] || grep -q 'install-gh-cli.sh' "$MAIN_FILE" 2>/dev/null; then
+    rm -f "$GH_INSTALLER"
+    rm -rf .sandcastle/.cache/gh
+    if grep -q 'install-gh-cli.sh' "$MAIN_FILE"; then
+      if sed --version >/dev/null 2>&1; then SED_I=(sed -i); else SED_I=(sed -i ''); fi
+      "${SED_I[@]}" '/install-gh-cli\.sh/d' "$MAIN_FILE"
+      info "main.mts: removed gh hook entry"
+    fi
+    info "gh CLI not enabled (--gh-cli) — removed leftover gh artifacts from a previous run"
+  fi
+fi
 
 # --- 6) build + smoke test ------------------------------------------------------
 IMAGE="sandcastle:$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"

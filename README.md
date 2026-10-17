@@ -31,6 +31,27 @@ its Python runner (uv) out of the box. Arch-detected at build time (x86_64
 and aarch64; verified on an arm64 colima VM — x86_64 uses the same asset
 pattern and its release assets were URL-verified).
 
+GitHub CLI (opt-in): neither script installs gh by default. Pass --gh-cli to
+either script and the sandbox gets gh at CONTAINER start — the latest release
+is downloaded by an onSandboxReady hook (.sandcastle/install-gh-cli.sh) into
+pi's tool dir, with the tarball cached in gitignored .sandcastle/.cache/gh so
+repeat starts only re-extract and gh releases never require an image rebuild
+(a Dockerfile ENV block puts the tool dir on PATH). Fresh downloads are
+sha256-verified against the release's checksums.txt (if checksums.txt itself
+is unreachable, the download proceeds unverified with a loud warning), and
+offline starts use the newest cached release with no GitHub API call — an
+empty cache offline means no gh for that run (the hook warns and continues). Re-run without --gh-cli to
+remove it. --issue-tracker github-issues without --gh-cli prints a warning:
+the scaffold's issue commands need gh inside the container.
+
+Uninstall: run either script with --clean to remove everything the scripts
+installed from the repo: the whole .sandcastle/ tree (including .env — your
+pasted key — and pi-sessions/ session history, both unrecoverable) plus the
+@ai-hero/sandcastle, tsx and zod devDependencies. --clean asks for typed
+confirmation (non-interactive callers must pass --yes; without a TTY and
+--yes it aborts). The built docker image lives outside the repo; the script
+prints the `docker rmi` command for it.
+
 Extensions: init-repo.sh installs your pi extensions into the sandbox, rooted
 at .sandcastle/.pi/extensions (tracked in git). Loose files (herdr-agent-state.ts,
 prompt-history.ts, subagent/) are copied from ~/.pi/agent/extensions and synced
