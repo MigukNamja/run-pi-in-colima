@@ -41,6 +41,21 @@ Then, from anywhere, point the cloned installer at your own repo:
 
 ## Wire up a repo (the two-run key gate a first-timer sees)
 
+The whole install path, clone to launchers, in one picture:
+
+```mermaid
+flowchart TD
+    A["Clone the installer repo<br/>(anywhere, even /tmp)"] --> B["Run &lt;clone&gt;/bin/init-repo.sh<br/>against your own repo"]
+    B --> C["Run 1 writes .sandcastle/.env from the<br/>canonical template and refuses to provision<br/>(nothing provisioned yet)"]
+    C --> D["Paste a dedicated low-limit GreenPT key and<br/>GH_TOKEN into .sandcastle/.env<br/>(chmod 600, gitignored)"]
+    D --> E["Re-run the same command"]
+    E --> F{".env valid —<br/>both keys real?"}
+    F -->|"no — refuses again"| D
+    F -->|"yes"| G["Provisions the .sandcastle/ scaffold<br/>for BOTH slices (interactive + AFK)"]
+    G --> H["Builds both images:<br/>sandcastle:&lt;repo&gt; and sandcastle:&lt;repo&gt;-afk"]
+    H --> I["Both launchers ready:<br/>bin/tui.sh and bin/afk.sh"]
+```
+
 Run 1 writes `.sandcastle/.env` from the canonical template and REFUSES to
 provision — nothing has been provisioned yet. Then:
 
@@ -66,6 +81,20 @@ each with a what-was-done comment, merges to head. Same key posture as the
 TUI; no push credential — you review and push in the morning (below).
 
 ## Interactive mode (pi TUI in the sandbox) — launcher: bin/tui.sh
+
+How a run executes once provisioned — the mode is a run-time choice:
+
+```mermaid
+flowchart TD
+    A["One bin/init-repo.sh run provisioned both slices,<br/>both launchers and both images"] --> B{"Which launcher?"}
+    B -->|"default"| C["bin/tui.sh — interactive:<br/>pi TUI in the container,<br/>image sandcastle:&lt;repo&gt;"]
+    B -->|"overnight"| D["bin/afk.sh — AFK:<br/>image sandcastle:&lt;repo&gt;-afk"]
+    C --> E["Working tree bound — edits/commits land on your<br/>current branch; sessions persist in<br/>.sandcastle/pi-sessions/"]
+    D --> F["Build-if-needed (hash-gated), then headless<br/>.sandcastle/main.mts queue: reads this repo's GitHub<br/>Issues, works them one at a time, closes each with a<br/>what-was-done comment, merges to head"]
+    E --> G["Same key posture: the dedicated GreenPT key lives in<br/>.sandcastle/.env and reaches the container via env at<br/>request time — never baked into images"]
+    F --> G
+```
+
   bin/tui.sh             # pi TUI in the container, bound to your working tree
   bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
 Same Docker sandbox and key posture as AFK (head strategy: the container
