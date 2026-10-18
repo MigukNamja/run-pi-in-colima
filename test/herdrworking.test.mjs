@@ -116,7 +116,7 @@ test("tui.mts (live + heredoc) uses the module; the buggy inline logic is gone",
   const live = readFileSync(LIVE_TUI, "utf8");
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");
   for (const [name, src] of [["live tui.mts", live], ["tui.mts template", tpl]]) {
-    assert.match(src, /import \{ isSessionWorking \} from "\.\/herdr-working\.mjs";/, `${name} must import the module`);
+    assert.match(src, /import \{ isSessionWorking(, sessionsDir)? \} from "\.\/herdr-working\.mjs";/, `${name} must import the module (sessionsDir joined in by #66's restore leg)`);
     assert.match(src, /isSessionWorking\(\)/, `${name} must detect through the module`);
     assert.ok(!src.includes("Date.now() - newest < QUIET_MS"), `${name} must drop the signed-difference freshness check (M11)`);
     assert.ok(!src.includes('readdirSync(".sandcastle/pi-sessions")'), `${name} must drop the cwd-relative session dir (M12)`);

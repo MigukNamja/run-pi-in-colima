@@ -4,9 +4,11 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { interactive, pi, type AgentProvider } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
-import { isSessionWorking } from "./herdr-working.mjs";
+import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 
 const MODEL = "glm-5.3-flash";
@@ -85,7 +87,16 @@ const piSyncHooks = {
           "rm -rf /home/agent/.pi/agent/extensions && " +
           "cp -a /home/agent/workspace/.sandcastle/.pi/extensions /home/agent/.pi/agent/extensions; fi; " +
           "for f in /home/agent/workspace/.sandcastle/.pi/agent/*.md; do " +
-          '[ -f "$f" ] && cp -f "$f" /home/agent/.pi/agent/ 2>/dev/null; done; true',
+          '[ -f "$f" ] && cp -f "$f" /home/agent/.pi/agent/ 2>/dev/null; done; ' +
+          // Restore leg (spec §4, #66): publish the sandbox container's docker
+          // id (its hostname) on the shared bind mount. sandcastle mints the
+          // container name privately (sandcastle-<uuid>), so the ID is the one
+          // stable host-side handle — docker start/exec accept it, and the
+          // broker's resume argv builder shape-checks it before use. This hook
+          // runs at container start, i.e. BEFORE pi (and its reporting fork)
+          // can load, so the broker never reads a stale id from a prior run.
+          "hostname > /home/agent/workspace/.sandcastle/sandbox-id 2>/dev/null; " +
+          "true",
         timeoutMs: 30_000,
       },
     ],
@@ -149,6 +160,17 @@ const herdrBroker = herdrActive
       // which is where this broker bound (research note API §3; prototype
       // probe G3). 127.0.0.1 + NAT is strictly narrower than any LAN bind.
       dialHost: "192.168.5.2",
+      // Restore metadata (spec §4, #66): sole broker ownership. It reports
+      // resume_argv + agent_session_path upstream after the first accepted
+      // state report and refreshes when the newest session file changes —
+      // dual-path mapping: HOST-side dir here (staleness checks run on the
+      // host), the fixed in-container prefix inside the argv. The sandbox
+      // container's docker id arrives from the hook above; TERM/COLORTERM
+      // mirror exactly what the container was started with.
+      sessionsDir: sessionsDir(),
+      containerIdPath: join(dirname(fileURLToPath(import.meta.url)), "sandbox-id"),
+      term: process.env.TERM,
+      colorterm: process.env.COLORTERM,
       log: brokerLog,
     })
   : undefined;

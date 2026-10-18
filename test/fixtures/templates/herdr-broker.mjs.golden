@@ -1,7 +1,8 @@
 // herdr-broker.mjs — the narrow broker of the secure two-way Herdr channel
-// (spec docs/specs/secure-herdr-channel.md §2–§3, build ticket #65). Host-side,
-// imported by the generated tui.mts; runs in-process, sharing the TUI
-// wrapper's teardown — no child process, no daemon (spec §3.1).
+// (spec docs/specs/secure-herdr-channel.md §2–§3, build ticket #65; restore
+// metadata leg §4, build ticket #66). Host-side, imported by the generated
+// tui.mts; runs in-process, sharing the TUI wrapper's teardown — no child
+// process, no daemon (spec §3.1).
 //
 // The repo-owned forked extension inside the sandbox (endpoint-substitution-
 // only diff; see the fork's header review gate) dials 127.0.0.1:<ephemeral>
@@ -33,11 +34,39 @@
 // ownership, spec §4.3/ticket #66); a per-connection frame cap and a
 // concurrent-connection cap ride along as hardening.
 //
-// Audit trail (spec §7): source identity is invisible in `agent list`, so
-// every forward and every rejection goes through the caller's `log` — one
-// line each. The formal audit format and tier-transition lines land with the
-// observability ticket (#68).
+// Restore metadata (spec §4, build ticket #66): sole broker ownership (§4.3) —
+// the fork is a dumb state-only relay, so the broker itself builds and reports
+// `resume_argv` + `agent_session_path` upstream as pane.report_agent_session
+// on the same per-source seq stream (single writer per tier, §5.1). Reporting
+// waits until an accepted state report means the source HOLDS the pane (herdr
+// answers resume_not_accepted otherwise), then refreshes whenever the newest
+// session file changes. Dual-path mapping (§4.4): agent_session_path carries
+// the HOST-side path (herdr's staleness checks run on the host); the argv's
+// --session carries the fixed in-container path; the one prefix rewrite is
+// asserted at broker startup and the resume leg degrades with a log line when
+// it doesn't hold.
+//
+// How herdr runs the argv (build-phase check for the §4.2/§10 retreat, made
+// from primary sources — herdr v0.9.3 src/agent_resume.rs +
+// src/app/agent_resume.rs): restore TYPES the command into the pane's shell
+// as a shell line built by per-element POSIX quoting (`shell_command_from_argv`
+// / `shell_quote`; apostrophes are banned because that quoting cannot survive
+// PowerShell). The `sh -c` wrapper therefore survives — the script rides as
+// ONE single-quoted argv element and is parsed by sh, not the pane shell — so
+// NO retreat to a bare `docker exec` argv is needed. The trade stays narrowed:
+// the script is apostrophe-free, and every value that lands in it is either
+// broker-derived or byte-shape-checked below.
+//
+// The docker start/exec target is the sandbox container's ID — its hostname
+// (docker sets /etc/hostname to the short 12-hex container id), written by the
+// TUI's onSandboxReady hook to the bind mount at .sandcastle/sandbox-id —
+// sandcastle mints a random container name and exposes nothing else. The file
+// is read fresh on every report and must match ^[0-9a-f]{12,64}$ : a container
+// can only ever redirect the restore at A docker id, never at arbitrary shell
+// text (the session id and TERM/COLORTERM are shape-checked the same way).
 
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
 
@@ -47,6 +76,110 @@ export const ALLOWED_STATES = new Set(["idle", "working", "blocked", "unknown"])
 export const STRIPPED_KEYS = ["agent_session_id", "agent_session_path", "resume_argv"];
 export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
+
+// ─── Restore argv + session mapping (spec §4, pure — test/herdrrestore.test.mjs) ──
+
+// Fixed by the scaffold: the TUI exports PI_CODING_AGENT_SESSION_DIR in the
+// container and bind-mounts this working tree at /home/agent/workspace.
+export const CONTAINER_SESSION_DIR = "/home/agent/workspace/.sandcastle/pi-sessions";
+// Plain text, NOT markup: this line is TYPED into the user's pane shell on
+// restore failure, so no backticks/$/apostrophes (spec §4.2's echo duty).
+export const RESUME_HINT = "re-run bin/tui.sh to restore the interactive session";
+const TERMINAL_ENV = /^[A-Za-z0-9._+-]+$/; // TERM/COLORTERM values that may ride a -e flag
+const CONTAINER_ID = /^[0-9a-f]{12,64}$/; // docker short/full id = the container's hostname
+const SESSION_FILE = /^[0-9A-Za-z][0-9A-Za-z._-]*\.jsonl$/;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const MAX_RESUME_ARGS = 64;
+const MAX_RESUME_BYTES = 8192;
+
+// herdr's resume-argv admissibility (v0.9.3 validate_resume_argv), mirrored:
+// ≤64 args, ≤8 KiB total, no control characters, no apostrophes, first element
+// a plain PATH command name (not a path, not an option). Returns null when
+// admissible, else the reason string.
+export function resumeArgvRejection(argv, { maxArgs = MAX_RESUME_ARGS, maxBytes = MAX_RESUME_BYTES } = {}) {
+  if (!Array.isArray(argv) || argv.length === 0) return "resume_argv must not be empty";
+  if (argv.length > maxArgs) return `resume_argv allows at most ${maxArgs} arguments`;
+  if (argv.reduce((n, a) => n + String(a).length, 0) > maxBytes) {
+    return `resume_argv allows at most ${maxBytes} bytes`;
+  }
+  if (argv.some((a) => CONTROL_CHARS.test(a))) return "resume_argv must not contain control characters";
+  if (argv.some((a) => String(a).includes("'"))) return "resume_argv must not contain apostrophes";
+  const first = String(argv[0]);
+  if (!/^[A-Za-z0-9_.-]+$/.test(first) || first.startsWith("-")) {
+    return "resume_argv must start with a plain command name, not a path";
+  }
+  return null;
+}
+
+// Dual-path mapping precondition (§4.4): the host session dir must be the
+// bind-mount twin of the fixed in-container dir — the scaffold layout makes
+// both end in the same two segments (.sandcastle/pi-sessions). Asserted at
+// broker startup; everything host-side is degraded when this fails.
+export function sessionPrefixHolds(hostSessionsDir, containerSessionDir = CONTAINER_SESSION_DIR) {
+  const tail = String(containerSessionDir)
+    .replace(/\/+$/, "")
+    .split("/")
+    .slice(-2)
+    .join("/");
+  return String(hostSessionsDir).replace(/\/+$/, "").endsWith(tail);
+}
+
+// Pure dual-path mapping (§4.4): host-side path for agent_session_path,
+// in-container path for the argv's --session. The id is a bare basename (pi
+// names session files <id>.jsonl); traversal and odd shapes are refused — the
+// basename lands in a host-typed shell command, so its byte shape is part of
+// the restore leg's narrowed surface.
+export function sessionPaths({ hostSessionsDir, sessionId, containerSessionDir = CONTAINER_SESSION_DIR }) {
+  const id = String(sessionId);
+  if (!SESSION_FILE.test(id) || id.includes("..")) {
+    return { ok: false, reason: `unsafe session file name ${JSON.stringify(id)}` };
+  }
+  if (!sessionPrefixHolds(hostSessionsDir, containerSessionDir)) {
+    return { ok: false, reason: `session prefix rewrite does not hold (${hostSessionsDir})` };
+  }
+  return {
+    ok: true,
+    hostPath: `${String(hostSessionsDir).replace(/\/+$/, "")}/${id}`,
+    containerPath: `${String(containerSessionDir).replace(/\/+$/, "")}/${id}`,
+  };
+}
+
+// Restore argv builder (§4.2) — ["sh", "-c", <script>], apostrophe-free and
+// double-quoted, ≤64 args / ≤8 KiB (checked here via resumeArgvRejection):
+// `docker start` the sandbox container (idempotent — survives a
+// stopped-but-existing container after a colima/host restart), `docker exec
+// -it` with baked TERM/COLORTERM (values not demonstrably safe are dropped so
+// the container defaults apply — the builder never widens the script),
+// `pi --session` on the IN-CONTAINER session path, and on failure a plain
+// echo pointing back to bin/tui.sh before exiting.
+export function buildResumeArgv({ containerId, containerPath, term, colorterm }) {
+  const id = String(containerId ?? "");
+  if (!CONTAINER_ID.test(id)) {
+    return { ok: false, reason: `sandbox container id ${JSON.stringify(id)} is not a docker id (12-64 hex)` };
+  }
+  const path = String(containerPath ?? "");
+  if (!path.startsWith("/") || CONTROL_CHARS.test(path) || path.includes("'")) {
+    return { ok: false, reason: `container session path ${JSON.stringify(path)} must be absolute, apostrophe-free, control-char-free` };
+  }
+  const envFlags = [];
+  for (const [name, value] of [
+    ["TERM", term],
+    ["COLORTERM", colorterm],
+  ]) {
+    if (value !== undefined && value !== null && value !== "" && !CONTROL_CHARS.test(value) && !String(value).includes("'") && TERMINAL_ENV.test(value)) {
+      envFlags.push("-e", `${name}=${value}`);
+    }
+  }
+  const env = envFlags.length ? `${envFlags.join(" ")} ` : "";
+  const script =
+    `docker start ${id} >/dev/null 2>&1; ` +
+    `docker exec -it ${env}${id} pi --session ${path} ` +
+    `|| echo "${RESUME_HINT}"`;
+  const argv = ["sh", "-c", script];
+  const rejection = resumeArgvRejection(argv);
+  if (rejection) return { ok: false, reason: rejection };
+  return { ok: true, argv, bytes: script.length };
+}
 
 // 256-bit per-run channel token (spec §3.3) — minted fresh on every TUI
 // start, delivered to the container only through the run's env (ADR-0002:
@@ -104,6 +237,16 @@ export function startHerdrBroker(options) {
     source = "custom:pi-colima",
     agent = "pi",
     dialHost = "192.168.5.2",
+    // Restore metadata (§4): host-side session dir + the bind-mount path of
+    // the sandbox-id file the TUI's onSandboxReady hook writes. Both missing
+    // → the resume leg stays off (no metadata, no argv — herdr restores a
+    // plain shell); provided but shape-broken → degraded with a log line.
+    sessionsDir,
+    containerIdPath,
+    containerSessionDir = CONTAINER_SESSION_DIR,
+    term, // baked into the argv only when demonstrably safe (see builder)
+    colorterm,
+    sessionPollMs = 2000,
     maxConnections = DEFAULT_MAX_CONNECTIONS,
     maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
     log = () => {},
@@ -129,6 +272,137 @@ export function startHerdrBroker(options) {
     };
 
     const connections = new Set();
+
+    // ── Restore leg (§4): observe the host-side session dir, report
+    // resume_argv + agent_session_path once the source holds the pane, and
+    // refresh when the newest session file changes. Sole broker ownership —
+    // the fork never sends session/resume metadata (double strip). All
+    // failures here degrade the RESUME LEG only, loudly, never the TUI.
+    let resumeEnabled = false; // prefix rewrite asserted at startup (§4.4)
+    let sessionTimer = null;
+    let paneHeld = false; // an accepted state report made custom:pi-colima the pane's authority
+    let observedSession = null; // newest .jsonl basename in the host session dir
+    let reportedSession = null; // session the last accepted resume report carried
+    let metaInFlight = false;
+    const degradedOnce = new Set();
+    if (sessionsDir !== undefined && containerIdPath !== undefined) {
+      if (sessionPrefixHolds(sessionsDir, containerSessionDir)) {
+        resumeEnabled = true;
+      } else {
+        log(
+          `RESUME DEGRADED: session prefix rewrite does not hold (host dir ${sessionsDir} vs container ${containerSessionDir}) — in-container restore disabled (spec §4.4)`,
+        );
+      }
+    } else {
+      log("RESUME OFF: no session/container metadata configured — herdr restores a plain shell");
+    }
+    const degradeOnce = (tag, line) => {
+      if (degradedOnce.has(tag)) return;
+      degradedOnce.add(tag);
+      log(line);
+    };
+    const readLatestSessionFile = () => {
+      try {
+        let newest = null;
+        let newestMtime = -1;
+        for (const f of readdirSync(sessionsDir)) {
+          if (!f.endsWith(".jsonl")) continue;
+          const m = statSync(join(sessionsDir, f)).mtimeMs;
+          if (m > newestMtime) {
+            newestMtime = m;
+            newest = f;
+          }
+        }
+        return newest;
+      } catch {
+        return null; // dir not created yet (pi makes it) — the broker never throws
+      }
+    };
+    const readContainerId = () => {
+      try {
+        const id = readFileSync(containerIdPath, "utf8").trim();
+        return /^[0-9a-f]{12,64}$/.test(id) ? id : null;
+      } catch {
+        return null;
+      }
+    };
+    async function reportSessionMeta(reason) {
+      if (!resumeEnabled || !paneHeld || metaInFlight) return;
+      const session = observedSession;
+      if (!session || session === reportedSession) return;
+      metaInFlight = true;
+      try {
+        const containerId = readContainerId();
+        if (!containerId) {
+          // Pending, not failed: the hook writes the file at container start,
+          // before pi can report — but poll-time races (or a dead container)
+          // keep this the safe gate for a host-typed docker target.
+          degradeOnce(
+            "container-id",
+            `RESUME DEGRADED: sandbox id file missing/invalid — session metadata not reported yet (${reason})`,
+          );
+          return;
+        }
+        const paths = sessionPaths({ hostSessionsDir: sessionsDir, sessionId: session, containerSessionDir });
+        if (!paths.ok) {
+          degradeOnce("paths", `RESUME DEGRADED: ${paths.reason} — in-container restore disabled for this session`);
+          reportedSession = session; // a session we cannot map will never map; do not retry-loop
+          return;
+        }
+        const resume = buildResumeArgv({ containerId, containerPath: paths.containerPath, term, colorterm });
+        if (!resume.ok) {
+          degradeOnce("argv", `RESUME DEGRADED: ${resume.reason} — in-container restore disabled for this session`);
+          reportedSession = session;
+          return;
+        }
+        const seq = nextSeq();
+        const resp = await forwardUpstream({
+          id: `broker-session:${seq}`,
+          method: "pane.report_agent_session",
+          params: {
+            pane_id: paneId,
+            source,
+            agent,
+            seq,
+            agent_session_path: paths.hostPath, // dual-path mapping: HOST-side ref (§4.4)
+            resume_argv: resume.argv, // sh -c wrapper: in-container pi --session inside
+          },
+        });
+        let accepted = false;
+        if (resp) {
+          try {
+            accepted = !JSON.parse(resp)?.error;
+          } catch {
+            /* an unparseable ack is not an acceptance */
+          }
+        }
+        if (accepted) {
+          reportedSession = session;
+          log(`RESUME session reported: session=${session} container=${containerId} seq=${seq} bytes=${resume.bytes} (${reason})`);
+        } else {
+          log(
+            `RESUME session report DEFERRED (upstream ${resp ? "error" : "no response"}) seq=${seq} — retries on the session poll`,
+          );
+        }
+      } finally {
+        metaInFlight = false;
+      }
+    }
+    if (resumeEnabled) {
+      sessionTimer = setInterval(() => {
+        try {
+          const newest = readLatestSessionFile();
+          if (newest && newest !== observedSession) {
+            observedSession = newest;
+            log(`RESUME session observed: ${newest} (host ${sessionsDir})`);
+          }
+          void reportSessionMeta("session-poll");
+        } catch {
+          /* the restore leg must never break the TUI */
+        }
+      }, sessionPollMs);
+      sessionTimer.unref?.(); // a polling restore leg must never keep the TUI alive on its own
+    }
 
     function rejectWith(client, reqId, code, message) {
       client.write(
@@ -161,6 +435,16 @@ export function startHerdrBroker(options) {
     // acks for free (spec §3.4). An upstream error resolves with a
     // synthesized error frame and a logged line (the ladder's engage signal
     // #1 hangs off this — ticket #67).
+    //
+    // The frame is written the moment the connection object exists, not on
+    // the connect event: Node buffers (and flushes, in order) pre-connect
+    // writes, and this collapses the seq-claim → frame-write gap to zero.
+    // That matters beyond the relay: pane.report_agent_session is seq-gated
+    // upstream (v0.9.3 report_is_newer before apply — a dropped-seq frame is
+    // still acked Ok), so the resume report is claimed and written in one
+    // synchronous block to keep the per-source usage strictly monotonic at
+    // herdr's socket. A same-tick reorder between two connections remains
+    // theoretically possible and self-heals at the next session report.
     function forwardUpstream(frame) {
       return new Promise((resolveFrame) => {
         let done = false;
@@ -178,13 +462,13 @@ export function startHerdrBroker(options) {
         const guard = setTimeout(() => finish(""), 5000);
         guard.unref?.();
         const up = net.createConnection(socketPath);
+        up.write(`${JSON.stringify(frame)}\n`); // buffered pre-connect, flushed in order
         up.on("error", (e) => {
           log(`upstream dial FAILED (${e.code || e.message}) — relaying error frame`);
           finish(
             `${JSON.stringify({ id: frame?.id ?? "?", error: { code: "upstream_failed", message: String(e.code || e.message) } })}\n`,
           );
         });
-        up.on("connect", () => up.write(`${JSON.stringify(frame)}\n`));
         let buf = "";
         up.on("data", (d) => {
           buf += d.toString();
@@ -228,6 +512,28 @@ export function startHerdrBroker(options) {
       );
       const resp = await forwardUpstream({ ...req, params: result.params });
       if (resp) client.write(resp);
+      // An accepted state report installs custom:pi-colima as the pane's
+      // authority — herdr retrains resume until then (resume_not_accepted,
+      // API §1.3) — so the metadata flush starts exactly here (§4.3: argv
+      // alongside/after the first state report) and the session poll takes
+      // over refreshes. The flush is fire-and-forget; the relay path above
+      // must not wait on it.
+      if (method === "pane.report_agent" && !paneHeld) {
+        let accepted = false;
+        if (resp) {
+          try {
+            accepted = !JSON.parse(resp)?.error;
+          } catch {
+            /* not an ack */
+          }
+        }
+        if (accepted) {
+          paneHeld = true;
+          void reportSessionMeta("state-report-forwarded");
+        } else {
+          log(`state report NOT accepted upstream (seq=${result.params.seq}) — resume reporting stays gated`);
+        }
+      }
     }
 
     function onConnection(client) {
@@ -286,6 +592,10 @@ export function startHerdrBroker(options) {
         addr: `${dialHost}:${port}`, // baked as HERDR_BROKER_ADDR; the fork dials this
         token,
         stop: () => {
+          if (sessionTimer) {
+            clearInterval(sessionTimer);
+            sessionTimer = null;
+          }
           try {
             server.close();
           } catch {
