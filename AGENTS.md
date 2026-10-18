@@ -1,5 +1,14 @@
 # AGENTS.md
 
+## Handing steps to a human
+
+When work requires steps only the human can run, hand over a **runbook** — and treat every handoff as the only one the human will read:
+
+- **Self-contained every time.** Re-derive the full step list from the current repo and host state at handoff time, even when the steps repeat an earlier handoff verbatim. The human follows the latest message alone — never point back at a previous set ("as before", "same as last time").
+- Each step: the exact command in one copy-pasteable block, one line on what it does, and the expected output or visible success signal.
+- State preconditions up front (directory to run from, tools/credentials needed), and what to paste back (output, errors) so the agent can take over again.
+- Multi-stage manual procedures (provisioning, credentials, third-party dashboards, migrations) → generate a fresh `wizard` script instead of prose.
+
 ## Agent skills
 
 ### Issue tracker
