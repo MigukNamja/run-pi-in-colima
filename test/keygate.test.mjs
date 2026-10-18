@@ -1,0 +1,254 @@
+// Seam: the key gate at the two launcher entry points (issue #57, M16).
+// bin/tui.sh used to preflight .env with a naive grep — a quoted placeholder
+// (`KEY="PASTE_…"`) sailed past it and surfaced later as a 401 (or a silent
+// in-container gh auth miss), while bin/afk.sh applied the gate module's
+// fail-closed classification. Both launchers now source bin/lib/envcheck.sh
+// and require both keys via env_require_key — one rule, three thin adapters
+// (installer gate, AFK launcher, interactive launcher).
+//
+// Spec, independent of the implementation:
+//   - refusal matrix (BOTH launchers): missing GREENPT_API_KEY, quoted/padded
+//     placeholder GREENPT_API_KEY, missing GH_TOKEN, placeholder GH_TOKEN —
+//     each refusal names the key, states the reason and the fix, and never
+//     echoes the value;
+//   - the refusal happens BEFORE any image build (the npx stub never logs a
+//     build on a bad .env);
+//   - with a valid .env the preflight passes and launch proceeds (the runner
+//     is exec'd, no build);
+//   - the refusal text is identical between the AFK and interactive launchers
+//     (single-sourced in the module);
+//   - structural: the installer's launcher template sources the module and
+//     requires both keys; the naive grep is gone from template and committed
+//     launcher; committed launcher copies match the template bytes.
+//
+// Tests spawn the real launcher bytes offline: stubbed docker/npx on PATH,
+// the shipped module copied into a sandbox repo, hash-matched build inputs so
+// the valid case skips the build. No docker, no live provisioning.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
+const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
+const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
+const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
+
+const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
+const MAIN_MTS = 'const AFK_AGENT = pi("m");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
+const DF = "FROM scratch\n";
+const DF_AFK = "FROM scratch\n";
+const MODELS = JSON.stringify({ providers: { greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] } } });
+
+// The valid-launch arrangement: image inspect (stub) says the image exists and
+// the hash files match the inputs, so build-if-needed skips the build and the
+// launcher execs the runner (stubbed npx).
+function sandbox(envContent) {
+  const dir = mkdtempSync(join(tmpdir(), "keygate-"));
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+  mkdirSync(join(dir, "stub"));
+  copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
+  copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
+  chmodSync(join(dir, "bin", "tui.sh"), 0o755);
+  chmodSync(join(dir, "bin", "afk.sh"), 0o755);
+  // The shipped module + seam the way the installer provisions them.
+  copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
+  copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
+  // Stubs: docker (preflight + image inspect always succeed) and npx (records
+  // every invocation — build or runner — and succeeds).
+  const dockerStub = join(dir, "stub", "docker");
+  const npxStub = join(dir, "stub", "npx");
+  writeFileSync(dockerStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nexit 0\n');
+  writeFileSync(npxStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\nexit 0\n');
+  chmodSync(dockerStub, 0o755);
+  chmodSync(npxStub, 0o755);
+  // Provisioned runner inputs (parsed for the image tag; hashed for the build
+  // skip — same formula the launchers use).
+  writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
+  writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
+  writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
+  writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
+  writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
+  writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
+  writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + MODELS) + "\n");
+  writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + MODELS) + "\n");
+  setEnv(dir, envContent);
+  return dir;
+}
+
+function setEnv(dir, envContent) {
+  const f = join(dir, ".sandcastle", ".env");
+  if (envContent === null) rmSync(f, { force: true });
+  else if (envContent !== undefined) writeFileSync(f, envContent);
+  if (existsSync(f)) chmodSync(f, 0o600);
+}
+
+function launch(dir, script) {
+  return spawnSync("bash", [join(dir, "bin", script)], {
+    encoding: "utf8",
+    cwd: dir,
+    env: {
+      ...process.env,
+      PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+      DOCKER_LOG: join(dir, "docker.log"),
+      NPX_LOG: join(dir, "npx.log"),
+    },
+  });
+}
+
+// The refusal line, with ANSI coloring stripped (afk.sh's own dies render
+// red; the module's env_die is plain — the TEXT is what must match).
+const refusalLine = (r) =>
+  (r.stderr || "")
+    .split("\n")
+    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
+    .find((l) => l.startsWith("ERROR: "));
+const npxLog = (dir) => (existsSync(join(dir, "npx.log")) ? readFileSync(join(dir, "npx.log"), "utf8").trim().split("\n").filter(Boolean) : []);
+
+// --- the refusal matrix, driven on the real launcher bytes ------------------
+
+const CASES = [
+  {
+    name: "missing GREENPT_API_KEY",
+    env: "GH_TOKEN=ghp_valid_token\n",
+    key: "GREENPT_API_KEY", reason: "missing",
+  },
+  {
+    name: "quoted placeholder GREENPT_API_KEY (the bug the naive grep let through)",
+    env: 'GREENPT_API_KEY="PASTE_DEDICATED_GREENPT_KEY_HERE"\nGH_TOKEN=ghp_valid_token\n',
+    key: "GREENPT_API_KEY", reason: "placeholder",
+  },
+  {
+    name: "missing GH_TOKEN",
+    env: "GREENPT_API_KEY=sk_valid_key\n",
+    key: "GH_TOKEN", reason: "missing",
+  },
+  {
+    name: "padded+quoted placeholder GH_TOKEN",
+    env: 'GREENPT_API_KEY=sk_valid_key\nGH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n',
+    key: "GH_TOKEN", reason: "placeholder",
+  },
+];
+
+for (const c of CASES) {
+  for (const script of ["afk.sh", "tui.sh"]) {
+    test(`refusal matrix / ${c.name} → ${script} refuses, build never invoked`, () => {
+      const dir = sandbox(c.env);
+      try {
+        const r = launch(dir, script);
+        assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+        const line = refusalLine(r);
+        assert.ok(line, "refusal must go to stderr as an ERROR line");
+        assert.ok(line.includes(c.key), `refusal must name the key: ${line}`);
+        assert.ok(line.includes(c.reason), `refusal must state the reason (${c.reason}): ${line}`);
+        assert.ok(line.includes("unquoted"), `refusal must state the fix: ${line}`);
+        assert.ok(line.includes("re-run"), `refusal must state the fix: ${line}`);
+        const secret = c.env.match(/ghp_valid_token|sk_valid_key/);
+        if (secret) assert.ok(!r.stderr.includes(secret[0]) && !r.stdout.includes(secret[0]), "the value must never be echoed");
+        assert.deepEqual(npxLog(dir), [], "the image build must never be invoked on a bad .env");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+for (const c of CASES) {
+  test(`refusal text is identical between the AFK and interactive launchers / ${c.name}`, () => {
+    const a = sandbox(c.env);
+    const t = sandbox(c.env);
+    try {
+      const la = launch(a, "afk.sh");
+      const lt = launch(t, "tui.sh");
+      assert.equal(refusalLine(la), refusalLine(lt), "refusal wording must be single-sourced in the module");
+      assert.match(refusalLine(la), /ERROR: /, "the module owns the refusal rendering in both launchers");
+    } finally {
+      rmSync(a, { recursive: true, force: true });
+      rmSync(t, { recursive: true, force: true });
+    }
+  });
+}
+
+// --- valid .env: preflight passes, launch proceeds exactly as before --------
+
+test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal on a valid .env");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; the build is never invoked");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("valid keys → tui.sh passes the gate and execs the runner (no build)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal on a valid .env");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd; the build is never invoked");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a wholly missing .env refuses the launch (fail-closed), build never invoked", () => {
+  // afk.sh keeps its pre-existing file-existence die (#56 froze the AFK
+  // verdicts); tui.sh has no file check of its own — the module classifies
+  // the first required key as missing and refuses, naming it.
+  const expectations = {
+    "afk.sh": /\.sandcastle\/\.env missing — copy \.sandcastle\/\.env\.example/,
+    "tui.sh": /GREENPT_API_KEY is missing from \.sandcastle\/\.env/,
+  };
+  for (const [script, expected] of Object.entries(expectations)) {
+    const dir = sandbox(null);
+    try {
+      const r = launch(dir, script);
+      assert.equal(r.status, 1, `${script} must refuse without .env`);
+      assert.match(refusalLine(r), expected);
+      assert.deepEqual(npxLog(dir), [], "no build on a missing .env");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+// --- structural guards: template ↔ committed launcher ------------------------
+
+function templateBody() {
+  const src = readFileSync(INSTALLER, "utf8");
+  const m = src.match(/cat > bin\/tui\.sh <<'LAUNCHER_EOF'\n([\s\S]*?)\nLAUNCHER_EOF\n/);
+  assert.ok(m, "installer must generate bin/tui.sh via the LAUNCHER_EOF heredoc");
+  return m[1] + "\n";
+}
+
+test("committed bin/tui.sh stays byte-identical to the installer template", () => {
+  assert.equal(templateBody(), readFileSync(TUI_SH, "utf8"), "live launcher and heredoc diverged");
+});
+
+test("template + committed launcher: gate module sourced, both keys required, naive grep gone", () => {
+  const body = templateBody();
+  const live = readFileSync(TUI_SH, "utf8");
+  for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
+    assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
+    assert.match(src, /for k in GREENPT_API_KEY GH_TOKEN/, `${name} must require both keys`);
+    assert.match(src, /env_require_key "\$ENVF" "\$k"/, `${name} must refuse via the module's classify-and-refuse`);
+    assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
+    assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);
+  }
+});
+
+test("committed bin/afk.sh (the other adapter) also requires both keys via the module", () => {
+  const src = readFileSync(AFK_SH, "utf8");
+  assert.match(src, /for k in GREENPT_API_KEY GH_TOKEN/);
+  assert.match(src, /env_require_key "\$ENVF" "\$k"/);
+});

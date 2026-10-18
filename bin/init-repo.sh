@@ -1464,7 +1464,15 @@ cat > bin/tui.sh <<'LAUNCHER_EOF'
 # file is written only after a verified build, so a failed build retries next
 # launch.
 #
-# The GreenPT key comes from .sandcastle/.env only (0600, gitignored).
+# The key gate (issues #55–#57): the preflight sources bin/lib/envcheck.sh and
+# requires GREENPT_API_KEY + GH_TOKEN via env_require_key — the SAME rule the
+# installer's gate and bin/afk.sh apply. One rule, three thin adapters: the
+# classification, the canonical refusal and its wording live ONLY in the
+# module, so the three entry points cannot drift. Posture is fail-closed: a
+# missing or placeholder value (quoted/padded placeholders like
+# KEY="PASTE_…" included) refuses to launch — BEFORE any image build — naming
+# the key, the reason and the fix, never echoing the value. Keys come only
+# from .sandcastle/.env (0600, gitignored).
 # Run from a real terminal — the TUI needs a TTY.
 set -euo pipefail
 
@@ -1488,10 +1496,14 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
-if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
-  echo "WARNING: .sandcastle/.env has no key — pi will fail on the first request." >&2
-  echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
-fi
+# --- key gate (issues #55–#57): source-or-die the module (the AFK launcher's
+# --- existing pattern), then require both keys — BEFORE the image build.
+ENVF=.sandcastle/.env
+source bin/lib/envcheck.sh \
+  || { echo "ERROR: bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+for k in GREENPT_API_KEY GH_TOKEN; do
+  env_require_key "$ENVF" "$k"
+done
 
 # --- build-if-needed: interactive image (tag parsed from the runner) ------------
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
