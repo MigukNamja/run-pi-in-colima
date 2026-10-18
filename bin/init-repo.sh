@@ -172,12 +172,18 @@ PI_CONFIG_FILES=(
 )
 
 REPO=""
+# A value-taking flag given as the LAST argument used to crash inside bash —
+# "$2: unbound variable" under set -u — instead of a readable error (issue
+# #45, M15). Called with the loop's "$@" so $2 is only ever expanded when it
+# exists.
+need_value() { [[ $# -ge 2 ]] || die "$1 needs a value — run bin/init-repo.sh --help for usage."; }
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --model)           MODEL="$2"; shift 2 ;;
-    --thinking)        THINKING="$2"; shift 2 ;;
-    --template)        TEMPLATE="$2"; shift 2 ;;
-    --issue-tracker)   TRACKER="$2"; shift 2 ;;
+    --model)           need_value "$@"; MODEL="$2"; shift 2 ;;
+    --thinking)        need_value "$@"; THINKING="$2"; shift 2 ;;
+    --template)        need_value "$@"; TEMPLATE="$2"; shift 2 ;;
+    --issue-tracker)   need_value "$@"; TRACKER="$2"; shift 2 ;;
     --gh-cli|--greenpt-key|--use-host-key)
                        die "$1 was removed — gh is baked into the image and keys come only from .sandcastle/.env (docs/specs/install-refactor.md)" ;;
     --afk)             die "--afk was removed (#24): one installer run provisions both slices (interactive + AFK) — re-run without it. The mode choice is bin/tui.sh vs bin/afk.sh at run time." ;;
