@@ -24,7 +24,9 @@ say "── preflight: pi running? fork loaded with the RIGHT pane/addr? ──"
 run docker exec "$C" ps aux
 say "── fork debug log (container view of the bind mount) ──"
 run docker exec "$C" cat /home/agent/workspace/.sandcastle/fork-debug.log
-LOADED=$(docker exec "$C" grep -m1 "^.* loaded (pane" /home/agent/workspace/.sandcastle/fork-debug.log 2>/dev/null || true)
+# the LAST load line wins: the log is append-only across runs (part 1 now
+# truncates it, but belt-and-braces for logs written by pre-v5 runs)
+LOADED=$(docker exec "$C" sh -c 'grep " loaded (pane" /home/agent/workspace/.sandcastle/fork-debug.log 2>/dev/null | tail -1')
 case "$LOADED" in
   *"pane $HERDR_PANE_ID, broker $ADDR"*) say "preflight OK: fork matches chosen.env ($HERDR_PANE_ID @ $ADDR)" ;;
   "") say "PREFLIGHT FAIL: no fork load line — pi not launched or fork not loaded (check pi startup output)" ; exit 1 ;;

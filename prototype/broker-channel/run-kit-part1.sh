@@ -159,6 +159,9 @@ run herdr pane release-agent "$HERDR_PANE_ID" --source herdr:fake --agent fake -
 # ── fork into the scratch container ──────────────────────────────────────
 say "── fork sync into scratch container ──"
 UIDG=$(docker exec "$C" stat -c '%u:%g' /home/agent/workspace 2>/dev/null || echo 1000:1000)
+# fresh debug log per run: the log is append-only on the mount, and a stale
+# run's load line at the top would false-trigger part 2's preflight check
+run docker exec "$C" rm -f /home/agent/workspace/.sandcastle/fork-debug.log
 run docker exec -u 0 "$C" mkdir -p /home/agent/.pi/agent/extensions
 run docker cp "$KITDIR/fork/herdr-agent-state-colima.ts" "$C":/home/agent/.pi/agent/extensions/herdr-agent-state.ts
 run docker exec -u 0 "$C" chown "$UIDG" /home/agent/.pi/agent/extensions/herdr-agent-state.ts
