@@ -193,7 +193,10 @@ try {
   // head strategy: bind-mount THIS working tree directly — no worktree, no
   // merge step. What you and pi do in the TUI lands on your current branch.
   branchStrategy: { type: "head" },
-  sandbox: docker({ mounts: skillsMounts }),
+  // Pin the interactive image tag — bin/tui.sh parses THIS line and builds
+  // exactly this tag (single source of truth, same pattern as main.mts for
+  // bin/afk.sh). Value: sandcastle's stock defaultImageName for this repo.
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: skillsMounts }),
     hooks: piSyncHooks,
     env: passthroughEnv,
     ...(initialPrompt ? { prompt: initialPrompt } : {}),

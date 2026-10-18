@@ -1298,7 +1298,10 @@ try {
   // head strategy: bind-mount THIS working tree directly — no worktree, no
   // merge step. What you and pi do in the TUI lands on your current branch.
   branchStrategy: { type: "head" },
-  sandbox: docker({ mounts: skillsMounts }),
+  // Pin the interactive image tag — bin/tui.sh parses THIS line and builds
+  // exactly this tag (single source of truth, same pattern as main.mts for
+  // bin/afk.sh). Value: sandcastle's stock defaultImageName for this repo.
+  sandbox: docker({ imageName: "$IMAGE", mounts: skillsMounts }),
     hooks: piSyncHooks,
     env: passthroughEnv,
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
@@ -1328,6 +1331,18 @@ cat > bin/tui.sh <<'LAUNCHER_EOF'
 #   bin/tui.sh "initial prompt" # start with an initial prompt
 #   bin/tui.sh -c               # continue the most recent session
 #   bin/tui.sh -r               # pick a session to resume
+#   bin/tui.sh --rebuild        # force the interactive-image rebuild even if up to date
+#
+# Build-if-needed (issue #26): the interactive image is built only when its tag
+# is missing locally or its inputs (.sandcastle/Dockerfile + models.json, plus
+# advisor.json when present — the same hash formula and .image-build-hash file
+# bin/init-repo.sh uses, so the two never disagree) changed since the last
+# successful build. The tag is parsed FROM .sandcastle/tui.mts — the launcher
+# cannot build a tag the runner won't use — and the build passes it explicitly
+# to the same `sandcastle docker build-image` command the installer uses
+# (context: .sandcastle/, where the Dockerfile's COPYs are rooted). The hash
+# file is written only after a verified build, so a failed build retries next
+# launch.
 #
 # The GreenPT key comes from .sandcastle/.env only (0600, gitignored).
 # Run from a real terminal — the TUI needs a TTY.
@@ -1336,6 +1351,14 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+REBUILD=0; ARGS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --rebuild) REBUILD=1 ;;
+    *) ARGS+=("$1") ;;                          # forwarded to tui.mts verbatim
+  esac; shift
+done
+
 have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
@@ -1343,6 +1366,29 @@ docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is c
 if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
   echo "WARNING: .sandcastle/.env has no key — pi will fail on the first request." >&2
   echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
+fi
+
+# --- build-if-needed: interactive image (tag parsed from the runner) ------------
+TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
+[[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
+[[ -f $DF && -f $MODELS ]] || { echo "ERROR: interactive image inputs missing ($DF / $MODELS) — run bin/init-repo.sh to provision." >&2; exit 1; }
+IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$TUI" | head -n 1)"
+[[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
+# Same hash inputs + formula as bin/init-repo.sh's interactive build.
+H_INPUTS=("$DF" "$MODELS")
+[[ -f .sandcastle/advisor.json ]] && H_INPUTS+=(.sandcastle/advisor.json)
+H="$(cat "${H_INPUTS[@]}" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
+
+if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
+   && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
+  echo "==> Interactive image $IMG is up to date — skipping build. (Force: bin/tui.sh --rebuild)"
+else
+  echo "==> Building interactive image $IMG (dockerfile: $DF, context: .sandcastle/)…"
+  npx --yes @ai-hero/sandcastle docker build-image --image-name "$IMG"
+  docker image inspect "$IMG" >/dev/null 2>&1 \
+    || { echo "ERROR: built image $IMG not found — see the build output above." >&2; exit 1; }
+  printf '%s\n' "$H" > "$HASHF"
+  echo "==> wrote $HASHF (next launch skips the build)."
 fi
 
 # Herdr release (issue #20): the TUI's ctrl+c teardown kills the node process
@@ -1354,11 +1400,11 @@ fi
 # plain exec — byte-for-byte unchanged behavior.
 if [ -n "${HERDR_PANE_ID:-}" ] && [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
   trap ':' INT
-  npx --yes tsx .sandcastle/tui.mts "$@"
+  npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
   herdr pane release-agent "$HERDR_PANE_ID" --source custom:pi-colima --agent pi \
     --seq "$(( $(date +%s) * 1000 + 1000 ))" >/dev/null 2>&1 || true
 else
-  exec npx --yes tsx .sandcastle/tui.mts "$@"
+  exec npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
 fi
 LAUNCHER_EOF
 chmod +x bin/tui.sh
@@ -1381,10 +1427,10 @@ else
   IMAGE_HASH="$(cat "${HASH_INPUTS[@]}" | sha256sum | awk '{print $1}')"
 fi
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
-  info "--skip-build: skipping the interactive image build. bin/tui.sh needs it — build before the first TUI session with:"
+  info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
   info "  npx @ai-hero/sandcastle docker build-image"
   if [[ "$MODELS_CHANGED" -eq 1 ]]; then
-    warn "models.json changed but --skip-build is set — rebuild the image before the next TUI session."
+    warn "models.json changed but --skip-build is set — bin/tui.sh rebuilds the image on the next launch."
   fi
 elif docker image inspect "$IMAGE" >/dev/null 2>&1 \
      && [[ -f "$HASH_FILE" ]] && [[ "$(cat "$HASH_FILE" 2>/dev/null)" == "$IMAGE_HASH" ]]; then

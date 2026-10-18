@@ -95,8 +95,10 @@ flowchart TD
     F --> G
 ```
 
-  bin/tui.sh             # pi TUI in the container, bound to your working tree
+  bin/tui.sh             # build-if-needed (hash-gated) + pi TUI in the container,
+                         # bound to your working tree
   bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
+  bin/tui.sh --rebuild   # force an interactive-image rebuild even if up to date
 Same Docker sandbox and key posture as AFK (head strategy: the container
 bind-mounts your working tree — edits/commits land on your current branch).
 Your host skills (~/.agents/skills) are mounted read-only into the sandbox;
