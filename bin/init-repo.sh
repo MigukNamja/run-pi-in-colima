@@ -165,11 +165,6 @@ LOOSE_EXTENSIONS=(
   "prompt-history.ts"
   "subagent"
 )
-# pi context files baked into the sandbox image at user scope (see step 2d).
-PI_CONFIG_FILES=(
-  "APPEND_SYSTEM.md"
-  "AGENTS.md"
-)
 
 REPO=""
 # A value-taking flag given as the LAST argument used to crash inside bash —
