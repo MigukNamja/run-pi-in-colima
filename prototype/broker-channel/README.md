@@ -19,7 +19,7 @@ copy-paste; bundles are pasted back to the agent.
 
 ```
 git fetch origin prototype/broker-channel
-git archive origin/prototype/broker-channel prototype/broker-channel | tar -x -C /tmp/proto
+rm -rf /tmp/proto && mkdir -p /tmp/proto && git archive origin/prototype/broker-channel prototype/broker-channel | tar -x -C /tmp/proto
 ```
 1. **scratch herdr pane**, repo root:  `bash /tmp/proto/prototype/broker-channel/run-kit-part1.sh`
 2. launch pi with the printed command; drive a short turn (approval prompt = `blocked` gold if one appears)
