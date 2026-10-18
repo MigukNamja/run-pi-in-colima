@@ -6,4 +6,5 @@
 
 # prototype/run artifacts (never commit; evidence lives in ticket comments)
 .sandcastle/channel-state
+.sandcastle/logs/
 .sandcastle/fork-debug.log

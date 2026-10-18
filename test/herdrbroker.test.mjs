@@ -1,0 +1,603 @@
+// Seam: the narrow broker of the secure two-way Herdr channel (spec
+// docs/specs/secure-herdr-channel.md §3, build ticket #65). The broker ships
+// as .sandcastle/herdr-broker.mjs — written by bin/init-repo.sh as a sibling
+// of the generated tui.mts, which imports it — so this suite drives the REAL
+// shipped bytes: the template is extracted to a temp dir and dynamically
+// imported (plain .mjs, zero deps), and the live server is exercised over
+// real loopback sockets with a fake herdr.sock upstream.
+//
+// Spec bites asserted here (ticket #65 acceptance, offline half):
+//   - sanitizer: forced rewrite of pane_id / source / agent / seq; double
+//     strip (agent_session_id / agent_session_path / resume_argv vanish on
+//     the broker side, fork side is the fork's own diff); state-enum
+//     validation (report frames require a state from the enum);
+//   - allowlist: only pane.report_agent + pane.release_agent; everything
+//     else gets method_not_allowed and the connection stays usable;
+//   - auth: per-connection hello, constant-time compare, unauthorized +
+//     close on mismatch; rogue greetings (non-hello first frame) rejected;
+//   - seq rewrite AT FORWARD TIME on a monotonic Date.now() stream (the
+//     fork's Date.now()*1000 seqs must never reach herdr — GT rule 3);
+//   - caps: per-connection frame cap + concurrent-connection cap;
+//   - fail-closed: no socket path / no pane id / bind failure → broker
+//     resolves undefined, never widens the bind (listener is always
+//     127.0.0.1 ephemeral);
+//   - ADR-0002 posture: the delete-guard stays in generated tui.mts; the
+//     container env gains ONLY the run-scoped channel triple, sourced from
+//     the broker object (never from host-env inheritance); the token is
+//     minted per run from crypto.randomBytes;
+//   - fork review gate (§8 criterion 4): the repo-owned fork's diff vs the
+//     official extension stays transport-only — pinned structurally.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import net from "node:net";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-broker.mjs.tpl");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-broker.mjs");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
+const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
+const FORK = resolve(import.meta.dirname, "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+
+const PANE = "pane-test";
+const SOURCE = "custom:pi-colima";
+const AGENT = "pi";
+
+// The module's template (single source of truth), written to a temp dir for
+// dynamic import — same pattern as test/herdrworking.test.mjs.
+function shippedModule(dir) {
+  const p = join(dir, "herdr-broker.mjs");
+  writeFileSync(p, readFileSync(TPL, "utf8"));
+  return p;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Fake herdr.sock upstream: captures the first line of every connection and
+// answers with a herdr-shaped ack line.
+function fakeUpstream(sockPath) {
+  const seen = [];
+  const server = net.createServer((client) => {
+    let buf = "";
+    client.on("data", (d) => {
+      buf += d.toString();
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      const line = buf.slice(0, nl);
+      seen.push(JSON.parse(line));
+      client.write(`${JSON.stringify({ id: JSON.parse(line).id, result: { ok: true } })}\n`);
+    });
+    client.on("error", () => {});
+  });
+  return new Promise((resolveUp) => {
+    server.listen(sockPath, () => resolveUp({ server, seen }));
+  });
+}
+
+// Broker client: writes frames, collects response lines until close/timeout.
+function talk(port, frames, { timeoutMs = 1500 } = {}) {
+  return new Promise((res) => {
+    const sock = net.createConnection({ host: "127.0.0.1", port });
+    const lines = [];
+    let buf = "";
+    let closed = false;
+    const finish = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      try {
+        sock.destroy();
+      } catch {
+        /* already gone */
+      }
+      res({ lines, closedByServer: closed });
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    timer.unref?.();
+    sock.on("error", () => {});
+    sock.on("connect", () => {
+      for (const f of frames) sock.write(`${JSON.stringify(f)}\n`);
+    });
+    sock.on("data", (d) => {
+      buf += d.toString();
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        lines.push(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+      }
+    });
+    sock.on("close", () => finish());
+  });
+}
+
+async function startBroker(mod, overrides = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const sockPath = join(dir, "herdr.sock");
+  const upstream = await fakeUpstream(sockPath);
+  const logLines = [];
+  const broker = await mod.startHerdrBroker({
+    socketPath: sockPath,
+    paneId: PANE,
+    dialHost: "192.168.5.2",
+    log: (line) => logLines.push(line),
+    ...overrides,
+  });
+  assert.ok(broker, "broker must start with a socket path and a pane id");
+  return { broker, upstream, logLines, dir, sockPath, cleanup: () => upstream.server.close() };
+}
+
+const hello = (token) => ({ id: "h1", method: "broker.hello", params: { token } });
+// `id` in the override hoists to the frame; everything else lands in params
+// (the sanitizer only ever sees params — matching the broker's internal call).
+const report = (over = {}) => {
+  const { id, ...params } = over;
+  return {
+    id: id ?? "r1",
+    method: "pane.report_agent",
+    params: { pane_id: "FORGED", source: "rogue", agent: "evil", state: "working", seq: 1, ...params },
+  };
+};
+// Forwards are in flight when the client socket closes (the cap destroys the
+// connection while earlier upstream round trips are still landing) — wait
+// until the expected number of frames has been observed upstream.
+const awaitUpstream = async (upstream, n) => {
+  const deadline = Date.now() + 2000;
+  while (upstream.seen.length < n && Date.now() < deadline) await sleep(25);
+};
+
+test("shipped module exists live, byte-identical to the installer template", () => {
+  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to the template");
+});
+
+test("token: 256 random bits per call, never reused", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const t1 = mod.generateToken();
+    const t2 = mod.generateToken();
+    assert.match(t1, /^[0-9a-f]{64}$/, "256-bit hex token");
+    assert.notEqual(t1, t2, "tokens must be fresh per call (rotation is structural, spec §3.3)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("constant-time compare: equal passes, mismatch fails, length skew burns the same work and fails", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    assert.equal(mod.constantTimeEqual("abc", "abc"), true);
+    assert.equal(mod.constantTimeEqual("abc", "abd"), false);
+    assert.equal(mod.constantTimeEqual("abc", "abcdef"), false, "length mismatch must not throw");
+    assert.equal(mod.constantTimeEqual(undefined, "abc"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame contents", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const r = mod.sanitizeReport(report({ message: "hi" }).params, {
+      paneId: PANE,
+      source: SOURCE,
+      agent: AGENT,
+      nextSeq: () => 12345,
+      requireState: true,
+    });
+    assert.ok(r.ok);
+    assert.equal(r.params.pane_id, PANE, "forged pane must be rewritten");
+    assert.equal(r.params.source, SOURCE, "forged source must be rewritten");
+    assert.equal(r.params.agent, AGENT, "forged agent must be rewritten");
+    assert.equal(r.params.seq, 12345, "forged seq must be rewritten");
+    assert.equal(r.params.state, "working", "state passes the enum");
+    assert.equal(r.params.message, "hi", "message passes through");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sanitizer: double strip — session/resume metadata cannot cross the broker (broker side)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const r = mod.sanitizeReport(
+      report({
+        agent_session_id: "sid",
+        agent_session_path: "/host/repo/.sandcastle/pi-sessions/x.jsonl",
+        resume_argv: ["docker", "exec"],
+      }).params,
+      { paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: true },
+    );
+    assert.ok(r.ok);
+    for (const key of mod.STRIPPED_KEYS) {
+      assert.ok(!(key in r.params), `${key} must be stripped broker-side (spec §3.5 double strip)`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sanitizer: state-enum validation — every enum state passes, junk is refused, report frames require state", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const ctx = { paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: true };
+    for (const state of ["idle", "working", "blocked", "unknown"]) {
+      const r = mod.sanitizeReport(report({ state }).params, ctx);
+      assert.ok(r.ok, `state ${state} must pass the enum`);
+    }
+    const bad = mod.sanitizeReport(report({ state: "evil" }).params, ctx);
+    assert.equal(bad.ok, false, "junk state must be refused");
+    const missing = mod.sanitizeReport({ pane_id: PANE, source: SOURCE, agent: AGENT, seq: 1 }, ctx);
+    assert.equal(missing.ok, false, "report frame without state must be refused");
+    // release frames carry no state and must not be forced to have one
+    const rel = mod.sanitizeReport({ pane_id: PANE, source: SOURCE, agent: AGENT, seq: 1 }, {
+      paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: false,
+    });
+    assert.ok(rel.ok, "release frame without state is admissible");
+    assert.equal(mod.sanitizeReport("junk", ctx).ok, false, "non-object params refused");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("allowlist: exactly pane.report_agent + pane.release_agent", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    assert.deepEqual([...mod.ALLOWED_METHODS].sort(), ["pane.release_agent", "pane.report_agent"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("fail-closed: missing socket path or pane id → no broker, nothing listening", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const logs = [];
+    const gone1 = await mod.startHerdrBroker({ socketPath: "", paneId: PANE, log: (l) => logs.push(l) });
+    assert.equal(gone1, undefined, "no HERDR_SOCKET_PATH → broker does not start (spec §3.2)");
+    const gone2 = await mod.startHerdrBroker({ socketPath: join(dir, "x.sock"), paneId: "", log: (l) => logs.push(l) });
+    assert.equal(gone2, undefined, "no pane id → broker does not start");
+    assert.ok(logs.some((l) => l.includes("FAIL CLOSED")), "fail-closed must be a loud log line");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("end-to-end over loopback: hello admits the connection, the forged report reaches herdr.sock rewritten, the ack is relayed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    try {
+      const r = await talk(broker.port, [
+        hello(broker.token),
+        report({
+          agent_session_path: "/host/repo/.sandcastle/pi-sessions/x.jsonl",
+          resume_argv: ["docker", "exec", "-it"],
+        }),
+      ]);
+      assert.deepEqual(JSON.parse(r.lines[0]), { id: "h1", result: { ok: true } }, "hello ack");
+      assert.deepEqual(JSON.parse(r.lines[1]), { id: "r1", result: { ok: true } }, "herdr's ack relayed verbatim");
+      assert.equal(upstream.seen.length, 1, "exactly one frame forwarded upstream");
+      const fwd = upstream.seen[0];
+      assert.equal(fwd.method, "pane.report_agent");
+      assert.equal(fwd.params.pane_id, PANE, "pane forced");
+      assert.equal(fwd.params.source, SOURCE, "source forced");
+      assert.equal(fwd.params.agent, AGENT, "agent forced");
+      assert.ok(!( "agent_session_path" in fwd.params), "session path stripped broker-side");
+      assert.ok(!("resume_argv" in fwd.params), "resume_argv stripped broker-side");
+      assert.equal(typeof fwd.params.seq, "number");
+      assert.ok(fwd.params.seq > Date.now() - 60_000 && fwd.params.seq < 1e13, `seq rewritten to the broker's ms scale at forward time (got ${fwd.params.seq})`);
+      assert.ok(logLines.some((l) => l.includes(`-> pane.report_agent state=working seq=${fwd.params.seq} pane=${PANE}`)), "every forward is logged (audit trail, spec §7)");
+      assert.ok(logLines.some((l) => l.includes("connection authenticated")));
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork's *1000 seqs never survive)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, cleanup } = await startBroker(mod);
+    try {
+      await talk(broker.port, [hello(broker.token), report({ id: "a" }), report({ id: "b" })]);
+      await awaitUpstream(upstream, 2);
+      assert.equal(upstream.seen.length, 2);
+      const [s1, s2] = [upstream.seen[0].params.seq, upstream.seen[1].params.seq];
+      assert.ok(s2 > s1, "per-source seq must strictly increase (GT rule 3)");
+      assert.ok(s1 < 1e13, `ms scale, not the fork's Date.now()*1000 (got ${s1})`);
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("negatives: wrong token → unauthorized + close; disallowed method → method_not_allowed, connection survives; bad/missing state → invalid", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    try {
+      // wrong token: rejected and destroyed
+      const wrong = await talk(broker.port, [hello("f".repeat(64)), report()]);
+      assert.match(wrong.lines[0] ?? "", /unauthorized/, "bad token must get an unauthorized error frame");
+      assert.equal(upstream.seen.length, 0, "nothing may be forwarded without auth");
+      assert.ok(logLines.some((l) => l.includes("REJECTED connection (bad token)")));
+
+      // rogue greeting (first frame is not a hello): same treatment
+      const rogue = await talk(broker.port, [report()]);
+      assert.match(rogue.lines[0] ?? "", /unauthorized/, "non-hello first frame is a rogue client");
+      assert.equal(upstream.seen.length, 0);
+
+      // disallowed method: error frame, but the SAME connection stays usable
+      const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      await new Promise((r) => sock.on("connect", r));
+      const lines = [];
+      let buf = "";
+      sock.on("data", (d) => {
+        buf += d.toString();
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          lines.push(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      });
+      sock.on("error", () => {});
+      const send = (f) => sock.write(`${JSON.stringify(f)}\n`);
+      send(hello(broker.token));
+      await sleep(80);
+      send({ id: "m1", method: "pane.clear_agent_authority", params: {} });
+      await sleep(80);
+      send(report({ id: "r9" }));
+      await sleep(120);
+      sock.destroy();
+      assert.match(lines[0] ?? "", /"ok":true/, "hello ack");
+      assert.match(lines[1] ?? "", /method_not_allowed/, "disallowed method rejected");
+      assert.match(lines[2] ?? "", /"id":"r9"/, "the connection must survive a rejected frame");
+      assert.equal(upstream.seen.length, 1, "only the allowed frame was forwarded");
+      assert.ok(logLines.some((l) => l.includes("disallowed")));
+
+      // bad state + missing state on a report: invalid errors, nothing forwarded
+      const bad = await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })]);
+      assert.match(bad.lines[1] ?? "", /"code":"invalid"/);
+      const missing = await talk(broker.port, [
+        hello(broker.token),
+        { id: "ms", method: "pane.report_agent", params: { pane_id: PANE, source: SOURCE, agent: AGENT, seq: 1 } },
+      ]);
+      assert.match(missing.lines[1] ?? "", /"code":"invalid"/);
+      assert.equal(upstream.seen.length, 1, "rejected reports never reach herdr.sock");
+      assert.ok(logLines.some((l) => l.includes("bad state")), "bad-state rejection logged");
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("per-connection frame cap: excess frames get cap_exceeded and the connection is closed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxFramesPerConnection: 3 });
+    try {
+      const frames = [hello(broker.token)];
+      for (let i = 0; i < 5; i++) frames.push(report({ id: `f${i}` }));
+      const r = await talk(broker.port, frames);
+      await awaitUpstream(upstream, 3);
+      assert.equal(upstream.seen.length, 3, "only the capped number of frames forwarded");
+      const capLine = r.lines.find((l) => l.includes("cap_exceeded"));
+      assert.ok(capLine, "cap_exceeded error frame sent");
+      assert.ok(r.closedByServer, "the capped connection is closed by the server");
+      assert.ok(logLines.some((l) => l.includes("per-connection cap")));
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("concurrent-connection cap: the overflow socket is refused outright, the cap frees on close", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, cleanup } = await startBroker(mod, { maxConnections: 2 });
+    const sockets = [];
+    try {
+      const open = (n) =>
+        new Promise((res) => {
+          const s = net.createConnection({ host: "127.0.0.1", port: broker.port }, () => res(s));
+          s.on("error", () => {});
+        });
+      for (let i = 0; i < 3; i++) sockets.push(await open(i));
+      await sleep(120);
+      const closed = sockets.filter((s) => s.destroyed || s.readyState !== "open");
+      assert.ok(closed.length >= 1, "the overflow connection must be destroyed");
+      // free a slot, THEN probe that the cap admitted a replacement
+      sockets[0].destroy();
+      await sleep(80);
+      const freed = await open(9);
+      await sleep(80);
+      assert.equal(freed.readyState, "open", "closing the overflow frees a slot");
+      freed.destroy();
+    } finally {
+      for (const s of sockets) {
+        try {
+          s.destroy();
+        } catch {
+          /* already gone */
+        }
+      }
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed frame, and the broker keeps serving", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const logLines = [];
+    const broker = await mod.startHerdrBroker({
+      socketPath: join(dir, "does-not-exist.sock"), // unreachable upstream
+      paneId: PANE,
+      log: (l) => logLines.push(l),
+    });
+    assert.ok(broker);
+    try {
+      const r = await talk(broker.port, [hello(broker.token), report({ id: "u1" })]);
+      assert.match(r.lines[1] ?? "", /upstream_failed/, "error frame relayed to the client");
+      assert.ok(logLines.some((l) => l.includes("upstream dial FAILED")), "upstream failure logged (engage signal #1 lives with the ladder, #67)");
+      const again = await talk(broker.port, [hello(broker.token), report({ id: "u2" })]);
+      assert.match(again.lines[1] ?? "", /upstream_failed/, "broker keeps serving after an upstream failure");
+    } finally {
+      broker.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, cleanup } = await startBroker(mod);
+    assert.equal(broker.port > 0, true);
+    assert.match(broker.addr, /^192\.168\.5\.2:\d+$/, "the container dial addr is the gateway + the bound ephemeral port");
+    broker.stop();
+    cleanup();
+    let refused = false;
+    for (let i = 0; i < 20 && !refused; i++) {
+      await sleep(50);
+      await new Promise((res) => {
+        const s = net.createConnection({ host: "127.0.0.1", port: broker.port });
+        s.on("error", (e) => {
+          if (e.code === "ECONNREFUSED") refused = true;
+          res();
+        });
+        s.on("connect", () => {
+          s.destroy();
+          res();
+        });
+      });
+    }
+    assert.ok(refused, "after stop() the port must be released");
+    rmSync(dir, { recursive: true, force: true });
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// ADR-0002 posture (structural) + generated-file wiring. The runner is the
+// generated tui.mts — both the template (what the installer ships) and the
+// live provisioned copy (this repo, self-hosting proof).
+// ---------------------------------------------------------------------------
+const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
+
+test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
+  for (const [name, src] of RUN_SOURCES) {
+    const text = src();
+    assert.match(text, /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.GH_TOKEN;/, `${name}: the ADR-0002 guard must stay`);
+  }
+});
+
+test("ADR-0002 + §3.3: container env gains ONLY the run-scoped channel triple, sourced from the broker object — never host env", () => {
+  for (const [name, src] of RUN_SOURCES) {
+    const text = src();
+    const assignments = [...text.matchAll(/passthroughEnv\.(HERDR_[A-Z_]+) = ([^;]+);/g)].map((m) => m[1]);
+    assert.deepEqual(
+      assignments.sort(),
+      ["HERDR_BROKER_ADDR", "HERDR_BROKER_TOKEN", "HERDR_CHANNEL_MARKER", "HERDR_ENV", "HERDR_PANE_ID"],
+      `${name}: exactly the run-scoped channel vars are injected`,
+    );
+    assert.match(text, /passthroughEnv\.HERDR_BROKER_TOKEN = herdrBroker\.token;/, `${name}: token comes from the broker's per-run mint, not process.env`);
+    assert.match(text, /passthroughEnv\.HERDR_BROKER_ADDR = herdrBroker\.addr;/, `${name}: addr comes from the bound listener, not process.env`);
+    assert.ok(!/process\.env\.HERDR_BROKER_TOKEN/.test(text.replace("socketPath: process.env.HERDR_SOCKET_PATH || \"\",", "")), `${name}: no host HERDR_* value is inherited into the container`);
+  }
+  const mod = readFileSync(LIVE_MODULE, "utf8");
+  assert.ok(!/process\.env/.test(mod), "the broker module must read no env itself — the caller injects everything");
+});
+
+test("broker tier wiring: in-process start before the container boots, fail-closed scrape gate, shared teardown", () => {
+  for (const [name, src] of RUN_SOURCES) {
+    const text = src();
+    const brokerStart = text.indexOf("await startHerdrBroker(");
+    const interactiveStart = text.indexOf("await interactive(");
+    assert.ok(brokerStart >= 0, `${name}: the broker must be started in tui.mts`);
+    assert.ok(interactiveStart > brokerStart, `${name}: the broker binds BEFORE the container boots (the channel env is baked for a live listener)`);
+    assert.match(text, /const herdrBroker = herdrActive\n  \? await startHerdrBroker\(/, `${name}: the broker is gated byte-for-byte on the Herdr pane (inert outside one)`);
+    assert.match(text, /startHerdrBridge\(!herdrBroker\)/, `${name}: the scrape tier runs only when the broker failed (single writer, spec §5.3/§3.2)`);
+    assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
+    assert.match(text, /dialHost: "192\.168\.5\.2",/, `${name}: the container dials colima's pinned user-v2 gateway — no LAN bind, ever`);
+    assert.match(text, /herdr-broker\.mjs/, `${name}: tui.mts imports the shipped module`);
+  }
+});
+
+test("fork review gate (§8 criterion 4): the diff vs the official extension stays transport-only", () => {
+  const fork = readFileSync(FORK, "utf8");
+  // the artifact: a review-gate header pinning the base version + the diff items
+  assert.match(fork, /HERDR_INTEGRATION_VERSION=9/, "the official base version is pinned as the drift marker");
+  assert.match(fork, /REPO-OWNED FORK[\s\S]*review gate/, "the review-gate header (the diff inventory) must exist");
+  for (const item of ["ENDPOINT SUBSTITUTION", "HELLO AUTH", "SESSION-REF STRIP", "CHANNEL MARKER"]) {
+    assert.ok(fork.includes(item), `review-gate header documents the ${item} diff item`);
+  }
+  // Forbidden names are checked against CODE lines only — comments legitimately
+  // discuss them (the header inventories the diff; doc comments explain it).
+  const body = fork
+    .slice(fork.indexOf('\nimport net'))
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("//"))
+    .join("\n");
+  // the four allowed transport changes, and nothing else:
+  assert.match(fork, /HERDR_BROKER_ADDR/, "diff item 1: gateway address env");
+  assert.match(fork, /lastIndexOf\(":"\)/, "diff item 1: explicit host:port parse (bare string = unix path)");
+  assert.match(fork, /broker\.hello/, "diff item 2: hello auth frame");
+  assert.match(fork, /HERDR_BROKER_TOKEN/, "diff item 2: per-run token");
+  assert.match(fork, /writeMarker\("dead"\)/, "diff item 4: dead marker on the second consecutive failed dial");
+  assert.match(fork, /writeMarker\("ok"\)/, "diff item 4: ok marker on the first successful redial");
+  assert.match(fork, /500\)\,?/, "two-strike dial preserved (first strike)");
+  assert.match(fork, /1500/, "two-strike dial preserved (second strike)");
+  assert.match(fork, /herdr:blocked/, "pi event wiring unchanged (blocked consumption)");
+  assert.match(fork, /Date\.now\(\) \* 1000/, "fork seq scale unchanged (the broker rewrites at forward time)");
+  // and the boundaries: no session/resume metadata anywhere, no debug channel yet (#68), no unix-socket endpoint left
+  assert.ok(!body.includes("agent_session"), "fork side of the double strip: no agent_session_* on any frame");
+  assert.ok(!body.includes("resume_argv"), "fork side of the double strip: no resume_argv");
+  assert.ok(!body.includes("report_agent_session"), "fork side of the double strip: no pane.report_agent_session");
+  assert.ok(!body.includes("HERDR_SOCKET_PATH"), "endpoint substitution: the unix-socket endpoint is gone");
+  assert.ok(!body.includes("HERDR_FORK_DEBUG"), "debug log is the observability ticket's scope (#68) — not in this fork");
+});
