@@ -27,6 +27,7 @@ import { join, resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
+const TPL_TUI = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 
 function sandbox() {
@@ -190,12 +191,10 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
   }
 });
 
-test("bin/tui.sh (live + installer heredoc, in lockstep) wires the seam; plain exec path unchanged", () => {
+test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path unchanged", () => {
   const live = readFileSync(TUI_SH, "utf8");
-  const inst = readFileSync(INSTALLER, "utf8");
-  const body = inst.match(/cat > bin\/tui\.sh <<'LAUNCHER_EOF'\n([\s\S]*?)\nLAUNCHER_EOF\n/);
-  assert.ok(body, "installer must generate bin/tui.sh via the LAUNCHER_EOF heredoc");
-  assert.equal(body[1] + "\n", live, "live bin/tui.sh must stay byte-identical to the installer heredoc");
+  const tpl = readFileSync(TPL_TUI, "utf8");
+  assert.equal(tpl, live, "live bin/tui.sh must stay byte-identical to its template");
 
   assert.match(live, /source bin\/lib\/herdrrelease\.sh/, "tui.sh must source the release seam");
   assert.match(live, /run_with_herdr_release "\$HERDR_PANE_ID" npx --yes tsx \.sandcastle\/tui\.mts/, "the Herdr branch must run the TUI through the seam");
@@ -204,10 +203,10 @@ test("bin/tui.sh (live + installer heredoc, in lockstep) wires the seam; plain e
   // The old buggy shape is gone from both copies: release no longer sits on
   // the line after an unguarded TUI command.
   assert.ok(!live.includes("herdr pane release-agent"), "tui.sh must not inline the release call anymore (it lives in the seam)");
-  assert.ok(!body[1].includes("herdr pane release-agent"), "heredoc must not inline the release call anymore");
+  assert.ok(!tpl.includes("herdr pane release-agent"), "template must not inline the release call anymore");
 
   assert.match(
-    inst,
+    readFileSync(INSTALLER, "utf8"),
     /cp "\$SCRIPT_DIR\/lib\/herdrrelease\.sh" bin\/lib\/herdrrelease\.sh/,
     "the installer must ship the seam into provisioned repos (next to envcheck.sh, #39)",
   );

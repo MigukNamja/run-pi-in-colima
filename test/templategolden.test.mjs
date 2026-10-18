@@ -1,0 +1,139 @@
+// Golden byte-fidelity pins for template rendering (issue #61, ADR-0004
+// amendment 2026-10-18). The installer's six generated payloads moved from
+// heredocs in bin/init-repo.sh to template files in bin/lib/tpl/. The
+// rendered bytes MUST stay identical to what the heredoc generator produced:
+// the image-input hashes cover the rendered Dockerfile and .image-build-hash
+// is compared byte-exactly, so any drift forces a pointless rebuild of both
+// images on every user's next run.
+//
+// The goldens in test/fixtures/templates/*.golden were captured from the
+// heredoc generator's output BEFORE the refactor (the tui.mts and Dockerfile
+// goldens carry the provisioning-time values frozen below: this repo's last
+// provisioning — MODEL/THINKING/IMAGE and the pinned extension list with the
+// advisor block). Blessing a new golden is a deliberate act: diff the render
+// against the old generator output, confirm the byte change is intended, and
+// accept that users rebuild their images.
+//
+// Also asserted: the five regenerated-every-run artifacts converge with the
+// live provisioned copies in THIS repo (self-hosting proof). The sixth,
+// SETUP_ISSUE_TRACKER.md, is written only-if-absent — a stale live copy is
+// legitimate and is deliberately NOT asserted against the template.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
+const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "tpl");
+const FIXTURES = resolve(import.meta.dirname, "..", "test", "fixtures", "templates");
+const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
+
+// Provisioning-time values as frozen at capture time (2026-10-18). If the
+// generator's value sources change (NPM_EXTENSIONS, advisor block), these
+// constants change with them — and the goldens get re-blessed together.
+const MODEL = "glm-5.3-flash";
+const THINKING = "medium";
+const IMAGE = "sandcastle:run-pi-in-colima";
+const NPM_EXTENSIONS = [
+  "@juicesharp/rpiv-ask-user-question",
+  "@shuhaowu/pi-tps-report",
+  "pi-advisor-flow",
+  "pi-agentsmd",
+  "pi-context-tools",
+  "pi-web-access",
+  "pi-web-fetch",
+];
+const NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}"`).join(" ") + " ";
+const ADVISOR_BLOCK = [
+  "# >>> pi-tui advisor (added by init-repo.sh) >>>",
+  "# Advisor config (pi-advisor-flow) — no literal-key patterns (checked above).",
+  "COPY --chown=${AGENT_UID}:${AGENT_GID} advisor.json /home/agent/.pi/agent/advisor.json",
+  "# <<< pi-tui advisor <<<",
+].join("\n");
+
+// Render tpl → dst via the real bash function (same bytes the installer gets).
+function render(tpl, values = []) {
+  const dir = mkdtempSync(join(tmpdir(), "golden-"));
+  const dst = join(dir, "rendered");
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      `source ${JSON.stringify(RENDER)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "$@"`,
+      "render_template",
+      ...values,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `render of ${tpl} failed: ${r.stderr}`);
+  return { bytes: readFileSync(dst), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+const goldenBytes = (name) => readFileSync(join(FIXTURES, name));
+
+test("afk.sh renders byte-identical to the heredoc generator's output", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "afk.sh.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("afk.sh.golden")), "afk.sh render drifted from the frozen golden");
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui.sh renders byte-identical to the heredoc generator's output", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "tui.sh.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("tui.sh.golden")), "tui.sh render drifted from the frozen golden");
+  } finally {
+    cleanup();
+  }
+});
+
+test("herdr-working.mjs renders byte-identical to the heredoc generator's output", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "herdr-working.mjs.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("herdr-working.mjs.golden")), "herdr-working.mjs render drifted");
+  } finally {
+    cleanup();
+  }
+});
+
+test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's output", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "SETUP_ISSUE_TRACKER.md.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("SETUP_ISSUE_TRACKER.md.golden")), "setup-doc render drifted");
+  } finally {
+    cleanup();
+  }
+});
+
+test("tui.mts renders byte-identical to the heredoc generator's output (frozen values)", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [`MODEL=${MODEL}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`]);
+  try {
+    assert.ok(bytes.equals(goldenBytes("tui.mts.golden")), "tui.mts render drifted from the frozen golden");
+    assert.ok(bytes.equals(readFileSync(join(LIVE, "tui.mts"))), "tui.mts render diverged from the live provisioned copy");
+  } finally {
+    cleanup();
+  }
+});
+
+test("Dockerfile renders byte-identical to the heredoc generator's output (frozen values)", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [`NPM_EXTENSIONS=${NPM_LIST}`, `ADVISOR_BLOCK=${ADVISOR_BLOCK}`]);
+  try {
+    assert.ok(bytes.equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
+    assert.ok(bytes.equals(readFileSync(join(LIVE, "Dockerfile"))), "Dockerfile render diverged from the live provisioned copy");
+  } finally {
+    cleanup();
+  }
+});
+
+test("every template file has a frozen golden (and vice versa)", () => {
+  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
+  for (const t of tpls) {
+    const g = t.replace(/\.tpl$/, ".golden");
+    assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);
+    assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
+  }
+});

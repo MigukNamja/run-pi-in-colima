@@ -32,9 +32,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
+const TPL_TUI_SH = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
@@ -227,10 +227,7 @@ test("a wholly missing .env refuses the launch (fail-closed), build never invoke
 // --- structural guards: template ↔ committed launcher ------------------------
 
 function templateBody() {
-  const src = readFileSync(INSTALLER, "utf8");
-  const m = src.match(/cat > bin\/tui\.sh <<'LAUNCHER_EOF'\n([\s\S]*?)\nLAUNCHER_EOF\n/);
-  assert.ok(m, "installer must generate bin/tui.sh via the LAUNCHER_EOF heredoc");
-  return m[1] + "\n";
+  return readFileSync(TPL_TUI_SH, "utf8");
 }
 
 test("committed bin/tui.sh stays byte-identical to the installer template", () => {

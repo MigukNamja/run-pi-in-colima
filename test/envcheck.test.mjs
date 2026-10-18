@@ -27,6 +27,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
+const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 
 function runLib(snippet) {
   return spawnSync("bash", ["-c", `source "$LIB" || exit 9\n${snippet}`, "run"], {
@@ -342,9 +343,7 @@ test("AFK launcher preflight is a thin env_require_key adapter and re-checks the
   );
 });
 
-test("live bin/afk.sh stays byte-identical to the installer heredoc (lockstep)", () => {
-  const src = readFileSync(INSTALLER, "utf8");
-  const m = src.match(/cat > bin\/afk\.sh <<'AFK_SH_EOF'\n([\s\S]*?)\nAFK_SH_EOF\n/);
-  assert.ok(m, "the installer must carry the bin/afk.sh heredoc");
-  assert.equal(m[1] + "\n", readFileSync(AFK, "utf8"), "live launcher and heredoc diverged");
+test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
+  const tpl = readFileSync(TPL_AFK, "utf8");
+  assert.equal(tpl, readFileSync(AFK, "utf8"), "live launcher and its template diverged");
 });

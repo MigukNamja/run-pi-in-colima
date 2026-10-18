@@ -25,18 +25,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-working.mjs");
 const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
+const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-working.mjs.tpl");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
 
-// Extract the installer's heredoc for the module (single source of truth)
-// and write it to a temp dir for dynamic import.
+// The module's template (single source of truth), written to a temp dir for
+// dynamic import.
 function shippedModule(dir) {
-  const inst = readFileSync(INSTALLER, "utf8");
-  const m = inst.match(/cat > \.sandcastle\/herdr-working\.mjs <<'HERDR_WORKING_EOF'\n([\s\S]*?)\nHERDR_WORKING_EOF\n/);
-  assert.ok(m, "installer must write .sandcastle/herdr-working.mjs via a quoted HERDR_WORKING_EOF heredoc");
   const p = join(dir, "herdr-working.mjs");
-  writeFileSync(p, m[1] + "\n");
+  writeFileSync(p, readFileSync(TPL_HERDR_WORKING, "utf8"));
   return p;
 }
 
@@ -115,11 +113,9 @@ test("M12: detection works from a non-repo-root cwd (module resolves its own dir
 });
 
 test("tui.mts (live + heredoc) uses the module; the buggy inline logic is gone", () => {
-  const inst = readFileSync(INSTALLER, "utf8");
   const live = readFileSync(LIVE_TUI, "utf8");
-  const heredoc = inst.match(/cat > \.sandcastle\/tui\.mts <<TUI_EOF\n([\s\S]*?)\nTUI_EOF\n/);
-  assert.ok(heredoc, "installer must generate tui.mts via the TUI_EOF heredoc");
-  for (const [name, src] of [["live tui.mts", live], ["tui.mts heredoc", heredoc[1]]]) {
+  const tpl = readFileSync(TPL_TUI_MTS, "utf8");
+  for (const [name, src] of [["live tui.mts", live], ["tui.mts template", tpl]]) {
     assert.match(src, /import \{ isSessionWorking \} from "\.\/herdr-working\.mjs";/, `${name} must import the module`);
     assert.match(src, /isSessionWorking\(\)/, `${name} must detect through the module`);
     assert.ok(!src.includes("Date.now() - newest < QUIET_MS"), `${name} must drop the signed-difference freshness check (M11)`);

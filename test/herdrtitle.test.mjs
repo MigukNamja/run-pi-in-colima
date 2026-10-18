@@ -16,17 +16,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
 const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
 
 for (const [name, src] of [
   ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")],
   [
-    "tui.mts heredoc",
+    "tui.mts template",
     () => {
-      const m = readFileSync(INSTALLER, "utf8").match(/cat > \.sandcastle\/tui\.mts <<TUI_EOF\n([\s\S]*?)\nTUI_EOF\n/);
-      assert.ok(m, "installer must generate tui.mts via the TUI_EOF heredoc");
-      return m[1];
+      return readFileSync(TPL_TUI_MTS, "utf8");
     },
   ],
 ]) {
