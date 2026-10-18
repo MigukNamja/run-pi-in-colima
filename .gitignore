@@ -3,3 +3,7 @@
 .vscode/
 .DS_Store
 .scratch/
+
+# prototype/run artifacts (never commit; evidence lives in ticket comments)
+.sandcastle/channel-state
+.sandcastle/fork-debug.log

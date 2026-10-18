@@ -52,9 +52,9 @@ Per-run independence is by construction: each TUI run has its own broker port, o
 
 The broker is a `net.Server` owned by the same host process that runs the whole session (`tui.mts`). It shares the existing release/trap teardown path; no child process, no daemon, no supervision. *Rejected:* standalone child (supervision + token handshake + reaping for crash isolation the crash posture doesn't need); standalone daemon (a herdr-authority holder living outside the TUI lifecycle widens the surface this architecture narrows, and per-run token rotation forces re-handshake every run anyway).
 
-### 3.2 Bind address and port — 127.0.0.1 (revised by the prototype)
+### 3.2 Bind address and port — 127.0.0.1 (recorded revision of the grilling decision)
 
-The architecture grilling specified "bind the discovered vmnet gateway address only". **Live-revised (prototype v2, ticket #53):** the macOS host has **no 192.168.5.2 interface** — `bind` fails with `EADDRNOTAVAIL` because the gateway address exists only inside the VM's routing. The broker therefore binds **`127.0.0.1`** on an **ephemeral port** (read back after bind, exported into the container env). The container dials `192.168.5.2:<port>` — colima's pinned user-v2 gateway (API §3) — and gvproxy's NAT forwards to host loopback. This is *narrower* than the grilling premise: the listener is invisible beyond the host itself.
+The architecture grilling (#51, cluster 2) specified "bind the discovered vmnet gateway address only". **The prototype live-revised this (ticket #53, v2 run) — recorded here as a revision, not a silent overwrite:** the macOS host has **no 192.168.5.2 interface** — `bind` fails with `EADDRNOTAVAIL` because the gateway address exists only inside the VM's routing. The broker therefore binds **`127.0.0.1`** on an **ephemeral port** (read back after bind, exported into the container env). The container dials `192.168.5.2:<port>` — colima's pinned user-v2 gateway (API §3) — and gvproxy's NAT forwards to host loopback. This is *narrower* than the original decision: the listener is invisible beyond the host itself, so the revision satisfies #51's intent (no LAN exposure) by a stricter means. #51's original text stands as the audit trail; the map records the revision.
 
 Fail-closed rules: bind failure, or a missing `HERDR_SOCKET_PATH`, means the broker does not start — one loud log line, the fallback tier runs from t0. Discovery failure must never widen the bind. No `0.0.0.0`, no LAN bind, ever.
 
@@ -171,7 +171,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 
 **Live Colima e2e checklist** (the prototype's proven scenarios plus the restore leg):
 
-1. Broker row appears in `agent list`, indistinguishable from screen-detected panes; **`blocked` state surfaces** (drive pi into a blocking prompt — the authoritative tier's reason to exist).
+1. Broker row appears in `agent list`, indistinguishable from screen-detected panes; **`blocked` state surfaces** (drive pi into a blocking prompt — the authoritative tier's reason to exist). *Note: `blocked` was never observed in the prototype runs (only `idle`/`working` were) — this criterion is untested as of sign-off and is expected to pass at build time.*
 2. `kill -9` the broker → marker `dead` written once; pi keeps completing turns, zero client errors; fallback tier engages (renamed source).
 3. Recovery broker rebinds the exact addr:port → marker flips `ok`, fork's reports flow, fork reclaims the row; no dial errors after the rebind.
 4. Handover quiescence: no state flap during either transition; single writer at all times.
@@ -189,12 +189,13 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 
 ## 10. Open items (map fog — decided with the build effort or later tickets)
 
+- **Restore-argv nesting retreat:** the `sh -c` wrapper (§4.2) carries a known retreat path — if the prototype (build phase) shows herdr shell-wraps the argv in a way that breaks nesting, fall back to the minimal direct `docker exec` argv. Decided at build time, not by this spec.
+- **ADR-0005:** "broker owns pane-state reporting" + "dual-path session mapping" are architectural and now bound by this spec — the ADR (with the real alternatives, already recorded in §3.1/§4.3) is born at build sign-off per the restore-semantics addendum.
 - **Fork-sync story:** tracking upstream `herdr integration install pi` (version-header drift, sync cadence) — §3.6.
 - **Concurrent sandboxes:** per-run independence covers v1; broker multiplexing beyond one TUI run stays open.
 - **OSC 7501:** whether herdr ever consumes pi's Program Status Protocol — an authoritative state channel needing no fork.
 - **herdr version drift:** >0.9.3 report/resume behavior; the re-test script lives in the API research note (§3 matrix, §6.4).
 - **Mini-reporter** (post-restore classification): candidate enhancement, deferred — keeps v1 single-writer per tier (§4.6).
-- **ADR-0005:** "broker owns pane-state reporting" + "dual-path session mapping" are architectural and now bound by this spec — the ADR (with the real alternatives, already recorded in §3.1/§4.3) is born at build sign-off per the restore-semantics addendum.
 
 ## 11. Out of scope
 
@@ -237,4 +238,4 @@ Aimed at herdr maintainers; consistent with this design: **the container must ne
 
 ## 13. References
 
-Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · prototype branch `prototype/broker-channel` · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
+Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · **prototype evidence:** the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
