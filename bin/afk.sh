@@ -41,10 +41,7 @@ ENVF=.sandcastle/.env
 source bin/lib/envcheck.sh \
   || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 for k in GREENPT_API_KEY GH_TOKEN; do
-  case "$(env_secret_problem "$ENVF" "$k")" in
-    missing)     die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run." ;;
-    placeholder) die "placeholder $k in $ENVF — paste the real key unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too), then re-run." ;;
-  esac
+  env_require_key "$ENVF" "$k"
 done
 [[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \
   || warn "$ENVF is not 0600 — chmod 600 $ENVF."
@@ -72,13 +69,12 @@ else
   # Smoke test — ONE container for all four checks (a bad rebuild must fail
   # here, not burn a headless run). pi --version is warn-only, as before.
   REF="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).providers.greenpt.apiKey)' "$MODELS")"
-  RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
-  [[ $REF =~ $RE ]] || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
+  REF_NAME="$(env_var_ref_name "$REF")" \
+    || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
   # M9 (#39): re-check the var NAME at launch — a hand-edited models.json
   # pointing at another name would pass the shape check and fail auth at
   # first request (the runner's no-inheritance guards delete only the wired
   # names). Fail here, not mid-run.
-  REF_NAME="$(printf '%s' "$REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
   [[ "$REF_NAME" == "GREENPT_API_KEY" ]] \
     || die "$MODELS greenpt.apiKey references \${$REF_NAME} — only \${GREENPT_API_KEY} is supported (the runner's no-inheritance guards are wired to that name). Fix $MODELS (re-run bin/init-repo.sh if unsure)."
   info "Smoke test: pi config + gh + perms inside $IMG ..."
