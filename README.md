@@ -152,9 +152,9 @@ into .sandcastle/.pi/agent (same filenames, tracked in git), baked into the
 image at pi user scope and re-synced at every TUI start (same freshness model
 and in-container-edit caveat as the extensions) — so the sandbox mirrors your
 local agentic setup. The image build hash covers Dockerfile + models.json
-only, NOT these .md files: host edits reach the TUI via the runtime sync
-without a rebuild; the image baseline refreshes on the next Dockerfile-triggered
-rebuild. The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
+(plus advisor.json when present), NOT these .md files: host edits reach the
+TUI via the runtime sync without a rebuild; the image baseline refreshes on
+the next Dockerfile-triggered rebuild. The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
 owned — the interactive installer never touches it). Note: keep repos under
 /Users — colima doesn't share /tmp, so a repo there gets an EMPTY bind mount
 in the container (both slices warn about this).
@@ -188,8 +188,14 @@ stages, and the TDD seam gate (spec agrees the seams, then red-green per
 ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying).
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
-- Only the dedicated GreenPT key enters the container, via Sandcastle's
-  .sandcastle/.env -> container env chain. Nothing else is mounted.
+- What enters the container via Sandcastle's .sandcastle/.env -> container env
+  chain: the dedicated GreenPT key and the dedicated GitHub token (scoped to
+  this repo's issue/PR work — still no push credential, next bullet). Host
+  env values are explicitly scrubbed before container start, so nothing else
+  rides in through the environment.
+- What is mounted: your working tree (bind-mounted — edits/commits land on
+  your current branch) and your host skills dir (~/.agents/skills,
+  read-only). Nothing else is mounted.
 - The container has NO push credential. You review the merged work in the
   morning and YOU push / open the PR.
 - Sandcastle ships NO egress firewall (its docker lifecycle has no --cap-add
