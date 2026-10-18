@@ -71,7 +71,8 @@
 #        - main.mts: init output + the 6-item parameterization pass (§4)
 #        - prompt.md (only if absent — it is your task description),
 #          SETUP_ISSUE_TRACKER.md (only if init emits one), .gitignore lines,
-#          npm scripts (afk / sandcastle), .dockerignore (only if absent)
+#          npm scripts (afk / sandcastle), .dockerignore (required
+#          context-exclusions MERGED in — user entries preserved, #35)
 #        - bin/afk.sh: the launcher (regenerated every run)
 #   3. Provision the interactive slice DIRECTLY (stock `init` is NEVER run for
 #      it — spec §3, so AFK-owned files are never emitted here):
@@ -83,6 +84,8 @@
 #          web_fetch has its Python runner
 #        - .pi/ extensions (loose + baked npm list), .pi/agent context files,
 #          SETUP_ISSUE_TRACKER.md (custom variant, only if absent)
+#        - .sandcastle/.dockerignore (merged — keeps keys/session data out of
+#          the .sandcastle/ build context, #35)
 #        - .sandcastle/tui.mts (sandcastle interactive() entry: runs the pi TUI
 #          inside the container; head strategy bind-mounts THIS working tree,
 #          and ~/.agents/skills is mounted read-only so all your pi skills
@@ -195,6 +198,20 @@ REPO="$(cd "$REPO" && pwd)"
 # helper files ship alongside it (bin/lib/parameterize.awk) and must be found
 # regardless of the invocation cwd (advisor review on #34).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# --- merged-.dockerignore maintenance (issue #35): BOTH build contexts must
+# --- exclude keys and agent data, merged into any existing file (never
+# --- skipped — a pre-existing user .dockerignore used to leave
+# --- .sandcastle/.env exposed; the interactive context had none at all) ------
+source "$SCRIPT_DIR/lib/dockerignore.sh"
+# Required entries per context (docker reads .dockerignore from the context
+# root; patterns are relative to it):
+#   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
+#     the .sandcastle/ data set is excluded by path.
+#   - .sandcastle/: interactive builds (installer step 6 + bin/tui.sh
+#     build-if-needed) use it as the context.
+DOCKERIGNORE_ROOT=('node_modules' '.git' '.sandcastle/.env' '.sandcastle/pi-sessions/' '.sandcastle/logs/' '.sandcastle/worktrees/' '.sandcastle/.image-build-hash' '.sandcastle/.image-build-hash-afk')
+DOCKERIGNORE_INTERACTIVE=('.env' 'pi-sessions/' 'logs/' 'worktrees/' '.image-build-hash' '.image-build-hash-afk')
 
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
 # --- so --issue-tracker/--template scope to the AFK slice only ------------------
@@ -721,11 +738,17 @@ AFK_SH_EOF
     if (changed) fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
   '
 
-  # --- build context hygiene: --dockerfile builds use the REPO ROOT as
-  # context; without a .dockerignore that ships node_modules/.git on every
-  # rebuild. Create one only if absent (never touch an existing one).
-  if [[ ! -f .dockerignore ]]; then
-    printf '%s\n' 'node_modules' '.git' '.sandcastle/pi-sessions/' '.sandcastle/.env' > .dockerignore
+  # --- build context hygiene (issue #35): --dockerfile builds use the REPO
+  # ROOT as context — without the exclusions, node_modules/.git AND the
+  # .sandcastle/ data set (.env keys, pi-sessions/, logs/, worktrees/,
+  # image-hash state) ride to the daemon on every rebuild. MERGE the required
+  # entries into any existing file (the old create-only-if-absent behavior
+  # skipped user files, silently leaving .sandcastle/.env exposed);
+  # user-authored entries are preserved (append-only, exact-line dedupe).
+  ROOT_DI_NEW=0
+  [[ -f .dockerignore ]] || ROOT_DI_NEW=1
+  ensure_dockerignore .dockerignore ${DOCKERIGNORE_ROOT[@]+"${DOCKERIGNORE_ROOT[@]}"}
+  if [[ "$ROOT_DI_NEW" -eq 1 ]]; then
     info "created .dockerignore (repo-root build context for Dockerfile.afk) — commit it"
   fi
 
@@ -796,6 +819,21 @@ provision_afk_slice
 # installer, both slices, #24.)
 DF=".sandcastle/Dockerfile"
 mkdir -p .sandcastle
+
+# --- interactive build-context hygiene (issue #35): the interactive image
+# --- builds with .sandcastle/ as the context (installer step 6 and
+# --- bin/tui.sh build-if-needed alike) and had NO .dockerignore, so every
+# --- build shipped .sandcastle/.env (live GreenPT key + GH token),
+# --- pi-sessions/ transcripts, logs/, worktrees/ and the image-hash files to
+# --- the daemon. Merge the required entries into existence (idempotent;
+# --- user-authored entries in an existing .sandcastle/.dockerignore are
+# --- preserved).
+SC_DI_NEW=0
+[[ -f .sandcastle/.dockerignore ]] || SC_DI_NEW=1
+ensure_dockerignore .sandcastle/.dockerignore ${DOCKERIGNORE_INTERACTIVE[@]+"${DOCKERIGNORE_INTERACTIVE[@]}"}
+if [[ "$SC_DI_NEW" -eq 1 ]]; then
+  info "created .sandcastle/.dockerignore (interactive build context: .sandcastle/) — commit it"
+fi
 
 # 2a) tracker setup doc — custom variant, written ONLY if absent: once an AFK
 #     provisioning exists, its github-issues variant owns this file (spec §5).
