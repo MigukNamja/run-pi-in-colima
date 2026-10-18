@@ -32,8 +32,16 @@ IMG=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i sandcastle | h
 [ -n "$IMG" ] || { say "no sandcastle image found — build via bin/tui.sh once, then rerun"; exit 1; }
 say "image: $IMG"
 C=sandcastle-proto-$$
-run docker rm -f "$C" 2>/dev/null || true
-run docker run -d --name "$C" -v "$(pwd):/home/agent/workspace" "$IMG" sleep infinity
+run docker rm -f $(docker ps -aq --filter name=sandcastle-proto-) 2>/dev/null | true
+run docker run -d --name "$C" --entrypoint sleep -v "$(pwd):/home/agent/workspace" "$IMG" infinity
+sleep 1
+STATE=$(docker inspect -f '{{.State.Status}}' "$C" 2>/dev/null || echo missing)
+if [ "$STATE" != "running" ]; then
+  say "SCRATCH CONTAINER DID NOT START (state: $STATE) — last logs:"
+  run docker logs --tail 10 "$C" 2>&1 || true
+  exit 1
+fi
+say "scratch container up: $C (state: $STATE)"
 echo "$C" > "$OUT/container"
 
 # ── G1: exact report surface on the installed build ─────────────────────
