@@ -38,9 +38,13 @@ docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima runn
 
 ENVF=.sandcastle/.env
 [[ -f $ENVF ]] || die "$ENVF missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
+source bin/lib/envcheck.sh \
+  || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 for k in GREENPT_API_KEY GH_TOKEN; do
-  v="$(sed -n "s/^$k=//p" "$ENVF" | tail -n 1)"
-  [[ -n $v && $v != PASTE_* ]] || die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run."
+  case "$(env_secret_problem "$ENVF" "$k")" in
+    missing)     die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run." ;;
+    placeholder) die "placeholder $k in $ENVF — paste the real key unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too), then re-run." ;;
+  esac
 done
 [[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \
   || warn "$ENVF is not 0600 — chmod 600 $ENVF."
@@ -70,6 +74,13 @@ else
   REF="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).providers.greenpt.apiKey)' "$MODELS")"
   RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
   [[ $REF =~ $RE ]] || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
+  # M9 (#39): re-check the var NAME at launch — a hand-edited models.json
+  # pointing at another name would pass the shape check and fail auth at
+  # first request (the runner's no-inheritance guards delete only the wired
+  # names). Fail here, not mid-run.
+  REF_NAME="$(printf '%s' "$REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
+  [[ "$REF_NAME" == "GREENPT_API_KEY" ]] \
+    || die "$MODELS greenpt.apiKey references \${$REF_NAME} — only \${GREENPT_API_KEY} is supported (the runner's no-inheritance guards are wired to that name). Fix $MODELS (re-run bin/init-repo.sh if unsure)."
   info "Smoke test: pi config + gh + perms inside $IMG ..."
   docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REF="$REF" "$IMG" -c '
     node -e "const g=require(\"/home/agent/.pi/agent/models.json\").providers.greenpt;

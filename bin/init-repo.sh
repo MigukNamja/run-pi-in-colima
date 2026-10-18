@@ -213,6 +213,10 @@ source "$SCRIPT_DIR/lib/statsize.sh"
 # --- preserved across re-runs (spec §6 + the setup doc's edit instruction,
 # --- reconciled) --------------------------------------------------------------
 source "$SCRIPT_DIR/lib/envexample.sh"
+# --- .env secret-value gate helpers (issue #39, M8+M9): quote-aware
+# --- placeholder/empty classification shared by the installer gate and the
+# --- shipped bin/afk.sh preflight --------------------------------------------
+source "$SCRIPT_DIR/lib/envcheck.sh"
 # Required entries per context (docker reads .dockerignore from the context
 # root; patterns are relative to it):
 #   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
@@ -356,22 +360,23 @@ grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '
 
 # Validation matrix (spec §6, #24): required = GREENPT_API_KEY + GH_TOKEN,
 # always — every provisioning ships the AFK slice. Missing, empty, or PASTE_*
-# placeholder values all fail. Values are never echoed.
-# NB: the || true covers the no-matching-line case (older .env predating a
-# template key) — under pipefail it would otherwise kill the script silently
-# instead of reaching the missing-key die below.
-env_value_of() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- || true; }
+# placeholder values all fail — classified AFTER quote stripping and trimming
+# (bin/lib/envcheck.sh, #39 M8): a quoted placeholder like KEY="PASTE_…" used
+# to slip through and reach the API as a literal key once quotes were stripped
+# downstream. Values are never echoed — only key names.
 MISSING_KEYS=""
+PLACEHOLDER_KEYS=""
 for REQ_KEY in GREENPT_API_KEY GH_TOKEN; do
-  REQ_VAL="$(env_value_of "$REQ_KEY")"
-  if [[ -z "$REQ_VAL" || "$REQ_VAL" == PASTE_* ]]; then
-    MISSING_KEYS="$MISSING_KEYS $REQ_KEY"
-  fi
+  case "$(env_secret_problem "$ENV_FILE" "$REQ_KEY")" in
+    missing)     MISSING_KEYS="$MISSING_KEYS $REQ_KEY" ;;
+    placeholder) PLACEHOLDER_KEYS="$PLACEHOLDER_KEYS $REQ_KEY" ;;
+  esac
 done
-if [[ -n "$MISSING_KEYS" ]]; then
-  die "Missing required key(s) in $ENV_FILE:$MISSING_KEYS
+if [[ -n "$MISSING_KEYS" || -n "$PLACEHOLDER_KEYS" ]]; then
+  die "Missing/placeholder key(s) in $ENV_FILE — missing:$MISSING_KEYS placeholder:$PLACEHOLDER_KEYS
 Edit the file (0600, gitignored), paste a dedicated low-limit key after each
-'KEY=' line, then re-run this installer. Nothing has been provisioned yet."
+'KEY=' line — unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are
+caught too) — then re-run this installer. Nothing has been provisioned yet."
 fi
 info "key check OK: $ENV_FILE has all required keys (values not shown)."
 
@@ -412,6 +417,13 @@ APIKEY_RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
 Refusing to continue: bake env-var references into images, never literal keys.
 Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env."
 KEY_VAR_NAME="$(printf '%s' "$APIKEY_REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
+# M9 (#39): everything downstream is wired to exactly ONE supported name —
+# the .env template, the generated no-inheritance guards, both launchers.
+# A differently-named reference would install "successfully" and fail auth at
+# first request (with the leak guards deleting the wrong var). Fail at the gate.
+[[ "$KEY_VAR_NAME" == "GREENPT_API_KEY" ]] \
+  || die "Your models.json greenpt.apiKey references \${$KEY_VAR_NAME} — only \${GREENPT_API_KEY} is supported (the .env template, the generated no-inheritance guards and both launchers are wired to that name).
+Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env."
 BASE_URL="$(jq -r '.providers.greenpt.baseUrl' "$MODELS_SRC")"
 info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at request time)"
 
@@ -609,6 +621,11 @@ AFK_GUARD_EOF
   # --- the image tag from main.mts (single source of truth), rebuilds only
   # --- when Dockerfile.afk/models.json changed, then execs main.mts.
   mkdir -p bin
+  # bin/lib/envcheck.sh ships next to the launchers (#39): bin/afk.sh sources
+  # it for the quote-aware key preflight. Installer-owned, regenerated every
+  # run like bin/afk.sh (hand-edits are lost).
+  mkdir -p bin/lib
+  cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
   # Legacy path migration: the launcher moved from .sandcastle/ to bin/
   # (issue #21). AFK-owned — safe to delete; if git-tracked, commit the
   # deletion.
@@ -657,9 +674,13 @@ docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima runn
 
 ENVF=.sandcastle/.env
 [[ -f $ENVF ]] || die "$ENVF missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
+source bin/lib/envcheck.sh \
+  || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 for k in GREENPT_API_KEY GH_TOKEN; do
-  v="$(sed -n "s/^$k=//p" "$ENVF" | tail -n 1)"
-  [[ -n $v && $v != PASTE_* ]] || die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run."
+  case "$(env_secret_problem "$ENVF" "$k")" in
+    missing)     die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run." ;;
+    placeholder) die "placeholder $k in $ENVF — paste the real key unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too), then re-run." ;;
+  esac
 done
 [[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \
   || warn "$ENVF is not 0600 — chmod 600 $ENVF."
@@ -689,6 +710,13 @@ else
   REF="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).providers.greenpt.apiKey)' "$MODELS")"
   RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
   [[ $REF =~ $RE ]] || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
+  # M9 (#39): re-check the var NAME at launch — a hand-edited models.json
+  # pointing at another name would pass the shape check and fail auth at
+  # first request (the runner's no-inheritance guards delete only the wired
+  # names). Fail here, not mid-run.
+  REF_NAME="$(printf '%s' "$REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
+  [[ "$REF_NAME" == "GREENPT_API_KEY" ]] \
+    || die "$MODELS greenpt.apiKey references \${$REF_NAME} — only \${GREENPT_API_KEY} is supported (the runner's no-inheritance guards are wired to that name). Fix $MODELS (re-run bin/init-repo.sh if unsure)."
   info "Smoke test: pi config + gh + perms inside $IMG ..."
   docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REF="$REF" "$IMG" -c '
     node -e "const g=require(\"/home/agent/.pi/agent/models.json\").providers.greenpt;
