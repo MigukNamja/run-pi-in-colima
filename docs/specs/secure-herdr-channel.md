@@ -1,6 +1,6 @@
 # Spec: Secure two-way Herdr channel (interactive slice)
 
-**Status:** Reviewed draft — all five review points resolved 2026-10-18; awaiting user sign-off (wayfinder map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48)).
+**Status:** **Ratified** — signed off by the user 2026-10-18 (review ledger + resolution on [#54](https://github.com/MigukNamja/run-pi-in-colima/issues/54); wayfinder map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48)).
 **Scope:** decision-complete design for the build effort. This document changes no code.
 **Companions:** [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [install-refactor spec](install-refactor.md) · [GLOSSARY.md](../../GLOSSARY.md)
 **Research:** branches `research/herdr-agent-detection-in-colima` (ground truth, §-cited as GT), `research/herdr-report-resume-api` (API facts, §-cited as API), `research/herdr-socket-security-upstream` (upstream posture, §-cited as UP) · prototype `prototype/broker-channel` (throwaway branch, never merged — all live claims below are prototype-proven, ticket #53).
@@ -237,7 +237,20 @@ Aimed at herdr maintainers; consistent with this design: **the container must ne
 | §8.1 blocked e2e + §9 blocked semantics | live run 2026-10-18 (kit @ `f914fe0`, bundles + analysis on #54) + pi-advisor-flow source reading (sole `herdr:blocked` emitter; v9 wiring consumes) |
 | Appendix A | UP §5 (proposal skeleton, lifted) |
 | ADR-0005 deferral | #52 addendum |
+| §14 hand-off | #54 ticket contract (implementation-ticket split) |
 
 ## 13. References
 
 Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · **prototype evidence:** the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · **blocked-state evidence (this spec):** the 2026-10-18 live runs' bundles + analysis comments on #54 (approval-prompt negative, loop-gate positive) · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
+
+## 14. Hand-off — suggested implementation ticket split
+
+The build effort, as `ready-for-agent` tickets born from this spec (map #48 out-of-scope line). Suggested split — each ticket independently testable against §8, dependencies in order:
+
+1. **Broker + fork** (§2, §3): repo-owned fork (endpoint-substitution-only, review gate) + in-process broker (bind/token/allowlist/rewrites/seq/double-strip/ack relay). Offline: sanitizer + token tests, fork review gate. Live: authoritative row incl. `blocked` (§8.1 trigger recipe), negative probes, ADR-0002 posture.
+2. **Restore** (§4): argv builder + session-metadata ownership + dual-path mapping + lifecycle rules. Offline: argv-builder tests. Live: herdr-restart restore leg, stopped/removed container, normal-exit release.
+3. **Ladder** (§5): fallback tier, three engage signals, channel marker, quiescent handover, recovery rebind, dual releases. Offline: ladder state machine. Live: kill-broker marker + fallback, rebind recovery, handover quiescence.
+4. **Observability + docs** (§7, §9): broker audit logging, fork debug log (opt-in), user-facing docs (off switch, sticky rows, `blocked` semantics + limitations, troubleshooting pointer).
+5. **Sign-off acts**: ADR-0005 (born at build sign-off, §10) + the upstream proposal filing (Appendix A — user-gated act, separate from the code tickets).
+
+Order 1 → 2 → 3 → 4 → 5; 2 and 3 are parallelizable after 1. §10's open items are decided inside the ticket that owns their section (noted per item).

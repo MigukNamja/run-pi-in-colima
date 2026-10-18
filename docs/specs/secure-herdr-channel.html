@@ -48,7 +48,7 @@ img { max-width: 100%; }
 </head>
 <body>
 <h1 id="spec-secure-two-way-herdr-channel-interactive-slice">Spec: Secure two-way Herdr channel (interactive slice)</h1>
-<p><strong>Status:</strong> Reviewed draft — all five review points resolved 2026-10-18; awaiting user sign-off (wayfinder map <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/48">#48</a>).
+<p><strong>Status:</strong> <strong>Ratified</strong> — signed off by the user 2026-10-18 (review ledger + resolution on <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/54">#54</a>; wayfinder map <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/48">#48</a>).
 <strong>Scope:</strong> decision-complete design for the build effort. This document changes no code.
 <strong>Companions:</strong> <a href="../adr/0002-env-single-source-no-inheritance.md">ADR-0002</a> · <a href="install-refactor.md">install-refactor spec</a> · <a href="../../GLOSSARY.md">GLOSSARY.md</a>
 <strong>Research:</strong> branches <code>research/herdr-agent-detection-in-colima</code> (ground truth, §-cited as GT), <code>research/herdr-report-resume-api</code> (API facts, §-cited as API), <code>research/herdr-socket-security-upstream</code> (upstream posture, §-cited as UP) · prototype <code>prototype/broker-channel</code> (throwaway branch, never merged — all live claims below are prototype-proven, ticket #53).</p>
@@ -292,9 +292,23 @@ img { max-width: 100%; }
 <td>ADR-0005 deferral</td>
 <td>#52 addendum</td>
 </tr>
+<tr>
+<td>§14 hand-off</td>
+<td>#54 ticket contract (implementation-ticket split)</td>
+</tr>
 </tbody>
 </table>
 <h2 id="13-references">13. References</h2>
 <p>Map <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/48">#48</a> · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · <strong>prototype evidence:</strong> the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · <strong>blocked-state evidence (this spec):</strong> the 2026-10-18 live runs' bundles + analysis comments on #54 (approval-prompt negative, loop-gate positive) · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.</p>
+<h2 id="14-hand-off-suggested-implementation-ticket-split">14. Hand-off — suggested implementation ticket split</h2>
+<p>The build effort, as <code>ready-for-agent</code> tickets born from this spec (map #48 out-of-scope line). Suggested split — each ticket independently testable against §8, dependencies in order:</p>
+<ol>
+<li><strong>Broker + fork</strong> (§2, §3): repo-owned fork (endpoint-substitution-only, review gate) + in-process broker (bind/token/allowlist/rewrites/seq/double-strip/ack relay). Offline: sanitizer + token tests, fork review gate. Live: authoritative row incl. <code>blocked</code> (§8.1 trigger recipe), negative probes, ADR-0002 posture.</li>
+<li><strong>Restore</strong> (§4): argv builder + session-metadata ownership + dual-path mapping + lifecycle rules. Offline: argv-builder tests. Live: herdr-restart restore leg, stopped/removed container, normal-exit release.</li>
+<li><strong>Ladder</strong> (§5): fallback tier, three engage signals, channel marker, quiescent handover, recovery rebind, dual releases. Offline: ladder state machine. Live: kill-broker marker + fallback, rebind recovery, handover quiescence.</li>
+<li><strong>Observability + docs</strong> (§7, §9): broker audit logging, fork debug log (opt-in), user-facing docs (off switch, sticky rows, <code>blocked</code> semantics + limitations, troubleshooting pointer).</li>
+<li><strong>Sign-off acts</strong>: ADR-0005 (born at build sign-off, §10) + the upstream proposal filing (Appendix A — user-gated act, separate from the code tickets).</li>
+</ol>
+<p>Order 1 → 2 → 3 → 4 → 5; 2 and 3 are parallelizable after 1. §10's open items are decided inside the ticket that owns their section (noted per item).</p>
 </body>
 </html>
