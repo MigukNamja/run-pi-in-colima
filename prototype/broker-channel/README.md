@@ -9,7 +9,7 @@ copy-paste; bundles are pasted back to the agent.
 | file | role |
 |---|---|
 | `fork/herdr-agent-state-colima.ts` | endpoint-substitution fork of the official extension v9 (hello-token, stripped session metadata, channel marker) |
-| `broker.mjs` | host-side narrow broker: gateway-only bind, token, allowlist, pane/source/agent/**seq** rewrite, session-key strip, SIGINT release |
+| `broker.mjs` | host-side narrow broker: `--bind <addr>` (kit runs a bind matrix — 127.0.0.1 vs 192.168.5.2 — and records which the container dials), token, allowlist, pane/source/agent/**seq** rewrite, session-key strip, SIGINT release |
 | `probe-negative.mjs` | rogue clients: wrong-token / bad-method / bad-state |
 | `run-kit-part1.sh` | **scratch pane**: preflight, scratch container, G1/G2/G3/G6 probes, negatives, broker up, fork synced, prints the pi command |
 | `run-kit-part2.sh` | **other terminal, while pi runs**: authority snapshot, kill -9 broker, marker check, fallback-tier report, broker recovery, hand-back |

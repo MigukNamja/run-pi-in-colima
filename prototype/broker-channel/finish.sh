@@ -8,21 +8,25 @@ B="$OUT/bundle3.txt"
 say() { echo "$@" | tee -a "$B"; }
 run() { echo "\$ $*" | tee -a "$B"; "$@" 2>&1 | tee -a "$B"; echo | tee -a "$B"; }
 
-C=$(cat "$OUT/container" 2>/dev/null)
-PANE=$(grep -o "HERDR_PANE_ID=.*" "$OUT/exec.env" | cut -d= -f2)
+[ -f "$OUT/chosen.env" ] || { echo "run part 1 first"; exit 1; }
+source "$OUT/chosen.env"
 say "════ broker-prototype kit, finish — $(date) ════"
 
 say "── post-pi-exit: idle safety net should clear the fork's agent row ──"
 sleep 3
 run herdr agent list
 
-say "── release check: broker still up? quiesce it (SIGINT = release path) ──"
-run kill -INT "$(cat "$OUT/broker.pid")" 2>/dev/null || say "(broker not running — fine)"
+say "── quiesce the recovered broker (SIGINT = release path) ──"
+if [ -f "$OUT/broker.pid" ]; then
+  run kill -INT "$(cat "$OUT/broker.pid")" 2>/dev/null || say "(broker not running — fine)"
+else
+  run kill -INT "$PID" 2>/dev/null || say "(broker not running — fine)"
+fi
 sleep 1
-run tail -3 "$OUT/broker.log"
+run tail -3 "$OUT/brokerA.log" 2>/dev/null || true
 
-say "── cleanup: scratch container + exec.env (held token) ──"
+say "── cleanup: scratch container + secret files ──"
 run docker rm -f "$C"
-run shred -u "$OUT/exec.env" 2>/dev/null || rm -f "$OUT/exec.env"
+run shred -u "$OUT/chosen.env" 2>/dev/null || rm -f "$OUT/chosen.env"
 run herdr pane release-agent "$PANE" --source custom:pi-colima --agent pi --seq $(( $(date +%s) * 1000 )) || true
-say "════ done. paste bundles 1–3 ($B, $OUT/bundle2.txt, $B) back to the agent ════"
+say "════ done. paste bundles ($OUT/bundle1.txt, $OUT/bundle2.txt, $B) back to the agent ════"

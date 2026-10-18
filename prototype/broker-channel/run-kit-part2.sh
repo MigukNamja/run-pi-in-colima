@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PROTOTYPE (throwaway spike) — part 2: authority + degraded ladder, from your
 # OTHER terminal WHILE pi is open in the scratch pane (kit part 1 told you so).
-# Safe to run as-is: reads state files part 1 wrote to /tmp/broker-proto/.
+# Reads all state from /tmp/broker-proto/ — safe to run from any cwd on the host.
 set -u
 OUT=/tmp/broker-proto
 B="$OUT/bundle2.txt"
@@ -9,48 +9,48 @@ B="$OUT/bundle2.txt"
 say() { echo "$@" | tee -a "$B"; }
 run() { echo "\$ $*" | tee -a "$B"; "$@" 2>&1 | tee -a "$B"; echo | tee -a "$B"; }
 
-C=$(cat "$OUT/container" 2>/dev/null)
-[ -n "${C:-}" ] || { echo "run part 1 first"; exit 1; }
-PANE=$(grep -o "HERDR_PANE_ID=.*" "$OUT/exec.env" | cut -d= -f2)
+[ -f "$OUT/chosen.env" ] || { echo "run part 1 first"; exit 1; }
+source "$OUT/chosen.env"
+KITDIR="$(cd "$(dirname "$0")" && pwd)"
 say "════ broker-prototype kit, part 2 — $(date) ════"
-say "pane: $PANE  container: $C"
+say "pane: $PANE  container: $C  broker: $ADDR (bind $BIND)"
 
 # 1. authority flip: fork's reports should show as authoritative (pi running)
 say "── authority snapshot (pi running, broker channel authoritative) ──"
 run herdr agent list
 
-# 2. degraded: SIGKILL the broker (crashed-writer case, no release)
-say "── kill -9 broker (crashed writer, no release path) ──"
-run kill -9 "$(cat "$OUT/broker.pid")"
+# 2. degraded: SIGKILL the chosen broker (crashed-writer case, no release)
+say "── kill -9 broker pid $PID (crashed writer, no release path) ──"
+run kill -9 "$PID"
 sleep 1
 
-# 3. fork reaction: trigger a pi action (ask it anything), then read the marker
+# 3. fork reaction: trigger a pi action, then read the marker
 say "NOW: in the pane, send pi a short message so it changes state once (it should still work — report lost, nothing crashes). Then press ENTER here."
 read -r _
 say "── channel marker (bind mount, written by the fork) ──"
-run cat .sandcastle/channel-state || true
+run cat .sandcastle/channel-state 2>/dev/null || { cd "$(dirname "$KITDIR")" 2>/dev/null; run cat .sandcastle/channel-state || true; }
 say "── broker tail (should show rejections/timeouts, not crashes) ──"
-run tail -5 "$OUT/broker.log"
+run tail -5 "$OUT/brokerA.log" 2>/dev/null || true
+run tail -5 "$OUT/brokerB.log" 2>/dev/null || true
 
 # 4. fallback tier: renamed source, Date.now() seq (same scale as shipped scrape)
 say "── degraded tier engages: manual scrape-style report (fallback source) ──"
 run herdr pane report-agent "$PANE" --source custom:pi-colima-fallback --agent pi --state working --seq $(( $(date +%s) * 1000 ))
 run herdr agent list
 
-# 5. hand back: restart broker, wait for ok-marker, fork resumes
-say "── recovery: broker back up (same command part 1 used, new token? no — reuse) ──"
-TOKEN=$(grep -o "HERDR_BROKER_TOKEN=.*" "$OUT/exec.env" | cut -d= -f2)
-GW=$(docker inspect -f '{{.NetworkSettings.Gateway}}' "$C")
-HERDR_PANE_ID="$PANE" HERDR_SOCKET_PATH="${HERDR_SOCKET_PATH:?}" HERDR_BROKER_TOKEN="$TOKEN" \
-  node "$(dirname "$0")/broker.mjs" --container "$C" >> "$OUT/broker.log" 2>&1 &
-echo $! > "$OUT/broker.pid"
-for i in $(seq 1 20); do grep -q "listening on" <(tail -3 "$OUT/broker.log") && break; sleep 0.25; done
-run tail -2 "$OUT/broker.log"
+# 5. hand back: restart the same bind, wait for ok-marker, fork resumes
+say "── recovery: broker back up on bind $BIND ──"
+HERDR_PANE_ID="$PANE" HERDR_SOCKET_PATH="$SOCK" HERDR_BROKER_TOKEN="$TOKEN" \
+  node "$KITDIR/broker.mjs" --bind "$BIND" >> "$OUT/brokerA.log" 2>&1 &
+NEWPID=$!
+echo "$NEWPID" > "$OUT/broker.pid"
+for i in $(seq 1 20); do grep -q "listening on\|FAIL CLOSED" <(tail -3 "$OUT/brokerA.log") && break; sleep 0.25; done
+run tail -2 "$OUT/brokerA.log"
 say "NOW: in the pane, send pi one more short message. Then press ENTER here."
 read -r _
 say "── marker should read ok; broker log should show a forwarded report ──"
-run cat .sandcastle/channel-state || true
-run tail -4 "$OUT/broker.log"
+run cat .sandcastle/channel-state 2>/dev/null || true
+run tail -4 "$OUT/brokerA.log"
 run herdr agent list
 
 say "════ part 2 done. bundle: $B ════"

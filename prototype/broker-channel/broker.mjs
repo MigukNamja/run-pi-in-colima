@@ -2,7 +2,9 @@
 // PROTOTYPE (throwaway spike, never merge) — host-side narrow broker
 //
 // Implements the locked architecture in its smallest testable shape:
-//   - binds ONLY the discovered gateway address (docker inspect), ephemeral port
+//   - binds the macOS-side address given by --bind (prototype: the kit runs a
+//     bind matrix — 127.0.0.1 and 192.168.5.2 — and records which the container
+//     can actually dial; bind failure = fail closed, never widen)
 //   - per-connection hello token, constant-time compare, reject+close on mismatch
 //   - strict allowlist: pane.report_agent / pane.release_agent only
 //   - force-rewrites pane_id, source, agent — AND seq (Date.now(), same scale as
@@ -18,12 +20,11 @@
 
 import net from "node:net";
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
 
 const PANE = process.env.HERDR_PANE_ID;
 const SOCK = process.env.HERDR_SOCKET_PATH;
 const TOKEN = process.env.HERDR_BROKER_TOKEN;
-const CONTAINER = process.argv[2] === "--container" ? process.argv[3] : undefined;
+const BIND = process.argv[2] === "--bind" ? process.argv[3] : "127.0.0.1";
 const SOURCE = "custom:pi-colima";
 const AGENT = "pi";
 const ALLOWED = new Set(["pane.report_agent", "pane.release_agent"]);
@@ -35,24 +36,6 @@ function fail(msg) {
   process.exit(1);
 }
 if (!PANE || !SOCK || !TOKEN) fail("need HERDR_PANE_ID, HERDR_SOCKET_PATH, HERDR_BROKER_TOKEN");
-
-function discoverGateway() {
-  if (!CONTAINER) {
-    console.error("broker: no --container, binding localhost only (prototype default)");
-    return "127.0.0.1";
-  }
-  try {
-    const gw = execFileSync(
-      "docker", ["inspect", "-f", "{{.NetworkSettings.Gateway}}", CONTAINER],
-      { encoding: "utf8" },
-    ).trim();
-    console.log(`broker: gateway discovered: ${gw}`);
-    return gw;
-  } catch (e) {
-    // fail closed: never widen the bind; caller decides what degraded means
-    fail(`gateway discovery failed: ${e.message} — FAIL CLOSED (run the scrape tier instead)`);
-  }
-}
 
 function constTimeEqual(a, b) {
   const ab = Buffer.from(String(a));
@@ -155,8 +138,10 @@ const server = net.createServer((client) => {
   });
 });
 
-const gw = discoverGateway();
-server.listen(0, gw, () => {
+server.on("error", (e) =>
+  fail(`bind ${BIND} failed: ${e.code || e.message} — FAIL CLOSED (record it; try next bind candidate)`),
+);
+server.listen(0, BIND, () => {
   const { address, port } = server.address();
   console.log(`broker: listening on ${address}:${port} (pane ${PANE}, upstream ${SOCK})`);
 });
