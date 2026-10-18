@@ -1,6 +1,6 @@
 # Spec: Secure two-way Herdr channel (interactive slice)
 
-**Status:** Draft for sign-off — wayfinder map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48), 2026-10-18.
+**Status:** Reviewed draft — all five review points resolved 2026-10-18; awaiting user sign-off (wayfinder map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48)).
 **Scope:** decision-complete design for the build effort. This document changes no code.
 **Companions:** [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [install-refactor spec](install-refactor.md) · [GLOSSARY.md](../../GLOSSARY.md)
 **Research:** branches `research/herdr-agent-detection-in-colima` (ground truth, §-cited as GT), `research/herdr-report-resume-api` (API facts, §-cited as API), `research/herdr-socket-security-upstream` (upstream posture, §-cited as UP) · prototype `prototype/broker-channel` (throwaway branch, never merged — all live claims below are prototype-proven, ticket #53).
@@ -171,7 +171,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 
 **Live Colima e2e checklist** (the prototype's proven scenarios plus the restore leg):
 
-1. Broker row appears in `agent list`, indistinguishable from screen-detected panes; **`blocked` state surfaces** (drive pi into a blocking prompt — the authoritative tier's reason to exist). *Note: `blocked` was never observed in the prototype runs (only `idle`/`working` were) — this criterion is untested as of sign-off and is expected to pass at build time.*
+1. Broker row appears in `agent list`, indistinguishable from screen-detected panes; **`blocked` state surfaces** — trigger: the advisor **loop gate** (three identical tool calls, sabotaged advisor endpoint in the scratch container), the only `herdr:blocked` emitter in the image (pi core never emits `blocked` for approval/ask-user prompts — §9). **Tested live 2026-10-18** (kit `prototype/broker-channel` @ `f914fe0`): fork log `state -> blocked (Advisor gate provider-error: Advisor model not found: bogus/no-such-model)`, broker forward `state=blocked`, row `agent_status: blocked`, state persisted ~35 s until session end; bundles + analysis posted on #54.
 2. `kill -9` the broker → marker `dead` written once; pi keeps completing turns, zero client errors; fallback tier engages (renamed source).
 3. Recovery broker rebinds the exact addr:port → marker flips `ok`, fork's reports flow, fork reclaims the row; no dial errors after the rebind.
 4. Handover quiescence: no state flap during either transition; single writer at all times.
@@ -185,6 +185,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 - The restore opt-out: `[session] resume_agents_on_restore = false` in herdr's config — what it does, when to want it.
 - What herdr shows: the pane row is pi's real state (incl. `blocked`); reported rows persist until release (sticky-row semantics); after a herdr restart the restored pane shows the conversation but degraded classification until the wrapper is re-entered.
 - Known limitations: mid-turn herdr restart loses the in-flight turn; the crash window (§5.6); `agent_prompt_stalled` caveat (read the agent before re-prompting).
+- What `blocked` means: it surfaces **only** on advisor-gate events — the `herdr:blocked` pi-event convention (pi-advisor-flow is its sole emitter in the image; the official-extension wiring, inherited by the fork, consumes it). Tool-approval and ask-user prompts never surface as `blocked`; they read `idle`/`working`. pi-advisor-flow's own "seeking advice" working-label rides its private socket client, which cannot reach herdr from inside the container (the broker fork is the only path) — container rows show plain states without that decoration.
 - Troubleshooting pointer: the ground-truth note's failure-modes table (GT §7).
 
 ## 10. Open items (map fog — decided with the build effort or later tickets)
@@ -233,9 +234,10 @@ Aimed at herdr maintainers; consistent with this design: **the container must ne
 | §6 security analysis | #51 threat notes + UP §1–§4 + map fog (TTY boundary) |
 | §7 observability | #58 rule 6 + prototype fork-debug mechanism |
 | §8 acceptance | #52 acceptance bar + #53 prototype scenarios + repo test convention |
+| §8.1 blocked e2e + §9 blocked semantics | live run 2026-10-18 (kit @ `f914fe0`, bundles + analysis on #54) + pi-advisor-flow source reading (sole `herdr:blocked` emitter; v9 wiring consumes) |
 | Appendix A | UP §5 (proposal skeleton, lifted) |
 | ADR-0005 deferral | #52 addendum |
 
 ## 13. References
 
-Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · **prototype evidence:** the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
+Map [#48](https://github.com/MigukNamja/run-pi-in-colima/issues/48) · decisions #49–#53, #58 (resolution comments) · research branches (GT / API / UP) · **prototype evidence:** the per-run bundle analyses posted as comments on #53 (runs v1–v6; the durable record — the bind-mount run artifacts themselves are uncommitted by design) · **blocked-state evidence (this spec):** the 2026-10-18 live runs' bundles + analysis comments on #54 (approval-prompt negative, loop-gate positive) · ADR-0002 · GLOSSARY terms: narrow broker, channel token, degraded-mode ladder, quiescent handover, channel marker, recovery rebind, per-pane agent slot, in-container restore, dual-path session mapping.
