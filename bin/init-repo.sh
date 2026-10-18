@@ -235,6 +235,22 @@ source "$SCRIPT_DIR/lib/clean.sh"
 DOCKERIGNORE_ROOT=('node_modules' '.git' '.sandcastle/.env' '.sandcastle/pi-sessions/' '.sandcastle/logs/' '.sandcastle/worktrees/' '.sandcastle/.image-build-hash' '.sandcastle/.image-build-hash-afk')
 DOCKERIGNORE_INTERACTIVE=('.env' 'pi-sessions/' 'logs/' 'worktrees/' '.image-build-hash' '.image-build-hash-afk')
 
+# --- shipped-files manifest (one list, three consumers) -------------------------
+# Every file this installer installs into the target repo OUTSIDE .sandcastle/
+# (--clean removes that directory wholesale, so scaffold contents never appear
+# here). The consumers: (1) the provisioning writer — the post-provision
+# verify loop below dies if any entry is missing; (2) the --clean uninstaller
+# — removes exactly these (bin/lib/herdrrelease.sh used to survive this
+# list's hand-copied predecessor, #59); (3) the --clean dirty-install confirm
+# — any present entry triggers the prompt. Adding a shipped file means adding
+# it HERE; all three consumers follow.
+SHIPPED_FILES=(
+  "bin/afk.sh"              # launcher, AFK slice (regenerated every run)
+  "bin/tui.sh"              # launcher, interactive slice (regenerated every run)
+  "bin/lib/envcheck.sh"     # launcher helper (#39): quote-aware key preflight
+  "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
+)
+
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
 # --- so --issue-tracker/--template scope to the AFK slice only ------------------
 TRACKER="${TRACKER:-github-issues}"   # AFK slice default: stock tracker + gh snippet
@@ -259,7 +275,9 @@ if [[ "$CLEAN" -eq 1 ]]; then
   # .env secrets / session history silently).
   NEEDS_CONFIRM=0
   [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
-  [[ -f bin/afk.sh || -f bin/tui.sh ]] && NEEDS_CONFIRM=1
+  for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
+    if [[ -f $f ]]; then NEEDS_CONFIRM=1; fi
+  done
   grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
   if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
     if [[ -t 0 ]]; then
@@ -282,17 +300,19 @@ if [[ "$CLEAN" -eq 1 ]]; then
   else
     info "no .sandcastle/ directory — nothing to remove there"
   fi
-  for L in bin/afk.sh bin/tui.sh; do
-    [[ -f $L ]] || continue
-    rm -f "$L"
-    info "removed $L (launcher — bin/init-repo.sh itself is kept)"
+  # Shipped-files manifest, consumer 2 of 3 (#59): the removal list is the
+  # manifest — every file the installer installs outside .sandcastle/ goes,
+  # including the launcher helpers in bin/lib (herdrrelease.sh used to
+  # survive this loop's hand-copied predecessor); an emptied bin/lib does
+  # not linger.
+  for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
+    [[ -f $f ]] || continue
+    rm -f "$f"
+    case "$f" in
+      bin/afk.sh|bin/tui.sh) info "removed $f (launcher — bin/init-repo.sh itself is kept)" ;;
+      *)                     info "removed $f (launcher helper shipped by the installer)" ;;
+    esac
   done
-  # The launcher helper ships next to the launchers into provisioned repos
-  # (#39) — it goes with them; an emptied bin/lib does not linger.
-  if [[ -f bin/lib/envcheck.sh ]]; then
-    rm -f bin/lib/envcheck.sh
-    info "removed bin/lib/envcheck.sh (launcher helper shipped by the installer)"
-  fi
   rmdir bin/lib 2>/dev/null || true
   if [[ -f package.json ]] && have node && have npm; then
     REMOVED_DEPS=""
@@ -1541,6 +1561,13 @@ else
 fi
 LAUNCHER_EOF
 chmod +x bin/tui.sh
+
+# Shipped-files manifest, consumer 1 of 3 (#59): everything the installer
+# installs outside .sandcastle/ must exist by now — a provisioning writer
+# that forgets a file dies here instead of at the launcher's first run.
+for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
+  [[ -f $f ]] || die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
+done
 
   # --- secret-literal gate over the interactive-generated files (spec §8)
   secret_literal_gate "$DF" .sandcastle/tui.mts

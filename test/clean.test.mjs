@@ -168,12 +168,21 @@ test("installer wires the clean seam: sources the lib, cleans scripts + .dockeri
   assert.match(src, /clean_npm_scripts "package\.json"/, "the clean block must remove installer-added npm scripts");
   assert.match(src, /clean_dockerignore "\.dockerignore"/, "the clean block must clean the root .dockerignore");
   assert.match(src, /\$\{DOCKERIGNORE_ROOT\[@\]\+"\$\{DOCKERIGNORE_ROOT\[@\]\}/, "dockerignore entries must come from the single-source installer array");
-  assert.ok(src.includes("rm -f bin/lib/envcheck.sh"), "the shipped launcher helper must be removed too");
+  assert.ok(src.includes("rm -f \"$f\""), "the shipped launcher helper must be removed too");
+  assert.ok(
+    /for f in \$\{SHIPPED_FILES\[@\]\+\"\$\{SHIPPED_FILES\[@\]\}"\}; do[\s\S]*?rm -f "\$f"/.test(src),
+    "the shipped launcher helpers must be removed via the shipped-files manifest (herdrrelease.sh used to survive a hand-copied list, #59)",
+  );
 });
 
 test("README uninstall section states the full removal list", () => {
   const readme = readFileSync(README, "utf8");
   assert.ok(readme.includes("npm scripts"), "README uninstall must mention the installer-added npm scripts");
   assert.ok(readme.includes(".dockerignore"), "README uninstall must mention the root .dockerignore");
-  assert.ok(readme.includes("bin/lib/envcheck.sh"), "README uninstall must mention the shipped launcher helper");
+  assert.ok(readme.includes("bin/lib/"), "README uninstall must mention the shipped launcher helpers");
+  assert.ok(readme.includes("envcheck.sh"), "README uninstall must mention the shipped launcher helper envcheck.sh");
+  assert.ok(
+    readme.includes("herdrrelease.sh"),
+    "README uninstall must mention the shipped launcher helper herdrrelease.sh (removed since #59)",
+  );
 });
