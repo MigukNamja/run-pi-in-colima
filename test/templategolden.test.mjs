@@ -100,6 +100,15 @@ test("herdr-working.mjs renders byte-identical to the heredoc generator's output
   }
 });
 
+test("herdr-broker.mjs renders byte-identical to the frozen golden (#65)", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "herdr-broker.mjs.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("herdr-broker.mjs.golden")), "herdr-broker.mjs render drifted");
+  } finally {
+    cleanup();
+  }
+});
+
 test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's output", () => {
   const { bytes, cleanup } = render(join(TPL_DIR, "SETUP_ISSUE_TRACKER.md.tpl"));
   try {
@@ -130,7 +139,7 @@ test("Dockerfile renders byte-identical to the heredoc generator's output (froze
 });
 
 test("every template file has a frozen golden (and vice versa)", () => {
-  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
+  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
   for (const t of tpls) {
     const g = t.replace(/\.tpl$/, ".golden");
     assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);

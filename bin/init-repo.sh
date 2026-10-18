@@ -951,10 +951,16 @@ fi
 # HERDR_ENV/HERDR_PANE_ID/herdr CLI — inert outside a Herdr pane. The
 # bridge's session-freshness detection ships as .sandcastle/herdr-working.mjs
 # (issue #43): cwd-independent resolution (M12) + absolute-difference
-# freshness (M11), unit-tested offline by test/herdrworking.test.mjs.
+# freshness (M11), unit-tested offline by test/herdrworking.test.mjs. The
+# broker tier (secure-herdr-channel spec §2–§3, build ticket #65) ships as
+# .sandcastle/herdr-broker.mjs next to it: the generated tui.mts starts the
+# narrow broker in-process before the container boots and imports the
+# channel auth from it; unit-tested offline by test/herdrbroker.test.mjs.
 info "Writing .sandcastle/tui.mts (model=$MODEL, thinking=$THINKING)…"
 render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/lib/tpl/herdr-working.mjs.tpl" \
   || die "template render failed: .sandcastle/herdr-working.mjs (bin/lib/tpl/herdr-working.mjs.tpl missing or corrupt?)"
+render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/lib/tpl/herdr-broker.mjs.tpl" \
+  || die "template render failed: .sandcastle/herdr-broker.mjs (bin/lib/tpl/herdr-broker.mjs.tpl missing or corrupt?)"
 render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
   "MODEL=$MODEL" "THINKING=$THINKING" "IMAGE=$IMAGE" \
   || die "template render failed: .sandcastle/tui.mts (bin/lib/tpl/tui.mts.tpl missing or corrupt?)"
