@@ -208,6 +208,11 @@ source "$SCRIPT_DIR/lib/dockerignore.sh"
 # --- with the failed first attempt fully discarded (the old BSD-first line
 # --- captured a GNU filesystem dump + size concatenated on Linux) ----------
 source "$SCRIPT_DIR/lib/statsize.sh"
+# --- .env.example rewrite policy (issue #37, M4): canonical header enforced
+# --- every run; the issue-tracker block below the marker is user-owned and
+# --- preserved across re-runs (spec §6 + the setup doc's edit instruction,
+# --- reconciled) --------------------------------------------------------------
+source "$SCRIPT_DIR/lib/envexample.sh"
 # Required entries per context (docker reads .dockerignore from the context
 # root; patterns are relative to it):
 #   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
@@ -311,13 +316,17 @@ ENV_EXAMPLE="$ENV_DIR/.env.example"
 [[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
 
 # Canonical template — committed as .env.example (no secrets), rewritten
-# idempotently every run. .env is created from it ONCE; never overwritten.
+# idempotently every run EXCEPT the issue-tracker block below the marker:
+# that block is user-owned (the custom-tracker setup doc directs edits
+# there) and survives re-runs (#37; bin/lib/envexample.sh). .env is created
+# from it ONCE; never overwritten.
 ENV_TEMPLATE=$(cat <<'ENV_TEMPLATE_EOF'
 # GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.
 GREENPT_API_KEY=
 # GitHub token for the in-container gh CLI — required: every provisioning
 # ships the AFK slice (github-issues tracker + bin/afk.sh).
 GH_TOKEN=
+# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37) ---
 # TODO: add any env vars your issue tracker needs (e.g. an API token).
 # See .sandcastle/SETUP_ISSUE_TRACKER.md
 ENV_TEMPLATE_EOF
@@ -330,7 +339,15 @@ else
   info "wrote $ENV_FILE from the canonical template — paste your key(s) there."
 fi
 chmod 600 "$ENV_FILE"
-printf '%s\n' "$ENV_TEMPLATE" > "$ENV_EXAMPLE"   # idempotent rewrite, no secrets
+# .env.example (no secrets): canonical rewrite per spec §6, except the
+# issue-tracker block below the marker — user-owned, preserved across
+# re-runs (#37). Canonical header changes still propagate on every run.
+ENV_EXAMPLE_STATUS="$(write_env_example "$ENV_EXAMPLE" "$ENV_TEMPLATE")"
+case "$ENV_EXAMPLE_STATUS" in
+  preserved)  info "kept your issue-tracker block in $ENV_EXAMPLE (user-owned — survives installer re-runs)" ;;
+  normalized) info "upgraded $ENV_EXAMPLE to the issue-tracker-block format (canonical template enforced)" ;;
+  *)          info "$ENV_EXAMPLE written from the canonical template (issue-tracker block is user-owned and survives re-runs)" ;;
+esac
 touch "$ENV_DIR/.gitignore"
 grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
 grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
@@ -885,7 +902,10 @@ Work out, together with the user, the shell commands for:
 
   with your **list** command. In the prompt file the sentinel sits inside a Sandcastle **shell expression** — a leading `!` followed by the command in backticks — whose output is injected into the prompt before each run. Keep that `!` and the surrounding backticks; replace only the command between them, and **remove the `exit 1`** (leaving it keeps every run hard-failing). Then replace the `<view command — see .sandcastle/SETUP_ISSUE_TRACKER.md>` and `<close command — see .sandcastle/SETUP_ISSUE_TRACKER.md>` markers with your **view** and **close** commands.
 
-- **`.env.example`** — replace the `# TODO` block with the real env var(s) your tracker needs, then tell the user to set them in `.sandcastle/.env`.
+- **`.env.example`** — replace the `# TODO` block (below the
+  `# --- issue-tracker env vars` marker) with the real env var(s) your
+  tracker needs — the installer preserves that block across re-runs — then
+  tell the user to set them in `.sandcastle/.env`.
 
 ## 4. Build the image
 

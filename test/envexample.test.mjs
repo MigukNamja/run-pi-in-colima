@@ -1,0 +1,204 @@
+// Seam: the installer's .env.example rewrite policy (issue #37, M4) —
+// extracted to bin/lib/envexample.sh, sourced by bin/init-repo.sh, so it is
+// exercisable offline: pure text files in a temp dir, no keys, no docker.
+//
+// Spec, independent of the implementation — reconciles spec §6's mandated
+// idempotent rewrite with the setup doc (.sandcastle/SETUP_ISSUE_TRACKER.md
+// §3), which directs custom-tracker users to put their real env-var names
+// into .env.example's TODO block:
+//   - the canonical header (everything through the issue-tracker marker
+//     line) is ENFORCED on every run — canonical-template changes propagate
+//     and cannot re-diverge (this is what unblocks the GH_TOKEN docs fix,
+//     #38);
+//   - the issue-tracker block (marker line to EOF) is USER-OWNED: preserved
+//     verbatim across re-runs;
+//   - pre-marker files (every provisioning before #37): the tail after the
+//     `GH_TOKEN=` line is the would-be block — preserved under the marker
+//     unless it is byte-identical to the canonical TODO block (pristine old
+//     files normalize to the new canonical shape);
+//   - a file without a locatable `GH_TOKEN=` anchor is rewritten canonically
+//     (unrecognized shape — spec §6 enforcement wins).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envexample.sh");
+const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+
+// The issue-tracker marker: detection in the lib is prefix-based, so the
+// exact tail wording is free — the prefix is the contract.
+const MARKER_PREFIX = "# --- issue-tracker env vars";
+const MARKER =
+  "# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37)";
+
+// Canonical template (the installer's $ENV_TEMPLATE shape, hand-derived):
+// fixed header + marker + the TODO block the setup doc tells users to edit.
+const CANONICAL = [
+  "# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.",
+  "GREENPT_API_KEY=",
+  "# GitHub token for the in-container gh CLI — required: every provisioning",
+  "# ships the AFK slice (github-issues tracker + bin/afk.sh).",
+  "GH_TOKEN=",
+  MARKER,
+  "# TODO: add any env vars your issue tracker needs (e.g. an API token).",
+  "# See .sandcastle/SETUP_ISSUE_TRACKER.md",
+  "",
+].join("\n");
+
+// Pre-#37 canonical shape: no marker line.
+const OLD_CANONICAL = CANONICAL.split("\n").filter((l) => l !== MARKER).join("\n");
+
+function write_example(existing, canonical) {
+  return spawnSync(
+    "bash",
+    ["-c", 'source "$LIB" && write_env_example "$1" "$2"', "write_env_example", existing, canonical],
+    { encoding: "utf8", env: { ...process.env, LIB } },
+  );
+}
+
+function withExample(content, fn) {
+  const dir = mkdirSync(join(tmpdir(), "envexample-"), { recursive: true });
+  const f = join(dir, ".env.example");
+  if (content !== null) writeFileSync(f, content);
+  try {
+    return fn(f);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("fresh install (file absent): full canonical template written", () => {
+  withExample(null, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "canonical");
+    assert.equal(readFileSync(f, "utf8"), CANONICAL);
+  });
+});
+
+test("idempotent: a canonical .env.example is byte-identical after a rewrite", () => {
+  withExample(CANONICAL, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(readFileSync(f, "utf8"), CANONICAL, "re-run must not change a canonical file");
+  });
+});
+
+test("pre-marker pristine file (every provisioning before #37) normalizes to the new canonical shape", () => {
+  withExample(OLD_CANONICAL, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "normalized");
+    assert.equal(readFileSync(f, "utf8"), CANONICAL);
+  });
+});
+
+test("THE BUG: a simulated user edit to the TODO block survives a gate rewrite", () => {
+  const USER_BLOCK = ["# Jira creds (custom tracker)", "JIRA_TOKEN=", "JIRA_HOST=example.atlassian.net", ""].join("\n");
+  const edited = OLD_CANONICAL.replace(
+    "# TODO: add any env vars your issue tracker needs (e.g. an API token).\n# See .sandcastle/SETUP_ISSUE_TRACKER.md\n",
+    USER_BLOCK,
+  );
+  assert.ok(!edited.includes("# TODO:"), "fixture must look user-edited");
+  withExample(edited, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "preserved");
+    const out = readFileSync(f, "utf8");
+    for (const line of USER_BLOCK.trimEnd().split("\n")) {
+      assert.ok(out.includes(line), `user line lost: ${line}`);
+    }
+    assert.ok(out.startsWith(CANONICAL.split(MARKER)[0]), "canonical header must still be enforced");
+    assert.ok(out.includes(MARKER), "user block must sit under the marker after the rewrite");
+  });
+});
+
+test("post-#37 file with a stale header + edited block: header canonicalized, user block survives", () => {
+  // The #38-unblock property: stale GH_TOKEN wording (older installer) is
+  // corrected by the rewrite while the user's issue-tracker block persists.
+  const stale = [
+    "# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.",
+    "GREENPT_API_KEY=",
+    "# GitHub token for the in-container gh CLI — required for AFK (github-issues);",
+    "# optional interactively (only needed if you switch the tracker to github-issues).",
+    "GH_TOKEN=",
+    MARKER,
+    "# Linear creds",
+    "LINEAR_API_KEY=",
+    "",
+  ].join("\n");
+  withExample(stale, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "preserved");
+    const out = readFileSync(f, "utf8");
+    assert.ok(out.includes("required: every provisioning"), "stale header wording must be canonicalized");
+    assert.ok(!out.includes("optional interactively"), "stale header wording must be gone");
+    assert.ok(out.includes("LINEAR_API_KEY="), "user issue-tracker block must survive");
+    assert.ok(out.includes("# Linear creds"), "user comment must survive");
+  });
+});
+
+test("user lines appended after the canonical TODO block are preserved", () => {
+  const appended = CANONICAL + "# my extra var\nMY_TRACKER_URL=\n";
+  withExample(appended, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "preserved");
+    assert.equal(readFileSync(f, "utf8"), appended, "appended user lines must survive verbatim");
+  });
+});
+
+test("unrecognized shape (no GH_TOKEN= anchor): full canonical rewrite (spec §6 wins)", () => {
+  withExample("hello\nworld\n", (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "canonical");
+    assert.equal(readFileSync(f, "utf8"), CANONICAL);
+  });
+});
+
+test("file truncated right after GH_TOKEN=: canonical TODO block restored", () => {
+  withExample("GREENPT_API_KEY=\nGH_TOKEN=\n", (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "canonical");
+    assert.equal(readFileSync(f, "utf8"), CANONICAL);
+  });
+});
+
+test("user file without a trailing newline: block preserved, output newline-terminated", () => {
+  // Old-shape file whose user-edited tail has no trailing newline.
+  const edited = OLD_CANONICAL.replace(/\.md\n$/, ".md") + "\n# my var\nMY_TOKEN=";
+  withExample(edited, (f) => {
+    const r = write_example(f, CANONICAL);
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "preserved");
+    const out = readFileSync(f, "utf8");
+    assert.ok(out.endsWith("\n"), "output must be newline-terminated");
+    assert.ok(out.includes("MY_TOKEN="), "user line must survive");
+  });
+});
+
+test("canonical template without a marker line is rejected loudly (fail-closed)", () => {
+  withExample(OLD_CANONICAL, (f) => {
+    const r = write_example(f, OLD_CANONICAL); // no marker in canonical
+    assert.notEqual(r.status, 0, "missing marker in the canonical template must fail");
+    assert.ok(r.stderr.includes("marker"), "the failure must name the problem");
+    assert.equal(readFileSync(f, "utf8"), OLD_CANONICAL, "the existing file must be untouched on failure");
+  });
+});
+
+test("installer sources the lib, its template carries the marker, and the unconditional rewrite is gone", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envexample\.sh"$/m, "installer must source bin/lib/envexample.sh");
+  assert.ok(src.includes(MARKER_PREFIX), "canonical template must carry the issue-tracker marker");
+  assert.match(src, /write_env_example "\$ENV_EXAMPLE" "\$ENV_TEMPLATE"/, "gate must rewrite .env.example via the policy lib");
+  assert.ok(
+    !src.includes('> "$ENV_EXAMPLE"   # idempotent rewrite, no secrets'),
+    "the old unconditional `printf > $ENV_EXAMPLE` rewrite must be gone",
+  );
+});

@@ -82,7 +82,7 @@ A repo is used interactively by day and AFK overnight with both images warm from
 
 ## 6. Key policy (ADR-0002)
 
-**Template** (canonical, committed as `.env.example`, rewritten idempotently):
+**Template** (canonical, committed as `.env.example`, rewritten idempotently — except the issue-tracker block below the marker, which is user-owned and preserved across re-runs, #37):
 
 ```sh
 # GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.
@@ -90,11 +90,13 @@ GREENPT_API_KEY=
 # GitHub token for the in-container gh CLI — required: every provisioning
 # ships the AFK slice (github-issues tracker + bin/afk.sh).
 GH_TOKEN=
+# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37) ---
 # TODO: add any env vars your issue tracker needs (e.g. an API token).
 # See .sandcastle/SETUP_ISSUE_TRACKER.md
 ```
 
 - `.env` is created from the template **only if absent** — never overwritten afterwards; values never echoed; `chmod 600` enforced every run; gitignored (stock).
+- `.env.example` rewrite carve-out (#37): the canonical header (everything through the marker line) is enforced on every run, so canonical-template changes propagate and cannot re-diverge; the issue-tracker block from the marker to EOF is preserved verbatim (the setup doc directs custom-tracker users to edit exactly that block). Pre-marker files: the tail after `GH_TOKEN=` is preserved under the marker unless it is byte-identical to the canonical TODO block; files without a `GH_TOKEN=` anchor are rewritten canonically.
 - **Validation** runs immediately after flag parsing, **before any writes**: required = `GREENPT_API_KEY` + `GH_TOKEN`, always (#24 — every provisioning ships the AFK slice). Empty / missing / `PASTE_*` → die, naming the file and key(s), never the values. `--yes` does not bypass (it gates only the destructive `--clean` confirm).
 - **No host-env inheritance:** both runner boundaries delete `GREENPT_API_KEY`/`GH_TOKEN` from `process.env` (§3 `tui.mts`, §4 item 5), so the dist-level per-key fallback (`file value || process.env[key]`) can never leak host values. Fail-closed: an emptied `.env` yields no key → auth error at request time, never a silent host key. The dist fallback is documented, not patched (no upstreaming).
 - All `export GREENPT_API_KEY=…` instructions are removed from docs and scripts.
