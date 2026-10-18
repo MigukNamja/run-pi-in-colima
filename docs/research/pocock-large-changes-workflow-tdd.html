@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research: Matt Pocock&#x27;s recommended workflow for large code changes (Wayfinder, spec → tickets → AFK implementation → review) and TDD with AI coding agents</title>
+<style>
+@page { size: A4; margin: 22mm 18mm 24mm 18mm; }
+:root { --ink: #1a1a1a; --muted: #555; --navy: #1f3a5f; --rule: #d7dde5; --band: #eef2f7; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+@media screen { body { max-width: 860px; margin: 2rem auto; padding: 0 1.5rem; } }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); background: #fff; }
+p { margin: 0 0 9px 0; }
+a { color: var(--navy); text-decoration: none; word-break: break-all; }
+a:hover { text-decoration: underline; }
+ul, ol { margin: 4px 0 10px 0; padding-left: 22px; }
+li { margin: 2px 0; }
+strong { color: #000; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: #f4f5f7; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f6f7f9; border: 1px solid var(--rule); border-radius: 4px; padding: 10px 14px; overflow-x: auto; font-size: 9pt; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+h1, h2, h3, h4, h5, h6 { color: var(--navy); line-height: 1.25; margin: 0 0 8px 0; }
+h1 { font-size: 17pt; margin-top: 0; }
+h2 { font-size: 15pt; margin-top: 22px; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); letter-spacing: .2px; }
+h3 { font-size: 12pt; margin-top: 16px; margin-bottom: 6px; }
+h4, h5, h6 { font-size: 11pt; margin-top: 14px; margin-bottom: 5px; color: #222; }
+h2, h3 { page-break-after: avoid; }
+blockquote {
+  font-style: italic; color: #2a2a2a; border-left: 3px solid var(--navy);
+  background: var(--band); padding: 7px 12px; margin: 7px 0 10px 0;
+  border-radius: 0 3px 3px 0; font-size: 10pt;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 9pt;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+th {
+  background: var(--navy); color: #fff; text-align: left; padding: 5px 8px;
+  font-weight: 600; font-size: 8.5pt; letter-spacing: .2px;
+}
+td { border-bottom: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; }
+tr:nth-child(even) td { background: #f7f9fb; }
+hr { border: none; border-top: 1px solid var(--rule); margin: 1.6em 0; }
+img { max-width: 100%; }
+
+</style>
+</head>
+<body>
+<h1 id="research-matt-pococks-recommended-workflow-for-large-code-changes-wayfinder-spec-tickets-afk-implementation-review-and-tdd-with-ai-coding-agents">Research: Matt Pocock's recommended workflow for large code changes (Wayfinder, spec → tickets → AFK implementation → review) and TDD with AI coding agents</h1>
+<p><strong>Status:</strong> Research note, <strong>v2</strong>. v1 was the researcher subagent's draft; v2 adds the actionable pipeline-mapping section, incorporates an advisor challenge, and directly verifies what could be verified (tags, skill names, absence of TDD-enforcement CI — see <a href="#sources">Sources</a>). Built almost entirely from primary sources: the <a href="https://github.com/mattpocock/skills"><code>mattpocock/skills</code></a> repo (skill files, docs twins, CHANGELOG, PRs), <code>aihero.dev</code> pages (skills hub, skill changelogs, lessons, AI-coding dictionary), his conference talks on <code>ai.engineer</code>/<code>aietalks</code>, and the <a href="https://www.latent.space/p/wayfinder-skill">latent.space interview</a> (2026-08-20). His X posts are quoted via third-party mirrors (X is not directly reachable from this environment) — mirror fidelity is flagged where it matters. Each load-bearing claim is cited inline with the key passage.
+<strong>Scope:</strong> Answers four questions about Matt Pocock (TypeScript educator, AI Hero, author of the "Skills for Real Engineers" repo): (a) what <strong>Wayfinder</strong> is; (b) whether his large-change flow is <em>tickets → AFK agent execution → review</em>; (c) what he says about <strong>TDD with AI coding agents</strong> (red/green before or after spec, lessons, talks); (d) explicit <strong>human-in-the-loop vs. delegable-to-agents</strong> statements and spec-first/plan-first claims. Distinguishes (i) explicit recommendation, (ii) what he does himself, (iii) inference. All sources dated; retrieved 2026-10-18.
+<strong>Companions:</strong> <a href="herdr-agent-detection-in-colima.md">herdr-agent-detection-in-colima.md</a> (format template) · repo <a href="../../AGENTS.md">AGENTS.md</a></p>
+<hr>
+<h2 id="direct-answer">Direct answer</h2>
+<p><strong>(a)</strong> Wayfinder is genuinely <strong>his</strong> — a planning skill (<code>/wayfinder</code>) in <a href="https://github.com/mattpocock/skills">mattpocock/skills</a>, introduced in v1.1 (tag <code>v1.1.0</code>; the tag run <code>v1.0.0</code>–<code>v1.3.1</code> was confirmed via <code>git ls-remote</code> on 2026-10-18; <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">changelog 2026-07-08</a>). It <strong>plans and does not build</strong>: for an effort "too big for one agent session" it charts "a shared <strong>map</strong> of <strong>decision tickets</strong>" on the issue tracker and resolves them "one at a time until the route is clear" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">docs/engineering/wayfinder.md</a>).</p>
+<p><strong>(b)</strong> Yes, with precision: his implementation half is exactly <strong>tickets → AFK agent execution → review</strong> — but the full large-change flow puts a planning half in front: <em>grill / wayfinder → to-spec → to-tickets → implement (AFK, TDD-driven) → code-review</em>. He said it himself on X (2026-07-11): "The flow for big work should be: /wayfinder -&gt; /to-spec -&gt; /to-tickets -&gt; /implement … for coding I much prefer creating a spec and handing off implementation to an AFK agent."</p>
+<p><strong>(c)</strong> His TDD position is <strong>red-green without the refactor step</strong>: "Write the failing test first, then only enough code to pass it"; one vertical slice at a time; tests <strong>only at seams agreed with the human before any test exists</strong> (the spec stage agrees them); the refactor phase was deliberately dropped in June 2026 because "agents almost never performed it" — refactoring moved into the separate <code>code-review</code> session. Bulk-written tests "test imagined behavior, not observed behavior." No CI or hook in his repo enforces any of this — enforcement is the skill's stop-for-confirmation, <code>code-review</code>'s seam check, and human oversight (§3.6; verified 2026-10-18).</p>
+<p><strong>(d)</strong> Explicit HITL/AFK split, mechanically encoded: Wayfinder's <code>grilling</code>/<code>prototype</code> decision tickets are <strong>HITL</strong> ("An agent that answers its own grilling questions has broken it"), <code>research</code> tickets are <strong>AFK</strong>; the <code>tdd</code> skill "stops for your confirmation" before writing a test at an unagreed seam; the triage skill's <code>ready-for-agent</code> label means "fully specified, ready for an AFK agent" while <code>ready-for-human</code> marks what must stay with a person; <code>implement-spec</code> closes every run with <code>code-review</code>. Spec-first is an explicit, repeated recommendation, not an inference.</p>
+<h2 id="applying-this-to-a-forced-tdd-pipeline-interpretation">Applying this to a forced-TDD pipeline (interpretation)</h2>
+<p><em>This section maps the findings onto the question that prompted this note — "how do I force red-green TDD after the spec, but before implementation code?" It is the main session's interpretation, not a Pocock claim; the claim table (§5) marks it as inference.</em></p>
+<table>
+<thead>
+<tr>
+<th>User's pipeline stage</th>
+<th>Pocock's equivalent</th>
+<th>TDD insertion point</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Specification written</td>
+<td><code>to-spec</code> (or a cleared wayfinder map routed through it)</td>
+<td>The spec <strong>closes by agreeing the test seams</strong> — the list of public boundaries tests may sit at. No test exists yet.</td>
+</tr>
+<tr>
+<td>Implementation begins</td>
+<td><code>implement</code> per ticket (or <code>implement-spec</code> across the task graph)</td>
+<td>The gate itself: <strong>no production code before a red test at an agreed seam</strong> — red before green, one vertical slice at a time</td>
+</tr>
+<tr>
+<td>Review</td>
+<td><code>code-review</code> in a separate session</td>
+<td>One axis <strong>checks only agreed seams were used</strong>; refactoring lives here, not in the loop</td>
+</tr>
+</tbody>
+</table>
+<p>Enforcement levers, in descending strength given his own evidence:</p>
+<ol>
+<li><strong>Pre-agreed seam list inside the spec</strong> — bounds what the implementer may test at all; his design routes seam agreement through <code>to-spec</code> precisely so it happens when "you have the whole feature in view" (§3.6, issue #607).</li>
+<li><strong><code>code-review</code> seam-compliance check</strong> — his own closing gate: "<code>/code-review</code> checks that only agreed-upon test seams were used" (§3.3).</li>
+<li><strong>Human watching the run</strong> — his explicit fallback where strictness matters (§3.6).</li>
+<li>Nothing stronger exists: no CI or hook in <code>mattpocock/skills</code> gates anything on test-first behaviour (verified 2026-10-18, §3.6). A repo wanting <em>mechanical</em> forcing would have to add it — e.g. making the seam list a required spec artifact and refusing ticket completion without a red-test record. That last suggestion is this note's inference, not his practice.</li>
+</ol>
+<hr>
+<h2 id="prompt-agents-and-llms-used">Prompt, Agent(s), and LLM(s) Used</h2>
+<ul>
+<li><strong>Agent (harness):</strong> <code>researcher</code> — autonomous research agent in the pi coding agent harness, launched with the repo's research skill against primary sources (mattpocock/skills repo docs and skill files, aihero.dev pages, AI Engineer talk library, latent.space, X mirrors).</li>
+<li><strong>Researcher LLM:</strong> <code>greenpt/glm-5.3-flash</code> (<code>PI_MODEL=glm-5.3-flash</code>, <code>PI_PROVIDER=greenpt</code>, recorded via <code>echo</code> in-session).</li>
+</ul>
+<p><strong>Research question as issued:</strong></p>
+<blockquote>
+<p>Research Matt Pocock's (TypeScript educator, AI Hero) recommended workflow for large code changes, answering four sub-questions from primary sources: (a) what <strong>Wayfinder</strong> is (tool/workflow/course), (b) whether his large-change flow is tickets → AFK agent execution → review, (c) what he says about <strong>TDD with AI coding agents</strong> (red/green before/after spec; AI Hero lessons, blog posts, talks), and (d) explicit human-in-the-loop vs. delegable-to-agents statements and spec-first/plan-first claims. Prioritize primary sources. Note source dates, prefer most recent statements, and distinguish (i) explicit recommendations, (ii) what he does himself, (iii) inference/uncertainty. Correct the premise if Wayfinder is not his.</p>
+</blockquote>
+<hr>
+<h2 id="1-a-what-wayfinder-is-and-the-premise-check">1. (a) What Wayfinder is — and the premise check</h2>
+<p><strong>Premise confirmed, not corrected: Wayfinder is Matt Pocock's.</strong> It is a skill in his <a href="https://github.com/mattpocock/skills"><code>mattpocock/skills</code></a> repo ("Skills for Real Engineers"; repo created 2026-02-03, ~295k stars and last push 2026-10-13 as of retrieval; homepage <a href="https://www.aihero.dev/skills">aihero.dev/skills</a>). It was graduated from <code>in-progress/</code> into <code>engineering/</code> in <strong>v1.1</strong>, announced in the <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">skills changelog of 2026-07-08</a> (see also PR <a href="https://github.com/mattpocock/skills/pull/464">mattpocock/skills#464</a>, "v1.1: planning-skills unification (breaking) + wayfinder graduation").</p>
+<p><strong>What it is, from his own docs</strong> (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">docs/engineering/wayfinder.md</a>, retrieved 2026-10-18):</p>
+<blockquote>
+<p>"<code>wayfinder</code> takes an effort too big for one agent session. This is an idea whose <strong>destination</strong> you can name but whose route you cannot yet see. Wayfinder charts it as a shared <strong>map</strong> of <strong>decision tickets</strong> on your issue tracker, then resolves the tickets one at a time until the route is clear."</p>
+<p>"It plans and does not build. Every ticket asks a question, and the answer is a decision, not a slice of a build. The map is finished when nothing is left to decide before someone builds the thing. … When the map clears, wayfinder hands off and does not continue into code."</p>
+</blockquote>
+<p>The skill file itself states the rule in one line: "<strong>Plan, don't do</strong> … Wayfinder is <strong>planning</strong> by default: each ticket resolves a decision, and the map is done when the way is clear, with nothing left to decide before someone goes and does the thing" (<a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/wayfinder/SKILL.md">skills/engineering/wayfinder/SKILL.md</a>).</p>
+<p>Key structural facts (all from <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a>):</p>
+<ul>
+<li><strong>The map is a single tracker issue</strong> labelled <code>wayfinder:map</code>, an "<strong>index, not a store</strong>", with four sections: <strong>Destination</strong> (named first, "because the destination fixes the scope you measure every ticket against"), <strong>Decisions so far</strong>, <strong>Not yet specified</strong> (the "<strong>fog of war</strong>"), and <strong>Out of scope</strong>.</li>
+<li><strong>The frontier</strong> is "the set of open, unblocked, unclaimed tickets"; a session claims a ticket by self-assigning before doing any work.</li>
+<li><strong>Trigger is narrow and session-based:</strong> "<code>/grill-with-docs</code> for single-session planning, <code>/wayfinder</code> for multi-session planning" — "the community shorthand is that wayfinder only makes sense if the work does not fit into a single session."</li>
+<li><strong>Not just greenfield:</strong> "People use wayfinder routinely on legacy and half-built codebases … because much of the fog is 'what is already true here' rather than 'what should we do'."</li>
+</ul>
+<p>He framed the origin personally in the <a href="https://www.latent.space/p/wayfinder-skill">latent.space interview</a> (2026-08-20), sectioned by the host as "The /wayfinder Skill: Navigating the 'Fog of War' of Planning": he had been running many AFK (unattended) agents and found the <em>planning</em> stage the onerous one — coordinating sessions and context across a multi-session effort — which Wayfinder exists to solve (interview; see also <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">AI Hero skills changelog v1.1</a>).</p>
+<p><strong>Category:</strong> it is a <strong>skill/workflow</strong> (a markdown-encoded procedure an agent loads), not a standalone tool, product, or course — though it is <em>taught</em> on <a href="https://www.aihero.dev/skills">aihero.dev/skills</a> and demonstrated in his videos (e.g. <a href="https://www.youtube.com/watch?v=A8mokin_YOs">New Skills! v1.1</a>, YouTube, July 2026).</p>
+<h2 id="2-b-the-large-change-flow-is-it-tickets-afk-agent-execution-review">2. (b) The large-change flow: is it "tickets → AFK agent execution → review"?</h2>
+<p><strong>Yes for the implementation half; the full flow is spec-first with planning before tickets.</strong> The pieces, all primary-sourced:</p>
+<h3 id="21-his-own-one-line-answer-x-2026-07-11">2.1 His own one-line answer (X, 2026-07-11)</h3>
+<p>Three days after shipping v1.1 he posted the clarification (quoted via third-party mirrors — the original post was unreachable from this environment, so the blockquote below is a <strong>flagged paraphrase</strong>, not a verbatim capture; wording consistent across <a href="https://www.techtwitter.com/tweet/a436f193-d431-4dd6-aba4-c7a533d410dc">techtwitter</a> and <a href="https://bittide.aicompass.dev/article/99dc5cd7-efc4-497d-ae98-a56e6801ca97">bittide</a>):</p>
+<blockquote>
+<p>"One clarification for folks using /wayfinder: The flow for big work should be: <strong>/wayfinder -&gt; /to-spec -&gt; /to-tickets -&gt; /implement</strong>. Once the /wayfinder map is complete, you turn it into a spec. … Some folks are using /wayfinder as the ENTIRE flow - from grilling to prototyping to shipped work. It certainly can be used that way - I've been doing that for non-coding stuff like course creation. <strong>But for coding I much prefer creating a spec and handing off implementation to an AFK agent</strong>." — <a href="https://x.com/mattpocockuk">@mattpocockuk</a>, 2026-07-11</p>
+</blockquote>
+<p>This is the single most load-bearing statement for (b) and (d): explicit recommendation + explicit personal preference ("I much prefer").</p>
+<h3 id="22-the-published-main-flow-aiherodevskills-and-repo-docs">2.2 The published main flow (aihero.dev/skills and repo docs)</h3>
+<p>The <a href="https://www.aihero.dev/skills">AI Hero skills hub</a> (27 skills, updated 2026-08-24 unless noted) presents a <strong>Main Flow</strong>: <code>grill-with-docs</code> → <code>to-spec</code> → <code>to-tickets</code> → <code>implement</code> → <code>code-review</code> — the repo's README calls the collection "real engineering - not vibe coding" (<a href="https://github.com/mattpocock/skills">README</a>). Per-stage:</p>
+<ul>
+<li><strong><code>to-spec</code></strong> turns a decided discussion into <strong>a spec</strong> (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md">docs/engineering/to-spec.md</a>); its trigger table routes "work spanning sessions" to <code>/to-spec</code> → <code>to-tickets</code>, and a cleared wayfinder map to <code>/to-spec #&lt;map_issue&gt;</code>. A spec is a <strong>decision record</strong> (see the <a href="https://www.aihero.dev/ai-coding-dictionary/spec">spec dictionary entry</a>).</li>
+<li><strong><code>to-tickets</code></strong> slices the spec into implementation tickets. His sizing tip on X (2026-09-09, via <a href="https://www.unrollnow.com/status/2087111966854730148">unrollnow mirror of status 2087111966854730148</a>): estimate the tokens the task needs, "Divide that total by 150k (the approx smart zone of SOTA agents)", and that's your ticket count — "A big refactor might be 1M tokens. That's 6.66 smart zone [sessions]."</li>
+<li><strong><code>implement</code></strong> executes tickets: "implement, which drives <code>tdd</code> per ticket" and is "a simple work→feedback→commit loop" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs/engineering/tdd.md</a>). It is the skill "you run against a ticket — the answer is almost always <code>/implement</code>" (same page).</li>
+<li><strong><code>code-review</code></strong> reviews the diff "along two axes. <strong>Standards</strong> asks whether the code follows how this repo writes code. <strong>Spec</strong> asks whether the code does what the originating issue or spec asked for. Each axis runs in its own sub-agent so neither sees the other's reasoning" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/code-review.md">docs/engineering/code-review.md</a>).</li>
+</ul>
+<h3 id="23-the-v13-escalation-for-large-changes-implement-spec-2026-10-05">2.3 The v1.3 escalation for large changes: <code>implement-spec</code> (2026-10-05)</h3>
+<p>The most recent statement of his large-change execution model is <strong>v1.3</strong> (tag <code>v1.3.0</code>, followed by patch <code>v1.3.1</code>; <a href="https://www.aihero.dev/skills/skills-changelog-v13-implement-spec-pr-retro-and-glossary-md">changelog 2026-10-05</a>; announced on X the same day, via <a href="https://nitter.cf/mattpocockuk/status/2107062474914550098">nitter mirror</a>: "/implement-spec (new) takes in a spec and tickets, and implements them with subagents"). The graduated skill reads the tickets <strong>as a task graph</strong> and runs <strong>implementer subagents in their own worktrees</strong> across the ready frontier of the dependency graph, merging through an <strong>integration branch</strong>, and closes the run with <code>code-review</code> (<a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/implement-spec">skills/engineering/implement-spec</a> + <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/implement-spec.md">docs/engineering/implement-spec.md</a>; skill page <a href="https://www.aihero.dev/skills-implement-spec">aihero.dev/skills-implement-spec</a>, updated 2026-10-05). This is <em>literally</em> tickets → parallel AFK agent execution → review, at fleet scale.</p>
+<h3 id="24-the-afk-handoff-is-encoded-in-his-triage-labels">2.4 The AFK handoff is encoded in his triage labels</h3>
+<p>His <a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/triage">triage</a> skill defines a five-label state machine whose pivotal distinction is: <strong><code>ready-for-agent</code></strong> = "fully specified, ready for an AFK agent", versus <strong><code>ready-for-human</code></strong> for work that must not be delegated (<a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/triage">skills/engineering/triage/SKILL.md</a>; label vocabulary also in <a href="https://github.com/mattpocock/skills/blob/main/docs/agents/triage-labels.md">triage-labels docs</a>). "AFK" is a defined term in his <a href="https://www.aihero.dev/ai-coding-dictionary/afk">AI-coding dictionary</a>: the agent runs to completion with no human at the keyboard.</p>
+<p><strong>Verdict on (b):</strong> <em>tickets → AFK agent execution → review</em> is an accurate compression of his implementation pipeline — and <code>implement-spec</code> v1.3 (Oct 2026) is exactly that, with worktrees and a task graph. But his <em>large-change</em> flow as recommended is longer: <strong>plan (grill/wayfinder) → spec → tickets → AFK implementation (TDD-driven, subagents) → code-review (+ /pr, /retro)</strong>. The tickets are never the starting artifact; the spec is.</p>
+<h2 id="3-c-tdd-with-ai-coding-agents">3. (c) TDD with AI coding agents</h2>
+<p>His TDD doctrine lives in the <code>tdd</code> skill, its <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs page</a> (retrieved 2026-10-18), the AI Hero page <a href="https://www.aihero.dev/skills-tdd">aihero.dev/skills-tdd</a> (updated 2026-08-24), the lesson <a href="https://www.aihero.dev/skill-test-driven-development-claude-code">My Skill Makes Claude Code GREAT At TDD</a> (updated <strong>2026-02-10</strong>), and the AI Engineer talk <a href="https://ai.engineer/talks/LlgiOCmFG_w-fixing-pr-bottleneck">Fixing the PR Bottleneck</a> (YouTube <code>LlgiOCmFG_w</code>, 22:34, uploaded 2026-09-26).</p>
+<h3 id="31-red-before-green-and-the-loop">3.1 Red before green — and the loop</h3>
+<p>From the skill file (<a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/tdd/SKILL.md">skills/engineering/tdd/SKILL.md</a>):</p>
+<blockquote>
+<p>"<strong>Red before green.</strong> Write the failing test first, then only enough code to pass it."</p>
+</blockquote>
+<p>From the docs page:</p>
+<blockquote>
+<p>"<code>tdd</code> builds a feature or fixes a bug test-first: one failing test, then just enough code to pass it, then the next behaviour."</p>
+</blockquote>
+<h3 id="32-vertical-slices-not-bulk-tests-imagined-behavior">3.2 Vertical slices, not bulk tests — "imagined behavior"</h3>
+<blockquote>
+<p>"<strong>Vertical slice.</strong> Write one test at one seam, then the minimal implementation, then repeat. The first cycle is a <strong>tracer bullet</strong> that proves a single path end to end. The opposite is horizontal slicing: all the tests first, then all the code. <strong>Tests written in bulk verify imagined behaviour.</strong>" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs/engineering/tdd.md</a>)</p>
+</blockquote>
+<p>The same argument, in the earlier lesson (<a href="https://www.aihero.dev/skill-test-driven-development-claude-code">My Skill Makes Claude Code GREAT At TDD</a>, updated 2026-02-10): "Tests written in bulk test imagined behavior, not observed behavior" — RED→GREEN cycles (test1→impl1→test2→…) observe real behavior as it emerges. The tracer-bullet idea has its own lesson, <a href="https://www.aihero.dev/tracer-bullets">Tracer Bullets</a> (updated 2026-01-22).</p>
+<h3 id="33-redgreen-after-the-spec-seams-are-agreed-first">3.3 Red/green <em>after</em> the spec: seams are agreed first</h3>
+<p>The order is: <strong>spec agrees the seams → then red/green inside implementation.</strong></p>
+<blockquote>
+<p>"<strong>Pre-agreed seam.</strong> A seam is the public boundary you observe behaviour at without reaching inside. The rule has no exceptions. No test goes at an unconfirmed seam. In the full chain the seams are agreed earlier, during <a href="https://aihero.dev/skills-to-spec">to-spec</a>: '<code>/tdd</code> is told to only work at pre-agreed test seams, <code>/code-review</code> checks that only agreed-upon test seams were used.' Invoked on its own, <code>tdd</code> asks you directly." (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs/engineering/tdd.md</a>)</p>
+</blockquote>
+<p>And the HITL stop, from the skill file: "<strong>Test only at pre-agreed seams.</strong> Before writing any test, write down the seams under test and confirm them with the user." The docs page frames it as the skill's defining behavior: "It writes no test at a seam you have not agreed to first. Before any test exists, it names the public boundaries it intends to test at and <strong>stops for your confirmation</strong>."</p>
+<h3 id="34-the-refactor-step-was-deliberately-removed-june-2026-an-agent-specific-deviation-from-the-book">3.4 The refactor step was deliberately removed (June 2026) — an agent-specific deviation from the book</h3>
+<p>This is his most distinctive AI-era TDD claim, and he is explicit that it diverges from canonical TDD:</p>
+<blockquote>
+<p>"<strong>Red-green.</strong> Write the failing test, then only enough code to pass it. Do not write code for the test after next. <strong>There is no refactor phase.</strong> The skill dropped it in June 2026 because agents almost never performed it, and because review and implementation work better as separate sessions. Refactoring belongs to <a href="https://aihero.dev/skills-code-review">code-review</a>." (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs/engineering/tdd.md</a>)</p>
+<p>"<strong>Why doesn't it refactor? The description says 'red-green-refactor'.</strong> Because the refactor step was removed and the description was not. The removal was deliberate. Agents almost never did the step, and keeping implementation and review in separate sessions works better. Whether the result still counts as TDD by the book matters less than whether the loop produces better code." (same page, <a href="https://github.com/mattpocock/skills/issues/589">issue #589</a> tracks the wording mismatch)</p>
+</blockquote>
+<p>In the <a href="https://ai.engineer/talks/LlgiOCmFG_w-fixing-pr-bottleneck">Fixing the PR Bottleneck</a> talk he gives the same shape as advice (chapters: "green CI can certify the wrong thing"; tests should have "small interface, substantial behavior"; "move standards into a separate review context" — the code-review skill reads the repo's coding-standards file in its own subagent context; "make it work, then make it good" — explicitly analogized to red-green-refactor with the <em>refactor</em> half executed in a separate context from the <em>implementation</em> half; plus "never write the same review comment twice" → his <code>/retro</code> skill). Note: the talk page carries an "AI Engineer Code 2025" label, but the upload date is 2026-09-26 and its content (a then-in-progress <code>/pr</code> skill, <code>/retro</code> as his mechanism, current model generation) places recording in mid-2026, before v1.3 (2026-10-05). Exact conference date <strong>unverified</strong> — flagged rather than smoothed over.</p>
+<h3 id="35-tdd-is-a-reference-implement-is-the-driver">3.5 <code>tdd</code> is a reference; <code>implement</code> is the driver</h3>
+<blockquote>
+<p>"<code>tdd</code> is also a <strong>reference</strong>, not a driver. It contains the rules of the loop, and something else (you, or <a href="https://aihero.dev/skills-implement">implement</a>) runs the session that applies them." (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs/engineering/tdd.md</a>)</p>
+<p>"You have a spec or tickets and want the whole build run for you → <a href="https://aihero.dev/skills-implement">implement</a>, which drives <code>tdd</code> per ticket." (same page, "When to reach for it" table)</p>
+</blockquote>
+<p>So in the large-change flow, the <strong>AFK agent</strong> is the one running red/green — per ticket — under the rules the human agreed at spec time.</p>
+<h3 id="36-honest-limits-he-documents-himself">3.6 Honest limits he documents himself</h3>
+<ul>
+<li>The seam-choice prompt is the most-reported friction (<a href="https://github.com/mattpocock/skills/issues/607">issue #607</a>): it "lists candidate seams by name only"; the workaround is to ask the agent for trade-offs before answering, or agree seams in <code>to-spec</code> "where you have the whole feature in view."</li>
+<li>Agents sometimes write the implementation before the test despite the skill; his docs quote a model admitting "I knew the skill said 'one test at a time, watch it fail for the right reason'. I read it. I just defaulted to my normal habit" — and advise: "If strict adherence matters for a particular slice, <strong>watch the run</strong> rather than trusting the skill to enforce it" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">docs/engineering/tdd.md</a>).</li>
+<li>A known gap: nothing in the skill decides <em>whether</em> a change is worth the TDD loop at all (<a href="https://github.com/mattpocock/skills/issues/746">issue #746</a>, open).</li>
+<li><strong>No mechanical enforcement exists in his repo</strong> (verified 2026-10-18): <code>.github/workflows</code> contains only <code>needs-info.yml</code>, <code>release.yml</code>, and <code>triage-label.yml</code> — repo-keeping automation, nothing that gates code on red-before-green; no hooks. Enforcement is therefore protocol (<code>tdd</code>'s stop-for-confirmation), review (<code>code-review</code>'s seam-compliance axis, §3.3), and human oversight ("watch the run"). His own June 2026 removal of the refactor phase — because agents skipped it — is direct evidence that skill-file rules alone do not constrain agent behaviour.</li>
+</ul>
+<h2 id="4-d-human-in-the-loop-vs-delegable-to-agents-spec-first-claims">4. (d) Human-in-the-loop vs. delegable-to-agents; spec-first claims</h2>
+<h3 id="41-the-hitlafk-vocabulary-is-explicit-and-mechanical">4.1 The HITL/AFK vocabulary is explicit and mechanical</h3>
+<p>His <a href="https://www.aihero.dev/ai-coding-dictionary/human-in-the-loop">AI-coding dictionary</a> defines <strong>human-in-the-loop</strong>: "humans pair with the agent during a session — reviewing, redirecting, or collaborating in real time" (contrasted with <strong>AFK</strong>, the agent running unattended). The distinction is not rhetoric — it is enforced by skill state machines:</p>
+<ul>
+<li><strong>Wayfinder ticket types</strong> (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">docs/engineering/wayfinder.md</a>, table verbatim):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Mode</th>
+<th>Resolved by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>grilling</code></td>
+<td><strong>HITL</strong></td>
+<td>grilling + domain-modeling in a fresh session — "The default."</td>
+</tr>
+<tr>
+<td><code>prototype</code></td>
+<td><strong>HITL</strong></td>
+<td>the prototype skill, artifact linked from the ticket</td>
+</tr>
+<tr>
+<td><code>research</code></td>
+<td><strong>AFK</strong></td>
+<td>a research subagent, started at map time, run in parallel on a <code>research/&lt;name&gt;</code> branch</td>
+</tr>
+<tr>
+<td><code>task</code></td>
+<td>Either</td>
+<td>the agent where it can; otherwise "a precise checklist for the human"</td>
+</tr>
+</tbody>
+</table>
+<p>With the hard rule: "Each ticket is either <strong>HITL</strong> (worked with a human who speaks for themselves) or <strong>AFK</strong> (driven by the agent alone). A HITL ticket resolves only through the live exchange. <strong>An agent that answers its own grilling questions has broken it.</strong>"</p>
+<ul>
+<li><strong>Triage labels</strong>: <code>ready-for-agent</code> = "fully specified, ready for an AFK agent"; <code>ready-for-human</code> marks what stays with a person (<a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/triage">triage SKILL.md</a>).</li>
+<li><strong>TDD seam confirmation</strong>: the agent must "stop for your confirmation" before any test at an unagreed seam (§3.3).</li>
+<li><strong>Code-review as the closing gate</strong>: both <code>implement</code> and <code>implement-spec</code> end with <code>code-review</code>; in the PR-bottleneck talk his goal for review is "never write the same review comment twice" — humans push recurring judgments into standards files and retrospectives so agents stop repeating the mistake.</li>
+</ul>
+<h3 id="42-what-is-explicitly-delegable-in-his-own-words">4.2 What is explicitly delegable, in his own words</h3>
+<ul>
+<li>Implementation of well-specified tickets: "for coding I much prefer creating a spec and handing off implementation to an AFK agent" (X, 2026-07-11, §2.1).</li>
+<li>Research (outside-the-repo facts): AFK <code>research</code> tickets, run as parallel subagents (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a>).</li>
+<li>Bulk implementation at fleet scale: <code>implement-spec</code> runs "implementer subagents in own worktrees across the ready frontier" (v1.3, §2.3).</li>
+<li>Triage/desk-keeping: his AI triage comments must carry a disclaimer that they are agent-generated (<a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/triage">triage/AGENT-BRIEF</a>).</li>
+</ul>
+<h3 id="43-what-stays-with-the-human-explicitly">4.3 What stays with the human, explicitly</h3>
+<p>Deciding (grilling questions, destination-setting, spec sign-off), seam agreement before tests, the refactor/review judgments (<code>code-review</code> in a separate session), and anything labeled <code>ready-for-human</code>. The wayfinder docs even name the failure mode of blurring the line as "the most-reported failure with this skill": an agent writing production code mid-map — including one that wrote "this map carries execution" into its own Notes and later "read that line back as permission and built on a live server" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a>).</p>
+<h3 id="44-spec-first-plan-first-explicit-repeated-dated">4.4 Spec-first / plan-first: explicit, repeated, dated</h3>
+<ul>
+<li>"But for coding <strong>I much prefer creating a spec</strong> and handing off implementation to an AFK agent" (X, 2026-07-11).</li>
+<li>The skills hub's Main Flow is grill → spec → tickets → implement → review (<a href="https://www.aihero.dev/skills">aihero.dev/skills</a>); to-spec's trigger table sends anything spanning multiple sessions through a spec first (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md">to-spec.md</a>).</li>
+<li>Wayfinder's end-state is a <em>spec to hand off</em> — its docs list "a spec to hand off" as a typical destination and route cleared maps through <code>/to-spec</code> → <code>/to-tickets</code> (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a>).</li>
+<li>v1.3 doubles down: <code>implement-spec</code> "takes in a spec and tickets" (X announcement, 2026-10-05) — implementation cannot start without them.</li>
+</ul>
+<h3 id="45-what-he-does-himself-practice-as-distinct-from-recommendation">4.5 What he does himself (practice, as distinct from recommendation)</h3>
+<ul>
+<li>He ships real projects this way: "If you're looking for a project I've shipped with my skills, Sandcastle is a great example. Check the issue history for specs/tickets the AFK agents closed. <strong>889 commits, none of them hand-coded</strong>" (X, via <a href="https://www.techtwitter.com/tweet/369cca2c-ff4b-4599-8843-447a766d4842">techtwitter mirror</a>, date not shown by mirror; project: <a href="https://github.com/mattpocock/sandcastle">github.com/mattpocock/sandcastle</a>).</li>
+<li>"Heavy AFK-agent use" is how the latent.space interview (2026-08-20) frames his daily practice; Wayfinder exists because <em>he personally</em> found planning the bottleneck when running many unattended agents.</li>
+<li>He uses Wayfinder beyond code too: "I've been doing that for non-coding stuff like course creation" (X, 2026-07-11) — though for coding he prefers the spec → AFK handoff.</li>
+</ul>
+<h2 id="5-claim-classification-recommendation-vs-practice-vs-inference">5. Claim classification (recommendation vs. practice vs. inference)</h2>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Class</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wayfinder is Pocock's planning skill (v1.1, 2026-07-08)</td>
+<td>Explicit fact</td>
+<td><a href="https://github.com/mattpocock/skills">repo</a>, <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">v1.1 changelog</a>, PR #464</td>
+</tr>
+<tr>
+<td>Large-change flow: wayfinder → to-spec → to-tickets → implement</td>
+<td><strong>Explicit recommendation</strong></td>
+<td>X 2026-07-11 (<strong>mirror-derived paraphrase</strong>, original not read); <a href="https://www.aihero.dev/skills">skills hub</a>; <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a></td>
+</tr>
+<tr>
+<td>Implementation runs AFK, then review</td>
+<td><strong>Explicit recommendation</strong></td>
+<td><a href="https://www.aihero.dev/ai-coding-dictionary/afk">AFK dictionary</a>; <code>ready-for-agent</code> triage label; <code>implement-spec</code> design (v1.3, 2026-10-05)</td>
+</tr>
+<tr>
+<td>"For coding I much prefer creating a spec and handing off implementation to an AFK agent"</td>
+<td><strong>His own practice + recommendation</strong></td>
+<td>X 2026-07-11 (<strong>mirror-derived paraphrase</strong>, original not read)</td>
+</tr>
+<tr>
+<td>Sandcastle: 889 commits, none hand-coded; issue history shows AFK-closed specs/tickets</td>
+<td>His practice</td>
+<td>X post (mirror, undated); corroborated by the public repo's issue history (not independently re-counted here)</td>
+</tr>
+<tr>
+<td>TDD: red before green, one vertical slice at a time</td>
+<td><strong>Explicit recommendation</strong></td>
+<td><a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/tdd/SKILL.md">tdd SKILL.md</a>; <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">tdd.md</a>; lesson 2026-02-10</td>
+</tr>
+<tr>
+<td>Tests only at seams agreed <em>before</em> tests exist (spec stage)</td>
+<td><strong>Explicit recommendation</strong></td>
+<td><a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">tdd.md</a> ("stops for your confirmation"); <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md">to-spec.md</a></td>
+</tr>
+<tr>
+<td>No refactor phase since June 2026; refactor lives in a separate <code>code-review</code> session</td>
+<td><strong>Explicit recommendation</strong> (with rationale)</td>
+<td><a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">tdd.md</a>; PR-bottleneck talk (uploaded 2026-09-26)</td>
+</tr>
+<tr>
+<td>Grilling/prototype tickets are HITL; agents must not self-answer grilling questions</td>
+<td><strong>Explicit recommendation</strong></td>
+<td><a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a></td>
+</tr>
+<tr>
+<td>He personally watches/verifies agent runs where strictness matters</td>
+<td>Inference (from his own advice)</td>
+<td>"watch the run rather than trusting the skill to enforce it" is his documented advice; that he <em>always</em> does so is unverified</td>
+</tr>
+<tr>
+<td>Spec → red-green ordering fits a pipeline that forces TDD after the spec</td>
+<td><strong>Inference</strong> (main session's mapping)</td>
+<td>§"Applying this to a forced-TDD pipeline" — the ordering is his (sourced rows above); the <em>fit to this user's pipeline</em> is the mapping's conclusion, not his claim</td>
+</tr>
+<tr>
+<td>Grilling/prototype HITL vs research AFK as a general rule</td>
+<td>Sourced for wayfinder (verbatim table); generalized beyond it by inference</td>
+<td>wayfinder.md carries the type/mode table verbatim (§4.1); its extension to the rest of the flow is the note's reading</td>
+</tr>
+<tr>
+<td>Exact conference/date of the PR-bottleneck talk</td>
+<td><strong>Unverified</strong></td>
+<td>page label ("AI Engineer Code 2025") conflicts with upload date 2026-09-26 and internal evidence — flagged, not resolved</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-source-timeline-newest-statements-preferred-per-claim">6. Source timeline (newest statements preferred per claim)</h2>
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Event / source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-01-22</td>
+<td><a href="https://www.aihero.dev/tracer-bullets">Tracer Bullets lesson</a> (updated)</td>
+</tr>
+<tr>
+<td>2026-02-03</td>
+<td><a href="https://github.com/mattpocock/skills"><code>mattpocock/skills</code> repo created</a></td>
+</tr>
+<tr>
+<td>2026-02-10</td>
+<td><a href="https://www.aihero.dev/skill-test-driven-development-claude-code">TDD lesson updated</a> — bulk tests = "imagined behavior"</td>
+</tr>
+<tr>
+<td>2026-06-18</td>
+<td>Skills v1.0 announced (<a href="https://www.aihero.dev/skills/rss.xml">skills RSS</a>)</td>
+</tr>
+<tr>
+<td>~June 2026</td>
+<td>Refactor phase dropped from the TDD loop (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">tdd.md</a>)</td>
+</tr>
+<tr>
+<td>2026-07-08</td>
+<td><strong>v1.1</strong>: <code>/wayfinder</code>, <code>/to-spec</code>, <code>/to-tickets</code> introduced (<a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">changelog</a>; <a href="https://github.com/mattpocock/skills/pull/464">PR #464</a>)</td>
+</tr>
+<tr>
+<td>2026-07-11</td>
+<td>X: "The flow for big work should be: /wayfinder -&gt; /to-spec -&gt; /to-tickets -&gt; /implement … spec and handing off implementation to an AFK agent" (mirrors)</td>
+</tr>
+<tr>
+<td>2026-08-05</td>
+<td>v1.2 (<a href="https://www.aihero.dev/skills/rss.xml">skills RSS</a>)</td>
+</tr>
+<tr>
+<td>2026-08-20</td>
+<td><a href="https://www.latent.space/p/wayfinder-skill">latent.space: The /wayfinder Skill</a> — origin story</td>
+</tr>
+<tr>
+<td>2026-08-24</td>
+<td>AI Hero skill pages last updated (tdd/to-spec/to-tickets/implement/code-review)</td>
+</tr>
+<tr>
+<td>2026-09-09/06</td>
+<td>X: ticket-sizing tip (÷150k "smart zone") (mirror)</td>
+</tr>
+<tr>
+<td>2026-09-26</td>
+<td><a href="https://ai.engineer/talks/LlgiOCmFG_w-fixing-pr-bottleneck">Fixing the PR Bottleneck</a> uploaded to AI Engineer talks library (22:34)</td>
+</tr>
+<tr>
+<td>2026-10-05</td>
+<td><strong>v1.3</strong>: <code>/implement-spec</code> (spec + tickets → subagent implementers in worktrees), <code>/pr</code>, <code>/retro</code> (<a href="https://www.aihero.dev/skills/skills-changelog-v13-implement-spec-pr-retro-and-glossary-md">changelog</a>; X announcement)</td>
+</tr>
+<tr>
+<td>2026-10-13</td>
+<td>Repo last push (as of retrieval 2026-10-18)</td>
+</tr>
+<tr>
+<td>2026-04-24</td>
+<td><a href="https://www.aietalks.com/talks/full-walkthrough-workflow-for-ai-coding">Full Walkthrough: Workflow for AI Coding</a> conference recording (aietalks; 1:36:30) — corroborating walkthrough</td>
+</tr>
+<tr>
+<td>2026-10-18</td>
+<td><strong>Retrieval + direct verification (this note)</strong>: repo <code>main</code> = <code>49dd158d</code>; tags <code>v1.0.0</code>→<code>v1.3.1</code> confirmed via <code>git ls-remote</code>; engineering skill names confirmed via the GitHub contents API; <code>.github/workflows</code> = needs-info / release / triage-label (no TDD-enforcement CI)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sources">Sources</h2>
+<p><strong>Primary — his repo (<code>mattpocock/skills</code>, retrieved 2026-10-18):</strong>
+- Direct verification (2026-10-18): tags <code>v1.0.0, v1.0.1, v1.1.0, v1.2.0, v1.2.2, v1.2.3, v1.3.0, v1.3.1</code> (plus <code>mattpocock-skills@1.0.0</code>) via <code>git ls-remote --tags</code>; <code>main</code> = <code>49dd158d</code>; skill directories under <code>skills/engineering/</code> via the GitHub contents API (including <code>wayfinder</code>, <code>to-spec</code>, <code>to-tickets</code>, <code>implement</code>, <code>implement-spec</code>, <code>tdd</code>, <code>code-review</code>, <code>triage</code>, <code>pr</code>, <code>retro</code>, <code>grill-with-docs</code>); <code>.github/workflows/</code> = <code>needs-info.yml</code>, <code>release.yml</code>, <code>triage-label.yml</code>
+- Repo + README: <a href="https://github.com/mattpocock/skills">https://github.com/mattpocock/skills</a>
+- Wayfinder skill/docs: <a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/wayfinder">https://github.com/mattpocock/skills/tree/main/skills/engineering/wayfinder</a> · <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md</a>
+- TDD skill/docs: <a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd">https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd</a> · <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md</a>
+- to-spec / to-tickets / implement / implement-spec / code-review docs: <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/{to-spec,to-tickets,implement,implement-spec,code-review}.md">https://github.com/mattpocock/skills/blob/main/docs/engineering/{to-spec,to-tickets,implement,implement-spec,code-review}.md</a>
+- Triage skill: <a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/triage">https://github.com/mattpocock/skills/tree/main/skills/engineering/triage</a> · CHANGELOG.md in-repo · PR #464 (wayfinder graduation)
+- Sandcastle project: <a href="https://github.com/mattpocock/sandcastle">https://github.com/mattpocock/sandcastle</a></p>
+<p><strong>Primary — AI Hero (aihero.dev):</strong>
+- Skills hub: <a href="https://www.aihero.dev/skills">https://www.aihero.dev/skills</a> · Wayfinder page: <a href="https://www.aihero.dev/skills-wayfinder">https://www.aihero.dev/skills-wayfinder</a> · TDD page: <a href="https://www.aihero.dev/skills-tdd">https://www.aihero.dev/skills-tdd</a> (updated 2026-08-24)
+- TDD lesson: <a href="https://www.aihero.dev/skill-test-driven-development-claude-code">https://www.aihero.dev/skill-test-driven-development-claude-code</a> (updated 2026-02-10) · Tracer Bullets: <a href="https://www.aihero.dev/tracer-bullets">https://www.aihero.dev/tracer-bullets</a> (updated 2026-01-22)
+- Skill changelogs: v1.1 <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements</a> (2026-07-08) · v1.3 <a href="https://www.aihero.dev/skills/skills-changelog-v13-implement-spec-pr-retro-and-glossary-md">https://www.aihero.dev/skills/skills-changelog-v13-implement-spec-pr-retro-and-glossary-md</a> (2026-10-05)
+- AI-coding dictionary: <a href="https://www.aihero.dev/ai-coding-dictionary/{afk,human-in-the-loop,spec,ticket}">https://www.aihero.dev/ai-coding-dictionary/{afk,human-in-the-loop,spec,ticket}</a></p>
+<p><strong>Primary — talks/interviews:</strong>
+- Fixing the PR Bottleneck — Matt Pocock, AI Hero: <a href="https://ai.engineer/talks/LlgiOCmFG_w-fixing-pr-bottleneck">https://ai.engineer/talks/LlgiOCmFG_w-fixing-pr-bottleneck</a> (YouTube LlgiOCmFG_w, 22:34, uploaded 2026-09-26)
+- latent.space: The /wayfinder Skill: Navigating the "Fog of War" of Planning — <a href="https://www.latent.space/p/wayfinder-skill">https://www.latent.space/p/wayfinder-skill</a> (2026-08-20)
+- Full Walkthrough: Workflow for AI Coding — <a href="https://www.aietalks.com/talks/full-walkthrough-workflow-for-ai-coding">https://www.aietalks.com/talks/full-walkthrough-workflow-for-ai-coding</a> (2026-04-24, 1:36:30)</p>
+<p><strong>Secondary — X mirrors (X not directly reachable from this environment; fidelity caveat applies):</strong>
+- @mattpocockuk 2026-07-11 wayfinder-flow clarification: <a href="https://www.techtwitter.com/tweet/a436f193-d431-4dd6-aba4-c7a533d410dc">https://www.techtwitter.com/tweet/a436f193-d431-4dd6-aba4-c7a533d410dc</a> · <a href="https://bittide.aicompass.dev/article/99dc5cd7-efc4-497d-ae98-a56e6801ca97">https://bittide.aicompass.dev/article/99dc5cd7-efc4-497d-ae98-a56e6801ca97</a>
+- @mattpocockuk 2026-09-09 ticket-sizing tip: <a href="https://www.unrollnow.com/status/2087111966854730148">https://www.unrollnow.com/status/2087111966854730148</a>
+- @mattpocockuk 2026-10-05 v1.3 announcement: <a href="https://nitter.cf/mattpocockuk/status/2107062474914550098">https://nitter.cf/mattpocockuk/status/2107062474914550098</a>
+- Sandcastle "889 commits, none of them hand-coded": <a href="https://www.techtwitter.com/tweet/369cca2c-ff4b-4599-8843-447a766d4842">https://www.techtwitter.com/tweet/369cca2c-ff4b-4599-8843-447a766d4842</a></p>
+<p><strong>Tertiary (located primaries only):</strong> moderncreator.app (2026-07-08), daily.dev, contextstudios.ai "Pocock Workflow" (2026-09-07), github.com/mattpocock/skills issues #129/#589/#607/#746 (via tdd.md citations).</p>
+<h2 id="unverified-gaps">Unverified / gaps</h2>
+<ul>
+<li><strong>X post fidelity</strong>: all X quotes come from third-party mirrors (techtwitter, bittide, unrollnow, nitter.cf); the 2026-07-11 post's tail ("…I've been doing that for non-coding stuff like course creation") is consistent across two mirrors but the original post was not read directly — all X-derived claims are flagged paraphrases (see claim table). No structural conclusion rests on X alone: the skills hub and repo docs independently corroborate the flow. The Sandcastle post's date is not shown by its mirror.</li>
+<li><strong>PR-bottleneck talk date</strong>: page label ("AI Engineer Code 2025") vs. upload 2026-09-26 vs. internal evidence (pre-v1.3 skills) — unresolved; treated as mid-2026.</li>
+<li><strong>Tag-date mapping</strong>: tag <em>names</em> are verified (<code>git ls-remote</code>); the dates attached to them (v1.1.0 ≈ 2026-07-08, v1.3.0 ≈ 2026-10-05) come from the AI Hero changelog pages, not tag timestamps.</li>
+<li><strong>Star count (~295k) and "889 commits"</strong> were not independently re-counted; taken from GitHub UI and the mirror quote respectively.</li>
+<li><strong>Full text of <code>implement-spec</code> SKILL.md and <code>to-tickets</code> SKILL.md</strong> was read via raw fetch during research but only the design behavior (task graph, worktrees, ready frontier, integration branch, closing code-review) is asserted here; quote-level fidelity guaranteed only for passages quoted above.</li>
+<li>Whether he <em>always</em> uses <code>implement-spec</code> (vs plain <code>implement</code>) for his own large changes is <strong>inference</strong> from the v1.3 changelog framing; he has not stated a personal preference between the two in any source found.</li>
+</ul>
+</body>
+</html>
