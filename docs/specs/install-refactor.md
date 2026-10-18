@@ -56,7 +56,7 @@ mv .sandcastle/Dockerfile .sandcastle/Dockerfile.afk   # check-first, idempotent
 **Parameterization pass** — the ONLY post-init edits to `main.mts`, all ordinary stock syntax, hand-editable afterwards:
 
 1. `agent: pi("<model>:<thinking>")` — thinking rides the model suffix (pi-native, keeps `max` legal, `PiOptions` untouched); defaults `glm-5.3-flash:medium`.
-2. `maxIterations: 3`
+2. `maxIterations: 20`
 3. `branchStrategy: { type: "merge-to-head" }`
 4. `sandbox: docker({ imageName: "sandcastle:<repo>-afk" })`
 5. security guard at the top of the file: `delete process.env.GREENPT_API_KEY; delete process.env.GH_TOKEN;`

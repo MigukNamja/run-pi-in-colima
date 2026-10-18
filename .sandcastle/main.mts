@@ -17,7 +17,7 @@ const AFK_AGENT = pi("glm-5.3-flash:medium");
 
 const runResult = await run({
   agent: AFK_AGENT,
-  maxIterations: 3,
+  maxIterations: 20,
   branchStrategy: { type: "merge-to-head" },
   sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk" }),
   promptFile: "./.sandcastle/prompt.md",

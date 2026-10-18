@@ -42,7 +42,7 @@
 #
 # AFK slice (spec §4, provisioned by EVERY run): stock `sandcastle init`
 # output + exactly one 6-item parameterization pass on main.mts
-# (thinking-as-model-suffix, maxIterations 3, merge-to-head,
+# (thinking-as-model-suffix, maxIterations 20, merge-to-head,
 # docker({imageName}), host-env deletion guard, errored-turn exit guard #18)
 # — no other machinery (ADR-0003). Init runs in a scratch dir and its own
 # files are copied in: the §6 .env gate creates .sandcastle/ before
@@ -531,7 +531,7 @@ AFK_MODELS_EOF
     }
     $0 ~ ("^  agent: pi\\(\"" model "\"\\),$") {
       print "  agent: AFK_AGENT,"
-      print "  maxIterations: 3,"
+      print "  maxIterations: 20,"
       print "  branchStrategy: { type: \"merge-to-head\" },"
       agent_done=1; next
     }
@@ -592,7 +592,7 @@ AFK_GUARD_EOF
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
   for PAT in "const runResult = await run(" "const AFK_AGENT = pi(" \
-             'entry.message.stopReason === "error"' "maxIterations: 3" \
+             'entry.message.stopReason === "error"' "maxIterations: 20" \
              'branchStrategy: { type: "merge-to-head" }' \
              "imageName: \"$IMAGE_AFK\"" "pi(\"$MODEL:$THINKING\")" \
              "delete process.env.GREENPT_API_KEY" "delete process.env.GH_TOKEN"; do
@@ -1581,7 +1581,7 @@ AFK slice:
   - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —
     no extensions, context files, fd/rg/uv, or advisor.json).
   - main.mts = stock init output + the 6-item pass: model $MODEL:$THINKING,
-    maxIterations 3, branchStrategy merge-to-head, sandbox pinned to
+    maxIterations 20, branchStrategy merge-to-head, sandbox pinned to
     docker({ imageName: "$IMAGE_AFK" }), the host-env deletion guard, and the
     errored-turn exit guard (#18). Re-running this installer REGENERATES
     main.mts (hand-edits are lost — the installer is the sole writer of the
