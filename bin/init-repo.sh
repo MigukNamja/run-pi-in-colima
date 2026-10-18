@@ -217,6 +217,10 @@ source "$SCRIPT_DIR/lib/envexample.sh"
 # --- placeholder/empty classification shared by the installer gate and the
 # --- shipped bin/afk.sh preflight --------------------------------------------
 source "$SCRIPT_DIR/lib/envcheck.sh"
+# --- secret-literal gate matcher (issue #40, M10): word-bounded key shapes
+# --- (prose like "risk-12345678" no longer fails provisioning; real keys —
+# --- including modern sk-proj/sk-svcacct — still trip it, fail-closed) -----
+source "$SCRIPT_DIR/lib/secretgate.sh"
 # Required entries per context (docker reads .dockerignore from the context
 # root; patterns are relative to it):
 #   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
@@ -430,13 +434,13 @@ info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at requ
 cd "$REPO"
 
 # --- secret-literal gate (spec §8): generated runner files must never carry
-# --- key material — they are re-buildable, committed artifacts. Patterns are
-# --- deliberately broad (any provider's common token shapes).
+# --- key material — they are re-buildable, committed artifacts. Shapes are
+# --- word-bounded (#40): prose fragments ("risk-12345678") never match; real
+# --- keys (sk-, sk-proj/svcacct, ghp_, github_pat_, xoxb/a/p, AKIA) still do.
 secret_literal_gate() {
   local f
   for f in "$@"; do
-    [[ -f "$f" ]] || continue
-    if grep -Eq 'sk-[A-Za-z0-9]{8}|ghp_[A-Za-z0-9]{8}|github_pat_[A-Za-z0-9_]{8}|xox[bap]-[A-Za-z0-9]|AKIA[0-9A-Z]{16}' "$f"; then
+    if secret_literal_in "$f"; then
       die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
     fi
   done
