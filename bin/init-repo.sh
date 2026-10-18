@@ -191,6 +191,11 @@ done
 REPO="$(cd "$REPO" && pwd)"
 [[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository."
 
+# Absolute dir of this script, resolved BEFORE any cd below: installer-owned
+# helper files ship alongside it (bin/lib/parameterize.awk) and must be found
+# regardless of the invocation cwd (advisor review on #34).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
 # --- so --issue-tracker/--template scope to the AFK slice only ------------------
 TRACKER="${TRACKER:-github-issues}"   # AFK slice default: stock tracker + gh snippet
@@ -513,7 +518,7 @@ AFK_MODELS_EOF
   cp "$INIT_SC/main.mts" ".sandcastle/main.mts"
   AFK_MAIN=".sandcastle/main.mts"
   awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
-    -f bin/lib/parameterize.awk "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "6-item parameterization pass failed — stock main.mts shape unexpected."; }
+    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "6-item parameterization pass failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
   # --- item 6: errored-turn exit guard (#18; mitigates upstream #17). pi exits

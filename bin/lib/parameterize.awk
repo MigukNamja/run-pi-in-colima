@@ -4,7 +4,7 @@
 # test/parameterize.test.mjs. Invoked by the installer as:
 #
 #   awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
-#     -f bin/lib/parameterize.awk .sandcastle/main.mts > .sandcastle/main.mts.new
+#     -f "$SCRIPT_DIR/lib/parameterize.awk" .sandcastle/main.mts > .sandcastle/main.mts.new
 #
 # Pure text→text transform: all parameters arrive via -v (no shell
 # interpolation). On anchor drift (stock template shape changed) it prints

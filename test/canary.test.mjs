@@ -1,6 +1,8 @@
 // Canary: proves the offline harness works — node's built-in test runner
 // (zero dependencies) discovers and runs files in test/, and failures
 // propagate as a non-zero exit. Offline by construction: no keys, no daemon.
+// Known coupling (accepted): `npm test`'s glob discovery needs node >= 21;
+// this repo's documented runtime is node 22 (images pin node:22-bookworm).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
