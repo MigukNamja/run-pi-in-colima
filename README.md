@@ -72,34 +72,6 @@ provision — nothing has been provisioned yet. Then:
      main.mts), then walk away:
      bin/afk.sh                # build-if-needed + headless queue run
 
-## AFK mode (unattended overnight) — launcher: bin/afk.sh
-  bin/afk.sh             # build-if-needed (hash-gated) + headless queue run
-  npm run afk            # alias
-Reads this repo's GitHub Issues, works them one at a time (stock
-github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
-each with a what-was-done comment, merges to head. Same key posture as the
-TUI; no push credential — you review and push in the morning (below).
-
-## Recommended flow for large changes (wayfinder → to-spec → to-tickets → implement → code-review)
-
-For work too big for one session, drive pi through the recommended chain
-(docs/research/pocock-large-changes-workflow-tdd.md):
-
-```mermaid
-flowchart TD
-    A["/wayfinder — multi-session planning:<br/>charts a map of decision tickets;<br/>plans, never builds"] --> B["/to-spec — collapses the cleared<br/>map's decisions into one spec"]
-    B --> C["/to-tickets — slices the spec into<br/>tracer-bullet tickets, blockers first"]
-    C --> D["/implement — one agent per ticket,<br/>TDD red-green; the AFK loop (bin/afk.sh)<br/>is this leg, one issue at a time"]
-    D --> E["/code-review — reviews the diff on two axes:<br/>Standards (how this repo writes code) and Spec (does it<br/>do what the ticket asked); refactoring lives here"]
-```
-
-Every handoff is advisory — the skills recommend, the human dispatches (the
-one exception: implement's own instructions close by calling code-review).
-The AFK loop above is the implement leg: the tickets it consumes are the issues
-`/to-tickets` (or your own triage) published. Per-edge strength, when to skip
-stages, and the TDD seam gate (spec agrees the seams, then red-green per
-ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying).
-
 ## Interactive mode (pi TUI in the sandbox) — launcher: bin/tui.sh
 
 How a run executes once provisioned — the mode is a run-time choice:
@@ -182,6 +154,34 @@ rebuild. The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
 owned — the interactive installer never touches it). Note: keep repos under
 /Users — colima doesn't share /tmp, so a repo there gets an EMPTY bind mount
 in the container (both slices warn about this).
+
+## AFK mode (unattended overnight) — launcher: bin/afk.sh
+  bin/afk.sh             # build-if-needed (hash-gated) + headless queue run
+  npm run afk            # alias
+Reads this repo's GitHub Issues, works them one at a time (stock
+github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
+each with a what-was-done comment, merges to head. Same key posture as the
+TUI; no push credential — you review and push in the morning (below).
+
+## Recommended flow for large changes (wayfinder → to-spec → to-tickets → implement → code-review)
+
+For work too big for one session, drive pi through the recommended chain
+(docs/research/pocock-large-changes-workflow-tdd.md):
+
+```mermaid
+flowchart TD
+    A["/wayfinder — multi-session planning:<br/>charts a map of decision tickets;<br/>plans, never builds"] --> B["/to-spec — collapses the cleared<br/>map's decisions into one spec"]
+    B --> C["/to-tickets — slices the spec into<br/>tracer-bullet tickets, blockers first"]
+    C --> D["/implement — one agent per ticket,<br/>TDD red-green; the AFK loop (bin/afk.sh)<br/>is this leg, one issue at a time"]
+    D --> E["/code-review — reviews the diff on two axes:<br/>Standards (how this repo writes code) and Spec (does it<br/>do what the ticket asked); refactoring lives here"]
+```
+
+Every handoff is advisory — the skills recommend, the human dispatches (the
+one exception: implement's own instructions close by calling code-review).
+The AFK loop above is the implement leg: the tickets it consumes are the issues
+`/to-tickets` (or your own triage) published. Per-edge strength, when to skip
+stages, and the TDD seam gate (spec agrees the seams, then red-green per
+ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying).
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - Only the dedicated GreenPT key enters the container, via Sandcastle's
