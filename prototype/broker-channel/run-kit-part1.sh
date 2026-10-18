@@ -25,8 +25,12 @@ done
 say "preflight ok (keys present, not echoed)"
 
 # ── scratch container (throwaway; reuses the built sandbox image) ────────
-IMG=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i sandcastle | head -1)
+# Prefer the TUI image: the -afk variant bakes no /home/agent/.pi extensions
+# (observed: v2 run picked it and the fork had nowhere to land).
+IMG=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i '^sandcastle:' | grep -v -- '-afk' | head -1)
+[ -n "$IMG" ] || IMG=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -i sandcastle | head -1)
 [ -n "$IMG" ] || { say "no sandcastle image found — build via bin/tui.sh once, then rerun"; exit 1; }
+case "$IMG" in *-afk) say "WARNING: only the -afk image is present — extension dir will be created fresh; prefer the TUI image" ;; esac
 say "image: $IMG"
 C=sandcastle-proto-$$
 docker rm -f $(docker ps -aq --filter name=sandcastle-proto-) >/dev/null 2>&1 || true
@@ -128,15 +132,16 @@ BIND=$CHOSEN_BIND
 ADDR=$CHOSEN_ADDR
 PANE=$HERDR_PANE_ID
 SOCK=$HERDR_SOCKET_PATH
+HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state
 EOF
 chmod 600 "$OUT/chosen.env"
 
 # ── host-side rogue probes against the chosen broker ─────────────────────
-say "── negatives: host-side rogue clients ──"
+say "── negatives: host-side rogue clients (dial the broker's actual bind: $CHOSEN_BIND) ──"
 export HERDR_BROKER_TOKEN="$TOKEN" HERDR_PANE_ID
-run node "$KITDIR/probe-negative.mjs" "$GW" "${CHOSEN_ADDR##*:}" wrong-token
-run node "$KITDIR/probe-negative.mjs" "$GW" "${CHOSEN_ADDR##*:}" bad-method
-run node "$KITDIR/probe-negative.mjs" "$GW" "${CHOSEN_ADDR##*:}" bad-state
+run node "$KITDIR/probe-negative.mjs" "$CHOSEN_BIND" "${CHOSEN_ADDR##*:}" wrong-token
+run node "$KITDIR/probe-negative.mjs" "$CHOSEN_BIND" "${CHOSEN_ADDR##*:}" bad-method
+run node "$KITDIR/probe-negative.mjs" "$CHOSEN_BIND" "${CHOSEN_ADDR##*:}" bad-state
 
 # ── G6: reserved herdr: source prefix — actually rejected? ───────────────
 say "── G6: reserved source prefix probe ──"
@@ -146,9 +151,10 @@ run herdr pane release-agent "$HERDR_PANE_ID" --source herdr:fake --agent fake -
 
 # ── fork into the scratch container ──────────────────────────────────────
 say "── fork sync into scratch container ──"
-run docker exec "$C" sh -c 'ls /home/agent/.pi/agent/extensions/ ; true'
+UIDG=$(docker exec "$C" stat -c '%u:%g' /home/agent/workspace 2>/dev/null || echo 1000:1000)
+run docker exec -u 0 "$C" mkdir -p /home/agent/.pi/agent/extensions
 run docker cp "$KITDIR/fork/herdr-agent-state-colima.ts" "$C":/home/agent/.pi/agent/extensions/herdr-agent-state.ts
-run docker exec -u 0 "$C" chown agent:agent /home/agent/.pi/agent/extensions/herdr-agent-state.ts
+run docker exec -u 0 "$C" chown "$UIDG" /home/agent/.pi/agent/extensions/herdr-agent-state.ts
 run docker exec "$C" grep -c "PROTOTYPE" /home/agent/.pi/agent/extensions/herdr-agent-state.ts
 
 # ── pi launchability (PATH truth for the printed command) ────────────────
@@ -159,10 +165,10 @@ say "pi on exec PATH: ${PI_PLAIN:-NO}   pi on login PATH: ${PI_LOGIN:-NO}"
 say "════ part 1 done. bundle: $B ════"
 say "NEXT — launch pi IN THIS PANE (foreground). If pi is on the exec PATH:"
 say "  set -a; source $OUT/chosen.env; set +a"
-say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV=1 -e HERDR_PANE_ID -e HERDR_BROKER_ADDR=$CHOSEN_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER -w /home/agent/workspace $C pi"
+say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV=1 -e HERDR_PANE_ID -e HERDR_BROKER_ADDR=$CHOSEN_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state -w /home/agent/workspace $C pi"
 if [ -z "$PI_PLAIN" ] && [ -n "$PI_LOGIN" ]; then
 say "If 'pi: not found' — use the login-shell form instead (env passes through):"
 say "  set -a; source $OUT/chosen.env; set +a"
-say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV=1 -e HERDR_PANE_ID -e HERDR_BROKER_ADDR=$CHOSEN_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER -w /home/agent/workspace $C sh -lc 'exec pi'"
+say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV=1 -e HERDR_PANE_ID -e HERDR_BROKER_ADDR=$CHOSEN_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state -w /home/agent/workspace $C sh -lc 'exec pi'"
 fi
 say "Drive a short turn. While pi runs, do part 2 in your OTHER terminal, then exit pi and run finish.sh in the pane."

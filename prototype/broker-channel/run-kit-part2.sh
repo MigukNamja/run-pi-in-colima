@@ -34,8 +34,14 @@ run tail -5 "$OUT/brokerA.log" 2>/dev/null || true
 run tail -5 "$OUT/brokerB.log" 2>/dev/null || true
 
 # 4. fallback tier: renamed source, Date.now() seq (same scale as shipped scrape)
+# v2 anomaly: the report was accepted but no row appeared in the immediate
+# snapshot — re-observe with an instant + delayed pair to catch the safety net.
 say "── degraded tier engages: manual scrape-style report (fallback source) ──"
 run herdr pane report-agent "$PANE" --source custom:pi-colima-fallback --agent pi --state working --seq $(( $(date +%s) * 1000 ))
+say "── agent list IMMEDIATELY after report ──"
+run herdr agent list
+sleep 2
+say "── agent list again after 2s (safety-net window) ──"
 run herdr agent list
 
 # 5. hand back: restart the same bind, wait for ok-marker, fork resumes

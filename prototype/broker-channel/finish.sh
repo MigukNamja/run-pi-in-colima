@@ -27,6 +27,7 @@ run tail -3 "$OUT/brokerA.log" 2>/dev/null || true
 
 say "── cleanup: scratch container + secret files ──"
 run docker rm -f "$C"
-run shred -u "$OUT/chosen.env" 2>/dev/null || rm -f "$OUT/chosen.env"
+# macOS has no shred; chosen.env holds the per-run token — plain rm
+run rm -f "$OUT/chosen.env"
 run herdr pane release-agent "$PANE" --source custom:pi-colima --agent pi --seq $(( $(date +%s) * 1000 )) || true
 say "════ done. paste bundles ($OUT/bundle1.txt, $OUT/bundle2.txt, $B) back to the agent ════"
