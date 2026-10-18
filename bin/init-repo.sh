@@ -221,6 +221,10 @@ source "$SCRIPT_DIR/lib/envcheck.sh"
 # --- (prose like "risk-12345678" no longer fails provisioning; real keys —
 # --- including modern sk-proj/sk-svcacct — still trip it, fail-closed) -----
 source "$SCRIPT_DIR/lib/secretgate.sh"
+# --- --clean uninstall helpers (issue #41, M5): remove the installer-added
+# --- npm scripts + root .dockerignore entries without touching user-authored
+# --- content ----------------------------------------------------------------
+source "$SCRIPT_DIR/lib/clean.sh"
 # Required entries per context (docker reads .dockerignore from the context
 # root; patterns are relative to it):
 #   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
@@ -282,6 +286,13 @@ if [[ "$CLEAN" -eq 1 ]]; then
     rm -f "$L"
     info "removed $L (launcher — bin/init-repo.sh itself is kept)"
   done
+  # The launcher helper ships next to the launchers into provisioned repos
+  # (#39) — it goes with them; an emptied bin/lib does not linger.
+  if [[ -f bin/lib/envcheck.sh ]]; then
+    rm -f bin/lib/envcheck.sh
+    info "removed bin/lib/envcheck.sh (launcher helper shipped by the installer)"
+  fi
+  rmdir bin/lib 2>/dev/null || true
   if [[ -f package.json ]] && have node && have npm; then
     REMOVED_DEPS=""
     for dep in "@ai-hero/sandcastle" "tsx" "zod"; do
@@ -298,6 +309,22 @@ if [[ "$CLEAN" -eq 1 ]]; then
   elif [[ -f package.json ]]; then
     warn "node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."
   fi
+  # Installer-added npm scripts (spec §4 invocation, #41): remove only the
+  # two keys the installer added — user-authored scripts survive.
+  if [[ -f package.json ]]; then
+    REMOVED_SCRIPTS="$(clean_npm_scripts "package.json")" || CLEAN_FAILED=1
+    if [[ -n "$REMOVED_SCRIPTS" ]]; then
+      info "removed npm scripts:$REMOVED_SCRIPTS"
+    fi
+  fi
+  # Root .dockerignore (#41): the installer MERGED required entries into it
+  # (#35), so strip exactly those lines; the file goes away only when
+  # nothing user-authored remains.
+  DI_STATUS="$(clean_dockerignore ".dockerignore" ${DOCKERIGNORE_ROOT[@]+"${DOCKERIGNORE_ROOT[@]}"})" || CLEAN_FAILED=1
+  case "$DI_STATUS" in
+    removed)  info "removed .dockerignore (it only held installer-added entries)" ;;
+    trimmed)  info "stripped installer-added entries from .dockerignore (your own lines are kept)" ;;
+  esac
   for TAG in "$IMAGE" "$IMAGE_AFK"; do
     if have docker && docker image inspect "$TAG" >/dev/null 2>&1; then
       info "sandbox image left in place (outside this repo) — remove with: docker rmi $TAG"

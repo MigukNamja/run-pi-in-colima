@@ -116,11 +116,15 @@ the trimmed stock posture (git/curl/jq + gh + pi + models.json).
 Uninstall: run bin/init-repo.sh --clean to remove everything the installer
 put in the repo: the whole .sandcastle/ tree (including .env — your
 pasted keys — and pi-sessions/ session history, both unrecoverable), the
-bin/tui.sh + bin/afk.sh launchers (bin/init-repo.sh itself is kept), plus
-the @ai-hero/sandcastle, tsx and zod devDependencies. --clean asks for typed
-confirmation (non-interactive callers must pass --yes; without a TTY and
---yes it aborts). The built docker images live outside the repo; the script
-prints the `docker rmi` commands for both tags.
+bin/tui.sh + bin/afk.sh launchers and the bin/lib/envcheck.sh helper they
+ship (bin/init-repo.sh itself is kept), the installer-added npm scripts
+(`afk`, `sandcastle` — your own script entries are kept), and the root
+.dockerignore's installer-added entries (the file is removed entirely when
+nothing of yours remains), plus the @ai-hero/sandcastle, tsx and zod
+devDependencies. --clean asks for typed confirmation (non-interactive
+callers must pass --yes; without a TTY and --yes it aborts). The built
+docker images live outside the repo; the script prints the `docker rmi`
+commands for both tags.
 
 Extensions: init-repo.sh installs your pi extensions into the sandbox, rooted
 at .sandcastle/.pi/extensions (tracked in git). Loose files (herdr-agent-state.ts,
