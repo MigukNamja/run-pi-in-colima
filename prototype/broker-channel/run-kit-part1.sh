@@ -124,15 +124,22 @@ if [ -z "$CHOSEN_ADDR" ]; then
 fi
 say "CHOSEN broker: bind=$CHOSEN_ADDR (bind addr $CHOSEN_BIND, pid $CHOSEN_PID)"
 cat > "$OUT/chosen.env" <<EOF
+# ── container env: sourced before the pi launch; names match the -e flags exactly ──
+GREENPT_API_KEY=$GREENPT_API_KEY
+GH_TOKEN=$GH_TOKEN
+HERDR_ENV=1
+HERDR_PANE_ID=$HERDR_PANE_ID
+HERDR_BROKER_ADDR=$CHOSEN_ADDR
+HERDR_BROKER_TOKEN=$TOKEN
+HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state
+HERDR_FORK_DEBUG=/home/agent/workspace/.sandcastle/fork-debug.log
+# ── kit bookkeeping (not passed to the container) ──
 C=$C
 GW=$GW
-TOKEN=$TOKEN
 PID=$CHOSEN_PID
 BIND=$CHOSEN_BIND
 ADDR=$CHOSEN_ADDR
-PANE=$HERDR_PANE_ID
 SOCK=$HERDR_SOCKET_PATH
-HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state
 EOF
 chmod 600 "$OUT/chosen.env"
 
@@ -163,12 +170,14 @@ PI_LOGIN=$(docker exec "$C" sh -lc 'command -v pi 2>/dev/null' | head -1)
 say "pi on exec PATH: ${PI_PLAIN:-NO}   pi on login PATH: ${PI_LOGIN:-NO}"
 
 say "════ part 1 done. bundle: $B ════"
-say "NEXT — launch pi IN THIS PANE (foreground). If pi is on the exec PATH:"
+say "NEXT — launch pi IN THIS PANE (foreground). The env file now carries every name the command inherits:"
 say "  set -a; source $OUT/chosen.env; set +a"
-say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV=1 -e HERDR_PANE_ID -e HERDR_BROKER_ADDR=$CHOSEN_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state -w /home/agent/workspace $C pi"
+say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV -e HERDR_PANE_ID -e HERDR_BROKER_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER -e HERDR_FORK_DEBUG -w /home/agent/workspace $C pi"
 if [ -z "$PI_PLAIN" ] && [ -n "$PI_LOGIN" ]; then
 say "If 'pi: not found' — use the login-shell form instead (env passes through):"
 say "  set -a; source $OUT/chosen.env; set +a"
-say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV=1 -e HERDR_PANE_ID -e HERDR_BROKER_ADDR=$CHOSEN_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER=/home/agent/workspace/.sandcastle/channel-state -w /home/agent/workspace $C sh -lc 'exec pi'"
+say "  docker exec -it -e GREENPT_API_KEY -e GH_TOKEN -e HERDR_ENV -e HERDR_PANE_ID -e HERDR_BROKER_ADDR -e HERDR_BROKER_TOKEN -e HERDR_CHANNEL_MARKER -e HERDR_FORK_DEBUG -w /home/agent/workspace $C sh -lc 'exec pi'"
 fi
+say "Verify inside pi: the fork logs to .sandcastle/fork-debug.log the moment it loads —"
+say "  if that file stays absent after pi starts, the fork did not load (paste the pi startup output)."
 say "Drive a short turn. While pi runs, do part 2 in your OTHER terminal, then exit pi and run finish.sh in the pane."

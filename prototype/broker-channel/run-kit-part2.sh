@@ -15,6 +15,14 @@ KITDIR="$(cd "$(dirname "$0")" && pwd)"
 say "════ broker-prototype kit, part 2 — $(date) ════"
 say "pane: $PANE  container: $C  broker: $ADDR (bind $BIND)"
 
+# 0. pi guard: the fork leg is meaningless without pi actually running.
+# v3 run: pi was launched but the fork was INERT (env names mismatch) — the
+# debug log catches that; the ps check catches a skipped launch.
+say "── preflight: is pi running in the container? did the fork load? ──"
+run docker exec "$C" ps aux
+say "── fork debug log (written by the fork on load/state/dial — empty file = fork loaded but never fired) ──"
+run docker exec "$C" sh -c 'cat /home/agent/workspace/.sandcastle/fork-debug.log 2>/dev/null || echo "NO DEBUG LOG — fork never loaded (check pi startup output for extension errors)"'
+
 # 1. authority flip: fork's reports should show as authoritative (pi running)
 say "── authority snapshot (pi running, broker channel authoritative) ──"
 run herdr agent list
@@ -34,11 +42,19 @@ run tail -5 "$OUT/brokerA.log" 2>/dev/null || true
 run tail -5 "$OUT/brokerB.log" 2>/dev/null || true
 
 # 4. fallback tier: renamed source, Date.now() seq (same scale as shipped scrape)
-# v2 anomaly: the report was accepted but no row appeared in the immediate
-# snapshot — re-observe with an instant + delayed pair to catch the safety net.
+# v2+v3 anomaly: the report was accepted silently but NO row appeared — while
+# the same-shaped report for agent "fake" DID create one. A/B the agent name:
+# same source, same shape, agents pi vs pi-probe. If only the neutral one
+# appears, herdr 0.9.3 merges/suppresses reported rows for screen-recognized
+# agent names — a spec-level finding.
 say "── degraded tier engages: manual scrape-style report (fallback source) ──"
 run herdr pane report-agent "$PANE" --source custom:pi-colima-fallback --agent pi --state working --seq $(( $(date +%s) * 1000 ))
 say "── agent list IMMEDIATELY after report ──"
+run herdr agent list
+say "── pane get (whatever the schema exposes for the pane) ──"
+run herdr pane get "$PANE"
+say "── A/B: same shape, NEUTRAL agent name ──"
+run herdr pane report-agent "$PANE" --source custom:pi-colima-fallback --agent pi-probe --state working --seq $(( $(date +%s) * 1000 ))
 run herdr agent list
 sleep 2
 say "── agent list again after 2s (safety-net window) ──"

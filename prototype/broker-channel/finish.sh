@@ -15,6 +15,10 @@ say "════ broker-prototype kit, finish — $(date) ════"
 say "── post-pi-exit: idle safety net should clear the fork's agent row ──"
 sleep 3
 run herdr agent list
+say "── fork debug log, full (the session's load/state/dial history) ──"
+run cat /home/agent/workspace/.sandcastle/fork-debug.log
+say "── extensions as the container saw them at exit ──"
+run docker exec "$C" ls -la /home/agent/.pi/agent/extensions/
 
 say "── quiesce the recovered broker (SIGINT = release path) ──"
 if [ -f "$OUT/broker.pid" ]; then

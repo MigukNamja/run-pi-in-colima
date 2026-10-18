@@ -30,7 +30,15 @@ const brokerAddr = process.env.HERDR_BROKER_ADDR; // host:port, replaces socketP
 const brokerToken = process.env.HERDR_BROKER_TOKEN;
 const markerPath = process.env.HERDR_CHANNEL_MARKER;
 const paneId = process.env.HERDR_PANE_ID;
+const debugPath = process.env.HERDR_FORK_DEBUG; // PROTOTYPE: file log on the bind mount
 const source = "custom:pi-colima";
+
+function debug(line: string): void {
+  if (!debugPath) return;
+  try {
+    fs.appendFileSync(debugPath, `${Date.now()} ${line}\n`);
+  } catch {}
+}
 
 function enabled() {
   return HERDR_ENV === "1" && !!brokerAddr && !!brokerToken && !!paneId;
@@ -40,8 +48,9 @@ function writeMarker(state: string): void {
   if (!markerPath) return;
   try {
     fs.writeFileSync(markerPath, `${state} ${Date.now()}\n`);
-  } catch {
-    // prototype: marker is best-effort
+    debug(`marker ${state}`);
+  } catch (e) {
+    debug(`marker write FAILED ${(e as Error).message}`);
   }
 }
 
@@ -69,8 +78,17 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
       resolve(delivered);
     };
 
-    const socket = net.createConnection(brokerAddr!);
-    socket.on("error", () => finish(false));
+    // v3 bug: a plain string to net.createConnection is a UNIX PATH, not
+    // host:port — parse explicitly (the official extension passes a path, so
+    // its string form was correct there; ours is not).
+    const sep = brokerAddr!.lastIndexOf(":");
+    const host = brokerAddr!.slice(0, sep);
+    const port = Number(brokerAddr!.slice(sep + 1));
+    const socket = net.createConnection({ host, port });
+    socket.on("error", (e) => {
+      debug(`dial ${host}:${port} error ${(e as Error).message}`);
+      finish(false);
+    });
     socket.on("connect", () => {
       // hello first (token auth), then the native frame — pipelined on one
       // connection; the broker reads hello, validates, then the request.
@@ -165,8 +183,12 @@ async function drainStateQueue(): Promise<void> {
 
 export default function (pi) {
   if (!enabled()) {
+    debug(
+      `DISABLED env=${HERDR_ENV} addr=${brokerAddr ? "set" : "UNSET"} token=${brokerToken ? "set" : "UNSET"} pane=${paneId ? "set" : "UNSET"}`,
+    );
     return;
   }
+  debug(`loaded (pane ${paneId}, broker ${brokerAddr})`);
 
   let agentActive = false;
   let blockedCount = 0;
@@ -192,6 +214,7 @@ export default function (pi) {
     }
     lastState = next.state;
     lastMessage = next.message;
+    debug(`state -> ${next.state}${next.message ? ` (${next.message})` : ""}`);
     queueState(next.state, next.message);
   }
 
@@ -217,6 +240,7 @@ export default function (pi) {
     // TUI only: RPC/JSON/print modes are headless (no PTY herdr can display),
     // and RPC still reports hasUI=true, so mode is the reliable gate.
     if (ctx?.mode !== "tui") {
+      debug(`session_start mode=${ctx?.mode} — not TUI, inert`);
       return;
     }
     rootSession = true;
