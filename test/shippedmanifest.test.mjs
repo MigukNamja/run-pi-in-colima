@@ -30,6 +30,7 @@ const EXPECTED_SHIPPED = [
   "bin/tui.sh",
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
+  "bin/lib/imagebuild.sh",
 ];
 
 test("manifest is defined exactly once and matches the shipped set (#59)", () => {

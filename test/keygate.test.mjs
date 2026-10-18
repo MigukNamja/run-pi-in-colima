@@ -37,6 +37,7 @@ const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
+const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -60,6 +61,7 @@ function sandbox(envContent) {
   // The shipped module + seam the way the installer provisions them.
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
+  copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
   // Stubs: docker (preflight + image inspect always succeed) and npx (records
   // every invocation — build or runner — and succeeds).
   const dockerStub = join(dir, "stub", "docker");

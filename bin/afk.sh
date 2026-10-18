@@ -7,8 +7,9 @@
 #
 # Preflights docker + .sandcastle/.env (GREENPT_API_KEY, GH_TOKEN — never
 # echoed), builds the AFK image from Dockerfile.afk only when its inputs
-# changed (hash: .image-build-hash-afk, the same formula bin/init-repo.sh
-# uses, so the two never disagree), smoke-tests a fresh build in ONE container,
+# changed (hash: .image-build-hash-afk, the same build-if-needed module
+# (bin/lib/imagebuild.sh) bin/init-repo.sh sources, so the two never disagree),
+# smoke-tests a fresh build in ONE container,
 # then execs main.mts. run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
 # runner won't use. Keys come only from .sandcastle/.env; host env is never
@@ -52,19 +53,19 @@ grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
 [[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh to provision."
 [[ -f $DF && -f $MODELS ]] || die "AFK image inputs missing ($DF / $MODELS) — run bin/init-repo.sh."
-IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$MAIN" | head -n 1)"
+source bin/lib/imagebuild.sh \
+  || die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+IMG="$(image_tag_from_runner "$MAIN")"
 [[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
-H="$(cat "$DF" "$MODELS" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
+H="$(image_hash_compute "$DF" "$MODELS")"
 
 # --- build ONE-TIME / only when inputs changed (hash written only after a
 # --- fully verified build, so a failed build retries next time) ------------------
-if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
-   && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
+if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
   info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
 else
   info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
-  npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$DF" --image-name "$IMG"
-  docker image inspect "$IMG" >/dev/null 2>&1 || die "built image $IMG not found — see the build output."
+  image_build "$IMG" "$DF"
 
   # Smoke test — ONE container for all four checks (a bad rebuild must fail
   # here, not burn a headless run). pi --version is warn-only, as before.
@@ -86,7 +87,7 @@ else
     pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
   ' || die "smoke test failed in $IMG (node=1, gh=2, perms=3) — inspect: docker run --rm --entrypoint sh $IMG"
   info "smoke test passed (models.json baked with an env-var ref, gh present, pi config writable)."
-  printf '%s\n' "$H" > "$HASHF"
+  image_hash_write "$HASHF" "$H"
   info "wrote $HASHF (next run skips the build)."
 fi
 

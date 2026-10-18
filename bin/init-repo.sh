@@ -226,6 +226,11 @@ source "$SCRIPT_DIR/lib/secretgate.sh"
 # --- npm scripts + root .dockerignore entries without touching user-authored
 # --- content ----------------------------------------------------------------
 source "$SCRIPT_DIR/lib/clean.sh"
+# --- build-if-needed policy (issue #60): hash/freshness/build/verify used to
+# --- be four hand-copied blocks (installer AFK + interactive steps, both
+# --- launchers); the launchers source the SHIPPED copy of this module so
+# --- installer and launchers can never disagree -----------------------------
+source "$SCRIPT_DIR/lib/imagebuild.sh"
 # Required entries per context (docker reads .dockerignore from the context
 # root; patterns are relative to it):
 #   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
@@ -249,6 +254,7 @@ SHIPPED_FILES=(
   "bin/tui.sh"              # launcher, interactive slice (regenerated every run)
   "bin/lib/envcheck.sh"     # launcher helper (#39): quote-aware key preflight
   "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
+  "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
 )
 
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
@@ -666,6 +672,7 @@ AFK_GUARD_EOF
   mkdir -p bin/lib
   cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
   cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
+  cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
   # Legacy path migration: the launcher moved from .sandcastle/ to bin/
   # (issue #21). AFK-owned — safe to delete; if git-tracked, commit the
   # deletion.
@@ -683,8 +690,9 @@ AFK_GUARD_EOF
 #
 # Preflights docker + .sandcastle/.env (GREENPT_API_KEY, GH_TOKEN — never
 # echoed), builds the AFK image from Dockerfile.afk only when its inputs
-# changed (hash: .image-build-hash-afk, the same formula bin/init-repo.sh
-# uses, so the two never disagree), smoke-tests a fresh build in ONE container,
+# changed (hash: .image-build-hash-afk, the same build-if-needed module
+# (bin/lib/imagebuild.sh) bin/init-repo.sh sources, so the two never disagree),
+# smoke-tests a fresh build in ONE container,
 # then execs main.mts. run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
 # runner won't use. Keys come only from .sandcastle/.env; host env is never
@@ -728,19 +736,19 @@ grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
 [[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh to provision."
 [[ -f $DF && -f $MODELS ]] || die "AFK image inputs missing ($DF / $MODELS) — run bin/init-repo.sh."
-IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$MAIN" | head -n 1)"
+source bin/lib/imagebuild.sh \
+  || die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+IMG="$(image_tag_from_runner "$MAIN")"
 [[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
-H="$(cat "$DF" "$MODELS" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
+H="$(image_hash_compute "$DF" "$MODELS")"
 
 # --- build ONE-TIME / only when inputs changed (hash written only after a
 # --- fully verified build, so a failed build retries next time) ------------------
-if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
-   && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
+if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
   info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
 else
   info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
-  npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$DF" --image-name "$IMG"
-  docker image inspect "$IMG" >/dev/null 2>&1 || die "built image $IMG not found — see the build output."
+  image_build "$IMG" "$DF"
 
   # Smoke test — ONE container for all four checks (a bad rebuild must fail
   # here, not burn a headless run). pi --version is warn-only, as before.
@@ -762,7 +770,7 @@ else
     pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
   ' || die "smoke test failed in $IMG (node=1, gh=2, perms=3) — inspect: docker run --rm --entrypoint sh $IMG"
   info "smoke test passed (models.json baked with an env-var ref, gh present, pi config writable)."
-  printf '%s\n' "$H" > "$HASHF"
+  image_hash_write "$HASHF" "$H"
   info "wrote $HASHF (next run skips the build)."
 fi
 
@@ -839,11 +847,7 @@ AFK_SH_EOF
 
   # --- AFK image build (sole build point; run() never builds — spec §4)
   HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
-  if command -v shasum >/dev/null 2>&1; then
-    IMAGE_HASH_AFK="$(cat "$AFK_DF" "$MODELS_FILE" | shasum -a 256 | awk '{print $1}')"
-  else
-    IMAGE_HASH_AFK="$(cat "$AFK_DF" "$MODELS_FILE" | sha256sum | awk '{print $1}')"
-  fi
+  IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" "$MODELS_FILE")"
   AFK_INPUTS_CHANGED=0
   [[ -f "$HASH_FILE_AFK" && "$(cat "$HASH_FILE_AFK" 2>/dev/null)" != "$IMAGE_HASH_AFK" ]] && AFK_INPUTS_CHANGED=1
   if [[ "$SKIP_BUILD" -eq 1 ]]; then
@@ -855,17 +859,12 @@ AFK_SH_EOF
       warn "--skip-build is set and the AFK image $IMAGE_AFK does not exist yet — bin/afk.sh builds it on first launch (build-if-needed), or build now with:
   npx @ai-hero/sandcastle docker build-image --dockerfile .sandcastle/Dockerfile.afk --image-name $IMAGE_AFK"
     fi
-  elif docker image inspect "$IMAGE_AFK" >/dev/null 2>&1 \
-       && [[ -f "$HASH_FILE_AFK" ]] \
-       && [[ "$(cat "$HASH_FILE_AFK" 2>/dev/null)" == "$IMAGE_HASH_AFK" ]]; then
+  elif image_up_to_date "$IMAGE_AFK" "$HASH_FILE_AFK" "$IMAGE_HASH_AFK"; then
     info "AFK image $IMAGE_AFK is up to date — skipping build."
     info "(Force a rebuild: ./bin/afk.sh --rebuild)"
   else
     info "Building AFK image $IMAGE_AFK (dockerfile: .sandcastle/Dockerfile.afk, context: repo root)…"
-    npx --yes @ai-hero/sandcastle docker build-image \
-      --dockerfile .sandcastle/Dockerfile.afk --image-name "$IMAGE_AFK"
-    docker image inspect "$IMAGE_AFK" >/dev/null 2>&1 \
-      || die "Built image '$IMAGE_AFK' not found — check the build output above for the actual tag."
+    image_build "$IMAGE_AFK" .sandcastle/Dockerfile.afk
 
     # Smoke tests (trimmed for the minimal AFK image: config, pi, gh, perms).
     info "Smoke test: pi config + gh inside $IMAGE_AFK ..."
@@ -890,7 +889,7 @@ AFK_SH_EOF
       || die "pi config dir NOT writable in the AFK image (ownership bug) — rebuild."
     docker run --rm --entrypoint gh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version >/dev/null \
       || die "gh missing in the AFK image — github-issues cannot work. (Stock ISSUE_TRACKER_TOOLS recipe should bake it.)"
-    printf '%s\n' "$IMAGE_HASH_AFK" > "$HASH_FILE_AFK"
+    image_hash_write "$HASH_FILE_AFK" "$IMAGE_HASH_AFK"
   fi
 
 }
@@ -1529,22 +1528,21 @@ done
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
 [[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
 [[ -f $DF && -f $MODELS ]] || { echo "ERROR: interactive image inputs missing ($DF / $MODELS) — run bin/init-repo.sh to provision." >&2; exit 1; }
-IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$TUI" | head -n 1)"
+source bin/lib/imagebuild.sh \
+  || { echo "ERROR: bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+IMG="$(image_tag_from_runner "$TUI")"
 [[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
 # Same hash inputs + formula as bin/init-repo.sh's interactive build.
 H_INPUTS=("$DF" "$MODELS")
 [[ -f .sandcastle/advisor.json ]] && H_INPUTS+=(.sandcastle/advisor.json)
-H="$(cat "${H_INPUTS[@]}" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
+H="$(image_hash_compute "${H_INPUTS[@]}")"
 
-if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
-   && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
+if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
   echo "==> Interactive image $IMG is up to date — skipping build. (Force: bin/tui.sh --rebuild)"
 else
   echo "==> Building interactive image $IMG (dockerfile: $DF, context: .sandcastle/)…"
-  npx --yes @ai-hero/sandcastle docker build-image --image-name "$IMG"
-  docker image inspect "$IMG" >/dev/null 2>&1 \
-    || { echo "ERROR: built image $IMG not found — see the build output above." >&2; exit 1; }
-  printf '%s\n' "$H" > "$HASHF"
+  image_build "$IMG"
+  image_hash_write "$HASHF" "$H"
   echo "==> wrote $HASHF (next launch skips the build)."
 fi
 
@@ -1581,29 +1579,22 @@ HASH_FILE=".sandcastle/.image-build-hash"
 # (tui.mts-only) never needs a rebuild.
 HASH_INPUTS=("$DF" "$MODELS_FILE")
 [[ -f "$ADV_BAKED" ]] && HASH_INPUTS+=("$ADV_BAKED")
-if command -v shasum >/dev/null 2>&1; then
-  IMAGE_HASH="$(cat "${HASH_INPUTS[@]}" | shasum -a 256 | awk '{print $1}')"
-else
-  IMAGE_HASH="$(cat "${HASH_INPUTS[@]}" | sha256sum | awk '{print $1}')"
-fi
+IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")"
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
   info "  npx @ai-hero/sandcastle docker build-image"
   if [[ "$MODELS_CHANGED" -eq 1 ]]; then
     warn "models.json changed but --skip-build is set — bin/tui.sh rebuilds the image on the next launch."
   fi
-elif docker image inspect "$IMAGE" >/dev/null 2>&1 \
-     && [[ -f "$HASH_FILE" ]] && [[ "$(cat "$HASH_FILE" 2>/dev/null)" == "$IMAGE_HASH" ]]; then
+elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH"; then
   info "Sandbox image ${IMAGE} is up to date — skipping build + smoke tests."
   info "(Force a rebuild: rm $HASH_FILE && npx @ai-hero/sandcastle docker build-image)"
 else
   info "Building sandbox image ${IMAGE} (context: .sandcastle/)…"
-  npx --yes @ai-hero/sandcastle docker build-image
+  image_build "$IMAGE"
 
-  # The image sets ENTRYPOINT ["sleep", "infinity"] — override it for probes.
-  docker image inspect "$IMAGE" >/dev/null 2>&1 \
-    || die "Built image '$IMAGE' not found — check the build output above for the actual tag."
-
+  # Smoke test: pi + greenpt config inside ${IMAGE}… (the image sets
+  # ENTRYPOINT ["sleep", "infinity"] — override it for the probes below.)
   info "Smoke test: pi + greenpt config inside ${IMAGE}…"
   if docker run --rm --entrypoint node -e INIT_EXPECTED_REF="$APIKEY_REF" "$IMAGE" -e '
     const fs = require("fs");
@@ -1693,7 +1684,7 @@ else
   fi
 
   info "Egress note: the image reaches $BASE_URL at run time using the env key."
-  printf '%s\n' "$IMAGE_HASH" > "$HASH_FILE"
+  image_hash_write "$HASH_FILE" "$IMAGE_HASH"
 fi
 
 # --- done ------------------------------------------------------------------------

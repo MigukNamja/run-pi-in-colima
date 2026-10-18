@@ -66,22 +66,21 @@ done
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
 [[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
 [[ -f $DF && -f $MODELS ]] || { echo "ERROR: interactive image inputs missing ($DF / $MODELS) — run bin/init-repo.sh to provision." >&2; exit 1; }
-IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$TUI" | head -n 1)"
+source bin/lib/imagebuild.sh \
+  || { echo "ERROR: bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+IMG="$(image_tag_from_runner "$TUI")"
 [[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
 # Same hash inputs + formula as bin/init-repo.sh's interactive build.
 H_INPUTS=("$DF" "$MODELS")
 [[ -f .sandcastle/advisor.json ]] && H_INPUTS+=(.sandcastle/advisor.json)
-H="$(cat "${H_INPUTS[@]}" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
+H="$(image_hash_compute "${H_INPUTS[@]}")"
 
-if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
-   && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
+if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
   echo "==> Interactive image $IMG is up to date — skipping build. (Force: bin/tui.sh --rebuild)"
 else
   echo "==> Building interactive image $IMG (dockerfile: $DF, context: .sandcastle/)…"
-  npx --yes @ai-hero/sandcastle docker build-image --image-name "$IMG"
-  docker image inspect "$IMG" >/dev/null 2>&1 \
-    || { echo "ERROR: built image $IMG not found — see the build output above." >&2; exit 1; }
-  printf '%s\n' "$H" > "$HASHF"
+  image_build "$IMG"
+  image_hash_write "$HASHF" "$H"
   echo "==> wrote $HASHF (next launch skips the build)."
 fi
 
