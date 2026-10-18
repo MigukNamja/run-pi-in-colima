@@ -48,7 +48,7 @@ img { max-width: 100%; }
 </head>
 <body>
 <h1 id="research-matt-pococks-recommended-workflow-for-large-code-changes-wayfinder-spec-tickets-afk-implementation-review-and-tdd-with-ai-coding-agents">Research: Matt Pocock's recommended workflow for large code changes (Wayfinder, spec → tickets → AFK implementation → review) and TDD with AI coding agents</h1>
-<p><strong>Status:</strong> Research note, <strong>v2</strong>. v1 was the researcher subagent's draft; v2 adds the actionable pipeline-mapping section, incorporates an advisor challenge, and directly verifies what could be verified (tags, skill names, absence of TDD-enforcement CI — see <a href="#sources">Sources</a>). Built almost entirely from primary sources: the <a href="https://github.com/mattpocock/skills"><code>mattpocock/skills</code></a> repo (skill files, docs twins, CHANGELOG, PRs), <code>aihero.dev</code> pages (skills hub, skill changelogs, lessons, AI-coding dictionary), his conference talks on <code>ai.engineer</code>/<code>aietalks</code>, and the <a href="https://www.latent.space/p/wayfinder-skill">latent.space interview</a> (2026-08-20). His X posts are quoted via third-party mirrors (X is not directly reachable from this environment) — mirror fidelity is flagged where it matters. Each load-bearing claim is cited inline with the key passage.
+<p><strong>Status:</strong> Research note, <strong>v3</strong>. v1 was the researcher subagent's draft; v2 adds the actionable pipeline-mapping section, incorporates an advisor challenge, and directly verifies what could be verified (tags, skill names, absence of TDD-enforcement CI — see <a href="#sources">Sources</a>). v3 adds §7, a per-edge chaining-strength analysis of <code>/wayfinder</code> → <code>/to-spec</code> → <code>/to-tickets</code> → <code>/implement</code>, quoted from the raw SKILL.md files, the docs twins and the ask-matt router: <strong>every inter-stage edge is advisory text; none is mechanically enforced</strong> (all four are user-invoked skills, and user-invoked skills can never invoke each other). The v3 advisor pass then restructured §7.4 onto a two-axis classification (source/modality × scope), re-verified the five load-bearing quotes against the raw files, and added the §7.5 decision table. Built almost entirely from primary sources: the <a href="https://github.com/mattpocock/skills"><code>mattpocock/skills</code></a> repo (skill files, docs twins, CHANGELOG, PRs), <code>aihero.dev</code> pages (skills hub, skill changelogs, lessons, AI-coding dictionary), his conference talks on <code>ai.engineer</code>/<code>aietalks</code>, and the <a href="https://www.latent.space/p/wayfinder-skill">latent.space interview</a> (2026-08-20). His X posts are quoted via third-party mirrors (X is not directly reachable from this environment) — mirror fidelity is flagged where it matters. Each load-bearing claim is cited inline with the key passage.
 <strong>Scope:</strong> Answers four questions about Matt Pocock (TypeScript educator, AI Hero, author of the "Skills for Real Engineers" repo): (a) what <strong>Wayfinder</strong> is; (b) whether his large-change flow is <em>tickets → AFK agent execution → review</em>; (c) what he says about <strong>TDD with AI coding agents</strong> (red/green before or after spec, lessons, talks); (d) explicit <strong>human-in-the-loop vs. delegable-to-agents</strong> statements and spec-first/plan-first claims. Distinguishes (i) explicit recommendation, (ii) what he does himself, (iii) inference. All sources dated; retrieved 2026-10-18.
 <strong>Companions:</strong> <a href="herdr-agent-detection-in-colima.md">herdr-agent-detection-in-colima.md</a> (format template) · repo <a href="../../AGENTS.md">AGENTS.md</a></p>
 <hr>
@@ -102,6 +102,11 @@ img { max-width: 100%; }
 <blockquote>
 <p>Research Matt Pocock's (TypeScript educator, AI Hero) recommended workflow for large code changes, answering four sub-questions from primary sources: (a) what <strong>Wayfinder</strong> is (tool/workflow/course), (b) whether his large-change flow is tickets → AFK agent execution → review, (c) what he says about <strong>TDD with AI coding agents</strong> (red/green before/after spec; AI Hero lessons, blog posts, talks), and (d) explicit human-in-the-loop vs. delegable-to-agents statements and spec-first/plan-first claims. Prioritize primary sources. Note source dates, prefer most recent statements, and distinguish (i) explicit recommendations, (ii) what he does himself, (iii) inference/uncertainty. Correct the premise if Wayfinder is not his.</p>
 </blockquote>
+<p><strong>v3 follow-up question as issued (2026-10-18):</strong></p>
+<blockquote>
+<p>For each adjacent pair in Matt Pocock's chain /wayfinder → /to-spec → /to-tickets → /implement, how strongly does the earlier stage push the user to run the next one? For each of the three edges, extract from PRIMARY sources (raw skill files at raw.githubusercontent.com/mattpocock/skills/main/... and the docs/engineering/*.md pages, plus the aihero.dev skill pages) the exact language each skill uses about its successor. Classify each edge on a strength scale (hard prescription / default recommendation / optional routing / silent), note whether chaining is enforced by mechanism or only advisory text, and answer the reverse/entry question: can each skill be used standalone, and how does the aihero.dev/skills hub "Main Flow" framing present the chain — mandatory sequence, recommended default, or one documented path among several?</p>
+</blockquote>
+<p><strong>v3 researcher:</strong> same harness, <code>researcher</code> agent; LLM <code>greenpt/glm-5.3-flash</code> (<code>PI_MODEL=glm-5.3-flash</code>, <code>PI_PROVIDER=greenpt</code>, recorded via <code>echo</code> in-session). All v3 primary fetches were made against <code>main</code> = <code>49dd158d</code> (verified unchanged via <code>git ls-remote</code> on 2026-10-18 — the same commit v2 recorded).</p>
 <hr>
 <h2 id="1-a-what-wayfinder-is-and-the-premise-check">1. (a) What Wayfinder is — and the premise check</h2>
 <p><strong>Premise confirmed, not corrected: Wayfinder is Matt Pocock's.</strong> It is a skill in his <a href="https://github.com/mattpocock/skills"><code>mattpocock/skills</code></a> repo ("Skills for Real Engineers"; repo created 2026-02-03, ~295k stars and last push 2026-10-13 as of retrieval; homepage <a href="https://www.aihero.dev/skills">aihero.dev/skills</a>). It was graduated from <code>in-progress/</code> into <code>engineering/</code> in <strong>v1.1</strong>, announced in the <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">skills changelog of 2026-07-08</a> (see also PR <a href="https://github.com/mattpocock/skills/pull/464">mattpocock/skills#464</a>, "v1.1: planning-skills unification (breaking) + wayfinder graduation").</p>
@@ -400,6 +405,174 @@ img { max-width: 100%; }
 </tr>
 </tbody>
 </table>
+<h2 id="7-chaining-strength-between-the-stages-follow-up-v3">7. Chaining strength between the stages (follow-up, v3)</h2>
+<p><em>v3 question: for each adjacent pair in the chain <code>/wayfinder</code> → <code>/to-spec</code> → <code>/to-tickets</code> → <code>/implement</code>, how strongly does the earlier stage push the user to run the next one? All quotes below are verbatim from primary sources fetched 2026-10-18 against <code>main</code> = <code>49dd158d</code>; the five load-bearing SKILL.md/README/docs quotes were re-verified verbatim against the raw files during the v2→v3 advisor pass. The repo docs pages (<code>docs/engineering/*.md</code>) and the aihero.dev skill pages are verbatim twins — verified by side-by-side fetch of <a href="https://www.aihero.dev/skills-wayfinder">skills-wayfinder</a> and <a href="https://www.aihero.dev/skills-to-tickets">skills-to-tickets</a> against their repo twins (both <code>updatedAt</code> 2026-08-24; identical text); the <code>to-spec</code>/<code>implement</code> twin identity is presumed, so their quotes below are cited to the repo docs pages, which are primary in their own right. Relation to v2: v2 quoted his normative "The flow for big work should be …" (§2.1) as an explicit recommendation — that quote stands; §7 answers the different question of <em>how strongly the skills themselves push you along the route</em>, and finds the pushing is advisory at every edge.</em></p>
+<p><strong>Architectural fact that governs every edge:</strong> all four chain skills are <strong>user-invoked</strong> — each raw SKILL.md carries <code>disable-model-invocation: true</code> in its frontmatter — and the repo README states the rule that follows from it: "<strong>User-invoked</strong> skills are reachable only when you type them (e.g. <code>/grill-me</code>); their job is to orchestrate. <strong>Model-invoked</strong> skills can be invoked by you <em>or</em> reached for automatically by the agent when the task fits … <strong>A user-invoked skill may invoke model-invoked skills, but never another user-invoked one.</strong>" (<a href="https://github.com/mattpocock/skills">README</a>). So <em>per the README's stated rule — a documented model, not something runtime-verified in the skill loader — no skill in this chain can invoke any other skill in this chain</em>; every inter-stage handoff is advisory text addressed to the human. <strong>The human is the only enforcer of the chain.</strong> The implement docs say this outright: "You invoke this by typing <code>/implement</code> yourself, and the agent won't reach for it on its own. It ships with <code>disable-model-invocation: true</code>, so no other skill can call it either. Wherever [ask-matt] or [to-tickets] says 'then <code>/implement</code> per ticket', <strong>that is an instruction to you, not something the agent will do unprompted</strong>" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/implement.md">docs/engineering/implement.md</a>). Non-enforcement is also stated design philosophy: the skills are "designed to be small, easy to adapt, and <strong>composable</strong> … Hack around with them. Make them your own" (<a href="https://github.com/mattpocock/skills">README</a>) — explicit contrast with GSD/BMAD/Spec-Kit, which "try to help by owning the process".</p>
+<h3 id="71-edge-1-wayfinder-to-spec-default-recommendation-named-and-argued-in-docsrouter-silent-by-name-in-the-skillmd-itself">7.1 Edge 1: wayfinder → to-spec — <strong>default recommendation</strong> (named and argued in docs/router; silent by name in the SKILL.md itself)</h3>
+<p><strong>The SKILL.md never names <code>/to-spec</code>.</strong> Its handoff paragraph — the only forward-looking language in the file the agent loads — is generic (<a href="https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/wayfinder/SKILL.md">skills/engineering/wayfinder/SKILL.md</a>):</p>
+<blockquote>
+<p>"Wayfinder is <strong>planning</strong> by default: each ticket resolves a decision, and the map is done when the way is clear, with nothing left to decide before someone goes and does the thing. The pull to just do the work is usually the signal you've reached the edge of the map and it's time to hand off. An effort can override this in its <strong>Notes</strong>, carrying execution into the map itself, but absent that, produce decisions, not deliverables."</p>
+</blockquote>
+<p>The closest it comes to a successor is the destination list: the endpoint "might be <strong>a spec to hand off and iterate on</strong>, a decision to lock before planning starts, or a change made in place like a data-structure migration" — "a spec", not the <code>to-spec</code> skill. Its small-effort exit likewise names nothing: "If this surfaces no fog … you don't need a map. Stop and ask the user how they'd like to proceed."</p>
+<p><strong>The docs twin names it, three times, as the prescribed next step.</strong> From <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">docs/engineering/wayfinder.md</a> (= <a href="https://www.aihero.dev/skills-wayfinder">aihero.dev/skills-wayfinder</a>):</p>
+<ul>
+<li>Handoff sentence: "<strong>When the map clears, wayfinder hands off and does not continue into code.</strong>"</li>
+<li>Trigger table row: "<strong>A cleared wayfinder map</strong> | [to-spec], <strong>then [to-tickets] and [implement]</strong>"</li>
+<li>The anti-skip argument, in the most directly on-point passage found anywhere: "<strong>The map is cleared. Didn't wayfinder already write the spec and make the tickets? Why do I still need <code>/to-spec</code> and <code>/to-tickets</code>?</strong> No. Wayfinder's tickets are decision tickets, and by the time the map closes they are all closed too. What is left is a map full of linked decisions, which is not a build plan. [to-spec] collapses those linked decisions into one spec (<code>/to-spec #&lt;map_issue&gt;</code>), and [to-tickets] slices that spec into tracer-bullet implementation tickets. If you loop the map straight into [implement], you skip the collapse and lose the linked detail. <strong>Go straight to implementation only when the effort turned out small. Some people run the shorter pipeline and report that it works.</strong>"</li>
+<li>"Where it fits": "It <strong>rejoins that chain at [to-spec]</strong>, because a cleared map hands off and does not build." And the success criterion: "The session that finishes the map <strong>points you toward a spec, not a pull request</strong>."</li>
+</ul>
+<p>The router skill states the same handoff as its on-ramp definition (<a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/ask-matt/SKILL.md">skills/engineering/ask-matt/SKILL.md</a>):</p>
+<blockquote>
+<p>"When the map clears, <strong>it hands off, it doesn't build</strong>: merge onto the main flow at <strong><code>/to-spec</code></strong>, which collapses the map's linked decisions into a buildable plan, then <code>/to-tickets</code> and <code>/implement</code> as usual. Looping the map straight into <code>/implement</code> skips that collapse and throws the linked detail away, so go straight to <code>/implement</code> only when the effort turned out genuinely small."</p>
+</blockquote>
+<p><strong>Why not "hard prescription":</strong> the successor is named only in the human-facing docs and router, not in the SKILL.md the agent executes; the shortcut is explicitly licensed ("go straight to <code>/implement</code> only when the effort turned out genuinely small", "some people run the shorter pipeline and report that it works"); and the docs admit there is no enforcing stop — the "plan, don't do" rule "is the rule agents break most often" and "the skill has no hard stop" (§4.1). <strong>Advisory text only; no mechanism.</strong></p>
+<h3 id="72-edge-2-to-spec-to-tickets-default-recommendation-on-the-multi-session-branch-only-skillmd-itself-is-silent-it-stops-at-publish-label">7.2 Edge 2: to-spec → to-tickets — <strong>default recommendation on the multi-session branch only</strong> (SKILL.md itself is silent — it stops at publish + label)</h3>
+<p><strong>The SKILL.md never mentions <code>/to-tickets</code>.</strong> Its completion instruction is to publish the spec and label it (<a href="https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/to-spec/SKILL.md">skills/engineering/to-spec/SKILL.md</a>):</p>
+<blockquote>
+<p>"Write the spec using the template below, then publish it to the project issue tracker. <strong>Apply the <code>ready-for-agent</code> triage label - no need for additional triage.</strong>"</p>
+</blockquote>
+<p>That label is the only mechanical-ish link out of the stage — and the docs twin documents it as the skill's <strong>most-reported failure</strong>, pointing <em>past</em> to-tickets rather than into it (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/to-spec.md">docs/engineering/to-spec.md</a>):</p>
+<blockquote>
+<p>"<strong>Why does the spec get the <code>ready-for-agent</code> label? I don't want an agent implementing off it.</strong> The label means 'no further triage needed': the document is complete enough for an agent to work from. <strong>It marks an input, not a work order.</strong> But [AFK] agents that poll for <code>ready-for-agent</code> cannot see that difference. They will try to build the whole spec in one run instead of picking up the ticket slices. <strong>This is the most-reported problem with the skill.</strong> Until it changes, exclude the parent spec explicitly in your AFK agent's prompt, or remove the label after <code>/to-tickets</code> has run."</p>
+</blockquote>
+<p><strong>The docs prescribe <code>/to-tickets</code> only on the multi-session branch</strong> — the same trigger table routes single-session work around the entire spec stage:</p>
+<table>
+<thead>
+<tr>
+<th>Where you are</th>
+<th>What to run (verbatim)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You haven't decided anything yet</td>
+<td>[grill-with-docs] first</td>
+</tr>
+<tr>
+<td>Decided, and the work fits one [context window]</td>
+<td><strong>[implement]: skip the spec</strong></td>
+</tr>
+<tr>
+<td>Decided, and the work spans several sessions</td>
+<td><strong><code>/to-spec</code>, then [to-tickets]</strong></td>
+</tr>
+<tr>
+<td>A [wayfinder] map has cleared</td>
+<td><code>/to-spec #&lt;map_issue&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>And the docs actively endorse skipping even the spec→tickets ordering when the work is small: "<strong>Why not go straight from grilling to <code>/to-tickets</code> and skip the spec?</strong> <strong>Often you should.</strong> The spec is worth its step only on multi-session work. … On a single-session change, that gives you nothing, and you pay for an extra synthesis step where the [model] can drift. <strong>Go from grilling to <code>/implement</code>.</strong>" The "Where it fits" section scopes the chain accordingly: "<code>to-spec</code> is a step in the main build chain, <strong>but only on the multi-session branch of it</strong>."</p>
+<p><strong>Verdict:</strong> a real default on the branch it exists for ("then [to-tickets]"; "Downstream, [to-tickets] cuts the spec into tracer-bullet tickets for [implement] to build"), but <em>silent in the SKILL.md</em>, explicitly bypassable above and below, and its one state artifact (the label) is documented as a misfire magnet, not a gate. <strong>Advisory text only; no mechanism.</strong></p>
+<h3 id="73-edge-3-to-tickets-implement-optional-routing-the-weakest-edge-by-design-no-auto-dispatch-mode-dispatch-is-manual">7.3 Edge 3: to-tickets → implement — <strong>optional routing</strong> (the weakest edge by design: "no auto-dispatch mode. Dispatch is manual")</h3>
+<p><strong>The SKILL.md never mentions <code>/implement</code>.</strong> It ends at the artifact (<a href="https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/to-tickets/SKILL.md">skills/engineering/to-tickets/SKILL.md</a>):</p>
+<blockquote>
+<p>"Apply the <code>ready-for-agent</code> triage label unless instructed otherwise; <strong>the tickets are agent-grabbable by construction</strong>."</p>
+<p>"Work the <strong>frontier</strong>: any ticket whose blockers are all done. For a purely linear chain that means top to bottom. Do NOT close or modify any parent issue."</p>
+</blockquote>
+<p><strong>The docs twin then states, in terms, that dispatch to implementation is out of the skill's scope entirely</strong> (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/to-tickets.md">docs/engineering/to-tickets.md</a>):</p>
+<blockquote>
+<p>"<strong>The tickets are published. How do I actually run them?</strong> <strong>The skill stops at the artifact, and there is no auto-dispatch mode. Dispatch is manual:</strong> look at the board, count the tickets with no open blockers, and open that many agent sessions. Give each ticket a fresh context, and clear between them. [implement] does not reliably close or check off the ticket when it finishes, on GitHub or in local markdown, so <strong>you update the ticket's state yourself</strong>."</p>
+<p>"The tracker only decides whether anything can act on them in parallel. <code>to-tickets</code> produces the artifact; <strong>running it (one session at a time, or a fleet) is your job, not the skill's.</strong>"</p>
+</blockquote>
+<p>"Where it fits" names the downstream ("Downstream is [implement], which builds one ticket per fresh session, driving [tdd] … and closing with [code-review]. [implement-spec] is the other way down"), and the trigger table routes small work <em>around</em> to-tickets ("The whole change fits in one context window | [implement], <strong>skip the tickets</strong>"; "If the whole change fits in one context window, you don't need this skill at all. Go straight to [implement]"). Note the state machine does not even self-advance: because <code>implement</code> never closes tickets, "the frontier" never visibly moves without the human — "If nothing gets closed, nothing ever becomes visibly unblocked" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/implement.md">implement.md</a>).</p>
+<p><strong>Verdict:</strong> the successor is named and a second executor offered (<code>implement-spec</code>), but the handoff is explicitly the human's job — the label makes tickets <em>grabbable</em>, not <em>dispatched</em>. <strong>Advisory text only; no mechanism; the docs say so in the plainest language in the set.</strong></p>
+<p><strong>Contrast — the one edge prescribed in a SKILL.md within this chain</strong> (the only hard prescription we found in the four chain skills' files, not an exhaustive claim about the repo): <code>implement</code>'s own completion instruction names its successor and can be mechanically honoured, because <code>code-review</code> is model-invoked (<a href="https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/implement/SKILL.md">skills/engineering/implement/SKILL.md</a>): "<strong>Once done, call the Skill tool with "code-review" to review the work.</strong>" Even this is documented as fallible (a known bug: <code>implement</code> runs <code>code-review</code> before committing, so the review's fixed-point diff can be empty — "Commit first, then review against the point you branched from", <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/implement.md">implement.md</a>).</p>
+<h3 id="74-strength-classification-table">7.4 Strength classification table</h3>
+<p>A single strength ranking would conflate three different things: <em>who says it</em> (the SKILL.md the agent loads vs. the human-facing docs twin/router), <em>how imperatively they say it</em>, and <em>whether skipping is licensed</em>. Naming frequency in docs is not a strength proxy. The table therefore grades on <strong>two axes — source/modality and scope</strong> — instead of one scalar:</p>
+<table>
+<thead>
+<tr>
+<th>Edge</th>
+<th>SKILL.md (what the agent loads)</th>
+<th>Docs twin / router (what the human reads)</th>
+<th>Scope</th>
+<th>Enforced by mechanism?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>wayfinder → to-spec</td>
+<td>Unspecified — "it's time to hand off"; destination "might be a spec to hand off and iterate on"</td>
+<td><strong>Recommendation, argued</strong> — trigger table "A cleared wayfinder map → to-spec, then to-tickets and implement"; "merge onto the main flow at <code>/to-spec</code>"; anti-skip rationale ("skips the collapse and loses the linked detail")</td>
+<td>Unconditional on the cleared-map path, with a licensed shortcut ("only when the effort turned out genuinely small")</td>
+<td><strong>No</strong> — advisory text; the SKILL.md never names the successor; override lives in agent-written Notes (§4.1)</td>
+</tr>
+<tr>
+<td>to-spec → to-tickets</td>
+<td>Unspecified — stops at "publish … Apply the <code>ready-for-agent</code> label"</td>
+<td><strong>Recommendation, branch-scoped</strong> — "<code>/to-spec</code>, then to-tickets" for multi-session work; the single-session row routes to "[implement]: skip the spec", and the skip is endorsed ("Often you should")</td>
+<td><strong>Conditional</strong> on the work spanning sessions; both neighbouring branches skip stages</td>
+<td><strong>No</strong> — the <code>ready-for-agent</code> label is documented as the set's most-reported failure; documented workaround: "remove the label after <code>/to-tickets</code> has run"</td>
+</tr>
+<tr>
+<td>to-tickets → implement</td>
+<td>Unspecified — "the tickets are agent-grabbable by construction"; frontier ordering only</td>
+<td><strong>Routing among alternatives</strong> — "Downstream is implement … implement-spec is the other way down"; "The skill stops at the artifact, and there is no auto-dispatch mode. Dispatch is manual."</td>
+<td>Unconditional refusal to auto-dispatch; execution is the human's job by explicit statement</td>
+<td><strong>No</strong> — implement is un-invokable by any skill (<code>disable-model-invocation: true</code>) and never closes tickets; the state does not self-advance</td>
+</tr>
+<tr>
+<td><em>(contrast)</em> implement → code-review</td>
+<td><strong>Imperative</strong> — "Once done, call the Skill tool with \"code-review\" to review the work" — the only hard prescription found in the four chain skills' SKILL.mds</td>
+<td>Same, plus a documented fallibility (pre-commit diff bug)</td>
+<td>Unconditional</td>
+<td><strong>Partially</strong> — an in-session instruction to invoke a <em>model-invoked</em> skill, so the agent can actually do it; still agent-discretionary</td>
+</tr>
+</tbody>
+</table>
+<p>Read across the axes: wayfinder→to-spec and to-spec→to-tickets are comparable in <em>modality</em> (both are docs-twin recommendations, silent at the SKILL.md layer) but differ in <em>scope</em> — wayfinder→to-spec is unconditional with an argued anti-skip rationale, while to-spec→to-tickets exists only on the multi-session branch whose neighbours explicitly endorse skipping stages. Neither is ranked above the other: they are weak in different dimensions. The chain's only imperative (implement→code-review) is also its only mechanically <em>possible</em> handoff, because it targets a model-invoked skill.</p>
+<h3 id="75-reverseentry-question-every-stage-is-an-entry-point">7.5 Reverse/entry question: every stage is an entry point</h3>
+<p>The chain is reversible at every link; each skill's trigger table documents entering (and skipping) from anywhere:</p>
+<ul>
+<li><strong>wayfinder is not the trunk.</strong> "wayfinder is a <strong>situational on-ramp</strong>, not the default starting point. <strong>Most work still starts on the grill-led idea → ship chain.</strong>" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md">wayfinder.md</a>). Single-session planning routes to <code>/grill-with-docs</code>, not wayfinder ("<code>/grill-with-docs</code> for single-session planning, <code>/wayfinder</code> for multi-session planning").</li>
+<li><strong>to-spec without wayfinder, and without to-tickets.</strong> Its trigger table's first row is "[grill-with-docs] first" (the grilling chain, no map involved); it also feeds directly into <code>/implement</code> for single-window work ("[implement]: skip the spec" is the table's <em>row for decided single-session work</em> — the spec itself is what gets skipped there).</li>
+<li><strong>to-tickets without a spec.</strong> "The plan is only in the conversation, never written up | <code>/to-tickets</code> reads the thread directly, <strong>no spec needed</strong>" (<a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/to-tickets.md">to-tickets.md</a>).</li>
+<li><strong>implement on anything.</strong> Its trigger table accepts a bare ticket ("<code>/implement #42</code>"), a spec directly ("<code>/implement</code> directly against the spec"), or a conversation-only plan ("<code>/implement</code> right there, in the same window"), and routes elsewhere (grill skills, <code>/tdd</code> directly, <code>/code-review</code> directly) for the rest. It is also reachable from the triage on-ramp with <em>none</em> of the planning chain: triage "produces agent-ready issues, which <strong><code>/implement</code></strong> later picks up" (<a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/ask-matt/SKILL.md">ask-matt</a>).</li>
+</ul>
+<p><strong>Decision table — which edges to actually run.</strong> Both error directions matter: skipping a needed stage loses the collapse/synthesis the stage exists for; running the full chain on a small change pays "an extra synthesis step where the [model] can drift" for nothing:</p>
+<table>
+<thead>
+<tr>
+<th>Your change</th>
+<th>Run</th>
+<th>Skip (per his own trigger tables)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fits one context window, already decided</td>
+<td><code>/implement</code> (or <code>/tdd</code>) directly</td>
+<td>wayfinder; to-spec ("skip the spec — Often you should"); to-tickets ("you don't need this skill at all")</td>
+</tr>
+<tr>
+<td>Spans several sessions, already decided</td>
+<td><code>/to-spec</code> → <code>/to-tickets</code> → <code>/implement</code> per ticket (or <code>/implement-spec</code> for the whole spec in one run)</td>
+<td>wayfinder (the planning is already done)</td>
+</tr>
+<tr>
+<td>Not yet decided / multi-session fog</td>
+<td><code>/wayfinder</code> → <code>/to-spec #&lt;map_issue&gt;</code> → <code>/to-tickets</code> → <code>/implement</code></td>
+<td>nothing — but note wayfinder is the "situational on-ramp"; most work starts at grilling</td>
+</tr>
+<tr>
+<td>Plan lives only in the conversation</td>
+<td><code>/to-tickets</code> reads the thread directly ("no spec needed"), then dispatch manually</td>
+<td>to-spec</td>
+</tr>
+</tbody>
+</table>
+<p>And because no edge is enforced (§7.4), whoever dispatches is the enforcer. The documented failure mode is AFK agents treating the spec's <code>ready-for-agent</code> label as a work order (§7.2) — the docs' own remedies: exclude the parent spec explicitly from the AFK agent's prompt, or remove the label after <code>/to-tickets</code> has run. The label marks an input, not a dispatch order.</p>
+<h3 id="76-how-the-main-flow-framing-presents-the-chain">7.6 How the "Main Flow" framing presents the chain</h3>
+<p><strong>Recommended default, not a mandatory sequence — "the route most work travels."</strong> The canonical statement is the ask-matt router (<a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/ask-matt/SKILL.md">SKILL.md</a>):</p>
+<blockquote>
+<p>"A <strong>flow</strong> is a path through the skills. <strong>Most paths run along one main flow</strong>, and two on-ramps merge onto it. <strong>Everything else is standalone</strong>, or a vocabulary layer that runs underneath."</p>
+<p>"<strong>The main flow: idea → ship</strong> — The route most work travels."</p>
+</blockquote>
+<p>The main flow itself is branchy, not linear: step 3 branches on "is this a multi-session build?" — yes → <code>/to-spec</code> → <code>/to-tickets</code> → "<code>/implement</code> per ticket … <strong>or</strong> <code>/implement-spec</code> for the whole spec in one run"; no → "<code>/implement</code> right here, in the same context window." The hub presents the same object as one of six skill-set groupings: "<strong>The Main Flow</strong> — The idea→ship spine, in order" (<a href="https://www.aihero.dev/skills">aihero.dev/skills</a>), and each skill's docs close with the same diagram (<code>grill-with-docs → to-spec → to-tickets → implement → code-review → retro</code>) plus explicit skip-paths. Nothing anywhere in the set frames the chain as compulsory: the README's stated enemy is exactly frameworks that "own the process … take away your control", and its counter-position is "small, easy to adapt, and composable".</p>
+<p><em>Two small hub/router discrepancies, flagged rather than smoothed over:</em> (i) the hub's "The Main Flow" link (<code>https://www.aihero.dev/the-main-flow-jnjkc</code>) returned <strong>HTTP 404</strong> on 2026-10-18 — the main-flow content lives in the ask-matt SKILL.md and the per-skill "Where it fits" sections, <em>which is where the framing above is anchored</em>, so no claim here rests on the dead page; (ii) ask-matt's intro says "<strong>two</strong> on-ramps merge onto it" while its own On-ramps section lists <strong>three</strong> (<code>/triage</code>, <code>/diagnosing-bugs</code>, <code>/wayfinder</code>) — an internal inconsistency in the router file.</p>
+<h3 id="77-v3-bottom-line">7.7 v3 bottom line</h3>
+<p>The X-posted chain (§2.1) is real and consistently documented, but it is a <strong>path, not a pipeline</strong>: no edge is mechanically enforced, only the last skill (<code>implement</code>) even names its own successor in the file the agent loads, the two middle handoffs are carried entirely by human-facing docs ("then <code>/to-tickets</code>") plus one convention label that is documented as the set's most-reported misfire (<code>ready-for-agent</code> on the spec), and the weakest edge (to-tickets → implement) is the one where the docs most explicitly refuse to automate: "The skill stops at the artifact, and there is no auto-dispatch mode. Dispatch is manual." This sharpens, without contradicting, v2's finding (§3.6) that nothing in the repo mechanically enforces the <em>TDD</em> rules: nothing in it mechanically enforces the <em>chaining</em> either — by stated design. It also refines v2's §2 answer: his "The flow for big work should be …" is a real, repeated, normative recommendation, but its normativity lives entirely in prose addressed to the human — the skills only recommend, and the README celebrates that ("composable … Hack around with them"). Practical consequence: if you want the chain — or the TDD gate inside it — actually <em>enforced</em>, the mechanism has to come from outside this skill set (your own review gates, repo conventions, dispatch wrappers), because the only enforcer the set ships is you.</p>
 <h2 id="sources">Sources</h2>
 <p><strong>Primary — his repo (<code>mattpocock/skills</code>, retrieved 2026-10-18):</strong>
 - Direct verification (2026-10-18): tags <code>v1.0.0, v1.0.1, v1.1.0, v1.2.0, v1.2.2, v1.2.3, v1.3.0, v1.3.1</code> (plus <code>mattpocock-skills@1.0.0</code>) via <code>git ls-remote --tags</code>; <code>main</code> = <code>49dd158d</code>; skill directories under <code>skills/engineering/</code> via the GitHub contents API (including <code>wayfinder</code>, <code>to-spec</code>, <code>to-tickets</code>, <code>implement</code>, <code>implement-spec</code>, <code>tdd</code>, <code>code-review</code>, <code>triage</code>, <code>pr</code>, <code>retro</code>, <code>grill-with-docs</code>); <code>.github/workflows/</code> = <code>needs-info.yml</code>, <code>release.yml</code>, <code>triage-label.yml</code>
@@ -408,9 +581,14 @@ img { max-width: 100%; }
 - TDD skill/docs: <a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd">https://github.com/mattpocock/skills/tree/main/skills/engineering/tdd</a> · <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md">https://github.com/mattpocock/skills/blob/main/docs/engineering/tdd.md</a>
 - to-spec / to-tickets / implement / implement-spec / code-review docs: <a href="https://github.com/mattpocock/skills/blob/main/docs/engineering/{to-spec,to-tickets,implement,implement-spec,code-review}.md">https://github.com/mattpocock/skills/blob/main/docs/engineering/{to-spec,to-tickets,implement,implement-spec,code-review}.md</a>
 - Triage skill: <a href="https://github.com/mattpocock/skills/tree/main/skills/engineering/triage">https://github.com/mattpocock/skills/tree/main/skills/engineering/triage</a> · CHANGELOG.md in-repo · PR #464 (wayfinder graduation)
+- Raw SKILL.md files quoted in §7 (v3, fetched 2026-10-18, <code>main</code> = <code>49dd158d</code>): <a href="https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/{wayfinder,to-spec,to-tickets,implement}/SKILL.md">https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/{wayfinder,to-spec,to-tickets,implement}/SKILL.md</a>
+- ask-matt router SKILL.md (main-flow framing, §7.6): <a href="https://github.com/mattpocock/skills/blob/main/skills/engineering/ask-matt/SKILL.md">https://github.com/mattpocock/skills/blob/main/skills/engineering/ask-matt/SKILL.md</a> · raw: <a href="https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/ask-matt/SKILL.md">https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/ask-matt/SKILL.md</a>
+- Triage-label vocabulary doc (<code>ready-for-agent</code> = "Fully specified, ready for an AFK agent"): <a href="https://github.com/mattpocock/skills/blob/main/docs/agents/triage-labels.md">https://github.com/mattpocock/skills/blob/main/docs/agents/triage-labels.md</a>
 - Sandcastle project: <a href="https://github.com/mattpocock/sandcastle">https://github.com/mattpocock/sandcastle</a></p>
 <p><strong>Primary — AI Hero (aihero.dev):</strong>
 - Skills hub: <a href="https://www.aihero.dev/skills">https://www.aihero.dev/skills</a> · Wayfinder page: <a href="https://www.aihero.dev/skills-wayfinder">https://www.aihero.dev/skills-wayfinder</a> · TDD page: <a href="https://www.aihero.dev/skills-tdd">https://www.aihero.dev/skills-tdd</a> (updated 2026-08-24)
+- Skill pages quoted in §7 (verbatim twins of the repo docs pages; twin identity verified side-by-side 2026-10-18 for skills-wayfinder and skills-to-tickets, both <code>updatedAt</code> 2026-08-24): <a href="https://www.aihero.dev/skills-wayfinder">https://www.aihero.dev/skills-wayfinder</a> · <a href="https://www.aihero.dev/skills-to-spec">https://www.aihero.dev/skills-to-spec</a> · <a href="https://www.aihero.dev/skills-to-tickets">https://www.aihero.dev/skills-to-tickets</a> · <a href="https://www.aihero.dev/skills-implement">https://www.aihero.dev/skills-implement</a>
+- Hub "The skill set" grouping "The Main Flow — The idea→ship spine, in order" (hub page); the hub's dedicated Main Flow link <a href="https://www.aihero.dev/the-main-flow-jnjkc">https://www.aihero.dev/the-main-flow-jnjkc</a> returned HTTP 404 on 2026-10-18
 - TDD lesson: <a href="https://www.aihero.dev/skill-test-driven-development-claude-code">https://www.aihero.dev/skill-test-driven-development-claude-code</a> (updated 2026-02-10) · Tracer Bullets: <a href="https://www.aihero.dev/tracer-bullets">https://www.aihero.dev/tracer-bullets</a> (updated 2026-01-22)
 - Skill changelogs: v1.1 <a href="https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements">https://www.aihero.dev/skills/skills-changelog-v1-1-wayfinder-to-spec-to-tickets-grilling-improvements</a> (2026-07-08) · v1.3 <a href="https://www.aihero.dev/skills/skills-changelog-v13-implement-spec-pr-retro-and-glossary-md">https://www.aihero.dev/skills/skills-changelog-v13-implement-spec-pr-retro-and-glossary-md</a> (2026-10-05)
 - AI-coding dictionary: <a href="https://www.aihero.dev/ai-coding-dictionary/{afk,human-in-the-loop,spec,ticket}">https://www.aihero.dev/ai-coding-dictionary/{afk,human-in-the-loop,spec,ticket}</a></p>
@@ -433,5 +611,11 @@ img { max-width: 100%; }
 <li><strong>Full text of <code>implement-spec</code> SKILL.md and <code>to-tickets</code> SKILL.md</strong> was read via raw fetch during research but only the design behavior (task graph, worktrees, ready frontier, integration branch, closing code-review) is asserted here; quote-level fidelity guaranteed only for passages quoted above.</li>
 <li>Whether he <em>always</em> uses <code>implement-spec</code> (vs plain <code>implement</code>) for his own large changes is <strong>inference</strong> from the v1.3 changelog framing; he has not stated a personal preference between the two in any source found.</li>
 </ul>
+<p><strong>v3 additions:</strong>
+- <strong>Skill-file ↔ docs-twin divergence (edge 1):</strong> the wayfinder SKILL.md never names <code>/to-spec</code> — the handoff-to-spec prescription exists only in the human-facing docs twin, the ask-matt router, and the trigger tables. Verified by reading the full raw SKILL.md (2026-10-18); the v2 note quoted only the docs twin on this point.
+- <strong>aihero skill-page twin identity</strong> was verified side-by-side for <code>skills-wayfinder</code> and <code>skills-to-tickets</code> only (verbatim identical to the repo docs pages, both <code>updatedAt</code> 2026-08-24). <code>skills-to-spec</code> and <code>skills-implement</code> were not individually re-fetched; §7 quotes for those two stages are cited to the repo docs pages, which are primary sources in their own right.
+- <strong>ask-matt internal inconsistency:</strong> its intro says "two on-ramps merge onto it" but its On-ramps section lists three (<code>/triage</code>, <code>/diagnosing-bugs</code>, <code>/wayfinder</code>). Noted in §7.6; unresolved (router-file bug, most likely).
+- <strong>Hub "The Main Flow" page 404:</strong> <code>https://www.aihero.dev/the-main-flow-jnjkc</code> (linked from the skills hub) returned HTTP 404 on 2026-10-18, both as page and as <code>.md</code>. Main-flow framing is therefore cited from ask-matt SKILL.md + per-skill "Where it fits" sections.
+- <strong>v3 does not contradict v2.</strong> Checked v2's per-stage claims against the raw files: §2.2's trigger-table characterizations, §4.1's "both implement and implement-spec end with code-review", and the §6 timeline all hold verbatim. One refinement: v2 quoted the to-spec trigger table only on its multi-session row; the same table's "fits one context window → implement: skip the spec" row (now quoted in §7.2) completes the picture.</p>
 </body>
 </html>
