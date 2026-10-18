@@ -1,0 +1,90 @@
+// Seam: the installer's 6-item AFK parameterization pass, extracted to
+// bin/lib/parameterize.awk (issue #34). The awk program is a pure
+// text→text transform (variables bound via -v, no shell interpolation), so
+// it is exercisable offline: feed a minimal stock-shaped main.mts, assert
+// the full parameterized output. The expected text below is hand-derived
+// from the documented pass (docs/specs/install-refactor.md §4, ADR-0003) —
+// an independent spec, not a copy of the awk logic.
+//
+// Catches: stock-template shape drift (anchors moved/renamed upstream) and
+// pass regressions (items dropped, values mis-emitted — e.g. a bad lockstep
+// edit to maxIterations). Misses: the install-time verification grep PAT
+// list in bin/init-repo.sh, which stays install-time (documented gap).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const AWK = resolve(import.meta.dirname, "..", "bin", "lib", "parameterize.awk");
+const MODEL = "glm-5.3-flash";
+const THINKING = "medium";
+const IMAGE = "sandcastle:fixture-afk";
+const ARGS = ["-v", `model=${MODEL}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-f", AWK];
+
+function runPass(body) {
+  const dir = mkdtempSync(join(tmpdir(), "parameterize-"));
+  try {
+    const fixture = join(dir, "main.mts");
+    writeFileSync(fixture, body);
+    return spawnSync("awk", [...ARGS, fixture], { encoding: "utf8" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Minimal stock-shaped main.mts: the four anchors the pass keys on
+// (import line, `await run({`, the agent line, `sandbox: docker(),`).
+const STOCK = `import { run, pi } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
+
+export const template = true;
+
+await run({
+  agent: pi("${MODEL}"),
+  sandbox: docker(),
+});
+`;
+
+// Hand-derived expected output, straight from the documented 6-item pass:
+// (1) env-guard after the import block; (2) AFK_AGENT with model:thinking;
+// (3) run( → runResult capture; (4) agent line swapped; (5) maxIterations +
+// branchStrategy inserted; (6) sandbox pinned to the image name.
+const EXPECTED = `import { run, pi } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
+
+// Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
+// values must NEVER reach the container — keys come only from
+// .sandcastle/.env (resolveEnv reads the file first). Deleting these
+// kills the only leak path: an empty .env value falling through to an
+// inherited host variable.
+delete process.env.GREENPT_API_KEY;
+delete process.env.GH_TOKEN;
+
+export const template = true;
+
+const AFK_AGENT = pi("${MODEL}:${THINKING}");
+
+const runResult = await run({
+  agent: AFK_AGENT,
+  maxIterations: 20,
+  branchStrategy: { type: "merge-to-head" },
+  sandbox: docker({ imageName: "${IMAGE}" }),
+});
+`;
+
+test("parameterization pass emits all 6 items over a stock-shaped main.mts", () => {
+  const r = runPass(STOCK);
+  assert.equal(r.status, 0, `pass failed (rc=${r.status}): ${r.stderr}`);
+  assert.equal(r.stdout, EXPECTED);
+});
+
+test("shape drift fails loudly: exit 3, stderr names the missing anchor", () => {
+  // Stock template drift: the agent anchor no longer matches (different
+  // constructor shape) — the pass must refuse, not silently emit a partial.
+  const drifted = STOCK.replace(`  agent: pi("${MODEL}"),\n`, "");
+  const r = runPass(drifted);
+  assert.equal(r.status, 3, `expected exit 3 on drift, got rc=${r.status}`);
+  assert.match(r.stderr, /agent-line\/maxIterations\/branchStrategy/);
+});

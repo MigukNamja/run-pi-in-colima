@@ -508,50 +508,12 @@ AFK_MODELS_EOF
   # post-init edit, per ADR-0003). Regenerated every run: installer re-runs
   # reset main.mts to the deterministic stock+pass shape (hand-edits do not
   # survive an installer re-run — keep them in git or re-apply them).
+  # The pass program lives in bin/lib/parameterize.awk (extracted verbatim
+  # in #34 so tests can drive it offline: test/parameterize.test.mjs).
   cp "$INIT_SC/main.mts" ".sandcastle/main.mts"
   AFK_MAIN=".sandcastle/main.mts"
-  awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" '
-    /^import / { seen_import=1; print; next }
-    !guard_done && seen_import {
-      print ""
-      print "// Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env"
-      print "// values must NEVER reach the container — keys come only from"
-      print "// .sandcastle/.env (resolveEnv reads the file first). Deleting these"
-      print "// kills the only leak path: an empty .env value falling through to an"
-      print "// inherited host variable."
-      print "delete process.env.GREENPT_API_KEY;"
-      print "delete process.env.GH_TOKEN;"
-      guard_done=1
-    }
-    $0 == "await run({" && !run_done {
-      print "const AFK_AGENT = pi(\"" model ":" thinking "\");"
-      print ""
-      print "const runResult = await run({"
-      run_done=1; next
-    }
-    $0 ~ ("^  agent: pi\\(\"" model "\"\\),$") {
-      print "  agent: AFK_AGENT,"
-      print "  maxIterations: 20,"
-      print "  branchStrategy: { type: \"merge-to-head\" },"
-      agent_done=1; next
-    }
-    $0 == "  sandbox: docker()," {
-      print "  sandbox: docker({ imageName: \"" image "\" }),"
-      sandbox_done=1; next
-    }
-    { print }
-    END {
-      missing = ""
-      if (!guard_done) missing = missing " env-guard"
-      if (!run_done) missing = missing " run-line"
-      if (!agent_done) missing = missing " agent-line/maxIterations/branchStrategy"
-      if (!sandbox_done) missing = missing " sandbox-imageName"
-      if (missing != "") {
-        print "parameterization pass incomplete — main.mts shape drifted from the stock template; anchors missing:" missing > "/dev/stderr"
-        exit 3
-      }
-    }
-  ' "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "6-item parameterization pass failed — stock main.mts shape unexpected."; }
+  awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
+    -f bin/lib/parameterize.awk "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "6-item parameterization pass failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
   # --- item 6: errored-turn exit guard (#18; mitigates upstream #17). pi exits

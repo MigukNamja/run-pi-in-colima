@@ -4,7 +4,7 @@
   "description": "Wire up pi + GreenPT + Sandcastle in a git repo on colima, in one of two modes: interactive pi TUI (bin/init-repo.sh) or unattended AFK runner (bin/init-repo.sh --afk). Keys live only in .sandcastle/.env (0600, gitignored). See docs/specs/install-refactor.md.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test \"test/*.test.mjs\"",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"
   },
