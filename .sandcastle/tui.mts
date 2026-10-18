@@ -15,8 +15,9 @@ const THINKING = "medium";
 // foreground process argv0 against the agent kind. Host pi shows argv0 "pi"
 // (process.title), but our host-side foreground process is node/tsx/docker.
 // Setting the title makes the TUI's node process match kind "pi" so that
-// herdr agent prompt works on the self-reported pane. Inert elsewhere.
-process.title = "pi";
+// herdr agent prompt works on the self-reported pane. Applied inside
+// startHerdrBridge, behind the herdrActive gate (#44/M13) — outside a Herdr
+// pane, ps keeps showing the real node/tsx command line.
 
 // Pin the provider with pi's documented "provider/id" form: bare model ids can
 // turn ambiguous the moment a second provider in the container becomes authenticated.
@@ -112,6 +113,9 @@ const herdrActive =
 
 function startHerdrBridge(): (() => void) | undefined {
   if (!herdrActive) return undefined;
+  // Argv0 spoof for herdr's agent prompt gate (see identity comment above) —
+  // only inside a Herdr pane (#44/M13).
+  process.title = "pi";
   const pane = HERDR_PANE_ID;
   const source = "custom:pi-colima";
   let seq = Date.now(); // --seq must strictly increase per source
