@@ -204,6 +204,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # --- skipped — a pre-existing user .dockerignore used to leave
 # --- .sandcastle/.env exposed; the interactive context had none at all) ------
 source "$SCRIPT_DIR/lib/dockerignore.sh"
+# --- host-side size collection for the smoke test (issue #36, M3): GNU-first
+# --- with the failed first attempt fully discarded (the old BSD-first line
+# --- captured a GNU filesystem dump + size concatenated on Linux) ----------
+source "$SCRIPT_DIR/lib/statsize.sh"
 # Required entries per context (docker reads .dockerignore from the context
 # root; patterns are relative to it):
 #   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
@@ -1491,7 +1495,7 @@ else
   for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
     if [[ -f "$HOME/.pi/agent/$item" ]]; then
       PI_MD_IMG_LIST+="$item "
-      PI_MD_SIZES+="$item=$(stat -f %z "$HOME/.pi/agent/$item" 2>/dev/null || stat -c %s "$HOME/.pi/agent/$item") "
+      PI_MD_SIZES+="$item=$(stat_size "$HOME/.pi/agent/$item") "
     fi
   done
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent \
