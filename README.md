@@ -8,21 +8,64 @@ Docker sandbox (colima) and key posture: a dedicated low-limit GreenPT key
 lives in `.sandcastle/.env` (chmod 600, gitignored) — never exported on the
 host, never inherited from host env.
 
-## Wire up a repo (once per repo)
-  bin/init-repo.sh /path/to/repo            # one run provisions both slices
-Then, inside the repo:
+## Host prerequisites (all needed before any install command)
+
+- **node + npm** — runs the installer's npm steps (devDependencies).
+- **jq** — the installer parses your pi config with it (`brew install jq`).
+- **colima + docker, running** — `brew install colima docker && colima start`
+  (the installer builds the sandbox images with it).
+- **A configured host pi with an authenticated GreenPT provider** — the
+  installer derives the sandbox's models.json from your host config:
+  `~/.pi/agent/models.json` must exist and contain a `providers.greenpt`
+  entry whose `apiKey` is an env-var reference (e.g. `"apiKey":
+  "${GREENPT_API_KEY}"`, never a literal key). Optional but picked up when
+  present: `~/.pi/agent/extensions/` (loose extensions),
+  `~/.pi/agent/APPEND_SYSTEM.md` + `AGENTS.md` (context files),
+  `~/.pi/agent/advisor.json`.
+- **Recommended:** host `gh` CLI (authenticated) — the installer creates the
+  `Sandcastle` issue label in your repo through it; without it you create the
+  label manually or the AFK loop finds no issues. Also: a git `user.name` on
+  the host (the sandbox inherits it; without it pi cannot commit inside).
+
+## First run: clone this repo anywhere, then install into YOUR repo
+
+The clone only needs to host the installer — location is arbitrary, even
+`/tmp` (unlike the target repo, which must live under `/Users`, see below):
+
+    git clone https://github.com/MigukNamja/run-pi-in-colima.git
+
+Then, from anywhere, point the cloned installer at your own repo:
+
+    /tmp/run-pi-in-colima/bin/init-repo.sh /path/to/your-repo
+    # (adjust the clone path to wherever you cloned)
+
+## Wire up a repo (the two-run key gate a first-timer sees)
+
+Run 1 writes `.sandcastle/.env` from the canonical template and REFUSES to
+provision — nothing has been provisioned yet. Then:
+
   1. Paste a DEDICATED low-limit GreenPT key into .sandcastle/.env
      (GREENPT_API_KEY=...) — not your main key. GH_TOKEN goes in the same
      file (the AFK slice's github-issues tracker needs it). The installer
-     writes the template and refuses to provision until both keys are real.
-     File is chmod 600 and gitignored.
-  2. Re-run the installer — it validates .env and finishes provisioning
-     (both launchers, both images).
-  3. AFK: edit .sandcastle/prompt.md (the task description), then dry run
-     first (tiny task, maxIterations: 1 in main.mts), then walk away:
+     refuses to provision until both keys are real. File is chmod 600 and
+     gitignored.
+  2. Re-run the same command — it validates .env and finishes provisioning
+     in one shot (docs/specs/install-refactor.md, #24): the .sandcastle/
+     scaffold for BOTH slices, both launchers, and both images.
+  3. Interactive: bin/tui.sh (below). AFK: edit .sandcastle/prompt.md (the
+     task description), then dry run first (tiny task, maxIterations: 1 in
+     main.mts), then walk away:
      bin/afk.sh                # build-if-needed + headless queue run
 
-## Interactive mode (pi TUI in the sandbox)
+## AFK mode (unattended overnight) — launcher: bin/afk.sh
+  bin/afk.sh             # build-if-needed (hash-gated) + headless queue run
+  npm run afk            # alias
+Reads this repo's GitHub Issues, works them one at a time (stock
+github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
+each with a what-was-done comment, merges to head. Same key posture as the
+TUI; no push credential — you review and push in the morning (below).
+
+## Interactive mode (pi TUI in the sandbox) — launcher: bin/tui.sh
   bin/tui.sh             # pi TUI in the container, bound to your working tree
   bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
 Same Docker sandbox and key posture as AFK (head strategy: the container
