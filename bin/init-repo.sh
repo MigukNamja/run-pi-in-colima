@@ -23,8 +23,10 @@
 #   --afk                   AFK install: unattended runner instead of the TUI
 #   --clean                 uninstall: remove .sandcastle/ and the devDependencies
 #                           this script added (@ai-hero/sandcastle, tsx, zod),
-#                           then exit. Asks for confirmation (skipped with --yes;
-#                           non-TTY without --yes aborts). Nothing else is touched.
+#                           then exit. Also removes the bin/afk.sh launcher
+#                           (bin/init-repo.sh itself is kept). Asks for
+#                           confirmation (skipped with --yes; non-TTY without
+#                           --yes aborts).
 #   --yes                   auto-confirm the --clean prompt (does NOT bypass
 #                           key validation)
 #   --skip-build            scaffold only; skip the docker image build + smoke tests
@@ -39,7 +41,7 @@
 # The AFK image (sandcastle:<repo>-afk) is built from Dockerfile.afk = init's
 # Dockerfile + the pi package rename + a models.json COPY. The runner is
 # `npm run sandcastle` (npx tsx .sandcastle/main.mts); run() never builds
-# (spec §4). Day-2 entry: .sandcastle/afk.sh — the launcher this installer
+# (spec §4). Day-2 entry: bin/afk.sh — the launcher this installer
 # writes — is ONE command: build-if-needed (hash-gated via
 # .image-build-hash-afk) then the headless queue run. The installer owns the
 # install-time build; the launcher owns the run-time rebuild.
@@ -101,7 +103,7 @@
 #   .sandcastle/pi-tui.sh               # TUI bound to your working tree
 #   .sandcastle/pi-tui.sh "some prompt" # start with an initial prompt
 #   .sandcastle/pi-tui.sh -c            # continue the most recent sandbox session
-#   .sandcastle/afk.sh                  # --afk mode: build-if-needed + headless ticket-queue run
+#   bin/afk.sh                          # --afk mode: build-if-needed + headless ticket-queue run
 #
 set -euo pipefail
 
@@ -200,7 +202,8 @@ IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 # --- --clean: uninstall — remove everything the init scripts installed into the
 #     repo, then exit. Removes .sandcastle/ (Dockerfile, main/tui.mts,
 #     pi-tui.sh, .pi/ context + extensions, .env, models.json, sessions,
-#     caches, build hash) and the devDependencies the scripts add
+#     caches, build hash), the bin/afk.sh launcher, and the devDependencies
+#     the scripts add
 #     (@ai-hero/sandcastle, tsx, zod). Runs BEFORE the docker/jq checks so an
 #     uninstall works even without a running daemon.
 if [[ "$CLEAN" -eq 1 ]]; then
@@ -210,6 +213,7 @@ if [[ "$CLEAN" -eq 1 ]]; then
   # .env secrets / session history silently).
   NEEDS_CONFIRM=0
   [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
+  [[ -f bin/afk.sh ]] && NEEDS_CONFIRM=1
   grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
   if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
     if [[ -t 0 ]]; then
@@ -231,6 +235,10 @@ if [[ "$CLEAN" -eq 1 ]]; then
     info "removed .sandcastle/"
   else
     info "no .sandcastle/ directory — nothing to remove there"
+  fi
+  if [[ -f bin/afk.sh ]]; then
+    rm -f bin/afk.sh
+    info "removed bin/afk.sh (launcher — bin/init-repo.sh itself is kept)"
   fi
   if [[ -f package.json ]] && have node && have npm; then
     REMOVED_DEPS=""
@@ -590,17 +598,25 @@ AFK_GUARD_EOF
     grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
 
-  # --- AFK launcher .sandcastle/afk.sh — written EVERY --afk run (like
+  # --- AFK launcher bin/afk.sh — written EVERY --afk run (like
   # --- pi-tui.sh: regenerated; hand-edits are lost). Generic tooling: parses
   # --- the image tag from main.mts (single source of truth), rebuilds only
   # --- when Dockerfile.afk/models.json changed, then execs main.mts.
-  cat > .sandcastle/afk.sh <<'AFK_SH_EOF'
+  mkdir -p bin
+  # Legacy path migration: the launcher moved from .sandcastle/ to bin/
+  # (issue #21). AFK-owned — safe to delete; if git-tracked, commit the
+  # deletion.
+  if [[ -f .sandcastle/afk.sh ]]; then
+    rm -f .sandcastle/afk.sh
+    info "removed legacy .sandcastle/afk.sh (launcher moved to bin/afk.sh — commit the deletion)"
+  fi
+  cat > bin/afk.sh <<'AFK_SH_EOF'
 #!/usr/bin/env bash
 # afk.sh — one command to kick off an AFK (headless) sandcastle run.
 #
-#   ./.sandcastle/afk.sh            build the image if needed, then run the queue
-#   ./.sandcastle/afk.sh --rebuild  force the image rebuild even if up to date
-#   npm run afk                     alias for ./.sandcastle/afk.sh
+#   ./bin/afk.sh            build the image if needed, then run the queue
+#   ./bin/afk.sh --rebuild  force the image rebuild even if up to date
+#   npm run afk             alias for ./bin/afk.sh
 #
 # Preflights docker + .sandcastle/.env (GREENPT_API_KEY, GH_TOKEN — never
 # echoed), builds the AFK image from Dockerfile.afk only when its inputs
@@ -656,7 +672,7 @@ H="$(cat "$DF" "$MODELS" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 
 # --- fully verified build, so a failed build retries next time) ------------------
 if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
    && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
-  info "AFK image $IMG is up to date — skipping build. (Force: ./.sandcastle/afk.sh --rebuild)"
+  info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
 else
   info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
   npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$DF" --image-name "$IMG"
@@ -684,10 +700,10 @@ fi
 info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
 exec npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}"
 AFK_SH_EOF
-  chmod +x .sandcastle/afk.sh
+  chmod +x bin/afk.sh
 
   # --- secret-literal gate over the AFK-generated files (spec §8)
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/prompt.md .sandcastle/afk.sh
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/prompt.md bin/afk.sh
 
   # --- prompt.md: copy ONLY if absent — it is the user's task description.
   [[ -f .sandcastle/prompt.md ]] || cp "$INIT_SC/prompt.md" .sandcastle/prompt.md
@@ -730,7 +746,7 @@ AFK_SH_EOF
       console.log("added npm script: sandcastle");
     }
     if (!p.scripts.afk) {
-      p.scripts.afk = ".sandcastle/afk.sh";
+      p.scripts.afk = "bin/afk.sh";
       changed = true;
       console.log("added npm script: afk");
     }
@@ -766,7 +782,7 @@ AFK_SH_EOF
        && [[ -f "$HASH_FILE_AFK" ]] \
        && [[ "$(cat "$HASH_FILE_AFK" 2>/dev/null)" == "$IMAGE_HASH_AFK" ]]; then
     info "AFK image $IMAGE_AFK is up to date — skipping build."
-    info "(Force a rebuild: ./.sandcastle/afk.sh --rebuild)"
+    info "(Force a rebuild: ./bin/afk.sh --rebuild)"
   else
     info "Building AFK image $IMAGE_AFK (dockerfile: .sandcastle/Dockerfile.afk, context: repo root)…"
     npx --yes @ai-hero/sandcastle docker build-image \
@@ -805,8 +821,8 @@ AFK_SH_EOF
 AFK sandbox ready. Task prompt: .sandcastle/prompt.md (edit it, then commit).
 
   cd $REPO
-  ./.sandcastle/afk.sh        # ONE command: build-if-needed + AFK queue run
-  npm run afk                 # alias for ./.sandcastle/afk.sh
+  ./bin/afk.sh                # ONE command: build-if-needed + AFK queue run
+  npm run afk                 # alias for ./bin/afk.sh
   npm run sandcastle          # bare runner only: npx tsx .sandcastle/main.mts (no build checks)
 
 How it behaves:
@@ -824,7 +840,7 @@ How it behaves:
     with a comment (stock github-issues wiring).
   - Rebuilds happen only when Dockerfile.afk or models.json changes
     (hash: .sandcastle/.image-build-hash-afk) — enforced at install time here
-    and again at run time by ./.sandcastle/afk.sh.
+    and again at run time by ./bin/afk.sh.
 AFK_DONE_EOF
   exit 0
 fi

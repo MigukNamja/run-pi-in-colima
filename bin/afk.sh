@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # afk.sh — one command to kick off an AFK (headless) sandcastle run.
 #
-#   ./.sandcastle/afk.sh            build the image if needed, then run the queue
-#   ./.sandcastle/afk.sh --rebuild  force the image rebuild even if up to date
-#   npm run afk                     alias for ./.sandcastle/afk.sh
+#   ./bin/afk.sh            build the image if needed, then run the queue
+#   ./bin/afk.sh --rebuild  force the image rebuild even if up to date
+#   npm run afk             alias for ./bin/afk.sh
 #
 # Preflights docker + .sandcastle/.env (GREENPT_API_KEY, GH_TOKEN — never
 # echoed), builds the AFK image from Dockerfile.afk only when its inputs
@@ -59,7 +59,7 @@ H="$(cat "$DF" "$MODELS" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 
 # --- fully verified build, so a failed build retries next time) ------------------
 if [[ $REBUILD -eq 0 ]] && docker image inspect "$IMG" >/dev/null 2>&1 \
    && [[ -f $HASHF ]] && [[ "$(<"$HASHF")" == "$H" ]]; then
-  info "AFK image $IMG is up to date — skipping build. (Force: ./.sandcastle/afk.sh --rebuild)"
+  info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
 else
   info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
   npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$DF" --image-name "$IMG"
