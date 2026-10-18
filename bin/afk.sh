@@ -49,10 +49,10 @@ grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
 
 # --- inputs; image tag parsed from the runner (single source of truth) -----------
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
-[[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh --afk to provision."
-[[ -f $DF && -f $MODELS ]] || die "AFK image inputs missing ($DF / $MODELS) — run bin/init-repo.sh --afk."
+[[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh to provision."
+[[ -f $DF && -f $MODELS ]] || die "AFK image inputs missing ($DF / $MODELS) — run bin/init-repo.sh."
 IMG="$(sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$MAIN" | head -n 1)"
-[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh --afk (the launcher builds exactly the tag the runner uses)."
+[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
 H="$(cat "$DF" "$MODELS" | { command -v shasum >/dev/null 2>&1 && shasum -a 256 || sha256sum; } | awk '{print $1}')"
 
 # --- build ONE-TIME / only when inputs changed (hash written only after a

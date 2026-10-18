@@ -1,15 +1,17 @@
 # GLOSSARY
 
-Canonical vocabulary for the two-mode sandbox install. Source: wayfinder map [#1](docs/specs/install-refactor.md).
+Canonical vocabulary for the single-provisioning sandbox install. Source: wayfinder map [#1](docs/specs/install-refactor.md), amended by #24.
 
-**interactive install** — A sandbox provisioning (default mode of `bin/init-repo.sh`) in which a human drives pi inside the container via the TUI launcher (`bin/tui.sh` → `tui.mts`). Full QoL image: gh, extensions, context files, fd/rg/uv.
+**single provisioning** — One `bin/init-repo.sh` run writes both slices (interactive + AFK) and both launchers, and builds both images (unless `--skip-build`). The interactive/AFK differentiation does not exist at install time; the mode choice is run-time only (#24, ADR-0001 amendment).
 
-**AFK install** — A sandbox provisioning (`bin/init-repo.sh --afk`) for unattended runs via the stock Sandcastle runner (`npm run sandcastle`). Minimal image, stock `github-issues` tracker, parameterized stock `main.mts` (`maxIterations: 3`, `merge-to-head`).
+**interactive slice** — The installer-authored part of a provisioning, used at run time via the TUI launcher (`bin/tui.sh` → `tui.mts`): a human drives pi inside the container. Full QoL image: gh, extensions, context files, fd/rg/uv.
+
+**AFK slice** — The stock-init part of a provisioning, used at run time via the headless launcher (`bin/afk.sh` → stock `main.mts` loop): unattended runs, stock `github-issues` tracker, parameterized stock `main.mts` (`maxIterations: 3`, `merge-to-head`). Minimal image.
 
 **interactive image** — The Docker image built from `.sandcastle/Dockerfile`, tagged `sandcastle:<repo>`. Contains pi, gh, the 7 npm extensions, loose extensions, context files, `models.json`, `advisor.json`, fd/rg/uv.
 
 **AFK image** — The Docker image built from `.sandcastle/Dockerfile.afk`, tagged `sandcastle:<repo>-afk`. Contains pi, the stock gh snippet, and `models.json` — nothing else.
 
-**scaffold** — The `.sandcastle/` directory an installer provisions: mode files (owned per spec §5), shared files (`models.json`, `.env`, `.env.example`, `.gitignore`), and both Dockerfiles. Both modes coexist in one scaffold.
+**scaffold** — The `.sandcastle/` directory an installer run provisions: slice files (interactive-authored vs stock-init, owned per spec §5), shared files (`models.json`, `.env`, `.env.example`, `.gitignore`), and both Dockerfiles. Both slices coexist in one scaffold, written by one installer run.
 
-**parameterization pass** — The single generation-time edit set the AFK installer applies to stock-init output: thinking-as-model-suffix, `maxIterations: 3`, `branchStrategy: merge-to-head`, `docker({imageName})`, and the no-inheritance security guard. All stock syntax, hand-editable afterwards.
+**parameterization pass** — The single generation-time edit set the installer applies to stock-init output: thinking-as-model-suffix, `maxIterations: 3`, `branchStrategy: merge-to-head`, `docker({imageName})`, and the no-inheritance security guard. All stock syntax, hand-editable afterwards.

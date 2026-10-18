@@ -1,24 +1,26 @@
 # AFK Overnight — pi + GreenPT + Sandcastle on colima
 
-One installer, two modes (docs/specs/install-refactor.md):
-`bin/init-repo.sh` (interactive pi TUI) and `bin/init-repo.sh --afk`
-(unattended loop). Both share the same Docker sandbox (colima) and key
-posture: a dedicated low-limit GreenPT key lives in `.sandcastle/.env`
-(chmod 600, gitignored) — never exported on the host, never inherited from
-host env.
+One installer run provisions everything (docs/specs/install-refactor.md, #24):
+`bin/init-repo.sh` writes both slices — the interactive pi TUI and the
+unattended AFK loop — plus both launchers (`bin/tui.sh`, `bin/afk.sh`), and
+builds both images. You pick the mode purely at run time. Both share the same
+Docker sandbox (colima) and key posture: a dedicated low-limit GreenPT key
+lives in `.sandcastle/.env` (chmod 600, gitignored) — never exported on the
+host, never inherited from host env.
 
 ## Wire up a repo (once per repo)
-  bin/init-repo.sh /path/to/repo            # interactive TUI mode
-  bin/init-repo.sh /path/to/repo --afk      # AFK unattended loop mode
+  bin/init-repo.sh /path/to/repo            # one run provisions both slices
 Then, inside the repo:
   1. Paste a DEDICATED low-limit GreenPT key into .sandcastle/.env
-     (GREENPT_API_KEY=...) — not your main key. The installer writes the
-     template and refuses to provision until the key is real. File is chmod
-     600 and gitignored. AFK also needs GH_TOKEN in the same file.
-  2. Re-run the installer — it validates .env and finishes provisioning.
+     (GREENPT_API_KEY=...) — not your main key. GH_TOKEN goes in the same
+     file (the AFK slice's github-issues tracker needs it). The installer
+     writes the template and refuses to provision until both keys are real.
+     File is chmod 600 and gitignored.
+  2. Re-run the installer — it validates .env and finishes provisioning
+     (both launchers, both images).
   3. AFK: edit .sandcastle/prompt.md (the task description), then dry run
      first (tiny task, maxIterations: 1 in main.mts), then walk away:
-     npm run sandcastle        # = npx tsx .sandcastle/main.mts
+     bin/afk.sh                # build-if-needed + headless queue run
 
 ## Interactive mode (pi TUI in the sandbox)
   bin/tui.sh             # pi TUI in the container, bound to your working tree
@@ -45,13 +47,14 @@ runtime download, no cache, no flag. The interactive image additionally
 bakes your pi extensions, context files, and fd/ripgrep/uv; the AFK image is
 the trimmed stock posture (git/curl/jq + gh + pi + models.json).
 
-Uninstall: run either script with --clean to remove everything the scripts
-installed from the repo: the whole .sandcastle/ tree (including .env — your
-pasted key — and pi-sessions/ session history, both unrecoverable) plus the
-@ai-hero/sandcastle, tsx and zod devDependencies. --clean asks for typed
+Uninstall: run bin/init-repo.sh --clean to remove everything the installer
+put in the repo: the whole .sandcastle/ tree (including .env — your
+pasted keys — and pi-sessions/ session history, both unrecoverable), the
+bin/tui.sh + bin/afk.sh launchers (bin/init-repo.sh itself is kept), plus
+the @ai-hero/sandcastle, tsx and zod devDependencies. --clean asks for typed
 confirmation (non-interactive callers must pass --yes; without a TTY and
---yes it aborts). The built docker image lives outside the repo; the script
-prints the `docker rmi` command for it.
+--yes it aborts). The built docker images live outside the repo; the script
+prints the `docker rmi` commands for both tags.
 
 Extensions: init-repo.sh installs your pi extensions into the sandbox, rooted
 at .sandcastle/.pi/extensions (tracked in git). Loose files (herdr-agent-state.ts,
@@ -84,7 +87,7 @@ without a rebuild; the image baseline refreshes on the next Dockerfile-triggered
 rebuild. The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
 owned — the interactive installer never touches it). Note: keep repos under
 /Users — colima doesn't share /tmp, so a repo there gets an EMPTY bind mount
-in the container (both modes warn about this).
+in the container (both slices warn about this).
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - Only the dedicated GreenPT key enters the container, via Sandcastle's
