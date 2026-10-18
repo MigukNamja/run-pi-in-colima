@@ -1,7 +1,9 @@
-# parameterize.awk — the installer's 6-item AFK parameterization pass
-# (docs/specs/install-refactor.md §4, ADR-0003), extracted verbatim from
-# bin/init-repo.sh (issue #34) so tests can exercise it offline:
-# test/parameterize.test.mjs. Invoked by the installer as:
+# parameterize.awk — the installer's AFK parameterization pass over main.mts,
+# spec §4 items 1–5 (docs/specs/install-refactor.md §4, ADR-0003), extracted
+# verbatim from bin/init-repo.sh (issue #34) so tests can exercise it offline:
+# test/parameterize.test.mjs. Spec §4 item 6 (the #18 errored-turn exit guard)
+# is NOT this program — bin/init-repo.sh appends it separately after run().
+# Invoked by the installer as:
 #
 #   awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
 #     -f "$SCRIPT_DIR/lib/parameterize.awk" .sandcastle/main.mts > .sandcastle/main.mts.new

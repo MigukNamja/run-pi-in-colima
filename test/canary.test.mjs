@@ -7,9 +7,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 test("harness runs on a supported node runtime", () => {
-  // node:test requires >= 18; the repo's images and tooling pin node 22
-  // (node:22-bookworm, host 22.x). Floor kept loose so the suite runs on
-  // any reasonably current host node.
+  // Assert the suite's REAL floor (review finding): `node --test` glob
+  // positionals need node >= 21 and these files use import.meta.dirname
+  // (>= 20.11). The repo's documented runtime is node 22 (node:22-bookworm
+  // images); on 18–20 `npm test` itself fails, so the assertion must match
+  // the floor its own header documents.
   const major = Number(process.version.slice(1).split(".")[0]);
-  assert.ok(major >= 18, `node >= 18 required, got ${process.version}`);
+  assert.ok(major >= 21, `node >= 21 required (glob test discovery), got ${process.version}`);
 });

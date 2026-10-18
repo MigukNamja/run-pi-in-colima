@@ -1,5 +1,7 @@
-// Seam: the installer's 6-item AFK parameterization pass, extracted to
-// bin/lib/parameterize.awk (issue #34). The awk program is a pure
+// Seam: the installer's AFK parameterization pass over main.mts — spec §4
+// items 1–5, extracted to bin/lib/parameterize.awk (issue #34). Item 6 (the
+// #18 errored-turn exit guard) is appended by bin/init-repo.sh separately and
+// is outside this program's scope. The awk program is a pure
 // text→text transform (variables bound via -v, no shell interpolation), so
 // it is exercisable offline: feed a minimal stock-shaped main.mts, assert
 // the full parameterized output. The expected text below is hand-derived
@@ -47,10 +49,10 @@ await run({
 });
 `;
 
-// Hand-derived expected output, straight from the documented 6-item pass:
-// (1) env-guard after the import block; (2) AFK_AGENT with model:thinking;
-// (3) run( → runResult capture; (4) agent line swapped; (5) maxIterations +
-// branchStrategy inserted; (6) sandbox pinned to the image name.
+// Hand-derived expected output, straight from spec §4's own enumeration of
+// the pass (items 1–5; item 6 is the separately-appended #18 guard):
+// item 1 thinking-as-model-suffix (AFK_AGENT line), item 2 maxIterations,
+// item 3 branchStrategy, item 4 sandbox imageName, item 5 security guard.
 const EXPECTED = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
@@ -74,7 +76,7 @@ const runResult = await run({
 });
 `;
 
-test("parameterization pass emits all 6 items over a stock-shaped main.mts", () => {
+test("parameterization pass emits spec §4 items 1–5 over a stock-shaped main.mts", () => {
   const r = runPass(STOCK);
   assert.equal(r.status, 0, `pass failed (rc=${r.status}): ${r.stderr}`);
   assert.equal(r.stdout, EXPECTED);

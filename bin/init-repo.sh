@@ -518,7 +518,7 @@ AFK_MODELS_EOF
   cp "$INIT_SC/main.mts" ".sandcastle/main.mts"
   AFK_MAIN=".sandcastle/main.mts"
   awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
-    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "6-item parameterization pass failed — stock main.mts shape unexpected."; }
+    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–5) failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
   # --- item 6: errored-turn exit guard (#18; mitigates upstream #17). pi exits
