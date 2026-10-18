@@ -502,7 +502,7 @@ generate_models_file() {
 MODELS_FILE=".sandcastle/models.json"
 MODELS_CHANGED=0
 jq '{providers: {greenpt: .providers.greenpt}}' "$MODELS_SRC" > "$MODELS_FILE.new"
-if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$MODELS_FILE.new"; then
+if secret_literal_in "$MODELS_FILE.new" || json_apikey_literal_in "$MODELS_FILE.new"; then
   rm -f "$MODELS_FILE.new"
   die "Generated models.json looks like it contains a literal key — aborted."
 fi
@@ -877,8 +877,11 @@ for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
     cp -f "$src" "$PI_CFG_DIR/$item"
     # defense-in-depth: these files get baked into the image — refuse to copy
     # anything that looks like a pasted literal API key (warn only: these are
-    # prose instructions, so a pattern hit may be legitimate documentation)
-    if grep -Eq 'sk-[A-Za-z0-9]{20}' "$PI_CFG_DIR/$item"; then
+    # prose instructions, so a pattern hit may be legitimate documentation).
+    # Word-bounded token matcher (#40): the old unanchored sk-{20} grep
+    # matched "risk-" + 20 alphanumerics; boundary-checked prefixes keep the
+    # prose, catch the tokens — and now catch the other providers' shapes too.
+    if secret_literal_in "$PI_CFG_DIR/$item"; then
       warn "$item looks like it contains a literal API key — check it before building the image!"
     fi
   else
@@ -900,9 +903,9 @@ ADV_BAKED=".sandcastle/advisor.json"
 ADVISOR_BLOCK=""
 if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
   cp -f "$HOME/.pi/agent/advisor.json" "$ADV_BAKED"
-  # Same literal-key pattern check as models.json — advisor.json carries
-  # model/effort config only, and must stay secret-free (spec §3).
-  if grep -Eq '(sk-[A-Za-z0-9]|api[_-]?key"[[:space:]]*:[[:space:]]*"[^$])' "$ADV_BAKED"; then
+  # Same literal-key check as models.json (both matchers, #62) — advisor.json
+  # carries model/effort config only, and must stay secret-free (spec §3).
+  if secret_literal_in "$ADV_BAKED" || json_apikey_literal_in "$ADV_BAKED"; then
     rm -f "$ADV_BAKED"
     warn "host advisor.json looks like it contains a secret — NOT baked."
   else

@@ -134,3 +134,83 @@ test("the gate still scans both generated-file sets (AFK + interactive call site
   assert.match(src, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/prompt\.md bin\/afk\.sh/, "AFK slice gate call site must remain");
   assert.match(src, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain");
 });
+
+// --- json_apikey_literal_in (#62): the JSON apiKey-value matcher ---------
+//
+// Second shape, second matcher (#62): models.json and advisor.json used to
+// be checked with an inline grep conflating two shapes — a bare unanchored
+// `sk-[A-Za-z0-9]` (the M10 false-positive machine) and `"apiKey": "<not
+// starting with $>"`. The JSON shape now has its own matcher; the call sites
+// compose it with the word-bounded token matcher above. Policy stays at the
+// call sites (models: die, advisor: warn); the matchers carry only shapes.
+
+function jsonLiteralIn(content) {
+  const dir = mkdirSync(join(tmpdir(), "secretgate-json-"), { recursive: true });
+  const f = join(dir, "config.json");
+  writeFileSync(f, content);
+  try {
+    return spawnSync("bash", ["-c", 'source "$LIB" && json_apikey_literal_in "$1"', "x", f], {
+      encoding: "utf8",
+      env: { ...process.env, LIB },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("json: a pasted literal apiKey trips the matcher", () => {
+  const r = jsonLiteralIn('{"providers":{"greenpt":{"apiKey":"sk-realkey12345678","models":[]}}}');
+  assert.equal(r.status, 0, "a literal apiKey value must trip the matcher");
+});
+
+test("json: an env-var reference is the convention and stays clean", () => {
+  const r = jsonLiteralIn('{"providers":{"greenpt":{"apiKey":"${GREENPT_API_KEY}","models":[]}}}');
+  assert.equal(r.status, 1, "an env-var reference must NOT trip the matcher");
+});
+
+test("json: api_key / API_KEY spellings are covered", () => {
+  for (const spelling of ["api_key", "API_KEY"]) {
+    const r = jsonLiteralIn(`{"${spelling}":"pasted-literal-value"}`);
+    assert.equal(r.status, 0, `${spelling} must trip the matcher`);
+  }
+});
+
+test("json: whitespace variants between colon and value are covered", () => {
+  const r = jsonLiteralIn('{"apiKey" :   "pasted-literal-value"}');
+  assert.equal(r.status, 0, "padded JSON must trip the matcher");
+});
+
+test("json: an empty value is not an env reference and trips too", () => {
+  const r = jsonLiteralIn('{"apiKey":""}');
+  assert.equal(r.status, 0, "a literal empty string is not an env reference — flagged like any literal");
+});
+
+test("json: a missing file is not an error and does not trip", () => {
+  const r = spawnSync("bash", ["-c", 'source "$LIB" && json_apikey_literal_in "/nonexistent/config.json"', "x"], {
+    encoding: "utf8",
+    env: { ...process.env, LIB },
+  });
+  assert.equal(r.status, 1, "missing file must be skipped, not fatal");
+});
+
+test("json: the bare unanchored sk- fragment that made M10 dangerous is gone from the installer", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  assert.ok(!src.includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must be gone from the installer");
+  assert.match(src, /secret_literal_in "\$MODELS_FILE\.new" \|\| json_apikey_literal_in "\$MODELS_FILE\.new"/, "models.json must compose both matchers");
+  assert.match(src, /secret_literal_in "\$ADV_BAKED" \|\| json_apikey_literal_in "\$ADV_BAKED"/, "advisor.json must compose both matchers");
+});
+
+test("context-file check migrates onto the word-bounded token matcher (#62)", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  assert.ok(!src.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'"), "the old unanchored sk-{20} context-file grep must be gone");
+  assert.match(src, /if secret_literal_in "\$PI_CFG_DIR\/\$item"; then/, "context files must classify via the token matcher (warn policy stays at the call site)");
+});
+
+test("migration semantics: the old sk-{20} false positive is now prose; real token shapes are caught", () => {
+  // Old behavior: unanchored sk-[A-Za-z0-9]{20} tripped on "risk-" + 20 alnum.
+  const prose = literalIn("the risk-abcdefghijklmnopqrstu in this doc is not a key\n");
+  assert.equal(prose.status, 1, "the word boundary must keep prose prose");
+  // New coverage: any provider's word-bounded shape now warns in context files.
+  const ghp = literalIn("see ghp_1234567890abcdef in the docs\n");
+  assert.equal(ghp.status, 0, "a word-bounded ghp_ token must be caught (broader than the old sk-only check)");
+});
