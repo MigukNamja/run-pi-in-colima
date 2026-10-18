@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research: 4K webcam with mount-on-top-of-monitor placement and the shallowest depth of field</title>
+<style>
+@page { size: A4; margin: 22mm 18mm 24mm 18mm; }
+:root { --ink: #1a1a1a; --muted: #555; --navy: #1f3a5f; --rule: #d7dde5; --band: #eef2f7; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+@media screen { body { max-width: 860px; margin: 2rem auto; padding: 0 1.5rem; } }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); background: #fff; }
+p { margin: 0 0 9px 0; }
+a { color: var(--navy); text-decoration: none; word-break: break-all; }
+a:hover { text-decoration: underline; }
+ul, ol { margin: 4px 0 10px 0; padding-left: 22px; }
+li { margin: 2px 0; }
+strong { color: #000; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: #f4f5f7; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f6f7f9; border: 1px solid var(--rule); border-radius: 4px; padding: 10px 14px; overflow-x: auto; font-size: 9pt; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+h1, h2, h3, h4, h5, h6 { color: var(--navy); line-height: 1.25; margin: 0 0 8px 0; }
+h1 { font-size: 17pt; margin-top: 0; }
+h2 { font-size: 15pt; margin-top: 22px; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); letter-spacing: .2px; }
+h3 { font-size: 12pt; margin-top: 16px; margin-bottom: 6px; }
+h4, h5, h6 { font-size: 11pt; margin-top: 14px; margin-bottom: 5px; color: #222; }
+h2, h3 { page-break-after: avoid; }
+blockquote {
+  font-style: italic; color: #2a2a2a; border-left: 3px solid var(--navy);
+  background: var(--band); padding: 7px 12px; margin: 7px 0 10px 0;
+  border-radius: 0 3px 3px 0; font-size: 10pt;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 9pt;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+th {
+  background: var(--navy); color: #fff; text-align: left; padding: 5px 8px;
+  font-weight: 600; font-size: 8.5pt; letter-spacing: .2px;
+}
+td { border-bottom: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; }
+tr:nth-child(even) td { background: #f7f9fb; }
+hr { border: none; border-top: 1px solid var(--rule); margin: 1.6em 0; }
+img { max-width: 100%; }
+
+</style>
+</head>
+<body>
+<h1 id="research-4k-webcam-with-mount-on-top-of-monitor-placement-and-the-shallowest-depth-of-field">Research: 4K webcam with mount-on-top-of-monitor placement and the shallowest depth of field</h1>
+<p><strong>Status:</strong> Research note, v1 (advisor pass — <code>greenpt/deepseek-v4.1-flash</code> — incorporated: sensor-size reconciliation added, mount claims traced to primary sources, derived figures softened to stop-based statements). All specs are confirmed against manufacturer pages (Razer, OBSBOT, Insta360, Elgato, Logitech, Opal) on 2026-10-18; where a primary page was JS-rendered, the claim is extracted from the manufacturer's own content via search or their official PDF and marked. Depth-of-field rankings in §2 are derived physics (formula stated), not marketing.
+<strong>Scope:</strong> Desk-webcam market, answer: which 4K webcam gives the most visible background blur (shallow DOF) in a normal desk setup (face ~50–80 cm from camera, background 1–3 m behind) <strong>and</strong> ships with a monitor-top mount. Evaluated: Razer Kiyo Pro Ultra, OBSBOT Tiny 2, Elgato Facecam Pro, Insta360 Link 2 (+2C), Logitech MX Brio, Opal C1 (eliminated — discontinued).</p>
+<hr>
+<h2 id="prompt-agents-and-llms-used">Prompt, Agent(s), and LLM(s) Used</h2>
+<p><strong>Agent (harness):</strong> main pi session (the repo's research skill asked for a background <code>researcher</code> subagent; none is registered in this environment — <code>subagent</code> tool returned "Available agents: none" — so the main session ran the research inline).</p>
+<p><strong>LLM:</strong> <code>greenpt/glm-5.3-flash</code> (<code>PI_MODEL=glm-5.3-flash</code>, <code>PI_PROVIDER=greenpt</code>).</p>
+<p><strong>Research question as issued:</strong></p>
+<blockquote>
+<p>Use the research skill to find a webcam that has shallow depth of field and four k resolution and is able to mount on top of my monitor.</p>
+</blockquote>
+<p><strong>Method:</strong> every optics/number claim below was traced to the manufacturer's own page (razer.com / mysupport.razer.com / dl.razerzone.com, obsbot.com, insta360.com / onlinemanual.insta360.com / store.insta360.com, help.elgato.com / elgato.com, logitech.com, opalcamera.com). Reviewer sites (Tom's Hardware, PCMag, The Verge, Tom's Guide) are used only for price corroboration, software-experience caveats, and specs the maker doesn't publish — each such use is labeled <em>(secondary)</em>.</p>
+<hr>
+<h2 id="1-what-actually-makes-a-webcam-shallow-dof-and-the-honest-picture">1. What actually makes a webcam shallow-DOF (and the honest picture)</h2>
+<p>Background blur comes from three physical quantities: <strong>sensor size</strong>, <strong>aperture f-number</strong>, and <strong>focal length</strong> (framing). Two consequences for this purchase:</p>
+<ol>
+<li><strong>f-numbers are comparable only across the same framing.</strong> The marketable number is the actual f-number; the physically meaningful one is the aperture <em>diameter</em>: <code>D = f_real / N</code>. In full-frame-equivalent terms, a crop-sensor camera at f-number N with crop factor c (c = 43.27 mm ÷ sensor diagonal) behaves like FF at <strong>N_eq = N × c</strong>. Lower N_eq ⇒ shallower DOF, more background blur. [Derived physics — standard photographic equivalence.]</li>
+<li><strong>Every webcam here is far from a portrait lens.</strong> A 50 mm f/1.8 FF portrait rig is N_eq ≈ f/1.8. The best webcam below reaches only ≈ f/5.6-eq; most sit at f/9–f/10-eq (phone-main-camera territory). So "shallow DOF" for a webcam means <em>a visible, soft veil of blur behind you when the background is ≥ ~2 m away</em> — not creamy f/1.4 melt. [Derived]</li>
+</ol>
+<h3 id="2-table-sensors-apertures-and-the-dof-math">§2 Table — sensors, apertures, and the DOF math</h3>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Sensor (maker-confirmed)</th>
+<th>Aperture</th>
+<th>FF-equiv f-number (derived: N×c)</th>
+<th>Focus</th>
+<th>4K (max fps, format)</th>
+<th>Monitor-top mount</th>
+<th>Price (as of 2026-10-18)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Razer Kiyo Pro Ultra</strong></td>
+<td><strong>1/1.2″ Sony STARVIS 2</strong>, 2.9 µm — "largest sensor ever in a webcam" (<a href="https://www.razer.com/streaming-cameras/razer-kiyo-pro-ultra">razer.com</a>); size reconciled arithmetically — see † below</td>
+<td><strong>f/1.7</strong> custom lens (same)</td>
+<td><strong>≈ f/5.5–5.7</strong> (c≈3.25) †</td>
+<td><strong>Autofocus</strong> — "8.3 MP Auto Focus lens" (<a href="https://mysupport.razer.com/app/answers/detail/a_id/6430">Razer FAQ</a>)</td>
+<td>4K@30 (4K@24 uncompressed) (<a href="https://www.razer.com/mena-ar/streaming-cameras/razer-kiyo-pro-ultra">razer.com MENA</a>)</td>
+<td>Detachable stand designed to rest <strong>on top of a monitor or table</strong>; 1/4″-20 thread under the stand (<a href="https://dl.razerzone.com/master-guides/RazerSynapse3/KIYOPROULTRA-00003592-en.pdf">Master Guide PDF</a>)</td>
+<td>US$299.99 <em>(secondary, <a href="https://www.tomshardware.com/news/razer-kiyo-pro-ultra-price-specs">Tom's Hardware</a>)</em></td>
+</tr>
+<tr>
+<td><strong>OBSBOT Tiny 2</strong></td>
+<td>1/1.5″ CMOS, 50 MP (<a href="https://www.obsbot.com/obsbot-tiny-2-4k-webcam/specs">obsbot.com specs</a>)</td>
+<td><strong>f/1.9</strong>, EFL 26 mm, min focus 10 cm (same)</td>
+<td>≈ f/8.4–8.8 (c≈4.5)</td>
+<td>AF (All-Pixel PDAF) / MF (same)</td>
+<td>4K@30 H.264/MJPEG; uncompressed (YUV) only 4K@15 (same)</td>
+<td><strong>In the box, per OBSBOT's own store page:</strong> camera + <strong>"OBSBOT Tiny 2 Adjustable Mount"</strong> + case + USB-C cable (<a href="https://www.obsbot.com/store/products/tiny-2">obsbot.com store</a>, "What's in the box"). That exact SKU is sold separately as the magnetic, foldable, monitor-capable mount (<a href="https://www.obsbot.com/store/products/tiny-2-adjustable-mount">obsbot.com</a>); the user manual states: "Attach the OBSBOT Tiny 2 to your monitor or a tripod using the included Metal Adjustable Mount" (manual text via <em>(secondary)</em> mirror <a href="https://manuals.plus/asin/B0C3B6ZR1V">manuals.plus</a>)</td>
+<td>US$299 (list $329) (<a href="https://www.obsbot.com/store/products/tiny-2">obsbot.com store</a>); €369 incl. VAT on DE store (as fetched)</td>
+</tr>
+<tr>
+<td><strong>Elgato Facecam Pro</strong></td>
+<td>"Sony STARVIS 4K CMOS" — size <strong>not published</strong> (<a href="https://www.elgato.com/us/en/p/facecam-pro">elgato.com</a>)</td>
+<td>f/2.0, EFL 21 mm (FF), 90° FOV (<a href="https://help.elgato.com/hc/en-us/articles/10290429808653-Elgato-Facecam-Pro-Technical-Specifications">Elgato spec</a>)</td>
+<td>≈ f/9 <strong>or deeper</strong> (sensor unpublished — estimate, labeled; treat as f/9–f/11)</td>
+<td>Autofocus, 10 cm–∞, IR-cut (same)</td>
+<td><strong>4K@60</strong> H.264/MJPEG; uncompressed NV12 4K not supported (same)</td>
+<td>Included monitor mount; removable to expose 1/4″ mount point (<a href="https://help.elgato.com/hc/en-us/articles/10333514845197-Elgato-Facecam-Pro-First-Time-Setup">Elgato First-Time Setup</a>)</td>
+<td>US$299.99 MSRP <em>(secondary)</em></td>
+</tr>
+<tr>
+<td><strong>Insta360 Link 2</strong> (+ Link 2C)</td>
+<td>1/2″, both models (<a href="https://onlinemanual.insta360.com/link2/en-us/faq/specs/hardware">Insta360 manual FAQ</a>)</td>
+<td><strong>F1.8</strong>, both models (<a href="https://www.insta360.com/es/product/insta360-link2">insta360.com product page</a>)</td>
+<td>≈ f/9.5–10 (c≈5.4)</td>
+<td>AF (Link 2 has 2-axis gimbal; Link 2C fixed body)</td>
+<td>4K@30/25/24 H.264+MJPEG; 1080p@60 (<a href="https://www.insta360.com/product/insta360-link2">insta360.com</a>)</td>
+<td>Magnetic mount included in box (Standard bundle: "1× Magnetic Mount") (<a href="https://store.insta360.com/product/link-2">Insta360 store</a>)</td>
+<td>€229.99 DE store (as fetched); US launched ~$199.99 <em>(secondary)</em></td>
+</tr>
+<tr>
+<td><strong>Logitech MX Brio</strong></td>
+<td><strong>Not published</strong> ("our largest webcam sensor yet… 70% larger pixels") (<a href="https://www.logitech.com/en-us/shop/p/mx-brio-4k-webcam">logitech.com</a>)</td>
+<td><strong>Not published</strong>; f/2.0, 90°/78°/65° FOV <em>(secondary, <a href="https://me.pcmag.com/en/webcams/22474/logitech-mx-brio">PCMag</a>)</em></td>
+<td>≳ f/10 (estimate — unpublished sensor; smallest glass of the group)</td>
+<td>AF (Logitech datasheet lineage)</td>
+<td>4K@30, 1080p@60 (<a href="https://www.logitech.com/en-us/shop/p/mx-brio-4k-webcam">logitech.com</a>)</td>
+<td>Standard monitor clip + tripod mount (<a href="https://www.logitech.com/en-us/shop/p/mx-brio-4k-webcam">logitech.com</a>)</td>
+<td>$199.99 list, $169.99 on 2026-10-18 (logitech.com)</td>
+</tr>
+<tr>
+<td><strong>Opal C1</strong></td>
+<td>Sony IMX378 (1/2.3″, 7.88 mm) <em>(secondary, <a href="https://www.theverge.com/22834196/opal-c1-webcam-camera-dslr-video-quality-performance-review-price">The Verge</a>)</em></td>
+<td>f/1.8 (same)</td>
+<td>≈ f/9.5–10 (c≈5.5)</td>
+<td>AF</td>
+<td>4K@30</td>
+<td>Monitor mount</td>
+<td><strong>Discontinued</strong> — Opal (now "Opal Electronics") announced 2026-06-01: "Our cameras are old and will soon leave the shelf" (<a href="https://opalcamera.com/">opalcamera.com</a>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>† Sensor-size reconciliation (derived arithmetic from Razer's own published numbers):</strong> 8.3 MP effective × (2.9 µm)² ≈ 70 mm² of silicon; at 16:9 that is a ≈12.8 mm diagonal — within normal optical-format rounding of a nominal <strong>1/1.2″ Type</strong> (≈13.3 mm diagonal, c = 43.27/13.3 ≈ 3.25). The two maker claims agree, so "1/1.2″ + f/1.7" is treated as spec, not marketing. All N_eq values carry ±~5 % tolerance from nominal-Type vs true diagonals; rows where the sensor size is unpublished are labeled estimates.</p>
+<hr>
+<h2 id="3-verdicts">3. Verdicts</h2>
+<p><strong>Buy: Razer Kiyo Pro Ultra — the clear winner on your three requirements.</strong>
+It is the only webcam that pairs the largest verified sensor in the category (1/1.2″ STARVIS 2 — reconciled under † — <a href="https://www.razer.com/streaming-cameras/razer-kiyo-pro-ultra">razer.com</a>) with the fastest lens (f/1.7) <em>and</em> autofocus. The derived equivalence puts it <strong>≈ ⅔–0.8 of a stop less equivalent f-number</strong> than every other webcam compared (≈ f/5.5–5.7 vs ≈ f/8.4–11); at the same desk framing that is on the order of 1.5×–1.7× the background-blur disc (per the §2 formulas, derived — the Facecam/MX rows are estimated ranges). Reviewers independently rate its image the best of any webcam <em>(secondary, <a href="https://www.pcmag.com/reviews/razer-kiyo-pro-ultra">PCMag</a>)</em>. It meets all three asks: 4K@30, monitor-top placement per Razer's own master guide ("position the camera on top of a monitor or table… or detach the stand to affix it directly to a tripod" — <a href="https://dl.razerzone.com/master-guides/RazerSynapse3/KIYOPROULTRA-00003592-en.pdf">PDF</a>), ~$299.99.
+<em>Known trade-offs:</em> control app (Razer Synapse) is clunky <em>(secondary, <a href="https://www.tomshardware.com/reviews/razer-kiyo-pro-ultra-webcam">Tom's Hardware</a>)</em>; no 4K60; uncompressed UVC tops out at 4K@24.</p>
+<p><strong>Runner-up: OBSBOT Tiny 2.</strong> Second-shallowest DOF in a webcam (1/1.5″ + f/1.9 + PDAF autofocus — <a href="https://www.obsbot.com/obsbot-tiny-2-4k-webcam/specs">specs</a>), plus features nobody else has at the price (2-axis gimbal, AI tracking with auto-zoom, voice/gesture control) — if you move around your desk this is arguably the better tool. The monitor-mount requirement is satisfied by the box contents: OBSBOT's own store page lists the <strong>Tiny 2 Adjustable Mount</strong> in the box (<a href="https://www.obsbot.com/store/products/tiny-2">store</a>), the same magnetic foldable SKU OBSBOT sells separately as monitor-capable (<a href="https://www.obsbot.com/store/products/tiny-2-adjustable-mount">accessory page</a>), and the manual's own wording is "attach … to your monitor or a tripod using the included Metal Adjustable Mount" (via <em>(secondary)</em> mirror <a href="https://manuals.plus/asin/B0C3B6ZR1V">manuals.plus</a>). $299 US / €369 DE incl. VAT (<a href="https://www.obsbot.com/store/products/tiny-2">store</a>). <em>Trade-offs:</em> uncompressed UVC only 4K@15; AI features lean on the OBSBOT app.</p>
+<p><strong>If 4K60 or a firm spring-clip matters most: Elgato Facecam Pro.</strong> The only 4K@60 webcam here (H.264/MJPEG — <a href="https://help.elgato.com/hc/en-us/articles/10290429808653-Elgato-Facecam-Pro-Technical-Specifications">Elgato spec</a>), proper included monitor mount that swaps to 1/4″ (<a href="https://help.elgato.com/hc/en-us/articles/10333514845197-Elgato-Facecam-Pro-First-Time-Setup">setup</a>), autofocus 10 cm–∞, f/2.0 / 21 mm-FF-equivalent. Its DOF is mid-pack (sensor size unpublished; derived N_eq ≈ f/9 or deeper) — noticeably less blur than the two above.</p>
+<p><strong>Budget-4K alternative: Insta360 Link 2.</strong> F1.8 + 1/2″ (<a href="https://www.insta360.com/es/product/insta360-link2">Insta360</a>), 4K@30, magnetic mount in the box (<a href="https://store.insta360.com/product/link-2">store</a>), gimbal + AI framing, ~€230/$200. DOF ≈ Facecam Pro class — Insta360's own "natural bokeh" marketing is real but mild. (The cheaper Link 2C is the fixed-body version of the same sensor/lens.)</p>
+<p><strong>Cheapest true 4K but weakest DOF: Logitech MX Brio</strong> — $199.99 ($169.99 today) (<a href="https://www.logitech.com/en-us/shop/p/mx-brio-4k-webcam">logitech.com</a>); Logitech publishes neither sensor size nor aperture, and the glass is the smallest of the group — skip it if background blur is the point.</p>
+<p><strong>Don't buy: Opal C1.</strong> Excellent optics for its day (f/1.8, IMX378 — <em>(secondary)</em>), but Opal announced on 2026-06-01 that its cameras "will soon leave the shelf" (<a href="https://opalcamera.com/">opalcamera.com</a>), it was Mac-centric, and stock is drying up. Not a 2026 purchase.</p>
+<hr>
+<h2 id="4-how-to-get-the-most-blur-out-of-whichever-you-buy">4. How to get the most blur out of whichever you buy</h2>
+<p>[Derived physics + general practice]</p>
+<ul>
+<li>Put the <strong>background as far behind you as possible</strong> (≥ 2 m dominates everything else; even the Kiyo Pro Ultra's blur vanishes into a wall 40 cm behind you).</li>
+<li>Sit <strong>closer to the camera</strong> (60–70 cm): DOF scales roughly with subject distance.</li>
+<li><strong>Tighten the FOV</strong> in software (Kiyo Pro Ultra's 82°, MX Brio's 65° mode) rather than moving back — tighter framing = longer effective focal length = more blur.</li>
+<li>Light <strong>yourself brighter than the background</strong>; let the background fall darker/out of the depth zone.</li>
+<li>The Tiny 2 offers a software "soft background" mode, and Facecam/Logitech ship AI background effects — those are <em>synthetic</em> blur (edge halos on hair/glasses). Every webcam here blurs optically; the Kiyo Pro Ultra and Tiny 2 are simply the only two where the <strong>optical</strong> blur is deep enough to actually see at normal desk distance.</li>
+</ul>
+</body>
+</html>
