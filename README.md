@@ -21,8 +21,8 @@ Then, inside the repo:
      npm run sandcastle        # = npx tsx .sandcastle/main.mts
 
 ## Interactive mode (pi TUI in the sandbox)
-  .sandcastle/pi-tui.sh             # pi TUI in the container, bound to your working tree
-  .sandcastle/pi-tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
+  bin/tui.sh             # pi TUI in the container, bound to your working tree
+  bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
 Same Docker sandbox and key posture as AFK (head strategy: the container
 bind-mounts your working tree — edits/commits land on your current branch).
 Your host skills (~/.agents/skills) are mounted read-only into the sandbox;

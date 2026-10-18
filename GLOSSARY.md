@@ -2,7 +2,7 @@
 
 Canonical vocabulary for the two-mode sandbox install. Source: wayfinder map [#1](docs/specs/install-refactor.md).
 
-**interactive install** — A sandbox provisioning (default mode of `bin/init-repo.sh`) in which a human drives pi inside the container via the TUI launcher (`pi-tui.sh` → `tui.mts`). Full QoL image: gh, extensions, context files, fd/rg/uv.
+**interactive install** — A sandbox provisioning (default mode of `bin/init-repo.sh`) in which a human drives pi inside the container via the TUI launcher (`bin/tui.sh` → `tui.mts`). Full QoL image: gh, extensions, context files, fd/rg/uv.
 
 **AFK install** — A sandbox provisioning (`bin/init-repo.sh --afk`) for unattended runs via the stock Sandcastle runner (`npm run sandcastle`). Minimal image, stock `github-issues` tracker, parameterized stock `main.mts` (`maxIterations: 3`, `merge-to-head`).
 

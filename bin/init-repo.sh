@@ -23,8 +23,8 @@
 #   --afk                   AFK install: unattended runner instead of the TUI
 #   --clean                 uninstall: remove .sandcastle/ and the devDependencies
 #                           this script added (@ai-hero/sandcastle, tsx, zod),
-#                           then exit. Also removes the bin/afk.sh launcher
-#                           (bin/init-repo.sh itself is kept). Asks for
+#                           then exit. Also removes the bin/afk.sh + bin/tui.sh
+#                           launchers (bin/init-repo.sh itself is kept). Asks for
 #                           confirmation (skipped with --yes; non-TTY without
 #                           --yes aborts).
 #   --yes                   auto-confirm the --clean prompt (does NOT bypass
@@ -70,7 +70,7 @@
 #   5. Write .sandcastle/tui.mts (sandcastle interactive() entry: runs the pi TUI
 #      inside the container; head strategy bind-mounts THIS working tree, and
 #      ~/.agents/skills is mounted read-only so all your pi skills work) and
-#      .sandcastle/pi-tui.sh (launcher). Re-running with new --model/--thinking
+#      bin/tui.sh (launcher). Re-running with new --model/--thinking
 #      rewrites both — no image rebuild needed.
 #   5b. Install pi extensions for the sandbox (rooted at .sandcastle/.pi/):
 #       - loose files from ~/.pi/agent/extensions -> .sandcastle/.pi/extensions
@@ -95,14 +95,14 @@
 #   image is left in place (a `docker rmi` hint is printed).
 #
 # Re-running is idempotent: existing .sandcastle files are kept, tui.mts +
-# pi-tui.sh are regenerated (so new script features and --model/--thinking
+# bin/tui.sh are regenerated (so new script features and --model/--thinking
 # changes apply without a rebuild), afk.sh is regenerated on --afk runs,
 # Dockerfile blocks are upgraded in place.
 #
 # Launch afterwards (from the repo):
-#   .sandcastle/pi-tui.sh               # TUI bound to your working tree
-#   .sandcastle/pi-tui.sh "some prompt" # start with an initial prompt
-#   .sandcastle/pi-tui.sh -c            # continue the most recent sandbox session
+#   bin/tui.sh               # TUI bound to your working tree
+#   bin/tui.sh "some prompt" # start with an initial prompt
+#   bin/tui.sh -c            # continue the most recent sandbox session
 #   bin/afk.sh                          # --afk mode: build-if-needed + headless ticket-queue run
 #
 set -euo pipefail
@@ -201,8 +201,8 @@ IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
 # --- --clean: uninstall — remove everything the init scripts installed into the
 #     repo, then exit. Removes .sandcastle/ (Dockerfile, main/tui.mts,
-#     pi-tui.sh, .pi/ context + extensions, .env, models.json, sessions,
-#     caches, build hash), the bin/afk.sh launcher, and the devDependencies
+#     .pi/ context + extensions, .env, models.json, sessions, caches, build
+#     hash), the bin/afk.sh + bin/tui.sh launchers, and the devDependencies
 #     the scripts add
 #     (@ai-hero/sandcastle, tsx, zod). Runs BEFORE the docker/jq checks so an
 #     uninstall works even without a running daemon.
@@ -213,7 +213,7 @@ if [[ "$CLEAN" -eq 1 ]]; then
   # .env secrets / session history silently).
   NEEDS_CONFIRM=0
   [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
-  [[ -f bin/afk.sh ]] && NEEDS_CONFIRM=1
+  [[ -f bin/afk.sh || -f bin/tui.sh ]] && NEEDS_CONFIRM=1
   grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
   if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
     if [[ -t 0 ]]; then
@@ -236,10 +236,11 @@ if [[ "$CLEAN" -eq 1 ]]; then
   else
     info "no .sandcastle/ directory — nothing to remove there"
   fi
-  if [[ -f bin/afk.sh ]]; then
-    rm -f bin/afk.sh
-    info "removed bin/afk.sh (launcher — bin/init-repo.sh itself is kept)"
-  fi
+  for L in bin/afk.sh bin/tui.sh; do
+    [[ -f $L ]] || continue
+    rm -f "$L"
+    info "removed $L (launcher — bin/init-repo.sh itself is kept)"
+  done
   if [[ -f package.json ]] && have node && have npm; then
     REMOVED_DEPS=""
     for dep in "@ai-hero/sandcastle" "tsx" "zod"; do
@@ -445,7 +446,7 @@ fi
 # applies, made deterministic: the REAL stock init runs in a scratch dir
 # (byte-identical output; no bespoke templates anywhere) and the AFK-owned
 # files are copied in. Interactive-owned files (Dockerfile, tui.mts,
-# pi-tui.sh, .pi/ dirs — §5) are never read or written here.
+# bin/tui.sh, .pi/ dirs — §5) are never read or written here.
 if [[ "$AFK" -eq 1 ]]; then
   info "AFK mode: stock init → Dockerfile.afk → 6-item pass → image $IMAGE_AFK."
   SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
@@ -599,7 +600,7 @@ AFK_GUARD_EOF
   done
 
   # --- AFK launcher bin/afk.sh — written EVERY --afk run (like
-  # --- pi-tui.sh: regenerated; hand-edits are lost). Generic tooling: parses
+  # --- bin/tui.sh: regenerated; hand-edits are lost). Generic tooling: parses
   # --- the image tag from main.mts (single source of truth), rebuilds only
   # --- when Dockerfile.afk/models.json changed, then execs main.mts.
   mkdir -p bin
@@ -920,7 +921,7 @@ generate_models_file
 
 # --- 2c) extensions: loose files into .sandcastle/.pi/extensions -----------------
 # The repo dir is the source of truth for loose extension files; the image COPYs
-# them (build-time baseline) and pi-tui.sh re-syncs them at every container
+# them (build-time baseline) and bin/tui.sh re-syncs them at every container
 # start (freshness without a rebuild). npm-packaged extensions can't be file-
 # copied (their node_modules deps live in pi's package root) — those are baked
 # in the Dockerfile in step 3. Re-runs refresh the listed items without
@@ -1127,7 +1128,7 @@ info "Writing .sandcastle/tui.mts (model=$MODEL, thinking=$THINKING)…"
 cat > .sandcastle/tui.mts <<TUI_EOF
 // tui.mts — interactive pi TUI inside the Sandcastle sandbox.
 // Generated by init-repo.sh. Re-run init-repo.sh with new --model/--thinking to
-// regenerate. Launch via .sandcastle/pi-tui.sh (or: npx tsx .sandcastle/tui.mts).
+// regenerate. Launch via bin/tui.sh (or: npx tsx .sandcastle/tui.mts).
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -1330,18 +1331,26 @@ try {
 }
 TUI_EOF
 
-info "Writing .sandcastle/pi-tui.sh (launcher)…"
-cat > .sandcastle/pi-tui.sh <<'LAUNCHER_EOF'
+info "Writing bin/tui.sh (launcher)…"
+mkdir -p bin
+# Legacy path migration: the launcher moved from .sandcastle/ to bin/ and was
+# renamed (issue #22). Interactive-owned — safe to delete; if git-tracked,
+# commit the deletion.
+if [[ -f .sandcastle/pi-tui.sh ]]; then
+  rm -f .sandcastle/pi-tui.sh
+  info "removed legacy .sandcastle/pi-tui.sh (launcher moved to bin/tui.sh — commit the deletion)"
+fi
+cat > bin/tui.sh <<'LAUNCHER_EOF'
 #!/usr/bin/env bash
 #
-# pi-tui.sh — launch the pi agent TUI inside this repo's Sandcastle sandbox.
+# tui.sh — launch the pi agent TUI inside this repo's Sandcastle sandbox.
 # Generated by init-repo.sh (re-run init-repo.sh to regenerate tui.mts defaults).
 #
 # Usage:
-#   .sandcastle/pi-tui.sh                  # TUI, bound to your working tree
-#   .sandcastle/pi-tui.sh "initial prompt" # start with an initial prompt
-#   .sandcastle/pi-tui.sh -c               # continue the most recent session
-#   .sandcastle/pi-tui.sh -r               # pick a session to resume
+#   bin/tui.sh                  # TUI, bound to your working tree
+#   bin/tui.sh "initial prompt" # start with an initial prompt
+#   bin/tui.sh -c               # continue the most recent session
+#   bin/tui.sh -r               # pick a session to resume
 #
 # The GreenPT key comes from .sandcastle/.env only (0600, gitignored).
 # Run from a real terminal — the TUI needs a TTY.
@@ -1375,7 +1384,7 @@ else
   exec npx --yes tsx .sandcastle/tui.mts "$@"
 fi
 LAUNCHER_EOF
-chmod +x .sandcastle/pi-tui.sh
+chmod +x bin/tui.sh
 
   # --- secret-literal gate over the interactive-generated files (spec §8)
   secret_literal_gate "$DF" .sandcastle/tui.mts
@@ -1512,13 +1521,13 @@ cat <<NEXT_EOF
 Interactive sandbox ready. Launch the pi TUI in THIS repo:
 
   cd $REPO
-  .sandcastle/pi-tui.sh        # TUI, bound to your working tree
-  .sandcastle/pi-tui.sh "fix the lint errors"   # with an initial prompt
-  .sandcastle/pi-tui.sh -c     # continue your most recent sandbox session
+  bin/tui.sh                  # TUI, bound to your working tree
+  bin/tui.sh "fix the lint errors"   # with an initial prompt
+  bin/tui.sh -c               # continue your most recent sandbox session
 
 How it behaves:
   - Re-running this script is SAFE and picks up new features: .sandcastle/tui.mts
-    and .sandcastle/pi-tui.sh are regenerated (the image rebuilds only when the
+    and bin/tui.sh are regenerated (the image rebuilds only when the
     Dockerfile or baked models.json actually changed — a tui-only re-run skips it).
   - The container bind-mounts THIS working tree (head strategy): edits and
     commits you make in the TUI land on your current branch directly.
