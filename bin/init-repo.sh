@@ -395,21 +395,11 @@ grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '
 # placeholder values all fail — classified AFTER quote stripping and trimming
 # (bin/lib/envcheck.sh, #39 M8): a quoted placeholder like KEY="PASTE_…" used
 # to slip through and reach the API as a literal key once quotes were stripped
-# downstream. Values are never echoed — only key names.
-MISSING_KEYS=""
-PLACEHOLDER_KEYS=""
+# downstream. The refusal is the key gate's canonical message (#56) — the
+# module owns it; values are never echoed — only key names.
 for REQ_KEY in GREENPT_API_KEY GH_TOKEN; do
-  case "$(env_secret_problem "$ENV_FILE" "$REQ_KEY")" in
-    missing)     MISSING_KEYS="$MISSING_KEYS $REQ_KEY" ;;
-    placeholder) PLACEHOLDER_KEYS="$PLACEHOLDER_KEYS $REQ_KEY" ;;
-  esac
+  env_require_key "$ENV_FILE" "$REQ_KEY"
 done
-if [[ -n "$MISSING_KEYS" || -n "$PLACEHOLDER_KEYS" ]]; then
-  die "Missing/placeholder key(s) in $ENV_FILE — missing:$MISSING_KEYS placeholder:$PLACEHOLDER_KEYS
-Edit the file (0600, gitignored), paste a dedicated low-limit key after each
-'KEY=' line — unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are
-caught too) — then re-run this installer. Nothing has been provisioned yet."
-fi
 info "key check OK: $ENV_FILE has all required keys (values not shown)."
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
@@ -442,13 +432,10 @@ jq -e '.providers.greenpt' "$MODELS_SRC" >/dev/null 2>&1 \
 #       Container images are re-buildable artifacts; a literal key baked into a
 #       Dockerfile is a leaked credential.
 APIKEY_REF="$(jq -r '.providers.greenpt.apiKey // ""' "$MODELS_SRC")"
-# bash 3.2-safe: keep the regex in a variable (unquoted expansions in [[ =~ ]] are not split)
-APIKEY_RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
-[[ "$APIKEY_REF" =~ $APIKEY_RE ]] \
+KEY_VAR_NAME="$(env_var_ref_name "$APIKEY_REF")" \
   || die "Your models.json greenpt.apiKey is NOT an env-var reference (got: <redacted non-ref value>).
 Refusing to continue: bake env-var references into images, never literal keys.
 Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env."
-KEY_VAR_NAME="$(printf '%s' "$APIKEY_REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
 # M9 (#39): everything downstream is wired to exactly ONE supported name —
 # the .env template, the generated no-inheritance guards, both launchers.
 # A differently-named reference would install "successfully" and fail auth at
@@ -710,10 +697,7 @@ ENVF=.sandcastle/.env
 source bin/lib/envcheck.sh \
   || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 for k in GREENPT_API_KEY GH_TOKEN; do
-  case "$(env_secret_problem "$ENVF" "$k")" in
-    missing)     die "missing $k in $ENVF — edit it (0600, gitignored) and paste the key, then re-run." ;;
-    placeholder) die "placeholder $k in $ENVF — paste the real key unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too), then re-run." ;;
-  esac
+  env_require_key "$ENVF" "$k"
 done
 [[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \
   || warn "$ENVF is not 0600 — chmod 600 $ENVF."
@@ -741,13 +725,12 @@ else
   # Smoke test — ONE container for all four checks (a bad rebuild must fail
   # here, not burn a headless run). pi --version is warn-only, as before.
   REF="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).providers.greenpt.apiKey)' "$MODELS")"
-  RE='^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$'
-  [[ $REF =~ $RE ]] || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
+  REF_NAME="$(env_var_ref_name "$REF")" \
+    || die "$MODELS greenpt.apiKey is NOT an env-var reference — literal keys must never be baked (use \"\${GREENPT_API_KEY}\"; the value lives in $ENVF)."
   # M9 (#39): re-check the var NAME at launch — a hand-edited models.json
   # pointing at another name would pass the shape check and fail auth at
   # first request (the runner's no-inheritance guards delete only the wired
   # names). Fail here, not mid-run.
-  REF_NAME="$(printf '%s' "$REF" | sed -E 's/^\$\{?([A-Za-z_][A-Za-z0-9_]*).*/\1/')"
   [[ "$REF_NAME" == "GREENPT_API_KEY" ]] \
     || die "$MODELS greenpt.apiKey references \${$REF_NAME} — only \${GREENPT_API_KEY} is supported (the runner's no-inheritance guards are wired to that name). Fix $MODELS (re-run bin/init-repo.sh if unsure)."
   info "Smoke test: pi config + gh + perms inside $IMG ..."
@@ -1481,7 +1464,15 @@ cat > bin/tui.sh <<'LAUNCHER_EOF'
 # file is written only after a verified build, so a failed build retries next
 # launch.
 #
-# The GreenPT key comes from .sandcastle/.env only (0600, gitignored).
+# The key gate (issues #55–#57): the preflight sources bin/lib/envcheck.sh and
+# requires GREENPT_API_KEY + GH_TOKEN via env_require_key — the SAME rule the
+# installer's gate and bin/afk.sh apply. One rule, three thin adapters: the
+# classification, the canonical refusal and its wording live ONLY in the
+# module, so the three entry points cannot drift. Posture is fail-closed: a
+# missing or placeholder value (quoted/padded placeholders like
+# KEY="PASTE_…" included) refuses to launch — BEFORE any image build — naming
+# the key, the reason and the fix, never echoing the value. Keys come only
+# from .sandcastle/.env (0600, gitignored).
 # Run from a real terminal — the TUI needs a TTY.
 set -euo pipefail
 
@@ -1505,10 +1496,14 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
-if ! grep -q '^GREENPT_API_KEY=.\+' .sandcastle/.env 2>/dev/null; then
-  echo "WARNING: .sandcastle/.env has no key — pi will fail on the first request." >&2
-  echo "         Paste a DEDICATED low-limit key into .sandcastle/.env (0600, gitignored)." >&2
-fi
+# --- key gate (issues #55–#57): source-or-die the module (the AFK launcher's
+# --- existing pattern), then require both keys — BEFORE the image build.
+ENVF=.sandcastle/.env
+source bin/lib/envcheck.sh \
+  || { echo "ERROR: bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+for k in GREENPT_API_KEY GH_TOKEN; do
+  env_require_key "$ENVF" "$k"
+done
 
 # --- build-if-needed: interactive image (tag parsed from the runner) ------------
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash

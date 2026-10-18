@@ -14,4 +14,6 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **scaffold** — The `.sandcastle/` directory an installer run provisions: slice files (interactive-authored vs stock-init, owned per spec §5), shared files (`models.json`, `.env`, `.env.example`, `.gitignore`), and both Dockerfiles. Both slices coexist in one scaffold, written by one installer run.
 
+**key gate** — The fail-closed rule that `GREENPT_API_KEY` and `GH_TOKEN` in `.sandcastle/.env` hold real, unquoted values: classification runs after quote stripping and whitespace trimming, so a missing, empty, or `PASTE_`-placeholder value (quoted/padded included) refuses with the single canonical message — key name, reason, fix; values are never echoed. One module owns the rule (`bin/lib/envcheck.sh`); the installer's gate and the two launcher preflights (`bin/afk.sh`, `bin/tui.sh`) are thin adapters that cannot drift. The launchers gate before any image build, so a bad key never pays for a build (#39, #55–#57; enforces ADR-0002).
+
 **parameterization pass** — The single generation-time edit set the installer applies to stock-init output: thinking-as-model-suffix, `maxIterations: 20`, `branchStrategy: merge-to-head`, `docker({imageName})`, and the no-inheritance security guard. All stock syntax, hand-editable afterwards.

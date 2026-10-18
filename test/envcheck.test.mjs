@@ -184,15 +184,120 @@ test("problem: the last KEY= line wins for duplicate keys", () => {
   });
 });
 
+// --- env_require_key: the canonical refusal (#56) -----------------------
+//
+// The refusal wording lives ONLY in the module and must name the key, state
+// the reason and state the fix — never echo the value. These tests pin the
+// full canonical text (the launchers' equality is asserted on real bytes in
+// #57's spawn tests).
+
+function requireKey(file, key) {
+  return spawnSync("bash", ["-c", 'source "$LIB" && env_require_key "$1" "$2"', "x", file, key], {
+    encoding: "utf8", env: { ...process.env, LIB },
+  });
+}
+
+test("require: an ok key returns 0 silently", () => {
+  withEnvFile("GH_TOKEN=ghp_realvalue123\n", (f) => {
+    const r = requireKey(f, "GH_TOKEN");
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "");
+    assert.equal(r.stderr, "");
+  });
+});
+
+test("require: a missing key dies with the canonical message (key, reason, fix)", () => {
+  withEnvFile("GREENPT_API_KEY=sk-realvalue\n", (f) => {
+    const r = requireKey(f, "GH_TOKEN");
+    assert.equal(r.status, 1, "any classification problem must die");
+    assert.equal(
+      r.stderr,
+      `ERROR: GH_TOKEN is missing from ${f} — edit ${f} (0600, gitignored) and paste the real key after GH_TOKEN= unquoted (quoted/padded placeholders like KEY="PASTE_…" are caught too), then re-run.\n`,
+      "the canonical message must be pinned byte-for-byte (names the key, states the reason, states the fix)",
+    );
+    assert.ok(!r.stderr.includes("sk-realvalue"), "the value must never be echoed");
+  });
+});
+
+test("require: a placeholder key (quoted/padded) dies with the canonical message", () => {
+  withEnvFile('GH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n', (f) => {
+    const r = requireKey(f, "GH_TOKEN");
+    assert.equal(r.status, 1);
+    assert.equal(
+      r.stderr,
+      `ERROR: GH_TOKEN in ${f} is a placeholder — replace it with the real key after GH_TOKEN= unquoted (quoted/padded placeholders like KEY="PASTE_…" are caught too), then re-run.\n`,
+      "the canonical message must be pinned byte-for-byte (names the key, states the reason, states the fix)",
+    );
+  });
+});
+
+test("require: the module defines no die — a host die() is never overridden", () => {
+  const r = runLib('declare -F die >/dev/null && echo DEFINED || echo ABSENT');
+  assert.equal(r.stdout, "ABSENT\n", "sourcing envcheck.sh must not clobber a host die() (env_die is the module's own renderer)");
+});
+
+// --- env_var_ref_name: the shared env-ref parse (#56, was #39 M9) --------
+
+function refName(value) {
+  return spawnSync("bash", ["-c", 'source "$LIB" && env_var_ref_name "$1"', "x", value], {
+    encoding: "utf8", env: { ...process.env, LIB },
+  });
+}
+
+test("ref: $VAR prints the variable name", () => {
+  const r = refName("$GREENPT_API_KEY");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "GREENPT_API_KEY");
+});
+
+test("ref: ${VAR} prints the variable name", () => {
+  const r = refName("${GREENPT_API_KEY}");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "GREENPT_API_KEY");
+});
+
+test("ref: brace-dropped variants still yield the name (verdict-preserving, same shape as the old pair)", () => {
+  // "${VAR" and "$VAR}" passed the hand-copied regex+sed pair before #56 —
+  // every existing verdict must stay exactly as it was.
+  for (const v of ["${GREENPT_API_KEY", "$GREENPT_API_KEY}"]) {
+    const r = refName(v);
+    assert.equal(r.status, 0, `"${v}" must still parse (${r.stderr})`);
+    assert.equal(r.stdout, "GREENPT_API_KEY");
+  }
+});
+
+test("ref: non-refs fail with no output", () => {
+  // literal keys, bare names, sigil-less junk, trailing garbage
+  for (const v of ["sk-literal-key", "GREENPT_API_KEY", "ghp_x", "${GREENPT_API_KEY}x", "$GREENPT_API_KEY x", "$$GREENPT_API_KEY"])
+    {
+      const r = refName(v);
+      assert.equal(r.status, 1, `"${v}" must fail`);
+      assert.equal(r.stdout, "", `"${v}" must print nothing`);
+    }
+});
+
+test("ref: malformed ${} fails", () => {
+  for (const v of ["${}", "${1BAD}", "$1BAD", ""]) {
+    const r = refName(v);
+    assert.equal(r.status, 1, `"${v}" must fail`);
+    assert.equal(r.stdout, "");
+  }
+});
+
 // --- M9 + wiring: installer gate and AFK launcher preflight ------------
 
-test("installer sources the lib and its gate uses quote-aware classification", () => {
+// The key gate's canonical refusal (#56): the exact wording lives only in
+// bin/lib/envcheck.sh; the two structural tests below assert the adapters
+// call it instead of carrying their own classify/die loops.
+test("installer sources the lib and its gate is a thin env_require_key adapter", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envcheck\.sh"$/m, "installer must source bin/lib/envcheck.sh");
-  assert.match(src, /env_secret_problem "\$ENV_FILE" "\$REQ_KEY"/, "the gate must classify via env_secret_problem");
+  assert.match(src, /env_require_key "\$ENV_FILE" "\$REQ_KEY"/, "the gate must refuse via env_require_key");
+  assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the installer");
+  assert.ok(!src.includes("MISSING_KEYS"), "the old collect-then-die loop must be gone");
   assert.ok(
-    !src.includes('"$REQ_VAL" == PASTE_*'),
-    "the old raw placeholder check (quote-blind) must be gone",
+    !src.includes("Missing/placeholder key(s)"),
+    "the old inline per-classification die message must be gone (module-owned wording)",
   );
 });
 
@@ -206,15 +311,29 @@ test("M9: the installer refuses a models.json reference to any other var name", 
   assert.match(src, /wired to that name/, "the die message must name the supported ref");
 });
 
+test("env-ref parse is module-owned (#56): no hand-copied regex+sed pair remains", () => {
+  const installer = readFileSync(INSTALLER, "utf8");
+  const afk = readFileSync(AFK, "utf8");
+  for (const [name, src] of [["installer", installer], ["afk.sh", afk]]) {
+    assert.match(src, /env_var_ref_name/, `${name} must parse refs via env_var_ref_name`);
+    assert.ok(!src.includes("sed -E 's/^\\$"), `${name} must not carry the hand-copied sed extraction`);
+    assert.ok(!src.includes("\\{?[A-Za-z_][A-Za-z0-9_]*\\}?"), `${name} must not carry the hand-copied ref regex`);
+  }
+  const lib = readFileSync(LIB, "utf8");
+  assert.match(lib, /env_var_ref_name\(\)/, "the module must define env_var_ref_name");
+});
+
 test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launcher", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /cp "\$SCRIPT_DIR\/lib\/envcheck\.sh" bin\/lib\/envcheck\.sh/, "the lib must be installed next to the generated launchers");
 });
 
-test("AFK launcher preflight uses the lib (M8) and re-checks the models.json var name (M9)", () => {
+test("AFK launcher preflight is a thin env_require_key adapter and re-checks the models.json var name (M9)", () => {
   const src = readFileSync(AFK, "utf8");
   assert.match(src, /source bin\/lib\/envcheck\.sh/, "afk.sh must source the shipped lib");
-  assert.match(src, /env_secret_problem "\$ENVF" "\$k"/, "the preflight must classify via env_secret_problem");
+  assert.match(src, /env_require_key "\$ENVF" "\$k"/, "the preflight must refuse via env_require_key");
+  assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the launcher");
+  assert.ok(!src.includes("placeholder $k in $ENVF"), "the old inline per-classification die messages must be gone");
   assert.ok(!src.includes("!= PASTE_*"), "the old quote-blind placeholder check must be gone");
   assert.match(
     src,
