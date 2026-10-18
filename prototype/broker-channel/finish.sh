@@ -15,8 +15,8 @@ say "════ broker-prototype kit, finish — $(date) ════"
 say "── post-pi-exit: idle safety net should clear the fork's agent row ──"
 sleep 3
 run herdr agent list
-say "── fork debug log, full (the session's load/state/dial history) ──"
-run cat /home/agent/workspace/.sandcastle/fork-debug.log
+say "── fork debug log, full (the session's load/state/dial history — container view) ──"
+run docker exec "$C" cat /home/agent/workspace/.sandcastle/fork-debug.log
 say "── extensions as the container saw them at exit ──"
 run docker exec "$C" ls -la /home/agent/.pi/agent/extensions/
 
@@ -33,5 +33,5 @@ say "── cleanup: scratch container + secret files ──"
 run docker rm -f "$C"
 # macOS has no shred; chosen.env holds the per-run token — plain rm
 run rm -f "$OUT/chosen.env"
-run herdr pane release-agent "$PANE" --source custom:pi-colima --agent pi --seq $(( $(date +%s) * 1000 )) || true
+run herdr pane release-agent "$HERDR_PANE_ID" --source custom:pi-colima --agent pi --seq $(( $(date +%s) * 1000 )) || true
 say "════ done. paste bundles ($OUT/bundle1.txt, $OUT/bundle2.txt, $B) back to the agent ════"

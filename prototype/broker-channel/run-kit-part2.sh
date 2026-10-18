@@ -11,17 +11,25 @@ run() { echo "\$ $*" | tee -a "$B"; "$@" 2>&1 | tee -a "$B"; echo | tee -a "$B";
 
 [ -f "$OUT/chosen.env" ] || { echo "run part 1 first"; exit 1; }
 source "$OUT/chosen.env"
-KITDIR="$(cd "$(dirname "$0")" && pwd)"
+# v4 lesson: stale shell vars from earlier kit runs (v3 named them PANE/TOKEN)
+# silently redirected the fallback reports and recovery broker to the WRONG
+# pane/token. Everything below reads ONLY the chosen.env names.
 say "════ broker-prototype kit, part 2 — $(date) ════"
-say "pane: $PANE  container: $C  broker: $ADDR (bind $BIND)"
+say "pane: $HERDR_PANE_ID  container: $C  broker: $ADDR (bind $BIND)"
 
-# 0. pi guard: the fork leg is meaningless without pi actually running.
-# v3 run: pi was launched but the fork was INERT (env names mismatch) — the
-# debug log catches that; the ps check catches a skipped launch.
-say "── preflight: is pi running in the container? did the fork load? ──"
+# 0. preflight: is pi running, did the fork load, and did it load with THIS
+# run's pane + broker addr? (a mismatch means pi was launched with stale env —
+# re-source chosen.env and relaunch pi before continuing)
+say "── preflight: pi running? fork loaded with the RIGHT pane/addr? ──"
 run docker exec "$C" ps aux
-say "── fork debug log (written by the fork on load/state/dial — empty file = fork loaded but never fired) ──"
-run docker exec "$C" sh -c 'cat /home/agent/workspace/.sandcastle/fork-debug.log 2>/dev/null || echo "NO DEBUG LOG — fork never loaded (check pi startup output for extension errors)"'
+say "── fork debug log (container view of the bind mount) ──"
+run docker exec "$C" cat /home/agent/workspace/.sandcastle/fork-debug.log
+LOADED=$(docker exec "$C" grep -m1 "^.* loaded (pane" /home/agent/workspace/.sandcastle/fork-debug.log 2>/dev/null || true)
+case "$LOADED" in
+  *"pane $HERDR_PANE_ID, broker $ADDR"*) say "preflight OK: fork matches chosen.env ($HERDR_PANE_ID @ $ADDR)" ;;
+  "") say "PREFLIGHT FAIL: no fork load line — pi not launched or fork not loaded (check pi startup output)" ; exit 1 ;;
+  *) say "PREFLIGHT FAIL: fork loaded with STALE env: $LOADED" ; say "  fix: in the pane, exit pi, then re-source chosen.env and relaunch pi with the printed command" ; exit 1 ;;
+esac
 
 # 1. authority flip: fork's reports should show as authoritative (pi running)
 say "── authority snapshot (pi running, broker channel authoritative) ──"
@@ -48,31 +56,36 @@ run tail -5 "$OUT/brokerB.log" 2>/dev/null || true
 # appears, herdr 0.9.3 merges/suppresses reported rows for screen-recognized
 # agent names — a spec-level finding.
 say "── degraded tier engages: manual scrape-style report (fallback source) ──"
-run herdr pane report-agent "$PANE" --source custom:pi-colima-fallback --agent pi --state working --seq $(( $(date +%s) * 1000 ))
+run herdr pane report-agent "$HERDR_PANE_ID" --source custom:pi-colima-fallback --agent pi --state working --seq $(( $(date +%s) * 1000 ))
 say "── agent list IMMEDIATELY after report ──"
 run herdr agent list
 say "── pane get (whatever the schema exposes for the pane) ──"
-run herdr pane get "$PANE"
+run herdr pane get "$HERDR_PANE_ID"
 say "── A/B: same shape, NEUTRAL agent name ──"
-run herdr pane report-agent "$PANE" --source custom:pi-colima-fallback --agent pi-probe --state working --seq $(( $(date +%s) * 1000 ))
+run herdr pane report-agent "$HERDR_PANE_ID" --source custom:pi-colima-fallback --agent pi-probe --state working --seq $(( $(date +%s) * 1000 ))
 run herdr agent list
 sleep 2
 say "── agent list again after 2s (safety-net window) ──"
 run herdr agent list
 
-# 5. hand back: restart the same bind, wait for ok-marker, fork resumes
-say "── recovery: broker back up on bind $BIND ──"
-HERDR_PANE_ID="$PANE" HERDR_SOCKET_PATH="$SOCK" HERDR_BROKER_TOKEN="$TOKEN" \
-  node "$KITDIR/broker.mjs" --bind "$BIND" >> "$OUT/brokerA.log" 2>&1 &
+# 5. hand back: restart the broker on the EXACT addr:port the fork dialed
+# (v4 lesson: an ephemeral port + stale $PANE/$TOKEN made the fork's recovery
+# impossible — it kept dialing the dead port forever; marker stayed "dead")
+say "── recovery: broker rebinds ${ADDR} (the fork's exact dial target) ──"
+RECPORT="${ADDR##*:}"
+HERDR_PANE_ID="$HERDR_PANE_ID" HERDR_SOCKET_PATH="$SOCK" HERDR_BROKER_TOKEN="$HERDR_BROKER_TOKEN" \
+  node "$KITDIR/broker.mjs" --bind "$BIND" --port "$RECPORT" >> "$OUT/brokerA.log" 2>&1 &
 NEWPID=$!
 echo "$NEWPID" > "$OUT/broker.pid"
 for i in $(seq 1 20); do grep -q "listening on\|FAIL CLOSED" <(tail -3 "$OUT/brokerA.log") && break; sleep 0.25; done
 run tail -2 "$OUT/brokerA.log"
 say "NOW: in the pane, send pi one more short message. Then press ENTER here."
 read -r _
-say "── marker should read ok; broker log should show a forwarded report ──"
+say "── marker should read ok (fork redialed the rebound port); broker log should show a forwarded report ──"
 run cat .sandcastle/channel-state 2>/dev/null || true
 run tail -4 "$OUT/brokerA.log"
+say "── fork debug log tail (expect: state lines + NO dial errors after the rebind) ──"
+run docker exec "$C" tail -6 /home/agent/workspace/.sandcastle/fork-debug.log
 run herdr agent list
 
 say "════ part 2 done. bundle: $B ════"

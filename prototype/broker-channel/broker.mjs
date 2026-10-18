@@ -25,6 +25,10 @@ const PANE = process.env.HERDR_PANE_ID;
 const SOCK = process.env.HERDR_SOCKET_PATH;
 const TOKEN = process.env.HERDR_BROKER_TOKEN;
 const BIND = process.argv[2] === "--bind" ? process.argv[3] : "127.0.0.1";
+// --port: rebind a KNOWN port (recovery: the fork bakes the addr at load, so
+// the recovered broker must take the exact port back or the fork can never
+// reconnect). Default 0 = ephemeral (first start).
+const PORT = process.argv[4] === "--port" ? Number(process.argv[5]) : 0;
 const SOURCE = "custom:pi-colima";
 const AGENT = "pi";
 const ALLOWED = new Set(["pane.report_agent", "pane.release_agent"]);
@@ -141,7 +145,7 @@ const server = net.createServer((client) => {
 server.on("error", (e) =>
   fail(`bind ${BIND} failed: ${e.code || e.message} — FAIL CLOSED (record it; try next bind candidate)`),
 );
-server.listen(0, BIND, () => {
+server.listen(PORT, BIND, () => {
   const { address, port } = server.address();
   console.log(`broker: listening on ${address}:${port} (pane ${PANE}, upstream ${SOCK})`);
 });
