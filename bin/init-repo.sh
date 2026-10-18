@@ -657,6 +657,7 @@ AFK_GUARD_EOF
   # run like bin/afk.sh (hand-edits are lost).
   mkdir -p bin/lib
   cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
+  cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
   # Legacy path migration: the launcher moved from .sandcastle/ to bin/
   # (issue #21). AFK-owned — safe to delete; if git-tracked, commit the
   # deletion.
@@ -1439,6 +1440,11 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+# Herdr release seam (issue #42): ships next to the launchers (like #39's
+# envcheck.sh); fail fast instead of after a full image build.
+source bin/lib/herdrrelease.sh 2>/dev/null \
+  || { echo "ERROR: bin/lib/herdrrelease.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+
 REBUILD=0; ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -1479,18 +1485,14 @@ else
   echo "==> wrote $HASHF (next launch skips the build)."
 fi
 
-# Herdr release (issue #20): the TUI's ctrl+c teardown kills the node process
-# in a way that skips every JS handler (verified: instrumented
+# Herdr release (issues #20 + #42): the TUI's ctrl+c teardown kills the node
+# process in a way that skips every JS handler (verified: instrumented
 # process.on("exit")/SIGINT handlers never fire), so release at the shell
-# level instead. trap INT lets this script survive the ctrl+c that kills the
-# TUI and still run the release. The shell seq (*1000+1000) always exceeds the
-# bridge's Date.now() ms seqs for the same source. Non-Herdr runs keep the
-# plain exec — byte-for-byte unchanged behavior.
+# level instead. bin/lib/herdrrelease.sh runs the TUI, releases on EVERY exit
+# path (clean, non-zero — which the old inline call skipped under set -e —
+# and ctrl+c), and keeps the launcher's exit status equal to the TUI's.
 if [ -n "${HERDR_PANE_ID:-}" ] && [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
-  trap ':' INT
-  npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
-  herdr pane release-agent "$HERDR_PANE_ID" --source custom:pi-colima --agent pi \
-    --seq "$(( $(date +%s) * 1000 + 1000 ))" >/dev/null 2>&1 || true
+  run_with_herdr_release "$HERDR_PANE_ID" npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
 else
   exec npx --yes tsx .sandcastle/tui.mts "${ARGS[@]+"${ARGS[@]}"}"
 fi
