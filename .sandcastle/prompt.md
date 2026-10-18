@@ -16,10 +16,10 @@ You are an autonomous AFK agent working through this repo's ticket queue headles
 
 ## Workflow
 
-1. **Pick** — the lowest-numbered open issue in the queue.
+1. **Pick** — the lowest-numbered open issue in the queue whose blockers are all closed. Skip any issue with an open GitHub blocked-by dependency (check `gh issue view <number> --json url` output or its parent's sub-issues if unsure); a skipped-but-open blocker comes back on a later iteration once it closes.
 2. **Explore** — read the issue carefully, including comments (`gh issue view <number> --comments`), plus the relevant source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md`, and `docs/agents/` before writing any code.
 3. **Implement** — keep the change as small as the issue allows.
-4. **Verify** — run any checks the issue or repo docs define; this repo has no test suite (`npm test` errors by design — ignore that), so otherwise re-read your diff critically before committing.
+4. **Verify** — run any checks the issue or repo docs define; run `npm test` (node:test suite) and keep it green, then re-read your diff critically before committing.
 5. **Commit** — one commit per issue. The message MUST start with `#<number>:` followed by a summary (e.g. `#42: fix AFK launcher env guard`), matching the existing git log style.
 6. **Close** — `gh issue close <number> --comment "<what was done + how to verify>"`.
 
