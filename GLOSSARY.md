@@ -25,3 +25,11 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 **in-container restore** — After a herdr server restart, the sandboxed pi conversation is relaunched inside the still-existing sandbox container (never on the host), continuing the same session; the host only carries the launch. Source: wayfinder map for the secure two-way Herdr channel, decision ticket #52.
 
 **dual-path session mapping** — A sandbox session file has two equally valid names: its host-side repo path and its fixed in-container path. Host-side metadata uses the first; execution inside the container uses the second; the bridge asserts the mapping between them. Source: wayfinder map for the secure two-way Herdr channel, decision ticket #52.
+
+**narrow broker** — The host-side intermediary that accepts only narrowly-scoped, authenticated lifecycle reports from the sandbox and re-issues them to herdr; the container never holds anything capable of driving arbitrary herdr calls. Source: secure-channel map, broker-architecture decision.
+
+**channel token** — A per-run random secret authenticating the container→broker link; delivered through the run's environment, never persisted, re-keyed on every restart. Source: secure-channel map, broker-architecture decision.
+
+**degraded-mode ladder** — The ordered fallback between reporting tiers: the broker channel is authoritative; on channel failure the shipped scrape tier takes over, and hands back on recovery. Source: secure-channel map, broker-architecture decision.
+
+**quiescent handover** — A tier change in which the outgoing tier fully stops before the incoming tier's first report, in both directions; observed as required by the arbitration probe. Source: secure-channel map, arbitration-probe decision.
