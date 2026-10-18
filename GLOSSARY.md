@@ -33,3 +33,9 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 **degraded-mode ladder** — The ordered fallback between reporting tiers: the broker channel is authoritative; on channel failure the shipped scrape tier takes over, and hands back on recovery. Source: secure-channel map, broker-architecture decision.
 
 **quiescent handover** — A tier change in which the outgoing tier fully stops before the incoming tier's first report, in both directions; observed as required by the arbitration probe. Source: secure-channel map, arbitration-probe decision.
+
+**channel marker** — The bind-mount file (`.sandcastle/channel-state`) where the in-container fork records channel health: `dead` + timestamp on the second consecutive failed dial, flipped to `ok` on the first successful redial. The degraded tier's engagement signal; exactly one write per transition, no spam. Source: secure-channel map, prototype (ticket #53).
+
+**recovery rebind** — A recovered broker must rebind the fork's exact baked addr:port: the fork bakes the broker address at load and never re-reads it, so an ephemeral-port restart strands the channel permanently. Source: secure-channel map, prototype (ticket #53).
+
+**per-pane agent slot** — herdr's row semantics for reported agents: one agent row per pane; any accepted report replaces the `agent` field regardless of source (broker and fallback merge into the same slot); rows are sticky — no idle safety net clears them — until an explicit per-source release, so every source used by a tier needs its own release path. Source: secure-channel map, prototype (ticket #53).
