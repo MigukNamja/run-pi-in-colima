@@ -12,7 +12,7 @@ import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
 
-const MODEL = "glm-5.3-flash";
+const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 
 // Herdr identity (issue #20): herdr's agent prompt gate matches the pane's
@@ -23,9 +23,11 @@ const THINKING = "medium";
 // herdrActive gate, inside the Herdr ladder block (#44/M13) — outside a Herdr
 // pane, ps keeps showing the real node/tsx command line.
 
-// Pin the provider with pi's documented "provider/id" form: bare model ids can
-// turn ambiguous the moment a second provider in the container becomes authenticated.
-const MODEL_REF = MODEL.includes("/") ? MODEL : "greenpt/" + MODEL;
+// Model reference (spec §4.4, #92): resolved to its qualified provider/id
+// form and validated against the copied provider set at install time —
+// nothing computes a prefix at run time. pi will not catch a bad reference
+// (measured: it warns "Using custom model id" and sends the request
+// anyway), so the install-time guard is the only one.
 
 const base = pi(MODEL_REF);
 

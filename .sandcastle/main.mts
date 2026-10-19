@@ -15,7 +15,7 @@ delete process.env.GH_TOKEN;
 // Run this with: npx tsx .sandcastle/main.mts
 // Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
 
-const AFK_AGENT = pi("glm-5.3-flash:medium");
+const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
 const runResult = await run({
   agent: AFK_AGENT,

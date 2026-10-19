@@ -5,15 +5,18 @@
 # is NOT this program — bin/init-repo.sh appends it separately after run().
 # Invoked by the installer as:
 #
-#   awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
-#     -v keys="$PK_REQUIRED_LIST" \
+#   awk -v model="$MODEL" -v model_ref="$MODEL_REF" -v thinking="$THINKING" \
+#     -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
 #     -f "$SCRIPT_DIR/lib/parameterize.awk" .sandcastle/main.mts > .sandcastle/main.mts.new
 #
 # The guard's delete list (#91) is derived: one line per key the copied
 # providers declare (the whitespace-separated names in `keys`), plus
 # GH_TOKEN — the AFK slice's own token, always scrubbed. Never a hardcoded
 # provider name: copy-all means the provider set is whatever the host has.
-# Pure text→text transform: all parameters arrive via -v (no shell
+# The agent line (#92) bakes the QUALIFIED provider/id reference
+# (`model_ref`) resolved and validated at install time — the anchor still
+# matches the stock init line, whose bare model travels verbatim from
+# --model. Pure text→text transform: all parameters arrive via -v (no shell
 # interpolation). On anchor drift (stock template shape changed) it prints
 # the missing anchors to stderr and exits 3 — the caller must abort, never
 # emit a partial main.mts. Keep in lockstep with the install-time
@@ -33,7 +36,7 @@
   guard_done=1
 }
 $0 == "await run({" && !run_done {
-  print "const AFK_AGENT = pi(\"" model ":" thinking "\");"
+  print "const AFK_AGENT = pi(\"" model_ref ":" thinking "\");"
   print ""
   print "const runResult = await run({"
   run_done=1; next

@@ -85,6 +85,38 @@ function pk(cmd, fixture, ...args) {
 }
 const parse = (fixture, ...args) => pk("pk_parse", fixture, ...args);
 const translate = (fixture) => pk("pk_translate", fixture);
+// pk_model_ref harness (#92): resolve a reference over a fixture, report
+// status, the qualified reference and the refusal line.
+function mref(fixture, model) {
+  const dir = mkdtempSync(join(tmpdir(), "providerkeys-mref-"));
+  const file = join(dir, "models.json");
+  if (fixture !== null) writeFileSync(file, typeof fixture === "string" ? fixture : JSON.stringify(fixture));
+  try {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        'set -euo pipefail\n' +
+        'source "$LIB"\n' +
+        'file="$1"; model="$2"\n' +
+        'if pk_model_ref "$file" "$model"; then st=ok; else st=$?; fi\n' +
+        'printf "st=%s\nref=%s\nerr=%s\n" "$st" "${PK_MODEL_REF-}" "${PK_MODEL_ERR-}"\n',
+        "mref", file, model,
+      ],
+      { encoding: "utf8", env: { ...process.env, LIB: OWNER } },
+    );
+    assert.equal(r.status, 0, `harness failed: ${r.stderr}`);
+    const out = {};
+    for (const line of r.stdout.trim().split("\n")) {
+      const i = line.indexOf("=");
+      out[line.slice(0, i)] = line.slice(i + 1);
+    }
+    out.stderr = r.stderr;
+    return out;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const greenpt = (apiKey) => ({ providers: { greenpt: { baseUrl: "https://example.invalid", apiKey, models: [] } } });
 
@@ -210,6 +242,114 @@ test("selection subset: only selected providers contribute", () => {
   assert.equal(r.required, "B_API_KEY");
   assert.equal(r.list, "B_API_KEY");
   assert.equal(r.viol, "");
+});
+
+// --- the model reference (spec §4.4, #92) ---------------------------------
+
+const MREF_SET = {
+  providers: {
+    greenpt: {
+      baseUrl: "https://example.invalid",
+      apiKey: "${GREENPT_API_KEY}",
+      models: [{ id: "glm-5.3-flash" }, { id: "deepseek-v4.1-flash" }],
+    },
+    tensorx: {
+      baseUrl: "https://example.invalid",
+      apiKey: "${TENSORX_API_KEY}",
+      models: [{ id: "deepseek/deepseek-v4.1-flash-1017" }, { id: "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M" }, { id: "agent@v2" }],
+    },
+  },
+};
+
+test("a qualified in-set reference resolves to itself, unchanged", () => {
+  const r = mref(MREF_SET, "greenpt/glm-5.3-flash");
+  assert.equal(r.st, "ok");
+  assert.equal(r.ref, "greenpt/glm-5.3-flash");
+});
+
+test("a bare id resolves when exactly one copied provider declares it", () => {
+  const r = mref(MREF_SET, "glm-5.3-flash");
+  assert.equal(r.st, "ok");
+  assert.equal(r.ref, "greenpt/glm-5.3-flash");
+  const amb = mref({
+    providers: {
+      a: { apiKey: "${A_API_KEY}", models: [{ id: "dup" }] },
+      b: { apiKey: "${B_API_KEY}", models: [{ id: "dup" }] },
+    },
+  }, "dup");
+  assert.equal(amb.st, "1");
+  assert.match(amb.err, /more than one copied provider \(a b\) — qualify the reference as provider\/id/);
+});
+
+test("an out-of-set reference is refused, naming the copied providers and ids", () => {
+  const r = mref(MREF_SET, "glm-9-unicorn");
+  assert.equal(r.st, "1");
+  assert.equal(r.ref, "");
+  assert.match(r.err, /'glm-9-unicorn' is not a copied model id — copied providers and ids: greenpt: glm-5\.3-flash, deepseek-v4\.1-flash; tensorx: /);
+  const q = mref(MREF_SET, "greenpt/nope");
+  assert.equal(q.st, "1");
+  assert.match(q.err, /provider 'greenpt' has no copied model id 'nope' — copied ids for 'greenpt': glm-5\.3-flash, deepseek-v4\.1-flash/);
+});
+
+test("the default name is validated, not trusted: a set lacking it must pass --model", () => {
+  const r = mref({ providers: { only: { apiKey: "${ONLY_API_KEY}", models: [{ id: "other-id" }] } } }, "glm-5.3-flash");
+  assert.equal(r.st, "1");
+  assert.match(r.err, /'glm-5\.3-flash' is not a copied model id/);
+});
+
+test("a level-shaped tail is refused with the --thinking remedy (the stem exists)", () => {
+  const q = mref(MREF_SET, "greenpt/glm-5.3-flash:high");
+  assert.equal(q.st, "1");
+  assert.match(q.err, /ends in ':high' — a thinking level never comes from the model id; pass --thinking high \(the copied id 'glm-5\.3-flash' exists under provider 'greenpt'\)/);
+  const b = mref(MREF_SET, "glm-5.3-flash:xhigh");
+  assert.equal(b.st, "1");
+  assert.match(b.err, /ends in ':xhigh' — a thinking level never comes from the model id/);
+  const amb = mref({
+    providers: {
+      a: { apiKey: "${A_API_KEY}", models: [{ id: "m" }] },
+      b: { apiKey: "${B_API_KEY}", models: [{ id: "m" }] },
+    },
+  }, "m:low");
+  assert.equal(amb.st, "1");
+  assert.match(amb.err, /pass --thinking low and qualify the id as provider\/id/);
+});
+
+test("':' and '@' survive end-to-end; a slash-bearing id splits only where a real provider name matches", () => {
+  for (const [model, ref] of [
+    ["tensorx/unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M", "tensorx/unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M"],
+    ["tensorx/agent@v2", "tensorx/agent@v2"],
+    ["deepseek/deepseek-v4.1-flash-1017", "tensorx/deepseek/deepseek-v4.1-flash-1017"],
+  ]) {
+    const r = mref(MREF_SET, model);
+    assert.equal(r.st, "ok", `${model}: ${r.err}`);
+    assert.equal(r.ref, ref, `${model} -> ${r.ref}`);
+  }
+});
+
+test("references outside the character set are refused; so is a slash-bearing provider name", () => {
+  const bad = mref(MREF_SET, "bad ref");
+  assert.equal(bad.st, "1");
+  assert.match(bad.err, /is not in the model-reference character set/);
+  // A provider name with a slash cannot prefix-match unambiguously: pk_parse
+  // refuses it (provider_name); a direct pk_model_ref call over such a set
+  // refuses too.
+  const slash = mref({ providers: { "a/b": { apiKey: "${AB_API_KEY}", models: [{ id: "m1" }] } } }, "a/b/m1");
+  assert.equal(slash.st, "1");
+  assert.match(slash.err, /provider name 'a\/b' contains '\/' or is outside the provider-name character set/);
+  const pv = parse({ providers: { "a/b": { apiKey: "${AB_API_KEY}" } } });
+  assert.match(pv.viol, /a\/b\tprovider_name\ta\/b/);
+  // An id outside the character set can never be named by a qualified
+  // reference: refused at parse time, naming provider and id.
+  const mv = parse({ providers: { ok: { apiKey: "${OK_API_KEY}", models: [{ id: "bad id with space" }] } } });
+  assert.match(mv.viol, /ok\tmodel_id\tbad id with space/);
+});
+
+test("pk_model_ref: missing file or empty model is refused with a data/naming error", () => {
+  const nofile = mref(null, "x");
+  assert.equal(nofile.st, "3");
+  const empty = mref(MREF_SET, "");
+  assert.equal(empty.st, "1");
+  assert.match(empty.err, /the model reference is empty/);
 });
 
 // --- pk_translate: copy-all's one permitted edit -------------------------------

@@ -19,7 +19,10 @@
 #   init-repo.sh /path/to/repo [options]
 #
 # Options:
-#   --model <id>            pi model id                     (default: glm-5.3-flash)
+#   --model <ref>           provider/id (or a bare id unique to one copied
+#                           provider) — resolved and validated against the
+#                           copied set at install time (#92)
+#                           (default: glm-5.3-flash — refused if the set lacks it)
 #   --thinking <level>      thinking level                  (default: medium;
 #                           off|minimal|low|medium|high|xhigh|max)
 #   --issue-tracker <name>  AFK slice tracker passed to stock init
@@ -481,6 +484,21 @@ while IFS=$'\t' read -r PK_P PK_URL PK_REF; do
   esac
 done < <(jq -r '.providers | to_entries[] | [.key, (.value.baseUrl // ""), (.value.apiKey // "")] | @tsv' "$MODELS_SRC")
 
+# Model reference (spec §4.4, #92): resolved ONCE against the copied set —
+# qualified provider/id, exact-remainder validated — then baked into both
+# launchers; nothing computes a prefix at run time. pi will not catch a bad
+# reference (measured: it warns and sends the request anyway), so this
+# validation is the only guard. The default stays a named choice but is
+# validated: a repo whose copied set lacks it (or declares it twice) must
+# pass --model. Thinking levels come only from --thinking; a level-shaped
+# tail in the reference is refused with that remedy spelled out.
+pk_model_ref "$MODELS_SRC" "$MODEL" \
+  || die "Model reference refused — $PK_MODEL_ERR
+  pi will not catch a bad reference (it warns and sends the request anyway), so this validation is the only guard.
+  Pass --model <provider/id> (or a bare id unique to one copied provider); thinking levels come from --thinking."
+MODEL_REF="$PK_MODEL_REF"
+info "model reference: $MODEL_REF (thinking: $THINKING — always the separate flag)."
+
 # Canonical template — committed as .env.example (no secrets), rewritten
 # idempotently every run EXCEPT the issue-tracker block below the marker:
 # that block is user-owned (the custom-tracker setup doc directs edits
@@ -544,7 +562,6 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
 
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
   || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max)"
-[[ "$MODEL" =~ ^[A-Za-z0-9._:@/-]+$ ]] || die "Suspicious --model id: $MODEL"
 
 cd "$REPO"
 
@@ -707,7 +724,7 @@ AFK_MODELS_EOF
   # in #34 so tests can drive it offline: test/parameterize.test.mjs).
   cp "$INIT_SC/main.mts" ".sandcastle/main.mts"
   AFK_MAIN=".sandcastle/main.mts"
-  awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
+  awk -v model="$MODEL" -v model_ref="$MODEL_REF" -v thinking="$THINKING" -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
     -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–5) failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
@@ -755,7 +772,7 @@ AFK_GUARD_EOF
   for PAT in "const runResult = await run(" "const AFK_AGENT = pi(" \
              'entry.message.stopReason === "error"' "maxIterations: 20" \
              'branchStrategy: { type: "merge-to-head" }' \
-             "imageName: \"$IMAGE_AFK\"" "pi(\"$MODEL:$THINKING\")" \
+             "imageName: \"$IMAGE_AFK\"" "pi(\"$MODEL_REF:$THINKING\")" \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
@@ -1053,7 +1070,7 @@ fi
 # the broker (or its absence — engage signal 3) and it owns the reporting-
 # tier state machine (fallback tier, engage signals, quiescent handover,
 # recovery rebind); unit-tested offline by test/herdrladder.test.mjs.
-info "Writing .sandcastle/tui.mts (model=$MODEL, thinking=$THINKING)…"
+info "Writing .sandcastle/tui.mts (model=$MODEL_REF, thinking=$THINKING)…"
 render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/lib/tpl/herdr-working.mjs.tpl" \
   || die "template render failed: .sandcastle/herdr-working.mjs (bin/lib/tpl/herdr-working.mjs.tpl missing or corrupt?)"
 render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/lib/tpl/herdr-broker.mjs.tpl" \
@@ -1069,7 +1086,7 @@ for GK in $PK_REQUIRED_LIST GH_TOKEN; do TUI_GUARD_DELETES+="delete process.env.
 "; done
 TUI_GUARD_DELETES="${TUI_GUARD_DELETES%$'\n'}"
 render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
-  "MODEL=$MODEL" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
+  "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
   || die "template render failed: .sandcastle/tui.mts (bin/lib/tpl/tui.mts.tpl missing or corrupt?)"
 
 info "Writing bin/tui.sh (launcher)…"
@@ -1242,7 +1259,8 @@ Interactive slice:
     re-run to upgrade (any Dockerfile change triggers a rebuild).
   - Sessions persist in .sandcastle/pi-sessions/ (gitignored), so -c / -r work
     across runs even though the container itself is ephemeral.
-  - TUI defaults: model=$MODEL, thinking=$THINKING. Re-run this script with
+  - TUI defaults: model=$MODEL_REF, thinking=$THINKING (qualified and
+    validated against the copied provider set, #92). Re-run this script with
     different --model/--thinking to change them — no image rebuild needed.
     (Rebuild only after Dockerfile changes: npx @ai-hero/sandcastle docker build-image)
   - The host's node_modules is visible in the container; if native modules
@@ -1251,7 +1269,8 @@ Interactive slice:
 AFK slice:
   - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —
     no extensions, context files, fd/rg/uv, or advisor.json).
-  - main.mts = stock init output + the 6-item pass: model $MODEL:$THINKING,
+  - main.mts = stock init output + the 6-item pass: model $MODEL_REF:$THINKING
+    (qualified, #92),
     maxIterations 20, branchStrategy merge-to-head, sandbox pinned to
     docker({ imageName: "$IMAGE_AFK" }), the host-env deletion guard, and the
     errored-turn exit guard (#18). Re-running this installer REGENERATES

@@ -761,7 +761,7 @@ const RENDERED_TUI_MTS = (() => {
       'cd "$1"\n' +
       'source bin/lib/render.sh\n' +
       'tmp="$(mktemp)"\n' +
-      'render_template "$tmp" "$2" "MODEL=glm-5.3-flash" "THINKING=medium" "IMAGE=sandcastle:run-pi-in-colima" "GUARD_DELETES=$3"\n' +
+      'render_template "$tmp" "$2" "MODEL_REF=greenpt/glm-5.3-flash" "THINKING=medium" "IMAGE=sandcastle:run-pi-in-colima" "GUARD_DELETES=$3"\n' +
       'cat "$tmp"; rm -f "$tmp"\n',
       "render", resolve(import.meta.dirname, ".."), TPL_TUI_MTS, guardDeletes,
     ],

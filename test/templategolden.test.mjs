@@ -37,7 +37,10 @@ const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 // Provisioning-time values as frozen at capture time (2026-10-18). If the
 // generator's value sources change (NPM_EXTENSIONS, advisor block), these
 // constants change with them — and the goldens get re-blessed together.
-const MODEL = "glm-5.3-flash";
+// #92: the qualified model reference — resolved against the copied
+// provider set at install time and baked into the launcher. Re-blessed
+// together with the golden and the live .sandcastle/tui.mts.
+const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
 // The launcher templates' required-key list is baked at render time from the
@@ -146,7 +149,7 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
     .map((k) => `delete process.env.${k};`)
     .join("\n");
   const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [
-    `MODEL=${MODEL}`,
+    `MODEL_REF=${MODEL_REF}`,
     `THINKING=${THINKING}`,
     `IMAGE=${IMAGE}`,
     `GUARD_DELETES=${guardDeletes}`,

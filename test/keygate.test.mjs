@@ -44,7 +44,9 @@ const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
-const MAIN_MTS = 'const AFK_AGENT = pi("m");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
+// #92 shape: the agent line carries the QUALIFIED reference (resolved at
+// install time); the launchers never parse it, but the fixture stays honest.
+const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
 const DF = "FROM scratch\n";
 const DF_AFK = "FROM scratch\n";
 const MODELS = JSON.stringify({
