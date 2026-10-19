@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandbox provider reachability</title>
+<style>
+@page { size: A4; margin: 22mm 18mm 24mm 18mm; }
+:root { --ink: #1a1a1a; --muted: #555; --navy: #1f3a5f; --rule: #d7dde5; --band: #eef2f7; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+@media screen { body { max-width: 860px; margin: 2rem auto; padding: 0 1.5rem; } }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); background: #fff; }
+p { margin: 0 0 9px 0; }
+a { color: var(--navy); text-decoration: none; word-break: break-all; }
+a:hover { text-decoration: underline; }
+ul, ol { margin: 4px 0 10px 0; padding-left: 22px; }
+li { margin: 2px 0; }
+strong { color: #000; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: #f4f5f7; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f6f7f9; border: 1px solid var(--rule); border-radius: 4px; padding: 10px 14px; overflow-x: auto; font-size: 9pt; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+h1, h2, h3, h4, h5, h6 { color: var(--navy); line-height: 1.25; margin: 0 0 8px 0; }
+h1 { font-size: 17pt; margin-top: 0; }
+h2 { font-size: 15pt; margin-top: 22px; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); letter-spacing: .2px; }
+h3 { font-size: 12pt; margin-top: 16px; margin-bottom: 6px; }
+h4, h5, h6 { font-size: 11pt; margin-top: 14px; margin-bottom: 5px; color: #222; }
+h2, h3 { page-break-after: avoid; }
+blockquote {
+  font-style: italic; color: #2a2a2a; border-left: 3px solid var(--navy);
+  background: var(--band); padding: 7px 12px; margin: 7px 0 10px 0;
+  border-radius: 0 3px 3px 0; font-size: 10pt;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 9pt;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+th {
+  background: var(--navy); color: #fff; text-align: left; padding: 5px 8px;
+  font-weight: 600; font-size: 8.5pt; letter-spacing: .2px;
+}
+td { border-bottom: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; }
+tr:nth-child(even) td { background: #f7f9fb; }
+hr { border: none; border-top: 1px solid var(--rule); margin: 1.6em 0; }
+img { max-width: 100%; }
+
+</style>
+</head>
+<body>
+<h1 id="sandbox-provider-reachability-which-copied-providers-the-sandbox-can-actually-dial">Sandbox provider reachability — which copied providers the sandbox can actually dial</h1>
+<p><strong>Status:</strong> Research note resolving wayfinder ticket <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/83">#83</a> (map <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/73">#73</a>). Every figure below was measured <strong>from inside the running sandbox on 2026-10-19</strong>, at the point of claim — nothing carried from memory. Labels: <strong>[measured]</strong> (live probe this session), <strong>[code]</strong> (read from shipped source), <strong>[repo]</strong> (read from this repo), <strong>[inference]</strong> (reasoned from the above; said plainly where it is not proof).</p>
+<p><strong>Agent:</strong> pi coding agent, running inside the colima sandbox (Docker container), as the resolver for research ticket #83.</p>
+<p><strong>LLM:</strong> <code>greenpt/deepseek-v4.1-flash</code> (the session model at time of writing).</p>
+<p><strong>Prompt (verbatim, the ticket's question):</strong> "The charting decision <strong>copies every provider</strong> from the host <code>~/.pi/agent/models.json</code> into the sandbox. That makes some copied providers unusable in ways a missing <code>.env</code> key never covers. Establish, with evidence from inside a real sandbox, which provider baseUrls actually work and what pi does when they don't — loopback, host alias, LAN peer, providers with no chat models, and pi's failure surface."</p>
+<p><strong>Method:</strong> raw TCP dials (<code>/dev/tcp</code>, 3 s timeout) from inside the sandbox against a positive control (<code>1.1.1.1:443</code>), a negative control (<code>192.0.2.1:80</code>, TEST-NET-1, unroutable), and a set of host/LAN/neighbour addresses; a listener bound inside the container to measure the loopback-vs-network-address distinction; DNS resolution for the four well-known host aliases; <code>pi --list-models</code> and four <code>pi -p</code> completions under a throwaway <code>HOME</code> whose <code>models.json</code> held one reachable provider (<code>greenpt</code>, copied from the real file) plus deliberately unreachable and non-chat providers; the repository's own container launch lines. No key was printed or written; the TensorX catalog was read only to enumerate non-chat ids.</p>
+<hr>
+<h2 id="1-the-environment-these-measurements-describe">1. The environment these measurements describe</h2>
+<table>
+<thead>
+<tr>
+<th>Fact</th>
+<th>Value</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Container</td>
+<td>Docker, <code>/.dockerenv</code> present, hostname <code>25bee20bbf5a</code></td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Address</td>
+<td><code>172.17.0.2</code> on Docker's default bridge; DNS/gateway side <code>192.168.5.1</code></td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>How the scaffold's container is launched</td>
+<td><code>docker run --rm --entrypoint … -e HOME=/home/agent "$IMAGE"</code> — no <code>--network</code>, <code>--add-host</code>, or <code>--publish</code> anywhere in the repo</td>
+<td><strong>[repo]</strong> (<code>bin/init-repo.sh</code> 780, 792–799, 1024–1102)</td>
+</tr>
+<tr>
+<td>Container runtimes inside the sandbox</td>
+<td>none (<code>docker</code>, <code>podman</code>, <code>nerdctl</code>, <code>colima</code>, <code>limactl</code> absent; no <code>/var/run/docker.sock</code>)</td>
+<td><strong>[measured]</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The scaffold's own container is launched with the same default-bridge flags and from the same daemon as this one, so the network view below transfers to it <strong>[repo + measured]</strong>. What does <em>not</em> transfer is DNS: <code>host.docker.internal</code> is injected by the daemon, not built into the image — it resolves here <strong>[measured]</strong>, and would not on a bare daemon that does not publish the alias. The <code>192.168.5.2</code> literal is the fallback that does not depend on DNS.</p>
+<h2 id="2-loopback-the-containers-own-and-the-hosts-is-invisible">2. Loopback — the container's own, and the host's is invisible</h2>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>Result</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>127.0.0.1:11434</code>, nothing listening</td>
+<td>refused</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>listener started <em>inside</em> the container on <code>127.0.0.1:11434</code></td>
+<td>answers at <code>127.0.0.1:11434</code>; killed → refused again</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>listener bound <code>127.0.0.1:11435</code>, dialed at the container's own network address <code>172.17.0.2:11435</code></td>
+<td>refused</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>listener bound <code>0.0.0.0:11436</code>, dialed at <code>172.17.0.2:11436</code></td>
+<td><strong>open</strong></td>
+<td><strong>[measured]</strong></td>
+</tr>
+</tbody>
+</table>
+<p>A baseUrl of <code>http://localhost:11434/v1</code> or <code>http://127.0.0.1:11434/v1</code> therefore points at the <em>container's</em> loopback namespace, and nothing on the host can appear there <strong>[measured + inference: <code>lo</code> is per network namespace]</strong>. The scaffold's own herdr channel corroborates the design consequence: the host-side broker is reached at the routable <code>192.168.5.2</code>, never at <code>127.0.0.1</code> <strong>[measured]</strong>.</p>
+<p>The second pair of rows isolates the other half of the trap, and it applies to <em>every</em> case below, not just loopback: <strong>a server bound to loopback is unreachable from another network namespace even when the address is right; a server bound to <code>0.0.0.0</code> is reachable.</strong></p>
+<h2 id="3-host-alias-works-with-a-binding-caveat">3. Host alias — works, with a binding caveat</h2>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>Result</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host.docker.internal</code> →</td>
+<td><code>192.168.5.2</code></td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td><code>host.lima.internal</code> →</td>
+<td><code>192.168.5.2</code></td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td><code>gateway.docker.internal</code>, <code>docker.for.mac.host.internal</code> →</td>
+<td>no resolution</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Host-side listener reached end to end (this environment's herdr broker, <code>192.168.5.2:54088</code>)</td>
+<td><strong>open</strong>, 1–3 ms connect</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Any model server currently exposed on the host's VM-facing interface (<code>192.168.5.2:11434</code>, <code>192.168.5.1:11434</code>)</td>
+<td>refused (path exists, no listener)</td>
+<td><strong>[measured]</strong></td>
+</tr>
+</tbody>
+</table>
+<p>So a model server running <strong>on the host</strong> is reachable from the sandbox at <code>host.docker.internal:&lt;port&gt;</code>, <em>provided the server binds a non-loopback interface</em> — which by §2 is the same requirement as for any other machine, and the reason an ordinary <code>ollama serve</code> (loopback default) still looks dead from the container. The remedy is on the serving side, not in the scaffold: <code>OLLAMA_HOST=0.0.0.0</code> (or the equivalent), plus the firewall allowance. The path itself is proven by the host-side broker that this environment already uses; no model server was exposed on the host during these measurements.</p>
+<h2 id="4-lan-peer-not-settleable-from-here-and-not-statically-classifiable">4. LAN peer — not settleable from here, and not statically classifiable</h2>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>Result</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Egress control <code>1.1.1.1:443</code> / <code>https://api.tensorx.ai/v1/models</code></td>
+<td>open / HTTP 401</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Negative control <code>192.0.2.1:80</code> (unroutable)</td>
+<td>timeout</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Addresses that demonstrably exist: <code>172.17.0.1:80</code>, <code>192.168.5.1:80</code></td>
+<td>refused (path works, no listener)</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Plausible LAN peers <code>192.168.1.1:80</code>, <code>192.168.0.1:80</code>, <code>10.0.0.1:80</code>, <code>192.168.1.50:80</code></td>
+<td>timeout — identical to the negative control</td>
+<td><strong>[measured]</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The probe distinguishes the two outcomes cleanly (refused = path exists; timeout = nothing routed back), and <strong>no LAN address showed a working path</strong> — but no LAN peer existed in this environment to dial, so this is <em>absence of evidence</em>, not proof that a container cannot reach the Mac's LAN <strong>[measured + honest limit]</strong>. What can be said: a LAN model server must meet the same two serving-side conditions as §3 — bind a non-loopback interface and admit the port — and after that the container's path to it passes through the same NAT that already carries this container to the internet <strong>[measured]</strong>. Latency is not the deciding factor: the container→host hop measured 1–3 ms <strong>[measured]</strong>, and inference time dominates.</p>
+<p>A dev can settle their own LAN case in one step from inside the sandbox:</p>
+<pre><code class="language-bash">bash -c 'timeout 3 bash -c &quot;exec 3&lt;&gt;/dev/tcp/192.168.x.y/11434&quot; &amp;&amp; echo reachable || echo unreachable'
+</code></pre>
+<p>Replace <code>192.168.x.y</code> with the serving machine's address. <code>reachable</code> means the sandbox can open a TCP connection to that model server; <code>unreachable</code> means check the server's bind address and that machine's firewall before blaming the scaffold.</p>
+<p><strong>The consequence for policy is the shape of this table, not the result:</strong> LAN addresses cannot be classified as usable or unusable without dialing, so any install-time warning keyed on "looks like a LAN address" would be wrong about half the time. The map treats the LAN case as first-class; warning on it by shape would contradict that.</p>
+<h2 id="5-providers-that-serve-no-chat">5. Providers that serve no chat</h2>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>Result</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Non-chat ids in the live TensorX catalog</td>
+<td>3 of 16: <code>Systran/faster-whisper-large-v3</code>, <code>chatterbox-turbo</code>, <code>qwen/qwen3-embedding-8b</code></td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Provider carrying only an embedding model, in <code>pi --list-models</code></td>
+<td>listed like any other model</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Selecting it: <code>pi -p --model embedonly/qwen/qwen3-embedding-8b</code></td>
+<td><code>400: {"message":"This model only supports the embeddings endpoint.", …}</code> in ~0 s</td>
+<td><strong>[measured]</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Copying such a provider is harmless: pi lists it, and selecting it fails fast and cheaply with the provider's own error, with no retry storm and no fallback. Nothing at install time needs to inspect model capabilities for reachability's sake <strong>[inference]</strong>. The one trap worth naming is indirect: a model that cannot serve chat is a poor <code>advisorFallbackModel</code> — the fallback chain only fires on failure, so such a model would convert one failure into two.</p>
+<h2 id="6-pis-failure-surface">6. pi's failure surface</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Startup validation of reachability?</td>
+<td><strong>None.</strong> Unreachable providers and their models are listed normally by <code>pi --list-models</code></td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Refused endpoint (nothing listening)</td>
+<td><code>Connection error.</code>, exit <strong>1</strong>, after ~14 s of retries</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Endpoint that swallows packets (routeless peer)</td>
+<td><strong>hangs</strong> — no output at 20 s or 45 s, killed by the harness</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td>Silent fallback to another configured model?</td>
+<td><strong>No.</strong> With a working <code>greenpt</code> provider in the same <code>models.json</code>, the failed run's output contained no answer from it</td>
+<td><strong>[measured]</strong></td>
+</tr>
+<tr>
+<td><code>advisorFallbackModel</code> fire?</td>
+<td><strong>Yes — on request-time failure of the primary.</strong> <code>runAdvisorAttempt</code> is tried first; on throw, the fallback ref is resolved (<code>resolveConfiguredModel(ctx, fallbackModel, "Advisor fallback")</code>) and attempted; if that also fails, the error names both (<code>Advisor model X failed: … Fallback … failed: …</code>). Skipped with a specific error only when it equals the primary model or the same-model guard trips</td>
+<td><strong>[code]</strong> (<code>pi-advisor-flow/dist/index.js</code> 4307–4380)</td>
+</tr>
+</tbody>
+</table>
+<p>Two operational readings. First, <strong>failure is deferred to request time</strong>, so a copied provider can sit broken indefinitely without anyone learning it — which is precisely why install time is the only cheap place to say something. Second, the advisor's fallback is the mechanism the map already relies on: it fires on failure, which is why an unresolvable <code>tensorx/z-ai/glm-5.3-flash</code> leaves the fallback inert, and why #76 (host provider entry) and the copy-all path matter for liveness rather than for drift.</p>
+<h2 id="7-the-decision">7. The decision</h2>
+<p><strong>Copy verbatim, and warn only where it provably cannot work.</strong></p>
+<ol>
+<li><strong>No omission.</strong> The copied set stays #77's verbatim copy, including providers this sandbox cannot use. Omitting silently removes a provider the user is entitled to see, and reachability cannot be established from the address shape (§4).</li>
+<li><strong>Warn at install time, statically, for exactly the addresses that cannot work from any container:</strong> <code>localhost</code>, <code>127.0.0.0/8</code>, <code>::1</code>, <code>169.254.0.0/16</code>. Nothing else. The check is pure string classification over the copied <code>baseUrl</code> — no network I/O, so it costs nothing and can be asserted offline.</li>
+<li><strong>The warning is informational (warn-and-continue), never a refusal.</strong> The copy remains valid; the user may fix the host file and re-run, or edit the scaffold directly.</li>
+<li><strong>The warning names the provider and its <code>host:port</code>, and prints the remedy:</strong> the container has its own loopback, so a host runtime must be reached at <code>host.docker.internal:&lt;port&gt;</code> and must bind a non-loopback interface. Echoing <code>host:port</code> rather than the whole URL keeps a credential embedded in a baseUrl out of the installer's output.</li>
+<li><strong>No rewriting of <code>baseUrl</code>.</strong> Verbatim copy is the decided rule; a rewrite would invent a host that may be running nothing, and would falsify the "copied verbatim" property the key-gate work depends on. Print the replacement; let the user decide.</li>
+<li><strong>No install-time reachability probe and no launcher check.</strong> A refused endpoint already fails cleanly (<code>Connection error.</code>, exit 1); a probe would add network I/O and false alarms to every install (the server may simply not be started yet) and to every launch. The launchers stay key-gate-only.</li>
+<li><strong>Known limitation, recorded not papered over:</strong> an endpoint that swallows packets hangs pi with no output (§6). That is pi's behaviour, not the scaffold's; the address classes we warn about are the ones that would otherwise show up as this hang or as a dead model with no explanation.</li>
+</ol>
+<p>Cheap, reversible, and consistent with the existing warn-and-continue policy for <code>advisor.json</code> and context files <strong>[repo]</strong> — so <strong>no ADR</strong>, and <strong>no new GLOSSARY terms</strong> (the vocabulary for copied sets and key names landed in #79; this decision adds a warning rule, not a domain concept). The map's fog item about <em>provider-set changes surfaced in the launchers</em> is untouched: this decision acts at install time on the set as copied, and leaves change-time reporting to the build hash.</p>
+<h2 id="8-what-the-spec-must-inherit">8. What the spec must inherit</h2>
+<ul>
+<li>An <strong>offline</strong> acceptance item in the spirit of #80's checklist: a copied provider whose <code>baseUrl</code> is loopback or link-local yields the warning line (provider name + <code>host:port</code>), a copied provider with a remote or host-alias <code>baseUrl</code> yields none — asserted without network access.</li>
+<li>A live, by-hand counterpart is optional and cheap: with a model server bound <code>0.0.0.0</code> on the host, <code>pi -p</code> inside the sandbox against the provider copied from the host's <code>models.json</code> completes — the end-to-end proof that the host-alias path plus copy-all is a working pair.</li>
+<li>The remedy sentence in the warning (bind a non-loopback interface; dial <code>host.docker.internal:&lt;port&gt;</code>) is part of the deliverable, because it is the only place the user learns why a working host-side runtime looks dead in the sandbox.</li>
+</ul>
+<p><strong>Not settled here:</strong> whether a real LAN peer is reachable (needs a peer; the one-liner in §4 settles it), the host's wider pi config (<code>settings.json</code> cycling, scoped models — still map fog), and anything about running local inference <em>as a capability</em> — the map rules that out of scope unless it graduates into a map of its own.</p>
+</body>
+</html>
