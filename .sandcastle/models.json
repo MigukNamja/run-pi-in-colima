@@ -1,92 +1,212 @@
 {
   "providers": {
     "greenpt": {
-      "baseUrl": "https://api.eu.greenpt.ai/v1",
       "api": "openai-completions",
       "apiKey": "${GREENPT_API_KEY}",
+      "baseUrl": "https://api.eu.greenpt.ai/v1",
       "compat": {
         "supportsDeveloperRole": false
       },
       "models": [
         {
-          "id": "glm-5.3-flash",
-          "name": "glm-5.3-flash",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
           "contextWindow": 131077,
-          "maxTokens": 100000,
           "cost": {
-            "input": 0.11,
-            "output": 0.44,
             "cacheRead": 0.022,
-            "cacheWrite": 0.11
-          }
-        },
-        {
-          "id": "deepseek-v4.1-flash",
-          "name": "deepseek-v4.1-flash",
-          "reasoning": true,
+            "cacheWrite": 0.11,
+            "input": 0.11,
+            "output": 0.44
+          },
+          "id": "glm-5.3-flash",
           "input": [
             "text"
           ],
-          "contextWindow": 131077,
           "maxTokens": 100000,
+          "name": "glm-5.3-flash",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 131077,
           "cost": {
-            "input": 0.22,
-            "output": 1.10,
             "cacheRead": 0.011,
-            "cacheWrite": 0.22
-          }
-        },
-        {
-          "id": "minimax-m2.5",
-          "name": "minimax-m2.5",
-          "reasoning": true,
+            "cacheWrite": 0.22,
+            "input": 0.22,
+            "output": 1.10
+          },
+          "id": "deepseek-v4.1-flash",
           "input": [
             "text"
           ],
-          "contextWindow": 131077,
           "maxTokens": 100000,
+          "name": "deepseek-v4.1-flash",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 131077,
           "cost": {
-            "input": 0.33,
-            "output": 1.32,
             "cacheRead": 0.0825,
-            "cacheWrite": 0.33
-          }
-        },
-        {
-          "id": "glm-5.3",
-          "name": "glm-5.3",
-          "reasoning": true,
+            "cacheWrite": 0.33,
+            "input": 0.33,
+            "output": 1.32
+          },
+          "id": "minimax-m2.5",
           "input": [
             "text"
           ],
-          "contextWindow": 131077,
           "maxTokens": 100000,
+          "name": "minimax-m2.5",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 131077,
           "cost": {
-            "input": 1.10,
-            "output": 4.40,
             "cacheRead": 0.275,
-            "cacheWrite": 1.10
-          }
-        },
-        {
-          "id": "kimi-k3",
-          "name": "kimi-k3",
-          "reasoning": true,
+            "cacheWrite": 1.10,
+            "input": 1.10,
+            "output": 4.40
+          },
+          "id": "glm-5.3",
           "input": [
             "text"
           ],
-          "contextWindow": 131077,
           "maxTokens": 100000,
+          "name": "glm-5.3",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 131077,
           "cost": {
-            "input": 3.3,
-            "output": 16.50,
             "cacheRead": 0.825,
-            "cacheWrite": 3.3
+            "cacheWrite": 3.3,
+            "input": 3.3,
+            "output": 16.50
+          },
+          "id": "kimi-k3",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 100000,
+          "name": "kimi-k3",
+          "reasoning": true
+        }
+      ]
+    },
+    "splash": {
+      "api": "openai-completions",
+      "apiKey": "no key required",
+      "baseUrl": "http://127.0.0.1:8001/v1",
+      "models": [
+        {
+          "contextWindow": 131077,
+          "cost": {
+            "cacheRead": 0.022,
+            "cacheWrite": 0.11,
+            "input": 0.11,
+            "output": 0.44
+          },
+          "id": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 100000,
+          "name": "local Qwen3.8-27B-Q4",
+          "reasoning": true,
+          "thinkingLevel": "medium",
+          "thinkingLevelMap": {
+            "high": "xhigh",
+            "low": "low",
+            "max": null,
+            "medium": "medium",
+            "minimal": "low",
+            "off": null,
+            "xhigh": "xhigh"
           }
+        }
+      ]
+    },
+    "tensorx": {
+      "api": "openai-completions",
+      "apiKey": "${TENSORX_API_KEY}",
+      "baseUrl": "https://api.tensorx.ai/v1",
+      "models": [
+        {
+          "contextWindow": 1048576,
+          "cost": {
+            "cacheRead": 0.125,
+            "cacheWrite": 0.5,
+            "input": 0.5,
+            "output": 1.5
+          },
+          "id": "deepseek/deepseek-v4.1-flash-1017",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 64000,
+          "name": "deepseek/deepseek-v4.1-flash-1017",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 1048576,
+          "cost": {
+            "cacheRead": 0.05,
+            "cacheWrite": 0.2,
+            "input": 0.2,
+            "output": 0.5
+          },
+          "id": "z-ai/glm-5.3-flash",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 64000,
+          "name": "z-ai/glm-5.3-flash",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 1048576,
+          "cost": {
+            "cacheRead": 0.4375,
+            "cacheWrite": 1.75,
+            "input": 1.75,
+            "output": 4.5
+          },
+          "id": "z-ai/glm-5.3",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 64000,
+          "name": "z-ai/glm-5.3",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 1048576,
+          "cost": {
+            "cacheRead": 0.75,
+            "cacheWrite": 3.0,
+            "input": 3.0,
+            "output": 15.0
+          },
+          "id": "moonshotai/kimi-k3",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 64000,
+          "name": "moonshotai/kimi-k3",
+          "reasoning": true
+        },
+        {
+          "contextWindow": 262144,
+          "cost": {
+            "cacheRead": 0.05,
+            "cacheWrite": 0.2,
+            "input": 0.2,
+            "output": 0.5
+          },
+          "id": "qwen/qwen3.8-flash-next",
+          "input": [
+            "text"
+          ],
+          "maxTokens": 64000,
+          "name": "qwen/qwen3.8-flash-next",
+          "reasoning": true
         }
       ]
     }
