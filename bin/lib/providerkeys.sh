@@ -1,8 +1,10 @@
 # providerkeys.sh — the single owner of what a models.json declares.
 # (issue #90: parse owner; issue #91: copy-all semantics + loopback
 # translation; issue #92: model-reference resolution + the reference
-# charset). Sourced by bin/init-repo.sh only — installer-side, never
-# shipped into images or launchers.
+# charset; issue #93: the re-provisioning report — baseline reading,
+# provider-set delta, stale-key classification). Sourced by
+# bin/init-repo.sh only — installer-side, never shipped into images or
+# launchers.
 #
 # Design (docs/specs/provider-generic-scaffold.md): the installer reads the
 # host's provider set VERBATIM — no allowlist, no greenpt precondition. One
@@ -418,4 +420,137 @@ pk_model_ref() {
   fi
   PK_MODEL_ERR="'$model' is not a copied model id — copied providers and ids: $(set_summary)"
   return 1
+}
+
+# pk_provider_names MODELS_JSON_FILE
+#   Print the provider names, one per line, file order. Returns 3 with a
+#   stderr note when the file is unreadable or has no providers object.
+#   (Read-only helper for the re-provisioning report, #93.)
+pk_provider_names() {
+  PK_FILE="$1" node -e '
+    const fs = require("fs");
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8")); }
+    catch (e) { process.stderr.write("pk_provider_names: cannot parse " + process.env.PK_FILE + "\n"); process.exit(3); }
+    const provs = doc && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
+    if (!provs) { process.stderr.write("pk_provider_names: no providers object in " + process.env.PK_FILE + "\n"); process.exit(3); }
+    for (const name of Object.keys(provs)) process.stdout.write(name + "\n");
+  '
+}
+
+# pk_required_names MODELS_JSON_FILE
+#   The required env-var names a models.json declares — the same
+#   classification pk_parse performs, run in a SUBSHELL so the caller's
+#   own parse buckets are untouched (the installer parses the host file
+#   once; the baseline must not clobber it). Space-separated; empty when
+#   the file is unreadable, invalid or declares nothing (a hand-copied
+#   baseline is valid; an odd one is simply best-effort). (#93)
+pk_required_names() {
+  ( pk_parse "$1" >/dev/null 2>&1 && printf '%s' "$PK_REQUIRED_LIST" ) 2>/dev/null || true
+}
+
+# pk_prev_model_ref TUI_MTS_FILE
+#   The qualified model reference a previous provisioning baked into the
+#   TUI launcher source (the `const MODEL_REF = "...";` line the template
+#   renders). Empty output when the file is absent or carries no such
+#   line (pre-#92 repos, hand-edited files) — callers treat that as "no
+#   previous binding". (#93: the removed-provider guard)
+pk_prev_model_ref() {
+  [[ -f "$1" ]] || return 0
+  sed -n 's/^const MODEL_REF = "\(.*\)";$/\1/p' "$1" | head -n 1
+  return 0
+}
+
+# pk_stale_env ENV_FILE REQUIRED_LIST BASELINE_FILE
+#   Keys the BASELINE models.json required that REQUIRED_LIST (the
+#   current copied set) no longer does AND that are present in ENV_FILE —
+#   the stale-key report (#93). Sets PK_STALE_KEYS (newline-separated,
+#   empty when nothing is stale). Key NAMES only — the env file's values
+#   are never read and the file is never written to (write-once,
+#   user-pasted). Best-effort: an unreadable baseline or env file yields
+#   an empty result, never an error. GH_TOKEN can never be stale (the
+#   baseline never required it — spec-exempt from derivation).
+pk_stale_env() {
+  PK_STALE_KEYS=""
+  local envf="$1" req="$2" base="$3" bk base_req
+  [[ -f "$envf" && -f "$base" ]] || return 0
+  base_req="$(pk_required_names "$base")"
+  [[ -n "$base_req" ]] || return 0
+  for bk in $base_req; do
+    case " $req " in
+      *" $bk "*) ;; # still required — the env gate reports it if missing
+      *)
+        if grep -q "^$bk=" "$envf" 2>/dev/null; then
+          PK_STALE_KEYS="${PK_STALE_KEYS}${bk}"$'\n'
+        fi
+        ;;
+    esac
+  done
+  return 0
+}
+
+# pk_report OLD_FILE NEW_FILE
+#   The re-provisioning report (#93): what happened to the provider set
+#   between the baseline models.json (OLD_FILE — what the previous run
+#   left on disk, read just before it is rewritten; a hand-copied file is
+#   a valid baseline) and the freshly translated copy (NEW_FILE). Always
+#   produces a report; collapses to one line when nothing changed. Sets:
+#     PK_REPORT_KIND     first | unchanged | content_changed | set_changed
+#     PK_REPORT_TEXT     the report lines (newline-separated, unstyled —
+#                        the caller prints each via its own info channel)
+#     PK_REPORT_CHANGED  1 when models.json content changes (invalidates
+#                        the image build), 0 otherwise (first run has no
+#                        image yet; unchanged removes the pending copy)
+#   Lines:
+#     first:           "models.json: first copy-all run — <names> copied
+#                       verbatim from the host set (no baseline on disk)"
+#     unchanged:       "models.json: unchanged — provider set still
+#                       <names> (collapsed; the image build hash is untouched)"
+#     content_changed: "models.json: provider set unchanged (<names>) but
+#                       content changed — the image build is invalidated;
+#                       skipping the build leaves the rebuild to the
+#                       launchers (build-if-needed)"
+#     set_changed:     "models.json: provider set changed — added: <…>;
+#                       removed: <…> (now: <names>)" plus the consequence
+#                       line above.
+#   Returns 3 when NEW_FILE is missing (caller bug) — OLD_FILE may be
+#   absent (first run). Pure: both inputs are read, neither is written.
+pk_report() {
+  PK_REPORT_KIND=""; PK_REPORT_TEXT=""; PK_REPORT_CHANGED=0
+  local old="$1" new="$2" old_names="" new_names="" oneline
+  if [[ ! -f "$new" ]]; then
+    PK_REPORT_TEXT="pk_report: $new does not exist"
+    return 3
+  fi
+  new_names="$(pk_provider_names "$new")" || return 3
+  oneline="$(printf '%s' "$new_names" | paste -sd ' ' -)"
+  if [[ -n "$old" && -f "$old" ]]; then
+    old_names="$(pk_provider_names "$old" 2>/dev/null)" || old_names=""
+  fi
+  if [[ -z "$old_names" ]]; then
+    PK_REPORT_KIND="first"
+    PK_REPORT_TEXT="models.json: first copy-all run — $oneline copied verbatim from the host set (no baseline on disk)"
+    return 0
+  fi
+  local same_bytes=0 same_names=0
+  if cmp -s "$old" "$new"; then same_bytes=1; fi
+  if [[ "$old_names" == "$new_names" ]]; then same_names=1; fi
+  if [[ "$same_bytes" == "1" ]]; then
+    PK_REPORT_KIND="unchanged"
+    PK_REPORT_TEXT="models.json: unchanged — provider set still $oneline (collapsed; the image build hash is untouched)"
+    return 0
+  fi
+  PK_REPORT_CHANGED=1
+  if [[ "$same_names" == "1" ]]; then
+    PK_REPORT_KIND="content_changed"
+    PK_REPORT_TEXT="models.json: provider set unchanged ($oneline) but content changed — the image build is invalidated; skipping the build leaves the rebuild to the launchers (build-if-needed)"
+    return 0
+  fi
+  local added removed
+  added="$(comm -13 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
+  removed="$(comm -23 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
+  PK_REPORT_KIND="set_changed"
+  PK_REPORT_TEXT="models.json: provider set changed — added: ${added:-none}; removed: ${removed:-none} (now: $oneline)
+a changed models.json invalidates the image build — skipping the build leaves the rebuild to the launchers (build-if-needed)"
+  return 0
 }

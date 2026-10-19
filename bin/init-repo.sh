@@ -111,7 +111,9 @@
 # Re-running is idempotent: existing .sandcastle files are kept, tui.mts +
 # bin/tui.sh and main.mts + bin/afk.sh are regenerated (so new script features
 # and --model/--thinking changes apply without a rebuild), Dockerfile blocks
-# are upgraded in place.
+# are upgraded in place, and the re-provisioning report says what happened to
+# the provider set (first copy-all run / collapsed / delta + rebuild
+# consequence, #93).
 #
 # Launch afterwards (from the repo):
 #   bin/tui.sh               # TUI bound to your working tree
@@ -131,6 +133,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 usage() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 
 MODEL="glm-5.3-flash"
+MODEL_EXPLICIT=0          # #93: was --model passed? (removed-provider guard)
 THINKING="medium"
 TEMPLATE=""               # AFK-slice --template; resolved below (default: blank)
 TRACKER=""                # AFK-slice tracker; resolved below (default: github-issues)
@@ -179,7 +182,7 @@ need_value() { [[ $# -ge 2 ]] || die "$1 needs a value — run bin/init-repo.sh 
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --model)           need_value "$@"; MODEL="$2"; shift 2 ;;
+    --model)           need_value "$@"; MODEL="$2"; MODEL_EXPLICIT=1; shift 2 ;;
     --thinking)        need_value "$@"; THINKING="$2"; shift 2 ;;
     --template)        need_value "$@"; TEMPLATE="$2"; shift 2 ;;
     --issue-tracker)   need_value "$@"; TRACKER="$2"; shift 2 ;;
@@ -499,6 +502,37 @@ pk_model_ref "$MODELS_SRC" "$MODEL" \
 MODEL_REF="$PK_MODEL_REF"
 info "model reference: $MODEL_REF (thinking: $THINKING — always the separate flag)."
 
+# Removed-provider guard (#93): a re-run whose default model would silently
+# rebind. The previous provisioning baked its qualified reference into
+# .sandcastle/tui.mts; if its provider is no longer in the copied set, a
+# re-run WITHOUT an explicit --model must stop BEFORE provisioning — pi
+# will not catch a bad reference, and a bare default that still resolves
+# would quietly re-point the launchers at a different provider. An explicit
+# --model is a deliberate re-choice: pk_model_ref validates it (and refuses
+# a reference through a removed provider on its own). The previous count is
+# never invented: no baked reference (first run, pre-#92 repo, hand-edited
+# file) means no guard.
+PREV_MODEL_REF="$(pk_prev_model_ref "$REPO/.sandcastle/tui.mts")"
+if [[ -n "$PREV_MODEL_REF" && "$PREV_MODEL_REF" == */* && "$MODEL_EXPLICIT" -eq 0 ]]; then
+  PREV_PROVIDER="${PREV_MODEL_REF%%/*}"
+  if ! jq -e --arg p "$PREV_PROVIDER" '.providers | type == "object" and has($p)' "$MODELS_SRC" >/dev/null 2>&1; then
+    die "Model reference '$PREV_MODEL_REF' resolves through provider '$PREV_PROVIDER', which the copied set no longer has — copied providers and ids: $(jq -r '[.providers | to_entries[] | .key + ": " + ([.value.models[]?.id] | join(", "))] | join("; ")' "$MODELS_SRC").
+  A re-run must not silently rebind the launchers to a different provider — pass --model <provider/id> to choose explicitly."
+  fi
+fi
+
+# Stale provider keys (#93): a key the previous models.json required but the
+# current copied set no longer does. Reported and LEFT — .env is write-once
+# (user-pasted) and is never written to; the canonical .env.example rewrite
+# already drops a removed provider's block. The baseline is the models.json
+# the previous run left on disk; a hand-copied file is a valid baseline
+# (best-effort read: an odd one simply reports nothing).
+if pk_stale_env "$ENV_FILE" "$PK_REQUIRED_LIST" "$REPO/.sandcastle/models.json"; then
+  for SK in $PK_STALE_KEYS; do
+    warn "$SK is still in $ENV_FILE but no copied provider declares it (the previous models.json required it) — left as-is; remove the line if the provider is gone for good."
+  done
+fi
+
 # Canonical template — committed as .env.example (no secrets), rewritten
 # idempotently every run EXCEPT the issue-tracker block below the marker:
 # that block is user-owned (the custom-tracker setup doc directs edits
@@ -585,7 +619,11 @@ secret_literal_gate() {
 # you added to ~/.pi/agent/models.json since the last run. Same literal-key
 # validation as the host-side safety check (defense-in-depth).
 generate_models_file() {
-local MODELS_FILE MODELS_CHANGED P_TR P_LL_NAME P_LL_ADDR
+# MODELS_CHANGED must be GLOBAL (pre-#91 it was; d2531d3 mistakenly added it
+# to the local list): the --skip-build branch below reads it after this
+# function returns — a changed models.json must reach that warning (#93
+# routes the re-provisioning report's verdict through it).
+local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE
 MODELS_FILE=".sandcastle/models.json"
 MODELS_CHANGED=0
 # Copy-all (#91): every provider the host has, verbatim — the parse owner
@@ -613,17 +651,24 @@ if secret_literal_in "$MODELS_FILE.new" || json_apikey_literal_in "$MODELS_FILE.
   rm -f "$MODELS_FILE.new"
   die "Generated models.json looks like it contains a literal key — aborted."
 fi
-if [[ -f "$MODELS_FILE" ]] && cmp -s "$MODELS_FILE" "$MODELS_FILE.new"; then
-  rm -f "$MODELS_FILE.new"
-  info "models.json: matches host config (unchanged)"
-else
-  if [[ -f "$MODELS_FILE" ]]; then
-    MODELS_CHANGED=1
-    info "models.json: host config changed — image rebuild required"
-  else
-    info "models.json: generated from host config"
-  fi
+# The re-provisioning report (#93): what happened to the provider set.
+# The baseline is the models.json the previous run left on disk, read just
+# before it is rewritten (a hand-copied file is a valid baseline; a repo
+# that never had one reports a first copy-all run, not a previous count).
+# Always prints; collapses to one line when nothing changed; a delta or a
+# content change carries the consequence: a changed models.json invalidates
+# the image build, and skipping the build leaves the rebuild to the
+# launchers.
+pk_report "$MODELS_FILE" "$MODELS_FILE.new" \
+  || { rm -f "$MODELS_FILE.new"; die "re-provisioning report failed on $MODELS_FILE.new"; }
+while IFS= read -r RR_LINE; do
+  if [[ -n "$RR_LINE" ]]; then info "$RR_LINE"; fi
+done <<< "$PK_REPORT_TEXT"
+if [[ "$PK_REPORT_CHANGED" == "1" ]]; then
+  MODELS_CHANGED=1
   mv "$MODELS_FILE.new" "$MODELS_FILE"
+else
+  rm -f "$MODELS_FILE.new"
 fi
 # Legacy name migration: greenpt-models.json is gone (renamed to models.json,
 # spec §3). Interactive-owned — safe to delete; if git-tracked, commit the
