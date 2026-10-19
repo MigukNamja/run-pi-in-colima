@@ -58,7 +58,7 @@ docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is c
 ENVF=.sandcastle/.env
 source bin/lib/envcheck.sh \
   || { echo "ERROR: bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
-for k in GREENPT_API_KEY GH_TOKEN; do
+for k in __PROVIDER_KEY_NAMES__ GH_TOKEN; do
   env_require_key "$ENVF" "$k"
 done
 

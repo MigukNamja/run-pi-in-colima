@@ -19,7 +19,9 @@
 //     (single-sourced in the module);
 //   - structural: the installer's launcher template sources the module and
 //     requires both keys; the naive grep is gone from template and committed
-//     launcher; committed launcher copies match the template bytes.
+//     launcher; committed launcher copies match the RENDERED template bytes
+//     (the required-key names are baked at render time from the parse owner,
+//     #90).
 //
 // Tests spawn the real launcher bytes offline: stubbed docker/npx on PATH,
 // the shipped module copied into a sandbox repo, hash-matched build inputs so
@@ -33,6 +35,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
+const ROOT = resolve(import.meta.dirname, "..");
 const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_TUI_SH = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
@@ -230,16 +233,42 @@ function templateBody() {
   return readFileSync(TPL_TUI_SH, "utf8");
 }
 
-test("committed bin/tui.sh stays byte-identical to the installer template", () => {
-  assert.equal(templateBody(), readFileSync(TUI_SH, "utf8"), "live launcher and heredoc diverged");
+test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
+  // #90: the template's required-key list is a placeholder baked at render
+  // time from the parse owner (bin/lib/providerkeys.sh). Render with the
+  // names the owner derives from THIS repo's own models.json — the same
+  // value the installer would pass — and require byte equality with the
+  // committed launcher (the old raw-bytes pin, carried to the new seam).
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail\n' +
+      'cd "$1"\n' +
+      'source bin/lib/render.sh\n' +
+      'source bin/lib/providerkeys.sh\n' +
+      'pk_parse .sandcastle/models.json greenpt\n' +
+      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+      'cmp bin/tui.sh.rendered bin/tui.sh\n' +
+      'rm -f bin/tui.sh.rendered\n',
+      "lockstep", ROOT,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
 });
 
 test("template + committed launcher: gate module sourced, both keys required, naive grep gone", () => {
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
+  // The template takes the provider names from the render value (#90); the
+  // committed launcher carries the rendered (this repo's) names.
+  assert.match(body, /for k in __PROVIDER_KEY_NAMES__ GH_TOKEN/, "the template must bake the names from PROVIDER_KEY_NAMES");
+  assert.ok(!body.includes("for k in GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
+  assert.match(live, /for k in GREENPT_API_KEY GH_TOKEN/, "the committed launcher must carry the rendered names");
   for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
     assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
-    assert.match(src, /for k in GREENPT_API_KEY GH_TOKEN/, `${name} must require both keys`);
     assert.match(src, /env_require_key "\$ENVF" "\$k"/, `${name} must refuse via the module's classify-and-refuse`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);

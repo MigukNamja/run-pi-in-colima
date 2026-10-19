@@ -40,6 +40,11 @@ const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 const MODEL = "glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
+// The launcher templates' required-key list is baked at render time from the
+// parse owner (#90); frozen here like the other provisioning-time values —
+// this repo's models.json greenpt declares ${GREENPT_API_KEY}. A different
+// value re-renders the launchers → goldens get re-blessed together with it.
+const PROVIDER_KEY_NAMES = "GREENPT_API_KEY";
 const NPM_EXTENSIONS = [
   "@juicesharp/rpiv-ask-user-question",
   "@shuhaowu/pi-tps-report",
@@ -78,7 +83,7 @@ function render(tpl, values = []) {
 const goldenBytes = (name) => readFileSync(join(FIXTURES, name));
 
 test("afk.sh renders byte-identical to the heredoc generator's output", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "afk.sh.tpl"));
+  const { bytes, cleanup } = render(join(TPL_DIR, "afk.sh.tpl"), [`PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`]);
   try {
     assert.ok(bytes.equals(goldenBytes("afk.sh.golden")), "afk.sh render drifted from the frozen golden");
   } finally {
@@ -87,7 +92,7 @@ test("afk.sh renders byte-identical to the heredoc generator's output", () => {
 });
 
 test("tui.sh renders byte-identical to the heredoc generator's output", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "tui.sh.tpl"));
+  const { bytes, cleanup } = render(join(TPL_DIR, "tui.sh.tpl"), [`PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`]);
   try {
     assert.ok(bytes.equals(goldenBytes("tui.sh.golden")), "tui.sh render drifted from the frozen golden");
   } finally {

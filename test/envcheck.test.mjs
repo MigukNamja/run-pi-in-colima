@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
+const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
@@ -304,19 +305,23 @@ test("installer sources the lib and its gate is a thin env_require_key adapter",
 
 test("M9: the installer refuses a models.json reference to any other var name", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(
-    src,
-    /\[\[ "\$KEY_VAR_NAME" == "GREENPT_API_KEY" \]\]/,
-    "the extracted models.json var name must be checked against the one supported name",
-  );
+  const owner = readFileSync(OWNER, "utf8");
+  // #90: the one-supported-name rule lives in the parse owner (a wrong name
+  // becomes an unsupported_name violation); the installer renders it.
+  assert.match(owner, /PK_SUPPORTED_NAME="GREENPT_API_KEY"/, "the one supported name must be owned by the parse module");
+  assert.match(src, /unsupported_name/, "the installer must render the owner's name-rule violation");
   assert.match(src, /wired to that name/, "the die message must name the supported ref");
 });
 
-test("env-ref parse is module-owned (#56): no hand-copied regex+sed pair remains", () => {
+test("env-ref parse is module-owned (#56, #90): no hand-copied regex+sed pair remains", () => {
   const installer = readFileSync(INSTALLER, "utf8");
   const afk = readFileSync(AFK, "utf8");
+  const owner = readFileSync(OWNER, "utf8");
+  // #90: the installer no longer parses refs at all — the parse owner does,
+  // through envcheck.sh's env_var_ref_name; the launcher keeps its own call.
+  assert.match(owner, /env_var_ref_name/, "the parse owner must classify refs via env_var_ref_name");
+  assert.match(afk, /env_var_ref_name/, "afk.sh must parse refs via env_var_ref_name");
   for (const [name, src] of [["installer", installer], ["afk.sh", afk]]) {
-    assert.match(src, /env_var_ref_name/, `${name} must parse refs via env_var_ref_name`);
     assert.ok(!src.includes("sed -E 's/^\\$"), `${name} must not carry the hand-copied sed extraction`);
     assert.ok(!src.includes("\\{?[A-Za-z_][A-Za-z0-9_]*\\}?"), `${name} must not carry the hand-copied ref regex`);
   }
@@ -344,6 +349,26 @@ test("AFK launcher preflight is a thin env_require_key adapter and re-checks the
 });
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
-  const tpl = readFileSync(TPL_AFK, "utf8");
-  assert.equal(tpl, readFileSync(AFK, "utf8"), "live launcher and its template diverged");
+  // #90: the template's required-key list is a render-time placeholder baked
+  // from the parse owner (bin/lib/providerkeys.sh). Render with the names the
+  // owner derives from THIS repo's own models.json — the same value the
+  // installer passes — and require byte equality with the committed launcher.
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail\n' +
+      'cd "$1"\n' +
+      'source bin/lib/render.sh\n' +
+      'source bin/lib/providerkeys.sh\n' +
+      'pk_parse .sandcastle/models.json greenpt\n' +
+      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+      'cmp bin/afk.sh.rendered bin/afk.sh\n' +
+      'rm -f bin/afk.sh.rendered\n',
+      "lockstep", resolve(import.meta.dirname, ".."),
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
 });

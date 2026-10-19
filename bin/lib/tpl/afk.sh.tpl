@@ -41,7 +41,7 @@ ENVF=.sandcastle/.env
 [[ -f $ENVF ]] || die "$ENVF missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
 source bin/lib/envcheck.sh \
   || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-for k in GREENPT_API_KEY GH_TOKEN; do
+for k in __PROVIDER_KEY_NAMES__ GH_TOKEN; do
   env_require_key "$ENVF" "$k"
 done
 [[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \

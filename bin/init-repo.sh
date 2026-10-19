@@ -218,6 +218,11 @@ source "$SCRIPT_DIR/lib/envexample.sh"
 # --- placeholder/empty classification shared by the installer gate and the
 # --- shipped bin/afk.sh preflight --------------------------------------------
 source "$SCRIPT_DIR/lib/envcheck.sh"
+# --- the provider parse (issue #90): the single owner of what models.json
+# --- declares — required key names, keyless / no-credential buckets and
+# --- violations; the gate, the env template and both launcher renders draw
+# --- their names from it -------------------------------------------------------------
+source "$SCRIPT_DIR/lib/providerkeys.sh"
 # --- secret-literal gate matcher (issue #40, M10): word-bounded key shapes
 # --- (prose like "risk-12345678" no longer fails provisioning; real keys —
 # --- including modern sk-proj/sk-svcacct — still trip it, fail-closed) -----
@@ -382,22 +387,57 @@ ENV_FILE="$ENV_DIR/.env"
 ENV_EXAMPLE="$ENV_DIR/.env.example"
 [[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
 
+# The parse needs jq (the provider precondition) and node (the JSON walk):
+# both die with their tool-missing wording here, before the gate leans on
+# them. docker stays checked after the key gate (a bad key never pays for a
+# daemon probe).
+have jq       || die "jq not found — brew install jq"
+have node     || die "node not found"
+
+# What the copied provider declares (issue #90): ONE owner reads it
+# (bin/lib/providerkeys.sh). The key gate, the canonical env template and
+# both launcher renders all draw their names from PK_REQUIRED below. The
+# parse is scoped to the copied provider — the one generate_models_file
+# writes — until copy-all (#91) widens it.
+MODELS_SRC="$HOME/.pi/agent/models.json"
+[[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC"
+jq -e '.providers.greenpt' "$MODELS_SRC" >/dev/null 2>&1 \
+  || die "No 'greenpt' provider in $MODELS_SRC"
+pk_parse "$MODELS_SRC" greenpt \
+  || die "provider parse failed on $MODELS_SRC (unreadable or not JSON)"
+# Violations render with the exact refusals this gate has always used (the
+# wording is pinned byte-for-byte); values are never echoed.
+if [[ -n "$PK_VIOLATIONS" ]]; then
+  while IFS=$'\t' read -r VK_PROV VK_KIND VK_DETAIL; do
+    case "$VK_KIND" in
+      not_ref)
+        die "Your models.json $VK_PROV.apiKey is NOT an env-var reference (got: <redacted non-ref value>).
+Refusing to continue: bake env-var references into images, never literal keys.
+Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env." ;;
+      unsupported_name)
+        die "Your models.json $VK_PROV.apiKey references \${$VK_DETAIL} — only \${GREENPT_API_KEY} is supported (the .env template, the generated no-inheritance guards and both launchers are wired to that name).
+Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env." ;;
+      *)
+        die "provider parse: unknown violation '$VK_KIND' for $VK_PROV — refusing to continue." ;;
+    esac
+  done <<< "$PK_VIOLATIONS"
+fi
+# The raw reference still feeds the AFK image's own smoke test (it asserts
+# the baked models.json carries the expected env-var reference) — jq stays
+# installer-only; the NAME itself comes from the parse above.
+APIKEY_REF="$(jq -r '.providers.greenpt.apiKey // ""' "$MODELS_SRC")"
+KEY_VAR_NAME="$(printf '%s' "$PK_REQUIRED" | head -n 1)"
+BASE_URL="$(jq -r '.providers.greenpt.baseUrl' "$MODELS_SRC")"
+info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at request time)"
+
 # Canonical template — committed as .env.example (no secrets), rewritten
 # idempotently every run EXCEPT the issue-tracker block below the marker:
 # that block is user-owned (the custom-tracker setup doc directs edits
 # there) and survives re-runs (#37; bin/lib/envexample.sh). .env is created
-# from it ONCE; never overwritten.
-ENV_TEMPLATE=$(cat <<'ENV_TEMPLATE_EOF'
-# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.
-GREENPT_API_KEY=
-# GitHub token for the in-container gh CLI — required: every provisioning
-# ships the AFK slice (github-issues tracker + bin/afk.sh).
-GH_TOKEN=
-# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37) ---
-# TODO: add any env vars your issue tracker needs (e.g. an API token).
-# See .sandcastle/SETUP_ISSUE_TRACKER.md
-ENV_TEMPLATE_EOF
-)
+# from it ONCE; never overwritten. The required-name lines come from the
+# parse owner above (#90) — the one-name list renders byte-identically to
+# the old static heredoc (pinned by test/envexample.test.mjs).
+ENV_TEMPLATE="$(canonical_env_template "$PK_REQUIRED_LIST")"
 
 if [[ -f "$ENV_FILE" ]]; then
   info "$ENV_FILE already exists — leaving it untouched (write-once)."
@@ -421,22 +461,23 @@ grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-
 grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
 
-# Validation matrix (spec §6, #24): required = GREENPT_API_KEY + GH_TOKEN,
-# always — every provisioning ships the AFK slice. Missing, empty, or PASTE_*
-# placeholder values all fail — classified AFTER quote stripping and trimming
-# (bin/lib/envcheck.sh, #39 M8): a quoted placeholder like KEY="PASTE_…" used
-# to slip through and reach the API as a literal key once quotes were stripped
-# downstream. The refusal is the key gate's canonical message (#56) — the
-# module owns it; values are never echoed — only key names.
-for REQ_KEY in GREENPT_API_KEY GH_TOKEN; do
+# Validation matrix (spec §6, #24): required = the provider keys the parse
+# owner derived from models.json (#90) + GH_TOKEN — every provisioning ships
+# the AFK slice, so GH_TOKEN is always demanded (spec: the one name not
+# derived from a provider). Missing, empty, or PASTE_* placeholder values all
+# fail — classified AFTER quote stripping and trimming (bin/lib/envcheck.sh,
+# #39 M8): a quoted placeholder like KEY="PASTE_…" used to slip through and
+# reach the API as a literal key once quotes were stripped downstream. The
+# refusal is the key gate's canonical message (#56) — the module owns it;
+# values are never echoed — only key names.
+for REQ_KEY in ${PK_REQUIRED}; do
   env_require_key "$ENV_FILE" "$REQ_KEY"
 done
+env_require_key "$ENV_FILE" GH_TOKEN
 info "key check OK: $ENV_FILE has all required keys (values not shown)."
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
-have jq       || die "jq not found — brew install jq"
-have node     || die "node not found"
 
 # Colima only bind-mounts /Users into the VM by default — a repo elsewhere
 # (e.g. /tmp) gets an EMPTY bind mount in the container: the TUI sees no files.
@@ -453,29 +494,6 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
   || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max)"
 [[ "$MODEL" =~ ^[A-Za-z0-9._:@/-]+$ ]] || die "Suspicious --model id: $MODEL"
-
-MODELS_SRC="$HOME/.pi/agent/models.json"
-[[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC"
-jq -e '.providers.greenpt' "$MODELS_SRC" >/dev/null 2>&1 \
-  || die "No 'greenpt' provider in $MODELS_SRC"
-
-# --- SAFETY: the greenpt entry must reference an env var, never a literal key.
-#       Container images are re-buildable artifacts; a literal key baked into a
-#       Dockerfile is a leaked credential.
-APIKEY_REF="$(jq -r '.providers.greenpt.apiKey // ""' "$MODELS_SRC")"
-KEY_VAR_NAME="$(env_var_ref_name "$APIKEY_REF")" \
-  || die "Your models.json greenpt.apiKey is NOT an env-var reference (got: <redacted non-ref value>).
-Refusing to continue: bake env-var references into images, never literal keys.
-Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env."
-# M9 (#39): everything downstream is wired to exactly ONE supported name —
-# the .env template, the generated no-inheritance guards, both launchers.
-# A differently-named reference would install "successfully" and fail auth at
-# first request (with the leak guards deleting the wrong var). Fail at the gate.
-[[ "$KEY_VAR_NAME" == "GREENPT_API_KEY" ]] \
-  || die "Your models.json greenpt.apiKey references \${$KEY_VAR_NAME} — only \${GREENPT_API_KEY} is supported (the .env template, the generated no-inheritance guards and both launchers are wired to that name).
-Fix ~/.pi/agent/models.json to \"apiKey\": \"\${GREENPT_API_KEY}\" — the key value goes in .sandcastle/.env."
-BASE_URL="$(jq -r '.providers.greenpt.baseUrl' "$MODELS_SRC")"
-info "GreenPT endpoint: $BASE_URL (key arrives via env var $KEY_VAR_NAME at request time)"
 
 cd "$REPO"
 
@@ -686,6 +704,7 @@ AFK_GUARD_EOF
     info "removed legacy .sandcastle/afk.sh (launcher moved to bin/afk.sh — commit the deletion)"
   fi
   render_template bin/afk.sh "$SCRIPT_DIR/lib/tpl/afk.sh.tpl" \
+    "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
     || die "template render failed: bin/afk.sh (bin/lib/tpl/afk.sh.tpl missing or corrupt?)"
   chmod +x bin/afk.sh
 
@@ -982,6 +1001,7 @@ if [[ -f .sandcastle/pi-tui.sh ]]; then
   info "removed legacy .sandcastle/pi-tui.sh (launcher moved to bin/tui.sh — commit the deletion)"
 fi
 render_template bin/tui.sh "$SCRIPT_DIR/lib/tpl/tui.sh.tpl" \
+  "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
   || die "template render failed: bin/tui.sh (bin/lib/tpl/tui.sh.tpl missing or corrupt?)"
 chmod +x bin/tui.sh
 

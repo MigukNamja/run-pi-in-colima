@@ -18,6 +18,38 @@
 #     files normalize to the new canonical shape);
 #   - a file without a locatable `GH_TOKEN=` anchor is rewritten canonically
 #     (unrecognized shape — spec §6 enforcement wins).
+#
+# The canonical template itself is assembled here too (issue #90):
+# canonical_env_template receives the required key names from the parse owner
+# (bin/lib/providerkeys.sh) and emits the exact bytes the installer's heredoc
+# has always produced. The per-name presentation line is keyed to the one
+# provider the installer copies today (GreenPT) — copy-all (#91) replaces it
+# with generic per-provider wording; the fixed GH_TOKEN block and the marker
+# are name-independent. A one-name list renders byte-identically to the old
+# heredoc (pinned by test/envexample.test.mjs).
+
+# canonical_env_template REQUIRED_NAMES
+#   REQUIRED_NAMES  whitespace-separated env-var names (from the parse
+#                   owner's PK_REQUIRED_LIST); one provider key line per
+#                   name, in the given order, then the fixed GH_TOKEN block,
+#                   the issue-tracker marker and the TODO block. Prints with
+#                   a trailing newline — the caller's command substitution
+#                   strips it, matching the old heredoc's $() behavior.
+canonical_env_template() {
+  local name out=""
+  for name in $1; do
+    out="${out}# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.
+${name}=
+"
+  done
+  printf '%s' "${out}# GitHub token for the in-container gh CLI — required: every provisioning
+# ships the AFK slice (github-issues tracker + bin/afk.sh).
+GH_TOKEN=
+# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37) ---
+# TODO: add any env vars your issue tracker needs (e.g. an API token).
+# See .sandcastle/SETUP_ISSUE_TRACKER.md
+"
+}
 
 # write_env_example FILE CANONICAL
 #   FILE       .env.example to (re)write; may not exist yet
