@@ -9,7 +9,9 @@ The secure two-way Herdr channel build replaced herdr's screen-scrape classifica
 1. Container→herdr reports must pass through an authenticated **narrow broker** in the TUI wrapper — never raw `herdr.sock` in the container.
 2. A sandbox session file has two equally valid names (host-side and in-container), and **session/resume metadata is sole broker ownership** — the **dual-path session mapping**.
 
-The ratified spec (§10, "ADR-0005" open item) deferred this record to build sign-off; the build is now complete (#65 broker+fork, #66 restore, #67 ladder, #68 observability+docs), each ticket's offline suite green and its live acceptance run through the per-ticket runbooks. This ADR is the sign-off record it was deferred for.
+The ratified spec (§10, "ADR-0005" open item) deferred this record to build sign-off; the build is now complete (#65 broker+fork, #66 restore, #67 ladder, #68 observability+docs), each ticket's offline suite green (`npm test` → 224/224 at this commit) and its live Colima runbook handed over for human execution. This ADR is the sign-off record it was deferred for.
+
+**Verification status at sign-off.** Offline: green (224/224). **Live Colima acceptance: handed over, not yet recorded as run.** Each of #65–#68 ends with a live runbook addressed to the human and awaiting a paste-back; no run results are recorded in those threads, so the spec §8 live checklist remains outstanding and nothing here should be read as live-verified through the built path. The project's live proof to date is the *prototype* run (`prototype/broker-channel` @ `f914fe0`, bundles on #53/#54) — the built code was derived from it, but the built code has not itself been re-run live. This does not weaken the decision (which rests on the prototype's live proof plus the shipped code's offline suite), but it is stated so the record is not read as more than it is.
 
 ## Decision
 
@@ -31,7 +33,7 @@ The broker narrows the *herdr* surface; it does not and cannot police the contai
 
 ## Consequences
 
-- herdr sees one authenticated reporting client per TUI run. A compromised container can only send lifecycle frames for its own pane — the broker's rewrites make identity forgery, cross-pane reports, and metadata smuggling structurally impossible. This is the structural *local* mitigation for herdr.sock's missing authentication; the structural *fix* is the upstream proposal (spec Appendix A — user-gated act, tracked separately as #69).
+- herdr sees one authenticated reporting client per TUI run. A compromised container can only send lifecycle frames for its own pane — the broker's rewrites make identity forgery, cross-pane reports, and metadata smuggling structurally impossible. This is the structural *local* mitigation for herdr.sock's missing authentication; the structural *fix* is the upstream proposal (spec Appendix A). That filing is a deferred user act — tracked as #69, closed 2026-10-19 without filing ("may resurrect this later") — and its state does not affect this decision.
 - Token rotation is structural, not procedural: every TUI start re-keys (256-bit per-run token, §3.3); a herdr restart kills the TUI and all pane processes, so the next run is fresh. Nothing persists.
 - The fork bakes the broker addr:port at load and never re-reads it — therefore a recovered broker must rebind the exact port (recovery rebind, #67; GLOSSARY). Any future change to fork addressing re-opens this.
 - Observability concentrates at the broker: source identity is invisible in `agent list` (GT rule 6), so broker-side logging is the audit trail — every forward, rejection, and tier transition (§7, #68) — with the channel marker as the both-sides health surface and the fork's opt-in debug log inside the container.
