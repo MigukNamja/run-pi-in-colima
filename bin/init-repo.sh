@@ -956,11 +956,18 @@ fi
 # .sandcastle/herdr-broker.mjs next to it: the generated tui.mts starts the
 # narrow broker in-process before the container boots and imports the
 # channel auth from it; unit-tested offline by test/herdrbroker.test.mjs.
+# The degraded ladder (spec §5, build ticket #67) ships as
+# .sandcastle/herdr-ladder.mjs next to them: the generated tui.mts hands it
+# the broker (or its absence — engage signal 3) and it owns the reporting-
+# tier state machine (fallback tier, engage signals, quiescent handover,
+# recovery rebind); unit-tested offline by test/herdrladder.test.mjs.
 info "Writing .sandcastle/tui.mts (model=$MODEL, thinking=$THINKING)…"
 render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/lib/tpl/herdr-working.mjs.tpl" \
   || die "template render failed: .sandcastle/herdr-working.mjs (bin/lib/tpl/herdr-working.mjs.tpl missing or corrupt?)"
 render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/lib/tpl/herdr-broker.mjs.tpl" \
   || die "template render failed: .sandcastle/herdr-broker.mjs (bin/lib/tpl/herdr-broker.mjs.tpl missing or corrupt?)"
+render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/lib/tpl/herdr-ladder.mjs.tpl" \
+  || die "template render failed: .sandcastle/herdr-ladder.mjs (bin/lib/tpl/herdr-ladder.mjs.tpl missing or corrupt?)"
 render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
   "MODEL=$MODEL" "THINKING=$THINKING" "IMAGE=$IMAGE" \
   || die "template render failed: .sandcastle/tui.mts (bin/lib/tpl/tui.mts.tpl missing or corrupt?)"

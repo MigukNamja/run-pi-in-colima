@@ -1,16 +1,17 @@
 // Seam: the process.title = "pi" argv0 spoof in the generated tui.mts
-// (issue #44, M13). The Herdr bridge documents itself as "gated … byte-for-
-// byte inert outside a Herdr pane" (HERDR_ENV=1 + HERDR_PANE_ID + herdr CLI),
-// but the title spoof sat at module top unconditionally — every TUI run
-// shows as "pi" in `ps`, Herdr pane or not.
+// (issue #44, M13). Herdr's self-reporting must document itself as "gated …
+// byte-for-byte inert outside a Herdr pane" (HERDR_ENV=1 + HERDR_PANE_ID +
+// herdr CLI), but an early version set the title at module top
+// unconditionally — every TUI run showed as "pi" in `ps`, Herdr pane or not.
 //
 // Spec, independent of the implementation: the spoof must live BEHIND the
-// bridge's own gate (inside startHerdrBridge, after the herdrActive early
-// return) in both the live tui.mts and the installer heredoc — one gate, no
-// duplicate, nothing unconditional at module top. (The spoof itself is a
-// one-line assignment in generated TS that imports the interactive TUI — a
-// behavioral test would have to boot the TUI; the gate placement is what
-// the issue pins, so it is asserted structurally.)
+// single herdrActive gate in both the live tui.mts and the installer
+// template — one gate, no duplicate, nothing unconditional at module top.
+// (#67: the Wiring 1 bridge function is gone; the gate now fronts the
+// degraded-ladder construction.) The spoof itself is a one-line assignment
+// in generated TS that imports the interactive TUI — a behavioral test
+// would have to boot the TUI; the gate placement is what the issue pins, so
+// it is asserted structurally.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -30,13 +31,13 @@ for (const [name, src] of [
 ]) {
   test(`argv0 spoof is gated to Herdr panes (${name})`, () => {
     const text = src();
-    const gate = text.indexOf("if (!herdrActive) return undefined;");
-    assert.ok(gate >= 0, `${name}: the bridge's herdrActive gate must exist`);
+    const gate = text.indexOf("if (herdrActive) {");
+    assert.ok(gate >= 0, `${name}: the ladder's herdrActive gate must exist (#67: the bridge is gone; the gate fronts the ladder construction)`);
     const spoof = text.indexOf('process.title = "pi";');
     assert.ok(spoof >= 0, `${name}: the spoof must still exist (herdr agent prompt gate, #20)`);
     assert.ok(
       spoof > gate,
-      `${name}: process.title = "pi" must sit AFTER the bridge's herdrActive gate — unconditional at module top it fires in every TUI run (M13)`,
+      `${name}: process.title = "pi" must sit AFTER the herdrActive gate — unconditional at module top it fires in every TUI run (M13)`,
     );
     // Exactly one spoof, and it lives inside the bridge function body: no
     // second occurrence anywhere before the gate.

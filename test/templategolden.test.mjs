@@ -1,7 +1,9 @@
 // Golden byte-fidelity pins for template rendering (issue #61, ADR-0004
-// amendment 2026-10-18). The installer's six generated payloads moved from
-// heredocs in bin/init-repo.sh to template files in bin/lib/tpl/. The
-// rendered bytes MUST stay identical to what the heredoc generator produced:
+// amendment 2026-10-18). The installer's generated payloads moved from
+// heredocs in bin/init-repo.sh to template files in bin/lib/tpl/ — six at
+// the refactor; herdr-ladder.mjs joined as a born-template seventh with the
+// degraded ladder (build ticket #67). The rendered bytes of the heredoc
+// migrants MUST stay identical to what the heredoc generator produced:
 // the image-input hashes cover the rendered Dockerfile and .image-build-hash
 // is compared byte-exactly, so any drift forces a pointless rebuild of both
 // images on every user's next run.
@@ -14,10 +16,12 @@
 // against the old generator output, confirm the byte change is intended, and
 // accept that users rebuild their images.
 //
-// Also asserted: the five regenerated-every-run artifacts converge with the
-// live provisioned copies in THIS repo (self-hosting proof). The sixth,
-// SETUP_ISSUE_TRACKER.md, is written only-if-absent — a stale live copy is
-// legitimate and is deliberately NOT asserted against the template.
+// Also asserted: the six regenerated-every-run artifacts converge with the
+// live provisioned copies in THIS repo (self-hosting proof) — the ladder's
+// live-copy check rides in its golden test below, tui.mts and Dockerfile
+// carry frozen provisioning values. The seventh, SETUP_ISSUE_TRACKER.md, is
+// written only-if-absent — a stale live copy is legitimate and is
+// deliberately NOT asserted against the template.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -109,6 +113,16 @@ test("herdr-broker.mjs renders byte-identical to the frozen golden (#65)", () =>
   }
 });
 
+test("herdr-ladder.mjs renders byte-identical to the frozen golden (#67)", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "herdr-ladder.mjs.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("herdr-ladder.mjs.golden")), "herdr-ladder.mjs render drifted");
+    assert.ok(bytes.equals(readFileSync(join(LIVE, "herdr-ladder.mjs"))), "herdr-ladder.mjs render diverged from the live provisioned copy");
+  } finally {
+    cleanup();
+  }
+});
+
 test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's output", () => {
   const { bytes, cleanup } = render(join(TPL_DIR, "SETUP_ISSUE_TRACKER.md.tpl"));
   try {
@@ -139,7 +153,7 @@ test("Dockerfile renders byte-identical to the heredoc generator's output (froze
 });
 
 test("every template file has a frozen golden (and vice versa)", () => {
-  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
+  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
   for (const t of tpls) {
     const g = t.replace(/\.tpl$/, ".golden");
     assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);

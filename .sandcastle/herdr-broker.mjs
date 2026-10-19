@@ -64,6 +64,15 @@
 // is read fresh on every report and must match ^[0-9a-f]{12,64}$ : a container
 // can only ever redirect the restore at A docker id, never at arbitrary shell
 // text (the session id and TERM/COLORTERM are shape-checked the same way).
+//
+// Tier control (spec §5, build ticket #67): the degraded-mode ladder owns
+// the reporting-tier state machine and this broker carries its writer
+// controls — pause()/resume() quiesce/lift the forwarding path (held-latest
+// while paused, fresh seq on the resume forward), isListening()/rebind()
+// implement the recovery rebind on the fork's baked addr:port (§5.4), and
+// the onUpstreamFailure hook is the ladder's engage signal #1 (§5.2). The
+// hello handshake stays live while paused: the fork's successful redial is
+// what flips the channel marker ok, which is what makes recovery possible.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -249,6 +258,7 @@ export function startHerdrBroker(options) {
     sessionPollMs = 2000,
     maxConnections = DEFAULT_MAX_CONNECTIONS,
     maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
+    onUpstreamFailure, // engage signal #1 (spec §5.2): called with the dial error when a forward fails
     log = () => {},
   } = options || {};
 
@@ -272,6 +282,40 @@ export function startHerdrBroker(options) {
     };
 
     const connections = new Set();
+
+    // ── Tier control (spec §5, ticket #67): the degraded-mode ladder quiesces
+    // this writer on engage and lifts it on recovery. Paused, the broker
+    // still authenticates hellos (the fork's redial must succeed — it is
+    // what flips the channel marker ok, §5.4) but HOLDS the latest allowed
+    // frame instead of forwarding it, so the fallback tier stays the single
+    // writer (§5.3). The hold is latest-wins: the per-pane agent slot
+    // replaces wholesale, so an older held state would only be stale noise.
+    // On resume the held frame forwards with a FRESH seq (the rewrite is
+    // forward-time even across a hold) and the restore leg re-gates on the
+    // next ACCEPTED state report: pause also drops the pane-authority
+    // bookkeeping because the ladder's engage release has dropped the resume
+    // command upstream (§5.2 "quiesce including release").
+    let paused = false;
+    let held = null; // { req, params, client } — latest frame held while paused
+    function pause() {
+      if (paused) return;
+      paused = true;
+      held = null;
+      paneHeld = false; // the ladder releases custom:pi-colima — authority must be re-earned
+      reportedSession = null; // the resume command was dropped — re-report after recovery
+      log("broker tier PAUSED (ladder engage, spec §5.2/§5.3) — container frames held, restore leg gated off");
+    }
+    function resume() {
+      if (!paused) return;
+      paused = false;
+      log("broker tier RESUMED (ladder recovery, spec §5.3/§5.4) — held frame forwards now; restore leg re-gates on the next accepted state report");
+      const h = held;
+      held = null;
+      if (h) {
+        h.params.seq = nextSeq(); // forward-time rewrite survives the hold
+        void forwardAllowed(h.req, h.params, h.client);
+      }
+    }
 
     // ── Restore leg (§4): observe the host-side session dir, report
     // resume_argv + agent_session_path once the source holds the pane, and
@@ -327,7 +371,7 @@ export function startHerdrBroker(options) {
       }
     };
     async function reportSessionMeta(reason) {
-      if (!resumeEnabled || !paneHeld || metaInFlight) return;
+      if (!resumeEnabled || !paneHeld || paused || metaInFlight) return;
       const session = observedSession;
       if (!session || session === reportedSession) return;
       metaInFlight = true;
@@ -465,6 +509,7 @@ export function startHerdrBroker(options) {
         up.write(`${JSON.stringify(frame)}\n`); // buffered pre-connect, flushed in order
         up.on("error", (e) => {
           log(`upstream dial FAILED (${e.code || e.message}) — relaying error frame`);
+          onUpstreamFailure?.(String(e.code || e.message)); // engage signal #1 (§5.2) — the ladder hangs off this
           finish(
             `${JSON.stringify({ id: frame?.id ?? "?", error: { code: "upstream_failed", message: String(e.code || e.message) } })}\n`,
           );
@@ -478,6 +523,40 @@ export function startHerdrBroker(options) {
         });
         up.on("end", () => finish(""));
       });
+    }
+
+    // Sanitized-and-allowed frames land here — immediately, or on resume for
+    // a frame that was held while the tier was paused. The seq on a held
+    // frame is re-claimed by the caller (resume) so the rewrite stays
+    // forward-time (GT rule 3).
+    async function forwardAllowed(req, params, client) {
+      log(
+        `-> ${req.method} state=${params.state ?? "-"} seq=${params.seq} pane=${paneId}`,
+      );
+      const resp = await forwardUpstream({ ...req, params });
+      if (resp && !client.destroyed) client.write(resp);
+      // An accepted state report installs custom:pi-colima as the pane's
+      // authority — herdr retrains resume until then (resume_not_accepted,
+      // API §1.3) — so the metadata flush starts exactly here (§4.3: argv
+      // alongside/after the first state report) and the session poll takes
+      // over refreshes. The flush is fire-and-forget; the relay path above
+      // must not wait on it.
+      if (req.method === "pane.report_agent" && !paneHeld) {
+        let accepted = false;
+        if (resp) {
+          try {
+            accepted = !JSON.parse(resp)?.error;
+          } catch {
+            /* not an ack */
+          }
+        }
+        if (accepted) {
+          paneHeld = true;
+          void reportSessionMeta("state-report-forwarded");
+        } else {
+          log(`state report NOT accepted upstream (seq=${params.seq}) — resume reporting stays gated`);
+        }
+      }
     }
 
     async function handleRequest(line, client, frames) {
@@ -507,33 +586,16 @@ export function startHerdrBroker(options) {
         rejectWith(client, req?.id, "invalid", result.reason);
         return;
       }
-      log(
-        `-> ${method} state=${result.params.state ?? "-"} seq=${result.params.seq} pane=${paneId}`,
-      );
-      const resp = await forwardUpstream({ ...req, params: result.params });
-      if (resp) client.write(resp);
-      // An accepted state report installs custom:pi-colima as the pane's
-      // authority — herdr retrains resume until then (resume_not_accepted,
-      // API §1.3) — so the metadata flush starts exactly here (§4.3: argv
-      // alongside/after the first state report) and the session poll takes
-      // over refreshes. The flush is fire-and-forget; the relay path above
-      // must not wait on it.
-      if (method === "pane.report_agent" && !paneHeld) {
-        let accepted = false;
-        if (resp) {
-          try {
-            accepted = !JSON.parse(resp)?.error;
-          } catch {
-            /* not an ack */
-          }
-        }
-        if (accepted) {
-          paneHeld = true;
-          void reportSessionMeta("state-report-forwarded");
-        } else {
-          log(`state report NOT accepted upstream (seq=${result.params.seq}) — resume reporting stays gated`);
-        }
+      if (paused) {
+        // Quiesced tier (spec §5.3): hold the LATEST allowed frame instead
+        // of forwarding — the fallback tier must stay the single writer. The
+        // fork needs no reply here: it resolves on the hello ack (the redial
+        // success that flips the channel marker ok, §5.4).
+        held = { req, params: result.params, client };
+        log(`HELD ${method} state=${result.params.state ?? "-"} (broker paused — the fallback tier owns the row, spec §5.3)`);
+        return;
       }
+      await forwardAllowed(req, result.params, client);
     }
 
     function onConnection(client) {
@@ -578,38 +640,99 @@ export function startHerdrBroker(options) {
 
     const server = net.createServer(onConnection);
     server.unref(); // a listening broker must never keep the TUI process alive on its own
+    let resolved = false;
+    let listening = false;
+    let boundPort = 0;
+    server.on("listening", () => {
+      listening = true;
+      const addr = server.address();
+      if (addr && typeof addr === "object") boundPort = addr.port;
+      if (!resolved) {
+        resolved = true;
+        log(`listening on 127.0.0.1:${boundPort} (pane ${paneId}, upstream ${socketPath})`);
+        resolve({
+          port: boundPort,
+          addr: `${dialHost}:${boundPort}`, // baked as HERDR_BROKER_ADDR; the fork dials this
+          token,
+          pause,
+          resume,
+          isListening: () => listening,
+          rebind,
+          stop,
+        });
+      } else {
+        log(`broker listener REBOUND on 127.0.0.1:${boundPort} — the fork's baked addr:port is restored (spec §5.4)`);
+      }
+    });
     server.on("error", (e) => {
-      log(
-        `FAIL CLOSED: bind 127.0.0.1 failed: ${e.code || e.message} — broker not started; scrape tier runs from t0 (spec §3.2)`,
-      );
-      resolve(undefined);
+      if (!resolved) {
+        log(
+          `FAIL CLOSED: bind 127.0.0.1 failed: ${e.code || e.message} — broker not started; scrape tier runs from t0 (spec §3.2)`,
+        );
+        resolve(undefined);
+        return;
+      }
+      // Post-listen failure: mark down and let the ladder rebind the SAME
+      // port — the fork bakes the addr:port at load and never re-reads it
+      // (§5.4); a fresh ephemeral port would strand the channel forever
+      // (prototype v4 failure, v6 fix).
+      listening = false;
+      log(`broker listener ERROR (${e.code || e.message}) — marked down; the ladder rebinds the same addr:port (spec §5.4)`);
+      try {
+        server.close();
+      } catch {
+        /* already down */
+      }
     });
-    server.listen(0, "127.0.0.1", () => {
-      const port = server.address().port;
-      log(`listening on 127.0.0.1:${port} (pane ${paneId}, upstream ${socketPath})`);
-      resolve({
-        port,
-        addr: `${dialHost}:${port}`, // baked as HERDR_BROKER_ADDR; the fork dials this
-        token,
-        stop: () => {
-          if (sessionTimer) {
-            clearInterval(sessionTimer);
-            sessionTimer = null;
-          }
-          try {
-            server.close();
-          } catch {
-            /* already closed */
-          }
-          for (const client of connections) {
-            try {
-              client.destroy();
-            } catch {
-              /* already gone */
-            }
-          }
-        },
+    // Recovery rebind (spec §5.4): bring the listener back on the EXACT port
+    // the fork dials. No-op while listening; the ladder polls it every tick
+    // (while healthy it never fires a re-listen). The ladder is the only
+    // caller and its own stop() precedes the TUI teardown's broker.stop() —
+    // there is no post-teardown revival path.
+    function rebind() {
+      if (listening) return Promise.resolve(true);
+      return new Promise((res) => {
+        const ok = () => {
+          cleanup();
+          res(true);
+        };
+        const fail = () => {
+          cleanup();
+          res(false);
+        };
+        const cleanup = () => {
+          server.removeListener("listening", ok);
+          server.removeListener("error", fail);
+        };
+        server.once("listening", ok);
+        server.once("error", fail);
+        try {
+          server.listen(boundPort, "127.0.0.1");
+        } catch {
+          cleanup();
+          res(false);
+        }
       });
-    });
+    }
+    function stop() {
+      if (sessionTimer) {
+        clearInterval(sessionTimer);
+        sessionTimer = null;
+      }
+      listening = false;
+      try {
+        server.close();
+      } catch {
+        /* already closed */
+      }
+      for (const client of connections) {
+        try {
+          client.destroy();
+        } catch {
+          /* already gone */
+        }
+      }
+    }
+    server.listen(0, "127.0.0.1");
   });
 }

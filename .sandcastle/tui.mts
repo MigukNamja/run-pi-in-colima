@@ -10,6 +10,7 @@ import { interactive, pi, type AgentProvider } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
+import { startHerdrLadder } from "./herdr-ladder.mjs";
 
 const MODEL = "glm-5.3-flash";
 const THINKING = "medium";
@@ -18,8 +19,8 @@ const THINKING = "medium";
 // foreground process argv0 against the agent kind. Host pi shows argv0 "pi"
 // (process.title), but our host-side foreground process is node/tsx/docker.
 // Setting the title makes the TUI's node process match kind "pi" so that
-// herdr agent prompt works on the self-reported pane. Applied inside
-// startHerdrBridge, behind the herdrActive gate (#44/M13) — outside a Herdr
+// herdr agent prompt works on the self-reported pane. Applied behind the
+// herdrActive gate, inside the Herdr ladder block (#44/M13) — outside a Herdr
 // pane, ps keeps showing the real node/tsx command line.
 
 // Pin the provider with pi's documented "provider/id" form: bare model ids can
@@ -110,14 +111,17 @@ const piSyncHooks = {
 delete process.env.GREENPT_API_KEY;
 delete process.env.GH_TOKEN;
 
-// --- Herdr bridge (Wiring 1, docs/research/herdr-agent-detection-in-colima.md) ---
+// --- Herdr reporting tiers (Wiring 1 evolved + narrow broker) ---------------
 // Inside the Colima sandbox the host-side foreground process is the docker
 // client, so Herdr cannot see pi by process or screen detection. Herdr's
 // self-reporting API (verified live, research §3 D) classifies the pane when
-// we tell it. Working/idle detection uses the repo-local session JSONL
-// (pi 1.3.0's spinner is invisible to screen scraping — see issue #20).
-// Fidelity limit: no blocked state (research §4.1); Wiring 2 (pi extension +
-// narrow broker) is the documented upgrade path if approval states matter.
+// we tell it. Two reporting tiers exist; the degraded ladder below (#67, spec
+// §5) owns the fail-over between them: the BROKER tier (authoritative — the
+// forked extension in the container reports real state incl. blocked through
+// the narrow broker above) and the FALLBACK tier (the Wiring 1 session-mtime
+// watcher, evolved — renamed source, state only). Both scrape the repo-local
+// session JSONL's freshness for working/idle (pi 1.3.0's spinner is invisible
+// to screen scraping — issue #20); the fallback can never see blocked.
 // Gated three ways so this is byte-for-byte inert outside a Herdr pane:
 const HERDR_PANE_ID = process.env.HERDR_PANE_ID || "";
 const herdrActive =
@@ -151,6 +155,12 @@ const brokerLog = (line: string) => {
     /* logging must never break the TUI */
   }
 };
+// The ladder (below) does not exist when the broker binds — the broker must
+// be up BEFORE the container boots — so the engage hook closes over this let
+// instead of taking a constructor argument. No fork is running until
+// interactive() boots the container, which happens after both objects exist:
+// no signal can fire into the gap.
+let herdrLadder;
 const herdrBroker = herdrActive
   ? await startHerdrBroker({
       socketPath: process.env.HERDR_SOCKET_PATH || "",
@@ -171,6 +181,10 @@ const herdrBroker = herdrActive
       containerIdPath: join(dirname(fileURLToPath(import.meta.url)), "sandbox-id"),
       term: process.env.TERM,
       colorterm: process.env.COLORTERM,
+      // Engage signal #1 (spec §5.2): an upstream forward error hands the
+      // signal to the ladder (declared above; no fork dials before
+      // interactive() boots the container, so nothing fires into the gap).
+      onUpstreamFailure: () => herdrLadder?.upstreamFailed(),
       log: brokerLog,
     })
   : undefined;
@@ -184,83 +198,44 @@ if (herdrBroker) {
   passthroughEnv.HERDR_CHANNEL_MARKER = "/home/agent/workspace/.sandcastle/channel-state";
 }
 
-function startHerdrBridge(brokerDown: boolean): (() => void) | undefined {
-  if (!herdrActive) return undefined;
+// --- Degraded ladder (secure-herdr-channel spec §5, build ticket #67) --------
+// The reporting-tier state machine, shipped as .sandcastle/herdr-ladder.mjs
+// (unit-tested offline by test/herdrladder.test.mjs): broker tier while the
+// broker came up (the fork is the single writer — this side only polls the
+// channel marker and serves the engage/recover ordering), fallback tier from
+// t0 when it didn't (§3.2 fail-closed, the pre-#65 bridge behavior under the
+// renamed source custom:pi-colima-fallback). Engage signals (§5.2): upstream
+// forward errors (the hook above), a fresh `dead` channel marker from the
+// fork (read on the shared bind mount), or this construction without a
+// broker. Handover is quiescent both ways (§5.3) — the outgoing tier fully
+// stops (pause + release for the broker; release for the fallback) before
+// the incoming tier's first report — and recovery (listener rebound on the
+// fork's baked addr:port per §5.4 + herdr.sock probe + marker not dead, held
+// for a stabilization window) releases the fallback BEFORE the broker
+// resumes. Teardown releases BOTH sources (§5.5 — rows are sticky per-pane
+// slots); the shell-level release in bin/lib/herdrrelease.sh stays as the
+// backup.
+const herdrRun = (args: string[]): string => {
+  // Never inherit the process stdio: during TUI teardown the fds can already
+  // be closed/restored, which makes spawnSync fail silently (EBADF).
+  const r = spawnSync("herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  return r.status === 0 ? r.stdout || "" : "";
+};
+if (herdrActive) {
   // Argv0 spoof for herdr's agent prompt gate (see identity comment above) —
   // only inside a Herdr pane (#44/M13). Needed on BOTH tiers: the broker-
   // reported row must match kind "pi" just like a scraped one (#20).
   process.title = "pi";
-  const pane = HERDR_PANE_ID;
-  const source = "custom:pi-colima";
-  let seq = Date.now(); // --seq must strictly increase per source
-  const run = (args: string[]): string => {
-    // Never inherit the process stdio: during TUI teardown the fds can already
-    // be closed/restored, which makes spawnSync fail silently (EBADF).
-    const r = spawnSync("herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return r.status === 0 ? r.stdout || "" : "";
-  };
-  const report = (state: string) =>
-    run(["pane", "report-agent", pane, "--source", source, "--agent", "pi", "--state", state, "--seq", String((seq = Math.max(seq + 1, Date.now())))]);
-  // Release on exit — kept on both tiers. Empirically the TUI's ctrl+c
-  // teardown does NOT run process.on("exit") handlers nor a finally around
-  // interactive() (verified: an instrumented release never fired while the
-  // pane showed "Session Complete"), so arm the release on the signals that
-  // teardown uses as well. Handlers are additive — sandcastle's own SIGINT
-  // cleanup still runs, bin/tui.sh's shell-level release (herdrrelease.sh)
-  // still runs — and release() is idempotent. herdr's idle-shell cleanup
-  // stays as the backup.
-  let released = false;
-  const release = () => {
-    if (released) return;
-    released = true;
-    try {
-      run(["pane", "release-agent", pane, "--source", source, "--agent", "pi", "--seq", String((seq = Math.max(seq + 1, Date.now())))]);
-    } catch {
-      /* best-effort */
-    }
-  };
-  process.on("exit", release);
-  process.on("SIGINT", release);
-  process.on("SIGTERM", release);
-  if (!brokerDown) {
-    // Broker tier healthy: the fork-in-container reports through the broker,
-    // and custom:pi-colima must have a SINGLE writer (spec §5.3 — a second
-    // writer interleaves on the same per-source seq stream and flaps the
-    // row). The scrape loop stays off; this tier stays release-only. When
-    // the degraded ladder lands (#67) it owns the fail-over ordering.
-    return () => release();
-  }
-  // Scrape tier from t0 (Wiring 1): the broker never started — fail-closed
-  // per spec §3.2. Until the degraded ladder (#67) evolves this into the
-  // renamed fallback tier, this is the shipped bridge, unchanged.
-  // Freshness detection lives in .sandcastle/herdr-working.mjs (issue #43,
-  // extracted from this bridge): cwd-independent session-dir resolution (M12)
-  // and absolute-difference freshness so future-dated mtimes can't pin
-  // "working" (M11). Tested offline by test/herdrworking.test.mjs.
-  const working = (): boolean => isSessionWorking();
-  let reported = "";
-  report("idle");
-  reported = "idle";
-  const timer = setInterval(() => {
-    try {
-      const state = working() ? "working" : "idle";
-      if (state !== reported) {
-        report(state);
-        reported = state;
-      }
-    } catch {
-      /* the bridge must never break the TUI */
-    }
-  }, 2000);
-  return () => {
-    clearInterval(timer);
-    release();
-  };
+  herdrLadder = startHerdrLadder({
+    broker: herdrBroker, // undefined → signal 3: the fallback runs from t0 (§3.2)
+    paneId: HERDR_PANE_ID,
+    socketPath: process.env.HERDR_SOCKET_PATH || "",
+    markerPath: join(dirname(fileURLToPath(import.meta.url)), "channel-state"),
+    working: () => isSessionWorking(),
+    run: herdrRun,
+    log: brokerLog,
+  });
 }
-
-// Single writer, t0-selected: broker tier when it came up, scrape tier when
-// it didn't (spec §5.3/§3.2).
-const stopHerdrBridge = startHerdrBridge(!herdrBroker);
 
 try {
   await interactive({
@@ -278,6 +253,6 @@ try {
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
   });
 } finally {
-  stopHerdrBridge?.();
+  herdrLadder?.stop(); // releases BOTH sources (spec §5.5)
   herdrBroker?.stop();
 }

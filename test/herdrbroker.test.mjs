@@ -30,7 +30,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -490,6 +490,171 @@ test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed f
   }
 });
 
+// ---------------------------------------------------------------------------
+// Tier controls (spec §5, build ticket #67) — the degraded-mode ladder's
+// writer controls on the broker surface. The ladder itself (tier state
+// machine, engage signals, handover ordering, recovery gate) is unit-tested
+// offline by test/herdrladder.test.mjs against a fake broker; here the REAL
+// broker proves its half of the contract.
+// ---------------------------------------------------------------------------
+
+test("tier controls: pause holds allowed frames (hello still authenticates — the fork's redial must succeed), resume forwards the LATEST held frame with a fresh seq", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod);
+    try {
+      broker.pause();
+      broker.pause(); // idempotent
+      // While paused the handshake stays live and the report is HELD, not
+      // forwarded — and gets no relay (the fork resolves on the hello ack).
+      const r1 = await talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 600 });
+      assert.equal(upstream.seen.length, 0, "held frames must not reach herdr.sock (the fallback tier is the single writer, §5.3)");
+      assert.equal(r1.lines.length, 1, "only the hello ack is relayed — the held frame waits");
+      assert.ok(logLines.some((l) => l.includes("HELD pane.report_agent")), "the hold is loud in the log");
+      // Latest-wins: a second held state replaces the first (the per-pane
+      // agent slot replaces wholesale — an older held state is stale noise).
+      await talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: Date.now() * 1000 })], { timeoutMs: 600 });
+      assert.equal(upstream.seen.length, 0);
+      broker.resume();
+      broker.resume(); // idempotent
+      await awaitUpstream(upstream, 1);
+      assert.equal(upstream.seen.length, 1, "exactly ONE held frame forwards — the latest");
+      assert.equal(upstream.seen[0].params.state, "blocked", "latest-wins: the second held state replaces the first");
+      assert.ok(upstream.seen[0].params.seq >= Date.now() - 60000, "the resumed frame re-claims a FRESH seq at forward time (GT rule 3 across the hold)");
+      assert.ok(logLines.some((l) => l.includes("broker tier PAUSED")), "pause is loud");
+      assert.ok(logLines.some((l) => l.includes("broker tier RESUMED")), "resume is loud");
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("tier controls: pause drops the restore leg's authority — after resume the metadata re-reports only after the next ACCEPTED state report", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    // The prefix precondition (§4.4) needs the scaffold's two tail segments.
+    const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
+      sessionsDir,
+      containerIdPath: join(dir, "sandbox-id"),
+      sessionPollMs: 30,
+    });
+    writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
+    writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
+    const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
+    try {
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
+      await awaitUpstream(upstream, 2); // state report + session metadata
+      assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
+      broker.pause();
+      // While paused the restore leg stays off even as newer sessions appear.
+      writeFileSync(join(sessionsDir, "second.jsonl"), "{}\n");
+      await sleep(120);
+      assert.equal(metaFrames().length, 1, "while paused the restore leg stays off (the engage release dropped the resume command, §5.2/§5.3)");
+      broker.resume();
+      // Resume alone must NOT re-report: authority re-gates on the next
+      // ACCEPTED state report (§5.3 — the fork re-earns the pane).
+      await sleep(120);
+      assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
+      // The next accepted state report re-arms the leg with the newest session.
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })]);
+      await awaitUpstream(upstream, 4);
+      assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
+      assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /second\.jsonl$/, "the re-report maps the newest observed session");
+      assert.match(logLines.join("\n"), /broker tier PAUSED/, "the gate-off is loud");
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial error when a forward fails", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const failures = [];
+    const logLines = [];
+    const broker = await mod.startHerdrBroker({
+      socketPath: join(dir, "does-not-exist.sock"), // unreachable upstream
+      paneId: PANE,
+      onUpstreamFailure: (code) => failures.push(code),
+      log: (l) => logLines.push(l),
+    });
+    assert.ok(broker);
+    try {
+      await talk(broker.port, [hello(broker.token), report({ id: "f1" })], { timeoutMs: 800 });
+      await sleep(150);
+      assert.equal(failures.length, 1, "the hook fires for the failed forward");
+      assert.match(String(failures[0]), /ENOENT|ECONNREFUSED|EACCES/, "the hook carries the dial error code (the ladder hangs off this, §5.2)");
+    } finally {
+      broker.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("recovery rebind (§5.4): isListening tracks the listener; rebind restores the EXACT port the fork dials and serves again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, cleanup } = await startBroker(mod);
+    try {
+      assert.equal(broker.isListening(), true, "listening right after start");
+      assert.equal(await broker.rebind(), true, "rebind while listening is a no-op");
+      const baked = broker.port; // what the fork dials (baked as HERDR_BROKER_ADDR)
+      broker.stop();
+      assert.equal(broker.isListening(), false);
+      let refused = false;
+      for (let i = 0; i < 20 && !refused; i++) {
+        await sleep(50);
+        await new Promise((res) => {
+          const s = net.createConnection({ host: "127.0.0.1", port: baked });
+          s.on("error", (e) => {
+            if (e.code === "ECONNREFUSED") refused = true;
+            res();
+          });
+          s.on("connect", () => {
+            s.destroy();
+            res();
+          });
+        });
+      }
+      assert.ok(refused, "the down state is real before the rebind");
+      assert.equal(await broker.rebind(), true, "rebind succeeds");
+      assert.equal(broker.port, baked, "the rebind must restore the EXACT port the fork dials — a fresh ephemeral port strands the channel (prototype v4 failure, v6 fix)");
+      assert.equal(broker.isListening(), true);
+      // The rebound listener serves again: full hello/report/ack round trip.
+      const r = await talk(broker.port, [hello(broker.token), report({ id: "rb1" })]);
+      assert.match(r.lines[0] ?? "", /"ok":true/, "hello authenticates on the rebound listener");
+      await awaitUpstream(upstream, 1);
+      assert.equal(upstream.seen.length, 1, "the rebound broker forwards again");
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
 test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
@@ -561,7 +726,9 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
     assert.ok(brokerStart >= 0, `${name}: the broker must be started in tui.mts`);
     assert.ok(interactiveStart > brokerStart, `${name}: the broker binds BEFORE the container boots (the channel env is baked for a live listener)`);
     assert.match(text, /const herdrBroker = herdrActive\n  \? await startHerdrBroker\(/, `${name}: the broker is gated byte-for-byte on the Herdr pane (inert outside one)`);
-    assert.match(text, /startHerdrBridge\(!herdrBroker\)/, `${name}: the scrape tier runs only when the broker failed (single writer, spec §5.3/§3.2)`);
+    assert.match(text, /startHerdrLadder\(\{\n    broker: herdrBroker,/, `${name}: the ladder owns the tier selection — the fork is the single broker-tier writer, the fallback runs only when the broker failed (spec §5.2/§5.3)`);
+    assert.match(text, /onUpstreamFailure: \(\) => herdrLadder\?\.upstreamFailed\(\),/, `${name}: engage signal #1 is wired broker→ladder (spec §5.2)`);
+    assert.match(text, /herdrLadder\?\.stop\(\);/, `${name}: the ladder shares the TUI teardown and releases BOTH sources (spec §5.5)`);
     assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
     assert.match(text, /dialHost: "192\.168\.5\.2",/, `${name}: the container dials colima's pinned user-v2 gateway — no LAN bind, ever`);
     assert.match(text, /herdr-broker\.mjs/, `${name}: tui.mts imports the shipped module`);
