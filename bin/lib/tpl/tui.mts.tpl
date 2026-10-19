@@ -104,12 +104,12 @@ const piSyncHooks = {
   },
 };
 
-// Security guard (spec §6): host env values must NEVER reach the container.
-// Deleting these makes sandcastle's dist-level per-key env fallback
-// (file value || process.env[key]) unable to leak host variables —
-// keys arrive only from .sandcastle/.env.
-delete process.env.GREENPT_API_KEY;
-delete process.env.GH_TOKEN;
+// Security guard (spec §6, #91): host env values must NEVER reach the
+// container. Deleting these makes sandcastle's dist-level per-key env
+// fallback (file value || process.env[key]) unable to leak host variables —
+// keys arrive only from .sandcastle/.env. One delete per copied provider's
+// key (rendered from the same parse the installer gates with) + GH_TOKEN.
+__GUARD_DELETES__
 
 // --- Herdr reporting tiers (Wiring 1 evolved + narrow broker) ---------------
 // Inside the Colima sandbox the host-side foreground process is the docker

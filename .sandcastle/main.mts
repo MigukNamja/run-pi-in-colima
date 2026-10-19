@@ -5,8 +5,10 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 // values must NEVER reach the container — keys come only from
 // .sandcastle/.env (resolveEnv reads the file first). Deleting these
 // kills the only leak path: an empty .env value falling through to an
-// inherited host variable.
+// inherited host variable. One delete per copied provider's key (#91),
+// derived from the same parse the installer gates with — plus GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
+delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
 // Blank template: customize this to build your own orchestration.

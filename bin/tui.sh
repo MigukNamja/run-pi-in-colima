@@ -21,8 +21,9 @@
 # file is written only after a verified build, so a failed build retries next
 # launch.
 #
-# The key gate (issues #55–#57): the preflight sources bin/lib/envcheck.sh and
-# requires GREENPT_API_KEY + GH_TOKEN via env_require_key — the SAME rule the
+# The key gate (issues #55–#57, copy-all #91): the preflight sources
+# bin/lib/envcheck.sh and requires every key the copied providers' models.json
+# declares (the names baked in at render time) + GH_TOKEN — the SAME rule the
 # installer's gate and bin/afk.sh apply. One rule, three thin adapters: the
 # classification, the canonical refusal and its wording live ONLY in the
 # module, so the three entry points cannot drift. Posture is fail-closed: a
@@ -58,7 +59,7 @@ docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is c
 ENVF=.sandcastle/.env
 source bin/lib/envcheck.sh \
   || { echo "ERROR: bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
-for k in GREENPT_API_KEY GH_TOKEN; do
+for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN; do
   env_require_key "$ENVF" "$k"
 done
 
@@ -66,6 +67,26 @@ done
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
 [[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
 [[ -f $DF && -f $MODELS ]] || { echo "ERROR: interactive image inputs missing ($DF / $MODELS) — run bin/init-repo.sh to provision." >&2; exit 1; }
+# Three-way equality (spec §4.3, #91): the key names the sandbox models.json
+# declares must be exactly the ones baked into this launcher (the installer
+# derived them from the same file and validated them canonical at install
+# time). A hand-edited models.json pointing at a new name would silently
+# miss its no-inheritance guard — fail here, not mid-run. Ref-shape
+# classification goes through envcheck.sh's env_var_ref_name — one owner.
+DECLARED="$(node -e '
+  const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  for (const p of Object.values(m.providers || {})) {
+    const k = p && typeof p.apiKey === "string" ? p.apiKey : "";
+    if (k) process.stdout.write(k + "\0");
+  }
+' "$MODELS" 2>/dev/null | while IFS= read -r -d '' v; do
+  n="$(env_var_ref_name "$v")" || n=""
+  if [[ -n "$n" ]]; then printf '%s\n' "$n"; fi
+done | sort | tr '\n' ' ')" || DECLARED=""
+DECLARED="${DECLARED% }"
+EXPECTED="$(printf '%s\n' GREENPT_API_KEY TENSORX_API_KEY | sort | tr '\n' ' ')"; EXPECTED="${EXPECTED% }"
+[[ "$DECLARED" == "$EXPECTED" ]] \
+  || { echo "ERROR: $MODELS declares key refs [$DECLARED] but this launcher was built for [$EXPECTED] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree)." >&2; exit 1; }
 source bin/lib/imagebuild.sh \
   || { echo "ERROR: bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 IMG="$(image_tag_from_runner "$TUI")"

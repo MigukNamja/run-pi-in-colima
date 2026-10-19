@@ -104,11 +104,13 @@ const piSyncHooks = {
   },
 };
 
-// Security guard (spec §6): host env values must NEVER reach the container.
-// Deleting these makes sandcastle's dist-level per-key env fallback
-// (file value || process.env[key]) unable to leak host variables —
-// keys arrive only from .sandcastle/.env.
+// Security guard (spec §6, #91): host env values must NEVER reach the
+// container. Deleting these makes sandcastle's dist-level per-key env
+// fallback (file value || process.env[key]) unable to leak host variables —
+// keys arrive only from .sandcastle/.env. One delete per copied provider's
+// key (rendered from the same parse the installer gates with) + GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
+delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
 // --- Herdr reporting tiers (Wiring 1 evolved + narrow broker) ---------------

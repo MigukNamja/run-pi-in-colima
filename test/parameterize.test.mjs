@@ -23,7 +23,7 @@ const AWK = resolve(import.meta.dirname, "..", "bin", "lib", "parameterize.awk")
 const MODEL = "glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:fixture-afk";
-const ARGS = ["-v", `model=${MODEL}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-f", AWK];
+const ARGS = ["-v", `model=${MODEL}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-v", "keys=GREENPT_API_KEY TENSORX_API_KEY", "-f", AWK];
 
 function runPass(body) {
   const dir = mkdtempSync(join(tmpdir(), "parameterize-"));
@@ -60,8 +60,10 @@ import { z } from "zod";
 // values must NEVER reach the container — keys come only from
 // .sandcastle/.env (resolveEnv reads the file first). Deleting these
 // kills the only leak path: an empty .env value falling through to an
-// inherited host variable.
+// inherited host variable. One delete per copied provider's key (#91),
+// derived from the same parse the installer gates with — plus GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
+delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
 export const template = true;

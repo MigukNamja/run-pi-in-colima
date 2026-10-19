@@ -6,8 +6,13 @@
 # Invoked by the installer as:
 #
 #   awk -v model="$MODEL" -v thinking="$THINKING" -v image="$IMAGE_AFK" \
+#     -v keys="$PK_REQUIRED_LIST" \
 #     -f "$SCRIPT_DIR/lib/parameterize.awk" .sandcastle/main.mts > .sandcastle/main.mts.new
 #
+# The guard's delete list (#91) is derived: one line per key the copied
+# providers declare (the whitespace-separated names in `keys`), plus
+# GH_TOKEN — the AFK slice's own token, always scrubbed. Never a hardcoded
+# provider name: copy-all means the provider set is whatever the host has.
 # Pure text→text transform: all parameters arrive via -v (no shell
 # interpolation). On anchor drift (stock template shape changed) it prints
 # the missing anchors to stderr and exits 3 — the caller must abort, never
@@ -20,8 +25,10 @@
   print "// values must NEVER reach the container — keys come only from"
   print "// .sandcastle/.env (resolveEnv reads the file first). Deleting these"
   print "// kills the only leak path: an empty .env value falling through to an"
-  print "// inherited host variable."
-  print "delete process.env.GREENPT_API_KEY;"
+  print "// inherited host variable. One delete per copied provider's key (#91),"
+  print "// derived from the same parse the installer gates with — plus GH_TOKEN."
+  ng = split(keys, guardkeys, " ")
+  for (gi = 1; gi <= ng; gi++) print "delete process.env." guardkeys[gi] ";"
   print "delete process.env.GH_TOKEN;"
   guard_done=1
 }

@@ -47,7 +47,12 @@ const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive
 const MAIN_MTS = 'const AFK_AGENT = pi("m");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
 const DF = "FROM scratch\n";
 const DF_AFK = "FROM scratch\n";
-const MODELS = JSON.stringify({ providers: { greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] } } });
+const MODELS = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+  },
+});
 
 // The valid-launch arrangement: image inspect (stub) says the image exists and
 // the hash files match the inputs, so build-if-needed skips the build and the
@@ -131,12 +136,12 @@ const CASES = [
   },
   {
     name: "missing GH_TOKEN",
-    env: "GREENPT_API_KEY=sk_valid_key\n",
+    env: "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n",
     key: "GH_TOKEN", reason: "missing",
   },
   {
     name: "padded+quoted placeholder GH_TOKEN",
-    env: 'GREENPT_API_KEY=sk_valid_key\nGH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n',
+    env: 'GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n',
     key: "GH_TOKEN", reason: "placeholder",
   },
 ];
@@ -183,7 +188,7 @@ for (const c of CASES) {
 // --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -195,7 +200,7 @@ test("valid keys → afk.sh passes the gate and execs the runner (no build)", ()
 });
 
 test("valid keys → tui.sh passes the gate and execs the runner (no build)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -247,7 +252,7 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
       'cd "$1"\n' +
       'source bin/lib/render.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
-      'pk_parse .sandcastle/models.json greenpt\n' +
+      'pk_parse .sandcastle/models.json\n' +
       '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
       'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'cmp bin/tui.sh.rendered bin/tui.sh\n' +
@@ -259,14 +264,14 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
   assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
 });
 
-test("template + committed launcher: gate module sourced, both keys required, naive grep gone", () => {
+test("template + committed launcher: gate module sourced, every copied key required, naive grep gone", () => {
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
   // The template takes the provider names from the render value (#90); the
   // committed launcher carries the rendered (this repo's) names.
   assert.match(body, /for k in __PROVIDER_KEY_NAMES__ GH_TOKEN/, "the template must bake the names from PROVIDER_KEY_NAMES");
   assert.ok(!body.includes("for k in GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(live, /for k in GREENPT_API_KEY GH_TOKEN/, "the committed launcher must carry the rendered names");
+  assert.match(live, /for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN/, "the committed launcher must carry the rendered names");
   for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
     assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
     assert.match(src, /env_require_key "\$ENVF" "\$k"/, `${name} must refuse via the module's classify-and-refuse`);
@@ -275,8 +280,8 @@ test("template + committed launcher: gate module sourced, both keys required, na
   }
 });
 
-test("committed bin/afk.sh (the other adapter) also requires both keys via the module", () => {
+test("committed bin/afk.sh (the other adapter) also requires every copied key via the module", () => {
   const src = readFileSync(AFK_SH, "utf8");
-  assert.match(src, /for k in GREENPT_API_KEY GH_TOKEN/);
+  assert.match(src, /for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN/);
   assert.match(src, /env_require_key "\$ENVF" "\$k"/);
 });

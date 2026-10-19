@@ -37,7 +37,8 @@ const MARKER =
 // Canonical template (the installer's $ENV_TEMPLATE shape, hand-derived):
 // fixed header + marker + the TODO block the setup doc tells users to edit.
 const CANONICAL = [
-  "# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.",
+  "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
+  "# paste the real key (0600, gitignored; the installer never writes this file).",
   "GREENPT_API_KEY=",
   "# GitHub token for the in-container gh CLI — required: every provisioning",
   "# ships the AFK slice (github-issues tracker + bin/afk.sh).",
@@ -235,10 +236,38 @@ test("canonical_env_template output feeds write_env_example cleanly (fresh insta
   });
 });
 
-test("canonical_env_template renders one provider line per name; the fixed tail is name-independent", () => {
+test("canonical_env_template renders one provider block per name; the fixed tail is name-independent", () => {
   const r = canonical("OTHER_KEY");
   assert.equal(r.status, 0, r.stderr);
   const tail = (s) => s.slice(s.indexOf("# GitHub token"));
-  assert.match(r.stdout, /^# GreenPT \(OpenAI-compatible\) — REQUIRED: paste a DEDICATED low-limit key\.\nOTHER_KEY=\n/, "one provider line per name");
+  assert.match(
+    r.stdout,
+    /^# Copied provider key \(declared by your models\.json as \$\{OTHER_KEY\}\) — REQUIRED:\n# paste the real key \(0600, gitignored; the installer never writes this file\)\.\nOTHER_KEY=\n/,
+    "one generic provider block per name",
+  );
   assert.equal(tail(r.stdout), tail(CANONICAL), "GH_TOKEN block, marker and TODO block must not move");
+});
+
+test("canonical_env_template with two names (#91 copy-all): blocks in order, generic wording", () => {
+  const r = canonical("GREENPT_API_KEY TENSORX_API_KEY");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(
+    r.stdout,
+    [
+      "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
+      "# paste the real key (0600, gitignored; the installer never writes this file).",
+      "GREENPT_API_KEY=",
+      "# Copied provider key (declared by your models.json as ${TENSORX_API_KEY}) — REQUIRED:",
+      "# paste the real key (0600, gitignored; the installer never writes this file).",
+      "TENSORX_API_KEY=",
+      "# GitHub token for the in-container gh CLI — required: every provisioning",
+      "# ships the AFK slice (github-issues tracker + bin/afk.sh).",
+      "GH_TOKEN=",
+      MARKER,
+      "# TODO: add any env vars your issue tracker needs (e.g. an API token).",
+      "# See .sandcastle/SETUP_ISSUE_TRACKER.md",
+      "",
+    ].join("\n"),
+    "copy-all renders one generic block per parsed name, in order",
+  );
 });

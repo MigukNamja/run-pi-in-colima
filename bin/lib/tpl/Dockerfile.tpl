@@ -31,8 +31,10 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 # Install pi coding agent (run as root before USER agent)
 RUN npm install -g @earendil-works/pi-coding-agent
 
-# pi provider config for GreenPT (OpenAI-compatible). The API key is NOT in the
-# image: pi interpolates ${GREENPT_API_KEY} from the container env at request time.
+# pi provider config — copied verbatim from the host's provider set (#91):
+# every provider, loopback baseUrls translated to host.docker.internal. API
+# keys are NOT in the image: pi interpolates the providers' \${..._API_KEY}
+# references from the container env at request time.
 # The dir must pre-exist AND be agent-owned: a root-owned /home/agent/.pi/agent
 # blocks pi's auth.json write at startup, which makes models.json fail to load
 # entirely. Numeric IDs: the scaffold renames the node user's GID without

@@ -30,6 +30,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -746,11 +747,49 @@ test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async (
 // ---------------------------------------------------------------------------
 const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
 
+// The template ships the guard as a render-time placeholder; its GUARANTEE
+// is what the render produces (the installer renders with the parse owner's
+// names). This offline render uses the same frozen values as the installer
+// would for this repo (#91).
+const RENDERED_TUI_MTS = (() => {
+  const guardDeletes = ["GREENPT_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"].map((k) => `delete process.env.${k};`).join("\n");
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail\n' +
+      'cd "$1"\n' +
+      'source bin/lib/render.sh\n' +
+      'tmp="$(mktemp)"\n' +
+      'render_template "$tmp" "$2" "MODEL=glm-5.3-flash" "THINKING=medium" "IMAGE=sandcastle:run-pi-in-colima" "GUARD_DELETES=$3"\n' +
+      'cat "$tmp"; rm -f "$tmp"\n',
+      "render", resolve(import.meta.dirname, ".."), TPL_TUI_MTS, guardDeletes,
+    ],
+    { encoding: "utf8" },
+  );
+  if (r.status !== 0) throw new Error(`tui.mts render failed: ${r.stderr}`);
+  return r.stdout;
+})();
+
+const RUN_GUARANTEED_SOURCES = [["tui.mts template (rendered)", () => RENDERED_TUI_MTS], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
+
 test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
-  for (const [name, src] of RUN_SOURCES) {
+  for (const [name, src] of RUN_GUARANTEED_SOURCES) {
     const text = src();
-    assert.match(text, /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.GH_TOKEN;/, `${name}: the ADR-0002 guard must stay`);
+    // #91: the guard is a render-time placeholder — one delete per copied
+    // provider's key (this repo: greenpt + tensorx) + GH_TOKEN, byte-for-byte.
+    assert.match(
+      text,
+      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;/,
+      `${name}: the ADR-0002 guard must stay (rendered from the parse owner's names)`,
+    );
+    assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
+  // The raw template carries the placeholder itself — the guard must not be
+  // hardcoded back into it (that would freeze the provider set again).
+  const tpl = readFileSync(TPL_TUI_MTS, "utf8");
+  assert.match(tpl, /^__GUARD_DELETES__$/m, "the template must carry the render-time guard placeholder");
+  assert.ok(!tpl.includes("delete process.env.GREENPT_API_KEY"), "the template must not hardcode a provider guard");
 });
 
 test("ADR-0002 + §3.3: container env gains ONLY the run-scoped channel triple, sourced from the broker object — never host env", () => {

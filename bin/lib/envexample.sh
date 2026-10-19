@@ -19,14 +19,12 @@
 #   - a file without a locatable `GH_TOKEN=` anchor is rewritten canonically
 #     (unrecognized shape — spec §6 enforcement wins).
 #
-# The canonical template itself is assembled here too (issue #90):
-# canonical_env_template receives the required key names from the parse owner
-# (bin/lib/providerkeys.sh) and emits the exact bytes the installer's heredoc
-# has always produced. The per-name presentation line is keyed to the one
-# provider the installer copies today (GreenPT) — copy-all (#91) replaces it
-# with generic per-provider wording; the fixed GH_TOKEN block and the marker
-# are name-independent. A one-name list renders byte-identically to the old
-# heredoc (pinned by test/envexample.test.mjs).
+# The canonical template itself is assembled here too (issue #90, copy-all in
+# #91): canonical_env_template receives the required key names from the parse
+# owner (bin/lib/providerkeys.sh) and emits one comment line + one var line
+# per copied provider's declared reference, above the fixed GH_TOKEN block,
+# the marker and the TODO block. Keyless and no-credential providers never
+# appear — the required list only carries real, canonical-validated names.
 
 # canonical_env_template REQUIRED_NAMES
 #   REQUIRED_NAMES  whitespace-separated env-var names (from the parse
@@ -38,7 +36,8 @@
 canonical_env_template() {
   local name out=""
   for name in $1; do
-    out="${out}# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.
+    out="${out}# Copied provider key (declared by your models.json as \${$name}) — REQUIRED:
+# paste the real key (0600, gitignored; the installer never writes this file).
 ${name}=
 "
   done
