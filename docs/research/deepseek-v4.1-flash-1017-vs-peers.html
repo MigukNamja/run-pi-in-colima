@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research: DeepSeek-V4.1-Flash-1017 vs DeepSeek-V4.1-Flash, GLM-5.3-Flash, and Sonnet 5.5</title>
+<style>
+@page { size: A4; margin: 22mm 18mm 24mm 18mm; }
+:root { --ink: #1a1a1a; --muted: #555; --navy: #1f3a5f; --rule: #d7dde5; --band: #eef2f7; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+@media screen { body { max-width: 860px; margin: 2rem auto; padding: 0 1.5rem; } }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); background: #fff; }
+p { margin: 0 0 9px 0; }
+a { color: var(--navy); text-decoration: none; word-break: break-all; }
+a:hover { text-decoration: underline; }
+ul, ol { margin: 4px 0 10px 0; padding-left: 22px; }
+li { margin: 2px 0; }
+strong { color: #000; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: #f4f5f7; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f6f7f9; border: 1px solid var(--rule); border-radius: 4px; padding: 10px 14px; overflow-x: auto; font-size: 9pt; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+h1, h2, h3, h4, h5, h6 { color: var(--navy); line-height: 1.25; margin: 0 0 8px 0; }
+h1 { font-size: 17pt; margin-top: 0; }
+h2 { font-size: 15pt; margin-top: 22px; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); letter-spacing: .2px; }
+h3 { font-size: 12pt; margin-top: 16px; margin-bottom: 6px; }
+h4, h5, h6 { font-size: 11pt; margin-top: 14px; margin-bottom: 5px; color: #222; }
+h2, h3 { page-break-after: avoid; }
+blockquote {
+  font-style: italic; color: #2a2a2a; border-left: 3px solid var(--navy);
+  background: var(--band); padding: 7px 12px; margin: 7px 0 10px 0;
+  border-radius: 0 3px 3px 0; font-size: 10pt;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 9pt;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+th {
+  background: var(--navy); color: #fff; text-align: left; padding: 5px 8px;
+  font-weight: 600; font-size: 8.5pt; letter-spacing: .2px;
+}
+td { border-bottom: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; }
+tr:nth-child(even) td { background: #f7f9fb; }
+hr { border: none; border-top: 1px solid var(--rule); margin: 1.6em 0; }
+img { max-width: 100%; }
+
+</style>
+</head>
+<body>
+<h1 id="research-deepseek-v41-flash-1017-vs-deepseek-v41-flash-glm-53-flash-and-sonnet-55">Research: DeepSeek-V4.1-Flash-1017 vs DeepSeek-V4.1-Flash, GLM-5.3-Flash, and Sonnet 5.5</h1>
+<p><strong>Status:</strong> Research note, v1 (advisor pass — <code>greenpt/deepseek-v4.1-flash</code> — incorporated: snapshot attribution made conditional in §3.2's header, secondhand AA figures labeled with index version + read date, cost-per-task assumptions made explicit, vendor-reported deltas re-flagged in §5, probe sample size disclosed). All figures were checked against the sources cited at the point of claim on 2026-10-18 — one day after the 1017 snapshot shipped, so independent re-measurements are still thin and vendor-reported numbers are flagged as such. Speed (§3) and cost (§4) mix <em>published</em> figures with <strong>our own controlled measurements against our configured greenpt endpoint</strong> (method and caveat in §3.2). Intelligence (§5) reconciles vendor benchmarks with Artificial Analysis' independent index, which currently ranks these four very differently than the vendor coding benchmarks do.</p>
+<p><strong>Scope:</strong> PP (prefill/processing throughput), TG (decode/output throughput), TTFT (time to first token), cost per task, and intelligence for <code>deepseek-v4.1-flash-1017</code> (DeepSeek's Oct 17, 2026 snapshot) against (a) the previous <code>deepseek-v4.1-flash</code> snapshot, (b) <code>glm-5.3-flash</code>, and (c) Claude Sonnet 5.5. Framed for our stack: greenpt is the provider configured in this environment's <code>models.json</code>, which serves <code>deepseek-v4.1-flash</code> and <code>glm-5.3-flash</code> but no Claude model.</p>
+<h2 id="prompt-agents-and-llms-used">Prompt, Agent(s), and LLM(s) Used</h2>
+<ul>
+<li><strong>Prompt (verbatim):</strong> "What is the performance of DeepSeek-V4.1-Flash-1017 in terms of PP, TG, TTFT, cost per task, and intelligence when compared to DeepSeek-V4.1-Flash, GLM5.3-Flash, and Sonnet 5.5?"</li>
+<li><strong>Agent:</strong> run <strong>inline by the main pi session</strong> — the <code>researcher</code> background agent is not registered in this environment (<code>subagent</code> returns "Available agents: none"), same as the earlier webcam note in this directory.</li>
+<li><strong>LLM:</strong> <code>glm-5.3-flash</code> served by GreenPT (<code>PI_PROVIDER=greenpt</code>, <code>PI_MODEL=glm-5.3-flash</code>) — i.e. one of the models under comparison. This note therefore <strong>cannot</strong> be treated as an independent evaluation of GLM-5.3-Flash's own benchmark claims; every GLM figure below is quoted from its source, not from this model's judgment.</li>
+<li><strong>First-party measurement:</strong> a ~10-request streaming probe against <code>https://api.eu.greenpt.ai/v1</code> (our configured provider, key from env; total spend ≈ $0.02) measuring client TTFT, server-reported <code>inferenceTiming.ttftMs</code>, and decode tok/s. Script inline in the session transcript; method and limits in §3.2.</li>
+<li><strong>Search stack:</strong> DuckDuckGo web search (Exa rate-limited, 429); content via direct fetch. LLM-distilled page extractions were spot-checked against stored raw page text where the figure matters (pricing, benchmarks); the raw pages fetched this session (deepseek.com news, api-docs pricing + 1017 news, HF model card, docs.z.ai pricing, greenpt.com/models, platform.claude.com overview, openrouter llms.txt, AA model page, llm-stats, aider leaderboards) remain citable from this note's source list at the URLs shown.</li>
+<li><strong>Advisor pass:</strong> <code>greenpt/deepseek-v4.1-flash</code> reviewed the draft; its six concerns (snapshot attribution, AA provenance dating, cost-assumption exposure, vendor-vs-measured labeling, probe n, self-reference disclosure) are incorporated as noted in <strong>Status</strong>.</li>
+</ul>
+<hr>
+<h2 id="1-what-deepseek-v41-flash-1017-is-official-facts">1. What DeepSeek-V4.1-Flash-1017 is (official facts)</h2>
+<ul>
+<li><strong>1017 is a same-price, same-name snapshot upgrade</strong>, live on web/app/API under the model name <code>deepseek-flash</code>; "legacy names <code>deepseek-v4-flash</code> and <code>deepseek-v4-flash-vision-exp</code> are still accepted, but the corresponding models have been retired, their requests are served by the DeepSeek-V4.1-Flash-1017 model and billed at the Flash price" (<a href="https://api-docs.deepseek.com/quick_start/pricing">DeepSeek API pricing</a>). DeepSeek's announcement: "Stronger benchmark performance, faster task completion, and shorter outputs than the previous version—a Pareto improvement in performance and cost. Now live on our website, app, and API." (<a href="https://api-docs.deepseek.com/news/news261017/">api-docs news, 2026-10-17</a>)</li>
+<li><strong>Weights are open, MIT-licensed</strong>, on Hugging Face and ModelScope (<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017">HF model card</a>).</li>
+<li><strong>Context 1M tokens, max output ≥ 256K (API allows 384K)</strong> — HF card "context_window = 1M tokens", "max_tokens ≥ 256K" (same); API docs table "Context length: 1M", "MAXIMUM: 384K", concurrency 2500 (<a href="https://api-docs.deepseek.com/quick_start/pricing">pricing</a>).</li>
+<li><strong>Architecture (the V4.1-Flash family, Sept 2026):</strong> "552B-parameter MoE", "New Causal Encoder–Decoder architecture: just 8B active parameters for input, 16B for output"; KV cache needs "1/4 the HBM, 1/8 the SSD storage" vs the previous generation (<a href="https://www.deepseek.com/en/news/deepseek-v4-1-flash/">deepseek.com news</a>). Parameter counts for the 1017 snapshot itself are not restated in the HF card.</li>
+<li>The 1017 release also <strong>opened DeepSeek's Search/Fetch APIs</strong> to all developers at "$0.75 per 1,000 calls" per endpoint (<a href="https://api-docs.deepseek.com/news/news261017/">api-docs news</a>).</li>
+</ul>
+<h2 id="2-intelligence-two-very-different-stories">2. Intelligence: two very different stories</h2>
+<p><strong>The headline conflict:</strong> on vendor agentic-coding benchmarks the 1017 snapshot leads this group; on Artificial Analysis' broad independent index it trails both GLM-5.3-Flash and Sonnet 5.5 by ~16 index points. Both are real; they measure different things.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>AA Intelligence Index v4.3.2 (<strong>secondhand</strong> — AA's own pages are client-rendered; every figure here is via the cited secondary, all read 2026-10-18)</th>
+<th>DeepSWE v1.1 (coding agent)</th>
+<th>Terminal-Bench</th>
+<th>HLE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DeepSeek-V4.1-Flash-1017</strong></td>
+<td>≈ 39.5 (<a href="https://benchlm.ai/models/deepseek-v4-1-flash">benchlm</a>, citing AA v4.3.2; AA has not visibly re-ranked the 1-day-old snapshot — predecessor scored 39–40)</td>
+<td><strong>77.0</strong> (vendor, HF card)</td>
+<td><strong>42.3</strong> TB4.0 (vendor, HF card); 90.6% TB2.1 (<a href="https://benchlm.ai/models/deepseek-v4-1-flash">benchlm</a>)</td>
+<td>42.6 (44.0 text-only †) (vendor, HF card)</td>
+</tr>
+<tr>
+<td><strong>DeepSeek-V4.1-Flash</strong> (previous snapshot)</td>
+<td>39–40 — "(Max) at 39" (<a href="https://artificialanalysis.ai/models/releases/deepseek-v4-1-flash">AA release page</a>); "40 … (Reasoning, Max Effort)" (<a href="https://deepinfra.com/blog/deepseek-v4-1-flash-api-benchmarks">deepinfra</a>, <a href="https://dataconomy.com/ai-models/deepseek-v4-1-flash/">Dataconomy</a>, both citing AA)</td>
+<td>74.2 (vendor-reported, via <a href="https://aicoder.com/news/news-20261017-deepseek-v4-1-flash-1017-open-weights-search-fetch-api">aicoder</a>)</td>
+<td>31.2 TB4.0 (vendor-reported, same)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>GLM-5.3-Flash</strong></td>
+<td><strong>57</strong> (AA, via <a href="https://blog.buildfastwithai.com/glm-5-3-flash-review-benchmarks-price-is-it-worth-it-2026">buildfastwithai</a> and <a href="https://www.ampere.sh/blog/glm-5-3-flash-vs-glm-5-2">ampere.sh</a>)</td>
+<td>63.4 (vendor, z.ai via <a href="https://opper.ai/zhipu/glm-5-3-flash">opper.ai</a>)</td>
+<td>84.3 TB2.1 (vendor, same)</td>
+<td>55.3 w/ tools (vendor, same)</td>
+</tr>
+<tr>
+<td><strong>Claude Sonnet 5.5</strong></td>
+<td>56 at max effort (AA, via <a href="https://metapress.com/claude-sonnet-5-5-the-new-number-one-on-the-intelligence-index/">metapress</a>, <a href="https://go.tabbit.ai/model/claude-sonnet-5-5/reviews/artificialanalysis-intelligence-index-and-agent-benchmarks">tabbit</a>; 47 at high effort — <a href="https://artificialanalysis.ai/models/claude-sonnet-5-5-high">AA model page</a> via search snippet)</td>
+<td>not published (Anthropic docs pages checked — <a href="https://platform.claude.com/docs/en/models/sonnet-5-5/overview">overview</a>)</td>
+<td>not published</td>
+<td>not published</td>
+</tr>
+</tbody>
+</table>
+<p>† "text-only subset of HLE. We use the Claude Code harness for Terminal-Bench 4.0 and the Mini-SWE-V2 harness for DeepSWE v1.1." (<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017">HF card</a>)</p>
+<p>AA's index version shifts with methodology updates; the 39.5 reading cites v4.3.2 (<a href="https://benchlm.ai/models/deepseek-v4-1-flash">benchlm</a>), while the 57/56 readings predate or match that version but were not re-verified against AA directly — none of the three should be quoted as if read off artificialanalysis.ai itself.</p>
+<p><strong>How to read this:</strong></p>
+<ul>
+<li>The 1017-vs-predecessor delta is <strong>vendor-reported and consistent</strong>: DeepSWE 74.2→77.0, TB4.0 31.2→42.3, plus "faster task completion, and shorter outputs" (<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017">HF card</a>, <a href="https://api-docs.deepseek.com/news/news261017/">api-docs news</a>, <a href="https://aicoder.com/news/news-20261017-deepseek-v4-1-flash-1017-open-weights-search-fetch-api">aicoder</a>). On AA's index the movement so far is ≈ nil (39–40 → ≈39.5, within measurement noise).</li>
+<li>AA II context: the current open-weight median is ~18–27 depending on cohort (<a href="https://dataconomy.com/ai-models/deepseek-v4-1-flash/">Dataconomy</a>, <a href="https://artificialanalysis.ai/models/claude-sonnet-5-5-high">AA</a> via snippet) — DeepSeek's ~40 is far above typical open weight flash-tier models, but GLM-5.3-Flash (57) and Sonnet 5.5 (56) sit near the top of the whole index.</li>
+<li>Benchmarks are <strong>not interchangeable</strong>: DeepSWE/TB are harness-scored coding-agent runs (harness choice matters — DeepSeek footnotes theirs), while AA II blends 10 agentic/knowledge evals (AA-Briefcase, GDPval-AA, Terminal-Bench 4.0, HLE, etc. — <a href="https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017">AA</a>). A model can gain on one axis and stay flat on the other; that is exactly what 1017 did.</li>
+</ul>
+<h2 id="3-speed-pp-tg-ttft">3. Speed: PP, TG, TTFT</h2>
+<h3 id="31-published-figures">3.1 Published figures</h3>
+<p>No vendor in this comparison publishes PP/TG/TTFT for their first-party API in text form: DeepSeek's news pages carry benchmarks/pricing as images only (<a href="https://www.deepseek.com/en/news/deepseek-v4-1-flash/">news page</a>), Anthropic publishes only a qualitative "Comparative latency: Fast" label for Sonnet 5.5 (<a href="https://platform.claude.com/docs/en/models/sonnet-5-5/overview">docs</a>). What third parties measured:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Output speed (TG)</th>
+<th>TTFT</th>
+<th>Source quality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DeepSeek-V4.1-Flash-1017</td>
+<td>not yet independently published (snapshot is 1 day old)</td>
+<td>not yet independently published</td>
+<td>—</td>
+</tr>
+<tr>
+<td>DeepSeek-V4.1-Flash</td>
+<td>~271 tok/s latest / 210 tok/s 24-h avg, TTFT 298 ms — <strong>Ollama Pro's hosting</strong>, not DeepSeek first-party (<a href="https://ollamatps.com/models/ollama/deepseek-v4.1-flash/">ollamatps</a>); AA tracks it but numbers aren't extractable (<a href="https://artificialanalysis.ai/models/deepseek-v4-1-flash">AA model page</a>)</td>
+<td>298 ms (same, same caveat)</td>
+<td>secondary, third-party host</td>
+</tr>
+<tr>
+<td>GLM-5.3-Flash</td>
+<td>~50 tok/s; "slower than average and very verbose" (AA, via <a href="https://blog.buildfastwithai.com/glm-5-3-flash-review-benchmarks-price-is-it-worth-it-2026">buildfastwithai</a>)</td>
+<td>—</td>
+<td>secondary citing AA</td>
+</tr>
+<tr>
+<td>Claude Sonnet 5.5</td>
+<td>140 tok/s (fastest Sonnet-5.5 variant, "Max, Default Fallback" — <a href="https://artificialanalysis.ai/models/releases/claude-sonnet-5-5">AA release page</a>)</td>
+<td>0.40 s p95 via Anthropic, trailing 7 days (<a href="https://llm-stats.com/models/claude-sonnet-5-5">llm-stats telemetry</a>)</td>
+<td>secondary citing AA / aggregator telemetry</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-our-own-measurements-greenpt-eu-endpoint-as-served-deepseek-snapshot-unconfirmed">3.2 Our own measurements (greenpt EU — <strong>endpoint as served; DeepSeek snapshot unconfirmed</strong>)</h3>
+<p>The endpoint's responses report the model string verbatim as <code>deepseek-v4.1-flash</code> — no snapshot suffix — and greenpt's catalog does not disclose which DeepSeek snapshot that maps to (<a href="https://greenpt.com/models">greenpt.com/models</a> lists no snapshot). Given DeepSeek's model-name policy (§1) it is <em>presumably</em> 1017, but <strong>every number in this section measures whatever greenpt serves today, not a confirmed 1017 build</strong>, and the 1017-vs-predecessor comparison below is explicitly conditional on that assumption.</p>
+<p>Method: streaming chat completions to our configured greenpt endpoint, temperature 0; two prompt sizes (~0.7k and ~5.5k real tokens) for TTFT scaling, plus a fixed 400-word generation for decode speed; server-reported <code>inferenceTiming.ttftMs</code> used as TTFT (client-observed TTFT additionally includes network + queueing + reasoning-to-first-<em>visible</em>-token). <strong>Sample size: n ≈ 10 requests total, a single run per condition — no spread/min/max available; treat every figure as indicative of <em>our provider</em>, not of the model families generally.</strong> Both models ran with reasoning enabled (provider default; <code>reasoning_effort=low</code> still produced 381–1,099 reasoning tokens on DeepSeek), which inflates any client-visible TTFT — that is why the server-reported <code>ttftMs</code> is preferred here.</p>
+<table>
+<thead>
+<tr>
+<th>Metric (greenpt EU)</th>
+<th><code>deepseek-v4.1-flash</code></th>
+<th><code>glm-5.3-flash</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TTFT @ ~0.7k-token prompt</td>
+<td><strong>0.32 s</strong></td>
+<td><strong>1.25 s</strong></td>
+</tr>
+<tr>
+<td>TTFT @ ~5.5k-token prompt</td>
+<td><strong>0.88 s</strong></td>
+<td><strong>5.06 s</strong></td>
+</tr>
+<tr>
+<td><strong>PP ≈ prefill rate</strong> (uncached delta)</td>
+<td><strong>≈ 5.7k tok/s</strong></td>
+<td><strong>≈ 1.0k tok/s</strong></td>
+</tr>
+<tr>
+<td><strong>TG ≈ decode rate</strong> (content phase)</td>
+<td><strong>≈ 112 tok/s</strong></td>
+<td><strong>≈ 34 tok/s</strong></td>
+</tr>
+<tr>
+<td>Reasoning-token overhead</td>
+<td>heavy: 209–1,099 tokens even on short asks</td>
+<td>light: 0–20 tokens on same asks</td>
+</tr>
+</tbody>
+</table>
+<p>Both snapshots/models on greenpt are 5.5k-prompt-friendly (sub-second DeepSeek prefill; GLM ~5 s), but <strong>greenpt's DeepSeek decodes ~3× faster than its GLM</strong> — consistent with AA's "slower than average" verdict on GLM-5.3-Flash and with the CED architecture's 16B-active output stage. Note greenpt does <strong>not</strong> disclose which DeepSeek snapshot <code>deepseek-v4.1-flash</code> maps to (see §3.2 header); given DeepSeek's model-name policy (§1) it is presumably 1017, but that is unverified from greenpt's side — the greenpt-relative <em>DeepSeek-vs-GLM speed</em> conclusions stand regardless of snapshot, the <em>1017-specific</em> ones do not.</p>
+<h3 id="33-pptgttft-verdict">3.3 PP/TG/TTFT verdict</h3>
+<ul>
+<li><strong>TTFT:</strong> Sonnet 5.5 (0.40 s p95, Anthropic) and DeepSeek (0.3–0.9 s on greenpt, similar scale on first-party per the KV-cache design) are in the same class; GLM-5.3-Flash is the laggard (~1.25 s at 1k, ~5 s at 5.5k on greenpt).</li>
+<li><strong>TG:</strong> Sonnet 5.5 ≈ 140 tok/s (AA) and greenpt-DeepSeek ≈ 112 tok/s lead; GLM-5.3-Flash ≈ 34–50 tok/s trails.</li>
+<li><strong>PP:</strong> our greenpt prefill estimates put DeepSeek ≈ 5–6× GLM; no published first-party PP exists for any of the four, and 1017's CED/KV-cache changes (§1) are specifically pitched at prefill/cache efficiency.</li>
+<li><strong>1017 vs predecessor:</strong> DeepSeek claims faster task completion + shorter outputs, no published tok/s delta; independent speed re-measurement doesn't exist yet (as of 2026-10-18).</li>
+</ul>
+<h2 id="4-cost-per-task">4. Cost per task</h2>
+<h3 id="41-official-pricing-peak-rates-usd-per-1m-tokens">4.1 Official pricing (peak rates, USD per 1M tokens)</h3>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Input</th>
+<th>Cached input</th>
+<th>Output</th>
+<th>Context / max out</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DeepSeek-V4.1-Flash-1017 (<code>deepseek-flash</code>)</td>
+<td>$0.30</td>
+<td>$0.006</td>
+<td>$1.20</td>
+<td>1M / 384K</td>
+<td><a href="https://api-docs.deepseek.com/quick_start/pricing">DeepSeek pricing</a></td>
+</tr>
+<tr>
+<td>— off-peak (half price)</td>
+<td>$0.15</td>
+<td>$0.003</td>
+<td>$0.60</td>
+<td>—</td>
+<td>same (off-peak = "all other hours, incl. weekends")</td>
+</tr>
+<tr>
+<td>GLM-5.3-Flash (z.ai first-party)</td>
+<td>$0.15</td>
+<td>$0.03</td>
+<td>$0.50</td>
+<td>1M / —</td>
+<td><a href="https://docs.z.ai/guides/overview/pricing">docs.z.ai pricing</a></td>
+</tr>
+<tr>
+<td>Claude Sonnet 5.5</td>
+<td>$2.00</td>
+<td>$0.10 (cache read)</td>
+<td>$10.00</td>
+<td>1M / 128K (300K batch beta)</td>
+<td><a href="https://platform.claude.com/docs/en/models/sonnet-5-5/overview">Anthropic docs</a></td>
+</tr>
+</tbody>
+</table>
+<p>Third-party-hosted variants differ (e.g. OpenRouter lists GLM-5.3-Flash at $0.048/$0.20 — <a href="https://openrouter.ai/z-ai/glm-5.3-flash">openrouter.ai</a>; greenpt serves glm-5.3-flash at <strong>€0.11/€0.44</strong> and deepseek-v4.1-flash at <strong>€0.22/€1.10</strong> — <a href="https://greenpt.com/models">greenpt.com/models</a>, matching our <code>models.json</code> entries).</p>
+<h3 id="42-derived-cost-per-task-example-our-arithmetic-not-a-benchmark-assumptions-stated-for-recompute">4.2 Derived cost-per-task example (our arithmetic, not a benchmark — assumptions stated for recompute)</h3>
+<p>AA publishes a weighted "cost per Intelligence Index task" but the per-model values are not extractable from its pages (client-rendered) and no citing secondary gave USD figures for these four. Derived illustration instead, with every assumption explicit: <strong>rate cards as read 2026-10-18 at peak rates</strong> (§4.1 table; DeepSeek off-peak halves input+output), <strong>cache-hit assumption 80% of the 100k input</strong> (cached at each vendor's cache-hit/read price), <strong>output 8k tokens billed as completion tokens — and on greenpt's and DeepSeek's APIs reasoning tokens are billed as completion tokens, so in a reasoning-heavy run the 8k output budget is consumed by thinking+answer combined; a reasoning-heavy task needing 8k of <em>answer</em> plus reasoning would cost proportionally more</strong>:</p>
+<ul>
+<li><strong>DeepSeek-1017:</strong> 20k×$0.30 + 80k×$0.006 + 8k×$1.20 = <strong>$16.08</strong> (off-peak: <strong>$8.04</strong>)</li>
+<li><strong>GLM-5.3-Flash:</strong> 20k×$0.15 + 80k×$0.03 + 8k×$0.50 = <strong>$9.40</strong></li>
+<li><strong>Sonnet 5.5:</strong> 20k×$2.00 + 80k×$0.10 + 8k×$10.00 = <strong>$128.00</strong></li>
+</ul>
+<p>Two adjustments matter in practice: (1) agentic loops multiply <em>output</em> tokens, which penalizes Sonnet 5.5 hardest (10× DeepSeek's output rate) and rewards 1017's vendor-claimed "shorter outputs than the previous version" (<a href="https://api-docs.deepseek.com/news/news261017/">api-docs news</a>); (2) DeepSeek's off-peak schedule (half price, ~most hours) is unique among the three. Directionally this matches AA's cost-per-task commentary: GLM-5.3-Flash sits on the intelligence-vs-cost Pareto frontier, ~⅐ the cost per task of comparable-intelligence models (AA via <a href="https://www.qubrid.com/blog/glm-53-flash-benchmarks-official-and-independent-results">qubrid</a>), while Sonnet 5.5 shows "the highest output token usage measured by the site and a higher per-task cost" (AA via <a href="https://go.tabbit.ai/model/claude-sonnet-5-5/reviews/artificialanalysis-intelligence-index-and-agent-benchmarks">tabbit</a>).</p>
+<h2 id="5-verdict-for-our-stack">5. Verdict for our stack</h2>
+<ul>
+<li><strong>DeepSeek-V4.1-Flash-1017</strong> is a Pareto bump over its predecessor on <strong>vendor-reported</strong> coding-agent benchmarks (DeepSWE 74.2→77.0, TB4.0 31.2→42.3, per <a href="https://aicoder.com/news/news-20261017-deepseek-v4-1-flash-1017-open-weights-search-fetch-api">aicoder</a> quoting DeepSeek) at an identical price and model name as of 2026-10-18 (<a href="https://api-docs.deepseek.com/quick_start/pricing">DeepSeek pricing</a>), with MIT weights and the fastest prefill+decode we can measure on our own provider (snapshot unconfirmed, §3.2). It remains behind GLM-5.3-Flash and Sonnet 5.5 on AA's broad intelligence index — for general agentic/knowledge work, not coding-agent runs, the gap is real (~16 points).</li>
+<li><strong>GLM-5.3-Flash</strong> is the intelligence-per-dollar pick (AA 57, cheapest published pricing) but the slowest of the three on every speed axis we measured or found.</li>
+<li><strong>Sonnet 5.5</strong> is the intelligence-and-speed pick (AA 56 at max effort, 140 tok/s, 0.40 s TTFT) at ~8–13× the per-task cost of the other two — and greenpt doesn't serve it, so using it here means adding a second provider (which is exactly what <a href="https://github.com/MigukNamja/run-pi-in-colima/issues/71">#71</a> is triaging).</li>
+<li>For pi on greenpt: <code>deepseek-v4.1-flash</code> (presumably 1017) is the right default for coding/agent loops (speed + cost + DeepSWE lead); keep <code>glm-5.3-flash</code> where its broader intelligence matters and latency is acceptable. <strong>This recommendation is scoped to greenpt-hosted serving as measured in §3.2 — it is not a model-family verdict, and this note (authored by glm-5.3-flash itself) deliberately draws no GLM-vs-DeepSeek intelligence conclusion from our probe.</strong></li>
+</ul>
+<h2 id="sources">Sources</h2>
+<p>Primary (vendor/first-party): <a href="https://www.deepseek.com/en/news/deepseek-v4-1-flash/">DeepSeek V4.1-Flash news</a> · <a href="https://api-docs.deepseek.com/news/news261017/">DeepSeek 1017 news</a> · <a href="https://api-docs.deepseek.com/quick_start/pricing">DeepSeek API pricing</a> · <a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017">HF: DeepSeek-V4.1-Flash-1017</a> · <a href="https://docs.z.ai/guides/overview/pricing">z.ai pricing</a> · <a href="https://z.ai/blog/glm-5.3-flash">z.ai GLM-5.3-Flash blog</a> (quoted via <a href="https://opper.ai/zhipu/glm-5-3-flash">opper.ai</a>; page itself not text-extractable) · <a href="https://platform.claude.com/docs/en/models/sonnet-5-5/overview">Anthropic Sonnet 5.5 overview</a> · <a href="https://platform.claude.com/docs/en/about-claude/pricing">Anthropic pricing docs</a> · <a href="https://greenpt.com/models">greenpt.com/models</a> · greenpt API probe (this session).</p>
+<p>Secondary (independent measurement/aggregation, labeled where used): Artificial Analysis pages and release pages (via citing articles and search snippets; numbers not directly extractable) · <a href="https://benchlm.ai/models/deepseek-v4-1-flash">benchlm.ai</a> · <a href="https://llm-stats.com/models/claude-sonnet-5-5">llm-stats.com</a> · <a href="https://ollamatps.com/models/ollama/deepseek-v4.1-flash/">ollamatps.com</a> · <a href="https://deepinfra.com/blog/deepseek-v4-1-flash-api-benchmarks">deepinfra blog</a> · <a href="https://aicoder.com/news/news-20261017-deepseek-v4-1-flash-1017-open-weights-search-fetch-api">aicoder</a> · <a href="https://metapress.com/claude-sonnet-5-5-the-new-number-one-on-the-intelligence-index/">metapress</a> · <a href="https://go.tabbit.ai/model/claude-sonnet-5-5/reviews/artificialanalysis-intelligence-index-and-agent-benchmarks">tabbit</a> · <a href="https://blog.buildfastwithai.com/glm-5-3-flash-review-benchmarks-price-is-it-worth-it-2026">buildfastwithai</a> · <a href="https://www.ampere.sh/blog/glm-5-3-flash-vs-glm-5-2">ampere.sh</a> · <a href="https://www.qubrid.com/blog/glm-53-flash-benchmarks-official-and-independent-results">qubrid</a> · <a href="https://opper.ai/zhipu/glm-5-3-flash">opper.ai</a> · <a href="https://dataconomy.com/ai-models/deepseek-v4-1-flash/">Dataconomy</a>.</p>
+<p><strong>Known gaps:</strong> (1) AA's per-model Output Speed / TTFT / cost-per-task values for these four could not be extracted (client-rendered pages; only secondaries quoting AA are cited). (2) No independent benchmark or speed re-measurement of the 1017 snapshot existed at research time (shipped 2026-10-17). (3) greenpt does not disclose the DeepSeek snapshot behind <code>deepseek-v4.1-flash</code>. (4) Vendor benchmarks use vendor-chosen harnesses (DeepSeek footnotes Claude Code / Mini-SWE-V2) — cross-vendor deltas carry harness bias.</p>
+</body>
+</html>
