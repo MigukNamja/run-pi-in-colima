@@ -619,13 +619,18 @@ secret_literal_gate() {
 # you added to ~/.pi/agent/models.json since the last run. Same literal-key
 # validation as the host-side safety check (defense-in-depth).
 generate_models_file() {
-# MODELS_CHANGED must be GLOBAL (pre-#91 it was; d2531d3 mistakenly added it
-# to the local list): the --skip-build branch below reads it after this
-# function returns — a changed models.json must reach that warning (#93
-# routes the re-provisioning report's verdict through it).
+# MODELS_BUILD_INVALIDATED must be GLOBAL (as MODELS_CHANGED was before it:
+# d2531d3 mistakenly added it to the local list and 182999a fixed that): the
+# --skip-build branch below reads it after this function returns — an
+# invalidated image build must reach that warning (#93 routes the
+# re-provisioning report's verdict through it). Renamed (#96) so the name
+# cannot invite the write decision: this flag answers ONLY "must the image
+# be rebuilt" — whether the generated file is written is the report's
+# PK_REPORT_WRITE verdict, a different question (a first run writes the
+# file yet invalidates no existing image).
 local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE
 MODELS_FILE=".sandcastle/models.json"
-MODELS_CHANGED=0
+MODELS_BUILD_INVALIDATED=0
 # Copy-all (#91): every provider the host has, verbatim — the parse owner
 # (pk_parse, above) already validated the credentials; the ONE permitted
 # edit is the loopback translation (pk_translate: host component only,
@@ -664,11 +669,21 @@ pk_report "$MODELS_FILE" "$MODELS_FILE.new" \
 while IFS= read -r RR_LINE; do
   if [[ -n "$RR_LINE" ]]; then info "$RR_LINE"; fi
 done <<< "$PK_REPORT_TEXT"
-if [[ "$PK_REPORT_CHANGED" == "1" ]]; then
-  MODELS_CHANGED=1
+# Two verdicts, two decisions (#96) — one flag must never mean both. The
+# WRITE decision is the report's PK_REPORT_WRITE: only `unchanged` discards
+# the pending copy (the baseline on disk is already byte-identical); `first`
+# MUST write — it has no baseline to preserve, and deleting the generated
+# file would leave the image build without its COPY input.
+if [[ "$PK_REPORT_WRITE" == "1" ]]; then
   mv "$MODELS_FILE.new" "$MODELS_FILE"
 else
   rm -f "$MODELS_FILE.new"
+fi
+# The BUILD verdict travels on its own flag: MODELS_BUILD_INVALIDATED
+# answers only "must the image be rebuilt" — a first run writes the file
+# yet invalidates no existing image (there is none yet).
+if [[ "$PK_REPORT_CHANGED" == "1" ]]; then
+  MODELS_BUILD_INVALIDATED=1
 fi
 # Legacy name migration: greenpt-models.json is gone (renamed to models.json,
 # spec §3). Interactive-owned — safe to delete; if git-tracked, commit the
@@ -992,7 +1007,8 @@ if [[ ! -f "$SETUP_DOC" ]]; then
 fi
 # --- 2b) baked models.json — shared file, already generated ONCE this run by
 # --- generate_models_file() in the AFK-slice step above (identical content
-# --- feeds both images; a second call here would reset MODELS_CHANGED).
+# --- feeds both images; a second call here would reset
+# --- MODELS_BUILD_INVALIDATED).
 
 # --- 2c) extensions: loose files into .sandcastle/.pi/extensions -----------------
 # The repo dir is the source of truth for loose extension files; the image COPYs
@@ -1171,7 +1187,7 @@ IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")"
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
   info "  npx @ai-hero/sandcastle docker build-image"
-  if [[ "$MODELS_CHANGED" -eq 1 ]]; then
+  if [[ "$MODELS_BUILD_INVALIDATED" -eq 1 ]]; then
     warn "models.json changed but --skip-build is set — bin/tui.sh rebuilds the image on the next launch."
   fi
 elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH"; then

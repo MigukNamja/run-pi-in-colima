@@ -499,8 +499,18 @@ pk_stale_env() {
 #     PK_REPORT_TEXT     the report lines (newline-separated, unstyled —
 #                        the caller prints each via its own info channel)
 #     PK_REPORT_CHANGED  1 when models.json content changes (invalidates
-#                        the image build), 0 otherwise (first run has no
-#                        image yet; unchanged removes the pending copy)
+#                        the image build), 0 otherwise (a first run has no
+#                        existing image to invalidate)
+#     PK_REPORT_WRITE    1 when the pending copy must REPLACE the file on
+#                        disk (first, content_changed, set_changed — a
+#                        first run has no baseline to preserve, so the
+#                        generated copy is the only copy), 0 for unchanged
+#                        (the baseline is already byte-identical; discard).
+#                        Deliberately a separate verdict from
+#                        PK_REPORT_CHANGED (#96): "the image build is
+#                        invalidated" and "the file must be written" are
+#                        different questions, and a first run answers yes
+#                        to one and no to the other.
 #   Lines:
 #     first:           "models.json: first copy-all run — <names> copied
 #                       verbatim from the host set (no baseline on disk)"
@@ -516,7 +526,9 @@ pk_stale_env() {
 #   Returns 3 when NEW_FILE is missing (caller bug) — OLD_FILE may be
 #   absent (first run). Pure: both inputs are read, neither is written.
 pk_report() {
-  PK_REPORT_KIND=""; PK_REPORT_TEXT=""; PK_REPORT_CHANGED=0
+  # PK_REPORT_WRITE defaults to 1: `unchanged` is the only kind whose
+  # pending copy carries nothing new (#96).
+  PK_REPORT_KIND=""; PK_REPORT_TEXT=""; PK_REPORT_CHANGED=0; PK_REPORT_WRITE=1
   local old="$1" new="$2" old_names="" new_names="" oneline
   if [[ ! -f "$new" ]]; then
     PK_REPORT_TEXT="pk_report: $new does not exist"
@@ -537,6 +549,7 @@ pk_report() {
   if [[ "$old_names" == "$new_names" ]]; then same_names=1; fi
   if [[ "$same_bytes" == "1" ]]; then
     PK_REPORT_KIND="unchanged"
+    PK_REPORT_WRITE=0
     PK_REPORT_TEXT="models.json: unchanged — provider set still $oneline (collapsed; the image build hash is untouched)"
     return 0
   fi

@@ -17,6 +17,12 @@
 // docker, no installer execution, no network. The installer wiring is
 // pinned structurally (the suite's standing pattern for installer-side
 // glue that cannot run offline: npm install needs a registry).
+//
+// #96: the report carries TWO verdicts — PK_REPORT_WRITE (must the file be
+// written) and PK_REPORT_CHANGED (is the image build invalidated) — and the
+// write verdict is executed here over real files in a temp dir, exactly as
+// the installer applies it: only `unchanged` may discard the generated
+// copy; a first copy-all run must leave its models.json behind.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -221,7 +227,7 @@ function runReport(oldContent, newContent) {
         'set -euo pipefail\n' +
         'source "$LIB"\n' +
         'if pk_report "$1" "$2"; then st=ok; else st=$?; fi\n' +
-        'printf "st=%s\\nkind=%s\\nchanged=%s\\n" "$st" "$PK_REPORT_KIND" "$PK_REPORT_CHANGED"\n' +
+        'printf "st=%s\\nkind=%s\\nchanged=%s\\nwrite=%s\\n" "$st" "$PK_REPORT_KIND" "$PK_REPORT_CHANGED" "$PK_REPORT_WRITE"\n' +
         'while IFS= read -r line; do printf "line=%s\\n" "$line"; done <<< "$PK_REPORT_TEXT"\n',
         "x", oldF, newF,
       ],
@@ -238,7 +244,8 @@ test("pk_report: no baseline on disk reports a first copy-all run, not a previou
   const out = runReport(null, OLD_SET);
   assert.match(out, /st=ok/);
   assert.match(out, /kind=first/);
-  assert.match(out, /changed=0/);
+  assert.match(out, /changed=0/, "a first run invalidates no existing image");
+  assert.match(out, /write=1/, "the write verdict is the kind's, not the build flag's (#96)");
   assert.match(out, /line=models\.json: first copy-all run — greenpt gone copied verbatim from the host set \(no baseline on disk\)/);
 });
 
@@ -246,6 +253,7 @@ test("pk_report: an unchanged run collapses to one line", () => {
   const out = runReport(SAME_SET, OLD_SET);
   assert.match(out, /kind=unchanged/);
   assert.match(out, /changed=0/);
+  assert.match(out, /write=0/, "unchanged is the only kind that discards the pending copy");
   assert.equal((out.match(/^line=/gm) || []).length, 1, "collapsed = exactly one report line");
   assert.match(out, /line=models\.json: unchanged — provider set still greenpt gone \(collapsed; the image build hash is untouched\)/);
 });
@@ -254,6 +262,7 @@ test("pk_report: a provider delta reports added/removed plus the rebuild consequ
   const out = runReport(OLD_SET, NEW_SET);
   assert.match(out, /kind=set_changed/);
   assert.match(out, /changed=1/);
+  assert.match(out, /write=1/);
   assert.match(out, /line=models\.json: provider set changed — added: fresh; removed: gone \(now: greenpt fresh\)/);
   assert.match(out, /line=a changed models\.json invalidates the image build — skipping the build leaves the rebuild to the launchers \(build-if-needed\)/);
 });
@@ -275,7 +284,87 @@ test("pk_report: removal-only deltas say added: none; content-only changes keep 
   );
   assert.match(out, /kind=content_changed/);
   assert.match(out, /changed=1/);
+  assert.match(out, /write=1/);
   assert.match(out, /line=models\.json: provider set unchanged \(greenpt gone\) but content changed — the image build is invalidated; skipping the build leaves the rebuild to the launchers \(build-if-needed\)/);
+});
+
+test("the write verdict applied end to end: only `unchanged` discards the generated models.json (#96)", () => {
+  // Executes the seam the installer drives — pk_report's verdict followed by
+  // exactly the installer's mechanical consequence (mv on PK_REPORT_WRITE,
+  // rm otherwise) — over real files in a temp dir. The no-baseline row is
+  // the #96 regression: the write decision used to ride the build-invalidation
+  // flag, so a first copy-all run deleted its own generated models.json and
+  // the image build then failed on the missing COPY input.
+  const render = (c) => (typeof c === "string" ? c : JSON.stringify(c, null, 2) + "\n");
+  const applyVerdict = (oldContent, newContent, check) => {
+    const dir = mkdtempSync(join(tmpdir(), "reprov-apply-"));
+    try {
+      const baseline = join(dir, "models.json");
+      const pending = join(dir, "models.json.new");
+      if (oldContent !== null) writeFileSync(baseline, render(oldContent));
+      writeFileSync(pending, render(newContent));
+      const r = spawnSync(
+        "bash",
+        [
+          "-c",
+          'set -euo pipefail\n' +
+          'source "$LIB"\n' +
+          'pk_report "$1" "$2"\n' +
+          'printf "kind=%s\\nchanged=%s\\nwrite=%s\\n" "$PK_REPORT_KIND" "$PK_REPORT_CHANGED" "$PK_REPORT_WRITE"\n' +
+          'while IFS= read -r line; do printf "line=%s\\n" "$line"; done <<< "$PK_REPORT_TEXT"\n' +
+          'if [[ "$PK_REPORT_WRITE" == "1" ]]; then mv "$2" "$1"; else rm -f "$2"; fi\n' +
+          '[[ -f "$1" ]] && echo "baseline=present" || echo "baseline=absent"\n' +
+          '[[ -f "$2" ]] && echo "pending=present" || echo "pending=gone"\n',
+          "x", baseline, pending,
+        ],
+        { encoding: "utf8", env: { ...process.env, LIB: OWNER } },
+      );
+      assert.equal(r.status, 0, `harness failed: ${r.stderr}`);
+      check(r.stdout, baseline);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  // No baseline on disk (deleted by hand, a pre-rename checkout, partial
+  // provisioning): the generated file must SURVIVE, and the report must
+  // still say a first copy-all run.
+  applyVerdict(null, OLD_SET, (out, baseline) => {
+    assert.match(out, /kind=first/);
+    assert.match(out, /changed=0/, "a first run invalidates no existing image");
+    assert.match(out, /write=1/);
+    assert.match(out, /first copy-all run/);
+    assert.match(out, /baseline=present/, "the generated models.json must be left behind — the image build COPYs it");
+    assert.match(out, /pending=gone/);
+    assert.equal(readFileSync(baseline, "utf8"), render(OLD_SET), "the baseline is the generated copy, byte-identical");
+  });
+  // unchanged: the ONLY kind that discards the pending copy.
+  applyVerdict(SAME_SET, SAME_SET, (out) => {
+    assert.match(out, /kind=unchanged/);
+    assert.match(out, /changed=0/);
+    assert.match(out, /write=0/);
+    assert.match(out, /baseline=present/);
+    assert.match(out, /pending=gone/, "byte-identical — the pending copy carries nothing new");
+  });
+  // content_changed: same provider set, different bytes → replaced.
+  applyVerdict(
+    OLD_SET,
+    (() => {
+      const c = JSON.parse(JSON.stringify(OLD_SET));
+      c.providers.greenpt.models.push({ id: "kimi-k3" });
+      return c;
+    })(),
+    (out) => {
+      assert.match(out, /kind=content_changed/);
+      assert.match(out, /changed=1/);
+      assert.match(out, /write=1/);
+    },
+  );
+  // set_changed: provider delta → replaced.
+  applyVerdict(OLD_SET, NEW_SET, (out) => {
+    assert.match(out, /kind=set_changed/);
+    assert.match(out, /changed=1/);
+    assert.match(out, /write=1/);
+  });
 });
 
 test("pk_report: a missing NEW file is a caller bug — status 3", () => {
@@ -324,21 +413,31 @@ test("installer wiring: stale keys are warned and left; the env file is never wr
 test("installer wiring: generate_models_file reports via pk_report and honors its verdict", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /pk_report "\$MODELS_FILE" "\$MODELS_FILE\.new"/, "the baseline is read just before it is rewritten");
-  assert.match(src, /if \[\[ "\$PK_REPORT_CHANGED" == "1" \]\]; then\n  MODELS_CHANGED=1/, "a changed models.json invalidates the image build (--skip-build warning stays live)");
+  assert.match(
+    src,
+    /if \[\[ "\$PK_REPORT_WRITE" == "1" \]\]; then\n  mv "\$MODELS_FILE\.new" "\$MODELS_FILE"/,
+    "the write decision keys off the report's write verdict — a first copy-all run must write (#96)",
+  );
+  assert.match(
+    src,
+    /if \[\[ "\$PK_REPORT_CHANGED" == "1" \]\]; then\n  MODELS_BUILD_INVALIDATED=1/,
+    "the build verdict feeds only the --skip-build warning, never the write decision",
+  );
   assert.match(src, /done <<< "\$PK_REPORT_TEXT"/, "the report always prints");
   for (const gone of ["matches host config (unchanged)", "host config changed — image rebuild required", "generated from host config"]) {
     assert.ok(!src.includes(gone), `the pre-#93 report line must be replaced: "${gone}"`);
   }
 });
 
-test("MODELS_CHANGED survives generate_models_file: the --skip-build warning reads the report's verdict", () => {
-  // Regression pin: d2531d3 added MODELS_CHANGED to the function's local
-  // list, so the --skip-build branch read an unset variable (#93's
-  // consequence line depends on the value propagating).
+test("MODELS_BUILD_INVALIDATED survives generate_models_file: the --skip-build warning reads the report's build verdict", () => {
+  // Regression pin: d2531d3 added MODELS_CHANGED (renamed in #96, which also
+  // split off the write decision) to the function's local list, so the
+  // --skip-build branch read an unset variable (#93's consequence line
+  // depends on the value propagating).
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE/, "the local list must not contain MODELS_CHANGED");
-  assert.ok(!/local [^\n]*MODELS_CHANGED/.test(src), "MODELS_CHANGED must stay global");
-  const warnAt = src.indexOf('if [[ "$MODELS_CHANGED" -eq 1 ]]; then');
+  assert.match(src, /local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE/, "the local list must not contain MODELS_BUILD_INVALIDATED");
+  assert.ok(!/local [^\n]*MODELS_BUILD_INVALIDATED/.test(src), "MODELS_BUILD_INVALIDATED must stay global");
+  const warnAt = src.indexOf('if [[ "$MODELS_BUILD_INVALIDATED" -eq 1 ]]; then');
   const fnAt = src.indexOf("generate_models_file()");
   assert.ok(warnAt > fnAt, "the consumer must read the variable after the function returns");
 });
