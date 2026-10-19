@@ -73,6 +73,16 @@
 // the onUpstreamFailure hook is the ladder's engage signal #1 (§5.2). The
 // hello handshake stays live while paused: the fork's successful redial is
 // what flips the channel marker ok, which is what makes recovery possible.
+//
+// Audit trail (spec §7, build ticket #68): everything the caller's log
+// receives IS the audit trail (source identity is invisible in `agent
+// list`). Every upstream forward passes through ONE choke point
+// (forwardUpstream), which emits the forward line — method plus the
+// post-rewrite state/seq/pane — so "every forward" holds structurally,
+// including the restore leg's pane.report_agent_session; every rejection
+// (bad token, disallowed method, bad state, unparseable frame, caps) logs;
+// the ladder adds every tier transition with its triggering signal. The
+// line inventory is documented in README's "Herdr pane reporting" section.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -491,6 +501,11 @@ export function startHerdrBroker(options) {
     // theoretically possible and self-heals at the next session report.
     function forwardUpstream(frame) {
       return new Promise((resolveFrame) => {
+        // Audit line (spec §7): one per forward — method plus the
+        // post-rewrite state/seq/pane — emitted HERE, the single choke
+        // point every upstream forward shares (state reports, releases,
+        // resumed holds, and the restore leg's pane.report_agent_session).
+        log(`-> ${frame.method} state=${frame.params?.state ?? "-"} seq=${frame.params?.seq ?? "-"} pane=${paneId}`);
         let done = false;
         const finish = (line) => {
           if (done) return;
@@ -530,9 +545,9 @@ export function startHerdrBroker(options) {
     // frame is re-claimed by the caller (resume) so the rewrite stays
     // forward-time (GT rule 3).
     async function forwardAllowed(req, params, client) {
-      log(
-        `-> ${req.method} state=${params.state ?? "-"} seq=${params.seq} pane=${paneId}`,
-      );
+      // The forward's audit line (method/state/seq/pane post-rewrite, §7)
+      // is emitted by forwardUpstream — the single choke point every
+      // upstream forward shares.
       const resp = await forwardUpstream({ ...req, params });
       if (resp && !client.destroyed) client.write(resp);
       // An accepted state report installs custom:pi-colima as the pane's

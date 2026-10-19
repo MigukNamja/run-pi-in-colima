@@ -140,8 +140,12 @@ const herdrActive =
 // never starts (startHerdrBroker resolves undefined) and the scrape tier below
 // runs from t0 — exactly the pre-#65 behavior. The broker is awaited BEFORE
 // the container boots so the channel env is baked only for a live listener.
-// The log is the audit-trail seed (spec §7); the formal audit format lands
-// with the observability ticket (#68).
+// The log IS the channel's audit trail (spec §7, #68): one ISO-timestamped
+// line per forward (method/state/seq/pane after rewrite), per rejection
+// (bad token, disallowed method, bad state) and per tier transition with
+// its triggering signal; the fork's opt-in debug log is the container-side
+// half (HERDR_FORK_DEBUG below). Documented in README's "Herdr pane
+// reporting" section.
 const BROKER_LOG = ".sandcastle/logs/herdr-broker.log";
 let brokerLogDirReady = false;
 const brokerLog = (line: string) => {
@@ -196,6 +200,14 @@ if (herdrBroker) {
   passthroughEnv.HERDR_BROKER_ADDR = herdrBroker.addr; // the fork bakes this at load
   passthroughEnv.HERDR_BROKER_TOKEN = herdrBroker.token; // constant-time-compared at hello
   passthroughEnv.HERDR_CHANNEL_MARKER = "/home/agent/workspace/.sandcastle/channel-state";
+  // Fork debug log (spec §7, #68): opt-in container-side diagnostic —
+  // launch with HERDR_FORK_DEBUG=1 bin/tui.sh and the fork writes one line
+  // per load/state-change/dial/marker-write to a FIXED bind-mount path.
+  // The host value is read as a flag only; the path never crosses the
+  // boundary (ADR-0002 posture: an explicit mirror, like TERM/COLORTERM).
+  if (process.env.HERDR_FORK_DEBUG) {
+    passthroughEnv.HERDR_FORK_DEBUG = "/home/agent/workspace/.sandcastle/logs/herdr-fork.log";
+  }
 }
 
 // --- Degraded ladder (secure-herdr-channel spec §5, build ticket #67) --------

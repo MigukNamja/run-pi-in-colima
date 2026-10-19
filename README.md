@@ -159,6 +159,52 @@ owned — the interactive installer never touches it). Note: keep repos under
 /Users — colima doesn't share /tmp, so a repo there gets an EMPTY bind mount
 in the container (both slices warn about this).
 
+## Herdr pane reporting (when bin/tui.sh runs inside a herdr pane)
+
+Running bin/tui.sh inside a herdr pane wires the sandboxed pi into herdr's
+agent rows through the secure two-way Herdr channel
+(docs/specs/secure-herdr-channel.md — every claim below traces to its
+section):
+
+- **What herdr shows:** the pane row is pi's real state — `working` while a
+  turn runs, `idle` when settled, `blocked` when the advisor gate fires.
+  Rows are sticky: a reported row persists until an explicit release, so it
+  lingers on the pane even through a crash until the idle safety net (or the
+  next run's first accepted report) clears it (§5.5). After a herdr restart,
+  the restored pane shows the conversation but with degraded classification
+  (the foreground process is sh/docker — herdr cannot read pi's in-container
+  spinner) until you re-enter the wrapper with bin/tui.sh (§4.6).
+- **What `blocked` means:** it surfaces only on advisor-gate events — the
+  `herdr:blocked` pi-event convention, whose sole emitter in the image is
+  pi-advisor-flow (the advisor loop gate). Tool-approval and ask-user
+  prompts never surface as `blocked`; they read `idle`/`working` (§8.1, §9).
+- **Automatic in-container restore:** after a herdr restart the same
+  conversation is relaunched INSIDE the still-existing sandbox container
+  (`pi --session` on the in-container session path) — never on the host
+  (§4). The off switch is herdr's own config line
+  `[session] resume_agents_on_restore = false` — set it and herdr restores
+  a plain shell instead. Want this when you share the machine, or don't
+  want a session's pane relaunched unattended after a restart (§4.5, §9).
+- **Known limitations:** a herdr restart mid-turn loses the in-flight turn
+  (pi persists session state at submission/completion, §4.7); a hard TUI
+  crash leaves the pane row's last real state for up to ~1 s past the
+  turn's end — the idle safety net clears it, and it lingers on a busy pane
+  (§5.6); a `herdr agent prompt` timeout (`agent_prompt_stalled`) does not
+  prove that no input was sent — read the agent before re-prompting (§4.1).
+- **Logs:** everything the broker relays is audited to
+  `.sandcastle/logs/herdr-broker.log` — one ISO-timestamped line per
+  forward (method/state/seq/pane after rewrite), per rejection (bad token,
+  disallowed method, bad state) and per tier transition with its
+  triggering signal (§7). The in-container fork keeps an opt-in debug log:
+  launch with `HERDR_FORK_DEBUG=1 bin/tui.sh` and read
+  `.sandcastle/logs/herdr-fork.log` — one line per
+  load/state-change/dial/marker-write; off by default (§7). The channel
+  marker (`.sandcastle/channel-state`) is the channel-health surface,
+  readable from both the host and the container (§5.2).
+- **Troubleshooting:** start from the failure-modes table in
+  docs/research/herdr-agent-detection-in-colima.md (§7 of that note), then
+  the two logs above.
+
 ## AFK mode (unattended overnight) — launcher: bin/afk.sh
   bin/afk.sh             # build-if-needed (hash-gated) + headless queue run
   npm run afk            # alias

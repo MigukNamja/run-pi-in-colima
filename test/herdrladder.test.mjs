@@ -209,6 +209,10 @@ test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering —
     assert.ok(relIdx > pauseIdx, "the outgoing tier is released AFTER the pause (quiesce including release, §5.2)");
     assert.ok(repIdx > relIdx, "the incoming tier's first report comes only after the outgoing tier fully stopped (§5.3)");
     assert.match(h.events[repIdx], /--state working/);
+    assert.ok(
+      h.events.some((e) => e.startsWith("log TIER CHANGE broker->fallback (signal: upstream-failure)")),
+      "every tier transition is audit-logged with its triggering signal (spec §7, #68)",
+    );
     assert.ok(!h.events.includes("resume"), "no resume on engage");
     // Idempotence: every failed forward re-fires the hook — only the first transitions.
     const snapshot = h.events.length;
@@ -316,6 +320,10 @@ test("§5.3/§5.4 recovery: rebind while down, then healthy + marker ok + stabil
     const relIdx = h.events.findIndex((e) => isRelease(e, mod.FALLBACK_SOURCE));
     assert.ok(relIdx >= 0, "the fallback source is released on recovery");
     assert.ok(resumeIdx > relIdx, "the fallback release must precede broker.resume() (§5.3: outgoing tier stops first)");
+    assert.ok(
+      h.events.some((e) => e.includes("TIER CHANGE fallback->broker")),
+      "the recovery transition is audit-logged too (spec §7, #68)",
+    );
     ladder.stop();
   } finally {
     probe.server.close();

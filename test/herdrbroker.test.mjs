@@ -307,6 +307,58 @@ test("end-to-end over loopback: hello admits the connection, the forged report r
   }
 });
 
+test("audit trail (spec §7, #68): every forward — state reports AND the restore leg's pane.report_agent_session — emits one line with method/state/seq/pane post-rewrite; every rejection emits kind+method; held frames emit", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    // The prefix precondition (§4.4) needs the scaffold's two tail segments.
+    const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
+      sessionsDir,
+      containerIdPath: join(dir, "sandbox-id"),
+      sessionPollMs: 30,
+    });
+    writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
+    writeFileSync(join(sessionsDir, "s1.jsonl"), "{}\n");
+    try {
+      // Forward lines: the accepted state report installs pane authority,
+      // which un-gates the restore leg's session report — both audited by
+      // the same choke point.
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
+      await awaitUpstream(upstream, 2);
+      const forwards = logLines.filter((l) => l.startsWith("-> "));
+      assert.ok(
+        forwards.some((l) => l.startsWith("-> pane.report_agent ") && l.includes("state=working") && l.includes(`pane=${PANE}`)),
+        "the state-report forward is audited with method/state/pane",
+      );
+      const metaLine = forwards.find((l) => l.startsWith("-> pane.report_agent_session "));
+      assert.ok(metaLine, "the restore leg's session forward is audited by the same rule (every forward, §7)");
+      assert.ok(/seq=\d+/.test(metaLine), "the audited forward carries its post-rewrite seq");
+      assert.ok(metaLine.includes(`pane=${PANE}`), "the audited forward carries the pane");
+
+      // Rejection lines: kind + method on each.
+      await talk(broker.port, [hello(broker.token), { id: "m1", method: "pane.clear_agent_authority", params: {} }]);
+      await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })]);
+      assert.ok(logLines.some((l) => l.includes("REJECTED pane.clear_agent_authority (disallowed)")), "disallowed-method rejection audited");
+      assert.ok(logLines.some((l) => l.includes('REJECTED pane.report_agent (invalid: bad state "evil")')), "bad-state rejection audited");
+
+      // Held frames are audited too (the paused tier holds, never forwards).
+      broker.pause();
+      await talk(broker.port, [hello(broker.token), report({ id: "h1", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 600 });
+      assert.ok(logLines.some((l) => l.startsWith("HELD pane.report_agent ")), "held frames are audited");
+      broker.resume();
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
 test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork's *1000 seqs never survive)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
@@ -707,8 +759,8 @@ test("ADR-0002 + §3.3: container env gains ONLY the run-scoped channel triple, 
     const assignments = [...text.matchAll(/passthroughEnv\.(HERDR_[A-Z_]+) = ([^;]+);/g)].map((m) => m[1]);
     assert.deepEqual(
       assignments.sort(),
-      ["HERDR_BROKER_ADDR", "HERDR_BROKER_TOKEN", "HERDR_CHANNEL_MARKER", "HERDR_ENV", "HERDR_PANE_ID"],
-      `${name}: exactly the run-scoped channel vars are injected`,
+      ["HERDR_BROKER_ADDR", "HERDR_BROKER_TOKEN", "HERDR_CHANNEL_MARKER", "HERDR_ENV", "HERDR_FORK_DEBUG", "HERDR_PANE_ID"],
+      `${name}: exactly the run-scoped channel vars plus the opt-in fork-debug path are injected`,
     );
     assert.match(text, /passthroughEnv\.HERDR_BROKER_TOKEN = herdrBroker\.token;/, `${name}: token comes from the broker's per-run mint, not process.env`);
     assert.match(text, /passthroughEnv\.HERDR_BROKER_ADDR = herdrBroker\.addr;/, `${name}: addr comes from the bound listener, not process.env`);
@@ -761,10 +813,16 @@ test("fork review gate (§8 criterion 4): the diff vs the official extension sta
   assert.match(fork, /1500/, "two-strike dial preserved (second strike)");
   assert.match(fork, /herdr:blocked/, "pi event wiring unchanged (blocked consumption)");
   assert.match(fork, /Date\.now\(\) \* 1000/, "fork seq scale unchanged (the broker rewrites at forward time)");
-  // and the boundaries: no session/resume metadata anywhere, no debug channel yet (#68), no unix-socket endpoint left
+  // diff item 5 (spec §7, #68): the opt-in debug log — off by default, and
+  // the channel token's value is never logged.
+  assert.match(fork, /FORK DEBUG LOG/, "review-gate header documents the FORK DEBUG LOG diff item");
+  assert.match(fork, /process\.env\.HERDR_FORK_DEBUG/, "diff item 5: the debug path comes from the opt-in env var");
+  assert.match(body, /if \(!debugPath\) return;/, "diff item 5: unset HERDR_FORK_DEBUG means debug() never writes — off by default");
+  assert.ok(!/debug\([^)]*\$\{brokerToken\}/.test(body), "the channel token's VALUE is never logged");
+  assert.match(body, /token=\$\{brokerToken \? "set" : "UNSET"\}/, "the DISABLED line may only reveal token presence (set/UNSET), never its value");
+  // and the boundaries: no session/resume metadata anywhere, no unix-socket endpoint left
   assert.ok(!body.includes("agent_session"), "fork side of the double strip: no agent_session_* on any frame");
   assert.ok(!body.includes("resume_argv"), "fork side of the double strip: no resume_argv");
   assert.ok(!body.includes("report_agent_session"), "fork side of the double strip: no pane.report_agent_session");
   assert.ok(!body.includes("HERDR_SOCKET_PATH"), "endpoint substitution: the unix-socket endpoint is gone");
-  assert.ok(!body.includes("HERDR_FORK_DEBUG"), "debug log is the observability ticket's scope (#68) — not in this fork");
 });
