@@ -1,6 +1,6 @@
 # ADR-0002: `.env` single source with active no-inheritance guards
 
-**Status:** Accepted · 2026-10-17 · map #1, tickets #6/#9 · amended 2026-10-18, issue #24 (single provisioning), issue #38 (GH_TOKEN always required)
+**Status:** Accepted · 2026-10-17 · map #1, tickets #6/#9 · amended 2026-10-18, issue #24 (single provisioning), issue #38 (GH_TOKEN always required) · amended 2026-10-19, spec provider-generic-scaffold #89, docs #94 (the one exemption from derivation)
 
 ## Context
 
@@ -23,3 +23,10 @@ Sandcastle's `resolveEnv` falls back to `process.env[key]` whenever a `.env` fil
 ## Amendment (2026-10-18, issues #24/#38)
 
 The original decision text still carried the pre-#24 mode split: `GH_TOKEN` was described as required for AFK and "interactive only with the github-issues tracker". Since #24, provisioning is a single act that always ships the AFK slice, so **both keys are required for every provisioning** — the same rule the `.env` gate, spec §6 and the canonical template already enforce (the interactive/AFK distinction lives entirely with the launchers, not with the keys). This amendment retires the stale wording from the decision text; a reader following the docs can no longer be surprised by the hard gate. The committed `.sandcastle/.env.example` is regenerated from the canonical template by the installer's rewrite policy (#37), so stale wording in it cannot re-diverge.
+
+## Amendment (2026-10-19, spec [provider-generic-scaffold](../specs/provider-generic-scaffold.md) #89, docs #94): the one exemption from derivation
+
+The provider-generic build replaced the hardcoded key list above with a **derivation**: every copied provider that declares a `${…}` reference contributes one required name, computed from the provider name as `<PROVIDER>_API_KEY`, exactly (duplicates refused, so provider→key stays injective; a non-canonical reference fails loudly). Clauses 1 and 2 above survive as amended by #24 — validation still runs immediately after flag parsing, before any writes, `--yes` never bypasses it, and both runner boundaries still delete every required name from `process.env` — with two corrections a future reader must not "fix":
+
+- **`GH_TOKEN` is the one name exempt from derivation.** It is never computed from a provider, is required for every provisioning regardless of the copied provider set, and is checked separately with byte-identical wording (the #38 contract). A provider declaring `${GH_TOKEN}` as its key reference is refused by the naming rule, not absorbed into it.
+- **`GREENPT_API_KEY` is required only when a copied provider actually declares it.** The 2026-10-18 amendment's "both keys are required for every provisioning" reflects the one-provider world that #24 shipped; the requirement now follows the copied set, and a repo whose host config has no GreenPT entry provisions without it. The single-source rule — `.env` is the only source, write-once, 0600, never inherited — is untouched, and remains the reason the derivation stops at key names and never writes the file.

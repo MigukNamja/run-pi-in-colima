@@ -2,7 +2,7 @@
 
 **Status:** Ready for `/to-tickets` — assembled from wayfinder map [#73](https://github.com/MigukNamja/run-pi-in-colima/issues/73) (tickets #74–#88), 2026-10-19. No new decisions here; every clause below is a closed ticket's answer.
 **Scope:** decision-complete design for the build effort. This document changes no code.
-**Companions:** [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) (amended in place) · ADR-0006 (new, copy-all — written by this build, so deliberately not linked yet) · [GLOSSARY.md](../../GLOSSARY.md) · [`install-refactor.md`](install-refactor.md) §5/§6 (the single-provisioning installer this extends)
+**Companions:** [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) (amended in place) · [ADR-0006](../adr/0006-copy-all-providers.md) (copy-all — written by the build this spec drove) · [GLOSSARY.md](../../GLOSSARY.md) · [`install-refactor.md`](install-refactor.md) §5/§6 (the single-provisioning installer this extends)
 **Research:** [`provider-generic-blast-radius.md`](../research/provider-generic-blast-radius.md) · [`sandbox-provider-reachability.md`](../research/sandbox-provider-reachability.md) · [`tensorx-provider-entry.md`](../research/tensorx-provider-entry.md)
 
 ## 1. Problem Statement
