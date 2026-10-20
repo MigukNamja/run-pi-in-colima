@@ -74,8 +74,9 @@ export default function (pi: ExtensionAPI) {
 			return {
 				block: true,
 				reason:
-					"gitleaks gate: hook bypass detected (--no-verify/-n, core.hooksPath override, or env -i). " +
-					"Agentic commits must pass the scan. If the staged content is clean, retry without the bypass.",
+					"gitleaks gate: hook bypass detected (--no-verify/-n, core.hooksPath override, or " +
+						"PI_CODING_AGENT stripped: env -i / env -u<name> / env --unset[=]NAME / unset / empty assignment). " +
+						"Agentic commits must pass the scan. If the staged content is clean, retry without the bypass.",
 			};
 		}
 

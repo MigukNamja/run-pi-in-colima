@@ -19,8 +19,10 @@
 
 set -u
 
-if [ -z "${PI_CODING_AGENT:-}" ]; then
-  exit 0 # manual commit — no gate
+if [ "${PI_CODING_AGENT+x}" != x ]; then
+  exit 0 # manual commit — marker absent. Presence-based, not truthiness:
+  #       # even an empty assignment (PI_CODING_AGENT= git commit) counts as
+  #       # a Pi shell and gets gated.
 fi
 
 GITLEAKS_BIN="$(command -v gitleaks || true)"
