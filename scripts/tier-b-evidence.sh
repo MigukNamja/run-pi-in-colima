@@ -168,6 +168,13 @@ if [[ -z "${GREENPT_API_KEY:-}" || -z "${TENSORX_API_KEY:-}" ]]; then
 fi
 ok "both keys exported (values never shown)"
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+# Branch guard: the ancestry check below passes on ANY branch containing the
+# redesign commit — tighten it by requiring the expected branch itself.
+if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
+  warn "you are on branch '$CURRENT_BRANCH', expected '$BRANCH'."
+  say "  Switch first:  git switch $BRANCH && git pull --ff-only origin $BRANCH"
+  confirm "Continue anyway on '$CURRENT_BRANCH'?" || exit 1
+fi
 step "Syncing to latest origin/${BRANCH} …"
 git fetch origin "$BRANCH" >/dev/null 2>&1 || true
 if git pull --ff-only origin "$BRANCH"; then
@@ -183,6 +190,9 @@ else
   fi
 fi
 if ! git merge-base --is-ancestor "$ERRATA_COMMIT" HEAD; then
+  # Note: ancestry is looser than "at the tip" — safe only because the branch
+  # guard above pins the operator to $BRANCH. If $ERRATA_COMMIT is ever
+  # rebased/amended away, update the hash (rc 128 lands here as a confirm).
   warn "expected the leg-3 redesign commit (06ea8e3) in this checkout's history."
   say "  HEAD is: $(git log --oneline -1)"
   confirm "Continue anyway?" || exit 1
