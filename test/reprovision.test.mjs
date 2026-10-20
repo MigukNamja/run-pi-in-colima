@@ -433,11 +433,89 @@ test("MODELS_BUILD_INVALIDATED survives generate_models_file: the --skip-build w
   // Regression pin: d2531d3 added MODELS_CHANGED (renamed in #96, which also
   // split off the write decision) to the function's local list, so the
   // --skip-build branch read an unset variable (#93's consequence line
-  // depends on the value propagating).
+  // depends on the value propagating). The old pin matched the whole literal
+  // local list — which asserted the SURVIVING #109 defect (MODELS_FILE in
+  // that list) and failed any correct fix; the intent lives in the negated
+  // match below, so the literal pin is gone (#109).
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE/, "the local list must not contain MODELS_BUILD_INVALIDATED");
   assert.ok(!/local [^\n]*MODELS_BUILD_INVALIDATED/.test(src), "MODELS_BUILD_INVALIDATED must stay global");
   const warnAt = src.indexOf('if [[ "$MODELS_BUILD_INVALIDATED" -eq 1 ]]; then');
   const fnAt = src.indexOf("generate_models_file()");
   assert.ok(warnAt > fnAt, "the consumer must read the variable after the function returns");
+});
+
+test("MODELS_FILE survives generate_models_file: the downstream image-hash inputs read it after the function returns", () => {
+  // #109: the scaffold's models.json path was declared local to
+  // generate_models_file, but the AFK image-hash computation and the
+  // interactive image-hash inputs read it after the function returns — under
+  // the installer's set -euo pipefail every run aborted with an unbound
+  // variable the moment the generate-models step returned (after the file
+  // was written, before the interactive build and both smoke tests).
+  // Executed, not grepped: source-grep coverage is why the fatal scope error
+  // reached main. The REAL function body is extracted from the installer and
+  // run in a scratch repo under set -u, then the variable is read the way
+  // the installer reads it — after the function returns. A re-scoped local
+  // fails this test with the same unbound-variable abort the installer
+  // suffers (full installer execution stays out of reach offline: npm
+  // registry, docker — the suite's standing constraint).
+  const dir = mkdtempSync(join(tmpdir(), "reprov-scope-"));
+  writeFileSync(join(dir, "models.json"), JSON.stringify({
+    providers: {
+      greenpt: { baseUrl: "https://a.invalid", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+    },
+  }));
+  try {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        [
+          'set -euo pipefail',
+          '[[ -d .sandcastle ]] || mkdir -p .sandcastle',
+          'source "$BINLIB/providerkeys.sh"',
+          'source "$BINLIB/secretgate.sh"',
+          'info() { printf \'%s\\n\' "$*"; }',
+          'warn() { printf \'WARN: %s\\n\' "$*"; }',
+          'die() { printf \'DIE: %s\\n\' "$*"; exit 78; }',
+          // The real installer flow: the host parse has already classified
+          // the source set clean, so its violation bucket arrives empty.
+          'PK_VIOLATIONS=""',
+          'sed -n "/^generate_models_file() {/,/^}$/p" "$1" > .fn.sh',
+          '[[ -s .fn.sh ]] || { echo "harness: function extraction failed" >&2; exit 64; }',
+          'source .fn.sh',
+          'MODELS_SRC="$2"',
+          'generate_models_file',
+          // The downstream reads (AFK image-hash, interactive HASH_INPUTS)
+          // run AFTER this point — under the installer\'s set -u an unset
+          // MODELS_FILE aborts exactly here.
+          'if [[ -n "${MODELS_FILE+x}" ]]; then',
+          '  printf \'AFTER=%s\\n\' "$MODELS_FILE"',
+          'else',
+          '  echo "SCOPE-FAIL: MODELS_FILE is not set after generate_models_file returned"',
+          '  exit 70',
+          'fi',
+        ].join("\n"),
+        "reprov-scope",
+        INSTALLER,
+        join(dir, "models.json"),
+      ],
+      {
+        encoding: "utf8",
+        cwd: dir,
+        env: { ...process.env, BINLIB: resolve(ROOT, "bin", "lib") },
+      },
+    );
+    assert.equal(
+      r.status, 0,
+      `the installer\'s scope contract is broken (stderr: ${r.stderr.trim()}); stdout: ${r.stdout.trim()}`,
+    );
+    assert.match(r.stdout, /^AFTER=\.sandcastle\/models\.json$/m, "the models.json path must survive the function return with its installer value");
+    assert.ok(existsSync(join(dir, ".sandcastle", "models.json")), "a first copy-all run must leave the generated models.json behind (the image build\'s COPY input)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // Text-level tripwire on the same contract: no local list may carry the
+  // path again (cheap belt-and-braces beside the executed proof above).
+  const src = readFileSync(INSTALLER, "utf8");
+  assert.ok(!/local [^\n]*MODELS_FILE/.test(src), "MODELS_FILE must stay global (the installer reads it after generate_models_file returns)");
 });

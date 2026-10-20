@@ -628,7 +628,12 @@ generate_models_file() {
 # be rebuilt" — whether the generated file is written is the report's
 # PK_REPORT_WRITE verdict, a different question (a first run writes the
 # file yet invalidates no existing image).
-local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE
+# MODELS_FILE must be GLOBAL for the same reason (#109): the AFK image-hash
+# computation and the interactive image-hash inputs read it after this
+# function returns — a local copy aborted every run with an unbound
+# variable the moment the generate-models step returned (after the file was
+# written, before the interactive build and both smoke tests ran).
+local P_TR P_LL_NAME P_LL_ADDR RR_LINE
 MODELS_FILE=".sandcastle/models.json"
 MODELS_BUILD_INVALIDATED=0
 # Copy-all (#91): every provider the host has, verbatim — the parse owner
