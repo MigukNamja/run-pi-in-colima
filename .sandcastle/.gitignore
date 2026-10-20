@@ -7,3 +7,4 @@ node_modules/
 .image-build-hash-afk
 models.json
 advisor.json
+ssh/

@@ -163,6 +163,27 @@ test("secret gate recognises a private-key PEM header, and prose mentions do not
   }
 });
 
+test("greeting verdict: the owner/repo form is the ONLY repo answer", () => {
+  // The bug this test exists for: the first cut matched `Hi <repo>!`, but a
+  // deploy key greets `Hi <owner>/<repo>!` — so a CORRECT key was refused as
+  // an account key, naming the one thing that was already right. Each string
+  // below is the real first line of an `ssh -T git@github.com` result.
+  const sb = sandbox();
+  try {
+    const verdict = (greeting) => {
+      const r = run(sb, 'source "$DK" && dk_paths "$REPO" && dk_greeting_verdict "$1"; echo "rc=$?"', [greeting]);
+      return Number(/rc=(\d)/.exec(r.stdout)[1]);
+    };
+    assert.equal(verdict(`Hi MigukNamja/${REPO}! You've successfully authenticated, but GitHub does not provide shell access.`), 0, "owner/repo = deploy key");
+    assert.equal(verdict("Hi DavidHarrisTW! You've successfully authenticated, but GitHub does not provide shell access."), 1, "bare username = account key");
+    assert.equal(verdict("Hi MigukNamja/other-repo! x"), 1, "another REPO's deploy key is not this repo's key");
+    assert.equal(verdict("ssh: Could not resolve hostname github.com: Name or service not known"), 2, "connectivity, not a key verdict");
+    assert.equal(verdict(""), 2);
+  } finally {
+    rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
 test("both runners mount the credential directory at the container's ~/.ssh", () => {
   const tui = readFileSync(resolve(ROOT, "bin", "lib", "tpl", "tui.mts.tpl"), "utf8");
   assert.match(tui, /hostPath: "\.sandcastle\/ssh", sandboxPath: "\/home\/agent\/\.ssh", readonly: true/);

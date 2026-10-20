@@ -83,6 +83,27 @@ dk_require_file() {
   (Settings → Deploy keys → Allow write access) and re-run bin/init-repo.sh."
 }
 
+# dk_greeting_verdict OUT — pure classification of an `ssh -T` greeting.
+#   0 = this repo's deploy key · 1 = an account key · 2 = anything else.
+# Deploy keys greet `Hi <owner>/<repo>!` — the owner half is whatever account
+# owns the repo, so only this repo's NAME (and the `<owner>/<repo>` shape) is
+# asserted. Anchoring on a bare `Hi <repo>!` never fires: the greeting always
+# carries the owner, which is how the first cut of this module misread a
+# correct key as an account key.
+dk_greeting_verdict() {
+  local line
+  line="$(printf '%s' "$1" | head -n 1)"
+  case "$line" in
+    "Hi "*) ;;
+    *) return 2 ;;
+  esac
+  case "$line" in
+    "Hi "*"/${DK_REPO}!"*) return 0 ;;
+    "Hi "*"!"*) return 1 ;;
+    *) return 2 ;;
+  esac
+}
+
 # dk_host_identity — ADR-0008 §4. Probe with the deploy key and assert the
 # greeting names THIS REPO, not an account. `-F /dev/null` is load-bearing:
 # IdentitiesOnly does NOT suppress identities configured in ~/.ssh/config
@@ -96,10 +117,11 @@ dk_host_identity() {
              -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
              -T git@github.com 2>&1)" && rc=0 || rc=$?
   out="${out//$'\r'/}"
-  case "$out" in
-    *"Hi ${DK_REPO}!"*) return 0 ;;                       # owner/repo form = deploy key
-    *"Hi "*"!"*)
-      dk_die "deploy key ${DK_KEY_SRC} authenticated as an ACCOUNT (${out%%$'\n'*}).
+  dk_greeting_verdict "$out"
+  case $? in
+    0) return 0 ;;
+    1)
+      dk_die "deploy key ${DK_KEY_SRC} authenticated as an ACCOUNT ($(printf '%s' "$out" | head -n 1)).
   Any greeting of the form 'Hi <username>!' means an account key was offered,
   and on a private repo it MASKS as 'Repository not found' (research §6.2).
   Deploy keys greet 'Hi <owner>/<repo>!'. Check that ${DK_KEY_SRC} is the
