@@ -277,6 +277,45 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
   }
 });
 
+// --- .env 0600 hygiene: one module-owned rule, launcher parity (#114) ------
+// The installer repairs (chmod 600 every run); the launchers surface the
+// module's warning — identically, from the module, not an inline check.
+
+test("#114: a non-0600 .env surfaces the SAME module warning at BOTH launchers (warn, never fatal)", () => {
+  for (const script of ["afk.sh", "tui.sh"]) {
+    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    try {
+      chmodSync(join(dir, ".sandcastle", ".env"), 0o644); // world-readable: the hygiene the rule exists for
+      const r = launch(dir, script);
+      assert.equal(r.status, 0, `${script} must still launch — hygiene is surfaced, not fatal; stderr: ${r.stderr}`);
+      assert.deepEqual(npxLog(dir), [script === "afk.sh" ? "--yes tsx .sandcastle/main.mts" : "--yes tsx .sandcastle/tui.mts"], `${script} proceeds past the preflight`);
+      const warned = (r.stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+      assert.ok(warned, `${script} must surface the 0600 warning on stderr`);
+      assert.match(warned, /^WARNING: /, `${script}'s warning comes from the module's rendering`);
+      assert.match(warned, /chmod 600/, "the warning must state the fix");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("#114: the two launchers' 0600 warnings are word-identical (module-owned, cannot drift)", () => {
+  const env = "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
+  const a = sandbox(env);
+  const t = sandbox(env);
+  try {
+    chmodSync(join(a, ".sandcastle", ".env"), 0o644);
+    chmodSync(join(t, ".sandcastle", ".env"), 0o644);
+    const wa = (launch(a, "afk.sh").stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+    const wt = (launch(t, "tui.sh").stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+    assert.ok(wa && wt, "both launchers must warn");
+    assert.equal(wa.trim(), wt.trim(), "the wording lives only in the module");
+  } finally {
+    rmSync(a, { recursive: true, force: true });
+    rmSync(t, { recursive: true, force: true });
+  }
+});
+
 // --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {

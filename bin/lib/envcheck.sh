@@ -10,6 +10,9 @@
 #     a literal key once quotes are stripped downstream; an unbalanced quote
 #     is left in the value verbatim by stripping, so any value still carrying
 #     a quote character after normalization is its own refusal class (#112);
+#   - the .env 0600 hygiene rule is module-owned too (#114): the installer
+#     repairs (chmod 600 every run), the launchers surface env_warn_perms —
+#     one wording, never fatal, never silent;
 #   - env_require_key dies on any classification problem with the single
 #     canonical message — key name, reason, fix. Values are never echoed —
 #     only key NAMES and a classification token;
@@ -69,6 +72,21 @@ env_secret_problem() {
 #   interactive launcher), so the module owns the rendering and neither
 #   overrides a host die() nor defers to one.
 env_die() { printf '%s\n' "ERROR: $*" >&2; exit 1; }
+
+# env_warn_perms ENVFILE
+#   The .env permission rule's launcher adapter (#114): warn on stderr iff
+#   ENVFILE exists and is not mode 0600 — the rule's wording lives ONLY here,
+#   so the two launchers cannot drift (the AFK launcher's inline stat check
+#   is gone; the TUI launcher used to say nothing). The installer applies the
+#   SAME rule by repair — chmod 600 every run (it owns the write-once file);
+#   the launchers never edit .env, so they surface and never silence. Never
+#   fatal: hygiene, not the key gate itself — a missing file is the key
+#   gate's business (its classification says so), not this warning's.
+env_warn_perms() {
+  local mode
+  mode="$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null)" || return 0
+  [[ "$mode" == 600 ]] || printf '%s\n' "WARNING: $1 is not 0600 — chmod 600 $1." >&2
+}
 
 # env_require_key ENVF KEY
 #   The key gate's classify-and-refuse front door (issue #56): classify KEY's

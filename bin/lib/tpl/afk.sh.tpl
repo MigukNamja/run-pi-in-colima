@@ -47,8 +47,7 @@ source bin/lib/envcheck.sh \
 for k in __PROVIDER_KEY_NAMES__ GH_TOKEN; do
   env_require_key "$ENVF" "$k"
 done
-[[ "$(stat -c '%a' "$ENVF" 2>/dev/null || stat -f '%Lp' "$ENVF" 2>/dev/null)" == 600 ]] \
-  || warn "$ENVF is not 0600 — chmod 600 $ENVF."
+env_warn_perms "$ENVF"   # the module owns the 0600 rule's wording (#114) — was an inline stat check
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 

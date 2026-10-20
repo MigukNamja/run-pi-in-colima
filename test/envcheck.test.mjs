@@ -20,7 +20,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -235,6 +235,35 @@ test("A1: a real unquoted value stays 'ok' — the new refusal must not over-blo
     });
     assert.equal(r.stdout, "ok");
   });
+});
+
+// --- .env 0600 hygiene: one module-owned rule, launcher parity (#114) ------
+// The installer applies the rule by repair (chmod 600 every run — it owns
+// the write-once file); the launchers cannot edit .env, so they surface the
+// same module-owned warning. Three adapters, one rule, one wording.
+
+test("A1/#114: env_warn_perms warns on a non-0600 .env — file named, fix stated, value never read", () => {
+  withEnvFile("GH_TOKEN=ghp_realvalue123\n", (f) => {
+    chmodSync(f, 0o644);
+    const r = runLib(`env_warn_perms "${f}"`);
+    assert.equal(r.status, 0, "hygiene, not the key gate — never fatal");
+    assert.match(r.stderr, /WARNING: /);
+    assert.match(r.stderr, /is not 0600 — chmod 600/);
+    assert.ok(r.stderr.includes(f), "the warning must name the file");
+    assert.ok(!r.stderr.includes("ghp_realvalue123"), "the value must never be echoed");
+  });
+});
+
+test("#114: env_warn_perms is silent on 0600 and on a missing file", () => {
+  withEnvFile("GH_TOKEN=ghp_x\n", (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_warn_perms "${f}"`);
+    assert.equal(r.status, 0);
+    assert.equal(r.stderr, "", "a 0600 .env must not warn");
+  });
+  const r = runLib(`env_warn_perms "${join(tmpdir(), "envcheck-nope", ".env")}"`);
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "", "a missing file is the key gate's business, not the perms warning's");
 });
 
 // --- env_require_key: the canonical refusal (#56) -----------------------

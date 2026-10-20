@@ -30,7 +30,9 @@
 # missing or placeholder value (quoted/padded placeholders like
 # KEY="PASTE_…" included) refuses to launch — BEFORE any image build — naming
 # the key, the reason and the fix, never echoing the value. Keys come only
-# from .sandcastle/.env (0600, gitignored).
+# from .sandcastle/.env (0600, gitignored) — and the 0600 hygiene rule is
+# module-owned too (#114): the installer repairs (chmod 600 every run), both
+# launchers surface the same env_warn_perms warning, never silent.
 # Run from a real terminal — the TUI needs a TTY.
 set -euo pipefail
 
@@ -62,6 +64,7 @@ source bin/lib/envcheck.sh \
 for k in __PROVIDER_KEY_NAMES__ GH_TOKEN; do
   env_require_key "$ENVF" "$k"
 done
+env_warn_perms "$ENVF"   # the module owns the 0600 rule's wording (#114) — surfacing, never silent, never fatal
 
 # --- build-if-needed: interactive image (tag parsed from the runner) ------------
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
