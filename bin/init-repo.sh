@@ -238,6 +238,9 @@ source "$SCRIPT_DIR/lib/secretgate.sh"
 # --- loose extensions, pi context, gated advisor.json, Dockerfile render,
 # --- herdr payloads, tui.mts — one entry function, installer-private.
 source "$SCRIPT_DIR/lib/interactiveslice.sh"
+# --- the launchers phase (slice ③ of the installer split, #129): both
+# --- launcher renders, the launcher gate, the shipped-files verify loop.
+source "$SCRIPT_DIR/lib/launchers.sh"
 # --- --clean uninstall helpers (issue #41, M5): remove the installer-added
 # --- npm scripts + root .dockerignore entries without touching user-authored
 # --- content ----------------------------------------------------------------
@@ -797,26 +800,14 @@ fi
 # --- site, build + smoke battery and done banner stay installer-side.
 phase_interactive_scaffold
 
-info "Writing bin/tui.sh (launcher)…"
-mkdir -p bin
-# Legacy path migration: the launcher moved from .sandcastle/ to bin/ and was
-# renamed (issue #22). Interactive-owned — safe to delete; if git-tracked,
-# commit the deletion.
-if [[ -f .sandcastle/pi-tui.sh ]]; then
-  rm -f .sandcastle/pi-tui.sh
-  info "removed legacy .sandcastle/pi-tui.sh (launcher moved to bin/tui.sh — commit the deletion)"
-fi
-render_template bin/tui.sh "$SCRIPT_DIR/lib/tpl/tui.sh.tpl" \
-  "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
-  || die "template render failed: bin/tui.sh (bin/lib/tpl/tui.sh.tpl missing or corrupt?)"
-chmod +x bin/tui.sh
-
-# Shipped-files manifest, consumer 1 of 3 (#59): everything the installer
-# installs outside .sandcastle/ must exist by now — a provisioning writer
-# that forgets a file dies here instead of at the launcher's first run.
-for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
-  [[ -f $f ]] || die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
-done
+# --- the launchers phase (slice ③ of the installer split, #129): both
+# --- launcher renders (tui.sh + afk.sh — the latter moved out of the AFK
+# --- phase module), the launcher secret-literal gate, and the shipped-files
+# --- verify loop — all in bin/lib/launchers.sh (installer-private, one entry
+# --- function). Ordering constraint: runs after both slices' artifacts exist
+# --- — the sequence here (AFK phase → interactive-scaffold phase → this
+# --- phase) enforces it.
+phase_launchers
 
   # --- secret-literal gate over the interactive-generated files (spec §8)
   secret_literal_gate "$DF" .sandcastle/tui.mts

@@ -20,10 +20,11 @@
 #     before): die, info, warn, ensure_dockerignore (dockerignore.sh),
 #     secret_literal_gate (secretgate.sh).
 #   Artifacts written: .sandcastle/Dockerfile.afk, .sandcastle/main.mts,
-#     bin/afk.sh, bin/lib/{envcheck,herdrrelease,imagebuild}.sh, prompt.md /
-#     SETUP_ISSUE_TRACKER.md copies (only-if-absent), .sandcastle/.gitignore
+#     bin/lib/{envcheck,herdrrelease,imagebuild}.sh (the ship step), prompt.md
+#     / SETUP_ISSUE_TRACKER.md copies (only-if-absent), .sandcastle/.gitignore
 #     merge, root .dockerignore merge, npm scripts, the "Sandcastle" label
-#     (github-issues, best-effort).
+#     (github-issues, best-effort). The bin/afk.sh render moved to the
+#     launchers phase (#129).
 #   Verdict buckets set: AFK_GUARD_PATS — one "delete process.env.$KEY" line
 #     per copied provider's key + GH_TOKEN (the no-inheritance guard patterns,
 #     derived from the same parse the parameterization pass consumes; the
@@ -136,20 +137,13 @@ AFK_GUARD_EOF
   [[ "$SCRIPT_DIR/lib/envcheck.sh" -ef bin/lib/envcheck.sh ]] || cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
   [[ "$SCRIPT_DIR/lib/herdrrelease.sh" -ef bin/lib/herdrrelease.sh ]] || cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
   [[ "$SCRIPT_DIR/lib/imagebuild.sh" -ef bin/lib/imagebuild.sh ]] || cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
-  # Legacy path migration: the launcher moved from .sandcastle/ to bin/
-  # (issue #21). AFK-owned — safe to delete; if git-tracked, commit the
-  # deletion.
-  if [[ -f .sandcastle/afk.sh ]]; then
-    rm -f .sandcastle/afk.sh
-    info "removed legacy .sandcastle/afk.sh (launcher moved to bin/afk.sh — commit the deletion)"
-  fi
-  render_template bin/afk.sh "$SCRIPT_DIR/lib/tpl/afk.sh.tpl" \
-    "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
-    || die "template render failed: bin/afk.sh (bin/lib/tpl/afk.sh.tpl missing or corrupt?)"
-  chmod +x bin/afk.sh
-
+  # The bin/afk.sh render lives in the launchers phase now (slice ③, #129 —
+  # one phase renders both launchers and runs the verify loop); the secret-
+  # literal gate drops the launcher file-arg accordingly (the launchers phase
+  # gates both generated launchers itself).
+  #
   # --- secret-literal gate over the AFK-generated files (spec §8)
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/prompt.md bin/afk.sh
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/prompt.md
 
   # --- prompt.md: copy ONLY if absent — it is the user's task description.
   [[ -f .sandcastle/prompt.md ]] || cp "$STOCK_SC/prompt.md" .sandcastle/prompt.md

@@ -26,6 +26,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "secretgate.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const SCAFFOLD = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
+const LAUNCHERS = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 
@@ -135,9 +136,14 @@ test("the gate pattern uses a portable word-start boundary (no GNU-only \\b, no 
 test("the gate still scans both generated-file sets (AFK + interactive call sites)", () => {
   // #127: the AFK gate call site moved into the AFK phase module; the
   // interactive call site stays at the installer's scaffold section.
+  // #129: the launcher renders moved to the launchers phase module, whose
+  // gate covers BOTH generated launchers (bin/tui.sh joins — strict
+  // coverage growth); the AFK gate drops the launcher file-arg.
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(PHASE, "utf8");
-  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/prompt\.md bin\/afk\.sh/, "AFK slice gate call site must remain (now in the AFK phase module)");
+  const launchers = readFileSync(LAUNCHERS, "utf8");
+  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain (now in the AFK phase module)");
+  assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
   assert.match(src, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain");
 });
 

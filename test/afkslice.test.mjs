@@ -246,10 +246,11 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/Dockerfile\.afk/, "the secret gate must cover Dockerfile.afk");
     assert.match(gate, /\.sandcastle\/main\.mts/, "the secret gate must cover main.mts");
     assert.match(gate, /\.sandcastle\/prompt\.md/, "the secret gate must cover prompt.md");
-    assert.match(gate, /bin\/afk\.sh/, "the secret gate must cover the AFK launcher");
+    // #129: the launcher renders (and their gate coverage) moved to the
+    // launchers phase — the AFK gate covers exactly the AFK-generated files.
+    assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
     assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
-    const launcher = readFileSync(join(repo, "bin", "afk.sh"), "utf8");
-    assert.match(launcher, /env_check_permissions "\$ENVF"/, "the rendered launcher must carry the module-owned key gate (#126 seam)");
+    // #129: the launcher render check moved to test/launchersphase.test.mjs.
     const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, "bin/afk.sh", "npm script afk must be ensured");
     assert.equal(pkg.scripts.sandcastle, "npx tsx .sandcastle/main.mts", "npm script sandcastle must be ensured");
