@@ -105,8 +105,8 @@ test("pk_required_names reads a baseline WITHOUT clobbering the caller's parse b
         'before_list="$PK_REQUIRED_LIST"\n' +
         'names="$(pk_required_names "$2")"\n' +
         'after_req="$(printf "%s" "$PK_REQUIRED" | tr "\\n" ",")"\n' +
-        'printf "host_list=%s\\nbase_names=%s\\nafter_list=%s\\nafter_req=%s\\nviol=%s\\n" \\\n' +
-        '  "$before_list" "$names" "$PK_REQUIRED_LIST" "$after_req" "$PK_VIOLATIONS"\n',
+        'printf "host_list=%s\\nbase_names=%s\\nafter_list=%s\\nafter_req=%s\\nrefusal=%s\\nnotes=%s\\n" \\\n' +
+        '  "$before_list" "$names" "$PK_REQUIRED_LIST" "$after_req" "${PK_REFUSAL_TEXT-}" "${PK_NOTES-}"\n',
         "x", host, base,
       ],
       { encoding: "utf8", env: { ...process.env, LIB: OWNER } },
@@ -117,7 +117,8 @@ test("pk_required_names reads a baseline WITHOUT clobbering the caller's parse b
     assert.equal(out.base_names, "GREENPT_API_KEY GONE_API_KEY");
     assert.equal(out.after_list, out.host_list, "the baseline parse must not clobber PK_REQUIRED_LIST");
     assert.equal(out.after_req, "GREENPT_API_KEY,FRESH_API_KEY,", "the baseline parse must not clobber PK_REQUIRED");
-    assert.equal(out.viol, "", "the baseline parse must not leak violations into the host buckets");
+    assert.equal(out.refusal, "", "the baseline parse must not leak rendered violations into the host buckets (#125)");
+    assert.equal(out.notes, "", "the baseline parse must not leak soft notes into the host buckets (#125)");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -479,7 +480,7 @@ test("MODELS_FILE survives generate_models_file: the downstream image-hash input
           'die() { printf \'DIE: %s\\n\' "$*"; exit 78; }',
           // The real installer flow: the host parse has already classified
           // the source set clean, so its violation bucket arrives empty.
-          'PK_VIOLATIONS=""',
+          'PK_REFUSAL_TEXT=""',
           'sed -n "/^generate_models_file() {/,/^}$/p" "$1" > .fn.sh',
           '[[ -s .fn.sh ]] || { echo "harness: function extraction failed" >&2; exit 64; }',
           'source .fn.sh',

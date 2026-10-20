@@ -424,67 +424,20 @@ jq -e '.providers | type == "object" and length > 0' "$MODELS_SRC" >/dev/null 2>
   || die "No providers in $MODELS_SRC — the sandbox copies your provider set verbatim; add at least one provider, then re-run."
 pk_parse "$MODELS_SRC" \
   || die "provider parse failed on $MODELS_SRC (unreadable or not JSON)"
-# Violations render as ONE refusal (#91): a block per violating provider,
-# each class with its own message. Values are never echoed — the not_ref
-# line says <redacted non-ref value>; the fix hints derive the canonical
-# name (<PROVIDER>_API_KEY) per provider.
-if [[ -n "$PK_VIOLATIONS" ]]; then
-  VK_MSG=""
-  while IFS=$'\t' read -r VK_PROV VK_KIND VK_DETAIL VK_OWNER; do
-    [[ -n "$VK_PROV" ]] || continue
-    VK_FIX="$(printf '%s' "$VK_PROV" | tr '[:lower:].-' '[:upper:]__')_API_KEY"
-    case "$VK_KIND" in
-      empty_credential)
-        VK_MSG+="
-  $VK_PROV: Your models.json $VK_PROV.apiKey is an empty string — pi rejects the entire file ('invalid_state — zero models').
-    Refusing to continue: declare a credential or remove the field.
-    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
-      command_credential)
-        VK_MSG+="
-  $VK_PROV: Your models.json $VK_PROV.apiKey is a !command — that would run per request INSIDE the sandbox, where 1Password/Keychain agents and host paths do not exist.
-    Refusing to continue: put the key in an env var and reference it.
-    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
-      blessed_literal)
-        VK_MSG+="
-  $VK_PROV: Your models.json $VK_PROV.apiKey is \"$VK_DETAIL\" — pi's documented dummy for local model servers, not a credential this scaffold can serve.
-    Refusing to continue: declare a real env-var reference, e.g.:
-      jq '.providers.$VK_PROV.apiKey = \"\${$VK_FIX}\"' ~/.pi/agent/models.json
-    then put the key value in .sandcastle/.env." ;;
-      gh_token_key)
-        VK_MSG+="
-  $VK_PROV: Your models.json $VK_PROV.apiKey references \${GH_TOKEN} — that is the AFK slice's GitHub token; it must never name a provider key.
-    Refusing to continue: declare a provider key of its own.
-    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
-      noncanonical_name)
-        VK_MSG+="
-  $VK_PROV: Your models.json $VK_PROV.apiKey references \${$VK_DETAIL} — the name must be \${$VK_FIX} (derived from the provider name; case, '_', '-' and '.' are ignored).
-    Refusing to continue: the derived key names are wired into the .env template, the no-inheritance guards and both launchers.
-    The installer never rewrites models.json — fix the reference, then re-run." ;;
-      duplicate_name)
-        VK_MSG+="
-  $VK_PROV: Your models.json providers $VK_OWNER and $VK_PROV derive the same key name \${$VK_DETAIL} — provider→key must stay injective.
-    Refusing to continue: give each provider its own \${<PROVIDER>_API_KEY} reference, then re-run." ;;
-      not_ref)
-        VK_MSG+="
-  $VK_PROV: Your models.json $VK_PROV.apiKey is NOT an env-var reference (got: <redacted non-ref value>).
-    Refusing to continue: bake env-var references into images, never literal keys.
-    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
-      *)
-        VK_MSG+="
-  $VK_PROV: provider parse: unknown violation '$VK_KIND' — refusing to continue." ;;
-    esac
-  done <<< "$PK_VIOLATIONS"
-  die "models.json credential violations — refusing to continue (fix ~/.pi/agent/models.json, then re-run):$VK_MSG"
+# Violations render as ONE refusal (#91, wording module-owned since #125):
+# pk_parse emits the complete per-kind blocks in PK_REFUSAL_TEXT — values are
+# never echoed, fix hints derive the canonical name per provider. The
+# installer's part is the policy statement (the header) and the die.
+if [[ -n "$PK_REFUSAL_TEXT" ]]; then
+  die "models.json credential violations — refusing to continue (fix ~/.pi/agent/models.json, then re-run):$PK_REFUSAL_TEXT"
 fi
-# Soft shapes are reported, not refused (#91): keyless providers contribute
-# nothing to the required keys; a missing apiKey field is copied verbatim
-# and reported with both readings spelled out.
-for PK_P in $PK_KEYLESS; do
-  info "provider '$PK_P' is keyless (sentinel \"no key required\") — copied verbatim; no key asked for it."
-done
-for PK_P in $PK_NO_CREDENTIAL; do
-  info "provider '$PK_P' declares NO credential — copied verbatim (no credential declared: either it needs no key, or you forgot to declare one; pi fails at request time if it needs auth)."
-done
+# Soft shapes are reported, not refused (#91): PK_NOTES carries one line per
+# keyless / no-credential provider (module-owned wording, #125) — the
+# installer prints each via its own info channel (pk_report precedent).
+while IFS= read -r PK_NOTE; do
+  [[ -n "$PK_NOTE" ]] || continue
+  info "$PK_NOTE"
+done <<< "$PK_NOTES"
 # Per-provider endpoint summary (installer chatter; the full run report is
 # #93). The DECLARED reference name is what the .env template and guards
 # use — jq stays installer-only, the names come from the parse above.
@@ -681,8 +634,8 @@ done <<< "$PK_LINKLOCAL"
 # buckets away from the caller's — the same protection pk_report relies on
 # (#93) — and the || fallback drives the assignment as a condition so
 # set -e cannot kill the run mid-gate; an unparseable copy still dies even
-# though PK_VIOLATIONS is then empty (fail closed).
-GATE_VIOLS="$( { pk_parse "$MODELS_FILE.new" >/dev/null 2>&1 || echo "__pk_parse_failed__"; printf '%s' "$PK_VIOLATIONS"; } )" \
+# though PK_REFUSAL_TEXT is then empty (fail closed).
+GATE_VIOLS="$( { pk_parse "$MODELS_FILE.new" >/dev/null 2>&1 || echo "__pk_parse_failed__"; printf '%s' "$PK_REFUSAL_TEXT"; } )" \
   || GATE_VIOLS="__pk_parse_failed__"
 if secret_literal_in "$MODELS_FILE.new" || [[ -n "$GATE_VIOLS" ]]; then
   rm -f "$MODELS_FILE.new"

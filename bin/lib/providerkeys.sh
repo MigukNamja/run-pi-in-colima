@@ -12,8 +12,31 @@
 # both launcher renders draw their names from one place.
 #
 # Pure: no installer state, no network, no refusals of its own — violations
-# are data the caller renders. The JSON walk is node (required everywhere the
+# are DATA the module itself renders (#125): pk_parse emits PK_REFUSAL_TEXT
+# (complete per-kind blocks, wording written beside the classification) and
+# PK_NOTES (soft lines). The caller prints — the header ("refusing to
+# continue") and the info channel stay the caller's policy statement.
+# The JSON walk is node (required everywhere the
 # installer runs; jq stays installer-only); classification stays in bash.
+#
+# Call order is interface (the verdict's consumers run it exactly this way):
+#   parse (host) → pk_model_ref → pk_translate → parse (the copy) → pk_report
+# Status convention: pk_parse/pk_translate/pk_model_ref return 0 when they
+# classified (violations travel as data), 3 when the input is unreadable or
+# has no providers object; pk_model_ref's return-1-on-refusal stands.
+#
+# Caller interface after #125 (pk_parse's contract):
+#   PK_REQUIRED_LIST  space-separated required env names (consumers:
+#                     canonical_env_template, env_require_provider_keys,
+#                     both launcher renders, pk_stale_env)
+#   PK_REFUSAL_TEXT   complete rendered violation blocks, one per violating
+#                     provider; empty ⇔ clean; never includes the die-header
+#   PK_NOTES          rendered soft lines, one per keyless provider, one per
+#                     no-credential provider; unstyled — the caller prints
+#                     each via its own info channel (pk_report precedent)
+#   (PK_REQUIRED, PK_KEYLESS, PK_NO_CREDENTIAL and the internal TSV
+#   PK_VIOLATIONS remain set for the module's own helpers; the renderer is
+#   the only consumer of the TSV.)
 #
 # Installer-side only (sourced by bin/init-repo.sh; not shipped to
 # provisioned repos — the launchers receive rendered bytes and assert the
@@ -47,6 +70,14 @@ PK_LEVEL_TAIL_RE='^(.*):(off|minimal|low|medium|high|xhigh|max)$'
 #     PK_REQUIRED       newline-separated env-var names the providers declare
 #                       (canonical-validated, deduped, provider order)
 #     PK_REQUIRED_LIST  the same names, space-separated
+#     PK_REFUSAL_TEXT   the rendered verdict (#125): one block per violating
+#                       provider, per-kind wording owned HERE; empty ⇔ clean;
+#                       never includes the caller's die-header
+#     PK_NOTES          soft lines (#125): one per keyless provider ("copied
+#                       verbatim; no key asked for it"), one per
+#                       no-credential provider ("no credential declared");
+#                       unstyled, newline-separated — the caller prints each
+#                       via its own info channel
 #     PK_KEYLESS        providers whose apiKey is the keyless sentinel —
 #                       copied verbatim, contribute nothing to required
 #                       keys, env example or guards
@@ -86,11 +117,66 @@ PK_LEVEL_TAIL_RE='^(.*):(off|minimal|low|medium|high|xhigh|max)$'
 #   Node only emits raw (provider, flag, apiKey) triples, NUL-framed so any
 #   value passes through byte-exact; the ref-shape classification stays in
 #   bash, via env_var_ref_name — the shape rule keeps exactly one owner.
+pk_refusal_render() {
+  # Internal (#125): renders the PK_VIOLATIONS TSV into PK_REFUSAL_TEXT —
+  # the ONE home of the per-kind wording. Values are never echoed — the
+  # not_ref line says <redacted non-ref value>; the fix hints derive the
+  # canonical name (<PROVIDER>_API_KEY) per provider. The die-header is NOT
+  # part of the render: "refusing to continue" is the caller's policy.
+  PK_REFUSAL_TEXT=""
+  local VK_PROV VK_KIND VK_DETAIL VK_OWNER VK_FIX
+  while IFS=$'\t' read -r VK_PROV VK_KIND VK_DETAIL VK_OWNER; do
+    [[ -n "$VK_PROV" ]] || continue
+    VK_FIX="$(printf '%s' "$VK_PROV" | tr '[:lower:].-' '[:upper:]__')_API_KEY"
+    case "$VK_KIND" in
+      empty_credential)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json $VK_PROV.apiKey is an empty string — pi rejects the entire file ('invalid_state — zero models').
+    Refusing to continue: declare a credential or remove the field.
+    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
+      command_credential)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json $VK_PROV.apiKey is a !command — that would run per request INSIDE the sandbox, where 1Password/Keychain agents and host paths do not exist.
+    Refusing to continue: put the key in an env var and reference it.
+    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
+      blessed_literal)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json $VK_PROV.apiKey is \"$VK_DETAIL\" — pi's documented dummy for local model servers, not a credential this scaffold can serve.
+    Refusing to continue: declare a real env-var reference, e.g.:
+      jq '.providers.$VK_PROV.apiKey = \"\${$VK_FIX}\"' ~/.pi/agent/models.json
+    then put the key value in .sandcastle/.env." ;;
+      gh_token_key)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json $VK_PROV.apiKey references \${GH_TOKEN} — that is the AFK slice's GitHub token; it must never name a provider key.
+    Refusing to continue: declare a provider key of its own.
+    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
+      noncanonical_name)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json $VK_PROV.apiKey references \${$VK_DETAIL} — the name must be \${$VK_FIX} (derived from the provider name; case, '_', '-' and '.' are ignored).
+    Refusing to continue: the derived key names are wired into the .env template, the no-inheritance guards and both launchers.
+    The installer never rewrites models.json — fix the reference, then re-run." ;;
+      duplicate_name)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json providers $VK_OWNER and $VK_PROV derive the same key name \${$VK_DETAIL} — provider→key must stay injective.
+    Refusing to continue: give each provider its own \${<PROVIDER>_API_KEY} reference, then re-run." ;;
+      not_ref)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: Your models.json $VK_PROV.apiKey is NOT an env-var reference (got: <redacted non-ref value>).
+    Refusing to continue: bake env-var references into images, never literal keys.
+    Fix ~/.pi/agent/models.json to \"apiKey\": \"\${$VK_FIX}\" — the key value goes in .sandcastle/.env." ;;
+      *)
+        PK_REFUSAL_TEXT+="
+  $VK_PROV: provider parse: unknown violation '$VK_KIND' — refusing to continue." ;;
+    esac
+  done <<< "$PK_VIOLATIONS"
+}
+
 pk_parse() {
   local file="$1"; shift
   PK_REQUIRED=""; PK_REQUIRED_LIST=""
   PK_KEYLESS=""; PK_NO_CREDENTIAL=""
   PK_VIOLATIONS=""
+  PK_REFUSAL_TEXT=""; PK_NOTES="" # the rendered verdict + soft lines (#125)
   PK_KEY_OWNERS="" # ref<TAB>first-owner records (#116): names a collision's both providers
   local tmp mwire prov flag value ref norm canon_norm mrec mid
   tmp="$(mktemp "${TMPDIR:-/tmp}/providerkeys.XXXXXX")" || return 3
@@ -160,6 +246,7 @@ PKNODE_EOF
     fi
     if [[ "$flag" == "a" ]]; then
       PK_NO_CREDENTIAL="${PK_NO_CREDENTIAL}${prov}"$'\n'
+      PK_NOTES+="provider '$prov' declares NO credential — copied verbatim (no credential declared: either it needs no key, or you forgot to declare one; pi fails at request time if it needs auth)."$'\n'
       continue
     fi
     if [[ "$flag" == "o" || -z "$value" ]]; then
@@ -172,6 +259,7 @@ PKNODE_EOF
     fi
     if [[ "$value" == "$PK_KEYLESS_SENTINEL" ]]; then
       PK_KEYLESS="${PK_KEYLESS}${prov}"$'\n'
+      PK_NOTES+="provider '$prov' is keyless (sentinel \"no key required\") — copied verbatim; no key asked for it."$'\n'
       continue
     fi
     if [[ "$value" == "$PK_BLESSED_LITERAL" ]]; then
@@ -224,6 +312,7 @@ PKNODE_EOF
       PK_VIOLATIONS="${PK_VIOLATIONS}${mprov}"$'\t'"model_id"$'\t'"$mid"$'\n'
     fi
   done < "$mwire"
+  pk_refusal_render # the verdict's wording lives HERE (#125) — one render, beside the classification
   rm -f "$tmp" "$mwire"
   return 0
 }

@@ -463,22 +463,112 @@ test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () 
   }
 });
 
-test("violations render as ONE refusal with per-class messages; values never echoed", () => {
-  const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(src.includes("models.json credential violations — refusing to continue"), "one refusal header");
-  for (const kind of ["empty_credential", "command_credential", "blessed_literal", "gh_token_key", "noncanonical_name", "duplicate_name", "not_ref"]) {
-    assert.ok(src.includes(`      ${kind})`), `violation class ${kind} must have its own message`);
+// #125: the refusal wording is module-owned — pk_parse renders the verdict
+// itself. The caller interface shrinks to PK_REQUIRED_LIST (names),
+// PK_REFUSAL_TEXT (complete violation blocks; empty ⇔ clean; the die-header
+// stays the caller's policy statement) and PK_NOTES (soft lines, one per
+// keyless / no-credential provider). Each per-kind block is asserted by
+// EXECUTING the module over a fixture carrying that kind — the wording
+// lives beside the classification, not in the installer's render block
+// (which collapses to header + die). The #116 duplicate_name correction
+// carries into the module here.
+const pkRefusal = (fixtureJson, ...scope) => {
+  const dir = mkdtempSync(join(tmpdir(), "pkrefusal-"));
+  try {
+    const f = join(dir, "models.json");
+    writeFileSync(f, typeof fixtureJson === "string" ? fixtureJson : JSON.stringify({ providers: fixtureJson }));
+    // Buckets go to files — PK_REFUSAL_TEXT is multi-line by design (one
+    // block per violating provider), so stdout key=value parsing would split
+    // the blocks apart.
+    const rf = join(dir, "refusal.txt");
+    const nf = join(dir, "notes.txt");
+    const script =
+      "set -euo pipefail\n" +
+      'source "$LIB"\n' +
+      'pk_parse "$1" ' + scope.map((s) => JSON.stringify(s)).join(" ") + '\n' +
+      'printf \'%s\' "${PK_REFUSAL_TEXT-}" > "$2"\n' +
+      'printf \'%s\' "${PK_NOTES-}" > "$3"\n';
+    const r = spawnSync("bash", ["-c", script, "pk", f, rf, nf], {
+      encoding: "utf8",
+      env: { ...process.env, LIB: OWNER },
+    });
+    assert.equal(r.status, 0, `harness failed: ${r.stderr}`);
+    return { refusal: readFileSync(rf, "utf8"), notes: readFileSync(nf, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  const block = src.slice(src.indexOf("if [[ -n \"$PK_VIOLATIONS\" ]]"), src.indexOf('done <<< "$PK_VIOLATIONS"'));
-  assert.ok(!block.includes("got: ${"), "the violation render never interpolates a declared value");
-  assert.ok(block.includes("got: <redacted non-ref value>"), "the not_ref line keeps the redaction placeholder");
-  // #116: the duplicate_name refusal names BOTH providers and distinguishes
-  // them from the shared key name — the record's 4th field is the first
-  // provider; the shared name renders as a KEY NAME, not a provider.
-  assert.match(block, /providers \$VK_OWNER and \$VK_PROV derive the same key name \\\$\{\$VK_DETAIL\}/,
-    "duplicate_name must render: both providers, then the shared key name as a name");
-  assert.ok(!block.includes("$VK_PROV and $VK_DETAIL derive the same key name"),
-    "the misleading wording (shared key name presented as a second provider) is gone");
+};
+
+const GREENPT_TENSORX = {
+  greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+  tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+};
+
+test("#125: pk_parse renders PK_REFUSAL_TEXT — one block per kind, module-owned wording", () => {
+  const cases = [
+    [{ greenpt: { apiKey: "" } }, /empty string/, /invalid_state — zero models/, /\$\{GREENPT_API_KEY\}/],
+    [{ greenpt: { apiKey: "!op read" } }, /!command/, /INSIDE the sandbox/, /\$\{GREENPT_API_KEY\}/],
+    [{ greenpt: { apiKey: "ollama" } }, /documented dummy/, /ollama/, /jq /],
+    [{ greenpt: { apiKey: "${GH_TOKEN}" } }, /GH_TOKEN/, /must never name a provider key/],
+    [{ greenpt: { apiKey: "${WRONG_API_KEY}" } }, /WRONG_API_KEY/, /must be \$\{GREENPT_API_KEY\}/, /never rewrites models\.json/],
+    [{ greenpt: { apiKey: "sk-literal-key-1234567890" } }, /got: <redacted non-ref value>/, /never literal keys/],
+  ];
+  for (const [provs, ...fragments] of cases) {
+    const { refusal } = pkRefusal(provs);
+    assert.ok(refusal.length > 0, `PK_REFUSAL_TEXT must render for ${JSON.stringify(provs)}`);
+    for (const frag of fragments) {
+      assert.match(refusal, frag, `block for ${JSON.stringify(provs)} must match ${frag}`);
+    }
+  }
+  // values are never echoed: the literal key must not appear anywhere
+  const notRef = pkRefusal({ greenpt: { apiKey: "sk-literal-key-1234567890" } });
+  assert.ok(!notRef.refusal.includes("sk-literal-key-1234567890"), "the declared value stays redacted");
+  assert.ok(!notRef.refusal.includes("got: ${"), "no interpolated declared value");
+});
+
+test("#125: duplicate_name renders the #116 wording — both providers, name as a name; header stays caller-side", () => {
+  const { refusal } = pkRefusal({
+    greenpt: { apiKey: "${GREENPT_API_KEY}" },
+    "green-pt": { apiKey: "${GREENPT_API_KEY}" },
+  });
+  assert.match(refusal, /providers greenpt and green-pt derive the same key name \$\{GREENPT_API_KEY\}/,
+    "owner first, then the second provider, the shared NAME labeled as a key name");
+  assert.ok(!refusal.includes("models.json credential violations"), "the die-header is the caller's, not the module's");
+  assert.match(refusal, /give each provider its own/, "the fix line renders");
+});
+
+test("#125: the catch-all kinds render through the default arm, naming the class", () => {
+  const { refusal } = pkRefusal({ "bad/name": { apiKey: "${GREENPT_API_KEY}" } });
+  assert.match(refusal, /bad\/name/, "the provider is named");
+  assert.match(refusal, /unknown violation 'provider_name'/, "the default arm names the kind");
+  const mid = pkRefusal({ greenpt: { apiKey: "${GREENPT_API_KEY}", models: [{ id: "bad id" }] } });
+  assert.match(mid.refusal, /unknown violation 'model_id'/, "model_id renders through the default arm");
+  const absent = pkRefusal(GREENPT_TENSORX, "ghost");
+  assert.match(absent.refusal, /unknown violation 'absent_provider'/, "absent_provider renders through the default arm");
+});
+
+test("#125: PK_NOTES carries the soft lines; a clean file renders neither bucket", () => {
+  const soft = pkRefusal({
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", models: [] },
+  });
+  assert.match(soft.notes, /provider 'greenpt' is keyless \(sentinel "no key required"\)/);
+  assert.match(soft.notes, /provider 'tensorx' declares NO credential/);
+  assert.equal(soft.refusal, "", "soft shapes are not refusals");
+  const clean = pkRefusal(GREENPT_TENSORX);
+  assert.equal(clean.refusal, "", "clean ⇔ empty refusal text");
+  assert.equal(clean.notes, "", "clean ⇔ empty notes");
+});
+
+test("#125: the installer prints, the module renders — the per-kind case labels leave init-repo.sh", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  assert.ok(src.includes("models.json credential violations — refusing to continue"), "the header stays the installer's policy statement");
+  for (const kind of ["empty_credential", "command_credential", "blessed_literal", "gh_token_key", "noncanonical_name", "duplicate_name", "not_ref"]) {
+    assert.ok(!src.includes(`      ${kind})`), `violation class ${kind} must have left the installer (module-owned now)`);
+  }
+  assert.match(src, /die "models\.json credential violations[^(]*\(\$PK_REFUSAL_TEXT\)"|:\$PK_REFUSAL_TEXT"/, "the refusal dies on the module-rendered text");
+  assert.ok(!src.includes('printf \'%s\' "$PK_VIOLATIONS"'), "the generated-copy gate reads PK_REFUSAL_TEXT, not the TSV");
+  assert.match(src, /for PK_NOTE in \$PK_NOTES|\$PK_NOTES/, "the soft lines print from PK_NOTES");
 });
 
 test("the translated-provider note names both host-service requirements; link-local warns", () => {
@@ -509,7 +599,7 @@ test("the owner over THIS repo's models.json renders the committed launchers byt
       'source bin/lib/render.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
       'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'cmp bin/afk.sh.rendered bin/afk.sh && cmp bin/tui.sh.rendered bin/tui.sh\n' +
@@ -552,7 +642,7 @@ const GATE_SCRIPT =
   'source "$2"\n' +
   'F="$3"\n' +
   'if [[ -z "${4:-}" ]]; then pk_translate "$F" "$F.copy" >/dev/null; F="$F.copy"; fi\n' +
-  'GATE_VIOLS="$( { pk_parse "$F" >/dev/null 2>&1 || echo "__pk_parse_failed__"; printf \'%s\' "$PK_VIOLATIONS"; } )" \\\n' +
+  'GATE_VIOLS="$( { pk_parse "$F" >/dev/null 2>&1 || echo "__pk_parse_failed__"; printf \'%s\' "$PK_REFUSAL_TEXT"; } )" \\\n' +
   '  || GATE_VIOLS="__pk_parse_failed__"\n' +
   'if secret_literal_in "$F" || [[ -n "$GATE_VIOLS" ]]; then\n' +
   '  echo "REFUSE"; printf \'%s\' "$GATE_VIOLS"\n' +
@@ -593,7 +683,7 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
     const literal = run("literal.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "hunter2" } } });
     assert.equal(literal.status, 0, "the gate must complete, not die under set -e (condition-driven capture)");
     assert.match(literal.stdout, /^REFUSE/, "a generic literal apiKey must be refused");
-    assert.match(literal.stdout, /tensorx\tnot_ref/, "the refusal names the provider and the parse owner's class");
+    assert.match(literal.stdout, /tensorx.*NOT an env-var reference/, "the refusal names the provider and the parse owner's class (#125: rendered verdict, not the TSV)");
 
     // Realistic per-family literals must be refused BY THE GATE COMPOSITION
     // (the old matcher caught shaped keys too; the swap must not narrow
@@ -610,7 +700,7 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
     assert.match(dollar.stdout, /^REFUSE/, "a $-prefixed non-reference must be refused (the old matcher was blind to it)");
 
     // Fail closed: a copy the parse owner cannot read refuses even though
-    // PK_VIOLATIONS is then empty — and the gate completes rather than
+    // PK_REFUSAL_TEXT is then empty — and the gate completes rather than
     // dying, proving the marker path is set -e-safe.
     const broken = run("broken.json", "this is not json\n", true);
     assert.equal(broken.status, 0, "the marker path must complete, not abort the run");

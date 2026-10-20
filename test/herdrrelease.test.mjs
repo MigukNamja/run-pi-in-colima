@@ -206,7 +206,7 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
       'source bin/lib/render.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
       'tmp="$(mktemp)"\n' +
       'render_template "$tmp" "$3" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'cat "$tmp"; rm -f "$tmp"\n',

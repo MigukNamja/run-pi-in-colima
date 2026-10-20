@@ -472,16 +472,16 @@ test("GH_TOKEN keeps env_require_key's byte-identical refusal (not the combined 
   assert.ok(!/if \[\[ "\$YES/.test(before), "the provider key gate must run unconditionally");
 });
 
-test("M9→#91: the installer renders the owner's canonical-family refusals", () => {
+test("M9→#91: the parse owner renders the canonical-family refusals (#125: module-owned)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const owner = readFileSync(OWNER, "utf8");
   // #91: the canonical-name rule lives in the parse owner (a non-family
-  // reference becomes a noncanonical_name violation); the installer renders
-  // it, deriving the fix hint per provider.
+  // reference becomes a noncanonical_name violation); since #125 the RENDER
+  // lives there too — the installer dies on the module-rendered verdict.
   assert.match(owner, /noncanonical_name/, "the family rule must be owned by the parse module");
   assert.ok(!owner.includes("PK_SUPPORTED_NAME"), "the single-supported-name constant is gone (#91)");
-  assert.match(src, /noncanonical_name/, "the installer must render the owner's family violation");
-  assert.match(src, /derived from the provider name/, "the die message must explain the derivation");
+  assert.match(owner, /derived from the provider name/, "the module's render explains the derivation");
+  assert.match(src, /:\$PK_REFUSAL_TEXT"/, "the installer dies on the module-rendered verdict (#125)");
 });
 
 test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pair remains", () => {
@@ -541,7 +541,7 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
       'source bin/lib/render.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
       'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'cmp bin/afk.sh.rendered bin/afk.sh\n' +
       'rm -f bin/afk.sh.rendered\n',
