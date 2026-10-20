@@ -36,6 +36,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 export const CREATES_COMMIT = [
 	/\bgit\b[^|;&]*\scommit\b/, // commit, commit --amend
 	/\bgit\s+(?:rebase|merge|cherry-pick)\b[^|;&]*--continue\b/, // conclude an in-progress sequence
+	/\bgit\s+(?:merge|rebase)\b(?![^|;&]*--(?:abort|quit)\b)/, // merge/rebase create or replay commits (#111) — --abort/--quit do not
 ];
 
 /** Known ways to skip the hook layer entirely. Not exhaustive by design —
@@ -43,8 +44,9 @@ export const CREATES_COMMIT = [
  *  cases, including git's unambiguous long-option abbreviations and the
  *  marker-stripping evasions that would otherwise reach the exempt path. */
 export const BYPASSES = [
-	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/, // --no-verify incl. --no-ver abbreviation
+	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/, // --no-verify incl. --no-v abbreviation
 	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/i, // config keys are case-insensitive in git
+	/\bgit\s+(?:merge|rebase|pull)\b[^|;&]*\s--no-verify(?!-)/, // skips pre-merge-commit/pre-rebase; (?!-) spares --no-verify-signatures (GPG, not hooks) (#111)
 	/\benv\s+(?:-[a-zA-Z]+\s+)*-i\b[^|;&]*\bgit\b/, // env -i strips the whole environment
 	/\benv\s+(?:-[a-zA-Z]+\s+)*--ignore-\w+\b[^|;&]*\bgit\b/, // --ignore-environment (any unambiguous prefix) — same strip as -i (#110)
 	/\benv\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*u\s*PI_CODING_AGENT\b/, // strip just the marker: -u NAME, attached -uNAME, cluster-final -iu NAME (#110)

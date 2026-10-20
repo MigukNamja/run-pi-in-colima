@@ -102,6 +102,29 @@ test("benign env usage next to a commit is NOT flagged (no over-blocking)", () =
   }
 });
 
+test("merge/rebase commit-creation is gated: pre-scan classification + --no-verify blocked (#111)", () => {
+  const CASES = [
+    // [command, expected classification]
+    ["git merge --no-verify origin/main", { bypass: true }], // skips pre-merge-commit
+    ["git rebase --no-verify main", { bypass: true }], // skips pre-rebase
+    ["git pull --no-verify", { bypass: true }], // forwards --no-verify to the merge
+    ["git merge --no-verify-signatures origin/main", { bypass: false }], // GPG check, not hooks — must not false-positive
+    ["git merge origin/main", { createsCommit: true, bypass: false }], // gated: hooks run + pre-scan
+    ["git rebase main", { createsCommit: true, bypass: false }], // gated: pre-scan (rebase fires no commit hooks)
+    ["git merge --continue", { createsCommit: true }], // existing classification — no regression
+    ["git rebase --continue", { createsCommit: true }],
+    ["git merge --abort", { createsCommit: false, bypass: false }], // no commit — must not be gated
+    ["git rebase --abort", { createsCommit: false, bypass: false }],
+    ["git rebase --quit", { createsCommit: false, bypass: false }],
+  ];
+  const results = classify(...CASES.map(([cmd]) => cmd));
+  for (const [cmd, expected] of CASES) {
+    for (const [k, v] of Object.entries(expected)) {
+      assert.equal(results[cmd][k], v, `${k} for: ${cmd}`);
+    }
+  }
+});
+
 test("plain and amend commits stay commit-classified without being bypasses", () => {
   const COMMITS = ["git commit -m x", "git commit --amend -m x"];
   const results = classify(...COMMITS);
