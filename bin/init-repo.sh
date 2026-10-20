@@ -280,7 +280,17 @@ TRACKER="${TRACKER:-github-issues}"   # AFK slice default: stock tracker + gh sn
 TEMPLATE="${TEMPLATE:-blank}"
 
 # Image tags (spec §5/§8): neither build may clobber the other's tag.
-IMAGE_NAME="$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')"
+# Derived from the target repo's basename (#121): lowercased, every character
+# outside docker's tag charset transliterated to '-', then leading '-'/'.'
+# stripped (a docker tag must START with [a-z0-9_] — basenames like '-repo',
+# '.repo', or '+repo' transliterate to an invalid leading character) and
+# capped to 120 so the '-afk' suffix keeps the whole tag within docker's
+# 128-char limit. A basename with no usable character after sanitization is
+# refused, naming the derivation and the fix.
+IMAGE_NAME="$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_.-]/-/g' -e 's/^[-.]*//' | cut -c1-120)"
+if [[ -z "$IMAGE_NAME" ]]; then
+  die "cannot derive a docker image tag from the repo directory name '$(basename "$REPO")' — it holds no [a-z0-9_] character after sanitization; rename the directory (add a letter or digit) and re-run"
+fi
 IMAGE="sandcastle:$IMAGE_NAME"
 IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
