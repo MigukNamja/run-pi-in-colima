@@ -270,7 +270,9 @@ kg_gh_token_posture() {
   shape="$(kg_gh_token_shape "$v")"
   case "$shape" in
     fine-grained)
-      info "GH_TOKEN is a fine-grained PAT — repo-scoped API access (ADR-0008)." ;;
+      info "GH_TOKEN is a fine-grained PAT — the only repo-scoped KIND (ADR-0008 §5). The"
+      info "  prefix cannot show which repositories it was scoped to, so confirm the selection"
+      info "  lists only this repo: https://github.com/settings/personal-access-tokens (#140)" ;;
     classic-oauth|classic-personal|classic-user-server)
       warn "GH_TOKEN is an ACCOUNT-WIDE $shape token, not a repo-scoped fine-grained PAT."
       warn "  It can act as you on every repo you can reach — the deploy key's whole"

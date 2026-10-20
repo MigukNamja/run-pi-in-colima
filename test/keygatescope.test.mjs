@@ -68,11 +68,20 @@ function posture(content) {
   }
 }
 
-test("fine-grained is reported as correct, quietly", () => {
+test("fine-grained names the KIND, and never asserts the repository selection (#140)", () => {
   const r = posture(`GH_TOKEN=${tok(P.fine)}\n`);
   assert.equal(r.status, 0);
-  assert.match(r.out, /repo-scoped/);
+  assert.match(r.out, /fine-grained/, "names the kind it found");
   assert.ok(!/ACCOUNT-WIDE/.test(r.out), "no warning for the right kind");
+  // The prefix proves the kind, not the width: a fine-grained PAT can be issued
+  // for all repositories. The old text claimed "repo-scoped API access", which
+  // the classifier cannot know — the ticket's whole finding.
+  assert.ok(
+    !/repo-scoped API access/.test(r.out),
+    "must not claim the selection was verified — the prefix cannot show which repositories the token is scoped to",
+  );
+  assert.match(r.out, /selection|cannot see|not verifiable/i, "says what it cannot see");
+  assert.match(r.out, /personal-access-tokens/, "and where the selection is settled — the token page, not the sandbox");
 });
 
 test("an account-wide token is named, explained, and repaired in the output — but never blocks", () => {
