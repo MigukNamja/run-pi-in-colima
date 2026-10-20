@@ -1,0 +1,44 @@
+name: test
+
+# Fails any PR or push to main whose offline suite is red.
+#
+# The point of this job is the PLATFORM, not just the assertions: until #138,
+# node_modules/ was tracked and carried only darwin-arm64's esbuild binary, so
+# `npm test` could not pass anywhere but an Apple-silicon Mac — and nothing
+# ever tried, because secret-scan was the only workflow. `npm ci` installs the
+# runner's own @esbuild/<platform> from the committed lockfile, so this job is
+# also the regression guard for "the lockfile covers every platform".
+#
+# No secrets, no docker, no host state: the suite is offline by construction.
+# The three "lockstep" renders need .sandcastle/models.json, which is
+# machine-local (gitignored) — they fall back to test/fixtures/models.json, so a
+# fresh clone is enough. Keep it that way: if this job ever needs a setup step,
+# a test has grown a dependency on the host.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  npm-test:
+    name: npm test (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install from the lockfile (the runner's own esbuild)
+        run: npm ci
+
+      - name: Offline suite
+        run: npm test

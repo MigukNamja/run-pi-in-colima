@@ -20,7 +20,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -696,22 +696,29 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
   // from the parse owner (bin/lib/providerkeys.sh). Render with the names the
   // owner derives from THIS repo's own models.json — the same value the
   // installer passes — and require byte equality with the committed launcher.
-  const r = spawnSync(
-    "bash",
-    [
-      "-c",
-      'set -euo pipefail\n' +
-      'cd "$1"\n' +
-      'source bin/lib/render.sh\n' +
-      'source bin/lib/providerkeys.sh\n' +
-      'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-      'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
-      'cmp bin/afk.sh.rendered bin/afk.sh\n' +
-      'rm -f bin/afk.sh.rendered\n',
-      "lockstep", resolve(import.meta.dirname, ".."),
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
+  // #138: models.json is machine-local, so the committed fixture is the leg a
+  // fresh clone (and CI) runs; both are rendered where both exist.
+  const root = resolve(import.meta.dirname, "..");
+  const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
+  for (const models of modelsFiles) {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        'set -euo pipefail\n' +
+        'cd "$1"\n' +
+        'source bin/lib/render.sh\n' +
+        'source bin/lib/providerkeys.sh\n' +
+        'pk_parse "$2"\n' +
+        '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
+        'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+        'cmp bin/afk.sh.rendered bin/afk.sh\n' +
+        'rm -f bin/afk.sh.rendered\n',
+        "lockstep", root, models,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, `live launcher and rendered template diverged (${models}): ${r.stderr}`);
+  }
 });

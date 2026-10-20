@@ -464,30 +464,46 @@ function templateBody() {
   return readFileSync(TPL_TUI_SH, "utf8");
 }
 
+// #138: the lockstep renders need provider names, and `.sandcastle/models.json`
+// is machine-local (gitignored). The committed fixture is the canonical shape;
+// a provisioned checkout renders from its own file too, so neither can drift.
+function modelsCandidates(root) {
+  return [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+}
+
 test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
   // #90: the template's required-key list is a placeholder baked at render
   // time from the parse owner (bin/lib/providerkeys.sh). Render with the
   // names the owner derives from THIS repo's own models.json — the same
   // value the installer would pass — and require byte equality with the
   // committed launcher (the old raw-bytes pin, carried to the new seam).
-  const r = spawnSync(
-    "bash",
-    [
-      "-c",
-      'set -euo pipefail\n' +
-      'cd "$1"\n' +
-      'source bin/lib/render.sh\n' +
-      'source bin/lib/providerkeys.sh\n' +
-      'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-      'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
-      'cmp bin/tui.sh.rendered bin/tui.sh\n' +
-      'rm -f bin/tui.sh.rendered\n',
-      "lockstep", ROOT,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
+  //
+  // #138: models.json is gitignored, so a fresh clone has none and the suite
+  // went red on a clean checkout. The committed fixture carries the canonical
+  // shape, and BOTH files are rendered where both exist — so the fixture
+  // cannot drift from the launcher the installer actually ships.
+  const candidates = modelsCandidates(ROOT);
+  assert.ok(candidates.length > 0, "no models.json to render from — the committed fixture must exist");
+  for (const models of candidates) {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        'set -euo pipefail\n' +
+        'cd "$1"\n' +
+        'source bin/lib/render.sh\n' +
+        'source bin/lib/providerkeys.sh\n' +
+        'pk_parse "$2"\n' +
+        '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
+        'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+        'cmp bin/tui.sh.rendered bin/tui.sh\n' +
+        'rm -f bin/tui.sh.rendered\n',
+        "lockstep", ROOT, models,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, `live launcher and rendered template diverged (${models}): ${r.stderr}`);
+  }
 });
 
 test("template + committed launcher: gate module sourced, every copied key required, naive grep gone", () => {

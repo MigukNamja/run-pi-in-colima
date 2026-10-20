@@ -198,25 +198,32 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
   // #90: the template's required-key list is a render-time placeholder baked
   // from the parse owner — live must equal the template RENDERED with the
   // names bin/lib/providerkeys.sh derives from this repo's own models.json.
-  const rendered = spawnSync(
-    "bash",
-    [
-      "-c",
-      'set -euo pipefail\n' +
-      'cd "$1"\n' +
-      'source bin/lib/render.sh\n' +
-      'source bin/lib/providerkeys.sh\n' +
-      'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-      'tmp="$(mktemp)"\n' +
-      'render_template "$tmp" "$3" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
-      'cat "$tmp"; rm -f "$tmp"\n',
-      "lockstep", resolve(import.meta.dirname, ".."), TUI_SH, TPL_TUI,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(rendered.status, 0, `render failed: ${rendered.stderr}`);
-  assert.equal(rendered.stdout, live, "live bin/tui.sh must stay byte-identical to its rendered template");
+  // #138: models.json is machine-local, so the committed fixture is the leg a
+  // fresh clone (and CI) runs; both are rendered where both exist.
+  const root = resolve(import.meta.dirname, "..");
+  const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
+  for (const models of modelsFiles) {
+    const rendered = spawnSync(
+      "bash",
+      [
+        "-c",
+        'set -euo pipefail\n' +
+        'cd "$1"\n' +
+        'source bin/lib/render.sh\n' +
+        'source bin/lib/providerkeys.sh\n' +
+        'pk_parse "$2"\n' +
+        '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
+        'tmp="$(mktemp)"\n' +
+        'render_template "$tmp" "$4" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+        'cat "$tmp"; rm -f "$tmp"\n',
+        "lockstep", root, models, TUI_SH, TPL_TUI,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(rendered.status, 0, `render failed (${models}): ${rendered.stderr}`);
+    assert.equal(rendered.stdout, live, `live bin/tui.sh must stay byte-identical to its template rendered from ${models}`);
+  }
 
   assert.match(live, /source bin\/lib\/herdrrelease\.sh/, "tui.sh must source the release seam");
   assert.match(live, /run_with_herdr_release "\$HERDR_PANE_ID" npx --yes tsx \.sandcastle\/tui\.mts/, "the Herdr branch must run the TUI through the seam");

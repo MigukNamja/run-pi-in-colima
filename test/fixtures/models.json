@@ -1,0 +1,36 @@
+{
+  "providers": {
+    "greenpt": {
+      "api": "openai-completions",
+      "apiKey": "${GREENPT_API_KEY}",
+      "baseUrl": "https://api.eu.greenpt.ai/v1",
+      "models": [
+        {
+          "id": "glm-5.3-flash",
+          "name": "GLMv5.3f",
+          "contextWindow": 131077,
+          "maxTokens": 100000,
+          "input": ["text"],
+          "reasoning": true,
+          "cost": { "input": 0.11, "output": 0.44, "cacheRead": 0.022, "cacheWrite": 0.11 }
+        }
+      ]
+    },
+    "tensorx": {
+      "api": "openai-completions",
+      "apiKey": "${TENSORX_API_KEY}",
+      "baseUrl": "https://api.tensorx.ai/v1",
+      "models": [
+        {
+          "id": "z-ai/glm-5.3",
+          "name": "z-ai/glm-5.3",
+          "contextWindow": 1048576,
+          "maxTokens": 64000,
+          "input": ["text"],
+          "reasoning": true,
+          "cost": { "input": 1.75, "output": 4.5, "cacheRead": 0.4375, "cacheWrite": 1.75 }
+        }
+      ]
+    }
+  }
+}
