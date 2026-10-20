@@ -1,5 +1,5 @@
 # gitleaks config: extends the default ruleset with a narrow allowlist
-# for known-benign findings verified on 2026-02-14. Everything else fails the build.
+# for known-benign findings verified on 2026-10-20. Everything else fails the build.
 [extend]
 useDefault = true
 
