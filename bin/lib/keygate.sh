@@ -276,7 +276,8 @@ kg_gh_token_posture() {
       warn "  It can act as you on every repo you can reach — the deploy key's whole"
       warn "  point (only this repo, push-only) is undone by the credential beside it."
       warn "  Fix: https://github.com/settings/personal-access-tokens/new → only this repo,"
-      warn "  Issues: Read and write + Contents: Read; paste it into .sandcastle/.env as GH_TOKEN."
+      warn "  Issues: Read and write + Contents: Read + Actions: Read-only (workflow runs);"
+      warn "  paste it into .sandcastle/.env as GH_TOKEN."
       warn "  (A gho_ token is normally gh CLI's own login — replacing the .env copy does not"
       warn "  affect gh on your host.)" ;;
     *)

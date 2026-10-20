@@ -268,8 +268,9 @@ ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying)
   chain: one key per copied provider that declares an env-var reference
   (named `<PROVIDER>_API_KEY` by derivation), plus the dedicated GitHub
   token (scoped to this repo's issue/PR work — use a fine-grained PAT with
-  issues:write + contents:read: a deploy key cannot call the API, so this
-  one credential stays). Host
+  issues:write + contents:read + actions:read: an AFK agent cannot otherwise
+  see whether the CI run its own push started passed; a deploy key cannot call
+  the API, so this one credential stays). Host
   env values are explicitly scrubbed before container start, so nothing else
   rides in through the environment.
 - What is mounted: your working tree (bind-mounted — edits/commits land on

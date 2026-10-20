@@ -47,6 +47,7 @@ ${name}=
 #   https://github.com/settings/personal-access-tokens/new
 #   Repository access: only this repository
 #   Permissions: Issues = Read and write, Contents = Read (Metadata is implied)
+#                Actions = Read-only, to read workflow-run status from inside
 # Deploy keys are git-over-SSH only and cannot call the API, so this token is
 # the one credential that is NOT the deploy key — keep it as narrow as the key.
 GH_TOKEN=

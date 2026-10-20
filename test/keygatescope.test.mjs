@@ -81,7 +81,7 @@ test("an account-wide token is named, explained, and repaired in the output — 
   assert.match(r.out, /ACCOUNT-WIDE classic-oauth/, "names the class it found");
   assert.match(r.out, /every repo you can reach/, "states the actual capability, not a severity word");
   assert.match(r.out, /personal-access-tokens\/new/, "points at the fix");
-  assert.match(r.out, /Issues: Read and write \+ Contents: Read/, "and at the exact permission set");
+  assert.match(r.out, /Issues: Read and write \+ Contents: Read \+ Actions: Read-only/, "and at the exact permission set");
   assert.ok(!r.out.includes(tok(P.oauth)), "the token value never reaches the output");
   assert.ok(!/gh[opsu]_[A-Za-z0-9]{10,}/.test(r.out), "no token-SHAPED string is echoed — the prefix alone is the point");
 });
@@ -91,5 +91,6 @@ test("the template asks for a fine-grained PAT and states why a token is still n
   const tpl = readFileSync(resolve(ROOT, "bin", "lib", "envexample.sh"), "utf8");
   assert.match(tpl, /FINE-GRAINED PAT/);
   assert.match(tpl, /Issues = Read and write, Contents = Read/);
+  assert.match(tpl, /Actions = Read-only/, "workflow runs are readable from the sandbox (#138, #139)");
   assert.match(tpl, /Deploy keys are git-over-SSH only and cannot call the API/);
 });
