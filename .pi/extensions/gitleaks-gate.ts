@@ -36,11 +36,16 @@ const CREATES_COMMIT = [
 	/\bgit\s+(?:rebase|merge|cherry-pick)\b[^|;&]*--continue\b/, // conclude an in-progress sequence
 ];
 
-/** Known ways to skip the hook layer entirely. */
+/** Known ways to skip the hook layer entirely. Not exhaustive by design —
+ *  CI (secret-scan workflow) is the enforcement floor; these catch the common
+ *  cases, including git's unambiguous long-option abbreviations and the
+ *  marker-stripping evasions that would otherwise reach the exempt path. */
 const BYPASSES = [
-	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-verify)\b/,
-	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/,
-	/\benv\s+(?:-[a-zA-Z]+\s+)*-i\b[^|;&]*\bgit\b/, // env -i strips PI_CODING_AGENT
+	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/, // --no-verify incl. --no-ver abbreviation
+	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/i, // config keys are case-insensitive in git
+	/\benv\s+(?:-[a-zA-Z]+\s+)*-i\b[^|;&]*\bgit\b/, // env -i strips the whole environment
+	/\benv\s+(?:-[a-zA-Z]+\s+)*-u\s+PI_CODING_AGENT\b/, // strip just the marker
+	/\bunset\s+(?:-f\s+)?PI_CODING_AGENT\b/, // same, via unset
 ];
 
 /** Cherry-pick: no hook fires, so incoming revs need their own scan. */
@@ -86,6 +91,15 @@ export default function (pi: ExtensionAPI) {
 				};
 			}
 			const revs = extractCherryPickRevs(command);
+			const unsafe = revs.filter((r) => !/^[0-9A-Za-z@:._~^+/-]+$/.test(r));
+			if (unsafe.length > 0) {
+				return {
+					block: true,
+					reason:
+						"gitleaks gate: cherry-pick rev(s) contain characters outside the safe ref charset " +
+						"[0-9A-Za-z@:._~^+/-]; resolve them to plain SHAs first (e.g. via git rev-parse) and retry.",
+				};
+			}
 			if (revs.length > 0) {
 				const scan = await pi.exec(
 					"bash",

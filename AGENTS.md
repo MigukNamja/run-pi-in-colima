@@ -11,7 +11,7 @@ When work requires steps only the human can run, hand over a **runbook** — and
 
 ## Agent commit gate
 
-Commits made from any Pi session in this repo must pass a gitleaks scan of the staged content first. Layers, in enforcement order: `.pi/extensions/gitleaks-gate.ts` blocks commit tool calls and `--no-verify`/`hooksPath`/`env -i` bypasses; `.githooks/pre-commit` + `pre-merge-commit` (activated per clone with `git config core.hooksPath .githooks`) gate the actual commit; the `secret-scan` CI workflow backstops every PR and push to `main`. Manual terminal commits (no `PI_CODING_AGENT` env) are exempt. If gitleaks is missing, the hook blocks with the checksum-verified install command in its output. Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml` instead.
+Commits made from any Pi session in this repo must pass a gitleaks scan of the staged content first. Layers, in enforcement order: `.pi/extensions/gitleaks-gate.ts` blocks commit tool calls and common bypasses (`--no-verify`/-n, `core.hooksPath` overrides, `env -i`/`env -u`/`unset PI_CODING_AGENT`); `.githooks/pre-commit` + `pre-merge-commit` (activated per clone with `git config core.hooksPath .githooks`) gate the actual commit; the `secret-scan` CI workflow backstops every PR and push to `main`. The `PI_CODING_AGENT` marker is a discrimination convenience, not an enforcement floor — CI is the floor. Manual terminal commits are exempt **by design** (the human's flow is intentionally ungated); this is not an oversight. If gitleaks is missing, the hook blocks with the checksum-verified install command in its output. Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml` instead.
 
 ## Agent skills
 
