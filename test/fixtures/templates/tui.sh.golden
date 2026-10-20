@@ -21,18 +21,21 @@
 # file is written only after a verified build, so a failed build retries next
 # launch.
 #
-# The key gate (issues #55–#57, copy-all #91): the preflight sources
-# bin/lib/envcheck.sh and requires every key the copied providers' models.json
-# declares (the names baked in at render time) + GH_TOKEN — the SAME rule the
-# installer's gate and bin/afk.sh apply. One rule, three thin adapters: the
-# classification, the canonical refusal and its wording live ONLY in the
-# module, so the three entry points cannot drift. Posture is fail-closed: a
-# missing or placeholder value (quoted/padded placeholders like
-# KEY="PASTE_…" included) refuses to launch — BEFORE any image build — naming
-# the key, the reason and the fix, never echoing the value. Keys come only
-# from .sandcastle/.env (0600, gitignored) — and the 0600 hygiene rule is
-# module-owned too (#114): the installer repairs (chmod 600 every run), both
-# launchers surface the same env_warn_perms warning, never silent.
+# The key gate (issues #55–#57, copy-all #91, single-sourced #126): the
+# preflight sources bin/lib/envcheck.sh and runs the module-owned checks in
+# order — permissions (0600, fail-closed, #126), every key the copied
+# providers' models.json declares (collect-all, names baked in at render
+# time), GH_TOKEN, and the agreement check (declared references == baked
+# names; ""/!command/literal refuse) — the SAME rule the installer's gate and
+# bin/afk.sh apply. One rule, three thin adapters: the classification, the
+# canonical refusal and its wording live ONLY in the module, so the three
+# entry points cannot drift. Posture is fail-closed: a missing or placeholder
+# value (quoted/padded placeholders like KEY="PASTE_…" included) refuses to
+# launch — BEFORE any image build — naming the key, the reason and the fix,
+# never echoing the value. Keys come only from .sandcastle/.env (0600,
+# gitignored) — and the 0600 rule is module-owned too: the installer repairs
+# (chmod 600 every run), both launchers refuse (#126, promoting #114's
+# warn-only parity).
 # Run from a real terminal — the TUI needs a TTY.
 set -euo pipefail
 
@@ -57,58 +60,19 @@ have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
 # --- key gate (issues #55–#57): source-or-die the module (the AFK launcher's
-# --- existing pattern), then require both keys — BEFORE the image build.
-ENVF=.sandcastle/.env
+# --- existing pattern), then the module-owned checks — BEFORE the image build.
+ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
 source bin/lib/envcheck.sh \
   || { echo "ERROR: bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
-for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN; do
-  env_require_key "$ENVF" "$k"
-done
-env_warn_perms "$ENVF"   # the module owns the 0600 rule's wording (#114) — surfacing, never silent, never fatal
+env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; was warn-only parity, #114)
+env_require_provider_keys "$ENVF" GREENPT_API_KEY TENSORX_API_KEY   # collect-all: one refusal names every bad key
+env_require_key "$ENVF" GH_TOKEN         # byte-identical refusal since #56
+env_assert_key_agreement "$MODELS" GREENPT_API_KEY TENSORX_API_KEY  # module-owned (#126): ""/!command/literal refuse; declared refs == baked names
 
 # --- build-if-needed: interactive image (tag parsed from the runner) ------------
-TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
+TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile HASHF=.sandcastle/.image-build-hash
 [[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
 [[ -f $DF && -f $MODELS ]] || { echo "ERROR: interactive image inputs missing ($DF / $MODELS) — run bin/init-repo.sh to provision." >&2; exit 1; }
-# Three-way equality (spec §4.3, #91): the key names the sandbox models.json
-# declares must be exactly the ones baked into this launcher (the installer
-# derived them from the same file and validated them canonical at install
-# time). A hand-edited models.json pointing at a new name would silently
-# miss its no-inheritance guard — fail here, not mid-run. Ref-shape
-# classification goes through envcheck.sh's env_var_ref_name — one owner.
-# Empty-string apiKey parity (#113/#124): the installer's parse owner refuses
-# an empty-string credential (empty_credential — pi rejects the entire file
-# at run start with 'invalid_state — zero models'). This launcher refuses it
-# too, BEFORE any image build — the DECLARED collector below treats "" as
-# "no credential declared", which would bake the broken file and fail late
-# (or starve the equality into its misleading refs message) exactly where
-# the design promises fail-early. The keyless sentinel and an absent apiKey
-# field stay verbatim and non-fatal (#91 soft shapes).
-EMPTY_KEYED="$(node -e '
-  const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  for (const [name, p] of Object.entries(m.providers || {})) {
-    if (p && typeof p === "object" && p.apiKey === "") process.stdout.write(name + "\0");
-  }
-' "$MODELS" 2>/dev/null | tr '\0' ' ')" || EMPTY_KEYED=""
-EMPTY_KEYED="${EMPTY_KEYED% }"
-if [[ -n "$EMPTY_KEYED" ]]; then
-  echo "ERROR: $MODELS has an empty-string apiKey (provider(s): $EMPTY_KEYED) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in .sandcastle/.env) or remove the field, then re-run." >&2
-  exit 1
-fi
-DECLARED="$(node -e '
-  const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  for (const p of Object.values(m.providers || {})) {
-    const k = p && typeof p.apiKey === "string" ? p.apiKey : "";
-    if (k) process.stdout.write(k + "\0");
-  }
-' "$MODELS" 2>/dev/null | while IFS= read -r -d '' v; do
-  n="$(env_var_ref_name "$v")" || n=""
-  if [[ -n "$n" ]]; then printf '%s\n' "$n"; fi
-done | sort | tr '\n' ' ')" || DECLARED=""
-DECLARED="${DECLARED% }"
-EXPECTED="$(printf '%s\n' GREENPT_API_KEY TENSORX_API_KEY | sort | tr '\n' ' ')"; EXPECTED="${EXPECTED% }"
-[[ "$DECLARED" == "$EXPECTED" ]] \
-  || { echo "ERROR: $MODELS declares key refs [$DECLARED] but this launcher was built for [$EXPECTED] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree)." >&2; exit 1; }
 source bin/lib/imagebuild.sh \
   || { echo "ERROR: bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
 IMG="$(image_tag_from_runner "$TUI")"

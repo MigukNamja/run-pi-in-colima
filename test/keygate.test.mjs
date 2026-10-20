@@ -114,13 +114,21 @@ function launch(dir, script) {
   });
 }
 
-// The refusal line, with ANSI coloring stripped (afk.sh's own dies render
-// red; the module's env_die is plain — the TEXT is what must match).
-const refusalLine = (r) =>
-  (r.stderr || "")
+// The refusal BLOCK, with ANSI coloring stripped (afk.sh's own dies render
+// red; the module's env_die is plain — the TEXT is what must match). Since
+// #126 the module's refusals can span lines (collect-all provider-key lists,
+// the agreement buckets), so the helper returns the ERROR: line plus its
+// continuation lines up to the next blank line.
+const refusalLine = (r) => {
+  const lines = (r.stderr || "")
     .split("\n")
-    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
-    .find((l) => l.startsWith("ERROR: "));
+    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""));
+  const i = lines.findIndex((l) => l.startsWith("ERROR: "));
+  if (i === -1) return undefined;
+  let j = i + 1;
+  while (j < lines.length && lines[j] !== "") j++;
+  return lines.slice(i, j).join("\n");
+};
 const npxLog = (dir) => (existsSync(join(dir, "npx.log")) ? readFileSync(join(dir, "npx.log"), "utf8").trim().split("\n").filter(Boolean) : []);
 
 // --- the refusal matrix, driven on the real launcher bytes ------------------
@@ -341,38 +349,41 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
   }
 });
 
-// --- .env 0600 hygiene: one module-owned rule, launcher parity (#114) ------
-// The installer repairs (chmod 600 every run); the launchers surface the
-// module's warning — identically, from the module, not an inline check.
+// --- .env 0600: fail-closed launcher parity (#126, promoting #114) ---------
+// The installer repairs (chmod 600 every run); the launchers cannot edit
+// .env, so they REFUSE via the module's env_check_permissions — same rule,
+// same wording, three adapters.
 
-test("#114: a non-0600 .env surfaces the SAME module warning at BOTH launchers (warn, never fatal)", () => {
+test("#126: a non-0600 .env refuses the launch at BOTH launchers (was warn-only, #114)", () => {
   for (const script of ["afk.sh", "tui.sh"]) {
     const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
     try {
       chmodSync(join(dir, ".sandcastle", ".env"), 0o644); // world-readable: the hygiene the rule exists for
       const r = launch(dir, script);
-      assert.equal(r.status, 0, `${script} must still launch — hygiene is surfaced, not fatal; stderr: ${r.stderr}`);
-      assert.deepEqual(npxLog(dir), [script === "afk.sh" ? "--yes tsx .sandcastle/main.mts" : "--yes tsx .sandcastle/tui.mts"], `${script} proceeds past the preflight`);
-      const warned = (r.stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
-      assert.ok(warned, `${script} must surface the 0600 warning on stderr`);
-      assert.match(warned, /^WARNING: /, `${script}'s warning comes from the module's rendering`);
-      assert.match(warned, /chmod 600/, "the warning must state the fix");
+      assert.equal(r.status, 1, `${script} must refuse a world-readable .env; stderr: ${r.stderr}`);
+      const line = refusalLine(r);
+      assert.match(line, /^ERROR: /, `${script}'s refusal comes from the module's rendering`);
+      assert.match(line, /is not 0600 — chmod 600/, "the refusal must name the rule and the fix");
+      assert.ok(!r.stderr.includes("sk_valid_key") && !r.stdout.includes("sk_valid_key"), "the value must never be echoed");
+      assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 });
 
-test("#114: the two launchers' 0600 warnings are word-identical (module-owned, cannot drift)", () => {
+test("#126: the two launchers' 0600 refusals are word-identical (module-owned, cannot drift)", () => {
   const env = "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
   const a = sandbox(env);
   const t = sandbox(env);
   try {
     chmodSync(join(a, ".sandcastle", ".env"), 0o644);
     chmodSync(join(t, ".sandcastle", ".env"), 0o644);
-    const wa = (launch(a, "afk.sh").stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
-    const wt = (launch(t, "tui.sh").stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
-    assert.ok(wa && wt, "both launchers must warn");
+    const la = launch(a, "afk.sh");
+    const lt = launch(t, "tui.sh");
+    const wa = (la.stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+    const wt = (lt.stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+    assert.ok(wa && wt, "both launchers must refuse");
     assert.equal(wa.trim(), wt.trim(), "the wording lives only in the module");
   } finally {
     rmSync(a, { recursive: true, force: true });
@@ -406,20 +417,18 @@ test("valid keys → tui.sh passes the gate and execs the runner (no build)", ()
   }
 });
 
-test("a wholly missing .env refuses the launch (fail-closed), build never invoked", () => {
-  // afk.sh keeps its pre-existing file-existence die (#56 froze the AFK
-  // verdicts); tui.sh has no file check of its own — the module classifies
-  // the first required key as missing and refuses, naming it.
-  const expectations = {
-    "afk.sh": /\.sandcastle\/\.env missing — copy \.sandcastle\/\.env\.example/,
-    "tui.sh": /GREENPT_API_KEY is missing from \.sandcastle\/\.env/,
-  };
-  for (const [script, expected] of Object.entries(expectations)) {
+test("#126: an absent .env refuses the launch at BOTH launchers with the module's absent-file wording", () => {
+  // env_check_permissions owns the absent-file refusal in both adapters —
+  // one canonical wording (was: afk.sh's own die + tui.sh's first-missing-key
+  // classification).
+  const expected = /missing — copy \.sandcastle\/\.env\.example/;
+  for (const script of ["afk.sh", "tui.sh"]) {
     const dir = sandbox(null);
     try {
       const r = launch(dir, script);
       assert.equal(r.status, 1, `${script} must refuse without .env`);
       assert.match(refusalLine(r), expected);
+      assert.match(refusalLine(r), /re-run/, "the refusal must state the fix");
       assert.deepEqual(npxLog(dir), [], "no build on a missing .env");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -463,13 +472,18 @@ test("template + committed launcher: gate module sourced, every copied key requi
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
   // The template takes the provider names from the render value (#90); the
-  // committed launcher carries the rendered (this repo's) names.
-  assert.match(body, /for k in __PROVIDER_KEY_NAMES__ GH_TOKEN/, "the template must bake the names from PROVIDER_KEY_NAMES");
-  assert.ok(!body.includes("for k in GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(live, /for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN/, "the committed launcher must carry the rendered names");
+  // committed launcher carries the rendered (this repo's) names. The checks
+  // themselves are module-owned calls in a fixed order (#126).
+  assert.match(body, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, "the template must bake the names from PROVIDER_KEY_NAMES");
+  assert.match(body, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, "the template must call the module-owned agreement check (#126)");
+  assert.ok(!body.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
+  assert.match(live, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
+  assert.match(live, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/, "the committed launcher must call the module-owned agreement check (#126)");
   for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
     assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
-    assert.match(src, /env_require_key "\$ENVF" "\$k"/, `${name} must refuse via the module's classify-and-refuse`);
+    assert.match(src, /env_check_permissions "\$ENVF"/, `${name} must gate permissions via the module (#126)`);
+    assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/, `${name} must keep GH_TOKEN's separate byte-identical refusal`);
+    assert.ok(!src.includes("for k in"), `${name} must not keep the die-on-first key loop (#126: collect-all + separate GH_TOKEN)`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);
   }
@@ -477,6 +491,8 @@ test("template + committed launcher: gate module sourced, every copied key requi
 
 test("committed bin/afk.sh (the other adapter) also requires every copied key via the module", () => {
   const src = readFileSync(AFK_SH, "utf8");
-  assert.match(src, /for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN/);
-  assert.match(src, /env_require_key "\$ENVF" "\$k"/);
+  assert.match(src, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/);
+  assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/);
+  assert.match(src, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/);
+  assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });

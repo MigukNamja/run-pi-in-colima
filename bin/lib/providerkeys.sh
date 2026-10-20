@@ -51,7 +51,10 @@ source "$PROVIDERKEYS_DIR/envcheck.sh"
 # The keyless sentinel and pi's documented dummy literal (#91). The sentinel
 # is copied verbatim and contributes nothing — no required key, no env
 # example line, no launcher guard. The dummy is refused (its own class).
-PK_KEYLESS_SENTINEL="no key required"
+# The keyless sentinel constant's home is envcheck.sh (#126) — this alias
+# keeps the parse owner's PK_ namespace intact while the literal exists
+# exactly once (sourced above).
+PK_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL"
 PK_BLESSED_LITERAL="ollama"
 
 # Model-reference vocabulary (spec §4.4, #92). The reference charset keeps

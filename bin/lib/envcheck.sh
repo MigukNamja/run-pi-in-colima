@@ -10,12 +10,20 @@
 #     a literal key once quotes are stripped downstream; an unbalanced quote
 #     is left in the value verbatim by stripping, so any value still carrying
 #     a quote character after normalization is its own refusal class (#112);
-#   - the .env 0600 hygiene rule is module-owned too (#114): the installer
-#     repairs (chmod 600 every run), the launchers surface env_warn_perms —
-#     one wording, never fatal, never silent;
+#   - the .env 0600 + existence rule is module-owned too and FAIL-CLOSED in
+#     the launchers (#126, promoting #114's warn-only parity): the installer
+#     applies the SAME rule by repair (chmod 600 every run — it owns the
+#     write-once file), the launchers never edit .env, so they refuse —
+#     env_check_permissions, one wording per failure class;
 #   - env_require_key dies on any classification problem with the single
 #     canonical message — key name, reason, fix. Values are never echoed —
 #     only key NAMES and a classification token;
+#   - env_assert_key_agreement is the launcher-time guard that the sandbox
+#     models.json and the baked key names still agree (#126, subsuming the
+#     hand-copied launcher blocks: #113/#124's empty-string refusal, the
+#     !command/literal shape checks and the three-way equality). The keyless
+#     sentinel constant (ENV_KEYLESS_SENTINEL) lives here; the parse owner
+#     (providerkeys.sh) sources it from this module.
 #   - env_var_ref_name prints the referenced variable name iff the value is a
 #     "$VAR"/"${VAR}" reference, else fails (shared by the installer's models
 #     check and the AFK launcher's baked-models check, #39 M9).
@@ -73,19 +81,31 @@ env_secret_problem() {
 #   overrides a host die() nor defers to one.
 env_die() { printf '%s\n' "ERROR: $*" >&2; exit 1; }
 
-# env_warn_perms ENVFILE
-#   The .env permission rule's launcher adapter (#114): warn on stderr iff
-#   ENVFILE exists and is not mode 0600 — the rule's wording lives ONLY here,
-#   so the two launchers cannot drift (the AFK launcher's inline stat check
-#   is gone; the TUI launcher used to say nothing). The installer applies the
-#   SAME rule by repair — chmod 600 every run (it owns the write-once file);
-#   the launchers never edit .env, so they surface and never silence. Never
-#   fatal: hygiene, not the key gate itself — a missing file is the key
-#   gate's business (its classification says so), not this warning's.
-env_warn_perms() {
+# ENV_KEYLESS_SENTINEL — the keyless sentinel constant's home (#126). pi's
+# documented dummy literal for providers that need no credential: copied
+# verbatim, never counted as a key. The parse owner (providerkeys.sh) sources
+# this module and keeps its PK_KEYLESS_SENTINEL alias pointing here, so the
+# literal exists exactly once. No other constant moves.
+ENV_KEYLESS_SENTINEL="no key required"
+
+# env_check_permissions ENVFILE
+#   The .env permission rule's fail-closed launcher check (#126, promoting
+#   #114's warn-only env_warn_perms, now deleted): refuse unless ENVFILE
+#   exists and is mode 0600. One canonical message per failure class (absent /
+#   wrong mode); the fix is one chmod or a copy of the example. The installer
+#   applies the SAME rule by repair — chmod 600 every run (it owns the
+#   write-once file); the launchers never edit .env, so they refuse instead of
+#   repairing. Hygiene was promoted to the gate: a group/other-readable file
+#   holding real keys must stop the launch, not merely nag.
+env_check_permissions() {
+  if [[ ! -f "$1" ]]; then
+    env_die "$1 missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
+  fi
   local mode
-  mode="$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null)" || return 0
-  [[ "$mode" == 600 ]] || printf '%s\n' "WARNING: $1 is not 0600 — chmod 600 $1." >&2
+  mode="$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null)" \
+    || env_die "cannot stat $1 — refusing."
+  [[ "$mode" == 600 ]] \
+    || env_die "$1 is not 0600 — chmod 600 $1, then re-run. (The file holds real keys; only you may read it.)"
 }
 
 # env_require_key ENVF KEY
@@ -131,8 +151,93 @@ env_require_provider_keys() {
   if [[ "$n" -eq 0 ]]; then
     return 0
   fi
-  env_die "$n provider key(s) missing or placeholder in $envf — every key the copied providers declare must be real before provisioning continues:
-$lines""edit $envf (0600, gitignored), paste one real key per line above, then re-run. The installer never writes .env."
+  env_die "$n provider key(s) missing or placeholder in $envf — every key the copied providers declare must be real before continuing:
+$lines""edit $envf (0600, gitignored), paste one real key per line above, then re-run."
+}
+
+# env_assert_key_agreement MODELS_JSON BAKED_NAME...
+#   The launcher-time guard that the sandbox models.json and this launcher
+#   still agree (#126, single-sourcing the three hand-copied launcher checks:
+#   #113/#124's empty-string pre-build refusal, the !command/literal shape
+#   checks and the spec §4.3 three-way equality). EVERY provider's apiKey
+#   must be absent (no credential declared — #91 soft shape), the keyless
+#   sentinel, or an env-var reference naming a baked name (env_var_ref_name —
+#   one owner); anything else refuses naming the provider and the reason-
+#   class, the value never echoed (buckets collect ALL offenders first —
+#   empty-string wins over set mismatch, so the precise class is never
+#   starved into the misleading refs message). The DECLARED name set must
+#   equal the baked set — a mismatch names both lists, remedy re-run
+#   bin/init-repo.sh. A missing/unparseable models.json and a missing node
+#   refuse explicitly (fail-closed, no silent pass). Node-inline JSON walk;
+#   classification stays here (NUL-framed wire, the parse owner's shape).
+env_assert_key_agreement() {
+  local models="$1"; shift
+  local wiref rc=0 empties="" commands="" literals="" declared=""
+  local refname="" declared_sorted="" expected="" name flag raw
+  command -v node >/dev/null 2>&1 \
+    || env_die "node not found — the launcher cannot verify $models against the baked key names; install node (https://nodejs.org), then re-run."
+  [[ -f "$models" ]] \
+    || env_die "$models missing — run bin/init-repo.sh to provision (models.json, the guards and both launchers must agree), then re-run."
+  # node walks the JSON and writes a NUL-framed wire (name\0flag\0value\0 per
+  # provider; command substitution would strip the NULs — the parse owner
+  # rides a temp file for the same reason). Exit 3 = malformed: node's one-
+  # line stderr note lands on the launcher's stderr, then the explicit
+  # refusal below — fail-closed, never a silent pass.
+  wiref="$(mktemp "${TMPDIR:-/tmp}/envagree.XXXXXX")" || env_die "cannot create a temp file — refusing."
+  if ! MODELS_FILE="$models" WIRE_OUT="$wiref" node -e '
+    const fs = require("fs");
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(process.env.MODELS_FILE, "utf8")); }
+    catch { process.stderr.write("envcheck: cannot parse " + process.env.MODELS_FILE + " as JSON\n"); process.exit(3); }
+    const provs = doc && typeof doc === "object" && doc.providers
+      && typeof doc.providers === "object" && !Array.isArray(doc.providers)
+      ? doc.providers : null;
+    if (!provs) { process.stderr.write("envcheck: no providers object in " + process.env.MODELS_FILE + "\n"); process.exit(3); }
+    let out = "";
+    for (const [name, p] of Object.entries(provs)) {
+      const raw = p && typeof p === "object" && Object.prototype.hasOwnProperty.call(p, "apiKey")
+        ? p.apiKey : undefined;
+      out += name + "\0" + (raw === undefined ? "a" : typeof raw === "string" ? "s" : "o") + "\0"
+        + (typeof raw === "string" ? raw : "") + "\0";
+    }
+    fs.writeFileSync(process.env.WIRE_OUT, out);
+  '; then
+    rm -f "$wiref"
+    env_die "cannot read $models as a providers file — run bin/init-repo.sh to re-provision, then re-run."
+  fi
+  while IFS= read -r -d '' name && IFS= read -r -d '' flag && IFS= read -r -d '' raw; do
+    case "$flag" in
+      a) : ;;                                   # no apiKey field — #91 soft shape
+      o) empties+="${empties:+, }$name" ;;      # non-string — the empty_credential class (parse-owner parity)
+      s)
+        if [[ "$raw" == "$ENV_KEYLESS_SENTINEL" ]]; then :   # keyless sentinel — copied verbatim
+        elif refname="$(env_var_ref_name "$raw")" && [[ -n "$refname" ]]; then
+          declared+="$refname "
+        elif [[ -z "$raw" ]]; then
+          empties+="${empties:+, }$name"          # the #113 class — pi rejects the whole file
+        elif [[ "$raw" == '!'* ]]; then
+          commands+="${commands:+, }$name"        # would run per request inside the sandbox
+        else
+          literals+="${literals:+, }$name"        # literal key — never baked, never copied
+        fi ;;
+    esac
+  done < "$wiref"
+  rm -f "$wiref"
+  if [[ -n "$empties" ]]; then
+    env_die "$models has an empty-string apiKey (provider(s): $empties) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in .sandcastle/.env) or remove the field, then re-run."
+  fi
+  if [[ -n "$commands" ]]; then
+    env_die "$models has a !command credential (provider(s): $commands) — a command credential would run per request inside the sandbox, where no host secret belongs. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in .sandcastle/.env), then re-run."
+  fi
+  if [[ -n "$literals" ]]; then
+    env_die "$models has a provider credential that is neither an env-var reference nor the keyless sentinel (provider(s): $literals) — literal keys and !commands must never be baked or copied. Fix ~/.pi/agent/models.json (re-run bin/init-repo.sh), then re-run."
+  fi
+  declared_sorted="$(printf '%s' "$declared" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')"
+  declared_sorted="${declared_sorted% }"
+  expected="$(printf '%s\n' "$@" | sort | tr '\n' ' ')"; expected="${expected% }"
+  if [[ "$declared_sorted" != "$expected" ]]; then
+    env_die "$models declares key refs [$declared_sorted] but this launcher was built for [$expected] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree)."
+  fi
 }
 
 # env_var_ref_name VALUE

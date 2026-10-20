@@ -431,7 +431,12 @@ test("the owner classifies through envcheck.sh and never re-implements the ref s
   assert.match(src, /source "\$PROVIDERKEYS_DIR\/envcheck\.sh"/, "must reuse envcheck.sh");
   assert.match(src, /env_var_ref_name/, "classification must go through env_var_ref_name");
   assert.ok(!src.includes("^\\$\\{?"), "the ref regex must live only in envcheck.sh");
-  assert.ok(!readFileSync(ENVCHECK, "utf8").includes("no key required"), "the sentinel vocabulary stays in the owner");
+  // #126: the sentinel constant's home is envcheck.sh — the owner aliases it
+  // (PK_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL") and no longer assigns the
+  // literal itself.
+  assert.match(readFileSync(ENVCHECK, "utf8"), /^ENV_KEYLESS_SENTINEL="no key required"$/m, "the sentinel constant lives in the module (#126)");
+  assert.match(src, /^PK_KEYLESS_SENTINEL="\$ENV_KEYLESS_SENTINEL"$/m, "the owner sources it under its PK_ alias (#126)");
+  assert.ok(!/^PK_KEYLESS_SENTINEL="no key required"/m.test(src), "the owner must not re-assign the literal");
 });
 
 // --- the installer wiring (#91) ----------------------------------------------
@@ -458,8 +463,9 @@ test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () 
   assert.match(afk, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "afk.sh render must bake the derived names");
   assert.match(tui, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "tui.sh render must bake the derived names");
   for (const [name, tpl] of [["afk.sh.tpl", readFileSync(TPL_AFK, "utf8")], ["tui.sh.tpl", readFileSync(TPL_TUI, "utf8")]]) {
-    assert.match(tpl, /for k in __PROVIDER_KEY_NAMES__ GH_TOKEN; do/, `${name} must take the names from the render value`);
-    assert.ok(!tpl.includes("for k in GREENPT_API_KEY"), `${name} must not hardcode the credential-name list`);
+    assert.match(tpl, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, `${name} must take the names from the render value`);
+    assert.match(tpl, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, `${name} must bake the names into the module-owned agreement call (#126)`);
+    assert.ok(!tpl.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), `${name} must not hardcode the credential-name list`);
   }
 });
 

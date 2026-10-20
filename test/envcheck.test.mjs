@@ -238,32 +238,174 @@ test("A1: a real unquoted value stays 'ok' — the new refusal must not over-blo
 });
 
 // --- .env 0600 hygiene: one module-owned rule, launcher parity (#114) ------
-// The installer applies the rule by repair (chmod 600 every run — it owns
-// the write-once file); the launchers cannot edit .env, so they surface the
-// same module-owned warning. Three adapters, one rule, one wording.
+// Promoted to fail-closed in #126: the launchers REFUSE via the module's
+// env_check_permissions (interface tests above); the installer applies the
+// SAME rule by repair (chmod 600 every run). The warn-only env_warn_perms
+// adapter is gone — the #114-era module tests are superseded by the #126
+// interface tests (absent / non-0600 / 0600) and the executed launcher
+// parity in test/keygate.test.mjs.
 
-test("A1/#114: env_warn_perms warns on a non-0600 .env — file named, fix stated, value never read", () => {
-  withEnvFile("GH_TOKEN=ghp_realvalue123\n", (f) => {
+// --- #126: the key gate's remaining checks become module-owned -------------
+//
+// Two new interface functions, red first:
+//   env_check_permissions ENVFILE — the .env 0600 + existence rule goes
+//   fail-closed for the launchers (was warn-only parity, #114): absent and
+//   wrong-mode each get one canonical message; the fix is one chmod (the
+//   installer applies the SAME rule by repair — chmod 600 every run).
+//   env_assert_key_agreement MODELS_JSON BAKED_NAME... — the launcher-time
+//   guard that the sandbox models.json and the baked key names still agree:
+//   every provider's apiKey must be absent, the keyless sentinel, or an
+//   env-var reference naming a baked name (via env_var_ref_name — one
+//   owner); empty string, !command and literals refuse naming the provider
+//   and the reason-class; the declared-name set must equal the baked set.
+//   Subsumes #113/#124's launcher-side EMPTY_KEYED checks and the hand-
+//   copied three-way equality blocks (deleted from both templates).
+
+const TPL_TUI = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
+const AGREE_MODELS = JSON.stringify({
+  providers: {
+    greenpt: { apiKey: "$GREENPT_API_KEY" },
+    tensorx: { apiKey: "${TENSORX_API_KEY}" },
+    splash: { apiKey: "no key required" },
+    omega: {},
+  },
+});
+
+function withModels(body, fn) {
+  const dir = mkdirSync(join(tmpdir(), "envagree-"), { recursive: true });
+  const f = join(dir, "models.json");
+  writeFileSync(f, body);
+  try {
+    return fn(f);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("#126: env_check_permissions refuses an absent .env — file named, fix stated", () => {
+  const r = runLib(`env_check_permissions "${join(tmpdir(), "envcheck-nope", ".env")}"`);
+  assert.equal(r.status, 1, "absent must refuse (fail-closed), not warn");
+  assert.match(r.stderr, /ERROR: /, "the module owns the refusal rendering");
+  assert.match(r.stderr, /missing/);
+  assert.match(r.stderr, /envcheck-nope\/\.env/, "the message names the file");
+  assert.match(r.stderr, /re-run/, "the message states the fix");
+});
+
+test("#126: env_check_permissions refuses a non-0600 .env — file named, fix stated, value never echoed", () => {
+  withEnvFile("GREENPT_API_KEY=sk_realvalue123\n", (f) => {
     chmodSync(f, 0o644);
-    const r = runLib(`env_warn_perms "${f}"`);
-    assert.equal(r.status, 0, "hygiene, not the key gate — never fatal");
-    assert.match(r.stderr, /WARNING: /);
+    const r = runLib(`env_check_permissions "${f}"`);
+    assert.equal(r.status, 1, "a group/other-readable .env must refuse, not warn");
     assert.match(r.stderr, /is not 0600 — chmod 600/);
-    assert.ok(r.stderr.includes(f), "the warning must name the file");
-    assert.ok(!r.stderr.includes("ghp_realvalue123"), "the value must never be echoed");
+    assert.ok(r.stderr.includes(f), "the message names the file");
+    assert.ok(!r.stderr.includes("sk_realvalue123"), "the value must never be echoed");
   });
 });
 
-test("#114: env_warn_perms is silent on 0600 and on a missing file", () => {
-  withEnvFile("GH_TOKEN=ghp_x\n", (f) => {
+test("#126: env_check_permissions passes a 0600 .env silently", () => {
+  withEnvFile("GREENPT_API_KEY=sk_x\n", (f) => {
     chmodSync(f, 0o600);
-    const r = runLib(`env_warn_perms "${f}"`);
-    assert.equal(r.status, 0);
-    assert.equal(r.stderr, "", "a 0600 .env must not warn");
+    const r = runLib(`env_check_permissions "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
   });
-  const r = runLib(`env_warn_perms "${join(tmpdir(), "envcheck-nope", ".env")}"`);
-  assert.equal(r.status, 0);
-  assert.equal(r.stderr, "", "a missing file is the key gate's business, not the perms warning's");
+});
+
+test("#126: env_assert_key_agreement passes full agreement — refs naming baked names, sentinel, absent field", () => {
+  withModels(AGREE_MODELS, (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+  });
+});
+
+test("#126: env_assert_key_agreement refuses an empty-string apiKey — provider named, before any build", () => {
+  withModels(JSON.stringify({ providers: { greenpt: { apiKey: "" }, tensorx: { apiKey: "${TENSORX_API_KEY}" } } }), (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /empty-string apiKey/);
+    assert.match(r.stderr, /greenpt/);
+    assert.match(r.stderr, /re-run/, "the message states the fix");
+  });
+});
+
+test("#126: env_assert_key_agreement refuses a !command credential — provider named", () => {
+  withModels(JSON.stringify({ providers: { greenpt: { apiKey: "!cat /tmp/secret" } } }), (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /!command/);
+    assert.match(r.stderr, /greenpt/);
+    assert.ok(!r.stderr.includes("/tmp/secret"), "the value must never be echoed");
+  });
+});
+
+test("#126: env_assert_key_agreement refuses a literal credential — provider named", () => {
+  withModels(JSON.stringify({ providers: { greenpt: { apiKey: "sk-literal-key-value" } } }), (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /neither an env-var reference nor the keyless sentinel/);
+    assert.match(r.stderr, /greenpt/);
+    assert.ok(!r.stderr.includes("sk-literal-key-value"), "the value must never be echoed");
+  });
+});
+
+test("#126: env_assert_key_agreement refuses a declared set that differs from the baked set — both named, remedy given", () => {
+  withModels(JSON.stringify({ providers: { greenpt: { apiKey: "$WRONG_API_KEY" } } }), (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /declares key refs \[WRONG_API_KEY\]/);
+    assert.match(r.stderr, /built for \[GREENPT_API_KEY\]/);
+    assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
+  });
+});
+
+test("#126: env_assert_key_agreement refuses a missing models.json explicitly (no silent pass)", () => {
+  const r = runLib(`env_assert_key_agreement "${join(tmpdir(), "envagree-nope", "models.json")}" GREENPT_API_KEY`);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /missing/);
+  assert.match(r.stderr, /envagree-nope\/models\.json/, "the message names the file");
+});
+
+test("#126: env_assert_key_agreement refuses an unparseable models.json explicitly (no silent pass)", () => {
+  withModels("{not json", (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY`);
+    assert.equal(r.status, 1, "malformed JSON must refuse, never pass");
+    assert.match(r.stderr, /models\.json/, "the refusal names the file");
+  });
+});
+
+test("#126: env_assert_key_agreement refuses explicitly when node is absent (fail-closed, no silent pass)", () => {
+  withModels(AGREE_MODELS, (m) => {
+    // Absolute bash + a PATH with no node: the JSON walk must fail loudly,
+    // not "agree" silently.
+    const r = spawnSync("/bin/bash", ["-c", 'source "$LIB" || exit 9\nenv_assert_key_agreement "$1" GREENPT_API_KEY', "run", "--", m], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: "/nonexistent-envcheck-stub", LIB },
+    });
+    assert.equal(r.status, 1, "a missing node must refuse, never pass");
+    assert.match(r.stderr, /node not found/);
+  });
+});
+
+test("#126: both launcher templates call the same module checks in the same order — and no hand-copied blocks", () => {
+  const seq = [
+    /env_check_permissions "\$ENVF"/,
+    /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/,
+    /env_require_key "\$ENVF" GH_TOKEN/,
+    /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/,
+  ];
+  for (const tpl of [TPL_AFK, TPL_TUI]) {
+    const src = readFileSync(tpl, "utf8");
+    let last = -1;
+    for (const re of seq) {
+      const i = src.search(re);
+      assert.ok(i > last, `${tpl} must call env_check_permissions → env_require_provider_keys → env_require_key GH_TOKEN → env_assert_key_agreement, in that order (missing: ${re})`);
+      last = i;
+    }
+    for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED"]) {
+      assert.ok(!src.includes(gone), `${tpl} must not keep the hand-copied ${gone} block — the module owns the check (#126)`);
+    }
+  }
 });
 
 // --- env_require_key: the canonical refusal (#56) -----------------------
@@ -489,10 +631,11 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
   const afk = readFileSync(AFK, "utf8");
   const owner = readFileSync(OWNER, "utf8");
   // #90: the installer no longer parses refs at all — the parse owner does,
-  // through envcheck.sh's env_var_ref_name; the launcher classifies its
-  // equality check through the same function (#91).
+  // through envcheck.sh's env_var_ref_name; #126 moved the launcher-side
+  // classification into the module too (env_assert_key_agreement), so NO
+  // adapter re-implements the ref shape any more.
   assert.match(owner, /env_var_ref_name/, "the parse owner must classify refs via env_var_ref_name");
-  assert.match(afk, /env_var_ref_name/, "afk.sh must classify refs via env_var_ref_name");
+  assert.ok(!afk.includes("env_var_ref_name"), "afk.sh must not classify refs itself (#126: the module's agreement check owns the shape)");
   for (const [name, src] of [["installer", installer], ["afk.sh", afk]]) {
     assert.ok(!src.includes("sed -E 's/^\\$"), `${name} must not carry the hand-copied sed extraction`);
     assert.ok(!src.includes("\\{?[A-Za-z_][A-Za-z0-9_]*\\}?"), `${name} must not carry the hand-copied ref regex`);
@@ -506,25 +649,36 @@ test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launc
   assert.match(src, /cp "\$SCRIPT_DIR\/lib\/envcheck\.sh" bin\/lib\/envcheck\.sh/, "the lib must be installed next to the generated launchers");
 });
 
-test("AFK launcher preflight gates via the module and asserts three-way equality (#91)", () => {
+test("AFK launcher preflight gates via the module — the four module-owned checks, no hand-copied blocks (#126)", () => {
   const src = readFileSync(AFK, "utf8");
   assert.match(src, /source bin\/lib\/envcheck\.sh/, "afk.sh must source the shipped lib");
-  assert.match(src, /env_require_key "\$ENVF" "\$k"/, "the preflight must refuse via env_require_key");
+  // The collapse (#126): the launcher calls the module checks IN ORDER —
+  // permissions, collect-all provider keys, GH_TOKEN, agreement — and keeps
+  // NO hand-copied equivalents (they were the drift the module exists to
+  // prevent).
+  let last = -1;
+  for (const re of [
+    /env_check_permissions "\$ENVF"/,
+    /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/,
+    /env_require_key "\$ENVF" GH_TOKEN/,
+    /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/,
+  ]) {
+    const i = src.search(re);
+    assert.ok(i > last, `afk.sh must call the module checks in order (missing: ${re})`);
+    last = i;
+  }
+  for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", 'env_require_key "$ENVF" "$k"']) {
+    assert.ok(!src.includes(gone), `afk.sh must not keep the hand-copied ${gone} block (#126)`);
+  }
   assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the launcher");
   assert.ok(!src.includes("placeholder $k in $ENVF"), "the old inline per-classification die messages must be gone");
   assert.ok(!src.includes("!= PASTE_*"), "the old quote-blind placeholder check must be gone");
-  // M9's hardcoded single-name re-check is gone; #91 replaces it with the
-  // three-way equality between models.json's declared refs and the baked
-  // guard names (spec §4.3).
   assert.ok(!src.includes('"$REF_NAME" == "GREENPT_API_KEY"'), "the hardcoded M9 re-check must be gone");
-  assert.match(src, /DECLARED="\$\(node -e/, "the launcher must extract the declared refs from models.json");
-  assert.match(src, /\[\[ "\$DECLARED" == "\$EXPECTED" \]\]/, "the launcher must assert declared == baked");
-  assert.match(src, /models\.json, the guards and both launchers must agree/, "the refusal must point at the re-run remedy");
-  // Copy-all shape check: literal keys and !commands must never be baked.
-  assert.match(src, /neither an env-var reference nor the keyless sentinel/, "the shape check must refuse non-servable credentials");
-  // The baked-file smoke is a byte-compare, provider-agnostic.
+  // The refusal wordings moved module-side (#126); the byte-compare smoke
+  // stays launcher-side (it proves the bake, not the shapes).
   assert.match(src, /cmp -s - "\$MODELS"/, "the smoke must compare the baked models.json byte-for-byte");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the launcher");
+  assert.match(readFileSync(LIB, "utf8"), /neither an env-var reference nor the keyless sentinel/, "the shape refusal's wording lives ONLY in the module (#126)");
 });
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
