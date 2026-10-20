@@ -520,7 +520,11 @@ test("the sandbox models.json of THIS repo is the copy-all shape (translated, se
 // required") and blocked every copy-all run with a keyless provider. Spec
 // §4.2: the copy dies STRUCTURALLY, not by grep. The exact gate
 // construction is exercised here — under set -euo pipefail, as the
-// installer runs.
+// installer runs. What the re-run buys beyond re-testing the source:
+// pk_parse flags the classes the old JSON matcher was blind to (a non-string
+// apiKey, a $-prefixed non-reference) and catches any value corruption in
+// translate's re-serialization; secret_literal_in keeps the whole-file
+// shape scan.
 const GATE_SCRIPT =
   'set -euo pipefail\n' +
   'source "$1"\n' +
@@ -566,12 +570,29 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
     // the pk_parse path, not by secret_literal_in: this is what proves the
     // swap is behavior-preserving (the old JSON matcher caught it too).
     const literal = run("literal.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "hunter2" } } });
+    assert.equal(literal.status, 0, "the gate must complete, not die under set -e (condition-driven capture)");
     assert.match(literal.stdout, /^REFUSE/, "a generic literal apiKey must be refused");
     assert.match(literal.stdout, /tensorx\tnot_ref/, "the refusal names the provider and the parse owner's class");
 
+    // Realistic per-family literals must be refused BY THE GATE COMPOSITION
+    // (the old matcher caught shaped keys too; the swap must not narrow
+    // detection — these go through the full gate, not the bare matcher):
+    for (const key of ["sk-proj-4fY9xQ2mLp8TnRvKwZ3aBcDd", "ghp_16CharactersXx", "github_pat_11ABCDEFG0aA", "xoxb-123456789012", "AKIAIOSFODNN7EXAMPLE"]) {
+      const shaped = run("shaped.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: key } } });
+      assert.match(shaped.stdout, /^REFUSE/, `a realistic literal key (${key.slice(0, 10)}…) must be refused by the gate`);
+    }
+
+    // STRICTER than the old matcher, not weaker: a value starting with $
+    // slipped past the old "[^"]-not-$ shape when it was not a real env-var
+    // reference; env_var_ref_name refuses it.
+    const dollar = run("dollar.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "$1x not a ref" } } });
+    assert.match(dollar.stdout, /^REFUSE/, "a $-prefixed non-reference must be refused (the old matcher was blind to it)");
+
     // Fail closed: a copy the parse owner cannot read refuses even though
-    // PK_VIOLATIONS is then empty.
+    // PK_VIOLATIONS is then empty — and the gate completes rather than
+    // dying, proving the marker path is set -e-safe.
     const broken = run("broken.json", "this is not json\n", true);
+    assert.equal(broken.status, 0, "the marker path must complete, not abort the run");
     assert.match(broken.stdout, /^REFUSE/, "an unparseable copy must refuse (fail closed)");
     assert.match(broken.stdout, /__pk_parse_failed__/, "the parse-failure marker fires");
   } finally {
