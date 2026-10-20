@@ -116,16 +116,30 @@ test("test.yml installs gitleaks before the suite and refuses a skip afterwards"
   assert.match(yml, /--test-reporter=tap/, "the log this verdict parses must be pinned to TAP, not left to the default reporter");
 });
 
-test("the gitleaks pin lives once under .github/, and both workflows use it", () => {
+test("the gitleaks pin lives once under .github/, and exactly the gitleaks workflows install it", () => {
   const asset = /gitleaks_(\d+\.\d+\.\d+)_linux_x64\.tar\.gz/;
   const sha = /\b([0-9a-f]{64})\b/g;
   const action = readFileSync(ACTION, "utf8");
   assert.ok(asset.test(action) && sha.test(action), `the composite action must carry the version and sha256 (${ACTION})`);
+  // (a) No workflow carries its own copy of the pin — asserted over ALL files
+  // in the directory, so a new workflow cannot quietly inline the asset/sha.
   for (const wf of readdirSync(WORKFLOWS)) {
     const text = readFileSync(join(WORKFLOWS, wf), "utf8");
     assert.ok(!asset.test(text), `${wf} must not carry its own copy of the pin — use ./.github/actions/install-gitleaks`);
-    assert.match(text, /\.\/\.github\/actions\/install-gitleaks/, `${wf} must install gitleaks through the shared action`);
   }
+  // (b) Exact set, not a loop over every workflow: test.yml and secret-scan.yml
+  // are the two that install gitleaks — workflow-lint.yml (#143) deliberately
+  // does not (no gitleaks there), so "every workflow installs it" was the
+  // wrong model and went red the moment a third workflow existed.
+  const GITLEAKS_USERS = ["secret-scan.yml", "test.yml"];
+  const installing = readdirSync(WORKFLOWS)
+    .filter((wf) => readFileSync(join(WORKFLOWS, wf), "utf8").includes("./.github/actions/install-gitleaks"))
+    .sort();
+  assert.deepEqual(
+    installing,
+    GITLEAKS_USERS,
+    "exactly test.yml and secret-scan.yml must install gitleaks — a workflow silently dropping the install (or an unneeded one adding it) must fail here",
+  );
 });
 
 test("the pin agrees with the install hint the local gate prints", () => {

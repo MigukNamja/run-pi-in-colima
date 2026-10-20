@@ -45,6 +45,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # #143: the SAME lint the dedicated workflow-lint job runs — first thing
+      # after checkout, BEFORE npm ci. This is not redundancy with
+      # workflow-lint.yml: it is the step that reports a broken
+      # workflow-lint.yml, which cannot report itself. No matter which
+      # workflow file breaks, some OTHER workflow still starts and lints the
+      # directory, with a readable log:
+      #
+      #   broken file       | run that reports it, with a readable log
+      #   ------------------+------------------------------------------
+      #   test.yml          | workflow-lint
+      #   workflow-lint.yml | test.yml (this step)
+      #   secret-scan.yml   | test.yml and workflow-lint
+      #
+      # No path arguments: no-arg actionlint lints all of .github/workflows/
+      # and auto-discovers new files.
+      - name: Install actionlint (checksum-pinned, shared with workflow-lint)
+        uses: ./.github/actions/install-actionlint
+
+      - name: Lint every workflow file
+        run: '"$ACTIONLINT_BIN"'
+
       - name: Set up Node
         uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
         with:

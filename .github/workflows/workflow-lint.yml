@@ -1,0 +1,45 @@
+name: workflow-lint
+
+# Lints every .github/workflows/*.yml with actionlint (pinned by sha256 in
+# ./.github/actions/install-actionlint) on every branch push and every PR.
+#
+# Why a DEDICATED workflow (issue #143): a lint step that lives only in
+# test.yml cannot report a broken test.yml — GitHub never starts the run, so
+# the step never executes. The #139 incident was exactly that shape (run
+# 39490070314: two YAML typos, conclusion `failure`, zero jobs, no log at
+# all). With this file in place, some OTHER workflow still starts and lints
+# the directory no matter which workflow file broke:
+#
+#   broken file       | run that reports it, with a readable log
+#   ------------------+------------------------------------------
+#   test.yml          | workflow-lint (this file)
+#   workflow-lint.yml | test.yml (the step right after its checkout)
+#   secret-scan.yml   | test.yml and workflow-lint
+#
+# No npm ci, no node: this job must be able to run when the suite cannot.
+# The binary runs with NO path arguments on purpose: no-arg actionlint lints
+# all of .github/workflows/ and auto-discovers new files — explicit paths
+# would silently skip the next workflow file someone adds.
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint (workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install actionlint (checksum-pinned, shared with the test job)
+        uses: ./.github/actions/install-actionlint
+
+      # No path arguments: the whole directory, new files auto-discovered.
+      - name: Lint every workflow file
+        run: '"$ACTIONLINT_BIN"'
