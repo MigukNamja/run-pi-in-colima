@@ -255,7 +255,7 @@ test("pk_report: an unchanged run collapses to one line", () => {
   assert.match(out, /changed=0/);
   assert.match(out, /write=0/, "unchanged is the only kind that discards the pending copy");
   assert.equal((out.match(/^line=/gm) || []).length, 1, "collapsed = exactly one report line");
-  assert.match(out, /line=models\.json: unchanged — provider set still greenpt gone \(collapsed; the image build hash is untouched\)/);
+  assert.match(out, /line=models\.json: unchanged — provider set still greenpt gone \(collapsed; nothing to do\)/);
 });
 
 test("pk_report: a provider delta reports added/removed plus the rebuild consequence", () => {
@@ -264,7 +264,7 @@ test("pk_report: a provider delta reports added/removed plus the rebuild consequ
   assert.match(out, /changed=1/);
   assert.match(out, /write=1/);
   assert.match(out, /line=models\.json: provider set changed — added: fresh; removed: gone \(now: greenpt fresh\)/);
-  assert.match(out, /line=a changed models\.json invalidates the image build — skipping the build leaves the rebuild to the launchers \(build-if-needed\)/);
+  assert.match(out, /line=a changed models\.json takes effect on the next container launch — no image rebuild needed \(config is mounted \+ copied at start, ADR-0007\)/);
 });
 
 test("pk_report: removal-only deltas say added: none; content-only changes keep the set line", () => {
@@ -285,7 +285,7 @@ test("pk_report: removal-only deltas say added: none; content-only changes keep 
   assert.match(out, /kind=content_changed/);
   assert.match(out, /changed=1/);
   assert.match(out, /write=1/);
-  assert.match(out, /line=models\.json: provider set unchanged \(greenpt gone\) but content changed — the image build is invalidated; skipping the build leaves the rebuild to the launchers \(build-if-needed\)/);
+  assert.match(out, /line=models\.json: provider set unchanged \(greenpt gone\) but content changed — takes effect on the next container launch; no image rebuild needed \(config is mounted \+ copied at start, ADR-0007\)/);
 });
 
 test("the write verdict applied end to end: only `unchanged` discards the generated models.json (#96)", () => {
@@ -418,26 +418,26 @@ test("installer wiring: generate_models_file reports via pk_report and honors it
     /if \[\[ "\$PK_REPORT_WRITE" == "1" \]\]; then\n  mv "\$MODELS_FILE\.new" "\$MODELS_FILE"/,
     "the write decision keys off the report's write verdict — a first copy-all run must write (#96)",
   );
-  assert.match(
-    src,
-    /if \[\[ "\$PK_REPORT_CHANGED" == "1" \]\]; then\n  MODELS_BUILD_INVALIDATED=1/,
-    "the build verdict feeds only the --skip-build warning, never the write decision",
-  );
   assert.match(src, /done <<< "\$PK_REPORT_TEXT"/, "the report always prints");
-  for (const gone of ["matches host config (unchanged)", "host config changed — image rebuild required", "generated from host config"]) {
-    assert.ok(!src.includes(gone), `the pre-#93 report line must be replaced: "${gone}"`);
+  // ADR-0007: the BUILD verdict is gone — models.json is not an image input,
+  // so there is no MODELS_BUILD_INVALIDATED flag and no --skip-build warning
+  // keyed on it (a config change costs zero rebuilds).
+  assert.ok(!src.includes("MODELS_BUILD_INVALIDATED"), "the build verdict must be gone (config is mounted, not baked — ADR-0007)");
+  for (const gone of ["matches host config (unchanged)", "host config changed — image rebuild required", "generated from host config", "invalidates the image build"]) {
+    assert.ok(!src.includes(gone), `the stale report line must be replaced: "${gone}"`);
   }
 });
 
-test("MODELS_BUILD_INVALIDATED survives generate_models_file: the --skip-build warning reads the report's build verdict", () => {
-  // Regression pin: d2531d3 added MODELS_CHANGED (renamed in #96, which also
-  // split off the write decision) to the function's local list, so the
-  // --skip-build branch read an unset variable (#93's consequence line
-  // depends on the value propagating).
+test("models.json is never an image input (ADR-0007): the build hashes cover the Dockerfile + entrypoint only", () => {
+  // Regression pin for the ADR-0007 un-baking: neither build's hash inputs
+  // may include the staged config; both must include the entrypoint script.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE/, "the local list must not contain MODELS_BUILD_INVALIDATED");
-  assert.ok(!/local [^\n]*MODELS_BUILD_INVALIDATED/.test(src), "MODELS_BUILD_INVALIDATED must stay global");
-  const warnAt = src.indexOf('if [[ "$MODELS_BUILD_INVALIDATED" -eq 1 ]]; then');
-  const fnAt = src.indexOf("generate_models_file()");
-  assert.ok(warnAt > fnAt, "the consumer must read the variable after the function returns");
+  assert.match(src, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
+  assert.match(src, /HASH_INPUTS=\("\$DF" \.sandcastle\/entrypoint\.sh\)/, "interactive hash: Dockerfile + entrypoint.sh");
+  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src), "no hash input may name models.json");
+  // The launchers agree (same inputs, same formula).
+  for (const tpl of ["bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl"]) {
+    const lsrc = readFileSync(resolve(import.meta.dirname, "..", tpl), "utf8");
+    assert.ok(!/image_hash_compute[^\n]*models\.json/.test(lsrc) && !/H_INPUTS=\([^\n]*MODELS/.test(lsrc), `${tpl}: config must not be a launcher hash input`);
+  }
 });

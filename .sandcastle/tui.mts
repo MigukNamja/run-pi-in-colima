@@ -56,6 +56,23 @@ const skillsMounts = existsSync(SKILLS_DIR)
   ? [{ hostPath: SKILLS_DIR, sandboxPath: "/home/agent/.agents/skills", readonly: true }]
   : [];
 
+// Config staging (ADR-0007): the provisioned config is mounted read-only at
+// /home/agent/.sandcastle-config/ and the image's ENTRYPOINT wrapper copies
+// it into /home/agent/.pi/agent/ at container start — nothing config-ish is
+// baked, so provider/advisor edits take effect on the next launch without a
+// rebuild. models.json is required (fail fast with the remedy);
+// advisor.json is optional (pi-advisor-flow defaults without it).
+if (!existsSync(".sandcastle/models.json")) {
+  console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
+  process.exit(1);
+}
+const configMounts = [
+  { hostPath: ".sandcastle/models.json", sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true },
+  ...(existsSync(".sandcastle/advisor.json")
+    ? [{ hostPath: ".sandcastle/advisor.json", sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true }]
+    : []),
+];
+
 // Env injected into the container at start (visible to the TUI's docker exec).
 const passthroughEnv: Record<string, string> = {
   // Persist TUI sessions inside the repo (gitignored) so -c / -r work across
@@ -263,7 +280,7 @@ try {
   // Pin the interactive image tag — bin/tui.sh parses THIS line and builds
   // exactly this tag (single source of truth, same pattern as main.mts for
   // bin/afk.sh). Value: sandcastle's stock defaultImageName for this repo.
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: skillsMounts }),
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts] }),
     hooks: piSyncHooks,
     env: passthroughEnv,
     ...(initialPrompt ? { prompt: initialPrompt } : {}),

@@ -49,6 +49,9 @@ const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
 const DF = "FROM scratch\n";
 const DF_AFK = "FROM scratch\n";
+// ADR-0007: the entrypoint script is an image input (hashed with the
+// Dockerfile) and its existence is pre-checked by both launchers.
+const EPI = "#!/bin/sh\nexec \"$@\"\n";
 const MODELS = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
@@ -86,10 +89,14 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
+  writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
+  chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
-  writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + MODELS) + "\n");
-  writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + MODELS) + "\n");
+  // Hash inputs are Dockerfile + entrypoint.sh (ADR-0007 — config is not an
+  // image input).
+  writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
+  writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
   setEnv(dir, envContent);
   return dir;
 }

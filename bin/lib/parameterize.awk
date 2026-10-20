@@ -1,9 +1,10 @@
 # parameterize.awk — the installer's AFK parameterization pass over main.mts,
-# spec §4 items 1–5 (docs/specs/install-refactor.md §4, ADR-0003), extracted
-# verbatim from bin/init-repo.sh (issue #34) so tests can exercise it offline:
-# test/parameterize.test.mjs. Spec §4 item 6 (the #18 errored-turn exit guard)
-# is NOT this program — bin/init-repo.sh appends it separately after run().
-# Invoked by the installer as:
+# spec §4 items 1–6 (docs/specs/install-refactor.md §4, ADR-0003; item 6 is
+# the ADR-0007 config staging added to this pass), extracted verbatim from
+# bin/init-repo.sh (issue #34) so tests can exercise it offline:
+# test/parameterize.test.mjs. Spec §4 item 7 (the #18 errored-turn exit
+# guard) is NOT this program — bin/init-repo.sh appends it separately after
+# run(). Invoked by the installer as:
 #
 #   awk -v model="$MODEL" -v model_ref="$MODEL_REF" -v thinking="$THINKING" \
 #     -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
@@ -23,6 +24,7 @@
 # verification PAT list in bin/init-repo.sh (grep loop after this pass).
 /^import / { seen_import=1; print; next }
 !guard_done && seen_import {
+  print "import { existsSync } from \"node:fs\";"
   print ""
   print "// Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env"
   print "// values must NEVER reach the container — keys come only from"
@@ -33,6 +35,23 @@
   ng = split(keys, guardkeys, " ")
   for (gi = 1; gi <= ng; gi++) print "delete process.env." guardkeys[gi] ";"
   print "delete process.env.GH_TOKEN;"
+  print ""
+  print "// Config staging (ADR-0007): the provisioned config is mounted read-only"
+  print "// at /home/agent/.sandcastle-config/ and the image's ENTRYPOINT wrapper"
+  print "// copies it into /home/agent/.pi/agent/ at container start — nothing"
+  print "// config-ish is baked, so provider/advisor edits take effect on the next"
+  print "// launch without a rebuild. models.json is required (fail fast with the"
+  print "// remedy); advisor.json is optional (pi-advisor-flow defaults without it)."
+  print "if (!existsSync(\".sandcastle/models.json\")) {"
+  print "  console.error(\"ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).\");"
+  print "  process.exit(1);"
+  print "}"
+  print "const configMounts = ["
+  print "  { hostPath: \".sandcastle/models.json\", sandboxPath: \"/home/agent/.sandcastle-config/models.json\", readonly: true },"
+  print "  ...(existsSync(\".sandcastle/advisor.json\")"
+  print "    ? [{ hostPath: \".sandcastle/advisor.json\", sandboxPath: \"/home/agent/.sandcastle-config/advisor.json\", readonly: true }]"
+  print "    : []),"
+  print "];"
   guard_done=1
 }
 $0 == "await run({" && !run_done {
@@ -48,7 +67,7 @@ $0 ~ ("^  agent: pi\\(\"" model "\"\\),$") {
   agent_done=1; next
 }
 $0 == "  sandbox: docker()," {
-  print "  sandbox: docker({ imageName: \"" image "\" }),"
+  print "  sandbox: docker({ imageName: \"" image "\", mounts: configMounts }),"
   sandbox_done=1; next
 }
 { print }

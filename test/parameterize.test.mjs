@@ -1,7 +1,8 @@
 // Seam: the installer's AFK parameterization pass over main.mts — spec §4
-// items 1–5, extracted to bin/lib/parameterize.awk (issue #34). Item 6 (the
+// items 1–6, extracted to bin/lib/parameterize.awk (issue #34). Item 7 (the
 // #18 errored-turn exit guard) is appended by bin/init-repo.sh separately and
-// is outside this program's scope. The awk program is a pure
+// is outside this program's scope. Item 6 is the ADR-0007 config staging
+// (fs import, presence guard, configMounts). The awk program is a pure
 // text→text transform (variables bound via -v, no shell interpolation), so
 // it is exercisable offline: feed a minimal stock-shaped main.mts, assert
 // the full parameterized output. The expected text below is hand-derived
@@ -53,12 +54,14 @@ await run({
 `;
 
 // Hand-derived expected output, straight from spec §4's own enumeration of
-// the pass (items 1–5; item 6 is the separately-appended #18 guard):
+// the pass (items 1–6; item 7 is the separately-appended #18 guard):
 // item 1 thinking-as-model-suffix (AFK_AGENT line; qualified ref, #92),
 // item 2 maxIterations,
-// item 3 branchStrategy, item 4 sandbox imageName, item 5 security guard.
+// item 3 branchStrategy, item 4 sandbox imageName (+ config mounts),
+// item 5 security guard, item 6 config staging (ADR-0007).
 const EXPECTED = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
+import { existsSync } from "node:fs";
 
 // Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
 // values must NEVER reach the container — keys come only from
@@ -70,6 +73,23 @@ delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
+// Config staging (ADR-0007): the provisioned config is mounted read-only
+// at /home/agent/.sandcastle-config/ and the image's ENTRYPOINT wrapper
+// copies it into /home/agent/.pi/agent/ at container start — nothing
+// config-ish is baked, so provider/advisor edits take effect on the next
+// launch without a rebuild. models.json is required (fail fast with the
+// remedy); advisor.json is optional (pi-advisor-flow defaults without it).
+if (!existsSync(".sandcastle/models.json")) {
+  console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
+  process.exit(1);
+}
+const configMounts = [
+  { hostPath: ".sandcastle/models.json", sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true },
+  ...(existsSync(".sandcastle/advisor.json")
+    ? [{ hostPath: ".sandcastle/advisor.json", sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true }]
+    : []),
+];
+
 export const template = true;
 
 const AFK_AGENT = pi("${MODEL_REF}:${THINKING}");
@@ -78,11 +98,11 @@ const runResult = await run({
   agent: AFK_AGENT,
   maxIterations: 20,
   branchStrategy: { type: "merge-to-head" },
-  sandbox: docker({ imageName: "${IMAGE}" }),
+  sandbox: docker({ imageName: "${IMAGE}", mounts: configMounts }),
 });
 `;
 
-test("parameterization pass emits spec §4 items 1–5 over a stock-shaped main.mts", () => {
+test("parameterization pass emits spec §4 items 1–6 over a stock-shaped main.mts", () => {
   const r = runPass(STOCK);
   assert.equal(r.status, 0, `pass failed (rc=${r.status}): ${r.stderr}`);
   assert.equal(r.stdout, EXPECTED);

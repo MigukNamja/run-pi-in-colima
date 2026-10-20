@@ -31,19 +31,20 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 # Install pi coding agent (run as root before USER agent)
 RUN npm install -g @earendil-works/pi-coding-agent
 
-# pi provider config — copied verbatim from the host's provider set (#91):
-# every provider, loopback baseUrls translated to host.docker.internal. API
-# keys are NOT in the image: pi interpolates the providers' \${..._API_KEY}
-# references from the container env at request time.
-# The dir must pre-exist AND be agent-owned: a root-owned /home/agent/.pi/agent
-# blocks pi's auth.json write at startup, which makes models.json fail to load
+# pi provider/advisor config is NOT baked into the image (ADR-0007): the
+# runner bind-mounts the provisioned copies read-only at
+# /home/agent/.sandcastle-config/ and the ENTRYPOINT wrapper below copies
+# them into /home/agent/.pi/agent/ at container start — provider/advisor
+# edits take effect on the next launch without a rebuild. The dirs must
+# pre-exist AND be agent-owned: a root-owned /home/agent/.pi/agent blocks
+# pi's auth.json write at startup, which makes models.json fail to load
 # entirely. Numeric IDs: the scaffold renames the node user's GID without
 # creating an "agent" group, so chown agent:agent would fail.
-RUN mkdir -p /home/agent/.pi/agent
-COPY models.json /home/agent/.pi/agent/models.json
-RUN chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi
+RUN mkdir -p /home/agent/.pi/agent /home/agent/.sandcastle-config
+COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/sandcastle-entrypoint.sh \
+ && chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi /home/agent/.sandcastle-config
 
-__ADVISOR_BLOCK__
 USER ${AGENT_UID}:${AGENT_GID}
 # Extensions baked into the image at pi user scope. The COPY is the baseline
 # (also covers non-TUI flows); pi-tui.mts additionally re-syncs the loose
@@ -96,4 +97,8 @@ WORKDIR /home/agent
 # In worktree sandbox mode, Sandcastle bind-mounts the git worktree at /home/agent/workspace
 # and overrides the working directory to /home/agent/workspace at container start.
 # Structure your Dockerfile so that /home/agent/workspace can serve as the project root.
-ENTRYPOINT ["sleep", "infinity"]
+# ENTRYPOINT wrapper (ADR-0007): copies the mounted config into pi's dir, then
+# execs the CMD — sandcastle starts containers with no command override, so
+# the wrapper always runs and the CMD is the sleep the sandbox expects.
+ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
+CMD ["sleep", "infinity"]

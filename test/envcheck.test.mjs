@@ -414,10 +414,11 @@ test("AFK launcher preflight gates via the module and asserts three-way equality
   assert.match(src, /DECLARED="\$\(node -e/, "the launcher must extract the declared refs from models.json");
   assert.match(src, /\[\[ "\$DECLARED" == "\$EXPECTED" \]\]/, "the launcher must assert declared == baked");
   assert.match(src, /models\.json, the guards and both launchers must agree/, "the refusal must point at the re-run remedy");
-  // Copy-all shape check: literal keys and !commands must never be baked.
+  // Copy-all shape check: literal keys and !commands must never reach the
+  // container (ADR-0007: the staged file is mounted at start).
   assert.match(src, /neither an env-var reference nor the keyless sentinel/, "the shape check must refuse non-servable credentials");
-  // The baked-file smoke is a byte-compare, provider-agnostic.
-  assert.match(src, /cmp -s - "\$MODELS"/, "the smoke must compare the baked models.json byte-for-byte");
+  // ADR-0007: the byte-compare smoke is GONE — config is mounted, not baked.
+  assert.ok(!src.includes('cmp -s - "$MODELS"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the launcher");
 });
 

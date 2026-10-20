@@ -134,7 +134,9 @@ GitHub CLI: baked into BOTH images at build time via the stock github-issues
 apt recipe (the same GITHUB_CLI_TOOLS block `sandcastle init` emits) — no
 runtime download, no cache, no flag. The interactive image additionally
 bakes your pi extensions, context files, and fd/ripgrep/uv; the AFK image is
-the trimmed stock posture (git/curl/jq + gh + pi + models.json).
+the trimmed stock posture (git/curl/jq + gh + pi). Neither image bakes
+config: models.json and advisor.json are mounted at container start and
+copied in by the image's entrypoint wrapper (ADR-0007).
 
 Uninstall: run bin/init-repo.sh --clean to remove everything the installer
 put in the repo: the whole .sandcastle/ tree (including .env — your
@@ -168,16 +170,20 @@ at build time (bare ranges, mirroring your host settings.json) — pin
 name@version in NPM_EXTENSIONS if you need reproducible builds. The AFK
 image (sandcastle:<repo>-afk) bakes none of this — it is the trimmed stock
 posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
-and the generated models.json.
+— config arrives via the run-time mount (ADR-0007), never baked.
 
 Pi context: your host ~/.pi/agent/APPEND_SYSTEM.md and AGENTS.md are copied
 into .sandcastle/.pi/agent (same filenames, tracked in git), baked into the
 image at pi user scope and re-synced at every TUI start (same freshness model
 and in-container-edit caveat as the extensions) — so the sandbox mirrors your
-local agentic setup. The image build hash covers Dockerfile + models.json
-(plus advisor.json when present), NOT these .md files: host edits reach the
+local agentic setup. The image build hash covers Dockerfile + entrypoint.sh,
+NOT these .md files: host edits reach the
 TUI via the runtime sync without a rebuild; the image baseline refreshes on
-the next Dockerfile-triggered rebuild. The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
+the next Dockerfile-triggered rebuild. Config is likewise never a build
+input (ADR-0007): a provider/advisor edit takes effect on the next launch
+with no rebuild — models.json and advisor.json are regenerated from your
+host config on every provision and are untracked (never git objects).
+The AFK runner's task prompt lives in .sandcastle/prompt.md (AFK-
 owned — the interactive installer never touches it). Note: keep repos under
 /Users — colima doesn't share /tmp, so a repo there gets an EMPTY bind mount
 in the container (both slices warn about this).

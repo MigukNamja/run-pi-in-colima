@@ -498,28 +498,28 @@ pk_stale_env() {
 #     PK_REPORT_KIND     first | unchanged | content_changed | set_changed
 #     PK_REPORT_TEXT     the report lines (newline-separated, unstyled —
 #                        the caller prints each via its own info channel)
-#     PK_REPORT_CHANGED  1 when models.json content changes (invalidates
-#                        the image build), 0 otherwise (a first run has no
-#                        existing image to invalidate)
+#     PK_REPORT_CHANGED  1 when models.json content changes (config is
+#                        mounted + copied at container start — a change takes
+#                        effect on the next launch, ADR-0007), 0 otherwise
 #     PK_REPORT_WRITE    1 when the pending copy must REPLACE the file on
 #                        disk (first, content_changed, set_changed — a
 #                        first run has no baseline to preserve, so the
 #                        generated copy is the only copy), 0 for unchanged
 #                        (the baseline is already byte-identical; discard).
 #                        Deliberately a separate verdict from
-#                        PK_REPORT_CHANGED (#96): "the image build is
-#                        invalidated" and "the file must be written" are
+#                        PK_REPORT_CHANGED (#96): "the provider set changed"
+#                        and "the file must be written" are
 #                        different questions, and a first run answers yes
 #                        to one and no to the other.
 #   Lines:
 #     first:           "models.json: first copy-all run — <names> copied
 #                       verbatim from the host set (no baseline on disk)"
 #     unchanged:       "models.json: unchanged — provider set still
-#                       <names> (collapsed; the image build hash is untouched)"
+#                       <names> (collapsed; nothing to do)"
 #     content_changed: "models.json: provider set unchanged (<names>) but
-#                       content changed — the image build is invalidated;
-#                       skipping the build leaves the rebuild to the
-#                       launchers (build-if-needed)"
+#                       content changed — takes effect on the next container
+#                       launch; no image rebuild needed (config is mounted +
+#                       copied at start, ADR-0007)"
 #     set_changed:     "models.json: provider set changed — added: <…>;
 #                       removed: <…> (now: <names>)" plus the consequence
 #                       line above.
@@ -550,13 +550,13 @@ pk_report() {
   if [[ "$same_bytes" == "1" ]]; then
     PK_REPORT_KIND="unchanged"
     PK_REPORT_WRITE=0
-    PK_REPORT_TEXT="models.json: unchanged — provider set still $oneline (collapsed; the image build hash is untouched)"
+    PK_REPORT_TEXT="models.json: unchanged — provider set still $oneline (collapsed; nothing to do)"
     return 0
   fi
   PK_REPORT_CHANGED=1
   if [[ "$same_names" == "1" ]]; then
     PK_REPORT_KIND="content_changed"
-    PK_REPORT_TEXT="models.json: provider set unchanged ($oneline) but content changed — the image build is invalidated; skipping the build leaves the rebuild to the launchers (build-if-needed)"
+    PK_REPORT_TEXT="models.json: provider set unchanged ($oneline) but content changed — takes effect on the next container launch; no image rebuild needed (config is mounted + copied at start, ADR-0007)"
     return 0
   fi
   local added removed
@@ -564,6 +564,6 @@ pk_report() {
   removed="$(comm -23 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
   PK_REPORT_KIND="set_changed"
   PK_REPORT_TEXT="models.json: provider set changed — added: ${added:-none}; removed: ${removed:-none} (now: $oneline)
-a changed models.json invalidates the image build — skipping the build leaves the rebuild to the launchers (build-if-needed)"
+a changed models.json takes effect on the next container launch — no image rebuild needed (config is mounted + copied at start, ADR-0007)"
   return 0
 }

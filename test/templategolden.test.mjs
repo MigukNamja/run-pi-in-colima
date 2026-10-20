@@ -2,19 +2,21 @@
 // amendment 2026-10-18). The installer's generated payloads moved from
 // heredocs in bin/init-repo.sh to template files in bin/lib/tpl/ — six at
 // the refactor; herdr-ladder.mjs joined as a born-template seventh with the
-// degraded ladder (build ticket #67). The rendered bytes of the heredoc
+// degraded ladder (build ticket #67) and entrypoint.sh as the eighth with
+// ADR-0007 (born-template, no placeholders). The rendered bytes of the heredoc
 // migrants MUST stay identical to what the heredoc generator produced:
-// the image-input hashes cover the rendered Dockerfile and .image-build-hash
-// is compared byte-exactly, so any drift forces a pointless rebuild of both
-// images on every user's next run.
+// the image-input hashes cover the rendered Dockerfile/entrypoint and
+// .image-build-hash is compared byte-exactly, so any drift forces a pointless
+// rebuild of both images on every user's next run.
 //
 // The goldens in test/fixtures/templates/*.golden were captured from the
 // heredoc generator's output BEFORE the refactor (the tui.mts and Dockerfile
 // goldens carry the provisioning-time values frozen below: this repo's last
-// provisioning — MODEL/THINKING/IMAGE and the pinned extension list with the
-// advisor block). Blessing a new golden is a deliberate act: diff the render
-// against the old generator output, confirm the byte change is intended, and
-// accept that users rebuild their images.
+// provisioning — MODEL/THINKING/IMAGE and the pinned extension list; the
+// advisor block is gone (ADR-0007: config is mounted, not baked).
+// Blessing a new golden is a deliberate act: diff the render against the old
+// generator output, confirm the byte change is intended, and accept that
+// users rebuild their images.
 //
 // Also asserted: the six regenerated-every-run artifacts converge with the
 // live provisioned copies in THIS repo (self-hosting proof) — the ladder's
@@ -35,7 +37,7 @@ const FIXTURES = resolve(import.meta.dirname, "..", "test", "fixtures", "templat
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 
 // Provisioning-time values as frozen at capture time (2026-10-18). If the
-// generator's value sources change (NPM_EXTENSIONS, advisor block), these
+// generator's value sources change (NPM_EXTENSIONS), these
 // constants change with them — and the goldens get re-blessed together.
 // #92: the qualified model reference — resolved against the copied
 // provider set at install time and baked into the launcher. Re-blessed
@@ -59,12 +61,6 @@ const NPM_EXTENSIONS = [
   "pi-web-fetch",
 ];
 const NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}"`).join(" ") + " ";
-const ADVISOR_BLOCK = [
-  "# >>> pi-tui advisor (added by init-repo.sh) >>>",
-  "# Advisor config (pi-advisor-flow) — no literal-key patterns (checked above).",
-  "COPY --chown=${AGENT_UID}:${AGENT_GID} advisor.json /home/agent/.pi/agent/advisor.json",
-  "# <<< pi-tui advisor <<<",
-].join("\n");
 
 // Render tpl → dst via the real bash function (same bytes the installer gets).
 function render(tpl, values = []) {
@@ -163,7 +159,8 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
 });
 
 test("Dockerfile renders byte-identical to the heredoc generator's output (frozen values)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [`NPM_EXTENSIONS=${NPM_LIST}`, `ADVISOR_BLOCK=${ADVISOR_BLOCK}`]);
+  // ADR-0007: no ADVISOR_BLOCK param — the Dockerfile no longer takes one.
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [`NPM_EXTENSIONS=${NPM_LIST}`]);
   try {
     assert.ok(bytes.equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
     assert.ok(bytes.equals(readFileSync(join(LIVE, "Dockerfile"))), "Dockerfile render diverged from the live provisioned copy");
@@ -172,8 +169,18 @@ test("Dockerfile renders byte-identical to the heredoc generator's output (froze
   }
 });
 
+test("entrypoint.sh renders byte-identical to its golden (ADR-0007; no placeholders)", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "entrypoint.sh.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("entrypoint.sh.golden")), "entrypoint.sh render drifted from the frozen golden");
+    assert.ok(bytes.equals(readFileSync(join(LIVE, "entrypoint.sh"))), "entrypoint.sh render diverged from the live provisioned copy");
+  } finally {
+    cleanup();
+  }
+});
+
 test("every template file has a frozen golden (and vice versa)", () => {
-  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
+  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
     const g = t.replace(/\.tpl$/, ".golden");
     assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);

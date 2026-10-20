@@ -11,15 +11,17 @@
 #   bin/tui.sh --rebuild        # force the interactive-image rebuild even if up to date
 #
 # Build-if-needed (issue #26): the interactive image is built only when its tag
-# is missing locally or its inputs (.sandcastle/Dockerfile + models.json, plus
-# advisor.json when present — the same hash formula and .image-build-hash file
-# bin/init-repo.sh uses, so the two never disagree) changed since the last
-# successful build. The tag is parsed FROM .sandcastle/tui.mts — the launcher
-# cannot build a tag the runner won't use — and the build passes it explicitly
-# to the same `sandcastle docker build-image` command the installer uses
-# (context: .sandcastle/, where the Dockerfile's COPYs are rooted). The hash
-# file is written only after a verified build, so a failed build retries next
-# launch.
+# is missing locally or its inputs (.sandcastle/Dockerfile + entrypoint.sh —
+# the same hash formula and .image-build-hash file bin/init-repo.sh uses, so
+# the two never disagree) changed since the last successful build. models.json
+# and advisor.json are NOT image inputs (ADR-0007): they are mounted at
+# container start and copied in by the image's entrypoint wrapper, so
+# provider/advisor edits never trigger a rebuild. The tag is parsed FROM
+# .sandcastle/tui.mts — the launcher cannot build a tag the runner won't use
+# — and the build passes it explicitly to the same
+# `sandcastle docker build-image` command the installer uses (context:
+# .sandcastle/, where the Dockerfile's COPYs are rooted). The hash file is
+# written only after a verified build, so a failed build retries next launch.
 #
 # The key gate (issues #55–#57, copy-all #91): the preflight sources
 # bin/lib/envcheck.sh and requires every key the copied providers' models.json
@@ -64,9 +66,13 @@ for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN; do
 done
 
 # --- build-if-needed: interactive image (tag parsed from the runner) ------------
-TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
+TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
 [[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
-[[ -f $DF && -f $MODELS ]] || { echo "ERROR: interactive image inputs missing ($DF / $MODELS) — run bin/init-repo.sh to provision." >&2; exit 1; }
+[[ -f $DF && -f $EPI ]] || { echo "ERROR: interactive image inputs missing ($DF / $EPI) — run bin/init-repo.sh to provision." >&2; exit 1; }
+# The staged config is a run-time mount (ADR-0007), not an image input — but
+# without it the container starts with no provider config, so fail fast with
+# the remedy instead of a cryptic sandbox-creation error.
+[[ -f $MODELS ]] || { echo "ERROR: $MODELS missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)." >&2; exit 1; }
 # Three-way equality (spec §4.3, #91): the key names the sandbox models.json
 # declares must be exactly the ones baked into this launcher (the installer
 # derived them from the same file and validated them canonical at install
@@ -92,8 +98,8 @@ source bin/lib/imagebuild.sh \
 IMG="$(image_tag_from_runner "$TUI")"
 [[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
 # Same hash inputs + formula as bin/init-repo.sh's interactive build.
-H_INPUTS=("$DF" "$MODELS")
-[[ -f .sandcastle/advisor.json ]] && H_INPUTS+=(.sandcastle/advisor.json)
+# Config files are NOT inputs (ADR-0007) — they ride the run-time mount.
+H_INPUTS=("$DF" "$EPI")
 H="$(image_hash_compute "${H_INPUTS[@]}")"
 
 if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then

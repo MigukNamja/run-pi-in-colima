@@ -44,15 +44,18 @@
 #                           still build-if-needed on first launch)
 #
 # AFK slice (spec §4, provisioned by EVERY run): stock `sandcastle init`
-# output + exactly one 6-item parameterization pass on main.mts
+# output + exactly one 7-item parameterization pass on main.mts
 # (thinking-as-model-suffix, maxIterations 20, merge-to-head,
-# docker({imageName}), host-env deletion guard, errored-turn exit guard #18)
+# docker({imageName, mounts}), host-env deletion guard, config-staging guard,
+# errored-turn exit guard #18)
 # — no other machinery (ADR-0003). Init runs in a scratch dir and its own
 # files are copied in: the §6 .env gate creates .sandcastle/ before
 # provisioning and stock scaffold refuses when that directory exists, so
 # in-repo init is impossible by design (the §4 fallback, made deterministic).
 # The AFK image (sandcastle:<repo>-afk) is built from Dockerfile.afk = init's
-# Dockerfile + the pi package rename + a models.json COPY. The runner is
+# Dockerfile + the pi package rename + the config-staging/entrypoint block
+# (ADR-0007: config is NOT baked — it is mounted at container start and
+# copied in by the image's entrypoint wrapper). The runner is
 # `npm run sandcastle` (npx tsx .sandcastle/main.mts); run() never builds
 # (spec §4). Day-2 entry: bin/afk.sh — the launcher this installer
 # writes — is ONE command: build-if-needed (hash-gated via
@@ -70,9 +73,9 @@
 # What it does (one run, both slices):
 #   1. npm-install Sandcastle + tsx + zod as repo devDependencies
 #   2. Provision the AFK slice via stock `sandcastle init` (scratch dir):
-#        - Dockerfile.afk: init's Dockerfile + the pi package rename + a
-#          models.json COPY
-#        - main.mts: init output + the 6-item parameterization pass (§4)
+#        - Dockerfile.afk: init's Dockerfile + the pi package rename + the
+#          config-staging/entrypoint block (ADR-0007)
+#        - main.mts: init output + the 7-item parameterization pass (§4)
 #        - prompt.md (only if absent — it is your task description),
 #          SETUP_ISSUE_TRACKER.md (only if init emits one), .gitignore lines,
 #          npm scripts (afk / sandcastle), .dockerignore (required
@@ -81,11 +84,11 @@
 #   3. Provision the interactive slice DIRECTLY (stock `init` is NEVER run for
 #      it — spec §3, so AFK-owned files are never emitted here):
 #        - Dockerfile: gh baked via the exact stock githubcli apt recipe,
-#          models.json COPY (generated from YOUR host ~/.pi/agent/models.json,
-#          minus secrets, dir pre-created agent-owned — root-owned breaks pi at
-#          startup), advisor.json COPY (secret-free), fd/ripgrep/uv baked as
-#          static musl binaries so containers never do runtime downloads and
-#          web_fetch has its Python runner
+#          models.json staging (generated from YOUR host ~/.pi/agent/models.json,
+#          minus secrets, mounted at container start — never baked, ADR-0007),
+#          advisor.json staging (secret-free, same treatment), fd/ripgrep/uv
+#          baked as static musl binaries so containers never do runtime
+#          downloads and web_fetch has its Python runner
 #        - .pi/ extensions (loose + baked npm list), .pi/agent context files,
 #          SETUP_ISSUE_TRACKER.md (custom variant, only if absent)
 #        - .sandcastle/.dockerignore (merged — keeps keys/session data out of
@@ -100,8 +103,10 @@
 #      are real — run 1 writes the template, run 2 provisions.
 #   5. Build BOTH images (sandcastle docker build-image) + smoke-test pi inside
 #      each — skipped automatically when an image's inputs (its Dockerfile and
-#      the baked models.json) did not change since the last successful build
-#      (tracked via .image-build-hash / .image-build-hash-afk)
+#      the entrypoint script) did not change since the last successful build
+#      (tracked via .image-build-hash / .image-build-hash-afk). Config files
+#      are NOT build inputs (ADR-0007): a provider/advisor edit takes effect
+#      on the next container launch, with no rebuild.
 #
 #   --clean runs none of the above: it uninstalls instead — removes .sandcastle/
 #   (after a confirmation prompt, unless --yes) and the devDependencies this
@@ -563,6 +568,11 @@ grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "
 grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
+# Staged config is re-copied from the host config every run (ADR-0007) — never a
+# git object. (Old provisions tracked models.json/advisor.json; the untrack
+# migration below/git rm handles them — this keeps them ignored afterward.)
+grep -q '^models\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'models.json' >> "$ENV_DIR/.gitignore"
+grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'advisor.json' >> "$ENV_DIR/.gitignore"
 
 # Validation matrix (spec §6, #24+#91): required = every key the copied
 # providers declare (canonical-validated names from the parse owner) +
@@ -612,25 +622,19 @@ secret_literal_gate() {
   done
 }
 
-# --- shared: baked models.json (REGENERATED EVERY RUN; renamed from
+# --- shared: staged models.json (REGENERATED EVERY RUN; renamed from
 # --- greenpt-models.json) — spec §5: models.json is a shared file feeding
 # --- both images. Called ONCE per run, from the AFK-slice step.
+# --- ADR-0007: the file is NOT baked into either image — the launchers
+# --- bind-mount it read-only at /home/agent/.sandcastle-config/ and the
+# --- image's entrypoint wrapper copies it into /home/agent/.pi/agent/ at
+# --- container start.
 # Idempotency: always re-derive from the host config so a re-run picks up models
 # you added to ~/.pi/agent/models.json since the last run. Same literal-key
 # validation as the host-side safety check (defense-in-depth).
 generate_models_file() {
-# MODELS_BUILD_INVALIDATED must be GLOBAL (as MODELS_CHANGED was before it:
-# d2531d3 mistakenly added it to the local list and 182999a fixed that): the
-# --skip-build branch below reads it after this function returns — an
-# invalidated image build must reach that warning (#93 routes the
-# re-provisioning report's verdict through it). Renamed (#96) so the name
-# cannot invite the write decision: this flag answers ONLY "must the image
-# be rebuilt" — whether the generated file is written is the report's
-# PK_REPORT_WRITE verdict, a different question (a first run writes the
-# file yet invalidates no existing image).
 local MODELS_FILE P_TR P_LL_NAME P_LL_ADDR RR_LINE
 MODELS_FILE=".sandcastle/models.json"
-MODELS_BUILD_INVALIDATED=0
 # Copy-all (#91): every provider the host has, verbatim — the parse owner
 # (pk_parse, above) already validated the credentials; the ONE permitted
 # edit is the loopback translation (pk_translate: host component only,
@@ -653,7 +657,7 @@ while IFS=$'\t' read -r P_LL_NAME P_LL_ADDR; do
   warn "provider '$P_LL_NAME' uses the link-local address $P_LL_ADDR — it cannot be translated; the sandbox will not reach it unless your network routes it."
 done <<< "$PK_LINKLOCAL"
 # Defense-in-depth, same owner as the host-side parse above: the copy is
-# about to be baked, so it must classify clean TOO. pk_translate's contract
+# about to be mounted into the container, so it must classify clean TOO. pk_translate's contract
 # (#91) is "everything except loopback baseUrls passes verbatim", so its
 # output must pass the exact pk_parse verdict the source passed: every
 # credential an env-var reference, the keyless sentinel, or no credential
@@ -679,9 +683,8 @@ fi
 # before it is rewritten (a hand-copied file is a valid baseline; a repo
 # that never had one reports a first copy-all run, not a previous count).
 # Always prints; collapses to one line when nothing changed; a delta or a
-# content change carries the consequence: a changed models.json invalidates
-# the image build, and skipping the build leaves the rebuild to the
-# launchers.
+# content change carries the consequence: a changed models.json takes
+# effect on the next container launch — no image rebuild needed (ADR-0007).
 pk_report "$MODELS_FILE" "$MODELS_FILE.new" \
   || { rm -f "$MODELS_FILE.new"; die "re-provisioning report failed on $MODELS_FILE.new"; }
 while IFS= read -r RR_LINE; do
@@ -691,17 +694,22 @@ done <<< "$PK_REPORT_TEXT"
 # WRITE decision is the report's PK_REPORT_WRITE: only `unchanged` discards
 # the pending copy (the baseline on disk is already byte-identical); `first`
 # MUST write — it has no baseline to preserve, and deleting the generated
-# file would leave the image build without its COPY input.
+# file would leave the staging path empty. There is no BUILD verdict: the
+# file is not an image input (ADR-0007), so a change costs nothing at
+# build time.
 if [[ "$PK_REPORT_WRITE" == "1" ]]; then
   mv "$MODELS_FILE.new" "$MODELS_FILE"
 else
   rm -f "$MODELS_FILE.new"
 fi
-# The BUILD verdict travels on its own flag: MODELS_BUILD_INVALIDATED
-# answers only "must the image be rebuilt" — a first run writes the file
-# yet invalidates no existing image (there is none yet).
-if [[ "$PK_REPORT_CHANGED" == "1" ]]; then
-  MODELS_BUILD_INVALIDATED=1
+# Untracking migration (ADR-0007): the staged config is generated from host
+# config every run, so it must not be a git object — a tracked copy churns
+# `M` on every provider edit and invites hand edits that the next provision
+# overwrites. If a previous provision tracked it, untrack now (the file
+# stays on disk; only the index entry goes) and point at the ADR.
+if git ls-files --error-unmatch "$MODELS_FILE" >/dev/null 2>&1; then
+  git rm --cached --quiet "$MODELS_FILE"
+  info "$MODELS_FILE untracked (ADR-0007: it is regenerated from your host config every provision) — commit the untracking."
 fi
 # Legacy name migration: greenpt-models.json is gone (renamed to models.json,
 # spec §3). Interactive-owned — safe to delete; if git-tracked, commit the
@@ -729,7 +737,7 @@ fi
 
 # --- 1b) AFK slice (docs/specs/install-refactor.md §4, ADR-0003) -----------------
 # Stock posture: the AFK scaffold is stock `sandcastle init` output plus
-# exactly one 6-item parameterization pass on main.mts. In-repo init can never
+# exactly one 7-item parameterization pass on main.mts. In-repo init can never
 # run: the §6 gate creates .sandcastle/ (write-once .env) BEFORE provisioning
 # and stock scaffold refuses when that directory exists — so the §4 fallback
 # applies, made deterministic: the REAL stock init runs in a scratch dir
@@ -738,7 +746,7 @@ fi
 # bin/tui.sh, .pi/ dirs — §5) are never read or written here. #24: this runs
 # on EVERY install — the single provisioning always ships both slices.
 provision_afk_slice() {
-  info "AFK slice: stock init → Dockerfile.afk → 6-item pass → image $IMAGE_AFK."
+  info "AFK slice: stock init → Dockerfile.afk → 7-item pass → image $IMAGE_AFK."
   SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
   [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed."
 
@@ -768,33 +776,59 @@ provision_afk_slice() {
   #      use the current @earendil-works release (the same package the
   #      interactive image installs — models.json semantics must match the
   #      running pi).
-  #   2. COPY models.json into a pre-created agent-owned dir (a root-owned
-  #      ~/.pi/agent makes pi fail to load models.json at startup).
+  #   2. NO config is baked (ADR-0007): the launchers bind-mount the staged
+  #      copies read-only at /home/agent/.sandcastle-config/ and the image's
+  #      ENTRYPOINT wrapper copies them into /home/agent/.pi/agent/ at
+  #      container start — provider/advisor edits take effect on the next
+  #      launch without a rebuild. The dir must be pre-created agent-owned
+  #      (a root-owned ~/.pi/agent makes pi fail to load models.json at
+  #      startup; the stock recipe renames the user but NOT the group, so
+  #      chown agent:agent would fail — use the numeric build args, same as
+  #      the interactive Dockerfile).
   # NOTE: `sandcastle docker build-image --dockerfile …` builds with the REPO
   # ROOT as context (dist/chunk-CP3TYXZA.js: `docker build -f resolve(dockerfile) .`),
-  # so the COPY source path is .sandcastle/models.json.
+  # so the COPY source path is .sandcastle/entrypoint.sh.
   AFK_DF=".sandcastle/Dockerfile.afk"
   sed 's|@mariozechner/pi-coding-agent|@earendil-works/pi-coding-agent|' \
     "$INIT_SC/Dockerfile" > "$AFK_TMP/Dockerfile.fixed"
-  cat > "$AFK_TMP/models-block" <<'AFK_MODELS_EOF'
-# models.json — generated from the host ~/.pi/agent/models.json (no secrets:
-# apiKey is an env-var reference resolved at request time). The dir must exist
-# and be agent-owned BEFORE the COPY — a root-owned ~/.pi/agent makes pi fail
-# to load models.json at startup. NOTE: the stock recipe renames the user but
-# NOT the group (it stays "node"), so chown agent:agent would fail — use the
-# numeric build args, same as the interactive Dockerfile.
-RUN mkdir -p /home/agent/.pi/agent
-COPY .sandcastle/models.json /home/agent/.pi/agent/models.json
-RUN chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi
-AFK_MODELS_EOF
+  cat > "$AFK_TMP/entrypoint-block" <<'AFK_ENTRY_EOF'
+# Config staging (ADR-0007): the provisioned config is NOT baked — the
+# launcher bind-mounts it read-only at /home/agent/.sandcastle-config/ and
+# the ENTRYPOINT wrapper copies it into /home/agent/.pi/agent/ at container
+# start, so provider/advisor edits take effect on the next launch without a
+# rebuild. The dirs must exist and be agent-owned BEFORE startup — a
+# root-owned ~/.pi/agent makes pi fail to load models.json. NOTE: the stock
+# recipe renames the user but NOT the group (it stays "node"), so chown
+# agent:agent would fail — use the numeric build args, same as the
+# interactive Dockerfile.
+RUN mkdir -p /home/agent/.pi/agent /home/agent/.sandcastle-config
+COPY .sandcastle/entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/sandcastle-entrypoint.sh \
+ && chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi /home/agent/.sandcastle-config
+AFK_ENTRY_EOF
+  # ENTRYPOINT wrapper + CMD: stock init bakes `ENTRYPOINT ["sleep", "infinity"]`
+  # (no CMD); the wrapper must always run — sandcastle starts containers with
+  # no command override, so the wrapper execs the CMD (the sleep).
   awk 'NR==FNR { block = block $0 ORS; next }
        /^USER / && !done { printf "%s", block; done=1 }
        { print }' \
-    "$AFK_TMP/models-block" "$AFK_TMP/Dockerfile.fixed" > "$AFK_DF"
-  grep -q '^COPY .sandcastle/models.json /home/agent/.pi/agent/models.json' "$AFK_DF" \
-    || { rm -rf "$AFK_TMP"; die "Dockerfile.afk generation failed (models.json COPY block not inserted)."; }
+    "$AFK_TMP/entrypoint-block" "$AFK_TMP/Dockerfile.fixed" > "$AFK_DF"
+  # ENTRYPOINT wrapper + CMD: stock init bakes `ENTRYPOINT ["sleep", "infinity"]`
+  # (no CMD); the wrapper must always run — sandcastle starts containers with
+  # no command override, so the wrapper execs the CMD (the sleep).
+  awk '{ if ($0 == "ENTRYPOINT [\"sleep\", \"infinity\"]") {
+           print "# ENTRYPOINT wrapper (ADR-0007): copies the mounted config into pi\x27s dir, then";
+           print "# execs the CMD — sandcastle starts containers with no command override, so";
+           print "# the wrapper always runs and the CMD is the sleep the sandbox expects.";
+           print "ENTRYPOINT [\"/usr/local/bin/sandcastle-entrypoint.sh\"]";
+           print "CMD [\"sleep\", \"infinity\"]";
+         } else print }' "$AFK_DF" > "$AFK_DF.new" && mv "$AFK_DF.new" "$AFK_DF"
+  grep -q '^COPY .sandcastle/entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh' "$AFK_DF" \
+    || { rm -rf "$AFK_TMP"; die "Dockerfile.afk generation failed (config-staging block not inserted)."; }
+  grep -q '^ENTRYPOINT \["/usr/local/bin/sandcastle-entrypoint.sh"\]' "$AFK_DF" \
+    || { rm -rf "$AFK_TMP"; die "Dockerfile.afk generation failed (entrypoint wrapper not installed)."; }
 
-  # --- main.mts: stock output + the 6-item parameterization pass (the ONLY
+  # --- main.mts: stock output + the 7-item parameterization pass (the ONLY
   # post-init edit, per ADR-0003). Regenerated every run: installer re-runs
   # reset main.mts to the deterministic stock+pass shape (hand-edits do not
   # survive an installer re-run — keep them in git or re-apply them).
@@ -803,10 +837,10 @@ AFK_MODELS_EOF
   cp "$INIT_SC/main.mts" ".sandcastle/main.mts"
   AFK_MAIN=".sandcastle/main.mts"
   awk -v model="$MODEL" -v model_ref="$MODEL_REF" -v thinking="$THINKING" -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
-    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–5) failed — stock main.mts shape unexpected."; }
+    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–6) failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
-  # --- item 6: errored-turn exit guard (#18; mitigates upstream #17). pi exits
+  # --- item 7: errored-turn exit guard (#18; mitigates upstream #17). pi exits
   # 0 even when the final model turn errored, so run() would report success
   # for a run that did nothing. Appended after run(): read the LAST assistant
   # message of the captured session; exit 1 on stopReason === "error".
@@ -850,7 +884,9 @@ AFK_GUARD_EOF
   for PAT in "const runResult = await run(" "const AFK_AGENT = pi(" \
              'entry.message.stopReason === "error"' "maxIterations: 20" \
              'branchStrategy: { type: "merge-to-head" }' \
-             "imageName: \"$IMAGE_AFK\"" "pi(\"$MODEL_REF:$THINKING\")" \
+             "imageName: \"$IMAGE_AFK\", mounts: configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
+             'if (!existsSync(".sandcastle/models.json"))' \
+             'import { existsSync } from "node:fs";' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
@@ -858,7 +894,7 @@ AFK_GUARD_EOF
   # --- AFK launcher bin/afk.sh — written EVERY run (like
   # --- bin/tui.sh: regenerated; hand-edits are lost). Generic tooling: parses
   # --- the image tag from main.mts (single source of truth), rebuilds only
-  # --- when Dockerfile.afk/models.json changed, then execs main.mts.
+  # --- when Dockerfile.afk/entrypoint.sh changed, then execs main.mts.
   mkdir -p bin
   # bin/lib/envcheck.sh ships next to the launchers (#39): bin/afk.sh sources
   # it for the quote-aware key preflight. Installer-owned, regenerated every
@@ -946,14 +982,17 @@ AFK_GUARD_EOF
 
   # --- AFK image build (sole build point; run() never builds — spec §4)
   HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
-  IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" "$MODELS_FILE")"
+  IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" .sandcastle/entrypoint.sh)"
+  # Config files are NOT hash inputs (ADR-0007): they are mounted at container
+  # start and copied in by the image's entrypoint wrapper — a provider or
+  # advisor edit never rebuilds the image.
   AFK_INPUTS_CHANGED=0
   [[ -f "$HASH_FILE_AFK" && "$(cat "$HASH_FILE_AFK" 2>/dev/null)" != "$IMAGE_HASH_AFK" ]] && AFK_INPUTS_CHANGED=1
   if [[ "$SKIP_BUILD" -eq 1 ]]; then
     if docker image inspect "$IMAGE_AFK" >/dev/null 2>&1; then
       info "--skip-build: image $IMAGE_AFK exists — skipping build."
       [[ "$AFK_INPUTS_CHANGED" -eq 1 ]] \
-        && warn "Dockerfile.afk/models.json changed but --skip-build is set — bin/afk.sh rebuilds before the next AFK run."
+        && warn "Dockerfile.afk/entrypoint.sh changed but --skip-build is set — bin/afk.sh rebuilds before the next AFK run."
     else
       warn "--skip-build is set and the AFK image $IMAGE_AFK does not exist yet — bin/afk.sh builds it on first launch (build-if-needed), or build now with:
   npx @ai-hero/sandcastle docker build-image --dockerfile .sandcastle/Dockerfile.afk --image-name $IMAGE_AFK"
@@ -965,24 +1004,18 @@ AFK_GUARD_EOF
     info "Building AFK image $IMAGE_AFK (dockerfile: .sandcastle/Dockerfile.afk, context: repo root)…"
     image_build "$IMAGE_AFK" .sandcastle/Dockerfile.afk
 
-    # Smoke tests (trimmed for the minimal AFK image: config, pi, gh, perms).
-    info "Smoke test: pi config + gh inside $IMAGE_AFK ..."
-    # The baked models.json must be byte-identical to the one generate_models_file
-    # wrote (copy-all #91: every provider, loopback-translated) — a full cmp is
-    # stronger than the old single-provider ref assertion and stays
-    # provider-agnostic.
-    if docker run --rm --entrypoint cat --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" /home/agent/.pi/agent/models.json \
-      | cmp -s - "$MODELS_FILE"; then
-      info "container pi config verified (models.json baked byte-identical from $MODELS_FILE)."
-    else
-      die "AFK container pi-config check failed — the baked models.json differs from $MODELS_FILE — inspect with:
-  docker run --rm --entrypoint sh $IMAGE_AFK -c 'cat /home/agent/.pi/agent/models.json'"
-    fi
+    # Smoke tests (trimmed for the minimal AFK image: entrypoint, pi, gh,
+    # perms). Config is NOT baked (ADR-0007) — the container gets it from the
+    # run-time mount via the entrypoint wrapper, so the checks cover the
+    # wrapper and the empty config dir only. (No byte-compare: the mount is
+    # trusted.)
+    info "Smoke test: pi + entrypoint + gh inside $IMAGE_AFK ..."
+    docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" \
+      -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json' \
+      || die "AFK image check failed (entrypoint wrapper missing or pi config dir ownership/permissions bug) — rebuild:
+  docker run --rm --entrypoint sh $IMAGE_AFK -c 'ls -la /usr/local/bin/sandcastle-entrypoint.sh /home/agent/.pi/agent'"
     docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version \
       || warn "pi --version failed inside the AFK image — inspect manually before the first run."
-    docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" \
-      -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.pi/agent/models.json' \
-      || die "pi config dir NOT writable in the AFK image (ownership bug) — rebuild."
     docker run --rm --entrypoint gh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version >/dev/null \
       || die "gh missing in the AFK image — github-issues cannot work. (Stock ISSUE_TRACKER_TOOLS recipe should bake it.)"
     image_hash_write "$HASH_FILE_AFK" "$IMAGE_HASH_AFK"
@@ -1023,10 +1056,10 @@ if [[ ! -f "$SETUP_DOC" ]]; then
     || die "template render failed: $SETUP_DOC (bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl missing or corrupt?)"
   info "wrote .sandcastle/SETUP_ISSUE_TRACKER.md (custom-tracker variant)"
 fi
-# --- 2b) baked models.json — shared file, already generated ONCE this run by
-# --- generate_models_file() in the AFK-slice step above (identical content
-# --- feeds both images; a second call here would reset
-# --- MODELS_BUILD_INVALIDATED).
+# --- 2b) staged config (models.json + advisor.json) — shared file, already
+# --- generated ONCE this run by generate_models_file() in the AFK-slice step
+# --- above (identical content feeds both images; it is mounted at container
+# --- start, ADR-0007 — never baked).
 
 # --- 2c) extensions: loose files into .sandcastle/.pi/extensions -----------------
 # The repo dir is the source of truth for loose extension files; the image COPYs
@@ -1087,24 +1120,29 @@ done
 # @ai-hero/sandcastle dist/main.js) so gh releases ride an image rebuild
 # instead of a runtime download. Idempotency: identical content → unchanged
 # .image-build-hash → no rebuild.
+# Advisor staging (ADR-0007): the provisioned copy is mounted at container
+# start and copied in by the image's entrypoint wrapper — no COPY in the
+# Dockerfile, no hash input. Missing host config → no staged copy (the
+# sandbox gets pi-advisor-flow's built-in defaults).
 ADV_BAKED=".sandcastle/advisor.json"
-ADVISOR_BLOCK=""
 if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
   cp -f "$HOME/.pi/agent/advisor.json" "$ADV_BAKED"
   # Same literal-key check as models.json (both matchers, #62) — advisor.json
   # carries model/effort config only, and must stay secret-free (spec §3).
   if secret_literal_in "$ADV_BAKED" || json_apikey_literal_in "$ADV_BAKED"; then
     rm -f "$ADV_BAKED"
-    warn "host advisor.json looks like it contains a secret — NOT baked."
+    warn "host advisor.json looks like it contains a secret — NOT staged (the sandbox will not get it)."
   else
-    ADVISOR_BLOCK='# >>> pi-tui advisor (added by init-repo.sh) >>>
-# Advisor config (pi-advisor-flow) — no literal-key patterns (checked above).
-COPY --chown=${AGENT_UID}:${AGENT_GID} advisor.json /home/agent/.pi/agent/advisor.json
-# <<< pi-tui advisor <<<'
-    info "advisor.json: copied from host config (no literal-key patterns)"
+    info "advisor.json: copied from host config (no literal-key patterns) — mounted at container start (ADR-0007)."
   fi
 else
   rm -f "$ADV_BAKED"
+fi
+# Untracking migration (ADR-0007), same as models.json in generate_models_file:
+# the staged copy is re-copied from the host config every provision.
+if git ls-files --error-unmatch "$ADV_BAKED" >/dev/null 2>&1; then
+  git rm --cached --quiet "$ADV_BAKED"
+  info "$ADV_BAKED untracked (ADR-0007: re-copied from your host config every provision) — commit the untracking."
 fi
 
 NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
@@ -1112,8 +1150,17 @@ NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
 # are the RENDERED bytes — byte-fidelity vs the old heredoc output is pinned
 # by test/templategolden.test.mjs (a drift would force an image rebuild).
 render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
-  "NPM_EXTENSIONS=$NPM_LIST" "ADVISOR_BLOCK=$ADVISOR_BLOCK" \
+  "NPM_EXTENSIONS=$NPM_LIST" \
   || die "template render failed: $DF (bin/lib/tpl/Dockerfile.tpl missing or corrupt?)"
+
+# Render the entrypoint wrapper from its template (ADR-0007) — the image bakes
+# it and it copies the mounted config into /home/agent/.pi/agent/ at container
+# start. Content has no placeholders, so the render is a pure copy; it is
+# still rendered (not shipped) to keep every .sandcastle payload template-
+# derived, like the launchers.
+render_template .sandcastle/entrypoint.sh "$SCRIPT_DIR/lib/tpl/entrypoint.sh.tpl" \
+  || die "template render failed: .sandcastle/entrypoint.sh (bin/lib/tpl/entrypoint.sh.tpl missing or corrupt?)"
+chmod 0755 .sandcastle/entrypoint.sh
 
 # --- 3e) legacy runtime-gh cleanup (--gh-cli mechanism REMOVED, spec §3) -------
 # gh is baked into the image now (block above). Strip artifacts older provisions
@@ -1195,19 +1242,16 @@ done
   # --- 6) build + smoke test ------------------------------------------------------
 # IMAGE / IMAGE_AFK are defined right after flag parsing (single source).
 HASH_FILE=".sandcastle/.image-build-hash"
-# Image inputs are the Dockerfile + baked models.json (+ advisor.json when
-# present). If none changed since the last SUCCESSFUL build, a re-run skips
-# the build entirely — re-running this script to change --model/--thinking
-# (tui.mts-only) never needs a rebuild.
-HASH_INPUTS=("$DF" "$MODELS_FILE")
-[[ -f "$ADV_BAKED" ]] && HASH_INPUTS+=("$ADV_BAKED")
+# Image inputs are the Dockerfile + the entrypoint script (ADR-0007: config
+# is mounted at container start — never an image input, so a provider or
+# advisor edit never triggers a rebuild). If none changed since the last
+# SUCCESSFUL build, a re-run skips the build entirely — re-running this
+# script to change --model/--thinking (tui.mts-only) never needs a rebuild.
+HASH_INPUTS=("$DF" .sandcastle/entrypoint.sh)
 IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")"
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
   info "  npx @ai-hero/sandcastle docker build-image"
-  if [[ "$MODELS_BUILD_INVALIDATED" -eq 1 ]]; then
-    warn "models.json changed but --skip-build is set — bin/tui.sh rebuilds the image on the next launch."
-  fi
 elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH"; then
   info "Sandbox image ${IMAGE} is up to date — skipping build + smoke tests."
   info "(Force a rebuild: rm $HASH_FILE && npx @ai-hero/sandcastle docker build-image)"
@@ -1215,18 +1259,19 @@ else
   info "Building sandbox image ${IMAGE} (context: .sandcastle/)…"
   image_build "$IMAGE"
 
-  # Smoke test: pi + the copied provider set inside ${IMAGE}… (the image sets
-  # ENTRYPOINT ["sleep", "infinity"] — override it for the probes below.)
-  info "Smoke test: pi + provider config inside ${IMAGE}…"
-  # The baked models.json must be byte-identical to the one
-  # generate_models_file wrote (copy-all #91: every provider,
-  # loopback-translated) — a full cmp is provider-agnostic.
-  if docker run --rm --entrypoint cat --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" /home/agent/.pi/agent/models.json \
-    | cmp -s - "$MODELS_FILE"; then
-    info "container pi config verified (models.json baked byte-identical from $MODELS_FILE)."
+  # Smoke test: pi + the entrypoint wrapper inside ${IMAGE}… (the image sets
+  # ENTRYPOINT [sandcastle-entrypoint.sh, sleep infinity] — override it for
+  # the probes below.)
+  info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
+  # Config is NOT baked (ADR-0007) — the container gets it from the run-time
+  # mount via the entrypoint wrapper, so the image checks cover the wrapper
+  # and the empty config dir only. (No byte-compare: the mount is trusted.)
+  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
+      -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json'; then
+    info "entrypoint wrapper present, pi config dir writable, config not baked."
   else
-    die "Container pi-config check failed — the baked models.json differs from $MODELS_FILE — inspect the image manually, e.g.:
-  docker run --rm --entrypoint sh $IMAGE -c 'cat /home/agent/.pi/agent/models.json'"
+    die "Entrypoint/permission check failed — inspect the image manually, e.g.:
+  docker run --rm --entrypoint sh $IMAGE -c 'ls -la /usr/local/bin/sandcastle-entrypoint.sh /home/agent/.pi/agent'"
   fi
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" --version; then
     info "pi runs inside the image as your UID."
@@ -1236,7 +1281,7 @@ else
   # Regression guard: a root-owned /home/agent/.pi/agent makes pi fail to load
   # models.json at startup (auth.json write denied) — provider silently gone.
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
-      -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.pi/agent/models.json'; then
+      -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.sandcastle-config'; then
     info "pi config dir is writable by the runtime user."
   else
     die "pi config dir NOT writable in the image (ownership bug) — rebuild with the fixed Dockerfile."
@@ -1330,6 +1375,14 @@ Interactive slice:
     image and re-synced at every TUI start — pi loads them at user scope, so
     the sandbox mirrors your local agentic setup. (AFK's prompt.md is AFK-
     owned; this installer never touches it.)
+  - Config staging (ADR-0007): models.json (generated from your host
+    ~/.pi/agent/models.json, no secrets) and advisor.json are NOT baked into
+    the image — the launcher mounts them read-only at container start and
+    the image's entrypoint wrapper copies them into /home/agent/.pi/agent/.
+    A provider/advisor edit takes effect on the next launch, with no
+    rebuild. models.json is read-only inside the sandbox; advisor.json is
+    editable there but the change is ephemeral (dies with the container —
+    edit ~/.pi/agent/advisor.json on the host and re-provision to keep it).
   - Tools pi expects (fd, ripgrep, uv) are baked into the image as static
     musl binaries in pi's own tool dir (/home/agent/.pi/agent/bin) plus
     /usr/local/bin symlinks — no "fd not found. Downloading..." on session
@@ -1348,25 +1401,29 @@ Interactive slice:
 AFK slice:
   - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —
     no extensions, context files, fd/rg/uv, or advisor.json).
-  - main.mts = stock init output + the 6-item pass: model $MODEL_REF:$THINKING
+  - main.mts = stock init output + the 7-item pass: model $MODEL_REF:$THINKING
     (qualified, #92),
     maxIterations 20, branchStrategy merge-to-head, sandbox pinned to
-    docker({ imageName: "$IMAGE_AFK" }), the host-env deletion guard, and the
-    errored-turn exit guard (#18). Re-running this installer REGENERATES
+    docker({ imageName: "$IMAGE_AFK", mounts: configMounts }), the host-env
+    deletion guard, the config-staging guard, and the errored-turn exit
+    guard (#18). Re-running this installer REGENERATES
     main.mts (hand-edits are lost — the installer is the sole writer of the
     stock+pass shape).
   - Task prompt: .sandcastle/prompt.md (edit it, then commit). Issues are read
     from THIS repo's GitHub Issues (the label filter lives in prompt.md; stock
     template uses "Sandcastle"); completed issues are closed with a comment
     (stock github-issues wiring).
-  - Rebuilds happen only when Dockerfile.afk or models.json changes
+  - Rebuilds happen only when Dockerfile.afk or entrypoint.sh changes
     (hash: .sandcastle/.image-build-hash-afk) — enforced at install time here
-    and again at run time by bin/afk.sh.
+    and again at run time by bin/afk.sh. Config edits are NOT rebuilds
+    (ADR-0007): they take effect on the next launch.
 
 Both slices:
   - Re-running this script is SAFE and picks up new features: tui.mts +
     bin/tui.sh and main.mts + bin/afk.sh are regenerated; each image rebuilds
-    only when its own inputs (Dockerfile[.afk] or baked models.json) changed.
+    only when its own inputs (Dockerfile[.afk] or entrypoint.sh) changed.
+    Config files are never inputs (ADR-0007) — a provider/advisor edit costs
+    zero rebuilds.
   - Keys come only from .sandcastle/.env (every key the copied providers
     declare, plus GH_TOKEN — 0600, gitignored). Host env values are never
     inherited.

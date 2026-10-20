@@ -467,41 +467,76 @@ test("the translated-provider note names both host-service requirements; link-lo
   assert.match(src, /link-local address .* cannot be translated/, "link-local warns and continues");
 });
 
-test("the container smokes compare the baked models.json byte-for-byte (provider-agnostic)", () => {
+test("the container smokes verify the entrypoint wrapper, not a baked config (ADR-0007)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the smokes");
-  assert.match(src, /cmp -s - "\$MODELS_FILE"/, "AFK smoke: full cmp of the baked file");
+  assert.ok(!src.includes('cmp -s - "$MODELS_FILE"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
+  assert.match(src, /test -x \/usr\/local\/bin\/sandcastle-entrypoint\.sh/, "smokes must assert the baked entrypoint wrapper");
+  assert.match(src, /test ! -e \/home\/agent\/\.pi\/agent\/models\.json/, "smokes must assert the config dir is empty (nothing baked)");
 });
 
 // --- the self-hosting chain ---------------------------------------------------
 
-test("the owner over THIS repo's models.json renders the committed launchers byte-identically", () => {
-  // The real chain, offline: pk_parse over .sandcastle/models.json (the
-  // installer's own input here) → render both launcher templates with the
-  // derived names → the committed bin/*.sh copies must match byte for byte.
+test("the owner over a models.json renders the committed launchers byte-identically", () => {
+  // The real chain, offline: pk_parse over a SYNTHETIC models.json (ADR-0007:
+  // the live one is a generated, untracked artifact — fresh clones don't have
+  // it, so the chain must not depend on it) → render both launcher templates
+  // with the derived names → the committed bin/*.sh copies must match byte
+  // for byte. The fixture declares the same two providers this repo's
+  // generated copy derives, so the committed launchers' baked key names stay
+  // the expected render value.
+  const fixture = JSON.stringify({
+    providers: {
+      greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+      tensorx: { baseUrl: "https://api.tensorx.invalid/v1", apiKey: "${TENSORX_API_KEY}", models: [{ id: "tensorx-1" }] },
+    },
+  });
+  const fixDir = mkdtempSync(join(tmpdir(), "selfhost-"));
+  const fixFile = join(fixDir, "models.json");
+  writeFileSync(fixFile, fixture);
+  try {
   const r = spawnSync(
     "bash",
     [
       "-c",
       'set -euo pipefail\n' +
       'cd "$1"\n' +
+      'FIX="$2"\n' +
       'source bin/lib/render.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
-      'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      'pk_parse "$FIX"\n' +
+      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "fixture models.json is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
       'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'cmp bin/afk.sh.rendered bin/afk.sh && cmp bin/tui.sh.rendered bin/tui.sh\n' +
       'rm -f bin/afk.sh.rendered bin/tui.sh.rendered\n',
-      "selfhost", ROOT,
+      "selfhost", ROOT, fixFile,
     ],
     { encoding: "utf8" },
   );
   assert.equal(r.status, 0, `self-host render diverged: ${r.stderr}`);
+  } finally {
+    rmSync(fixDir, { recursive: true, force: true });
+  }
 });
 
-test("the sandbox models.json of THIS repo is the copy-all shape (translated, sentinel verbatim)", () => {
-  const m = JSON.parse(readFileSync(join(ROOT, ".sandcastle", "models.json"), "utf8"));
+test("pk_translate produces the copy-all shape (translated, sentinel verbatim) on a synthetic host set", () => {
+  // ADR-0007: .sandcastle/models.json is no longer a committed artifact —
+  // it is regenerated from host config on every provision, so this repo-level
+  // check runs the same shape assertions over a SYNTHETIC host fixture
+  // instead of the live file. Same properties: every provider copied,
+  // loopback translated (host component only), sentinel verbatim, remote
+  // hosts untouched, env-var references verbatim.
+  const host = {
+    providers: {
+      greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+      splash: { baseUrl: "http://127.0.0.1:8001/v1", apiKey: "no key required", models: [{ id: "splash-mini" }] },
+      tensorx: { baseUrl: "https://api.tensorx.invalid/v1", apiKey: "${TENSORX_API_KEY}", models: [{ id: "tensorx-1" }] },
+    },
+  };
+  const r = translate(host);
+  assert.equal(r.st, "ok", `pk_translate failed: ${r.stderr}`);
+  const m = JSON.parse(r.translatedJson);
   const names = Object.keys(m.providers);
   assert.ok(names.includes("greenpt") && names.includes("splash") && names.includes("tensorx"), "all three providers copied");
   assert.equal(m.providers.splash.apiKey, "no key required", "the sentinel is copied verbatim");
