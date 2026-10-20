@@ -196,7 +196,16 @@ test("json: a missing file is not an error and does not trip", () => {
 test("json: the bare unanchored sk- fragment that made M10 dangerous is gone from the installer", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.ok(!src.includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must be gone from the installer");
-  assert.match(src, /secret_literal_in "\$MODELS_FILE\.new" \|\| json_apikey_literal_in "\$MODELS_FILE\.new"/, "models.json must compose both matchers");
+  // The models gate must NOT compose the JSON apiKey matcher: its "[^"]-not-$
+  // shape cannot know the keyless sentinel ("no key required") is legitimate,
+  // and it refused every copy-all run with a keyless provider (#95). Spec
+  // §4.2: models.json dies STRUCTURALLY (pk_parse re-run on the copy, the
+  // parse owner); the matcher survives only for advisor.json (no sentinel
+  // vocabulary there). Key SHAPES anywhere in the copy stay with
+  // secret_literal_in.
+  assert.ok(!src.includes('json_apikey_literal_in "$MODELS_FILE.new"'), "the models gate must not compose the JSON apiKey matcher (sentinel false positive, #95)");
+  assert.match(src, /secret_literal_in "\$MODELS_FILE\.new"/, "the models copy must still be scanned for key SHAPES (whole file, any field)");
+  assert.match(src, /pk_parse "\$MODELS_FILE\.new" >\/dev\/null 2>&1 \|\| echo "__pk_parse_failed__"/, "the models copy must pass the parse owner's sentinel-aware verdict (#95)");
   assert.match(src, /secret_literal_in "\$ADV_BAKED" \|\| json_apikey_literal_in "\$ADV_BAKED"/, "advisor.json must compose both matchers");
 });
 

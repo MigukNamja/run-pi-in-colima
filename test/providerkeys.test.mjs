@@ -36,6 +36,7 @@ const ENVCHECK = resolve(ROOT, "bin", "lib", "envcheck.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const TPL_AFK = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const TPL_TUI = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
+const SECRETS = resolve(ROOT, "bin", "lib", "secretgate.sh");
 
 // Run a providerkeys.sh command over a fixture file through the real module;
 // the harness flattens the multi-line buckets (records joined with '|') so
@@ -507,4 +508,73 @@ test("the sandbox models.json of THIS repo is the copy-all shape (translated, se
   assert.equal(m.providers.splash.baseUrl, "http://host.docker.internal:8001/v1", "loopback translated, port/path preserved");
   assert.equal(m.providers.greenpt.baseUrl, "https://api.eu.greenpt.ai/v1", "remote hosts untouched");
   assert.equal(m.providers.greenpt.apiKey, "${GREENPT_API_KEY}", "references copied verbatim");
+});
+
+// --- the generated-copy credential gate (#95) --------------------------------
+
+// The installer's gate on the TRANSLATED copy (generate_models_file), after
+// #95: secret_literal_in scans key SHAPES anywhere in the file; the VALUE
+// policy is pk_parse re-run on the copy — the same verdict the source
+// already passed. The old JSON apiKey matcher ("anything not starting with
+// $") is gone from this site: it flagged the keyless sentinel ("no key
+// required") and blocked every copy-all run with a keyless provider. Spec
+// §4.2: the copy dies STRUCTURALLY, not by grep. The exact gate
+// construction is exercised here — under set -euo pipefail, as the
+// installer runs.
+const GATE_SCRIPT =
+  'set -euo pipefail\n' +
+  'source "$1"\n' +
+  'source "$2"\n' +
+  'F="$3"\n' +
+  'if [[ -z "${4:-}" ]]; then pk_translate "$F" "$F.copy" >/dev/null; F="$F.copy"; fi\n' +
+  'GATE_VIOLS="$( { pk_parse "$F" >/dev/null 2>&1 || echo "__pk_parse_failed__"; printf \'%s\' "$PK_VIOLATIONS"; } )" \\\n' +
+  '  || GATE_VIOLS="__pk_parse_failed__"\n' +
+  'if secret_literal_in "$F" || [[ -n "$GATE_VIOLS" ]]; then\n' +
+  '  echo "REFUSE"; printf \'%s\' "$GATE_VIOLS"\n' +
+  'else\n' +
+  '  echo "PASS"\n' +
+  '  pk_parse "$F" >/dev/null\n' +
+  '  printf \'KEYLESS=%s REQUIRED=%s\' "$(printf \'%s\' "$PK_KEYLESS" | paste -sd , -)" "$PK_REQUIRED_LIST"\n' +
+  'fi\n';
+
+test("the copy gate passes the keyless sentinel and refuses a generic literal by the parse owner (#95)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "copygate-"));
+  try {
+    const providers = {
+      greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+      splash:  { baseUrl: "http://127.0.0.1:8001/v1", apiKey: "no key required", models: [{ id: "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M" }] },
+      tensorx: { baseUrl: "https://api.tensorx.ai/v1", apiKey: "${TENSORX_API_KEY}", models: [{ id: "z-ai/glm-5.3-flash" }] },
+    };
+    const run = (name, doc, direct) => {
+      const f = join(dir, name);
+      writeFileSync(f, typeof doc === "string" ? doc : JSON.stringify(doc, null, 2));
+      return spawnSync("bash", ["-c", GATE_SCRIPT, "gate", OWNER, SECRETS, f, direct ? "direct" : ""], { encoding: "utf8" });
+    };
+
+    // The #95 shape, exactly: a keyless provider (sentinel verbatim) among
+    // env-ref providers, splash on loopback so the copy is translated.
+    const good = run("good.json", { providers });
+    assert.equal(good.status, 0, `gate must pass the sentinel-bearing copy: ${good.stderr}`);
+    assert.match(good.stdout, /^PASS/, "a sentinel-bearing translated copy must pass the gate");
+    assert.match(good.stdout, /KEYLESS=splash/, "the copy still classifies splash as keyless");
+    assert.match(good.stdout, /REQUIRED=GREENPT_API_KEY TENSORX_API_KEY/, "the copy still requires exactly the two declared keys");
+    const copy = JSON.parse(readFileSync(join(dir, "good.json.copy"), "utf8"));
+    assert.equal(copy.providers.splash.apiKey, "no key required", "the sentinel survives into the copy verbatim");
+    assert.equal(copy.providers.splash.baseUrl, "http://host.docker.internal:8001/v1", "the copy is the translated one");
+
+    // A GENERIC literal (matches no token shape) must still be caught — by
+    // the pk_parse path, not by secret_literal_in: this is what proves the
+    // swap is behavior-preserving (the old JSON matcher caught it too).
+    const literal = run("literal.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "hunter2" } } });
+    assert.match(literal.stdout, /^REFUSE/, "a generic literal apiKey must be refused");
+    assert.match(literal.stdout, /tensorx\tnot_ref/, "the refusal names the provider and the parse owner's class");
+
+    // Fail closed: a copy the parse owner cannot read refuses even though
+    // PK_VIOLATIONS is then empty.
+    const broken = run("broken.json", "this is not json\n", true);
+    assert.match(broken.stdout, /^REFUSE/, "an unparseable copy must refuse (fail closed)");
+    assert.match(broken.stdout, /__pk_parse_failed__/, "the parse-failure marker fires");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

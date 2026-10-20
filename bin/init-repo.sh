@@ -652,9 +652,27 @@ while IFS=$'\t' read -r P_LL_NAME P_LL_ADDR; do
   [[ -n "$P_LL_NAME" ]] || continue
   warn "provider '$P_LL_NAME' uses the link-local address $P_LL_ADDR — it cannot be translated; the sandbox will not reach it unless your network routes it."
 done <<< "$PK_LINKLOCAL"
-if secret_literal_in "$MODELS_FILE.new" || json_apikey_literal_in "$MODELS_FILE.new"; then
+# Defense-in-depth, same owner as the host-side parse above: the copy is
+# about to be baked, so it must classify clean TOO. pk_translate's contract
+# (#91) is "everything except loopback baseUrls passes verbatim", so its
+# output must pass the exact pk_parse verdict the source passed: every
+# credential an env-var reference, the keyless sentinel, or no credential
+# at all. The JSON apiKey-value matcher is deliberately NOT applied here:
+# its "[^"]-not-$ shape cannot know the sentinel is legitimate — it flagged
+# "no key required" and refused every copy-all run with a keyless provider
+# (#95); the AFK smoke test's three-way walk is the precedent. Key-SHAPED
+# bytes anywhere in the file (sk-, ghp_, AKIA, …) are still caught by
+# secret_literal_in below. The command substitution keeps pk_parse's
+# buckets away from the caller's — the same protection pk_report relies on
+# (#93) — and the || fallback drives the assignment as a condition so
+# set -e cannot kill the run mid-gate; an unparseable copy still dies even
+# though PK_VIOLATIONS is then empty (fail closed).
+GATE_VIOLS="$( { pk_parse "$MODELS_FILE.new" >/dev/null 2>&1 || echo "__pk_parse_failed__"; printf '%s' "$PK_VIOLATIONS"; } )" \
+  || GATE_VIOLS="__pk_parse_failed__"
+if secret_literal_in "$MODELS_FILE.new" || [[ -n "$GATE_VIOLS" ]]; then
   rm -f "$MODELS_FILE.new"
-  die "Generated models.json looks like it contains a literal key — aborted."
+  die "Generated models.json failed the credential gate — aborted.
+$GATE_VIOLS"
 fi
 # The re-provisioning report (#93): what happened to the provider set.
 # The baseline is the models.json the previous run left on disk, read just
