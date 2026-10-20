@@ -103,3 +103,28 @@ test("the template asks for a fine-grained PAT and states why a token is still n
   assert.match(tpl, /Actions = Read-only/, "workflow runs are readable from the sandbox (#138, #139)");
   assert.match(tpl, /Deploy keys are git-over-SSH only and cannot call the API/);
 });
+
+test("the README token bullet names the repository selection — the half the installer cannot see (#140)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const readme = readFileSync(resolve(ROOT, "README.md"), "utf8");
+  assert.match(
+    readme,
+    /Only select repositories[^.]*this repo/,
+    "the §Security posture token bullet must instruct: Repository access → Only select " +
+      "repositories → this repo. The selection is the one half no code can check — the " +
+      "classifier reads the prefix (the kind), never the width — so the instruction is " +
+      "where the requirement has to survive (#140)",
+  );
+});
+
+test("the template's selection line is pinned so it cannot disappear in a reword (#140 regression pin)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "envexample.sh"), "utf8");
+  assert.match(
+    tpl,
+    /Repository access: only this repository/,
+    "the .env.example template must keep naming the repository selection — the README " +
+      "assertion is the red-first half of #140; this pin is green by construction and " +
+      "exists so a later reword cannot silently drop the line",
+  );
+});
