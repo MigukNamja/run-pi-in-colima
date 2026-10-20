@@ -25,6 +25,7 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "secretgate.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const SCAFFOLD = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 
@@ -211,13 +212,17 @@ test("json: the bare unanchored sk- fragment that made M10 dangerous is gone fro
   assert.ok(!src.includes('json_apikey_literal_in "$MODELS_FILE.new"'), "the models gate must not compose the JSON apiKey matcher (sentinel false positive, #95)");
   assert.match(src, /secret_literal_in "\$MODELS_FILE\.new"/, "the models copy must still be scanned for key SHAPES (whole file, any field)");
   assert.match(src, /pk_parse "\$MODELS_FILE\.new" >\/dev\/null 2>&1 \|\| echo "__pk_parse_failed__"/, "the models copy must pass the parse owner's sentinel-aware verdict (#95)");
-  assert.match(src, /secret_literal_in "\$ADV_BAKED" \|\| json_apikey_literal_in "\$ADV_BAKED"/, "advisor.json must compose both matchers");
+  // #128: the advisor gate moved into the interactive-scaffold phase module.
+  assert.match(readFileSync(SCAFFOLD, "utf8"), /secret_literal_in "\$ADV_BAKED" \|\| json_apikey_literal_in "\$ADV_BAKED"/, "advisor.json must compose both matchers (now in the scaffold phase module)");
 });
 
 test("context-file check migrates onto the word-bounded token matcher (#62)", () => {
+  // #128: the copy loop moved into the interactive-scaffold phase module; the
+  // warn policy stays at the (moved) call site.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!src.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'"), "the old unanchored sk-{20} context-file grep must be gone");
-  assert.match(src, /if secret_literal_in "\$PI_CFG_DIR\/\$item"; then/, "context files must classify via the token matcher (warn policy stays at the call site)");
+  const scaffold = readFileSync(SCAFFOLD, "utf8");
+  assert.ok(!src.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'") && !scaffold.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'"), "the old unanchored sk-{20} context-file grep must be gone");
+  assert.match(scaffold, /if secret_literal_in "\$PI_CFG_DIR\/\$item"; then/, "context files must classify via the token matcher (warn policy stays at the call site)");
 });
 
 test("migration semantics: the old sk-{20} false positive is now prose; real token shapes are caught", () => {

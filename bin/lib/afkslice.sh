@@ -129,11 +129,13 @@ AFK_GUARD_EOF
   mkdir -p bin
   # bin/lib/envcheck.sh ships next to the launchers (#39): bin/afk.sh sources
   # it for the quote-aware key preflight. Installer-owned, regenerated every
-  # run like bin/afk.sh (hand-edits are lost).
+  # run like bin/afk.sh (hand-edits are lost). Same-file guard: on a re-run
+  # SCRIPT_DIR IS <repo>/bin, so cp same-file would fail (set -e aborts the
+  # run the banner promises is safe) — the -ef test makes it a no-op.
   mkdir -p bin/lib
-  cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
-  cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
-  cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
+  [[ "$SCRIPT_DIR/lib/envcheck.sh" -ef bin/lib/envcheck.sh ]] || cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
+  [[ "$SCRIPT_DIR/lib/herdrrelease.sh" -ef bin/lib/herdrrelease.sh ]] || cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
+  [[ "$SCRIPT_DIR/lib/imagebuild.sh" -ef bin/lib/imagebuild.sh ]] || cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
   # Legacy path migration: the launcher moved from .sandcastle/ to bin/
   # (issue #21). AFK-owned — safe to delete; if git-tracked, commit the
   # deletion.
