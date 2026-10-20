@@ -61,6 +61,15 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
+# --- shared node_modules (issue #138): node_modules/ is bind-mounted into the
+# --- sandbox, so an npm install run in there leaves the OTHER platform's
+# --- esbuild binaries behind and this host dies at startup with a message
+# --- about Windows and WSL. Refuse here, with the repair, before the image
+# --- check — a launcher must never rewrite a dependency tree.
+source bin/lib/nodedeps.sh \
+  || { echo "ERROR: bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/tui.sh"
+
 # --- key gate (issues #55–#57): source-or-die the module (the AFK launcher's
 # --- existing pattern), then the module-owned checks — BEFORE the image build.
 ENVF=.sandcastle/.env MODELS=.sandcastle/models.json

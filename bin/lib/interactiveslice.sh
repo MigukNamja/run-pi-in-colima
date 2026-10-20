@@ -66,12 +66,41 @@ for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
   src="$HOME/.pi/agent/extensions/$item"
   if [[ -e "$src" ]]; then
     rm -rf "$EXT_DIR/$item"
-    cp -R "$src" "$EXT_DIR/$item"
+    # -L dereferences: the host mirrors commonly symlink extensions into a
+    # package install (~/.pi/agent/extensions/subagent -> /opt/homebrew/...).
+    # Copying the link keeps a path that exists on the host and NOWHERE in the
+    # image, so the extension silently fails to load inside the sandbox.
+    cp -RL "$src" "$EXT_DIR/$item"
   else
     warn "extension '$item' not found in ~/.pi/agent/extensions — skipped"
   fi
 done
 find "$EXT_DIR" -name .DS_Store -delete 2>/dev/null || true
+
+# A symlink that survived the copy points outside the build context (or at a
+# host-only path) — the image would COPY a dangling link. Fail by name rather
+# than shipping an extension that never loads.
+DANGLING="$(find "$EXT_DIR" -type l 2>/dev/null)"
+[[ -z "$DANGLING" ]] || die "loose extensions contain symlink(s) that cannot survive the image build:
+$DANGLING
+  They must be real files inside $EXT_DIR (cp -L copies content, not links).
+  Re-run after removing the link from ~/.pi/agent/extensions/."
+
+# --- 2c-bis) fork guard -------------------------------------------------------
+# herdr-agent-state.ts is repo-owned (the broker's transport fork) and is NOT
+# host-synced — see the LOOSE_EXTENSIONS comment. This tripwire exists because
+# the clobber is silent: the file still parses, still loads, and the sandbox
+# simply never reaches the broker. A stock copy carries `// installed by herdr`
+# and no diff inventory; the fork carries the review-gate header.
+if [[ -f "$EXT_DIR/herdr-agent-state.ts" ]] \
+   && ! grep -q "REPO-OWNED FORK" "$EXT_DIR/herdr-agent-state.ts"; then
+  die "$EXT_DIR/herdr-agent-state.ts is not the repo's fork (a stock herdr copy replaced it).
+  That file is the broker's transport layer (spec §2–§3, #65) and must never be
+  host-synced: herdr's updater writes stock code to ~/.pi/agent/extensions/.
+  Restore the fork:
+    git -C \"$PWD\" checkout -- $EXT_DIR/herdr-agent-state.ts
+  If you edited the host copy on purpose, port the change INTO the fork instead."
+fi
 
 # --- 2d) pi context: APPEND_SYSTEM.md + AGENTS.md into .sandcastle/.pi/agent -----
 # The TUI sandbox should mirror your local agentic setup: your user-scope

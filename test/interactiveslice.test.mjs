@@ -212,3 +212,15 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("loose extensions are copied by value: host symlinks never become dangling image links", () => {
+  // Live regression (2026-10-20): ~/.pi/agent/extensions/subagent is a symlink
+  // into the Homebrew pi package, so `cp -R` reproduced an ABSOLUTE link at
+  // .sandcastle/.pi/extensions/subagent/{agents,index}.ts — a path that exists
+  // on the host and nowhere in the image. The extension then loads as a missing
+  // file inside the sandbox, with no error at build time.
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  assert.match(slice, /cp -RL "\$src" "\$EXT_DIR\/\$item"/, "the copy must dereference symlinks");
+  assert.ok(!/cp -R "\$src"/.test(slice), "a bare cp -R would preserve host links");
+  assert.match(slice, /find "\$EXT_DIR" -type l/, "and the phase refuses any link that survived");
+});

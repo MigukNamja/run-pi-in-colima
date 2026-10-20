@@ -44,6 +44,13 @@ done
 command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
 
+# --- shared node_modules (issue #138): the bind mount shows the sandbox the
+# --- host's node_modules and vice versa, so a sandbox-side npm install breaks
+# --- this host's esbuild. Refuse with the repair before anything else runs.
+source bin/lib/nodedeps.sh \
+  || die "bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/afk.sh"
+
 ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
 source bin/lib/envcheck.sh \
   || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."

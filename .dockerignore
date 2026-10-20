@@ -2,3 +2,7 @@ node_modules
 .git
 .sandcastle/pi-sessions/
 .sandcastle/.env
+.sandcastle/logs/
+.sandcastle/worktrees/
+.sandcastle/.image-build-hash
+.sandcastle/.image-build-hash-afk

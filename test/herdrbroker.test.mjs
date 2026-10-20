@@ -1081,3 +1081,20 @@ test("#118: an unparseable hello logs its rejection before the destroy", async (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the fork is never host-synced — the installer cannot clobber the transport diff", () => {
+  // Live regression (2026-10-20): herdr's updater wrote stock code to
+  // ~/.pi/agent/extensions/herdr-agent-state.ts, the installer's LOOSE_EXTENSIONS
+  // loop copied it over the repo's fork, and the built image shipped a client
+  // that could never dial the broker. The file still parsed and still loaded —
+  // the only symptom was this test suite's review-gate assertion, one install
+  // later. Two things keep that from recurring:
+  const installer = readFileSync(resolve(import.meta.dirname, "..", "bin", "init-repo.sh"), "utf8");
+  const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf(")", installer.indexOf("LOOSE_EXTENSIONS=(")));
+  assert.ok(!/"herdr-agent-state\.ts"/.test(loose.replace(/#.*$/gm, "")), "the fork must not be listed in LOOSE_EXTENSIONS (host sync would overwrite it)");
+
+  // the tripwire: a stock copy in the tree dies at install time, by name
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  assert.match(slice, /! grep -q "REPO-OWNED FORK"/, "the installer asserts the fork's review-gate header survived");
+  assert.match(slice, /checkout -- \$EXT_DIR\/herdr-agent-state\.ts/, "and names the restore command");
+});

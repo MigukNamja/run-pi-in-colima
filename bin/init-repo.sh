@@ -170,7 +170,14 @@ NPM_EXTENSIONS=(
   "pi-web-fetch"
 )
 LOOSE_EXTENSIONS=(
-  "herdr-agent-state.ts"
+  # herdr-agent-state.ts is DELIBERATELY ABSENT: it is repo-owned here, not a
+  # mirror of the host. The version in .sandcastle/.pi/extensions/ is the
+  # transport fork behind the broker (spec §2–§3, #65) — endpoint substitution,
+  # hello auth, session-ref strip, channel marker, dead/ok markers. herdr's own
+  # updater writes STOCK code to ~/.pi/agent/extensions/, so listing it here
+  # meant every install silently replaced the fork with upstream and shipped a
+  # client that cannot dial the broker (found 2026-10-20; 200 lines of diff
+  # gone, with the diff-inventory header that documents it).
   "prompt-history.ts"
   "subagent"
 )
@@ -231,6 +238,10 @@ source "$SCRIPT_DIR/lib/envcheck.sh"
 # --- generation and the host identity assertion — shared by the installer and
 # --- both launchers, so the three entry points cannot drift.
 source "$SCRIPT_DIR/lib/deploykey.sh"
+# --- shared node_modules platform guard (issue #138): the bind-mounted tree is
+# --- seen by the host and the sandbox, so esbuild's platform must match this
+# --- host — the installer repairs it, the launchers refuse with the fix.
+source "$SCRIPT_DIR/lib/nodedeps.sh"
 # --- the provider parse (issue #90): the single owner of what models.json
 # --- declares — required key names, keyless / no-credential buckets and
 # --- violations; the gate, the env template and both launcher renders draw
@@ -297,6 +308,7 @@ SHIPPED_FILES=(
   "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
   "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
   "bin/lib/deploykey.sh"    # launcher helper (ADR-0008): sandbox git-credential preflight
+  "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
 )
 
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
@@ -496,6 +508,12 @@ else
   info "installing devDependencies: @ai-hero/sandcastle tsx zod …"
   npm install --save-dev @ai-hero/sandcastle tsx zod
 fi
+# Shared node_modules (issue #138): the tree can be present yet hold the OTHER
+# platform's native binaries — an npm install run inside the sandbox writes
+# linux-arm64 into a directory the host reads. The presence check above cannot
+# see that, so esbuild's platform is verified (and repaired) here, where the
+# dependency tree is already being managed.
+nd_repair node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)"
 
 # --- 1b) AFK slice (docs/specs/install-refactor.md §4, ADR-0003) -----------------
 # Stock posture: the AFK scaffold is stock `sandcastle init` output plus

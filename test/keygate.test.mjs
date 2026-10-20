@@ -42,6 +42,7 @@ const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh")
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 const DEPLOYKEY = resolve(import.meta.dirname, "..", "bin", "lib", "deploykey.sh");
+const NODEDEPS = resolve(import.meta.dirname, "..", "bin", "lib", "nodedeps.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -77,6 +78,7 @@ function sandbox(envContent) {
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
   copyFileSync(DEPLOYKEY, join(dir, "bin", "lib", "deploykey.sh"));
+  copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
   // ADR-0008: both launchers now preflight the sandbox git credential, so the
   // provisioned asset set must exist here too (shape only — no key material).
   const sshDir = join(dir, ".sandcastle", "ssh");

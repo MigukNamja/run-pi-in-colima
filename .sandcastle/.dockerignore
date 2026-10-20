@@ -1,0 +1,6 @@
+.env
+pi-sessions/
+logs/
+worktrees/
+.image-build-hash
+.image-build-hash-afk
