@@ -147,13 +147,15 @@ const herdrActive =
 // (bad token, disallowed method, bad state) and per tier transition with
 // its triggering signal; the fork's opt-in debug log is the container-side
 // half (HERDR_FORK_DEBUG below). Documented in README's "Herdr pane
-// reporting" section.
-const BROKER_LOG = ".sandcastle/logs/herdr-broker.log";
+// reporting" section. Module-absolute (#117): resolved against THIS file's
+// directory like the channel marker and the sandbox-id siblings — a direct
+// launch from a non-root cwd never scatters a stray .sandcastle/logs tree.
+const BROKER_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "herdr-broker.log");
 let brokerLogDirReady = false;
 const brokerLog = (line: string) => {
   try {
     if (!brokerLogDirReady) {
-      mkdirSync(".sandcastle/logs", { recursive: true });
+      mkdirSync(dirname(BROKER_LOG), { recursive: true });
       brokerLogDirReady = true;
     }
     appendFileSync(BROKER_LOG, `${new Date().toISOString()} ${line}\n`);

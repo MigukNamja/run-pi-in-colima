@@ -33,7 +33,7 @@ import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-broker.mjs.tpl");
@@ -977,6 +977,60 @@ test("#115: an accepted report still resolves first-try — happy path unchanged
   } finally {
     cleanup();
     broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- #117: the broker audit log path is module-absolute like its siblings ---
+//
+// BROKER_LOG was the one remaining cwd-relative path in the module: launched
+// directly (not through bin/tui.sh, which cds first) from a non-root cwd, the
+// TUI created a stray .sandcastle/logs/ tree under the WRONG cwd and put the
+// channel's audit trail there. The channel marker and the sandbox-id file
+// were already resolved against the module's own directory
+// (join(dirname(fileURLToPath(import.meta.url)), …)) — the audit log must
+// resolve the same way. Executed, not grepped: the template's own BROKER_LOG
+// and mkdirSync initializer expressions are evaluated (in a subprocess whose
+// cwd is a throwaway directory) against a copy of the module placed in a
+// fake scaffold — the resolved paths must land beside the module, never
+// under the launch cwd.
+test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tree)", () => {
+  for (const [name, text] of [["tui.mts template (rendered)", RENDERED_TUI_MTS], ["live tui.mts", readFileSync(LIVE_TUI, "utf8")]]) {
+    const decl = text.match(/const BROKER_LOG = ([^;]+);/);
+    assert.ok(decl, `${name}: BROKER_LOG declaration found`);
+    const mkdirArg = text.match(/mkdirSync\(([^,]+), \{ recursive: true \}\);/);
+    assert.ok(mkdirArg, `${name}: the log-dir mkdirSync found`);
+    const dir = mkdtempSync(join(tmpdir(), "brokerlog-"));
+    const modPath = join(dir, "scaffold", ".sandcastle", "tui.mts");
+    const cwd = join(dir, "elsewhere");
+    mkdirSync(dirname(modPath), { recursive: true });
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(modPath, text);
+    const script = `
+      import { dirname, join } from "node:path";
+      import { fileURLToPath } from "node:url";
+      const modUrl = ${JSON.stringify(pathToFileURL(modPath).href)};
+      const resolveExpr = (raw) => {
+        const expr = raw.split("import.meta.url").join("MODURL");
+        return new Function("dirname", "join", "fileURLToPath", "MODURL", '"use strict"; return (' + expr + ");")(
+          dirname, join, fileURLToPath, modUrl,
+        );
+      };
+      console.log(JSON.stringify({
+        brokerLog: resolveExpr(${JSON.stringify(decl[1])}),
+        mkdirTarget: resolveExpr(${JSON.stringify(mkdirArg[1])}.split("BROKER_LOG").join(${JSON.stringify(decl[1])})),
+      }));
+    `;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", cwd });
+    assert.equal(r.status, 0, `harness failed: ${r.stderr}`);
+    const out = JSON.parse(r.stdout.trim());
+    const logsDir = join(dirname(modPath), "logs");
+    assert.ok(
+      out.brokerLog === join(logsDir, "herdr-broker.log"),
+      `${name}: the audit log must resolve module-absolute (${logsDir}/herdr-broker.log) — got ${JSON.stringify(out.brokerLog)}`,
+    );
+    assert.ok(!out.brokerLog.startsWith(cwd), `${name}: never a cwd-relative stray — got ${out.brokerLog}`);
+    assert.equal(out.mkdirTarget, logsDir, `${name}: the mkdir target is the log's directory beside the module`);
     rmSync(dir, { recursive: true, force: true });
   }
 });
