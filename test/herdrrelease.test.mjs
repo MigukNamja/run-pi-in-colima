@@ -194,7 +194,28 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
 test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path unchanged", () => {
   const live = readFileSync(TUI_SH, "utf8");
   const tpl = readFileSync(TPL_TUI, "utf8");
-  assert.equal(tpl, live, "live bin/tui.sh must stay byte-identical to its template");
+  // #90: the template's required-key list is a render-time placeholder baked
+  // from the parse owner — live must equal the template RENDERED with the
+  // names bin/lib/providerkeys.sh derives from this repo's own models.json.
+  const rendered = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail\n' +
+      'cd "$1"\n' +
+      'source bin/lib/render.sh\n' +
+      'source bin/lib/providerkeys.sh\n' +
+      'pk_parse .sandcastle/models.json\n' +
+      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      'tmp="$(mktemp)"\n' +
+      'render_template "$tmp" "$3" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+      'cat "$tmp"; rm -f "$tmp"\n',
+      "lockstep", resolve(import.meta.dirname, ".."), TUI_SH, TPL_TUI,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(rendered.status, 0, `render failed: ${rendered.stderr}`);
+  assert.equal(rendered.stdout, live, "live bin/tui.sh must stay byte-identical to its rendered template");
 
   assert.match(live, /source bin\/lib\/herdrrelease\.sh/, "tui.sh must source the release seam");
   assert.match(live, /run_with_herdr_release "\$HERDR_PANE_ID" npx --yes tsx \.sandcastle\/tui\.mts/, "the Herdr branch must run the TUI through the seam");

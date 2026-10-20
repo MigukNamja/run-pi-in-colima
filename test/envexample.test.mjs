@@ -32,12 +32,13 @@ const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 // exact tail wording is free — the prefix is the contract.
 const MARKER_PREFIX = "# --- issue-tracker env vars";
 const MARKER =
-  "# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37)";
+  "# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37) ---";
 
 // Canonical template (the installer's $ENV_TEMPLATE shape, hand-derived):
 // fixed header + marker + the TODO block the setup doc tells users to edit.
 const CANONICAL = [
-  "# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.",
+  "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
+  "# paste the real key (0600, gitignored; the installer never writes this file).",
   "GREENPT_API_KEY=",
   "# GitHub token for the in-container gh CLI — required: every provisioning",
   "# ships the AFK slice (github-issues tracker + bin/afk.sh).",
@@ -194,11 +195,79 @@ test("canonical template without a marker line is rejected loudly (fail-closed)"
 
 test("installer sources the lib, its template carries the marker, and the unconditional rewrite is gone", () => {
   const src = readFileSync(INSTALLER, "utf8");
+  const lib = readFileSync(LIB, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envexample\.sh"$/m, "installer must source bin/lib/envexample.sh");
-  assert.ok(src.includes(MARKER_PREFIX), "canonical template must carry the issue-tracker marker");
+  assert.match(lib, /canonical_env_template\(\)/, "the canonical assembly lives beside the writer, fed by the parse owner (#90)");
+  assert.match(src, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the installer must assemble the template from the parse-derived names");
+  assert.ok(lib.includes(MARKER_PREFIX), "canonical template must carry the issue-tracker marker");
   assert.match(src, /write_env_example "\$ENV_EXAMPLE" "\$ENV_TEMPLATE"/, "gate must rewrite .env.example via the policy lib");
   assert.ok(
     !src.includes('> "$ENV_EXAMPLE"   # idempotent rewrite, no secrets'),
     "the old unconditional `printf > $ENV_EXAMPLE` rewrite must be gone",
+  );
+});
+
+// --- canonical_env_template (issue #90): the canonical template assembled
+// --- from the parse owner's names — a one-name list renders the exact bytes
+// --- the installer's old static heredoc produced (no .env.example drift, no
+// --- forced image rebuilds). -----------------------------------------------
+
+function canonical(names) {
+  return spawnSync(
+    "bash",
+    ["-c", 'source "$LIB" && canonical_env_template "$1"', "canonical_env_template", names],
+    { encoding: "utf8", env: { ...process.env, LIB } },
+  );
+}
+
+test("canonical_env_template with GREENPT_API_KEY renders the exact heredoc bytes", () => {
+  const r = canonical("GREENPT_API_KEY");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, CANONICAL, "the canonical bytes drifted from the pinned shape");
+});
+
+test("canonical_env_template output feeds write_env_example cleanly (fresh install)", () => {
+  withExample(null, (f) => {
+    const tpl = canonical("GREENPT_API_KEY").stdout;
+    const r = write_example(f, tpl);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /canonical/);
+    assert.equal(readFileSync(f, "utf8"), tpl, "the written .env.example must be the canonical text");
+  });
+});
+
+test("canonical_env_template renders one provider block per name; the fixed tail is name-independent", () => {
+  const r = canonical("OTHER_KEY");
+  assert.equal(r.status, 0, r.stderr);
+  const tail = (s) => s.slice(s.indexOf("# GitHub token"));
+  assert.match(
+    r.stdout,
+    /^# Copied provider key \(declared by your models\.json as \$\{OTHER_KEY\}\) — REQUIRED:\n# paste the real key \(0600, gitignored; the installer never writes this file\)\.\nOTHER_KEY=\n/,
+    "one generic provider block per name",
+  );
+  assert.equal(tail(r.stdout), tail(CANONICAL), "GH_TOKEN block, marker and TODO block must not move");
+});
+
+test("canonical_env_template with two names (#91 copy-all): blocks in order, generic wording", () => {
+  const r = canonical("GREENPT_API_KEY TENSORX_API_KEY");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(
+    r.stdout,
+    [
+      "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
+      "# paste the real key (0600, gitignored; the installer never writes this file).",
+      "GREENPT_API_KEY=",
+      "# Copied provider key (declared by your models.json as ${TENSORX_API_KEY}) — REQUIRED:",
+      "# paste the real key (0600, gitignored; the installer never writes this file).",
+      "TENSORX_API_KEY=",
+      "# GitHub token for the in-container gh CLI — required: every provisioning",
+      "# ships the AFK slice (github-issues tracker + bin/afk.sh).",
+      "GH_TOKEN=",
+      MARKER,
+      "# TODO: add any env vars your issue tracker needs (e.g. an API token).",
+      "# See .sandcastle/SETUP_ISSUE_TRACKER.md",
+      "",
+    ].join("\n"),
+    "copy-all renders one generic block per parsed name, in order",
   );
 });

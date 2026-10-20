@@ -12,7 +12,7 @@ import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
 
-const MODEL = "__MODEL__";
+const MODEL_REF = "__MODEL_REF__";
 const THINKING = "__THINKING__";
 
 // Herdr identity (issue #20): herdr's agent prompt gate matches the pane's
@@ -23,9 +23,11 @@ const THINKING = "__THINKING__";
 // herdrActive gate, inside the Herdr ladder block (#44/M13) — outside a Herdr
 // pane, ps keeps showing the real node/tsx command line.
 
-// Pin the provider with pi's documented "provider/id" form: bare model ids can
-// turn ambiguous the moment a second provider in the container becomes authenticated.
-const MODEL_REF = MODEL.includes("/") ? MODEL : "greenpt/" + MODEL;
+// Model reference (spec §4.4, #92): resolved to its qualified provider/id
+// form and validated against the copied provider set at install time —
+// nothing computes a prefix at run time. pi will not catch a bad reference
+// (measured: it warns "Using custom model id" and sends the request
+// anyway), so the install-time guard is the only one.
 
 const base = pi(MODEL_REF);
 
@@ -104,12 +106,12 @@ const piSyncHooks = {
   },
 };
 
-// Security guard (spec §6): host env values must NEVER reach the container.
-// Deleting these makes sandcastle's dist-level per-key env fallback
-// (file value || process.env[key]) unable to leak host variables —
-// keys arrive only from .sandcastle/.env.
-delete process.env.GREENPT_API_KEY;
-delete process.env.GH_TOKEN;
+// Security guard (spec §6, #91): host env values must NEVER reach the
+// container. Deleting these makes sandcastle's dist-level per-key env
+// fallback (file value || process.env[key]) unable to leak host variables —
+// keys arrive only from .sandcastle/.env. One delete per copied provider's
+// key (rendered from the same parse the installer gates with) + GH_TOKEN.
+__GUARD_DELETES__
 
 // --- Herdr reporting tiers (Wiring 1 evolved + narrow broker) ---------------
 // Inside the Colima sandbox the host-side foreground process is the docker

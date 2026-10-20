@@ -80,6 +80,34 @@ env_require_key() {
   esac
 }
 
+# env_require_provider_keys ENVFILE NAME...
+#   The copied-providers key gate (#91): ALL of the providers' keys are
+#   checked up front and refused in ONE message — one line per key plus the
+#   file to edit — instead of dying on the first miss. Values are never
+#   echoed; only key names. GH_TOKEN is deliberately NOT passed here: the
+#   AFK slice's token keeps its own canonical env_require_key refusal
+#   (byte-identical since #56 — the one name exempt from derivation).
+#   --yes never bypasses this gate (spec: provisioning stops before any
+#   provisioning step until every declared key is real).
+env_require_provider_keys() {
+  local envf="$1"; shift
+  local k problem n=0 lines=""
+  for k in "$@"; do
+    problem="$(env_secret_problem "$envf" "$k")"
+    case "$problem" in
+      ok)          : ;;
+      missing)     lines+="  $k is missing from $envf — paste the real key after $k= unquoted (0600, gitignored)."$'\n'; n=$((n+1)) ;;
+      placeholder) lines+="  $k in $envf is a placeholder — replace it with the real key after $k= unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too)."$'\n'; n=$((n+1)) ;;
+      *)           lines+="  key gate: unknown classification '$problem' for $k in $envf — refusing."$'\n'; n=$((n+1)) ;;
+    esac
+  done
+  if [[ "$n" -eq 0 ]]; then
+    return 0
+  fi
+  env_die "$n provider key(s) missing or placeholder in $envf — every key the copied providers declare must be real before provisioning continues:
+$lines""edit $envf (0600, gitignored), paste one real key per line above, then re-run. The installer never writes .env."
+}
+
 # env_var_ref_name VALUE
 #   Prints the referenced variable's name iff VALUE is an env-var reference
 #   ("$VAR" or "${VAR}", name = [A-Za-z_][A-Za-z0-9_]*); fails (status 1, no

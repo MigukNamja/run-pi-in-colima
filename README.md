@@ -1,12 +1,13 @@
-# AFK Overnight — pi + GreenPT + Sandcastle on colima
+# AFK Overnight — pi + Sandcastle on colima (any pi provider)
 
 One installer run provisions everything (docs/specs/install-refactor.md, #24):
 `bin/init-repo.sh` writes both slices — the interactive pi TUI and the
 unattended AFK loop — plus both launchers (`bin/tui.sh`, `bin/afk.sh`), and
 builds both images. You pick the mode purely at run time. Both share the same
-Docker sandbox (colima) and key posture: a dedicated low-limit GreenPT key
-lives in `.sandcastle/.env` (chmod 600, gitignored) — never exported on the
-host, never inherited from host env.
+Docker sandbox (colima) and key posture: one key per copied provider, derived
+from the provider's name (`<PROVIDER>_API_KEY`), plus `GH_TOKEN`, live in
+`.sandcastle/.env` (chmod 600, gitignored) — never exported on the host, never
+inherited from host env.
 
 ## Host prerequisites (all needed before any install command)
 
@@ -14,14 +15,33 @@ host, never inherited from host env.
 - **jq** — the installer parses your pi config with it (`brew install jq`).
 - **colima + docker, running** — `brew install colima docker && colima start`
   (the installer builds the sandbox images with it).
-- **A configured host pi with an authenticated GreenPT provider** — the
-  installer derives the sandbox's models.json from your host config:
-  `~/.pi/agent/models.json` must exist and contain a `providers.greenpt`
-  entry whose `apiKey` is an env-var reference (e.g. `"apiKey":
-  "${GREENPT_API_KEY}"`, never a literal key). Optional but picked up when
-  present: `~/.pi/agent/extensions/` (loose extensions),
+- **A configured host pi with at least one provider** — the installer copies
+  **every** provider in your host config into the sandbox (copy-all; any
+  non-empty set is valid): `~/.pi/agent/models.json` must exist with a
+  non-empty `providers` object. Each provider's `apiKey` must be an env-var
+  reference (e.g. `"apiKey": "${GREENPT_API_KEY}"`, never a literal key);
+  the key name is derived as `<PROVIDER>_API_KEY` — a provider named
+  `tensorx` wants `TENSORX_API_KEY` in `.sandcastle/.env`. A local server
+  that needs no key declares the sentinel `"apiKey": "no key required"`
+  (that exact string — it is the only spelling) and is copied without any
+  key asked for. Optional but picked up when present:
+  `~/.pi/agent/extensions/` (loose extensions),
   `~/.pi/agent/APPEND_SYSTEM.md` + `AGENTS.md` (context files),
   `~/.pi/agent/advisor.json`.
+- **A local model server (only if one of your providers runs on this Mac)**
+  — the installer translates its `localhost`/`127.0.0.1` address to
+  `host.docker.internal` in the sandbox copy, and the server on the other
+  end must then do two things: (1) bind where the container can reach it
+  (a plain loopback bind is invisible from the container) and (2) accept
+  `host.docker.internal` as its Host. The second is usually one flag at
+  restart — measured on this setup's llama.cpp-style server on port 8001:
+  the translated URL was refused with `Host host.docker.internal is not
+  allowed` until the server was restarted with
+  `--allowed-host host.docker.internal`, after which a real `pi -p` from
+  inside the sandbox completed in 16 s. **Start the server before you
+  launch the sandbox** — availability is the one need a local provider has
+  that a hosted one does not, and a dead server is a request-time error,
+  not an install-time one.
 - **Recommended:** host `gh` CLI (authenticated) — the installer creates the
   `Sandcastle` issue label in your repo through it; without it you create the
   label manually or the AFK loop finds no issues. Also: a git `user.name` on
@@ -47,9 +67,9 @@ The whole install path, clone to launchers, in one picture:
 flowchart TD
     A["Clone the installer repo<br/>(anywhere, even /tmp)"] --> B["Run &lt;clone&gt;/bin/init-repo.sh<br/>against your own repo"]
     B --> C["Run 1 writes .sandcastle/.env from the<br/>canonical template and refuses to provision<br/>(nothing provisioned yet)"]
-    C --> D["Paste a dedicated low-limit GreenPT key and<br/>GH_TOKEN into .sandcastle/.env<br/>(chmod 600, gitignored)"]
+    C --> D["Paste the derived provider keys (one per copied<br/>provider: &lt;PROVIDER&gt;_API_KEY) and GH_TOKEN<br/>into .sandcastle/.env (chmod 600, gitignored)"]
     D --> E["Re-run the same command"]
-    E --> F{".env valid —<br/>both keys real?"}
+    E --> F{".env valid —<br/>every required key real?"}
     F -->|"no — refuses again"| D
     F -->|"yes"| G["Provisions the .sandcastle/ scaffold<br/>for BOTH slices (interactive + AFK)"]
     G --> H["Builds both images:<br/>sandcastle:&lt;repo&gt; and sandcastle:&lt;repo&gt;-afk"]
@@ -59,11 +79,14 @@ flowchart TD
 Run 1 writes `.sandcastle/.env` from the canonical template and REFUSES to
 provision — nothing has been provisioned yet. Then:
 
-  1. Paste a DEDICATED low-limit GreenPT key into .sandcastle/.env
-     (GREENPT_API_KEY=...) — not your main key. GH_TOKEN goes in the same
-     file (the AFK slice's github-issues tracker needs it). The installer
-     refuses to provision until both keys are real. File is chmod 600 and
-     gitignored.
+  1. Paste the keys the copied providers derive into .sandcastle/.env —
+     one per provider that declares an env-var reference, named
+     `<PROVIDER>_API_KEY` (e.g. TENSORX_API_KEY=...), plus GH_TOKEN (the
+     AFK slice's github-issues tracker needs it; it is the one key not
+     derived from a provider). A keyless provider (sentinel "no key
+     required") asks for nothing. The installer refuses to provision until
+     every required key is real, naming all of them at once. File is
+     chmod 600 and gitignored.
   2. Re-run the same command — it validates .env and finishes provisioning
      in one shot (docs/specs/install-refactor.md, #24): the .sandcastle/
      scaffold for BOTH slices, both launchers, and both images.
@@ -83,7 +106,7 @@ flowchart TD
     B -->|"overnight"| D["bin/afk.sh — AFK:<br/>image sandcastle:&lt;repo&gt;-afk"]
     C --> E["Working tree bound — edits/commits land on your<br/>current branch; sessions persist in<br/>.sandcastle/pi-sessions/"]
     D --> F["Build-if-needed (hash-gated), then headless<br/>.sandcastle/main.mts queue: reads this repo's GitHub<br/>Issues, works them one at a time, closes each with a<br/>what-was-done comment, merges to head"]
-    E --> G["Same key posture: the dedicated GreenPT key lives in<br/>.sandcastle/.env and reaches the container via env at<br/>request time — never baked into images"]
+    E --> G["Same key posture: the derived provider keys live in<br/>.sandcastle/.env and reach the container via env at<br/>request time — never baked into images"]
     F --> G
 ```
 
@@ -235,8 +258,10 @@ ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying)
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - What enters the container via Sandcastle's .sandcastle/.env -> container env
-  chain: the dedicated GreenPT key and the dedicated GitHub token (scoped to
-  this repo's issue/PR work — still no push credential, next bullet). Host
+  chain: one key per copied provider that declares an env-var reference
+  (named `<PROVIDER>_API_KEY` by derivation), plus the dedicated GitHub
+  token (scoped to this repo's issue/PR work — still no push credential,
+  next bullet). Host
   env values are explicitly scrubbed before container start, so nothing else
   rides in through the environment.
 - What is mounted: your working tree (bind-mounted — edits/commits land on

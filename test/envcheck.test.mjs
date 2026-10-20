@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
+const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
@@ -290,33 +291,103 @@ test("ref: malformed ${} fails", () => {
 // The key gate's canonical refusal (#56): the exact wording lives only in
 // bin/lib/envcheck.sh; the two structural tests below assert the adapters
 // call it instead of carrying their own classify/die loops.
-test("installer sources the lib and its gate is a thin env_require_key adapter", () => {
+test("installer sources the lib; provider keys gate via env_require_provider_keys, GH_TOKEN stays separate", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envcheck\.sh"$/m, "installer must source bin/lib/envcheck.sh");
-  assert.match(src, /env_require_key "\$ENV_FILE" "\$REQ_KEY"/, "the gate must refuse via env_require_key");
+  assert.match(src, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "all copied-provider keys in ONE combined call (#91)");
+  assert.match(src, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN keeps its own canonical env_require_key refusal");
   assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the installer");
   assert.ok(!src.includes("MISSING_KEYS"), "the old collect-then-die loop must be gone");
   assert.ok(
     !src.includes("Missing/placeholder key(s)"),
     "the old inline per-classification die message must be gone (module-owned wording)",
   );
+  assert.ok(!src.includes("for REQ_KEY in \${PK_REQUIRED}"), "the per-key loop is gone — the module collects the refusal (#91)");
 });
 
-test("M9: the installer refuses a models.json reference to any other var name", () => {
+// --- env_require_provider_keys: the copied-providers one-refusal gate (#91) ---
+
+const GATE = 'env_require_provider_keys "$1" $2';
+
+test("provider gate: all keys present → silent ok", () => {
+  withEnvFile("GREENPT_API_KEY=sk_x\nTENSORX_API_KEY=sk_y\n", (f) => {
+    const r = runLib(`env_require_provider_keys "${f}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "");
+  });
+});
+
+test("provider gate: two missing keys → ONE refusal naming both, the file, and no values", () => {
+  withEnvFile("GH_TOKEN=ghp_x\n", (f) => {
+    const r = runLib(`env_require_provider_keys "${f}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 1);
+    const msg = r.stderr;
+    assert.match(msg, /2 provider key\(s\) missing or placeholder/);
+    assert.match(msg, /GREENPT_API_KEY is missing/);
+    assert.match(msg, /TENSORX_API_KEY is missing/);
+    assert.match(msg, /edit .*\.env/);
+    assert.ok(!msg.includes("ghp_x"), "values are never echoed");
+  });
+});
+
+test("provider gate: quoted placeholder caught (M8 parity), missing-file classified as missing", () => {
+  withEnvFile('GREENPT_API_KEY="PASTE_GREENPT_KEY"\n', (f) => {
+    const r = runLib(`env_require_provider_keys "${f}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /GREENPT_API_KEY in .* is a placeholder/);
+    assert.match(r.stderr, /TENSORX_API_KEY is missing/);
+  });
+  const r = runLib(`env_require_provider_keys "${join(tmpdir(), "envcheck-nope", ".env")}" GREENPT_API_KEY`);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /GREENPT_API_KEY is missing/);
+});
+
+test("provider gate with no names (all-keyless repo): silent ok", () => {
+  withEnvFile("GH_TOKEN=ghp_x\n", (f) => {
+    const r = runLib(`env_require_provider_keys "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("GH_TOKEN keeps env_require_key's byte-identical refusal (not the combined gate)", () => {
+  withEnvFile("GREENPT_API_KEY=sk_x\n", (f) => {
+    const r = runLib(`env_require_key "${f}" GH_TOKEN`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /GH_TOKEN is missing from/);
+  });
+});
+
+ test("--yes never bypasses the key gate (provisioning stops before any provisioning step)", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(
-    src,
-    /\[\[ "\$KEY_VAR_NAME" == "GREENPT_API_KEY" \]\]/,
-    "the extracted models.json var name must be checked against the one supported name",
-  );
-  assert.match(src, /wired to that name/, "the die message must name the supported ref");
+  // The gate lines must sit OUTSIDE any YES conditional: scan for the gate
+  // call and confirm no "if [[ \"$YES\"" guards wrap it.
+  const gate = src.indexOf('env_require_provider_keys "$ENV_FILE"');
+  const before = src.slice(Math.max(0, gate - 400), gate);
+  assert.ok(!/if \[\[ "\$YES/.test(before), "the provider key gate must run unconditionally");
 });
 
-test("env-ref parse is module-owned (#56): no hand-copied regex+sed pair remains", () => {
+test("M9→#91: the installer renders the owner's canonical-family refusals", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  const owner = readFileSync(OWNER, "utf8");
+  // #91: the canonical-name rule lives in the parse owner (a non-family
+  // reference becomes a noncanonical_name violation); the installer renders
+  // it, deriving the fix hint per provider.
+  assert.match(owner, /noncanonical_name/, "the family rule must be owned by the parse module");
+  assert.ok(!owner.includes("PK_SUPPORTED_NAME"), "the single-supported-name constant is gone (#91)");
+  assert.match(src, /noncanonical_name/, "the installer must render the owner's family violation");
+  assert.match(src, /derived from the provider name/, "the die message must explain the derivation");
+});
+
+test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pair remains", () => {
   const installer = readFileSync(INSTALLER, "utf8");
   const afk = readFileSync(AFK, "utf8");
+  const owner = readFileSync(OWNER, "utf8");
+  // #90: the installer no longer parses refs at all — the parse owner does,
+  // through envcheck.sh's env_var_ref_name; the launcher classifies its
+  // equality check through the same function (#91).
+  assert.match(owner, /env_var_ref_name/, "the parse owner must classify refs via env_var_ref_name");
+  assert.match(afk, /env_var_ref_name/, "afk.sh must classify refs via env_var_ref_name");
   for (const [name, src] of [["installer", installer], ["afk.sh", afk]]) {
-    assert.match(src, /env_var_ref_name/, `${name} must parse refs via env_var_ref_name`);
     assert.ok(!src.includes("sed -E 's/^\\$"), `${name} must not carry the hand-copied sed extraction`);
     assert.ok(!src.includes("\\{?[A-Za-z_][A-Za-z0-9_]*\\}?"), `${name} must not carry the hand-copied ref regex`);
   }
@@ -329,21 +400,48 @@ test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launc
   assert.match(src, /cp "\$SCRIPT_DIR\/lib\/envcheck\.sh" bin\/lib\/envcheck\.sh/, "the lib must be installed next to the generated launchers");
 });
 
-test("AFK launcher preflight is a thin env_require_key adapter and re-checks the models.json var name (M9)", () => {
+test("AFK launcher preflight gates via the module and asserts three-way equality (#91)", () => {
   const src = readFileSync(AFK, "utf8");
   assert.match(src, /source bin\/lib\/envcheck\.sh/, "afk.sh must source the shipped lib");
   assert.match(src, /env_require_key "\$ENVF" "\$k"/, "the preflight must refuse via env_require_key");
   assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the launcher");
   assert.ok(!src.includes("placeholder $k in $ENVF"), "the old inline per-classification die messages must be gone");
   assert.ok(!src.includes("!= PASTE_*"), "the old quote-blind placeholder check must be gone");
-  assert.match(
-    src,
-    /\[\[ "\$REF_NAME" == "GREENPT_API_KEY" \]\]/,
-    "the launcher must re-check the models.json var name against the supported one",
-  );
+  // M9's hardcoded single-name re-check is gone; #91 replaces it with the
+  // three-way equality between models.json's declared refs and the baked
+  // guard names (spec §4.3).
+  assert.ok(!src.includes('"$REF_NAME" == "GREENPT_API_KEY"'), "the hardcoded M9 re-check must be gone");
+  assert.match(src, /DECLARED="\$\(node -e/, "the launcher must extract the declared refs from models.json");
+  assert.match(src, /\[\[ "\$DECLARED" == "\$EXPECTED" \]\]/, "the launcher must assert declared == baked");
+  assert.match(src, /models\.json, the guards and both launchers must agree/, "the refusal must point at the re-run remedy");
+  // Copy-all shape check: literal keys and !commands must never be baked.
+  assert.match(src, /neither an env-var reference nor the keyless sentinel/, "the shape check must refuse non-servable credentials");
+  // The baked-file smoke is a byte-compare, provider-agnostic.
+  assert.match(src, /cmp -s - "\$MODELS"/, "the smoke must compare the baked models.json byte-for-byte");
+  assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the launcher");
 });
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
-  const tpl = readFileSync(TPL_AFK, "utf8");
-  assert.equal(tpl, readFileSync(AFK, "utf8"), "live launcher and its template diverged");
+  // #90: the template's required-key list is a render-time placeholder baked
+  // from the parse owner (bin/lib/providerkeys.sh). Render with the names the
+  // owner derives from THIS repo's own models.json — the same value the
+  // installer passes — and require byte equality with the committed launcher.
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail\n' +
+      'cd "$1"\n' +
+      'source bin/lib/render.sh\n' +
+      'source bin/lib/providerkeys.sh\n' +
+      'pk_parse .sandcastle/models.json\n' +
+      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+      'cmp bin/afk.sh.rendered bin/afk.sh\n' +
+      'rm -f bin/afk.sh.rendered\n',
+      "lockstep", resolve(import.meta.dirname, ".."),
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
 });

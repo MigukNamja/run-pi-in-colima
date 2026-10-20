@@ -37,9 +37,18 @@ const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 // Provisioning-time values as frozen at capture time (2026-10-18). If the
 // generator's value sources change (NPM_EXTENSIONS, advisor block), these
 // constants change with them — and the goldens get re-blessed together.
-const MODEL = "glm-5.3-flash";
+// #92: the qualified model reference — resolved against the copied
+// provider set at install time and baked into the launcher. Re-blessed
+// together with the golden and the live .sandcastle/tui.mts.
+const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
+// The launcher templates' required-key list is baked at render time from the
+// parse owner (#90, copy-all since #91); frozen here like the other
+// provisioning-time values — these are the names THIS repo's models.json
+// derives (greenpt + tensorx). A different value re-renders the launchers →
+// goldens get re-blessed together with it.
+const PROVIDER_KEY_NAMES = "GREENPT_API_KEY TENSORX_API_KEY";
 const NPM_EXTENSIONS = [
   "@juicesharp/rpiv-ask-user-question",
   "@shuhaowu/pi-tps-report",
@@ -78,7 +87,7 @@ function render(tpl, values = []) {
 const goldenBytes = (name) => readFileSync(join(FIXTURES, name));
 
 test("afk.sh renders byte-identical to the heredoc generator's output", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "afk.sh.tpl"));
+  const { bytes, cleanup } = render(join(TPL_DIR, "afk.sh.tpl"), [`PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`]);
   try {
     assert.ok(bytes.equals(goldenBytes("afk.sh.golden")), "afk.sh render drifted from the frozen golden");
   } finally {
@@ -87,7 +96,7 @@ test("afk.sh renders byte-identical to the heredoc generator's output", () => {
 });
 
 test("tui.sh renders byte-identical to the heredoc generator's output", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "tui.sh.tpl"));
+  const { bytes, cleanup } = render(join(TPL_DIR, "tui.sh.tpl"), [`PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`]);
   try {
     assert.ok(bytes.equals(goldenBytes("tui.sh.golden")), "tui.sh render drifted from the frozen golden");
   } finally {
@@ -133,7 +142,18 @@ test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's o
 });
 
 test("tui.mts renders byte-identical to the heredoc generator's output (frozen values)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [`MODEL=${MODEL}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`]);
+  // #91: the guard block is a render-time placeholder (one delete line per
+  // parsed provider name + GH_TOKEN), frozen here in lockstep with
+  // PROVIDER_KEY_NAMES.
+  const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN"]
+    .map((k) => `delete process.env.${k};`)
+    .join("\n");
+  const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [
+    `MODEL_REF=${MODEL_REF}`,
+    `THINKING=${THINKING}`,
+    `IMAGE=${IMAGE}`,
+    `GUARD_DELETES=${guardDeletes}`,
+  ]);
   try {
     assert.ok(bytes.equals(goldenBytes("tui.mts.golden")), "tui.mts render drifted from the frozen golden");
     assert.ok(bytes.equals(readFileSync(join(LIVE, "tui.mts"))), "tui.mts render diverged from the live provisioned copy");

@@ -40,9 +40,14 @@ secret_literal_in() {
 # json_apikey_literal_in FILE (#62)
 #   Exits 0 when FILE carries an apiKey-shaped JSON value that is NOT an
 #   env-var reference — `"apiKey": "<anything not starting with $>"` (any
-#   case, and the api_key spelling). The convention in
-#   models.json/advisor.json: values like "${GREENPT_API_KEY}" are the
-#   correct env reference; a pasted literal is the leak. Matching is
+#   case, and the api_key spelling). The convention in advisor.json:
+#   values like "${GREENPT_API_KEY}" are the correct env reference; a
+#   pasted literal is the leak. The generated models.json copy NO LONGER
+#   runs this matcher (#95): the keyless sentinel ("no key required") is a
+#   legitimate value its "[^"]-not-$ shape cannot know about, so that site
+#   dies structurally instead — pk_parse re-run on the copy, per spec §4.2
+#   ("parsed once, in one structural module … survives only for
+#   advisor.json's warn site"). Matching is
 #   case-INSENSITIVE because pi spells the field "apiKey" — the pre-#62
 #   inline grep was case-sensitive and therefore matched nothing but the
 #   bare sk- half; the JSON half of both guards was effectively dead. An

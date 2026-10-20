@@ -21,9 +21,12 @@ import { join, resolve } from "node:path";
 
 const AWK = resolve(import.meta.dirname, "..", "bin", "lib", "parameterize.awk");
 const MODEL = "glm-5.3-flash";
+// #92: the pass emits the QUALIFIED reference — resolved and validated at
+// install time against the copied provider set — never the bare id.
+const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:fixture-afk";
-const ARGS = ["-v", `model=${MODEL}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-f", AWK];
+const ARGS = ["-v", `model=${MODEL}`, "-v", `model_ref=${MODEL_REF}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-v", "keys=GREENPT_API_KEY TENSORX_API_KEY", "-f", AWK];
 
 function runPass(body) {
   const dir = mkdtempSync(join(tmpdir(), "parameterize-"));
@@ -51,7 +54,8 @@ await run({
 
 // Hand-derived expected output, straight from spec §4's own enumeration of
 // the pass (items 1–5; item 6 is the separately-appended #18 guard):
-// item 1 thinking-as-model-suffix (AFK_AGENT line), item 2 maxIterations,
+// item 1 thinking-as-model-suffix (AFK_AGENT line; qualified ref, #92),
+// item 2 maxIterations,
 // item 3 branchStrategy, item 4 sandbox imageName, item 5 security guard.
 const EXPECTED = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
@@ -60,13 +64,15 @@ import { z } from "zod";
 // values must NEVER reach the container — keys come only from
 // .sandcastle/.env (resolveEnv reads the file first). Deleting these
 // kills the only leak path: an empty .env value falling through to an
-// inherited host variable.
+// inherited host variable. One delete per copied provider's key (#91),
+// derived from the same parse the installer gates with — plus GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
+delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
 export const template = true;
 
-const AFK_AGENT = pi("${MODEL}:${THINKING}");
+const AFK_AGENT = pi("${MODEL_REF}:${THINKING}");
 
 const runResult = await run({
   agent: AFK_AGENT,
