@@ -1,0 +1,18 @@
+# gitleaks config: extends the default ruleset with a narrow allowlist
+# for known-benign findings verified on 2026-02-14. Everything else fails the build.
+[extend]
+useDefault = true
+
+# Fixtures file: exists by design to contain dummy token shapes
+# (ghp_, github_pat_, xoxb, AKIA...) so secretgate tests can prove the gate trips.
+[[allowlists]]
+description = "secretgate test fixtures (deliberate dummy tokens)"
+paths = ['''^test/secretgate\.test\.mjs$''']
+
+# PK_VIOLATIONS is a shell variable in the provider-keys linter that the
+# generic-api-key rule misreads as key=value. Scoped to this file only.
+[[allowlists]]
+description = "PK_VIOLATIONS shell variable in providerkeys.sh"
+paths = ['''^bin/lib/providerkeys\.sh$''']
+regexes = ['''PK_VIOLATIONS=''']
+condition = "AND"
