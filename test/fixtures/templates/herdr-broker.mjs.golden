@@ -475,7 +475,10 @@ export function startHerdrBroker(options) {
       if (req?.method !== HELLO_METHOD || !constantTimeEqual(req?.params?.token, token)) {
         log(`REJECTED connection (bad token) id=${req?.id ?? "?"}`);
         rejectWith(client, req?.id, "unauthorized");
-        client.destroy();
+        // Destroy only after the rejection frame is flushed (#115): an
+        // immediate destroy can discard the pending write (RST), and the
+        // fork then fails the dial as "closed" without ever seeing WHY.
+        client.end();
         return false;
       }
       log(`connection authenticated id=${req.id}`);

@@ -39,6 +39,16 @@
 //      load/state-change/dial/marker-write; unset, debug() is a no-op and
 //      not one byte is written anywhere. The channel token is never
 //      logged.
+//   6. DELIVERED MEANS BROKER-ACCEPTED (#115): the dial resolves on parsed
+//      frames, not on any byte — an error frame (unauthorized hello,
+//      method_not_allowed, invalid report, upstream error relayed verbatim)
+//      resolves the dial as FAILED with its code in the debug line, so the
+//      retry and the dead marker engage; ack frames (hello result, relayed
+//      upstream result) resolve delivered once the chunk is drained. The
+//      resolution is deferred one tick so an error frame racing in the same
+//      or the next read still wins. A held frame (broker paused, §5.3)
+//      never answers — the hello ack is the redial success that resolves
+//      the dial and keeps the marker ok (§5.4).
 //
 // Unchanged on purpose: seq = Date.now()*1000 (the broker rewrites seq at
 // forward time on its own per-source monotonic Date.now() stream — ground-
@@ -48,7 +58,7 @@
 //
 // Sync duty (spec §3.6, fog item in §10): when the upstream integration
 // version bumps (header above this block), re-derive this copy from a fresh
-// `herdr integration install pi` and re-apply ONLY the five items above —
+// `herdr integration install pi` and re-apply ONLY the six items above —
 // the diff is the review gate.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -108,6 +118,9 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
   return new Promise((resolve) => {
     let done = false;
     let dialNote = "timeout"; // why a dial failed, for its one debug line
+    let frameBuf = ""; // diff item 6: NDJSON frames accumulated across reads
+    let acked = false; // a broker-accepted ack (hello result / relayed result) was seen
+    let resolveQueued = false; // the deferred delivered resolution is pending
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const finish = (delivered: boolean) => {
       if (done) return;
@@ -148,7 +161,42 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
       );
       socket.write(`${JSON.stringify(request)}\n`);
     });
-    socket.on("data", () => finish(true));
+    // diff item 6 (#115): classify the frames, don't count bytes. The broker
+    // answers hello with `{id, result}` or `{id, error:{code}}`, and relays
+    // herdr's first response line verbatim — any `error` member means this
+    // report was NOT accepted (rejected hello, disallowed method, invalid
+    // report, upstream error), so the dial fails and the retry ladder
+    // engages. A `result` member means the broker accepted so far; the
+    // resolution is deferred one tick so an error frame arriving in the
+    // same batch (hello ack + request error are written back-to-back) or in
+    // the immediately following read still wins.
+    socket.on("data", (chunk) => {
+      frameBuf += chunk.toString();
+      let nl;
+      while ((nl = frameBuf.indexOf("\n")) >= 0) {
+        const line = frameBuf.slice(0, nl);
+        frameBuf = frameBuf.slice(nl + 1);
+        if (!line.trim()) continue;
+        let frame: { error?: { code?: string }; result?: unknown } | undefined;
+        try {
+          frame = JSON.parse(line);
+        } catch {
+          continue; // not a frame — keep accumulating for a parseable one
+        }
+        if (frame && typeof frame === "object" && "error" in frame) {
+          dialNote = `rejected (${frame.error?.code ?? "error"})`;
+          finish(false);
+          return;
+        }
+        if (frame && typeof frame === "object" && "result" in frame) {
+          acked = true;
+        }
+      }
+      if (acked && !done && !resolveQueued) {
+        resolveQueued = true;
+        setImmediate(() => finish(true));
+      }
+    });
     socket.on("end", () => finish(false));
     timeout = setTimeout(() => finish(false), timeoutMs);
     timeout.unref?.();
