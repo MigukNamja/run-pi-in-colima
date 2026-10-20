@@ -28,7 +28,7 @@
         "loc": 120
       },
       "afkslice": {
-        "loc_per_fn": 258
+        "loc_per_fn": 260
       },
       "clean": {
         "loc_per_fn": 33
@@ -37,7 +37,7 @@
         "loc_per_fn": 19
       },
       "dockerignore": {
-        "loc_per_fn": 35
+        "loc_per_fn": 39
       },
       "envcheck": {
         "loc_per_fn": 33
@@ -52,7 +52,7 @@
         "loc_per_fn": 15
       },
       "init-repo": {
-        "loc_per_fn": 406
+        "loc_per_fn": 405
       },
       "interactiveslice": {
         "loc_per_fn": 238

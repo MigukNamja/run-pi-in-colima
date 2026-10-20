@@ -25,6 +25,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "dockerignore.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".dockerignore");
 
 // The required per-context entry sets (issue #35 acceptance criteria),
 // hand-derived from the documented contexts — an independent spec, not a
@@ -64,12 +65,70 @@ function linesOf(file) {
 
 // Parse a `NAME=( 'a' 'b' )` array out of the installer source (all entries
 // single-quoted by convention), or null if the installer does not define it.
-function installerArray(name) {
-  const src = readFileSync(INSTALLER, "utf8");
-  const m = src.match(new RegExp(`^${name}=\\(([^)]*)\\)`, "m"));
-  if (!m) return null;
-  return [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
-}
+test("dockerignore_entries is the single source of truth and matches the independent spec (#141)", () => {
+  // The callers no longer carry arrays: both pass $(dockerignore_entries …)
+  // to ensure_dockerignore, so this output IS the list the installer uses.
+  // ROOT_REQUIRED / INTERACTIVE_REQUIRED above stay the hand-derived
+  // independent spec (issue #35) — the function must match it exactly.
+  for (const [variant, spec] of [
+    ["root", ROOT_REQUIRED],
+    ["interactive", INTERACTIVE_REQUIRED],
+  ]) {
+    const r = spawnSync(
+      "bash",
+      ["-c", 'source "$LIB" && dockerignore_entries "$1"', "dockerignore_entries", variant],
+      { encoding: "utf8", env: { ...process.env, LIB } },
+    );
+    assert.equal(r.status, 0, `dockerignore_entries ${variant} must succeed: ${r.stderr}`);
+    assert.deepEqual(
+      r.stdout.split("\n").filter((l) => l !== ""),
+      spec,
+      `dockerignore_entries ${variant} drifted from the independent per-context spec`,
+    );
+  }
+  const bad = spawnSync(
+    "bash",
+    ["-c", 'source "$LIB" && dockerignore_entries nope >/dev/null', "dockerignore_entries", "nope"],
+    { encoding: "utf8", env: { ...process.env, LIB } },
+  );
+  assert.notEqual(bad.status, 0, "an unknown variant must fail loud, not guess");
+});
+
+test("the committed root .dockerignore is a fixed point of the installer's merge (#141)", () => {
+  // The #140/#35 drift class, second file: ensure_dockerignore rewrites the
+  // TRACKED root .dockerignore on every installer run, so a code change that
+  // alters an entry leaves the repo shipping a stale copy — silently, exactly
+  // as 4cb9f10 shipped a stale .env.example. The guard runs the REAL merge
+  // with the REAL list (dockerignore_entries root — the same source the
+  // installer passes) against a temp copy of the committed file and requires
+  // byte-stability. Scope: the root context only (triage) — .sandcastle/
+  // .dockerignore has the same class but is out of bounds for this ticket.
+  const committed = readFileSync(DOCKERIGNORE_FILE, "utf8");
+  const merged = withDir((dir) => {
+    const copy = join(dir, ".dockerignore");
+    writeFileSync(copy, committed);
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        'source "$LIB" && ensure_dockerignore "$1" $(dockerignore_entries root)',
+        "fixed-point",
+        copy,
+      ],
+      { encoding: "utf8", env: { ...process.env, LIB } },
+    );
+    assert.equal(r.status, 0, `the real merge must run clean: ${r.stderr}`);
+    return readFileSync(copy, "utf8");
+  });
+  assert.equal(
+    merged,
+    committed,
+    `the committed .dockerignore is not a fixed point of the installer's merge — ` +
+      `missing required entries: ` +
+      `${ROOT_REQUIRED.filter((e) => !committed.split("\n").includes(e)).join(", ") || "(ordering/whitespace drift)"} ` +
+      `— regenerate the committed file (run bin/init-repo.sh once and commit, or append the named lines)`,
+  );
+});
 
 function withDir(fn) {
   const dir = mkdirSync(join(tmpdir(), "dockerignore-"), { recursive: true });
@@ -173,7 +232,14 @@ test("installer sources the lib and wires BOTH contexts (root merge, not skip-if
   );
 });
 
-test("installer entry arrays match the required per-context sets", () => {
-  assert.deepEqual(installerArray("DOCKERIGNORE_ROOT"), ROOT_REQUIRED);
-  assert.deepEqual(installerArray("DOCKERIGNORE_INTERACTIVE"), INTERACTIVE_REQUIRED);
+test("the installer wires BOTH contexts through dockerignore_entries — no local copies of the lists (#141)", () => {
+  // The arrays are gone (single source of truth in bin/lib/dockerignore.sh);
+  // what must remain is the wiring: both call sites feed the function's
+  // output to ensure_dockerignore, and no DOCKERIGNORE_* array may come back.
+  const src = readFileSync(INSTALLER, "utf8");
+  const phase = readFileSync(PHASE, "utf8");
+  assert.match(src, /ensure_dockerignore \.sandcastle\/\.dockerignore \$\(dockerignore_entries interactive\)/);
+  assert.match(phase, /ensure_dockerignore \.dockerignore \$\(dockerignore_entries root\)/);
+  assert.ok(!src.includes("DOCKERIGNORE_"), "installer must not carry its own copy of the entry lists");
+  assert.ok(!phase.includes("DOCKERIGNORE_"), "the AFK phase must not carry its own copy of the entry lists");
 });

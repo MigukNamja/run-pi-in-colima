@@ -284,14 +284,12 @@ source "$SCRIPT_DIR/lib/render.sh"
 # --- launcher, the secret-gate call, label/npm-scripts/dockerignore hygiene,
 # --- image build + smoke battery — one entry function, installer-private.
 source "$SCRIPT_DIR/lib/afkslice.sh"
-# Required entries per context (docker reads .dockerignore from the context
-# root; patterns are relative to it):
-#   - repo root: Dockerfile.afk builds pass --dockerfile → context = cwd, so
-#     the .sandcastle/ data set is excluded by path.
-#   - .sandcastle/: interactive builds (installer step 6 + bin/tui.sh
-#     build-if-needed) use it as the context.
-DOCKERIGNORE_ROOT=('node_modules' '.git' '.sandcastle/.env' '.sandcastle/pi-sessions/' '.sandcastle/logs/' '.sandcastle/worktrees/' '.sandcastle/.image-build-hash' '.sandcastle/.image-build-hash-afk')
-DOCKERIGNORE_INTERACTIVE=('.env' 'pi-sessions/' 'logs/' 'worktrees/' '.image-build-hash' '.image-build-hash-afk')
+# Required .dockerignore entries per context: dockerignore_entries in
+# bin/lib/dockerignore.sh is the single source of truth (#141) — the callers
+# pass its output straight to ensure_dockerignore (and clean_dockerignore),
+# and the fixed-point test reads the same list, so an entry change without
+# regenerating the committed file fails the test naming the line. (The lists
+# used to be duplicated here as installer arrays.)
 
 # --- shipped-files manifest (one list, three consumers) -------------------------
 # Every file this installer installs into the target repo OUTSIDE .sandcastle/
@@ -412,7 +410,7 @@ if [[ "$CLEAN" -eq 1 ]]; then
   # Root .dockerignore (#41): the installer MERGED required entries into it
   # (#35), so strip exactly those lines; the file goes away only when
   # nothing user-authored remains.
-  DI_STATUS="$(clean_dockerignore ".dockerignore" ${DOCKERIGNORE_ROOT[@]+"${DOCKERIGNORE_ROOT[@]}"})" || CLEAN_FAILED=1
+  DI_STATUS="$(clean_dockerignore ".dockerignore" $(dockerignore_entries root))" || CLEAN_FAILED=1
   case "$DI_STATUS" in
     removed)  info "removed .dockerignore (it only held installer-added entries)" ;;
     trimmed)  info "stripped installer-added entries from .dockerignore (your own lines are kept)" ;;
@@ -576,7 +574,7 @@ mkdir -p .sandcastle
 # --- preserved).
 SC_DI_NEW=0
 [[ -f .sandcastle/.dockerignore ]] || SC_DI_NEW=1
-ensure_dockerignore .sandcastle/.dockerignore ${DOCKERIGNORE_INTERACTIVE[@]+"${DOCKERIGNORE_INTERACTIVE[@]}"}
+ensure_dockerignore .sandcastle/.dockerignore $(dockerignore_entries interactive)
 if [[ "$SC_DI_NEW" -eq 1 ]]; then
   info "created .sandcastle/.dockerignore (interactive build context: .sandcastle/) — commit it"
 fi

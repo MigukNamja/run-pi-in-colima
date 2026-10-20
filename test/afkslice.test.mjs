@@ -13,7 +13,7 @@
 //
 // Config globals in (pk_parse style, documented in the module header):
 // SCRIPT_DIR, IMAGE_AFK, MODEL, MODEL_REF, THINKING, PK_REQUIRED_LIST,
-// TRACKER, SKIP_BUILD, DOCKERIGNORE_ROOT. Artifacts written:
+// TRACKER, SKIP_BUILD. Artifacts written:
 // .sandcastle/Dockerfile.afk, .sandcastle/main.mts, bin/afk.sh, bin/lib/*,
 // prompt.md/SETUP copies, .gitignore merge, npm scripts, root .dockerignore.
 // Verdict buckets set: AFK_GUARD_PATS (one delete line per copied provider's
@@ -194,7 +194,11 @@ function runPhase(repoDir) {
     `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
     'TRACKER=github-issues',
     'SKIP_BUILD=1',
-    'DOCKERIGNORE_ROOT=("node_modules" ".git" ".sandcastle/.env")',
+    // #141: the phase no longer reads a caller-set DOCKERIGNORE_ROOT array —
+    // dockerignore_entries (dockerignore.sh) is the single source of truth and
+    // the caller provides it by dynamic scope, like ensure_dockerignore. The
+    // harness stubs both.
+    'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
     `source ${JSON.stringify(MODULE)}`,
     // After the source, so it survives: the module's own gate resolves its
     // matcher at call time (dynamic scope, like die).

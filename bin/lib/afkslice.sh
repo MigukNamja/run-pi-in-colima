@@ -15,7 +15,9 @@
 #     AFK_TMP  — the caller's scratch dir; removed by the phase on the way
 #                out and by every die path.
 #   Config globals in: SCRIPT_DIR, IMAGE_AFK, MODEL, MODEL_REF, THINKING,
-#     PK_REQUIRED_LIST, TRACKER, SKIP_BUILD, DOCKERIGNORE_ROOT.
+#     PK_REQUIRED_LIST, TRACKER, SKIP_BUILD. (The root .dockerignore entries
+#     are no longer a config global: dockerignore_entries in
+#     dockerignore.sh is the single source of truth, #141.)
 #   Host helpers consumed, NOT defined here (the caller provides them, as
 #     before): die, info, warn, ensure_dockerignore (dockerignore.sh).
 #     secret_literal_gate is NOT the caller's: this module sources
@@ -207,7 +209,7 @@ AFK_GUARD_EOF
   # user-authored entries are preserved (append-only, exact-line dedupe).
   ROOT_DI_NEW=0
   [[ -f .dockerignore ]] || ROOT_DI_NEW=1
-  ensure_dockerignore .dockerignore ${DOCKERIGNORE_ROOT[@]+"${DOCKERIGNORE_ROOT[@]}"}
+  ensure_dockerignore .dockerignore $(dockerignore_entries root)
   if [[ "$ROOT_DI_NEW" -eq 1 ]]; then
     info "created .dockerignore (repo-root build context for Dockerfile.afk) — commit it"
   fi

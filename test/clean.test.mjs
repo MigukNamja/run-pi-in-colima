@@ -167,7 +167,7 @@ test("installer wires the clean seam: sources the lib, cleans scripts + .dockeri
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/clean\.sh"$/m, "installer must source bin/lib/clean.sh");
   assert.match(src, /clean_npm_scripts "package\.json"/, "the clean block must remove installer-added npm scripts");
   assert.match(src, /clean_dockerignore "\.dockerignore"/, "the clean block must clean the root .dockerignore");
-  assert.match(src, /\$\{DOCKERIGNORE_ROOT\[@\]\+"\$\{DOCKERIGNORE_ROOT\[@\]\}/, "dockerignore entries must come from the single-source installer array");
+  assert.match(src, /clean_dockerignore "\.dockerignore" \$\(dockerignore_entries root\)/, "the clean block must strip exactly the single-source entry list (#141)");
   assert.ok(src.includes("rm -f \"$f\""), "the shipped launcher helper must be removed too");
   assert.ok(
     /for f in \$\{SHIPPED_FILES\[@\]\+\"\$\{SHIPPED_FILES\[@\]\}"\}; do[\s\S]*?rm -f "\$f"/.test(src),
