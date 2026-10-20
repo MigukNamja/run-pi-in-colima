@@ -12,9 +12,16 @@ name: test
 # No secrets, no docker, no host state: the suite is offline by construction.
 # The three "lockstep" renders need .sandcastle/models.json, which is
 # machine-local (gitignored) — they fall back to test/fixtures/models.json, so a
-# fresh clone is enough. Keep it that way: if this job ever needs a setup step,
-# a test has grown a dependency on the host.
-
+# fresh clone is enough. The one INSTALLED tool is gitleaks (#139), pinned by
+# sha256 and fetched from a release URL — no token, no service. Keep it that
+# way: if this job ever needs a credential or a running service, a test has
+# grown a dependency it should not have.
+#
+# #139: installing gitleaks is not optional polish. One test — secretgate's
+# gitleaks bite test — skips itself when the binary is missing, and a skip is
+# invisible in a green run, so the fixture allowlist in .gitleaks.toml sat
+# unguarded here: widen it back to path-only and every job stayed green. Hence
+# both the install and the log verdict at the end of the job.
 on:
   pull_request:
   # Any branch, not just main: this repo's commits go straight to main, so
@@ -24,6 +31,7 @@ on:
   # covered by this pattern; the cost is a run per branch push.
   push:
     branches: ["**"]
+
 
 permissions:
   contents: read
@@ -46,6 +54,9 @@ jobs:
       - name: Install from the lockfile (the runner's own esbuild)
         run: npm ci
 
+      - name: Install gitleaks (checksum-pinned, shared with secret-scan)
+        uses: ./.github/actions/install-gitleaks
+
       - name: Offline suite
         run: |
           set -o pipefail
@@ -56,6 +67,9 @@ jobs:
 
       # A skip is invisible in a green run, which is exactly how the bite test
       # went unrun here (#139). The verdict refuses any skip, and refuses a log
-      # it cannot read as the suite's TAP output at all.
-      - name: No test may skip here — the #119 bite test must run
+      # it cannot read as the suite's TAP output at all. (The name is quoted
+      # because YAML would read a bare `skip: the` as a mapping and refuse the
+      # whole file — a zero-job run, which is also how this guard would look if
+      # it were the thing that broke.)
+      - name: "No skip: the #119 bite test must run"
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
