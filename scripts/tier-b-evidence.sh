@@ -229,14 +229,15 @@ stage "Leg 1: copied remote provider (tensorx, real key)"
 say "  The TUI takes over this terminal. Inside it:"
 step "type: hello"
 step "expect: a reply from tensorx/z-ai/glm-5.3-flash (the model's text)"
-step "type: /cost   (note the spend)   then exit the TUI"
+step "type: /session   (token stats; dollar cost is not tracked locally for these providers)"
+step "type: /quit   to exit"
 pause "Press Enter to launch the container"
 LEG1_RC=0
 run_docker_tui -e GREENPT_API_KEY -e TENSORX_API_KEY -e GREENPT_API_KEY=pidead-not-a-secret \
   "$IMAGE" --model tensorx/z-ai/glm-5.3-flash || LEG1_RC=$?
 say "  exit code: $LEG1_RC"
 record "Leg 1" "exit=$LEG1_RC"
-ask LEG1_NOTE "Paste the reply's first line VERBATIM (if it errored, paste the error verbatim) + the /cost total, one line:"
+ask LEG1_NOTE "Paste the reply's first line VERBATIM (if it errored, paste the error verbatim) + the /session stats (or 'not tracked'), one line:"
 record "Leg 1" "note: $LEG1_NOTE"
 
 # ── Stage 4: leg 2 — translated host-local entry ─────────────────────────
@@ -253,13 +254,14 @@ done
 say "  No keys forwarded — splash is keyless (sentinel). Inside the TUI:"
 step "type: hello"
 step "expect: a reply from the local model via host.docker.internal:8001"
-step "type: /cost   then exit the TUI"
+step "type: /session"
+step "type: /quit   to exit"
 pause "Press Enter to launch the container"
 LEG2_RC=0
 run_docker_tui "$IMAGE" --model splash/unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M || LEG2_RC=$?
 say "  exit code: $LEG2_RC"
 record "Leg 2" "exit=$LEG2_RC"
-ask LEG2_NOTE "Paste the reply's first line VERBATIM (if it errored, paste the error verbatim) + the /cost total, one line:"
+ask LEG2_NOTE "Paste the reply's first line VERBATIM (if it errored, paste the error verbatim) + the /session stats (or 'not tracked'), one line:"
 record "Leg 2" "note: $LEG2_NOTE"
 
 # ── Stage 5: leg 3 (redesigned) — advisor cross-provider fallback ────────
@@ -276,7 +278,7 @@ note "     (the executor= override stops the baked greenpt executor pin from"
 note "      switching this session to the dead model on activation)"
 step "2) Call the ask_advisor tool now with this question: \"In one paragraph: what is the biggest risk of treating HTTP 401 as terminal in a CLI chat loop?\""
 step "3) expect: a fallback notice, then the advisor's ANSWER (via tensorx/z-ai/glm-5.3-flash)"
-step "4) /advisor-stats   then   /cost"
+step "4) /advisor-stats   then   /session"
 step "5) exit the TUI"
 say ""
 warn "If /advisor errors with 'No API key for Advisor …', exit and paste that error — it is a real finding."
@@ -288,7 +290,7 @@ say "  exit code: $LEG3_RC"
 record "Leg 3 (advisor fallback)" "exit=$LEG3_RC"
 ask LEG3_NOTICE "Paste the fallback-notice line VERBATIM (or the literal error, or 'none') — do not reword; a failure is as valuable as a pass:"
 record "Leg 3 (advisor fallback)" "fallback notice: $LEG3_NOTICE"
-ask LEG3_STATS "Paste the /advisor-stats + /cost summary (one line):"
+ask LEG3_STATS "Paste the /advisor-stats + /session summary (one line):"
 record "Leg 3 (advisor fallback)" "stats: $LEG3_STATS"
 
 # ── Stage 6: wrap up ──────────────────────────────────────────────────────
