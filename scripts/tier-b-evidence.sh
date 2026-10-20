@@ -167,10 +167,18 @@ ok "both keys exported (values never shown)"
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
 step "Syncing to latest origin/${BRANCH} …"
 git fetch origin "$BRANCH" >/dev/null 2>&1 || true
-git pull --ff-only "origin/$BRANCH" || {
-  warn "pull refused (diverged). Paste back: git status -sb && git log --oneline -3"
-  exit 1
-}
+if git pull --ff-only origin "$BRANCH"; then
+  :
+else
+  if git log --oneline -5 | grep -qF "$ERRATA_MARKER"; then
+    warn "pull failed (offline or remote hiccup) — but HEAD already contains the"
+    say "  redesign commit; continuing with the local checkout."
+  else
+    warn "pull failed AND HEAD lacks the redesign commit. Paste back:"
+    say "  git status -sb && git log --oneline -3"
+    exit 1
+  fi
+fi
 if ! git log --oneline -5 | grep -qF "$ERRATA_MARKER"; then
   warn "expected the leg-3 redesign commit ($ERRATA_MARKER) in the last 5 commits."
   say "  HEAD is: $(git log --oneline -1)"
