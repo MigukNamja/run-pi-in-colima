@@ -17,8 +17,10 @@
 #   Config globals in: SCRIPT_DIR, IMAGE_AFK, MODEL, MODEL_REF, THINKING,
 #     PK_REQUIRED_LIST, TRACKER, SKIP_BUILD, DOCKERIGNORE_ROOT.
 #   Host helpers consumed, NOT defined here (the caller provides them, as
-#     before): die, info, warn, ensure_dockerignore (dockerignore.sh),
-#     secret_literal_gate (secretgate.sh).
+#     before): die, info, warn, ensure_dockerignore (dockerignore.sh).
+#     secret_literal_gate is NOT the caller's: this module sources
+#     secretgate.sh for it (#142 — a phase carries the gate it calls, so the
+#     module graph has no edge back into bin/init-repo.sh).
 #   Artifacts written: .sandcastle/Dockerfile.afk, .sandcastle/main.mts,
 #     bin/lib/{envcheck,herdrrelease,imagebuild}.sh (the ship step), prompt.md
 #     / SETUP_ISSUE_TRACKER.md copies (only-if-absent), .sandcastle/.gitignore
@@ -49,6 +51,7 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 AFKSLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$AFKSLICE_DIR/render.sh" || return 1      # render_template (Dockerfile.afk, bin/afk.sh)
 source "$AFKSLICE_DIR/imagebuild.sh" || return 1  # the build-if-needed + hash functions
+source "$AFKSLICE_DIR/secretgate.sh" || return 1  # secret_literal_gate over the AFK-generated files (#142)
 
 phase_afk_slice() {
   local STOCK_SC="$1" AFK_TMP="$2"

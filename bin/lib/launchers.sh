@@ -11,8 +11,10 @@
 #     bake as PROVIDER_KEY_NAMES), SCRIPT_DIR (tpl location), SHIPPED_FILES
 #     (the shipped-files manifest, consumer 1 of 3 — #59).
 #   Host helpers consumed, NOT defined here (the caller provides them, as
-#     before): die, info, warn; secret_literal_gate — the installer's
-#     die-policy wrapper over secretgate.sh's matchers (the matchers carry
+#     before): die, info, warn. secret_literal_gate is NOT the caller's: this
+#     module sources secretgate.sh for it (#142 — a phase carries the gate it
+#     calls, so the module graph has no edge back into bin/init-repo.sh). It
+#     is the die-policy wrapper over the shape matchers (the matchers carry
 #     the SHAPE, the call sites carry the POLICY, #62).
 #   Ordering constraint: launchers render only after both slices' artifacts
 #     exist — the orchestrator's sequence (AFK phase → interactive-scaffold
@@ -49,6 +51,7 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
 LAUNCHERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$LAUNCHERS_DIR/render.sh" || return 1      # render_template
+source "$LAUNCHERS_DIR/secretgate.sh" || return 1  # secret_literal_gate over both generated launchers (#142)
 
 phase_launchers() {
   info "Writing bin/tui.sh (launcher)…"

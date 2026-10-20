@@ -476,23 +476,11 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
 cd "$REPO"
 
 # --- secret-literal gate (spec §8): generated runner files must never carry
-# --- key material — they are re-buildable, committed artifacts. Shapes are
-# --- word-bounded (#40): prose fragments ("risk-12345678") never match; real
-# --- keys (sk-, sk-proj/svcacct, ghp_, github_pat_, xoxb/a/p, AKIA) still do.
-secret_literal_gate() {
-  local f
-  for f in "$@"; do
-    if secret_literal_in "$f"; then
-      die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
-    fi
-    # ADR-0008 §3: this repo now carries a real key into the sandbox, so the
-    # gate recognises the shape it protects. A committed private key is the
-    # one leak that hands away write access to this repo forever.
-    if deploy_key_literal_in "$f"; then
-      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (ADR-0008: .sandcastle/ssh/ is gitignored and generated at install time)."
-    fi
-  done
-}
+# --- key material — they are re-buildable, committed artifacts. The gate lives
+# --- in bin/lib/secretgate.sh, beside the shape matchers it composes (#142);
+# --- the phase modules that call it source it themselves. The installer's own
+# --- call site (the interactive scaffold) is below, and it reaches the gate
+# --- through the lib it already sources at the top.
 
 # --- 1) repo dependencies ----------------------------------------------------
 info "Ensuring npm package.json + devDependencies ($REPO)…"

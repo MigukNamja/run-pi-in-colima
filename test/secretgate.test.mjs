@@ -116,13 +116,65 @@ test("positive: a missing file is not an error and does not trip the gate", () =
 
 test("installer sources the lib, drops the inline unanchored grep, keeps the die", () => {
   const src = readFileSync(INSTALLER, "utf8");
+  const lib = readFileSync(LIB, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/secretgate\.sh"$/m, "installer must source bin/lib/secretgate.sh");
-  assert.match(src, /if secret_literal_in "\$f"; then/, "the gate wrapper must classify via the lib");
+  // #142: the wrapper is the LIB's — the phase modules call it and source the
+  // lib themselves, so a definition here is exactly the back-edge that closed
+  // the cycle afkslice → init-repo → launchers.
+  assert.match(lib, /^secret_literal_gate\(\) \{$/m, "the gate wrapper must be defined by bin/lib/secretgate.sh (#142)");
+  assert.ok(!/^secret_literal_gate\(\)/m.test(src), "the installer must NOT define the gate — its phases call it without the installer (#142)");
+  assert.match(lib, /if secret_literal_in "\$f"; then/, "the gate wrapper must classify via the lib's own matcher");
   assert.ok(
     !src.includes("sk-[A-Za-z0-9]{8}|ghp_"),
     "the old inline unanchored grep pattern must be gone",
   );
-  assert.match(src, /SECRET LITERAL detected in \$f/, "the fail-closed die must remain");
+  assert.match(lib, /SECRET LITERAL detected in \$f/, "the fail-closed die must remain");
+});
+
+// --- #142: the phase modules own the gate they call ----------------------
+//
+// bin/lib/afkslice.sh and bin/lib/launchers.sh call secret_literal_gate, and
+// its only definition was in bin/init-repo.sh — the very file that sources
+// them. The phase modules therefore held back-edges into their own caller
+// (graphscan A1: the cycle afkslice → init-repo → launchers). The phase
+// headers already pointed at secretgate.sh for the matchers (afkslice even
+// listed the gate as coming from it); the definition is that file's business
+// now, and this pins the seam BEHAVIOURALLY: sourcing a phase module ALONE —
+// no installer, no shim-defined wrapper — must give the real, fail-closed
+// gate over the files it is handed.
+test("#142: a phase module provides the gate it calls, with no installer and no shim", () => {
+  // Assembled at runtime, like the #119 fixture bite below: a committed line
+  // carrying the dummy literal itself would trip the repo's own gate, and the
+  // scoped .gitleaks.toml entry exempts only the exact dummy literal lines,
+  // never an arbitrary line that contains one.
+  const DUMMY = `ghp_${"0123456789abcdef"}`;
+  const dir = mkdtempSync(join(tmpdir(), "secretgate-phase-"));
+  try {
+    const clean = join(dir, "clean.mts");
+    const dirty = join(dir, "dirty.mts");
+    writeFileSync(clean, 'const provenance = "https://example.invalid";\n');
+    writeFileSync(dirty, `token: "${DUMMY}"\n`);
+    for (const [name, module] of [["afkslice", PHASE], ["launchers", LAUNCHERS]]) {
+      // Only the module is sourced. die/info/warn are the ambient host
+      // helpers the installer provides at run time; the gate wrapper is NOT
+      // stubbed here — the module has to bring it.
+      const script = [
+        "set -euo pipefail",
+        'die() { printf "ERROR: %s\\n" "$*" >&2; exit 9; }',
+        "info() { :; }",
+        "warn() { :; }",
+        `source ${JSON.stringify(module)}`,
+        `declare -F secret_literal_gate >/dev/null || { printf "GATE NOT DEFINED by %s\\n" ${JSON.stringify(name)} >&2; exit 3; }`,
+        `secret_literal_gate ${JSON.stringify(clean)}`,
+        `secret_literal_gate ${JSON.stringify(dirty)}`,
+      ].join("\n");
+      const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+      assert.equal(r.status, 9, `${name}.sh must carry a fail-closed gate on its own (exit ${r.status}: ${r.stderr.trim()})`);
+      assert.match(r.stderr, /SECRET LITERAL detected in .*dirty\.mts/, `${name}.sh: the die must name the offending file, not the clean one`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the gate pattern uses a portable word-start boundary (no GNU-only \\b, no BSD-only [[:<:]])", () => {

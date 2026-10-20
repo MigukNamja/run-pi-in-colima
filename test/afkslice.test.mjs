@@ -173,14 +173,16 @@ function runPhase(repoDir) {
     `cd ${JSON.stringify(repoDir)}`,
     // Host helpers the phase consumes (installer-defined; stubbed here — the
     // gate/dockignore pins live in their own suites, the wiring is asserted
-    // via the recorders).
+    // via the recorders). The gate itself is NOT stubbed: since #142 the
+    // module sources secretgate.sh and carries it, so the recorder shadows the
+    // per-file MATCHER the gate calls — the real gate runs end to end and the
+    // files it classifies are the files it gates.
     'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
     'info() { :; }',
     'warn() { :; }',
     'ENSURE_DI_CALLS=0',
     'ensure_dockerignore() { ENSURE_DI_CALLS=$((ENSURE_DI_CALLS+1)); }',
     'SECRET_GATE_CALLS=""',
-    'secret_literal_gate() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$*"; }',
     // The config globals (pk_parse style), exactly as the installer sets them.
     // SCRIPT_DIR is the INSTALLER's dir (<repo>/bin) — the phase resolves
     // parameterize.awk and the tpls from $SCRIPT_DIR/lib/.
@@ -194,6 +196,9 @@ function runPhase(repoDir) {
     'SKIP_BUILD=1',
     'DOCKERIGNORE_ROOT=("node_modules" ".git" ".sandcastle/.env")',
     `source ${JSON.stringify(MODULE)}`,
+    // After the source, so it survives: the module's own gate resolves its
+    // matcher at call time (dynamic scope, like die).
+    'secret_literal_in() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$1"; return 1; }',
     'phase_afk_slice stock afktmp',
     // Buckets out (files, not stdout parsing — the patterns are multi-line-safe).
     '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; } > ' + JSON.stringify(buckets),

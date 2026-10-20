@@ -1,10 +1,14 @@
 # secretgate.sh — secret-shape matchers (spec §8, issue #40, M10; JSON
-# matcher #62), extracted so tests can exercise it offline:
-# test/secretgate.test.mjs. Sourced by bin/init-repo.sh, whose
-# secret_literal_gate wrapper turns a hit into the fail-closed die ("SECRET
-# LITERAL detected in …"); the other call sites set their own policy (models
-# config: die; advisor config and context files: warn) — the matchers carry
-# the SHAPE, the call sites carry the POLICY (#62).
+# matcher #62) plus the generated-file gate that wraps them, extracted so
+# tests can exercise both offline: test/secretgate.test.mjs. Sourced by
+# bin/init-repo.sh, and by the phase modules that call the gate
+# (bin/lib/afkslice.sh, bin/lib/launchers.sh — each sources it itself, #142:
+# the gate lives with the matchers it composes, so a phase never has to reach
+# back into the installer that sources it). secret_literal_gate turns a hit
+# into the fail-closed die ("SECRET LITERAL detected in …"); the OTHER call
+# sites set their own policy (models config: die; advisor config and context
+# files: warn) — the matchers carry the SHAPE, the call sites carry the
+# POLICY (#62).
 #
 # Generated runner files (main.mts, both Dockerfiles, tui.mts, prompt.md,
 # bin/afk.sh) must never carry key material. The old unanchored pattern
@@ -71,4 +75,27 @@ json_apikey_literal_in() {
 deploy_key_literal_in() {
   [[ -f "$1" ]] || return 1
   grep -Eq '^-----BEGIN (OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY-----$' "$1"
+}
+
+# secret_literal_gate FILE… (spec §8; moved here from bin/init-repo.sh, #142)
+#   The generated-file gate: every FILE must be free of a key-shaped literal
+#   (matcher above) AND of a committed private key (ADR-0008 §3) — a hit dies
+#   with a message naming the file and the rule it broke. Fail-closed on
+#   purpose: generated runner files are re-buildable, committed artifacts, so
+#   provisioning stops rather than write key material into git.
+#   Consumes the ambient host helper die() (caller-provided, like every lib
+#   module's policy helpers); missing files are skipped, never fatal.
+secret_literal_gate() {
+  local f
+  for f in "$@"; do
+    if secret_literal_in "$f"; then
+      die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
+    fi
+    # ADR-0008 §3: this repo now carries a real key into the sandbox, so the
+    # gate recognises the shape it protects. A committed private key is the
+    # one leak that hands away write access to this repo forever.
+    if deploy_key_literal_in "$f"; then
+      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (ADR-0008: .sandcastle/ssh/ is gitignored and generated at install time)."
+    fi
+  done
 }

@@ -66,17 +66,17 @@ function runPhase(repo) {
     'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
     'info() { :; }',
     'warn() { :; }',
-    // The caller-provided gate wrapper (the installer's die-policy shape,
-    // mirrored with a recorder — dynamic scoping, like die). The phase's
-    // gate call resolves to THIS; the real matcher stays behind it so a
-    // genuinely dirty launcher would still die.
+    // Since #142 the phase module brings the gate itself (it sources
+    // secretgate.sh), so the recorder cannot pre-empt the wrapper — it shadows
+    // the per-file MATCHER instead: the real gate and its die policy run end
+    // to end, and the files handed to the matcher are the files it gates.
+    // Nothing trips: the rendered launchers are clean, the matcher is stubbed.
     'GATED=""',
-    'secret_literal_gate() { local f; for f in "$@"; do GATED="$GATED|$f"; if secret_literal_in "$f"; then die "SECRET LITERAL detected in $f"; fi; done; }',
-    'secret_literal_in() { return 1; }',
     `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
     `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
     `SHIPPED_FILES=(${SHIPPED.map((s) => JSON.stringify(s)).join(" ")})`,
     `source ${JSON.stringify(MODULE)}`,
+    'secret_literal_in() { GATED="$GATED|$1"; return 1; }',
     'phase_launchers',
     '{ printf "gated=%s\\n" "${GATED:-}"; } > ' + JSON.stringify(buckets),
   ].join("\n");
@@ -87,12 +87,6 @@ const readBucket = (txt, key) => {
   const line = txt.split("\n").find((l) => l.startsWith(key + "="));
   return line ? line.slice(key.length + 1) : "";
 };
-
-const RECORDER = [
-  'GATED=""',
-  'secret_literal_gate() { local f; for f in "$@"; do GATED="$GATED|$f"; if secret_literal_in "$f"; then die "SECRET LITERAL detected in $f"; fi; done; }',
-  'secret_literal_in() { return 1; }',
-].join("\n");;
 
 test("#129: phase_launchers exists in the module — red until the phase lands", () => {
   assert.ok(existsSync(MODULE), "bin/lib/launchers.sh must exist (installer-private phase module)");
