@@ -32,6 +32,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
   "bin/lib/imagebuild.sh",
+  "bin/lib/deploykey.sh",   // ADR-0008: the sandbox credential's launcher preflight
 ];
 
 test("manifest is defined exactly once and matches the shipped set (#59)", () => {

@@ -208,6 +208,12 @@ grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '
 # from the index while keeping the working-tree copies — this keeps them ignored.)
 grep -q '^models\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'models.json' >> "$ENV_DIR/.gitignore"
 grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'advisor.json' >> "$ENV_DIR/.gitignore"
+# The sandbox's git credential (ADR-0008): the deploy key copy + its ssh_config
+# and pinned known_hosts are generated every run and must NEVER be a git object.
+# The whole directory is ignored, not just the key — a half-ignored asset set is
+# the failure mode where `config` gets committed and points at a key path that
+# only exists after an install.
+grep -q '^ssh/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'ssh/' >> "$ENV_DIR/.gitignore"
 
 # Validation matrix (spec §6, #24+#91): required = every key the copied
 # providers declare (canonical-validated names from the parse owner) +

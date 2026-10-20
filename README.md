@@ -240,7 +240,8 @@ section):
 Reads this repo's GitHub Issues, works them one at a time (stock
 github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
 each with a what-was-done comment, merges to head. Same key posture as the
-TUI; no push credential — you review and push in the morning (below).
+TUI; the sandbox holds this repo's read-write deploy key (ADR-0008) — the
+run can push, so review the branch before you keep it (below).
 
 ## Recommended flow for large changes (wayfinder → to-spec → to-tickets → implement → code-review)
 
@@ -266,15 +267,20 @@ ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying)
 - What enters the container via Sandcastle's .sandcastle/.env -> container env
   chain: one key per copied provider that declares an env-var reference
   (named `<PROVIDER>_API_KEY` by derivation), plus the dedicated GitHub
-  token (scoped to this repo's issue/PR work — still no push credential,
-  next bullet). Host
+  token (scoped to this repo's issue/PR work — use a fine-grained PAT with
+  issues:write + contents:read: a deploy key cannot call the API, so this
+  one credential stays). Host
   env values are explicitly scrubbed before container start, so nothing else
   rides in through the environment.
 - What is mounted: your working tree (bind-mounted — edits/commits land on
-  your current branch) and your host skills dir (~/.agents/skills,
-  read-only). Nothing else is mounted.
-- The container has NO push credential. You review the merged work in the
-  morning and YOU push / open the PR.
+  your current branch), your host skills dir (~/.agents/skills, read-only),
+  and `.sandcastle/ssh/` (generated at install, read-only, at
+  /home/agent/.ssh).
+- The container's git credential is this repo's READ-WRITE deploy key and
+  nothing else (ADR-0008): it cannot touch another repo, and it cannot call
+  the GitHub API. It CAN push to this repo — so the morning review is a
+  discipline you must keep, not a wall that stops you. `git log`/`git diff`
+  before you push or merge.
 - Sandcastle ships NO egress firewall (its docker lifecycle has no --cap-add
   passthrough, so init-firewall.sh can't run). The container boundary + scoped
   key + no-push rule is the data boundary. Treat repo content as untrusted.

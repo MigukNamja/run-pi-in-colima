@@ -51,6 +51,9 @@
   print "  ...(existsSync(\".sandcastle/advisor.json\")"
   print "    ? [{ hostPath: \".sandcastle/advisor.json\", sandboxPath: \"/home/agent/.sandcastle-config/advisor.json\", readonly: true }]"
   print "    : []),"
+  print "  // Git credential (ADR-0008): this repo's read-write deploy key + the"
+  print "  // generated ssh_config/known_hosts, mounted read-only at /home/agent/.ssh."
+  print "  { hostPath: \".sandcastle/ssh\", sandboxPath: \"/home/agent/.ssh\", readonly: true },"
   print "];"
   guard_done=1
 }

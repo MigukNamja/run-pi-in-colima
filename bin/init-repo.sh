@@ -227,6 +227,10 @@ source "$SCRIPT_DIR/lib/envexample.sh"
 # --- placeholder/empty classification shared by the installer gate and the
 # --- shipped bin/afk.sh preflight --------------------------------------------
 source "$SCRIPT_DIR/lib/envcheck.sh"
+# --- the sandbox credential (ADR-0008): deploy-key classification, asset
+# --- generation and the host identity assertion — shared by the installer and
+# --- both launchers, so the three entry points cannot drift.
+source "$SCRIPT_DIR/lib/deploykey.sh"
 # --- the provider parse (issue #90): the single owner of what models.json
 # --- declares — required key names, keyless / no-credential buckets and
 # --- violations; the gate, the env template and both launcher renders draw
@@ -292,6 +296,7 @@ SHIPPED_FILES=(
   "bin/lib/envcheck.sh"     # launcher helper (#39): quote-aware key preflight
   "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
   "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
+  "bin/lib/deploykey.sh"    # launcher helper (ADR-0008): sandbox git-credential preflight
 )
 
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
@@ -426,6 +431,17 @@ fi
 # --- PK_REQUIRED_LIST.
 phase_key_gate
 
+# --- the sandbox's git credential (ADR-0008): classify the host deploy key,
+# --- ASSERT it authenticates as this repo (not an account — research §6.2),
+# --- then write .sandcastle/ssh/ {pi-deploy-key, config, known_hosts}. Runs
+# --- before any build so a wrong key costs nothing but the probe, and before
+# --- the slices render (both runners mount that directory).
+dk_paths "$(basename "$REPO")"
+dk_require_file "$DK_KEY_SRC" "host preflight"
+dk_host_identity
+dk_write_assets
+dk_report
+
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
@@ -456,6 +472,12 @@ secret_literal_gate() {
   for f in "$@"; do
     if secret_literal_in "$f"; then
       die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
+    fi
+    # ADR-0008 §3: this repo now carries a real key into the sandbox, so the
+    # gate recognises the shape it protects. A committed private key is the
+    # one leak that hands away write access to this repo forever.
+    if deploy_key_literal_in "$f"; then
+      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (ADR-0008: .sandcastle/ssh/ is gitignored and generated at install time)."
     fi
   done
 }
@@ -766,7 +788,11 @@ Both slices:
   - Keys come only from .sandcastle/.env (every key the copied providers
     declare, plus GH_TOKEN — 0600, gitignored). Host env values are never
     inherited.
-  - The container has no push credential and no SSH keys; YOU push.
+  - The container's git credential is THIS REPO's read-write deploy key
+    only (ADR-0008): .sandcastle/ssh/ is generated here and mounted
+    read-only at /home/agent/.ssh. Nothing account-wide rides along.
+  - You still review and push deliberately — the review step is procedural
+    now (the sandbox CAN push), so run git log/diff before you push.
   - Treat repo content as untrusted inside the sandbox; check your
     providers' spend controls — a TUI session can burn tokens just like an
     AFK run.

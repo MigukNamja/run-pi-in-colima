@@ -58,3 +58,17 @@ json_apikey_literal_in() {
   [[ -f "$1" ]] || return 1
   grep -Eiq 'api[_-]?key"[[:space:]]*:[[:space:]]*"[^$]' "$1"
 }
+
+# deploy_key_literal_in FILE (ADR-0008 §3)
+#   Exits 0 when FILE carries a PRIVATE KEY PEM header — this repo now ships a
+#   real key into the sandbox, so the generated-tree gate must recognise the
+#   shape it is protecting. Only the OpenSSH header is matched: an RSA PEM
+#   that bin/lib/deploykey.sh already refuses at install time would be a
+#   second, quieter way to pass. Prose mentions (this comment, ADR-0008, the
+#   rotation spec, whose tests assert the header is ABSENT from output) never
+#   contain the header as a standalone line, so they do not trip it.
+#   Missing files are skipped (exit 1), same contract as the matchers above.
+deploy_key_literal_in() {
+  [[ -f "$1" ]] || return 1
+  grep -Eq '^-----BEGIN (OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY-----$' "$1"
+}

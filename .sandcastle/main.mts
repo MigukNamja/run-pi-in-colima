@@ -27,6 +27,9 @@ const configMounts = [
   ...(existsSync(".sandcastle/advisor.json")
     ? [{ hostPath: ".sandcastle/advisor.json", sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true }]
     : []),
+  // Git credential (ADR-0008): this repo's read-write deploy key + the
+  // generated ssh_config/known_hosts, mounted read-only at /home/agent/.ssh.
+  { hostPath: ".sandcastle/ssh", sandboxPath: "/home/agent/.ssh", readonly: true },
 ];
 
 // Blank template: customize this to build your own orchestration.

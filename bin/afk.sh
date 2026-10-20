@@ -51,6 +51,14 @@ env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; w
 env_require_provider_keys "$ENVF" GREENPT_API_KEY TENSORX_API_KEY   # collect-all: one refusal names every bad key
 env_require_key "$ENVF" GH_TOKEN         # the AFK slice's token — byte-identical refusal since #56
 env_assert_key_agreement "$MODELS" GREENPT_API_KEY TENSORX_API_KEY  # module-owned (#126): ""/!command/literal refuse; declared refs == baked names
+# --- sandbox git credential (ADR-0008): the deploy-key asset set is generated
+# --- by bin/init-repo.sh and bind-mounted read-only at /home/agent/.ssh. Local
+# --- checks only (no ssh probe — a launch must not depend on GitHub being up),
+# --- and BEFORE the image build, so a missing/half-written set costs nothing.
+source bin/lib/deploykey.sh \
+  || die "bin/lib/deploykey.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+dk_paths "$(basename "$PWD")"
+dk_require_ready
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
