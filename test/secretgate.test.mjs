@@ -19,12 +19,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "secretgate.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 
 function literalIn(content) {
   const dir = mkdirSync(join(tmpdir(), "secretgate-"), { recursive: true });
@@ -222,4 +223,58 @@ test("migration semantics: the old sk-{20} false positive is now prose; real tok
   // New coverage: any provider's word-bounded shape now warns in context files.
   const ghp = literalIn("see ghp_1234567890abcdef in the docs\n");
   assert.equal(ghp.status, 0, "a word-bounded ghp_ token must be caught (broader than the old sk-only check)");
+});
+
+// --- #119: the fixture-file allowlist is scoped to the dummy literals ----
+//
+// The gitleaks allowlist for this file was path-only: the whole file exempt
+// forever, so any secret-shaped string pasted into it while debugging a gate
+// failure would be silently auto-allowed by the hooks AND by CI. The scoped
+// entry tolerates exactly the dummy token literals the fixtures contain
+// (sibling pattern: path + regexes + condition = "AND") — anything else in
+// the file is flagged.
+test("#119: the fixture-file allowlist tolerates only the dummy token literals", (t) => {
+  const GITLEAKS = process.env.GITLEAKS_BIN ||
+    ["/usr/local/bin/gitleaks", "/usr/bin/gitleaks", join(process.env.HOME ?? "", ".local/bin/gitleaks")]
+      .find((p) => p && existsSync(p));
+  if (!GITLEAKS) {
+    t.skip("gitleaks not installed — the secret-scan CI workflow runs this check for real");
+    return;
+  }
+  // Git mode, mirroring the gate that actually runs: the hook scans staged
+  // content (`gitleaks git --pre-commit --staged`) and CI scans full history
+  // (`gitleaks git .`). (Allowlist semantics differ in --no-git mode; the
+  // committed gate is git-mode, so that is what this test exercises.)
+  const dir = mkdtempSync(join(tmpdir(), "gitleaks-scope-"));
+  mkdirSync(join(dir, "test"), { recursive: true });
+  writeFileSync(join(dir, ".gitleaks.toml"), readFileSync(GITLEAKS_CONFIG));
+  const fixtureCopy = join(dir, "test", "secretgate.test.mjs");
+  writeFileSync(fixtureCopy, readFileSync(import.meta.filename));
+  const git = (...args) => spawnSync("git", args, { encoding: "utf8", cwd: dir });
+  const scan = (...args) => spawnSync(GITLEAKS, ["git", ...args], { encoding: "utf8", cwd: dir });
+  try {
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("-c", "user.email=scope-test@local", "-c", "user.name=scope-test", "commit", "-qm", "pristine fixtures");
+    // the committed fixtures: only dummy literals → clean under the scoped
+    // allowlist (no false positives)
+    assert.equal(scan("--redact", "--verbose", ".").status, 0,
+      "the committed fixtures must scan clean under the scoped allowlist");
+    // a REAL-shaped secret in the same file, outside the dummy literals:
+    // must still be flagged — never auto-allowed by the fixture exemption.
+    // Assembled at runtime so THIS committed source carries no literal that
+    // would itself trip the gate (the scoped allowlist must not need to
+    // exempt the test's own bite string).
+    // The bite extends the ghp_ dummy with three extra characters — the
+    // same token shape the gate trips on, but NOT the exact dummy the
+    // allowlist exempts (regexes are anchored ^…$): a longer token cannot
+    // ride the dummy's exemption.
+    const bite = 'token: "ghp_0123456789abcdef' + 'XYZ"';
+    writeFileSync(fixtureCopy, readFileSync(fixtureCopy) + bite + "\n");
+    git("add", "test/secretgate.test.mjs");
+    assert.equal(scan("--pre-commit", "--staged", "--redact").status, 1,
+      "a secret-shaped string outside the dummy literals must be flagged, not auto-allowed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
