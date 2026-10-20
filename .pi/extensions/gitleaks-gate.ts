@@ -46,6 +46,13 @@ const BYPASSES = [
 /** Cherry-pick: no hook fires, so incoming revs need their own scan. */
 const CHERRY_PICK = /\bgit\s+cherry-pick\b(?![^|;&]*--(?:abort|quit|continue)\b)/;
 
+/** Binary resolution shared by the cherry-pick scan path, mirroring .githooks/pre-commit. */
+const RESOLVE_GITLEAKS =
+	'export PATH="$HOME/.local/bin:$PATH"; ' +
+	'GL="$(command -v gitleaks || true)"; ' +
+	'[ -z "$GL" ] && [ -x "$HOME/.local/bin/gitleaks" ] && GL="$HOME/.local/bin/gitleaks"; ' +
+	'[ -n "$GL" ] || { echo "gitleaks-gate: gitleaks is not installed"; exit 1; }; ';
+
 export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event) => {
 		if (event.toolName !== "bash") return undefined;
@@ -85,7 +92,8 @@ export default function (pi: ExtensionAPI) {
 					[
 						"-c",
 						`cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && ` +
-							`gitleaks git --log-opts="${revs.join(" ")} --no-walk=unsorted" --redact`,
+							RESOLVE_GITLEAKS +
+							`"$GL" git --log-opts="${revs.join(" ")} --no-walk=unsorted" --redact`,
 					],
 					{ timeout: 60_000 },
 				);
