@@ -277,6 +277,70 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
   }
 });
 
+// --- TUI launcher empty-string parity with #113 (sibling adapter, #124) ----
+// Same value class as the AFK hole 6f27ffb fixed: tui.sh's DECLARED
+// collector treats "" as "no credential declared", so an empty-string
+// apiKey passed the only check it had (the three-way equality) — either
+// starving it into the misleading refs message (expected provider) or
+// baking the broken file and failing at interactive start (third
+// provider). The refusal runs BEFORE any image build, with the #113
+// wording; soft shapes stay verbatim, non-fatal.
+
+test("#124: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at TUI start)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
+    // Stale hash → the launcher WOULD take the build branch; the refusal must
+    // preempt it (that is the fail-early promise under test).
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.ok(line, "refusal must go to stderr as an ERROR line");
+    assert.match(line, /empty-string apiKey/, `refusal must name the class: ${line}`);
+    assert.match(line, /zeta/, "refusal must name the provider");
+    assert.match(line, /before any image build/, "refusal must state the fail-early guarantee");
+    assert.match(line, /re-run/, "refusal must state the fix");
+    const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
+    assert.ok(!/build/.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
+    assert.deepEqual(npxLog(dir), [], "the runner must never exec");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#124: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.match(line, /empty-string apiKey/, `the empty-string classification must win: ${line}`);
+    assert.match(line, /greenpt/, "refusal must name the provider");
+    assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#124: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
+    // Keep the build-skip honest: re-hash the replaced models.json exactly as
+    // the launcher does (sha256(Dockerfile + models.json)), or the build
+    // branch (and its smoke-test cmp against the docker stub) would fire.
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + MODELS_SOFT_SHAPES) + "\n");
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd as before");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // --- .env 0600 hygiene: one module-owned rule, launcher parity (#114) ------
 // The installer repairs (chmod 600 every run); the launchers surface the
 // module's warning — identically, from the module, not an inline check.

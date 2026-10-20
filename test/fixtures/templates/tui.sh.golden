@@ -76,6 +76,25 @@ TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile MODELS=.sandcastle/models.json
 # time). A hand-edited models.json pointing at a new name would silently
 # miss its no-inheritance guard — fail here, not mid-run. Ref-shape
 # classification goes through envcheck.sh's env_var_ref_name — one owner.
+# Empty-string apiKey parity (#113/#124): the installer's parse owner refuses
+# an empty-string credential (empty_credential — pi rejects the entire file
+# at run start with 'invalid_state — zero models'). This launcher refuses it
+# too, BEFORE any image build — the DECLARED collector below treats "" as
+# "no credential declared", which would bake the broken file and fail late
+# (or starve the equality into its misleading refs message) exactly where
+# the design promises fail-early. The keyless sentinel and an absent apiKey
+# field stay verbatim and non-fatal (#91 soft shapes).
+EMPTY_KEYED="$(node -e '
+  const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  for (const [name, p] of Object.entries(m.providers || {})) {
+    if (p && typeof p === "object" && p.apiKey === "") process.stdout.write(name + "\0");
+  }
+' "$MODELS" 2>/dev/null | tr '\0' ' ')" || EMPTY_KEYED=""
+EMPTY_KEYED="${EMPTY_KEYED% }"
+if [[ -n "$EMPTY_KEYED" ]]; then
+  echo "ERROR: $MODELS has an empty-string apiKey (provider(s): $EMPTY_KEYED) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in .sandcastle/.env) or remove the field, then re-run." >&2
+  exit 1
+fi
 DECLARED="$(node -e '
   const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   for (const p of Object.values(m.providers || {})) {
