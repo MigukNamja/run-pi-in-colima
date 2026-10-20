@@ -245,6 +245,8 @@ source "$SCRIPT_DIR/lib/launchers.sh"
 # --- shared baked models.json — pk_translate → clean re-parse → pk_report →
 # --- write-or-discard.
 source "$SCRIPT_DIR/lib/modelsfile.sh"
+# --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate.
+source "$SCRIPT_DIR/lib/keygate.sh"
 # --- --clean uninstall helpers (issue #41, M5): remove the installer-added
 # --- npm scripts + root .dockerignore entries without touching user-authored
 # --- content ----------------------------------------------------------------
@@ -409,154 +411,19 @@ if [[ "$CLEAN" -eq 1 ]]; then
   exit 0
 fi
 
-# --- .env gate (docs/specs/install-refactor.md §6) -------------------------------
-# .sandcastle/.env is the single key source: write-once, 0600 every run,
-# gitignored, values never echoed. Validated BEFORE anything else is written
-# or checked; --yes does not bypass it. (On a fresh repo this creates the
-# template, then validation fails — nothing else is provisioned until the
-# key(s) are pasted in.)
-ENV_DIR="$REPO/.sandcastle"
-ENV_FILE="$ENV_DIR/.env"
-ENV_EXAMPLE="$ENV_DIR/.env.example"
-[[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
+# --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate —
+# --- host parse + verdict die/print, the canonical env template, .env
+# --- create-once + chmod, .env.example rewrite, .gitignore lines, the
+# --- validation matrix, the model-reference resolution, the removed-provider
+# --- guard and the stale-key warn — all in bin/lib/keygate.sh
+# --- (installer-private, one entry function). Ordering constraints (the
+# --- module header documents them; the sequence here enforces them): the
+# --- gate runs before any build, and models.json is validated before the
+# --- Dockerfile render. Globals out (the rest of the installer reads them):
+# --- ENV_DIR, ENV_FILE, ENV_EXAMPLE, MODELS_SRC, MODEL_REF,
+# --- PK_REQUIRED_LIST.
+phase_key_gate
 
-# The parse needs jq (the provider precondition) and node (the JSON walk):
-# both die with their tool-missing wording here, before the gate leans on
-# them. docker stays checked after the key gate (a bad key never pays for a
-# daemon probe).
-have jq       || die "jq not found — brew install jq"
-have node     || die "node not found"
-
-# What the copied providers declare (issues #90+#91): ONE owner reads it
-# (bin/lib/providerkeys.sh) — EVERY provider, no allowlist: the sandbox's
-# models.json becomes the host's provider set verbatim. The key gate, the
-# canonical env template and both launcher renders draw their names from
-# PK_REQUIRED below. GreenPT is no longer required — any non-empty provider
-# set is valid; GH_TOKEN stays demanded separately (the one name exempt
-# from derivation).
-MODELS_SRC="$HOME/.pi/agent/models.json"
-[[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC"
-jq -e '.providers | type == "object" and length > 0' "$MODELS_SRC" >/dev/null 2>&1 \
-  || die "No providers in $MODELS_SRC — the sandbox copies your provider set verbatim; add at least one provider, then re-run."
-pk_parse "$MODELS_SRC" \
-  || die "provider parse failed on $MODELS_SRC (unreadable or not JSON)"
-# Violations render as ONE refusal (#91, wording module-owned since #125):
-# pk_parse emits the complete per-kind blocks in PK_REFUSAL_TEXT — values are
-# never echoed, fix hints derive the canonical name per provider. The
-# installer's part is the policy statement (the header) and the die.
-if [[ -n "$PK_REFUSAL_TEXT" ]]; then
-  die "models.json credential violations — refusing to continue (fix ~/.pi/agent/models.json, then re-run):$PK_REFUSAL_TEXT"
-fi
-# Soft shapes are reported, not refused (#91): PK_NOTES carries one line per
-# keyless / no-credential provider (module-owned wording, #125) — the
-# installer prints each via its own info channel (pk_report precedent).
-while IFS= read -r PK_NOTE; do
-  [[ -n "$PK_NOTE" ]] || continue
-  info "$PK_NOTE"
-done <<< "$PK_NOTES"
-# Per-provider endpoint summary (installer chatter; the full run report is
-# #93). The DECLARED reference name is what the .env template and guards
-# use — jq stays installer-only, the names come from the parse above.
-while IFS=$'\t' read -r PK_P PK_URL PK_REF; do
-  [[ -n "$PK_P" ]] || continue
-  case "$PK_REF" in
-    "")                 info "provider '$PK_P': $PK_URL (no credential declared)" ;;
-    "no key required")  info "provider '$PK_P': $PK_URL (keyless)" ;;
-    *)                  info "provider '$PK_P': $PK_URL (key arrives via env var $PK_REF at request time)" ;;
-  esac
-done < <(jq -r '.providers | to_entries[] | [.key, (.value.baseUrl // ""), (.value.apiKey // "")] | @tsv' "$MODELS_SRC")
-
-# Model reference (spec §4.4, #92): resolved ONCE against the copied set —
-# qualified provider/id, exact-remainder validated — then baked into both
-# launchers; nothing computes a prefix at run time. pi will not catch a bad
-# reference (measured: it warns and sends the request anyway), so this
-# validation is the only guard. The default stays a named choice but is
-# validated: a repo whose copied set lacks it (or declares it twice) must
-# pass --model. Thinking levels come only from --thinking; a level-shaped
-# tail in the reference is refused with that remedy spelled out.
-pk_model_ref "$MODELS_SRC" "$MODEL" \
-  || die "Model reference refused — $PK_MODEL_ERR
-  pi will not catch a bad reference (it warns and sends the request anyway), so this validation is the only guard.
-  Pass --model <provider/id> (or a bare id unique to one copied provider); thinking levels come from --thinking."
-MODEL_REF="$PK_MODEL_REF"
-info "model reference: $MODEL_REF (thinking: $THINKING — always the separate flag)."
-
-# Removed-provider guard (#93): a re-run whose default model would silently
-# rebind. The previous provisioning baked its qualified reference into
-# .sandcastle/tui.mts; if its provider is no longer in the copied set, a
-# re-run WITHOUT an explicit --model must stop BEFORE provisioning — pi
-# will not catch a bad reference, and a bare default that still resolves
-# would quietly re-point the launchers at a different provider. An explicit
-# --model is a deliberate re-choice: pk_model_ref validates it (and refuses
-# a reference through a removed provider on its own). The previous count is
-# never invented: no baked reference (first run, pre-#92 repo, hand-edited
-# file) means no guard.
-PREV_MODEL_REF="$(pk_prev_model_ref "$REPO/.sandcastle/tui.mts")"
-if [[ -n "$PREV_MODEL_REF" && "$PREV_MODEL_REF" == */* && "$MODEL_EXPLICIT" -eq 0 ]]; then
-  PREV_PROVIDER="${PREV_MODEL_REF%%/*}"
-  if ! jq -e --arg p "$PREV_PROVIDER" '.providers | type == "object" and has($p)' "$MODELS_SRC" >/dev/null 2>&1; then
-    die "Model reference '$PREV_MODEL_REF' resolves through provider '$PREV_PROVIDER', which the copied set no longer has — copied providers and ids: $(jq -r '[.providers | to_entries[] | .key + ": " + ([.value.models[]?.id] | join(", "))] | join("; ")' "$MODELS_SRC").
-  A re-run must not silently rebind the launchers to a different provider — pass --model <provider/id> to choose explicitly."
-  fi
-fi
-
-# Stale provider keys (#93): a key the previous models.json required but the
-# current copied set no longer does. Reported and LEFT — .env is write-once
-# (user-pasted) and is never written to; the canonical .env.example rewrite
-# already drops a removed provider's block. The baseline is the models.json
-# the previous run left on disk; a hand-copied file is a valid baseline
-# (best-effort read: an odd one simply reports nothing).
-if pk_stale_env "$ENV_FILE" "$PK_REQUIRED_LIST" "$REPO/.sandcastle/models.json"; then
-  for SK in $PK_STALE_KEYS; do
-    warn "$SK is still in $ENV_FILE but no copied provider declares it (the previous models.json required it) — left as-is; remove the line if the provider is gone for good."
-  done
-fi
-
-# Canonical template — committed as .env.example (no secrets), rewritten
-# idempotently every run EXCEPT the issue-tracker block below the marker:
-# that block is user-owned (the custom-tracker setup doc directs edits
-# there) and survives re-runs (#37; bin/lib/envexample.sh). .env is created
-# from it ONCE; never overwritten. The required-name lines come from the
-# parse owner above (#90/#91) — one comment line + one var line per copied
-# provider's declared reference, above the GH_TOKEN anchor.
-ENV_TEMPLATE="$(canonical_env_template "$PK_REQUIRED_LIST")"
-
-if [[ -f "$ENV_FILE" ]]; then
-  info "$ENV_FILE already exists — leaving it untouched (write-once)."
-else
-  printf '%s\n' "$ENV_TEMPLATE" > "$ENV_FILE"
-  info "wrote $ENV_FILE from the canonical template — paste your key(s) there."
-fi
-chmod 600 "$ENV_FILE"
-# .env.example (no secrets): canonical rewrite per spec §6, except the
-# issue-tracker block below the marker — user-owned, preserved across
-# re-runs (#37). Canonical header changes still propagate on every run.
-ENV_EXAMPLE_STATUS="$(write_env_example "$ENV_EXAMPLE" "$ENV_TEMPLATE")"
-case "$ENV_EXAMPLE_STATUS" in
-  preserved)  info "kept your issue-tracker block in $ENV_EXAMPLE (user-owned — survives installer re-runs)" ;;
-  normalized) info "upgraded $ENV_EXAMPLE to the issue-tracker-block format (canonical template enforced)" ;;
-  *)          info "$ENV_EXAMPLE written from the canonical template (issue-tracker block is user-owned and survives re-runs)" ;;
-esac
-touch "$ENV_DIR/.gitignore"
-grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
-grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
-grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
-grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
-
-# Validation matrix (spec §6, #24+#91): required = every key the copied
-# providers declare (canonical-validated names from the parse owner) +
-# GH_TOKEN — every provisioning ships the AFK slice, so GH_TOKEN is always
-# demanded (spec: the one name not derived from a provider). Missing, empty,
-# or PASTE_* placeholder values all fail — classified AFTER quote stripping
-# and trimming (bin/lib/envcheck.sh, #39 M8): a quoted placeholder like
-# KEY="PASTE_…" used to slip through and reach the API as a literal key
-# once quotes were stripped downstream. ALL provider keys are refused in
-# ONE message (#91): one line per key + the file to edit; values are never
-# echoed — only key names. --yes never bypasses this gate: provisioning
-# stops before any provisioning step until every declared key is real.
-env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST
-env_require_key "$ENV_FILE" GH_TOKEN
-info "key check OK: $ENV_FILE has all required keys (values not shown)."
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"

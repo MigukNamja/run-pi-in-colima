@@ -27,6 +27,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const KEYGATE = resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
@@ -515,17 +516,21 @@ test("ref: malformed ${} fails", () => {
 // bin/lib/envcheck.sh; the two structural tests below assert the adapters
 // call it instead of carrying their own classify/die loops.
 test("installer sources the lib; provider keys gate via env_require_provider_keys, GH_TOKEN stays separate", () => {
+  // #131: the validation matrix moved into the key-gate phase module.
   const src = readFileSync(INSTALLER, "utf8");
+  const phase = readFileSync(KEYGATE, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envcheck\.sh"$/m, "installer must source bin/lib/envcheck.sh");
-  assert.match(src, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "all copied-provider keys in ONE combined call (#91)");
-  assert.match(src, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN keeps its own canonical env_require_key refusal");
-  assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the installer");
-  assert.ok(!src.includes("MISSING_KEYS"), "the old collect-then-die loop must be gone");
-  assert.ok(
-    !src.includes("Missing/placeholder key(s)"),
-    "the old inline per-classification die message must be gone (module-owned wording)",
-  );
-  assert.ok(!src.includes("for REQ_KEY in \${PK_REQUIRED}"), "the per-key loop is gone — the module collects the refusal (#91)");
+  assert.match(phase, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "all copied-provider keys in ONE combined call (#91)");
+  assert.match(phase, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN keeps its own canonical env_require_key refusal");
+  for (const [name, body] of [["installer", src], ["key-gate phase", phase]]) {
+    assert.ok(!body.includes("env_secret_problem"), `no inline classification remains in the ${name}`);
+    assert.ok(!body.includes("MISSING_KEYS"), `the old collect-then-die loop must be gone from the ${name}`);
+    assert.ok(
+      !body.includes("Missing/placeholder key(s)"),
+      `the old inline per-classification die message must be gone from the ${name} (module-owned wording)`,
+    );
+    assert.ok(!body.includes("for REQ_KEY in \${PK_REQUIRED}"), `the per-key loop is gone from the ${name} — the module collects the refusal (#91)`);
+  }
 });
 
 test("A1: require an unbalanced-quoted placeholder dies canonically — key, reason, fix, value never echoed", () => {
@@ -624,7 +629,8 @@ test("M9→#91: the parse owner renders the canonical-family refusals (#125: mod
   assert.match(owner, /noncanonical_name/, "the family rule must be owned by the parse module");
   assert.ok(!owner.includes("PK_SUPPORTED_NAME"), "the single-supported-name constant is gone (#91)");
   assert.match(owner, /derived from the provider name/, "the module's render explains the derivation");
-  assert.match(src, /:\$PK_REFUSAL_TEXT"/, "the installer dies on the module-rendered verdict (#125)");
+  // #131: the die (and its policy header) moved into the key-gate phase module.
+  assert.match(readFileSync(KEYGATE, "utf8"), /:\$PK_REFUSAL_TEXT"/, "the key-gate phase dies on the module-rendered verdict (#125, #131)");
 });
 
 test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pair remains", () => {

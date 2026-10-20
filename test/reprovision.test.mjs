@@ -34,6 +34,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "modelsfile.sh");
+const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 
 // Run a bash snippet with the module sourced; stdout is returned so each
 // test prints exactly what it needs. Extra args become $1, $2, … for the
@@ -387,32 +388,35 @@ test("pk_report: a missing NEW file is a caller bug — status 3", () => {
 // --- installer wiring (structural pins; the installer cannot run offline) -----
 
 test("installer wiring: --model is marked explicit; the removed-provider guard stops before provisioning", () => {
+  // #131: the guard moved into the key-gate phase module; the order pin
+  // becomes: the phase call (which carries the guard) precedes provisioning.
   const src = readFileSync(INSTALLER, "utf8");
+  const phase = readFileSync(KEYGATE, "utf8");
   assert.match(src, /--model\)           need_value "\$@"; MODEL="\$2"; MODEL_EXPLICIT=1/, "--model must set MODEL_EXPLICIT=1");
-  assert.match(src, /PREV_MODEL_REF="\$\(pk_prev_model_ref "\$REPO\/\.sandcastle\/tui\.mts"\)"/, "the previous binding is read from the baked tui.mts");
-  assert.match(src, /"\$MODEL_EXPLICIT" -eq 0/, "the guard fires only when --model was NOT passed (an explicit model is a deliberate re-choice)");
-  assert.match(src, /which the copied set no longer has — copied providers and ids:/, "the refusal names the copied providers and ids");
-  assert.match(src, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
-  // Order: the guard must run BEFORE provisioning (phase_models_file, #130 —
-  // the models-file phase module).
-  const guardAt = src.indexOf("which the copied set no longer has");
+  assert.match(phase, /PREV_MODEL_REF="\$\(pk_prev_model_ref "\$REPO\/.sandcastle\/tui\.mts"\)"/, "the previous binding is read from the baked tui.mts");
+  assert.match(phase, /"\$MODEL_EXPLICIT" -eq 0/, "the guard fires only when --model was NOT passed (an explicit model is a deliberate re-choice)");
+  assert.match(phase, /which the copied set no longer has \u2014 copied providers and ids:/, "the refusal names the copied providers and ids");
+  assert.match(phase, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
+  // Order: the guard must run BEFORE provisioning \u2014 the phase call (which
+  // carries it) precedes the provisioning phases (#131).
+  const gateAt = src.indexOf("phase_key_gate");
   const provAt = src.indexOf("phase_models_file");
-  assert.ok(guardAt > -1 && provAt > guardAt, "the removed-provider guard must stop before provisioning");
+  assert.ok(gateAt > -1 && provAt > gateAt, "the key gate must stop before provisioning");
 });
-
 test("installer wiring: stale keys are warned and left; the env file is never written to on that path", () => {
+  // #131: the stale report moved into the key-gate phase module.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /pk_stale_env "\$ENV_FILE" "\$PK_REQUIRED_LIST" "\$REPO\/\.sandcastle\/models\.json"/);
-  assert.match(src, /is still in \$ENV_FILE but no copied provider declares it \(the previous models\.json required it\) — left as-is/);
+  const phase = readFileSync(KEYGATE, "utf8");
+  assert.match(phase, /pk_stale_env "\$ENV_FILE" "\$PK_REQUIRED_LIST" "\$REPO\/.sandcastle\/models\.json"/);
+  assert.match(phase, /is still in \$ENV_FILE but no copied provider declares it \(the previous models\.json required it\) \u2014 left as-is/);
   // The stale-report block must not redirect into the env file (write-once).
-  const block = src.slice(src.indexOf("Stale provider keys (#93)"), src.indexOf("# Canonical template"));
+  const block = phase.slice(phase.indexOf("Stale provider keys (#93)"), phase.indexOf("# Canonical env template"));
   assert.ok(!/\$\{?ENV_FILE\}?\s*(>|>>)/.test(block), "the stale-report block must never write $ENV_FILE");
   // Order: the stale report precedes the env gate, so a run with both shows both.
-  const staleAt = src.indexOf("Stale provider keys (#93)");
-  const gateAt = src.indexOf('env_require_provider_keys "$ENV_FILE"');
+  const staleAt = phase.indexOf("Stale provider keys (#93)");
+  const gateAt = phase.indexOf('env_require_provider_keys "$ENV_FILE"');
   assert.ok(staleAt > -1 && gateAt > staleAt, "the stale report must precede the missing-key gate");
 });
-
 test("installer wiring: phase_models_file reports via pk_report and honors its verdict", () => {
   // #130: the models-file phase moved into bin/lib/modelsfile.sh — the
   // verdict wiring greps re-target onto the module interface.

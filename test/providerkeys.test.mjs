@@ -36,6 +36,7 @@ const ENVCHECK = resolve(ROOT, "bin", "lib", "envcheck.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 const LAUNCHERS = resolve(ROOT, "bin", "lib", "launchers.sh");
+const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 const MODELS = resolve(ROOT, "bin", "lib", "modelsfile.sh");
 const TPL_AFK = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const TPL_TUI = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
@@ -445,18 +446,24 @@ test("the owner classifies through envcheck.sh and never re-implements the ref s
 // --- the installer wiring (#91) ----------------------------------------------
 
 test("the installer parses EVERY provider and refuses in ONE message", () => {
+  // #131: the parse + the matrix moved into the key-gate phase module.
+  const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/providerkeys\.sh"$/m, "installer must source the parse owner");
-  assert.match(src, /pk_parse "\$MODELS_SRC" \\/, "the parse must be unscoped — every provider (copy-all)");
-  assert.match(src, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "one combined gate call");
-  assert.match(src, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN stays an always-demanded separate check");
-  assert.ok(!src.includes("pk_parse \"$MODELS_SRC\" greenpt"), "no greenpt-scoped parse may remain");
+  assert.match(phase, /pk_parse "\$MODELS_SRC" \\/, "the parse must be unscoped — every provider (copy-all)");
+  assert.match(phase, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "one combined gate call");
+  assert.match(phase, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN stays an always-demanded separate check");
+  assert.ok(!src.includes("pk_parse \"$MODELS_SRC\" greenpt"), "no greenpt-scoped parse may remain (installer)");
+  assert.ok(!phase.includes('pk_parse "$MODELS_SRC" greenpt'), "no greenpt-scoped parse may remain (phase)");
 });
 
 test("the env template is assembled from the parse-derived names", () => {
+  // #131: the assembly moved into the key-gate phase module.
+  const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the writer consumes the owner's name list");
+  assert.match(phase, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the writer consumes the owner's name list");
   assert.ok(!src.includes("ENV_TEMPLATE_EOF"), "the static heredoc must be gone");
+  assert.ok(!phase.includes("ENV_TEMPLATE_EOF"), "the static heredoc must be gone from the phase");
 });
 
 test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () => {
@@ -572,14 +579,16 @@ test("#125: PK_NOTES carries the soft lines; a clean file renders neither bucket
 });
 
 test("#125: the installer prints, the module renders — the per-kind case labels leave init-repo.sh", () => {
+  // #131: the die + its policy header + the note printing moved into the key-gate phase module.
+  const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(src.includes("models.json credential violations — refusing to continue"), "the header stays the installer's policy statement");
+  assert.ok(phase.includes("models.json credential violations — refusing to continue"), "the header stays the gate's policy statement (now in the key-gate phase)");
   for (const kind of ["empty_credential", "command_credential", "blessed_literal", "gh_token_key", "noncanonical_name", "duplicate_name", "not_ref"]) {
     assert.ok(!src.includes(`      ${kind})`), `violation class ${kind} must have left the installer (module-owned now)`);
   }
-  assert.match(src, /die "models\.json credential violations[^(]*\(\$PK_REFUSAL_TEXT\)"|:\$PK_REFUSAL_TEXT"/, "the refusal dies on the module-rendered text");
+  assert.match(phase, /die "models\.json credential violations[^(]*\(\$PK_REFUSAL_TEXT\)"|:\$PK_REFUSAL_TEXT"/, "the refusal dies on the module-rendered text");
   assert.ok(!src.includes('printf \'%s\' "$PK_VIOLATIONS"'), "the generated-copy gate reads PK_REFUSAL_TEXT, not the TSV");
-  assert.match(src, /for PK_NOTE in \$PK_NOTES|\$PK_NOTES/, "the soft lines print from PK_NOTES");
+  assert.match(phase, /for PK_NOTE in \$PK_NOTES|\$PK_NOTES/, "the soft lines print from PK_NOTES");
 });
 
 test("the translated-provider note names both host-service requirements; link-local warns", () => {
