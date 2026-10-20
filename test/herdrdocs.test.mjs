@@ -7,7 +7,7 @@
 // log) must be findable with their paths and the opt-in instructions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const README = resolve(import.meta.dirname, "..", "README.md");
@@ -65,9 +65,15 @@ test("§7 observability surfaces: the broker audit trail and the opt-in fork deb
   assert.match(md, /§7\)/, "observability traced to §7");
 });
 
-test("§9 troubleshooting: the pointer reaches the ground-truth note's failure-modes table", () => {
+test("§9 troubleshooting: the pointer reaches the ground-truth note's failure-modes table", (t) => {
   const md = readme();
   assert.match(md, /failure-modes table in\s+docs\/research\/herdr-agent-detection-in-colima\.md/, "the pointer names the note");
+  // docs/research/ is host-local (gitignored): a clone has the pointer but not
+  // the note, so the on-disk half degrades to a diagnostic instead of a fail.
+  if (!existsSync(GT_NOTE)) {
+    t.diagnostic(`ground-truth note is host-local, not checked in: ${GT_NOTE}`);
+    return;
+  }
   const gt = readFileSync(GT_NOTE, "utf8");
   assert.match(gt, /^## 7\. Failure modes and counterexamples$/m, "the pointed-at table exists in the note");
 });
