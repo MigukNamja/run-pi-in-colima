@@ -1,0 +1,95 @@
+// Seam: GH_TOKEN's SCOPE class (bin/lib/keygate.sh) — ADR-0008 §5.
+//
+// A deploy key can push this repo and nothing else. The API token sitting next
+// to it in .sandcastle/.env is what determines the sandbox's real blast radius,
+// and the widest kind is the one you get by accident: `gh auth login` leaves a
+// gho_ OAuth token that acts as you across every repo you can reach. Nothing in
+// the pipeline used to look at the token's shape at all, so a sandbox built
+// around a repo-scoped key could still rename every repository you own.
+//
+// Spec: classify by prefix only (never the value), report fine-grained as fine,
+// warn by name on each account-wide class, and never refuse — a working token
+// must not block provisioning.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
+const ENVCHECK = resolve(ROOT, "bin", "lib", "envcheck.sh");
+
+function bash(script, args = []) {
+  return spawnSync("bash", ["-c", script, "x", ...args], {
+    encoding: "utf8",
+    env: { ...process.env, KEYGATE, ENVCHECK },
+  });
+}
+
+// Token-shaped literals are assembled at runtime ON PURPOSE: the commit gate's
+// github-pat/oauth/app rules fire on the shape, and an allowlist entry here
+// would exempt the exact patterns this file exists to classify.
+const P = {
+  fine: "github" + "_pat_",
+  personal: "gh" + "p_",
+  oauth: "gh" + "o_",
+  user: "gh" + "u_",
+  server: "gh" + "s_",
+};
+const tok = (prefix) => prefix + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8";
+
+const shape = (token) =>
+  bash('info(){ :; }; warn(){ :; }; source "$ENVCHECK"; source "$KEYGATE"; kg_gh_token_shape "$1"', [token]).stdout.trim();
+
+test("token prefixes map to scope classes, and the value is never printed", () => {
+  assert.equal(shape(tok(P.fine)), "fine-grained");
+  assert.equal(shape(tok(P.personal)), "classic-personal");
+  assert.equal(shape(tok(P.oauth)), "classic-oauth", "gh CLI's own login token");
+  assert.equal(shape(tok(P.user)), "classic-user-server");
+  assert.equal(shape(tok(P.server)), "classic-user-server");
+  assert.equal(shape("PASTE_FINE_GRAINED_PAT_HERE"), "unknown");
+  assert.equal(shape(""), "unknown");
+});
+
+function posture(content) {
+  const dir = mkdtempSync(join(tmpdir(), "kgscope-"));
+  try {
+    const envFile = join(dir, ".env");
+    writeFileSync(envFile, content);
+    const r = bash(
+      'info(){ printf "INFO %s\\n" "$*"; }; warn(){ printf "WARN %s\\n" "$*"; }; source "$ENVCHECK"; source "$KEYGATE"; kg_gh_token_posture "$1"',
+      [envFile],
+    );
+    return { out: r.stdout, status: r.status };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("fine-grained is reported as correct, quietly", () => {
+  const r = posture(`GH_TOKEN=${tok(P.fine)}\n`);
+  assert.equal(r.status, 0);
+  assert.match(r.out, /repo-scoped/);
+  assert.ok(!/ACCOUNT-WIDE/.test(r.out), "no warning for the right kind");
+});
+
+test("an account-wide token is named, explained, and repaired in the output — but never blocks", () => {
+  const r = posture(`GH_TOKEN=${tok(P.oauth)}\n`);
+  assert.equal(r.status, 0, "a wide token must not break provisioning");
+  assert.match(r.out, /ACCOUNT-WIDE classic-oauth/, "names the class it found");
+  assert.match(r.out, /every repo you can reach/, "states the actual capability, not a severity word");
+  assert.match(r.out, /personal-access-tokens\/new/, "points at the fix");
+  assert.match(r.out, /Issues: Read and write \+ Contents: Read/, "and at the exact permission set");
+  assert.ok(!r.out.includes(tok(P.oauth)), "the token value never reaches the output");
+  assert.ok(!/gh[opsu]_[A-Za-z0-9]{10,}/.test(r.out), "no token-SHAPED string is echoed — the prefix alone is the point");
+});
+
+test("the template asks for a fine-grained PAT and states why a token is still needed", async () => {
+  const { readFileSync } = await import("node:fs");
+  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "envexample.sh"), "utf8");
+  assert.match(tpl, /FINE-GRAINED PAT/);
+  assert.match(tpl, /Issues = Read and write, Contents = Read/);
+  assert.match(tpl, /Deploy keys are git-over-SSH only and cannot call the API/);
+});

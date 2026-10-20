@@ -228,5 +228,59 @@ grep -q '^ssh/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'ssh/' >> "$
 # stops before any provisioning step until every declared key is real.
 env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST
 env_require_key "$ENV_FILE" GH_TOKEN
+kg_gh_token_posture "$ENV_FILE"
 info "key check OK: $ENV_FILE has all required keys (values not shown)."
+}
+
+# kg_gh_token_shape VALUE → a bare classification of a GitHub token's SCOPE
+# CLASS from its prefix, never the value (ADR-0008 §5).
+#
+#   fine-grained          github_pat_*  — scoped to the repos + permissions you
+#                                         ticked on the token page. The only kind
+#                                         that is repo-scoped.
+#   classic-personal      ghp_*         — every repo, every scope on the account.
+#   classic-oauth         gho_*         — gh CLI's own login token: acts as YOU
+#                                         across every repo you can reach.
+#   classic-user-server   ghu_*/ghs_*   — also account-wide.
+#   unknown               anything else — installation/app tokens, or a typo.
+#
+# gho_ is what `gh auth login` leaves behind, so it is the shape a careful user
+# ends up with by accident. It is the widest credential in the sandbox: a
+# deploy key can only push THIS repo, while an OAuth token can rename it.
+kg_gh_token_shape() {
+  case "$1" in
+    github_pat_*)     echo fine-grained ;;
+    ghp_*)            echo classic-personal ;;
+    gho_*)            echo classic-oauth ;;
+    ghu_*|ghs_*)      echo classic-user-server ;;
+    *)                echo unknown ;;
+  esac
+}
+
+# kg_gh_token_posture ENV_FILE — report the scope class and, when the token is
+# account-wide, say exactly why that undercuts the deploy key and how to fix it.
+# A warning, not a refusal: a working token must never block provisioning, and
+# GitHub may add prefixes we cannot know. The point is that nobody should end up
+# with a wide token in the sandbox without having been told.
+kg_gh_token_posture() {
+  local f="$1" raw v shape
+  raw="$(grep -E '^GH_TOKEN=' "$f" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
+  [[ -n "$raw" ]] || return 0
+  v="$(normalize_env_value "$raw")"
+  shape="$(kg_gh_token_shape "$v")"
+  case "$shape" in
+    fine-grained)
+      info "GH_TOKEN is a fine-grained PAT — repo-scoped API access (ADR-0008)." ;;
+    classic-oauth|classic-personal|classic-user-server)
+      warn "GH_TOKEN is an ACCOUNT-WIDE $shape token, not a repo-scoped fine-grained PAT."
+      warn "  It can act as you on every repo you can reach — the deploy key's whole"
+      warn "  point (only this repo, push-only) is undone by the credential beside it."
+      warn "  Fix: https://github.com/settings/personal-access-tokens/new → only this repo,"
+      warn "  Issues: Read and write + Contents: Read; paste it into .sandcastle/.env as GH_TOKEN."
+      warn "  (A gho_ token is normally gh CLI's own login — replacing the .env copy does not"
+      warn "  affect gh on your host.)" ;;
+    *)
+      warn "  GH_TOKEN has an unrecognized prefix — cannot tell its scope. Fine-grained PATs"
+      warn "  start with github_pat_; see https://github.com/settings/personal-access-tokens/new" ;;
+  esac
 }
