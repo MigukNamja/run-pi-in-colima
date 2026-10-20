@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Divergent merges create a commit via pre-merge-commit (git >= 2.24), not
+# pre-commit — run the exact same gate. Fast-forward merges create no commit
+# and never reach here.
+exec "$(dirname "$0")/pre-commit"

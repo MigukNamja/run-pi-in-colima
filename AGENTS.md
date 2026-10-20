@@ -9,6 +9,10 @@ When work requires steps only the human can run, hand over a **runbook** — and
 - State preconditions up front (directory to run from, tools/credentials needed), and what to paste back (output, errors) so the agent can take over again.
 - Multi-stage manual procedures (provisioning, credentials, third-party dashboards, migrations) → generate a fresh `wizard` script instead of prose.
 
+## Agent commit gate
+
+Commits made from any Pi session in this repo must pass a gitleaks scan of the staged content first. Layers, in enforcement order: `.pi/extensions/gitleaks-gate.ts` blocks commit tool calls and `--no-verify`/`hooksPath`/`env -i` bypasses; `.githooks/pre-commit` + `pre-merge-commit` (activated per clone with `git config core.hooksPath .githooks`) gate the actual commit; the `secret-scan` CI workflow backstops every PR and push to `main`. Manual terminal commits (no `PI_CODING_AGENT` env) are exempt. If gitleaks is missing, the hook blocks with the checksum-verified install command in its output. Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml` instead.
+
 ## Agent skills
 
 ### Issue tracker

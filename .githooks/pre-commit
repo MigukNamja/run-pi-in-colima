@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Gitleaks gate for agent-made commits.
+#
+# Every Pi session shell exports PI_CODING_AGENT=true (documented in pi's
+# environment-variables.md; set by setupCli for every invocation mode,
+# including -p print mode). Commits made from such shells MUST pass a
+# gitleaks scan of the staged content before they are created. Commits made
+# from a plain terminal (no PI env) are exempt — the human's manual flow is
+# untouched.
+#
+# Fail-closed: if gitleaks itself is missing, agent commits are blocked until
+# it is installed. The scan auto-loads .gitleaks.toml from the repo root
+# (git runs hooks with cwd = worktree root). Secrets are redacted in output.
+#
+# This hook is the authoritative content gate: it runs at commit time, so it
+# sees the final staged index even for `git commit -am` / `git add -A && git
+# commit`. The .pi/extensions/gitleaks-gate.ts extension is a complementary
+# early-feedback + bypass-catching layer, not a substitute for this hook.
+
+set -u
+
+if [ -z "${PI_CODING_AGENT:-}" ]; then
+  exit 0 # manual commit — no gate
+fi
+
+GITLEAKS_BIN="$(command -v gitleaks || true)"
+if [ -z "$GITLEAKS_BIN" ] && [ -x "$HOME/.local/bin/gitleaks" ]; then
+  GITLEAKS_BIN="$HOME/.local/bin/gitleaks"
+fi
+
+if [ -z "$GITLEAKS_BIN" ]; then
+  {
+    echo "gitleaks-gate: agentic commit blocked — gitleaks is not installed."
+    echo "  Install (checksum-verified, pinned v8.30.1):"
+    echo "    mkdir -p ~/.local/bin && curl -sSfL -o /tmp/gl.tgz \\"
+    echo "      https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \\"
+    echo "      && echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gl.tgz' | sha256sum -c - \\"
+    echo "      && tar -xzf /tmp/gl.tgz -C ~/.local/bin gitleaks"
+    echo "  Do not bypass this gate; if the finding is a benign fixture, add a"
+    echo "  scoped [[allowlists]] entry to .gitleaks.toml instead."
+  } >&2
+  exit 1
+fi
+
+echo "gitleaks-gate: scanning staged changes (agentic commit)..." >&2
+exec "$GITLEAKS_BIN" git --pre-commit --staged --redact
