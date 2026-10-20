@@ -34,6 +34,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const ENVCHECK = resolve(ROOT, "bin", "lib", "envcheck.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+const PHASE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 const TPL_AFK = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const TPL_TUI = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
 const SECRETS = resolve(ROOT, "bin", "lib", "secretgate.sh");
@@ -457,8 +458,11 @@ test("the env template is assembled from the parse-derived names", () => {
 });
 
 test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () => {
+  // #127: the afk.sh render moved into the AFK phase module; tui.sh stays at
+  // the installer's scaffold section.
   const src = readFileSync(INSTALLER, "utf8");
-  const afk = src.match(/render_template bin\/afk\.sh[^;]*?;/s)?.[0] ?? "";
+  const phase = readFileSync(PHASE, "utf8");
+  const afk = phase.match(/render_template bin\/afk\.sh[^;]*?;/s)?.[0] ?? "";
   const tui = src.match(/render_template bin\/tui\.sh[^;]*?;/s)?.[0] ?? "";
   assert.match(afk, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "afk.sh render must bake the derived names");
   assert.match(tui, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "tui.sh render must bake the derived names");

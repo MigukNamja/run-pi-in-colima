@@ -162,6 +162,22 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
   }
 });
 
+test("Dockerfile.afk renders byte-identical to the frozen golden (#127)", () => {
+  // #127: the AFK image's Dockerfile source of truth moved from the installer's
+  // inline sed+heredoc+awk assembly to bin/lib/tpl/Dockerfile.afk.tpl, rendered
+  // by the SAME single rendering path as the interactive Dockerfile. The
+  // golden freezes the assembly's output — byte-identical rendering keeps the
+  // image-input hashes from moving. Live-copy check rides alongside (the
+  // Dockerfile.afk is regenerated every install, like tui.mts/Dockerfile).
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"));
+  try {
+    assert.ok(bytes.equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
+    assert.ok(bytes.equals(readFileSync(join(LIVE, "Dockerfile.afk"))), "Dockerfile.afk render diverged from the live provisioned copy");
+  } finally {
+    cleanup();
+  }
+});
+
 test("Dockerfile renders byte-identical to the heredoc generator's output (frozen values)", () => {
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [`NPM_EXTENSIONS=${NPM_LIST}`, `ADVISOR_BLOCK=${ADVISOR_BLOCK}`]);
   try {
@@ -173,7 +189,7 @@ test("Dockerfile renders byte-identical to the heredoc generator's output (froze
 });
 
 test("every template file has a frozen golden (and vice versa)", () => {
-  const tpls = ["afk.sh.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
+  const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl"];
   for (const t of tpls) {
     const g = t.replace(/\.tpl$/, ".golden");
     assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);

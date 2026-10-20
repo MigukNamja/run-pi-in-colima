@@ -27,6 +27,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 
@@ -645,8 +646,9 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
 });
 
 test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launcher", () => {
-  const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /cp "\$SCRIPT_DIR\/lib\/envcheck\.sh" bin\/lib\/envcheck\.sh/, "the lib must be installed next to the generated launchers");
+  // #127: the ship step moved into the AFK phase module (one entry function).
+  const phase = readFileSync(PHASE, "utf8");
+  assert.match(phase, /cp "\$SCRIPT_DIR\/lib\/envcheck\.sh" bin\/lib\/envcheck\.sh/, "the lib must be installed next to the generated launchers (now by the AFK phase)");
 });
 
 test("AFK launcher preflight gates via the module — the four module-owned checks, no hand-copied blocks (#126)", () => {

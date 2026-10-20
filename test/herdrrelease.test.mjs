@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const TPL_TUI = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
@@ -227,8 +228,9 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
   assert.ok(!tpl.includes("herdr pane release-agent"), "template must not inline the release call anymore");
 
   assert.match(
-    readFileSync(INSTALLER, "utf8"),
+    // #127: the ship step moved into the AFK phase module.
+    readFileSync(PHASE, "utf8"),
     /cp "\$SCRIPT_DIR\/lib\/herdrrelease\.sh" bin\/lib\/herdrrelease\.sh/,
-    "the installer must ship the seam into provisioned repos (next to envcheck.sh, #39)",
+    "the installer must ship the seam into provisioned repos (next to envcheck.sh, #39; now by the AFK phase)",
   );
 });
