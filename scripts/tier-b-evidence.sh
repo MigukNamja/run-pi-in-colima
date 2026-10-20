@@ -48,6 +48,8 @@ banner() {
   printf '\n%s%s  %s%s\n' "$BOLD" "$BLUE" "$1" "$RESET"
   printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
   printf '%s  Stop any time with Ctrl-C and re-run later.%s\n' "$DIM" "$RESET"
+  printf '%s  Re-run safe: the only file it writes is %s; git sync is --ff-only; every docker leg uses --rm.%s\n' "$DIM" "$EVID" "$RESET"
+  printf '%s  No key value is ever printed or recorded.%s\n' "$DIM" "$RESET"
   pause "Ready to start?"
 }
 
@@ -213,7 +215,7 @@ run_docker_tui -e GREENPT_API_KEY -e TENSORX_API_KEY -e GREENPT_API_KEY=pidead-n
   "$IMAGE" --model tensorx/z-ai/glm-5.3-flash || LEG1_RC=$?
 say "  exit code: $LEG1_RC"
 record "Leg 1" "exit=$LEG1_RC"
-ask LEG1_NOTE "Paste the reply's first line + the /cost total (one line):"
+ask LEG1_NOTE "Paste the reply's first line VERBATIM (if it errored, paste the error verbatim) + the /cost total, one line:"
 record "Leg 1" "note: $LEG1_NOTE"
 
 # ── Stage 4: leg 2 — translated host-local entry ─────────────────────────
@@ -236,7 +238,7 @@ LEG2_RC=0
 run_docker_tui "$IMAGE" --model splash/unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M || LEG2_RC=$?
 say "  exit code: $LEG2_RC"
 record "Leg 2" "exit=$LEG2_RC"
-ask LEG2_NOTE "Paste the reply's first line + the /cost total (one line):"
+ask LEG2_NOTE "Paste the reply's first line VERBATIM (if it errored, paste the error verbatim) + the /cost total, one line:"
 record "Leg 2" "note: $LEG2_NOTE"
 
 # ── Stage 5: leg 3 (redesigned) — advisor cross-provider fallback ────────
@@ -263,7 +265,7 @@ run_docker_tui -e GREENPT_API_KEY -e TENSORX_API_KEY -e GREENPT_API_KEY=pidead-n
   "$IMAGE" --model tensorx/qwen/qwen3.8-flash-next || LEG3_RC=$?
 say "  exit code: $LEG3_RC"
 record "Leg 3 (advisor fallback)" "exit=$LEG3_RC"
-ask LEG3_NOTICE "Paste the fallback-notice line you saw (or 'none'):"
+ask LEG3_NOTICE "Paste the fallback-notice line VERBATIM (or the literal error, or 'none') — do not reword; a failure is as valuable as a pass:"
 record "Leg 3 (advisor fallback)" "fallback notice: $LEG3_NOTICE"
 ask LEG3_STATS "Paste the /advisor-stats + /cost summary (one line):"
 record "Leg 3 (advisor fallback)" "stats: $LEG3_STATS"
