@@ -1,0 +1,247 @@
+{
+  "rules": {
+    "A1_cycles": [],
+    "A2_fanout": {
+      "afk": 4,
+      "afkslice": 4,
+      "clean": 0,
+      "deploykey": 0,
+      "dockerignore": 0,
+      "envcheck": 0,
+      "envexample": 0,
+      "herdrrelease": 0,
+      "imagebuild": 0,
+      "init-repo": 16,
+      "interactiveslice": 2,
+      "keygate": 3,
+      "launchers": 2,
+      "modelsfile": 2,
+      "nodedeps": 0,
+      "providerkeys": 1,
+      "render": 0,
+      "secretgate": 0,
+      "statsize": 0,
+      "tui": 5
+    },
+    "A3_depth": {
+      "afk": {
+        "loc": 120
+      },
+      "afkslice": {
+        "loc_per_fn": 258
+      },
+      "clean": {
+        "loc_per_fn": 33
+      },
+      "deploykey": {
+        "loc_per_fn": 19
+      },
+      "dockerignore": {
+        "loc_per_fn": 35
+      },
+      "envcheck": {
+        "loc_per_fn": 33
+      },
+      "envexample": {
+        "loc_per_fn": 56
+      },
+      "herdrrelease": {
+        "loc_per_fn": 32
+      },
+      "imagebuild": {
+        "loc_per_fn": 15
+      },
+      "init-repo": {
+        "loc_per_fn": 406
+      },
+      "interactiveslice": {
+        "loc_per_fn": 238
+      },
+      "keygate": {
+        "loc_per_fn": 97
+      },
+      "launchers": {
+        "loc_per_fn": 97
+      },
+      "modelsfile": {
+        "loc_per_fn": 151
+      },
+      "nodedeps": {
+        "loc_per_fn": 19
+      },
+      "providerkeys": {
+        "loc_per_fn": 75
+      },
+      "render": {
+        "loc_per_fn": 61
+      },
+      "secretgate": {
+        "loc_per_fn": 26
+      },
+      "statsize": {
+        "loc_per_fn": 25
+      },
+      "tui": {
+        "loc": 130
+      }
+    },
+    "A4_edges": [
+      [
+        "afk",
+        "deploykey"
+      ],
+      [
+        "afk",
+        "envcheck"
+      ],
+      [
+        "afk",
+        "imagebuild"
+      ],
+      [
+        "afk",
+        "nodedeps"
+      ],
+      [
+        "afkslice",
+        "dockerignore"
+      ],
+      [
+        "afkslice",
+        "imagebuild"
+      ],
+      [
+        "afkslice",
+        "render"
+      ],
+      [
+        "afkslice",
+        "secretgate"
+      ],
+      [
+        "init-repo",
+        "afkslice"
+      ],
+      [
+        "init-repo",
+        "clean"
+      ],
+      [
+        "init-repo",
+        "deploykey"
+      ],
+      [
+        "init-repo",
+        "dockerignore"
+      ],
+      [
+        "init-repo",
+        "envcheck"
+      ],
+      [
+        "init-repo",
+        "envexample"
+      ],
+      [
+        "init-repo",
+        "imagebuild"
+      ],
+      [
+        "init-repo",
+        "interactiveslice"
+      ],
+      [
+        "init-repo",
+        "keygate"
+      ],
+      [
+        "init-repo",
+        "launchers"
+      ],
+      [
+        "init-repo",
+        "modelsfile"
+      ],
+      [
+        "init-repo",
+        "nodedeps"
+      ],
+      [
+        "init-repo",
+        "providerkeys"
+      ],
+      [
+        "init-repo",
+        "render"
+      ],
+      [
+        "init-repo",
+        "secretgate"
+      ],
+      [
+        "init-repo",
+        "statsize"
+      ],
+      [
+        "interactiveslice",
+        "render"
+      ],
+      [
+        "interactiveslice",
+        "secretgate"
+      ],
+      [
+        "keygate",
+        "envcheck"
+      ],
+      [
+        "keygate",
+        "envexample"
+      ],
+      [
+        "keygate",
+        "providerkeys"
+      ],
+      [
+        "launchers",
+        "render"
+      ],
+      [
+        "launchers",
+        "secretgate"
+      ],
+      [
+        "modelsfile",
+        "providerkeys"
+      ],
+      [
+        "modelsfile",
+        "secretgate"
+      ],
+      [
+        "providerkeys",
+        "envcheck"
+      ],
+      [
+        "tui",
+        "deploykey"
+      ],
+      [
+        "tui",
+        "envcheck"
+      ],
+      [
+        "tui",
+        "herdrrelease"
+      ],
+      [
+        "tui",
+        "imagebuild"
+      ],
+      [
+        "tui",
+        "nodedeps"
+      ]
+    ]
+  }
+}
