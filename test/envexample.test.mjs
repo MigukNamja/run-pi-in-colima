@@ -286,3 +286,52 @@ test("canonical_env_template with two names (#91 copy-all): blocks in order, gen
     "copy-all renders one generic block per parsed name, in order",
   );
 });
+
+// ---------------------------------------------------------------------------
+// The SHIPPED example (follow-up to 4cb9f10): .sandcastle/.env.example is repo
+// content that the installer rewrites on every run, so it must already be at
+// the canonical shape. It was not — 4cb9f10 added the fine-grained-PAT block to
+// canonical_env_template without carrying the regenerated example, so the repo
+// shipped an example contradicting the code that renders it, and no test said
+// so. This guard drives the real template function rather than a copy of its
+// text, and takes the provider names from the file itself, so a checkout with
+// its own models.json is judged on shape, not on which providers it declares.
+// ---------------------------------------------------------------------------
+const ROOT_DIR = resolve(import.meta.dirname, "..");
+const SHIPPED_EXAMPLE = resolve(ROOT_DIR, ".sandcastle", ".env.example");
+
+function renderCanonical(names) {
+  const r = spawnSync("bash", ["-c", 'source "$LIB" && canonical_env_template "$1"', "canonical_env_template", names], {
+    encoding: "utf8",
+    env: { ...process.env, LIB },
+  });
+  assert.equal(r.status, 0, `canonical_env_template failed: ${r.stderr}`);
+  return r.stdout;
+}
+
+// Names come from above the marker: everything below it is the user-owned
+// issue-tracker block, where a `NAME=` line is data, not a provider key.
+function declaredNames(example) {
+  return example
+    .split(MARKER_PREFIX)[0]
+    .split("\n")
+    .filter((l) => /^[A-Z][A-Z0-9_]*=$/.test(l) && l !== "GH_TOKEN=")
+    .map((l) => l.slice(0, -1))
+    .join(" ");
+}
+
+test("the shipped .env.example is a fixed point of the installer's rewrite", () => {
+  const shipped = readFileSync(SHIPPED_EXAMPLE, "utf8");
+  const names = declaredNames(shipped);
+  assert.ok(names.length > 0, "the shipped example must declare at least one provider key name");
+  withExample(shipped, (f) => {
+    const r = write_example(f, renderCanonical(names));
+    assert.equal(r.status, 0, `write_env_example failed: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), "preserved", "the shipped example carries the marker, so its block is preserved verbatim");
+    assert.equal(
+      readFileSync(f, "utf8"),
+      shipped,
+      "the installer's rewrite changed the shipped example — regenerate it with canonical_env_template when the template changes",
+    );
+  });
+});
