@@ -7,7 +7,9 @@
 #   - placeholder detection applies AFTER quote stripping and whitespace
 #     trimming: `KEY="PASTE_…"` (or single-quoted / padded / quoted-empty /
 #     whitespace-only) is rejected at the gate instead of reaching the API as
-#     a literal key once quotes are stripped downstream;
+#     a literal key once quotes are stripped downstream; an unbalanced quote
+#     is left in the value verbatim by stripping, so any value still carrying
+#     a quote character after normalization is its own refusal class (#112);
 #   - env_require_key dies on any classification problem with the single
 #     canonical message — key name, reason, fix. Values are never echoed —
 #     only key NAMES and a classification token;
@@ -39,7 +41,10 @@ normalize_env_value() {
 # env_secret_problem FILE KEY
 #   Classifies KEY's value in FILE (last `KEY=` line wins). Prints exactly
 #   one token: "missing" (no line, empty, or empty after normalization),
-#   "placeholder" (starts with PASTE_ after normalization), or "ok".
+#   "placeholder" (starts with PASTE_ after normalization), "quoted" (still
+#   carries a quote character after normalization — an unbalanced quote is
+#   left in the value verbatim by quote stripping (#112) and would reach the
+#   API as part of the key), or "ok".
 env_secret_problem() {
   local raw norm
   # The || true covers the no-matching-line case (older .env predating a
@@ -50,6 +55,8 @@ env_secret_problem() {
     printf 'missing'
   elif [[ "$norm" == PASTE_* ]]; then
     printf 'placeholder'
+  elif [[ "$norm" == *[\"\']* ]]; then
+    printf 'quoted'
   else
     printf 'ok'
   fi
@@ -76,6 +83,7 @@ env_require_key() {
     ok)          return 0 ;;
     missing)     env_die "$2 is missing from $1 — edit $1 (0600, gitignored) and paste the real key after $2= unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too), then re-run." ;;
     placeholder) env_die "$2 in $1 is a placeholder — replace it with the real key after $2= unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too), then re-run." ;;
+    quoted)      env_die "$2 in $1 still carries a quote character after quote stripping — an unbalanced quote is left in the value verbatim and reaches the API as part of the key. Paste the real key after $2= unquoted, then re-run." ;;
     *)           env_die "key gate: unknown classification '$problem' for $2 in $1 — refusing." ;;
   esac
 }
@@ -98,6 +106,7 @@ env_require_provider_keys() {
       ok)          : ;;
       missing)     lines+="  $k is missing from $envf — paste the real key after $k= unquoted (0600, gitignored)."$'\n'; n=$((n+1)) ;;
       placeholder) lines+="  $k in $envf is a placeholder — replace it with the real key after $k= unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too)."$'\n'; n=$((n+1)) ;;
+      quoted)      lines+="  $k in $envf still carries a quote character after quote stripping (unbalanced quote) — paste the real key after $k= unquoted."$'\n'; n=$((n+1)) ;;
       *)           lines+="  key gate: unknown classification '$problem' for $k in $envf — refusing."$'\n'; n=$((n+1)) ;;
     esac
   done

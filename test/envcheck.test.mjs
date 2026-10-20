@@ -186,6 +186,57 @@ test("problem: the last KEY= line wins for duplicate keys", () => {
   });
 });
 
+// --- unbalanced-quote placeholders survive stripping (A1, #112) ---------
+// normalize_env_value leaves an unbalanced quote alone by design (it cannot
+// know which side is stray) — so the gate's classification must refuse any
+// value that still carries a quote character after stripping: it reaches
+// the API as part of the key exactly like the M8 spellings did.
+
+test("A1: a leading unbalanced quote is refused (new 'quoted' token), not 'ok'", () => {
+  withEnvFile('GREENPT_API_KEY="PASTE_DEDICATED_GREENPT_KEY_HERE\n', (f) => {
+    const r = spawnSync("bash", ["-c", 'source "$LIB" && env_secret_problem "$1" GREENPT_API_KEY', "x", f], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.stdout, "quoted");
+  });
+});
+
+test("A1: a single-quote leading stray is refused too", () => {
+  withEnvFile("GREENPT_API_KEY='PASTE_X\n", (f) => {
+    const r = spawnSync("bash", ["-c", 'source "$LIB" && env_secret_problem "$1" GREENPT_API_KEY', "x", f], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.stdout, "quoted");
+  });
+});
+
+test("A1: a trailing stray quote on an otherwise-real value is refused (fail closed)", () => {
+  withEnvFile('GREENPT_API_KEY=sk-abc123"\n', (f) => {
+    const r = spawnSync("bash", ["-c", 'source "$LIB" && env_secret_problem "$1" GREENPT_API_KEY', "x", f], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.stdout, "quoted");
+  });
+});
+
+test("A1: balanced-quote and padded placeholder variants are still 'placeholder' — no regression", () => {
+  withEnvFile('GREENPT_API_KEY="PASTE_X"\nGH_TOKEN=\'PASTE_Y\'\n', (f) => {
+    const r = spawnSync("bash", ["-c", 'source "$LIB" && env_secret_problem "$1" GREENPT_API_KEY && env_secret_problem "$1" GH_TOKEN', "x", f], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.stdout, "placeholderplaceholder"); // printf '%s' — no newline between the two calls
+  });
+});
+
+test("A1: a real unquoted value stays 'ok' — the new refusal must not over-block", () => {
+  withEnvFile("GREENPT_API_KEY=sk-real-value_123\n", (f) => {
+    const r = spawnSync("bash", ["-c", 'source "$LIB" && env_secret_problem "$1" GREENPT_API_KEY', "x", f], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.stdout, "ok");
+  });
+});
+
 // --- env_require_key: the canonical refusal (#56) -----------------------
 //
 // The refusal wording lives ONLY in the module and must name the key, state
@@ -305,6 +356,19 @@ test("installer sources the lib; provider keys gate via env_require_provider_key
   assert.ok(!src.includes("for REQ_KEY in \${PK_REQUIRED}"), "the per-key loop is gone — the module collects the refusal (#91)");
 });
 
+test("A1: require an unbalanced-quoted placeholder dies canonically — key, reason, fix, value never echoed", () => {
+  withEnvFile('GREENPT_API_KEY="PASTE_DEDICATED_GREENPT_KEY_HERE\n', (f) => {
+    const r = requireKey(f, "GREENPT_API_KEY");
+    assert.equal(r.status, 1, "the unbalanced-quote spelling must be refused, not baked");
+    assert.equal(
+      r.stderr,
+      `ERROR: GREENPT_API_KEY in ${f} still carries a quote character after quote stripping — an unbalanced quote is left in the value verbatim and reaches the API as part of the key. Paste the real key after GREENPT_API_KEY= unquoted, then re-run.\n`,
+      "the canonical message must be pinned byte-for-byte (names the key, states the reason, states the fix)",
+    );
+    assert.ok(!r.stderr.includes("PASTE_DEDICATED_GREENPT_KEY_HERE"), "the value must never be echoed");
+  });
+});
+
 // --- env_require_provider_keys: the copied-providers one-refusal gate (#91) ---
 
 const GATE = 'env_require_provider_keys "$1" $2';
@@ -340,6 +404,19 @@ test("provider gate: quoted placeholder caught (M8 parity), missing-file classif
   const r = runLib(`env_require_provider_keys "${join(tmpdir(), "envcheck-nope", ".env")}" GREENPT_API_KEY`);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /GREENPT_API_KEY is missing/);
+});
+
+test("A1: unbalanced-quoted + missing keys → ONE refusal naming both, with the quoted-fix line", () => {
+  withEnvFile('GREENPT_API_KEY="PASTE_GREENPT_KEY\n', (f) => {
+    const r = runLib(`env_require_provider_keys "${f}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 1);
+    const msg = r.stderr;
+    assert.match(msg, /2 provider key\(s\) missing or placeholder/);
+    assert.match(msg, /GREENPT_API_KEY in .* still carries a quote character/);
+    assert.match(msg, /paste the real key after GREENPT_API_KEY= unquoted/);
+    assert.match(msg, /TENSORX_API_KEY is missing/);
+    assert.ok(!msg.includes("PASTE_GREENPT_KEY"), "values are never echoed");
+  });
 });
 
 test("provider gate with no names (all-keyless repo): silent ok", () => {
