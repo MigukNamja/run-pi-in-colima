@@ -1,6 +1,6 @@
 # Per-repo deploy key for .sandcastle — adopt or reject
 
-**Status:** Research note resolving ticket [#64](https://github.com/MigukNamja/run-pi-in-colima/issues/64). Measured **from inside the running sandbox on 2026-10-19** at the point of claim — nothing carried from memory. Labels: **[measured]** (live probe this session), **[code]** (read from shipped source), **[repo]** (read from this repo), **[inference]** (reasoned from the above; said plainly where it is not proof).
+**Status:** Research note resolving ticket [#64](https://github.com/MigukNamja/run-pi-in-colima/issues/64). Measured **from inside the running sandbox on 2026-10-19** at the point of claim — nothing carried from memory. Labels: **[measured]** (live probe this session), **[code]** (read from shipped source), **[repo]** (read from this repo), **[inference]** (reasoned from the above; said plainly where it is not proof). **Addendum 2026-10-20 (§6):** the *host-side* key named in §2 was made real and made to work; §4's sandbox decision is unchanged. §6 adds a **[reported]** label for host-side facts this session could not observe directly.
 
 **Agent:** pi coding agent, running inside the colima sandbox (Docker container `3dfb136b1f6d`), as the resolver for ticket #64. This session runs on the branch an AFK/interactive run commits to — the note therefore lands as a local commit, pushed from the host by the human, per the README posture this note examines.
 
@@ -103,6 +103,39 @@ On paper an RW deploy key is *narrower* than the incumbent PAT. But the incumben
 ## 5. If ever revisited — the adoption map (so this note is the whole cost)
 
 An RW key is pre-rejected (§3.1). For an RO key: generate the pair host-side (the `~/.ssh/repos/<repo>_deploy_rw` convention already exists, §2), register the public half as a read-only deploy key on the repo, place the private half at `.sandcastle/deploy_key` (0600, gitignored, write-once), extend `envcheck.sh` with the file-gate classification and `secretgate.sh` with the PEM shape, assert in both launcher preflights, ship a pinned `known_hosts`, amend ADR-0002 with the file-carrier clause, and add the offline tests for all of the above. Nothing here is hard; all of it exists only to serve a fetch no current code performs — which is why the answer stays no.
+
+## 6. Resolution (2026-10-20): the host-side RW key works; the sandbox decision stands
+
+Ticket #64 asked whether the *sandbox* should hold a deploy key. Answer: no (§4). Separately, the **host** already had an RW deploy key configured (§2) whose half-turn was broken — `remote.origin.url` was HTTPS and nothing exercised the key, so nobody noticed. On 2026-10-20 the host-side half was completed by hand. Nothing in this section reopens §3.1 or §4; it records the host credential that §4 keeps the sandbox away from, and the traps that make its rotation worth automating ([`../specs/deploy-key-rotation.md`](../specs/deploy-key-rotation.md)).
+
+### 6.1 What is now true
+
+| Fact | Value | Evidence |
+| --- | --- | --- |
+| Repo visibility | private; single collaborator `MigukNamja` | **[measured]** `gh repo view --json isPrivate`, `gh api …/collaborators` |
+| Host interactive identity | `DavidHarrisTW` (one user SSH key, `SHA256:FZGQdz98OtotQ/ArzV8Kue5qkzqulvEtP3Ai1P/k3AY`, added 2026-10-09) | **[measured]** `gh api users/DavidHarrisTW/keys`; **[reported]** the greeting |
+| Repo admin identity | `MigukNamja` — the only identity that can register a deploy key here | **[measured]** `viewerPermission: ADMIN` on the container token |
+| Live deploy key | id `167096741`, title `host rw`, `read_only: false`, public half `…KZQIZ9H7JU394iNbJVFrESD`, added 2026-10-20T18:13Z | **[measured]** `gh api repos/…/keys` |
+| Private half | `~/.ssh/repos/run-pi-in-colima_deploy_rw`, host-only, never in the tree | **[reported]** |
+| Checkout plumbing | `core.sshCommand` = `ssh -F /dev/null -i ~/.ssh/repos/run-pi-in-colima_deploy_rw -o IdentitiesOnly=yes` (or the `github-run-pi-in-colima` alias, if §6.3's permanent form was adopted) | **[reported]** `git config --get core.sshCommand`; must be re-measured, the two forms are interchangeable |
+| Read + write | `git clone` succeeded (2095 objects); `git push --dry-run` → `Everything up-to-date` | **[reported]** |
+
+§2's measured `remote.origin.url = HTTPS` is **superseded** for this checkout: origin is now `git@github.com:MigukNamja/run-pi-in-colima.git` (or the alias form), so the SSH command is live rather than inert. The `credential.helper = store` line is untouched by this work and its post-change state was not re-measured **[honest unknown]**.
+
+### 6.2 The four traps (each cost a failed attempt on 2026-10-20)
+
+1. **A *user* key and a *deploy* key are distinguishable only by GitHub's greeting.** A deploy key greets `Hi MigukNamja/run-pi-in-colima!` — the **repo**. A user key greets `Hi DavidHarrisTW!` — an **account**. `ssh -T` still exits 1 on success, so the greeting is the assertion, not the exit code.
+2. **`IdentitiesOnly=yes` does not mean "only the `-i` file".** Per `ssh_config(5)` it means "only identities explicitly configured in *config files* or on the command line" — so a stray `Host github.com` / `IdentityFile` block in `~/.ssh/config` keeps being offered, and GitHub accepts the account key first. Every probe in the working setup therefore carries **`-F /dev/null`**: read no config at all.
+3. **"Repository not found" is the identity-mismatch mask, never a permissions error.** The repo is private, so an authenticated-but-unauthorized identity is told the repo does not exist. It says nothing about keys, networks, or paths — the first question is always *which identity greeted me*.
+4. **A key already in use as an account key can never become a deploy key.** GitHub refuses the duplicate. Rotation must always allocate a **fresh** pair; a filename that once held a personal key is poisoned forever.
+
+Two smaller ones, both shell-level rather than credential-level: a `GIT_SSH_COMMAND=` prefix is scoped to that single command (a following `git push` silently reverts to the broken path), and a long `core.sshCommand` pasted with a line break stores a literal newline that ssh reads as `-o` with no argument. Both are reasons the automation in the rotation spec writes config through `git config`/`gh api` and re-reads it rather than echoing commands for a human to paste.
+
+### 6.3 Standing recommendations
+
+- **Pin `known_hosts`** for the host's git traffic (`ssh -F /dev/null` bypasses the user config, not `known_hosts`); a first-run host-key prompt is acceptable for a human, not for a script.
+- **Never widen the credential to make rotation easier.** The temptation — `git config --global core.sshCommand …` or adding `DavidHarrisTW` as a collaborator — trades a one-repo key for host-wide or account-wide access. §4's reasoning applies verbatim to the host.
+- **Delete orphaned deploy keys.** `167094944` (public half `…IPSqdNXaa23OAJuS09kJ8rPG`, write access, added 2026-10-20T17:53Z) has no private half on any known host and can never authenticate; it survived as a write-capable credential on the repo for no reason. Rotation should make this state unreachable (spec §7).
 
 ## Sources
 
