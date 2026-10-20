@@ -1034,3 +1034,50 @@ test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tr
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --- #118: every rejection logs before destroy — including the unparseable
+// hello. The audit-trail contract (spec §7) has one line per rejection; the
+// unparseable-hello path destroyed silently — the one rejection nobody could
+// reconstruct from the log afterwards. Fail-closed behaviour is unchanged:
+// the client is still destroyed, with no error frame (garbage gets no
+// reply), exactly like the unparseable-report path logs-and-destroys.
+test("#118: an unparseable hello logs its rejection before the destroy", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const mod = await import(shippedModule(dir));
+  const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
+  try {
+    // raw non-JSON bytes on the wire (talk() would stringify — the one thing
+    // that always parses). A direct socket writes actual garbage.
+    const garbageLog = await new Promise((res) => {
+      const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      const lines = [];
+      let buf = "";
+      sock.on("connect", () => sock.write("not json at all — just garbage\n"));
+      sock.on("data", (d) => {
+        buf += d.toString();
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          lines.push(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      });
+      sock.on("close", () => res(lines));
+      sock.on("error", () => {});
+    });
+    assert.equal(garbageLog.length, 0, "no error frame for unparseable input (fail-closed unchanged)");
+    assert.equal(upstream.seen.length, 0, "nothing may be forwarded without auth");
+    assert.ok(
+      logLines.some((l) => l.includes("REJECTED unparseable hello")),
+      `the unparseable hello must produce a rejection log line like every other class (got: ${JSON.stringify(logLines)})`,
+    );
+    // no regression: the sibling classes still log
+    await talk(broker.port, [hello("f".repeat(64)), report()]);
+    assert.ok(logLines.some((l) => l.includes("REJECTED connection (bad token)")), "bad-token logging unchanged");
+    const rogue = await talk(broker.port, [report()]);
+    assert.match(rogue.lines[0] ?? "", /unauthorized/, "rogue greeting still gets the unauthorized frame (logged as bad token above)");
+  } finally {
+    cleanup();
+    broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
