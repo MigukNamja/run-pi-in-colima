@@ -187,6 +187,96 @@ for (const c of CASES) {
   });
 }
 
+// --- empty-string apiKey: launcher parity with the installer (#113) --------
+// The installer's parse owner refuses an empty-string credential
+// (empty_credential — pi rejects the entire file at run start). The AFK
+// launcher's baked-copy collector treated "" as "no credential declared",
+// so a hand-edited models.json passed the gate, got baked and failed only
+// at AFK run start — fail-late where the GLOSSARY promises fail-early.
+// The keyless sentinel and an absent apiKey field stay verbatim, non-fatal.
+
+const MODELS_EMPTY_ZETA = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    zeta: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
+  },
+});
+
+const MODELS_EMPTY_GREENPT = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+  },
+});
+
+const MODELS_SOFT_SHAPES = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    zeta: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    omega: { baseUrl: "https://example.invalid", models: [] },
+  },
+});
+
+test("#113: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at run start)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
+    // Stale hash → the launcher WOULD take the build branch; the refusal must
+    // preempt it (that is the fail-early promise under test).
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.ok(line, "refusal must go to stderr as an ERROR line");
+    assert.match(line, /empty-string apiKey/, `refusal must name the class: ${line}`);
+    assert.match(line, /zeta/, "refusal must name the provider");
+    assert.match(line, /before any image build/, "refusal must state the fail-early guarantee");
+    assert.match(line, /re-run/, "refusal must state the fix");
+    const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
+    assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
+    assert.deepEqual(npxLog(dir), [], "the runner must never exec");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#113: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
+  // greenpt.apiKey = "" starves the DECLARED collector, so the three-way
+  // equality would refuse with its misleading refs message; the precise
+  // empty-string check must win (it runs first).
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.match(line, /empty-string apiKey/, `the empty-string classification must win: ${line}`);
+    assert.match(line, /greenpt/, "refusal must name the provider");
+    assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#113: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
+    // Keep the build-skip honest: re-hash the replaced models.json exactly as
+    // the launcher does (sha256(Dockerfile.afk + models.json)), or the build
+    // branch (and its smoke-test cmp against the docker stub) would fire.
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + MODELS_SOFT_SHAPES) + "\n");
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd as before");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
