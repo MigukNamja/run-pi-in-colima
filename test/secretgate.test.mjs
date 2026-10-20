@@ -19,12 +19,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "secretgate.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const SCAFFOLD = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
+const LAUNCHERS = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const MODELS = resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh");
+const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 
 function literalIn(content) {
   const dir = mkdirSync(join(tmpdir(), "secretgate-"), { recursive: true });
@@ -130,8 +135,16 @@ test("the gate pattern uses a portable word-start boundary (no GNU-only \\b, no 
 });
 
 test("the gate still scans both generated-file sets (AFK + interactive call sites)", () => {
+  // #127: the AFK gate call site moved into the AFK phase module; the
+  // interactive call site stays at the installer's scaffold section.
+  // #129: the launcher renders moved to the launchers phase module, whose
+  // gate covers BOTH generated launchers (bin/tui.sh joins — strict
+  // coverage growth); the AFK gate drops the launcher file-arg.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/prompt\.md bin\/afk\.sh/, "AFK slice gate call site must remain");
+  const phase = readFileSync(PHASE, "utf8");
+  const launchers = readFileSync(LAUNCHERS, "utf8");
+  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain (now in the AFK phase module)");
+  assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
   assert.match(src, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain");
 });
 
@@ -194,8 +207,11 @@ test("json: a missing file is not an error and does not trip", () => {
 });
 
 test("json: the bare unanchored sk- fragment that made M10 dangerous is gone from the installer", () => {
-  const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!src.includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must be gone from the installer");
+  // #130: the models-file gate moved into the modelsfile phase module — the
+  // pins follow it.
+  const src = readFileSync(MODELS, "utf8");
+  assert.ok(!src.includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must be gone from the phase module");
+  assert.ok(!readFileSync(INSTALLER, "utf8").includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must stay gone from the installer");
   // The models gate must NOT compose the JSON apiKey matcher: its "[^"]-not-$
   // shape cannot know the keyless sentinel ("no key required") is legitimate,
   // and it refused every copy-all run with a keyless provider (#95). Spec
@@ -206,13 +222,17 @@ test("json: the bare unanchored sk- fragment that made M10 dangerous is gone fro
   assert.ok(!src.includes('json_apikey_literal_in "$MODELS_FILE.new"'), "the models gate must not compose the JSON apiKey matcher (sentinel false positive, #95)");
   assert.match(src, /secret_literal_in "\$MODELS_FILE\.new"/, "the models copy must still be scanned for key SHAPES (whole file, any field)");
   assert.match(src, /pk_parse "\$MODELS_FILE\.new" >\/dev\/null 2>&1 \|\| echo "__pk_parse_failed__"/, "the models copy must pass the parse owner's sentinel-aware verdict (#95)");
-  assert.match(src, /secret_literal_in "\$ADV_BAKED" \|\| json_apikey_literal_in "\$ADV_BAKED"/, "advisor.json must compose both matchers");
+  // #128: the advisor gate moved into the interactive-scaffold phase module.
+  assert.match(readFileSync(SCAFFOLD, "utf8"), /secret_literal_in "\$ADV_STAGED" \|\| json_apikey_literal_in "\$ADV_STAGED"/, "advisor.json must compose both matchers (now in the scaffold phase module)");
 });
 
 test("context-file check migrates onto the word-bounded token matcher (#62)", () => {
+  // #128: the copy loop moved into the interactive-scaffold phase module; the
+  // warn policy stays at the (moved) call site.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!src.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'"), "the old unanchored sk-{20} context-file grep must be gone");
-  assert.match(src, /if secret_literal_in "\$PI_CFG_DIR\/\$item"; then/, "context files must classify via the token matcher (warn policy stays at the call site)");
+  const scaffold = readFileSync(SCAFFOLD, "utf8");
+  assert.ok(!src.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'") && !scaffold.includes("grep -Eq 'sk-[A-Za-z0-9]{20}'"), "the old unanchored sk-{20} context-file grep must be gone");
+  assert.match(scaffold, /if secret_literal_in "\$PI_CFG_DIR\/\$item"; then/, "context files must classify via the token matcher (warn policy stays at the call site)");
 });
 
 test("migration semantics: the old sk-{20} false positive is now prose; real token shapes are caught", () => {
@@ -222,4 +242,58 @@ test("migration semantics: the old sk-{20} false positive is now prose; real tok
   // New coverage: any provider's word-bounded shape now warns in context files.
   const ghp = literalIn("see ghp_1234567890abcdef in the docs\n");
   assert.equal(ghp.status, 0, "a word-bounded ghp_ token must be caught (broader than the old sk-only check)");
+});
+
+// --- #119: the fixture-file allowlist is scoped to the dummy literals ----
+//
+// The gitleaks allowlist for this file was path-only: the whole file exempt
+// forever, so any secret-shaped string pasted into it while debugging a gate
+// failure would be silently auto-allowed by the hooks AND by CI. The scoped
+// entry tolerates exactly the dummy token literals the fixtures contain
+// (sibling pattern: path + regexes + condition = "AND") — anything else in
+// the file is flagged.
+test("#119: the fixture-file allowlist tolerates only the dummy token literals", (t) => {
+  const GITLEAKS = process.env.GITLEAKS_BIN ||
+    ["/usr/local/bin/gitleaks", "/usr/bin/gitleaks", join(process.env.HOME ?? "", ".local/bin/gitleaks")]
+      .find((p) => p && existsSync(p));
+  if (!GITLEAKS) {
+    t.skip("gitleaks not installed — the secret-scan CI workflow runs this check for real");
+    return;
+  }
+  // Git mode, mirroring the gate that actually runs: the hook scans staged
+  // content (`gitleaks git --pre-commit --staged`) and CI scans full history
+  // (`gitleaks git .`). (Allowlist semantics differ in --no-git mode; the
+  // committed gate is git-mode, so that is what this test exercises.)
+  const dir = mkdtempSync(join(tmpdir(), "gitleaks-scope-"));
+  mkdirSync(join(dir, "test"), { recursive: true });
+  writeFileSync(join(dir, ".gitleaks.toml"), readFileSync(GITLEAKS_CONFIG));
+  const fixtureCopy = join(dir, "test", "secretgate.test.mjs");
+  writeFileSync(fixtureCopy, readFileSync(import.meta.filename));
+  const git = (...args) => spawnSync("git", args, { encoding: "utf8", cwd: dir });
+  const scan = (...args) => spawnSync(GITLEAKS, ["git", ...args], { encoding: "utf8", cwd: dir });
+  try {
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("-c", "user.email=scope-test@local", "-c", "user.name=scope-test", "commit", "-qm", "pristine fixtures");
+    // the committed fixtures: only dummy literals → clean under the scoped
+    // allowlist (no false positives)
+    assert.equal(scan("--redact", "--verbose", ".").status, 0,
+      "the committed fixtures must scan clean under the scoped allowlist");
+    // a REAL-shaped secret in the same file, outside the dummy literals:
+    // must still be flagged — never auto-allowed by the fixture exemption.
+    // Assembled at runtime so THIS committed source carries no literal that
+    // would itself trip the gate (the scoped allowlist must not need to
+    // exempt the test's own bite string).
+    // The bite extends the ghp_ dummy with three extra characters — the
+    // same token shape the gate trips on, but NOT the exact dummy the
+    // allowlist exempts (regexes are anchored ^…$): a longer token cannot
+    // ride the dummy's exemption.
+    const bite = 'token: "ghp_0123456789abcdef' + 'XYZ"';
+    writeFileSync(fixtureCopy, readFileSync(fixtureCopy) + bite + "\n");
+    git("add", "test/secretgate.test.mjs");
+    assert.equal(scan("--pre-commit", "--staged", "--redact").status, 1,
+      "a secret-shaped string outside the dummy literals must be flagged, not auto-allowed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -121,13 +121,21 @@ function launch(dir, script) {
   });
 }
 
-// The refusal line, with ANSI coloring stripped (afk.sh's own dies render
-// red; the module's env_die is plain — the TEXT is what must match).
-const refusalLine = (r) =>
-  (r.stderr || "")
+// The refusal BLOCK, with ANSI coloring stripped (afk.sh's own dies render
+// red; the module's env_die is plain — the TEXT is what must match). Since
+// #126 the module's refusals can span lines (collect-all provider-key lists,
+// the agreement buckets), so the helper returns the ERROR: line plus its
+// continuation lines up to the next blank line.
+const refusalLine = (r) => {
+  const lines = (r.stderr || "")
     .split("\n")
-    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""))
-    .find((l) => l.startsWith("ERROR: "));
+    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""));
+  const i = lines.findIndex((l) => l.startsWith("ERROR: "));
+  if (i === -1) return undefined;
+  let j = i + 1;
+  while (j < lines.length && lines[j] !== "") j++;
+  return lines.slice(i, j).join("\n");
+};
 const npxLog = (dir) => (existsSync(join(dir, "npx.log")) ? readFileSync(join(dir, "npx.log"), "utf8").trim().split("\n").filter(Boolean) : []);
 
 // --- the refusal matrix, driven on the real launcher bytes ------------------
@@ -194,6 +202,204 @@ for (const c of CASES) {
   });
 }
 
+// --- empty-string apiKey: launcher parity with the installer (#113) --------
+// The installer's parse owner refuses an empty-string credential
+// (empty_credential — pi rejects the entire file at run start). The AFK
+// launcher's baked-copy collector treated "" as "no credential declared",
+// so a hand-edited models.json passed the gate, got baked and failed only
+// at AFK run start — fail-late where the GLOSSARY promises fail-early.
+// The keyless sentinel and an absent apiKey field stay verbatim, non-fatal.
+
+const MODELS_EMPTY_ZETA = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    zeta: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
+  },
+});
+
+const MODELS_EMPTY_GREENPT = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+  },
+});
+
+const MODELS_SOFT_SHAPES = JSON.stringify({
+  providers: {
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    zeta: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    omega: { baseUrl: "https://example.invalid", models: [] },
+  },
+});
+
+test("#113: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at run start)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
+    // Stale hash → the launcher WOULD take the build branch; the refusal must
+    // preempt it (that is the fail-early promise under test).
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.ok(line, "refusal must go to stderr as an ERROR line");
+    assert.match(line, /empty-string apiKey/, `refusal must name the class: ${line}`);
+    assert.match(line, /zeta/, "refusal must name the provider");
+    assert.match(line, /before any image build/, "refusal must state the fail-early guarantee");
+    assert.match(line, /re-run/, "refusal must state the fix");
+    const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
+    assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
+    assert.deepEqual(npxLog(dir), [], "the runner must never exec");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#113: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
+  // greenpt.apiKey = "" starves the DECLARED collector, so the three-way
+  // equality would refuse with its misleading refs message; the precise
+  // empty-string check must win (it runs first).
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.match(line, /empty-string apiKey/, `the empty-string classification must win: ${line}`);
+    assert.match(line, /greenpt/, "refusal must name the provider");
+    assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#113: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
+    // Keep the build-skip honest: the image hash covers Dockerfile.afk +
+    // entrypoint.sh (ADR-0007: config is mounted, never an input), exactly as
+    // the launcher computes it — otherwise the build branch (and its smoke
+    // test against the docker stub) would fire.
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd as before");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- TUI launcher empty-string parity with #113 (sibling adapter, #124) ----
+// Same value class as the AFK hole 6f27ffb fixed: tui.sh's DECLARED
+// collector treats "" as "no credential declared", so an empty-string
+// apiKey passed the only check it had (the three-way equality) — either
+// starving it into the misleading refs message (expected provider) or
+// baking the broken file and failing at interactive start (third
+// provider). The refusal runs BEFORE any image build, with the #113
+// wording; soft shapes stay verbatim, non-fatal.
+
+test("#124: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at TUI start)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
+    // Stale hash → the launcher WOULD take the build branch; the refusal must
+    // preempt it (that is the fail-early promise under test).
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.ok(line, "refusal must go to stderr as an ERROR line");
+    assert.match(line, /empty-string apiKey/, `refusal must name the class: ${line}`);
+    assert.match(line, /zeta/, "refusal must name the provider");
+    assert.match(line, /before any image build/, "refusal must state the fail-early guarantee");
+    assert.match(line, /re-run/, "refusal must state the fix");
+    const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
+    assert.ok(!/build/.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
+    assert.deepEqual(npxLog(dir), [], "the runner must never exec");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#124: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.match(line, /empty-string apiKey/, `the empty-string classification must win: ${line}`);
+    assert.match(line, /greenpt/, "refusal must name the provider");
+    assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#124: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
+    // Keep the build-skip honest: the image hash covers Dockerfile +
+    // entrypoint.sh (ADR-0007: config is mounted, never an input), exactly as
+    // the launcher computes it — otherwise the build branch (and its smoke
+    // test against the docker stub) would fire.
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd as before");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- .env 0600: fail-closed launcher parity (#126, promoting #114) ---------
+// The installer repairs (chmod 600 every run); the launchers cannot edit
+// .env, so they REFUSE via the module's env_check_permissions — same rule,
+// same wording, three adapters.
+
+test("#126: a non-0600 .env refuses the launch at BOTH launchers (was warn-only, #114)", () => {
+  for (const script of ["afk.sh", "tui.sh"]) {
+    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    try {
+      chmodSync(join(dir, ".sandcastle", ".env"), 0o644); // world-readable: the hygiene the rule exists for
+      const r = launch(dir, script);
+      assert.equal(r.status, 1, `${script} must refuse a world-readable .env; stderr: ${r.stderr}`);
+      const line = refusalLine(r);
+      assert.match(line, /^ERROR: /, `${script}'s refusal comes from the module's rendering`);
+      assert.match(line, /is not 0600 — chmod 600/, "the refusal must name the rule and the fix");
+      assert.ok(!r.stderr.includes("sk_valid_key") && !r.stdout.includes("sk_valid_key"), "the value must never be echoed");
+      assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("#126: the two launchers' 0600 refusals are word-identical (module-owned, cannot drift)", () => {
+  const env = "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
+  const a = sandbox(env);
+  const t = sandbox(env);
+  try {
+    chmodSync(join(a, ".sandcastle", ".env"), 0o644);
+    chmodSync(join(t, ".sandcastle", ".env"), 0o644);
+    const la = launch(a, "afk.sh");
+    const lt = launch(t, "tui.sh");
+    const wa = (la.stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+    const wt = (lt.stderr || "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).find((l) => l.includes("is not 0600"));
+    assert.ok(wa && wt, "both launchers must refuse");
+    assert.equal(wa.trim(), wt.trim(), "the wording lives only in the module");
+  } finally {
+    rmSync(a, { recursive: true, force: true });
+    rmSync(t, { recursive: true, force: true });
+  }
+});
+
 // --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
@@ -220,20 +426,18 @@ test("valid keys → tui.sh passes the gate and execs the runner (no build)", ()
   }
 });
 
-test("a wholly missing .env refuses the launch (fail-closed), build never invoked", () => {
-  // afk.sh keeps its pre-existing file-existence die (#56 froze the AFK
-  // verdicts); tui.sh has no file check of its own — the module classifies
-  // the first required key as missing and refuses, naming it.
-  const expectations = {
-    "afk.sh": /\.sandcastle\/\.env missing — copy \.sandcastle\/\.env\.example/,
-    "tui.sh": /GREENPT_API_KEY is missing from \.sandcastle\/\.env/,
-  };
-  for (const [script, expected] of Object.entries(expectations)) {
+test("#126: an absent .env refuses the launch at BOTH launchers with the module's absent-file wording", () => {
+  // env_check_permissions owns the absent-file refusal in both adapters —
+  // one canonical wording (was: afk.sh's own die + tui.sh's first-missing-key
+  // classification).
+  const expected = /missing — copy \.sandcastle\/\.env\.example/;
+  for (const script of ["afk.sh", "tui.sh"]) {
     const dir = sandbox(null);
     try {
       const r = launch(dir, script);
       assert.equal(r.status, 1, `${script} must refuse without .env`);
       assert.match(refusalLine(r), expected);
+      assert.match(refusalLine(r), /re-run/, "the refusal must state the fix");
       assert.deepEqual(npxLog(dir), [], "no build on a missing .env");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -262,7 +466,7 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
       'source bin/lib/render.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse .sandcastle/models.json\n' +
-      '[[ -z "$PK_VIOLATIONS" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_VIOLATIONS" >&2; exit 1; }\n' +
+      '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "models.json of this repo is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
       'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
       'cmp bin/tui.sh.rendered bin/tui.sh\n' +
       'rm -f bin/tui.sh.rendered\n',
@@ -277,13 +481,18 @@ test("template + committed launcher: gate module sourced, every copied key requi
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
   // The template takes the provider names from the render value (#90); the
-  // committed launcher carries the rendered (this repo's) names.
-  assert.match(body, /for k in __PROVIDER_KEY_NAMES__ GH_TOKEN/, "the template must bake the names from PROVIDER_KEY_NAMES");
-  assert.ok(!body.includes("for k in GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(live, /for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN/, "the committed launcher must carry the rendered names");
+  // committed launcher carries the rendered (this repo's) names. The checks
+  // themselves are module-owned calls in a fixed order (#126).
+  assert.match(body, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, "the template must bake the names from PROVIDER_KEY_NAMES");
+  assert.match(body, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, "the template must call the module-owned agreement check (#126)");
+  assert.ok(!body.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
+  assert.match(live, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
+  assert.match(live, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/, "the committed launcher must call the module-owned agreement check (#126)");
   for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
     assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
-    assert.match(src, /env_require_key "\$ENVF" "\$k"/, `${name} must refuse via the module's classify-and-refuse`);
+    assert.match(src, /env_check_permissions "\$ENVF"/, `${name} must gate permissions via the module (#126)`);
+    assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/, `${name} must keep GH_TOKEN's separate byte-identical refusal`);
+    assert.ok(!src.includes("for k in"), `${name} must not keep the die-on-first key loop (#126: collect-all + separate GH_TOKEN)`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);
   }
@@ -291,6 +500,8 @@ test("template + committed launcher: gate module sourced, every copied key requi
 
 test("committed bin/afk.sh (the other adapter) also requires every copied key via the module", () => {
   const src = readFileSync(AFK_SH, "utf8");
-  assert.match(src, /for k in GREENPT_API_KEY TENSORX_API_KEY GH_TOKEN/);
-  assert.match(src, /env_require_key "\$ENVF" "\$k"/);
+  assert.match(src, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/);
+  assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/);
+  assert.match(src, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/);
+  assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });

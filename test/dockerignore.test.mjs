@@ -24,6 +24,7 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "dockerignore.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 
 // The required per-context entry sets (issue #35 acceptance criteria),
 // hand-derived from the documented contexts — an independent spec, not a
@@ -158,12 +159,16 @@ test("missing parent directory is created, not a silent partial append", () => {
 });
 
 test("installer sources the lib and wires BOTH contexts (root merge, not skip-if-absent)", () => {
+  // #127: the root-context wiring rides the AFK phase module now (installer-
+  // private, one entry function); the interactive-context wiring stays at the
+  // installer's scaffold section.
   const src = readFileSync(INSTALLER, "utf8");
+  const phase = readFileSync(PHASE, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/dockerignore\.sh"$/m, "installer must source bin/lib/dockerignore.sh");
-  assert.match(src, /ensure_dockerignore \.dockerignore\b/m, "root-context wiring missing");
+  assert.match(phase, /ensure_dockerignore \.dockerignore\b/m, "root-context wiring missing from the AFK phase module");
   assert.match(src, /ensure_dockerignore \.sandcastle\/\.dockerignore\b/m, "interactive-context wiring missing");
   assert.ok(
-    !src.includes("if [[ ! -f .dockerignore ]]"),
+    !src.includes("if [[ ! -f .dockerignore ]]") && !phase.includes("if [[ ! -f .dockerignore ]]"),
     "old create-only-if-absent root guard must be gone (it skipped user files)",
   );
 });

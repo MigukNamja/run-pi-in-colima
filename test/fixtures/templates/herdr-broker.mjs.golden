@@ -469,13 +469,22 @@ export function startHerdrBroker(options) {
       try {
         req = JSON.parse(line);
       } catch {
+        // #118: every rejection logs before destroy — the audit trail (spec
+        // §7) must reconstruct this class too. No error frame: garbage gets
+        // no reply, the client is destroyed (fail-closed unchanged), same
+        // shape as the unparseable-report path below. The line is never
+        // echoed — it is untrusted input and may contain anything.
+        log(`REJECTED unparseable hello — closing`);
         client.destroy();
         return false;
       }
       if (req?.method !== HELLO_METHOD || !constantTimeEqual(req?.params?.token, token)) {
         log(`REJECTED connection (bad token) id=${req?.id ?? "?"}`);
         rejectWith(client, req?.id, "unauthorized");
-        client.destroy();
+        // Destroy only after the rejection frame is flushed (#115): an
+        // immediate destroy can discard the pending write (RST), and the
+        // fork then fails the dial as "closed" without ever seeing WHY.
+        client.end();
         return false;
       }
       log(`connection authenticated id=${req.id}`);

@@ -7,7 +7,36 @@ useDefault = true
 # (ghp_, github_pat_, xoxb, AKIA...) so secretgate tests can prove the gate trips.
 [[allowlists]]
 description = "secretgate test fixtures (deliberate dummy tokens)"
+# Scoped (#119): only the two dummy literals the default ruleset actually
+# flags (generic-api-key on the ghp_ and xoxb examples) are exempt — a
+# secret-shaped string anywhere else in the file is flagged, never
+# auto-allowed. Anchored to the full assignment line so a longer token that
+# merely STARTS with a dummy cannot ride the exemption.
 paths = ['''^test/secretgate\.test\.mjs$''']
+regexes = ['''^ghp_0123456789abcdef$''', '''^xoxb-123456789-abc$''']
+condition = "AND"
+
+# The interactiveslice suite's dirty-advisor fixture (#128): the literal
+# sk- shape is the point — it must trip secretgate's word-bounded matcher
+# to prove the scaffold refuses (never bakes) a literal-key advisor.json.
+# Same scoping discipline as the fixtures entry above.
+[[allowlists]]
+description = "interactiveslice dirty-advisor dummy key (#128)"
+paths = ['''^test/interactiveslice\.test\.mjs$''']
+regexes = ['''^sk-0123456789abcdef$''']
+condition = "AND"
+
+[[allowlists]]
+description = "modelsfile dirty-host dummy key (#130)"
+paths = ['''^test/modelsfile\.test\.mjs$''']
+regexes = ['''^sk-0123456789abcdef$''']
+condition = "AND"
+
+[[allowlists]]
+description = "keygatephase dirty-host dummy key (#131)"
+paths = ['''^test/keygatephase\.test\.mjs$''']
+regexes = ['''^sk-0123456789abcdef$''']
+condition = "AND"
 
 # PK_VIOLATIONS is a shell variable in the provider-keys linter that the
 # generic-api-key rule misreads as key=value. Scoped to this file only.

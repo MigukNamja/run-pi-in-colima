@@ -27,6 +27,7 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envexample.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const KEYGATE = resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh");
 
 // The issue-tracker marker: detection in the lib is prefix-based, so the
 // exact tail wording is free — the prefix is the contract.
@@ -194,13 +195,15 @@ test("canonical template without a marker line is rejected loudly (fail-closed)"
 });
 
 test("installer sources the lib, its template carries the marker, and the unconditional rewrite is gone", () => {
+  // #131: the template assembly + rewrite moved into the key-gate phase module.
   const src = readFileSync(INSTALLER, "utf8");
   const lib = readFileSync(LIB, "utf8");
+  const phase = readFileSync(KEYGATE, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envexample\.sh"$/m, "installer must source bin/lib/envexample.sh");
   assert.match(lib, /canonical_env_template\(\)/, "the canonical assembly lives beside the writer, fed by the parse owner (#90)");
-  assert.match(src, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the installer must assemble the template from the parse-derived names");
+  assert.match(phase, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the key-gate phase must assemble the template from the parse-derived names");
   assert.ok(lib.includes(MARKER_PREFIX), "canonical template must carry the issue-tracker marker");
-  assert.match(src, /write_env_example "\$ENV_EXAMPLE" "\$ENV_TEMPLATE"/, "gate must rewrite .env.example via the policy lib");
+  assert.match(phase, /write_env_example "\$ENV_EXAMPLE" "\$ENV_TEMPLATE"/, "gate must rewrite .env.example via the policy lib");
   assert.ok(
     !src.includes('> "$ENV_EXAMPLE"   # idempotent rewrite, no secrets'),
     "the old unconditional `printf > $ENV_EXAMPLE` rewrite must be gone",

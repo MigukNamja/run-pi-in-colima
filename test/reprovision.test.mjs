@@ -18,11 +18,12 @@
 // pinned structurally (the suite's standing pattern for installer-side
 // glue that cannot run offline: npm install needs a registry).
 //
-// #96: the report carries TWO verdicts — PK_REPORT_WRITE (must the file be
-// written) and PK_REPORT_CHANGED (is the image build invalidated) — and the
-// write verdict is executed here over real files in a temp dir, exactly as
-// the installer applies it: only `unchanged` may discard the generated
-// copy; a first copy-all run must leave its models.json behind.
+// #96: the report carries ONE verdict — PK_REPORT_WRITE (must the file be
+// written) — and it is executed here over real files in a temp dir, exactly
+// as the installer applies it: only `unchanged` may discard the generated
+// copy; a first copy-all run must leave its models.json behind. ADR-0007:
+// the BUILD verdict (PK_REPORT_CHANGED / MODELS_BUILD_INVALIDATED) is gone —
+// the staged config is mounted at container start, never an image input.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -33,6 +34,9 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+const PHASE = resolve(ROOT, "bin", "lib", "modelsfile.sh");
+const AFKSLICE = resolve(ROOT, "bin", "lib", "afkslice.sh");
+const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 
 // Run a bash snippet with the module sourced; stdout is returned so each
 // test prints exactly what it needs. Extra args become $1, $2, … for the
@@ -105,8 +109,8 @@ test("pk_required_names reads a baseline WITHOUT clobbering the caller's parse b
         'before_list="$PK_REQUIRED_LIST"\n' +
         'names="$(pk_required_names "$2")"\n' +
         'after_req="$(printf "%s" "$PK_REQUIRED" | tr "\\n" ",")"\n' +
-        'printf "host_list=%s\\nbase_names=%s\\nafter_list=%s\\nafter_req=%s\\nviol=%s\\n" \\\n' +
-        '  "$before_list" "$names" "$PK_REQUIRED_LIST" "$after_req" "$PK_VIOLATIONS"\n',
+        'printf "host_list=%s\\nbase_names=%s\\nafter_list=%s\\nafter_req=%s\\nrefusal=%s\\nnotes=%s\\n" \\\n' +
+        '  "$before_list" "$names" "$PK_REQUIRED_LIST" "$after_req" "${PK_REFUSAL_TEXT-}" "${PK_NOTES-}"\n',
         "x", host, base,
       ],
       { encoding: "utf8", env: { ...process.env, LIB: OWNER } },
@@ -117,7 +121,8 @@ test("pk_required_names reads a baseline WITHOUT clobbering the caller's parse b
     assert.equal(out.base_names, "GREENPT_API_KEY GONE_API_KEY");
     assert.equal(out.after_list, out.host_list, "the baseline parse must not clobber PK_REQUIRED_LIST");
     assert.equal(out.after_req, "GREENPT_API_KEY,FRESH_API_KEY,", "the baseline parse must not clobber PK_REQUIRED");
-    assert.equal(out.viol, "", "the baseline parse must not leak violations into the host buckets");
+    assert.equal(out.refusal, "", "the baseline parse must not leak rendered violations into the host buckets (#125)");
+    assert.equal(out.notes, "", "the baseline parse must not leak soft notes into the host buckets (#125)");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -385,33 +390,39 @@ test("pk_report: a missing NEW file is a caller bug — status 3", () => {
 // --- installer wiring (structural pins; the installer cannot run offline) -----
 
 test("installer wiring: --model is marked explicit; the removed-provider guard stops before provisioning", () => {
+  // #131: the guard moved into the key-gate phase module; the order pin
+  // becomes: the phase call (which carries the guard) precedes provisioning.
   const src = readFileSync(INSTALLER, "utf8");
+  const phase = readFileSync(KEYGATE, "utf8");
   assert.match(src, /--model\)           need_value "\$@"; MODEL="\$2"; MODEL_EXPLICIT=1/, "--model must set MODEL_EXPLICIT=1");
-  assert.match(src, /PREV_MODEL_REF="\$\(pk_prev_model_ref "\$REPO\/\.sandcastle\/tui\.mts"\)"/, "the previous binding is read from the baked tui.mts");
-  assert.match(src, /"\$MODEL_EXPLICIT" -eq 0/, "the guard fires only when --model was NOT passed (an explicit model is a deliberate re-choice)");
-  assert.match(src, /which the copied set no longer has — copied providers and ids:/, "the refusal names the copied providers and ids");
-  assert.match(src, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
-  // Order: the guard must run BEFORE provisioning (generate_models_file).
-  const guardAt = src.indexOf("which the copied set no longer has");
-  const provAt = src.indexOf("generate_models_file");
-  assert.ok(guardAt > -1 && provAt > guardAt, "the removed-provider guard must stop before provisioning");
+  assert.match(phase, /PREV_MODEL_REF="\$\(pk_prev_model_ref "\$REPO\/.sandcastle\/tui\.mts"\)"/, "the previous binding is read from the baked tui.mts");
+  assert.match(phase, /"\$MODEL_EXPLICIT" -eq 0/, "the guard fires only when --model was NOT passed (an explicit model is a deliberate re-choice)");
+  assert.match(phase, /which the copied set no longer has \u2014 copied providers and ids:/, "the refusal names the copied providers and ids");
+  assert.match(phase, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
+  // Order: the guard must run BEFORE provisioning \u2014 the phase call (which
+  // carries it) precedes the provisioning phases (#131).
+  const gateAt = src.indexOf("phase_key_gate");
+  const provAt = src.indexOf("phase_models_file");
+  assert.ok(gateAt > -1 && provAt > gateAt, "the key gate must stop before provisioning");
 });
-
 test("installer wiring: stale keys are warned and left; the env file is never written to on that path", () => {
+  // #131: the stale report moved into the key-gate phase module.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /pk_stale_env "\$ENV_FILE" "\$PK_REQUIRED_LIST" "\$REPO\/\.sandcastle\/models\.json"/);
-  assert.match(src, /is still in \$ENV_FILE but no copied provider declares it \(the previous models\.json required it\) — left as-is/);
+  const phase = readFileSync(KEYGATE, "utf8");
+  assert.match(phase, /pk_stale_env "\$ENV_FILE" "\$PK_REQUIRED_LIST" "\$REPO\/.sandcastle\/models\.json"/);
+  assert.match(phase, /is still in \$ENV_FILE but no copied provider declares it \(the previous models\.json required it\) \u2014 left as-is/);
   // The stale-report block must not redirect into the env file (write-once).
-  const block = src.slice(src.indexOf("Stale provider keys (#93)"), src.indexOf("# Canonical template"));
+  const block = phase.slice(phase.indexOf("Stale provider keys (#93)"), phase.indexOf("# Canonical env template"));
   assert.ok(!/\$\{?ENV_FILE\}?\s*(>|>>)/.test(block), "the stale-report block must never write $ENV_FILE");
   // Order: the stale report precedes the env gate, so a run with both shows both.
-  const staleAt = src.indexOf("Stale provider keys (#93)");
-  const gateAt = src.indexOf('env_require_provider_keys "$ENV_FILE"');
+  const staleAt = phase.indexOf("Stale provider keys (#93)");
+  const gateAt = phase.indexOf('env_require_provider_keys "$ENV_FILE"');
   assert.ok(staleAt > -1 && gateAt > staleAt, "the stale report must precede the missing-key gate");
 });
-
-test("installer wiring: generate_models_file reports via pk_report and honors its verdict", () => {
-  const src = readFileSync(INSTALLER, "utf8");
+test("installer wiring: phase_models_file reports via pk_report and honors its verdict", () => {
+  // #130: the models-file phase moved into bin/lib/modelsfile.sh — the
+  // verdict wiring greps re-target onto the module interface.
+  const src = readFileSync(PHASE, "utf8");
   assert.match(src, /pk_report "\$MODELS_FILE" "\$MODELS_FILE\.new"/, "the baseline is read just before it is rewritten");
   assert.match(
     src,
@@ -431,13 +442,92 @@ test("installer wiring: generate_models_file reports via pk_report and honors it
 test("models.json is never an image input (ADR-0007): the build hashes cover the Dockerfile + entrypoint only", () => {
   // Regression pin for the ADR-0007 un-baking: neither build's hash inputs
   // may include the staged config; both must include the entrypoint script.
+  // #127–#130 split the build sites into phase modules — the AFK hash lives
+  // in bin/lib/afkslice.sh, the interactive one in bin/init-repo.sh.
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
+  const afkPhase = readFileSync(AFKSLICE, "utf8");
+  assert.match(afkPhase, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
   assert.match(src, /HASH_INPUTS=\("\$DF" \.sandcastle\/entrypoint\.sh\)/, "interactive hash: Dockerfile + entrypoint.sh");
-  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src), "no hash input may name models.json");
+  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase), "no hash input may name models.json");
   // The launchers agree (same inputs, same formula).
   for (const tpl of ["bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl"]) {
     const lsrc = readFileSync(resolve(import.meta.dirname, "..", tpl), "utf8");
     assert.ok(!/image_hash_compute[^\n]*models\.json/.test(lsrc) && !/H_INPUTS=\([^\n]*MODELS/.test(lsrc), `${tpl}: config must not be a launcher hash input`);
   }
+});
+
+test("MODELS_FILE survives the models-file phase: downstream reads still work after the function returns", () => {
+  // #109: the scaffold's models.json path was declared local to
+  // generate_models_file, but the AFK image-hash computation and the
+  // interactive image-hash inputs read it after the function returns — under
+  // the installer's set -euo pipefail every run aborted with an unbound
+  // variable the moment the generate-models step returned (after the file
+  // was written, before the interactive build and both smoke tests).
+  // Executed, not grepped: source-grep coverage is why the fatal scope error
+  // reached main. The REAL function body is extracted from the installer and
+  // run in a scratch repo under set -u, then the variable is read the way
+  // the installer reads it — after the function returns. A re-scoped local
+  // fails this test with the same unbound-variable abort the installer
+  // suffers (full installer execution stays out of reach offline: npm
+  // registry, docker — the suite's standing constraint).
+  const dir = mkdtempSync(join(tmpdir(), "reprov-scope-"));
+  writeFileSync(join(dir, "models.json"), JSON.stringify({
+    providers: {
+      greenpt: { baseUrl: "https://a.invalid", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+    },
+  }));
+  try {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        [
+          'set -euo pipefail',
+          '[[ -d .sandcastle ]] || mkdir -p .sandcastle',
+          'source "$BINLIB/providerkeys.sh"',
+          'source "$BINLIB/secretgate.sh"',
+          'info() { printf \'%s\\n\' "$*"; }',
+          'warn() { printf \'WARN: %s\\n\' "$*"; }',
+          'die() { printf \'DIE: %s\\n\' "$*"; exit 78; }',
+          // The real installer flow: the host parse has already classified
+          // the source set clean, so its violation bucket arrives empty.
+          'PK_REFUSAL_TEXT=""',
+          'sed -n "/^phase_models_file() {/,/^}$/p" "$1" > .fn.sh',
+          '[[ -s .fn.sh ]] || { echo "harness: function extraction failed" >&2; exit 64; }',
+          'source .fn.sh',
+          'MODELS_SRC="$2"',
+          'phase_models_file',
+          // The downstream reads (AFK image-hash, interactive HASH_INPUTS)
+          // run AFTER this point — under the installer\'s set -u an unset
+          // MODELS_FILE aborts exactly here.
+          'if [[ -n "${MODELS_FILE+x}" ]]; then',
+          '  printf \'AFTER=%s\\n\' "$MODELS_FILE"',
+          'else',
+          '  echo "SCOPE-FAIL: MODELS_FILE is not set after phase_models_file returned"',
+          '  exit 70',
+          'fi',
+        ].join("\n"),
+        "reprov-scope",
+        PHASE,
+        join(dir, "models.json"),
+      ],
+      {
+        encoding: "utf8",
+        cwd: dir,
+        env: { ...process.env, BINLIB: resolve(ROOT, "bin", "lib") },
+      },
+    );
+    assert.equal(
+      r.status, 0,
+      `the installer\'s scope contract is broken (stderr: ${r.stderr.trim()}); stdout: ${r.stdout.trim()}`,
+    );
+    assert.match(r.stdout, /^AFTER=\.sandcastle\/models\.json$/m, "the models.json path must survive the function return with its installer value");
+    assert.ok(existsSync(join(dir, ".sandcastle", "models.json")), "a first copy-all run must leave the generated models.json behind (the image build\'s COPY input)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // Text-level tripwire on the same contract: no local list may carry the
+  // path again (cheap belt-and-braces beside the executed proof above).
+  const src = readFileSync(INSTALLER, "utf8") + "\n" + readFileSync(PHASE, "utf8");
+  assert.ok(!/local [^\n]*MODELS_FILE/.test(src), "MODELS_FILE must stay global (the installer reads it after phase_models_file returns, #130)");
 });

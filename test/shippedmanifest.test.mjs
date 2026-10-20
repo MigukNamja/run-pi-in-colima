@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
 
 const EXPECTED_SHIPPED = [
   "bin/afk.sh",
@@ -48,7 +49,9 @@ test("manifest is defined exactly once and matches the shipped set (#59)", () =>
 });
 
 test("all three consumers read the manifest, not hand-copied lists (#59)", () => {
-  const src = readFileSync(INSTALLER, "utf8");
+  // #129: the verify consumer moved into the launchers phase module; confirm
+  // + removal stay installer-side.
+  const src = readFileSync(INSTALLER, "utf8") + "\n" + readFileSync(PHASE, "utf8");
   const uses = [...src.matchAll(/\$\{SHIPPED_FILES\[@\]\+"\$\{SHIPPED_FILES\[@\]\}"\}/g)].length;
   assert.ok(uses >= 3, `expected the manifest consumed by confirm + removal + verify (>=3 sites), found ${uses}`);
   assert.ok(

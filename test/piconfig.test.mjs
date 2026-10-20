@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
 
 test("PI_CONFIG_FILES is defined exactly once, with both entries", () => {
   const src = readFileSync(INSTALLER, "utf8");
@@ -25,7 +26,9 @@ test("PI_CONFIG_FILES is defined exactly once, with both entries", () => {
 });
 
 test("both PI_CONFIG_FILES consumers still read the array", () => {
-  const src = readFileSync(INSTALLER, "utf8");
+  // #128: the image-bake consumer moved into the interactive-scaffold phase
+  // module; the container-start re-sync (smoke leg) stays installer-side.
+  const src = readFileSync(INSTALLER, "utf8") + "\n" + readFileSync(PHASE, "utf8");
   const reads = src.match(/\$\{PI_CONFIG_FILES\[@\]\+"\$\{PI_CONFIG_FILES\[@\]\}"/g);
   assert.ok(reads, "consumers must keep the bash-3.2-safe expansion");
   assert.equal(reads.length, 2, "the image bake and the container-start re-sync both consume the list");

@@ -30,26 +30,33 @@
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-/** Commands that will create a commit from the index/incoming content. */
-const CREATES_COMMIT = [
+/** Commands that will create a commit from the index/incoming content.
+ *  Named exports exist for the classification suite (test/commitgate.test.mjs);
+ *  pi loads only the default factory. */
+export const CREATES_COMMIT = [
 	/\bgit\b[^|;&]*\scommit\b/, // commit, commit --amend
 	/\bgit\s+(?:rebase|merge|cherry-pick)\b[^|;&]*--continue\b/, // conclude an in-progress sequence
+	/\bgit\s+(?:merge|rebase)\b(?![^|;&]*--(?:abort|quit)\b)/, // merge/rebase create or replay commits (#111) — --abort/--quit do not
 ];
 
 /** Known ways to skip the hook layer entirely. Not exhaustive by design —
  *  CI (secret-scan workflow) is the enforcement floor; these catch the common
  *  cases, including git's unambiguous long-option abbreviations and the
  *  marker-stripping evasions that would otherwise reach the exempt path. */
-const BYPASSES = [
-	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/, // --no-verify incl. --no-ver abbreviation
+export const BYPASSES = [
+	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/, // --no-verify incl. --no-v abbreviation
 	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/i, // config keys are case-insensitive in git
+	/\bgit\s+(?:merge|rebase|pull)\b[^|;&]*\s--no-verify(?!-)/, // skips pre-merge-commit/pre-rebase; (?!-) spares --no-verify-signatures (GPG, not hooks) (#111)
 	/\benv\s+(?:-[a-zA-Z]+\s+)*-i\b[^|;&]*\bgit\b/, // env -i strips the whole environment
-	/\benv\s+(?:-[a-zA-Z]+\s+)*-u\s+PI_CODING_AGENT\b/, // strip just the marker
+	/\benv\s+(?:-[a-zA-Z]+\s+)*--ignore-\w+\b[^|;&]*\bgit\b/, // --ignore-environment (any unambiguous prefix) — same strip as -i (#110)
+	/\benv\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*u\s*PI_CODING_AGENT\b/, // strip just the marker: -u NAME, attached -uNAME, cluster-final -iu NAME (#110)
+	/\benv\s+(?:-[a-zA-Z]+\s+)*--un(?:s(?:e(?:t)?)?)?[=\s]+PI_CODING_AGENT\b/, // same via the long option — --unset[=]NAME and unambiguous prefixes (#110)
 	/\bunset\s+(?:-f\s+)?PI_CODING_AGENT\b/, // same, via unset
 ];
 
-/** Cherry-pick: no hook fires, so incoming revs need their own scan. */
-const CHERRY_PICK = /\bgit\s+cherry-pick\b(?![^|;&]*--(?:abort|quit|continue)\b)/;
+/** Cherry-pick: no hook fires, so incoming revs need their own scan.
+ *  Exported for the classification suite. */
+export const CHERRY_PICK = /\bgit\s+cherry-pick\b(?![^|;&]*--(?:abort|quit|continue)\b)/;
 
 /** Binary resolution shared by the cherry-pick scan path, mirroring .githooks/pre-commit. */
 const RESOLVE_GITLEAKS =
@@ -75,7 +82,7 @@ export default function (pi: ExtensionAPI) {
 				block: true,
 				reason:
 					"gitleaks gate: hook bypass detected (--no-verify/-n, core.hooksPath override, or " +
-						"PI_CODING_AGENT stripped: env -i / env -u<name> / env --unset[=]NAME / unset / empty assignment). " +
+						"PI_CODING_AGENT stripped: env -i / --ignore-environment / env -u<name> / env --unset[=]NAME / unset). " +
 						"Agentic commits must pass the scan. If the staged content is clean, retry without the bypass.",
 			};
 		}

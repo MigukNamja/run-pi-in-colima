@@ -30,10 +30,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-broker.mjs.tpl");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-broker.mjs");
@@ -831,7 +832,7 @@ test("fork review gate (§8 criterion 4): the diff vs the official extension sta
   // the artifact: a review-gate header pinning the base version + the diff items
   assert.match(fork, /HERDR_INTEGRATION_VERSION=9/, "the official base version is pinned as the drift marker");
   assert.match(fork, /REPO-OWNED FORK[\s\S]*review gate/, "the review-gate header (the diff inventory) must exist");
-  for (const item of ["ENDPOINT SUBSTITUTION", "HELLO AUTH", "SESSION-REF STRIP", "CHANNEL MARKER"]) {
+  for (const item of ["ENDPOINT SUBSTITUTION", "HELLO AUTH", "SESSION-REF STRIP", "CHANNEL MARKER", "DELIVERED MEANS BROKER-ACCEPTED"]) {
     assert.ok(fork.includes(item), `review-gate header documents the ${item} diff item`);
   }
   // Forbidden names are checked against CODE lines only — comments legitimately
@@ -859,9 +860,224 @@ test("fork review gate (§8 criterion 4): the diff vs the official extension sta
   assert.match(body, /if \(!debugPath\) return;/, "diff item 5: unset HERDR_FORK_DEBUG means debug() never writes — off by default");
   assert.ok(!/debug\([^)]*\$\{brokerToken\}/.test(body), "the channel token's VALUE is never logged");
   assert.match(body, /token=\$\{brokerToken \? "set" : "UNSET"\}/, "the DISABLED line may only reveal token presence (set/UNSET), never its value");
+  // diff item 6 (#115): the dial classifies frames — an error frame fails
+  // the dial (retry + dead marker engage); acks resolve delivered only
+  // after the chunk is drained.
+  assert.match(body, /dialNote = `rejected \(\$\{[^}]*\}\)`/, "diff item 6: an error frame fails the dial with the broker's code in the debug line");
+  assert.match(body, /"error" in frame/, "diff item 6: frames are classified by their error member, not by byte arrival");
+  assert.match(body, /setImmediate\(\(\) => finish\(true\)\)/, "diff item 6: delivered resolution is deferred so a racing error frame wins (and the paused tier still resolves on the hello ack, §5.4)");
   // and the boundaries: no session/resume metadata anywhere, no unix-socket endpoint left
   assert.ok(!body.includes("agent_session"), "fork side of the double strip: no agent_session_* on any frame");
   assert.ok(!body.includes("resume_argv"), "fork side of the double strip: no resume_argv");
   assert.ok(!body.includes("report_agent_session"), "fork side of the double strip: no pane.report_agent_session");
   assert.ok(!body.includes("HERDR_SOCKET_PATH"), "endpoint substitution: the unix-socket endpoint is gone");
+});
+
+// --- #115: "delivered" means broker-accepted — a rejection fails the dial ---
+//
+// The fork's dial resolved on ANY byte back from the broker, so an
+// unauthorized hello (stale token) or a method_not_allowed error frame
+// counted as a healthy channel: the send "succeeded", a later marker ok
+// flip was possible, and the lifecycle report was silently dropped while
+// the health surface and the ladder believed the authoritative tier fine.
+// Executed, not grepped: a subprocess imports the REAL fork bytes (tsx)
+// and drives one lifecycle report against the live broker; the fork's own
+// opt-in debug log (one line per dial) and the channel marker are the
+// verdict. Retry/dead semantics (two-strike, marker after the second
+// consecutive failure) are the fork's existing code — unchanged here.
+
+async function driveFork(broker, { token, markerPath, debugPath }) {
+  const script = `
+    import { existsSync, readFileSync } from "node:fs";
+    // tsx's ESM-TS interop wraps the module: the factory is .default.default
+    const m = await import(${JSON.stringify(pathToFileURL(FORK).href)});
+    const fork = m.default?.default ?? m.default;
+    if (typeof fork !== "function") throw new Error("fork export shape: " + JSON.stringify(Object.keys(m.default ?? {})));
+    const handlers = {};
+    const pi = { on: (ev, h) => { (handlers[ev] ??= []).push(h); }, events: { on: () => {} } };
+    fork(pi);
+    await handlers.session_start[0]({}, { mode: "tui", isIdle: () => false });
+    // Settle: the marker appears on the second consecutive failed dial
+    // (~2.1s with the fork's two-strike timings); a happy dial resolves in
+    // one strike with no marker write. Poll for either, then let both
+    // strikes play out before reading the surfaces.
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      const d = existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "";
+      if (existsSync(${JSON.stringify(markerPath)}) || (d.match(/dial /g) || []).length >= 2) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    const debug = existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "";
+    const marker = existsSync(${JSON.stringify(markerPath)}) ? readFileSync(${JSON.stringify(markerPath)}, "utf8") : null;
+    console.log(JSON.stringify({ marker, debug }));
+    process.exit(0); // cut any lingering dial-socket handles
+  `;
+  const r = await new Promise((res) => {
+    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+      stdio: ["ignore", "pipe", "pipe"],
+      cwd: resolve(import.meta.dirname, ".."),
+      env: {
+        ...process.env,
+        HERDR_ENV: "1",
+        HERDR_BROKER_ADDR: `127.0.0.1:${broker.port}`,
+        HERDR_BROKER_TOKEN: token,
+        HERDR_CHANNEL_MARKER: markerPath,
+        HERDR_FORK_DEBUG: debugPath,
+        HERDR_PANE_ID: PANE,
+      },
+    });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("close", (code) => res({ code, out, err }));
+  });
+  assert.equal(r.code, 0, `fork harness failed (stdout: ${JSON.stringify(r.out)}): ${r.err}`);
+  const parsed = JSON.parse(r.out.trim().split("\n").pop());
+  assert.ok(parsed && typeof parsed.debug === "string" && ("marker" in parsed), `harness output malformed: ${JSON.stringify(r.out)}`);
+  return parsed;
+}
+
+test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, marker goes dead", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const mod = await import(shippedModule(dir));
+  const { broker, upstream, cleanup } = await startBroker(mod, {}); // broker's token ≠ the fork's
+  const markerPath = join(dir, "channel.marker");
+  const debugPath = join(dir, "fork.debug");
+  try {
+    const out = await driveFork(broker, { token: `${broker.token}-stale`, markerPath, debugPath });
+    const dialLines = out.debug.split("\n").filter((l) => l.includes("dial "));
+    assert.ok(dialLines.length >= 1, `the fork must log its dials: ${out.debug}`);
+    for (const line of dialLines) {
+      assert.match(line, /fail \(rejected \(unauthorized\)\)/, `the rejection must fail the dial: ${line}`);
+    }
+    assert.match(out.marker ?? "", /^dead \d+/, `the second consecutive failure must write the dead marker: ${out.marker}`);
+    assert.equal(upstream.seen.length, 0, "the rejected report never reaches herdr");
+  } finally {
+    cleanup();
+    broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#115: an accepted report still resolves first-try — happy path unchanged", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const mod = await import(shippedModule(dir));
+  const { broker, upstream, cleanup, logLines } = await startBroker(mod, {});
+  const markerPath = join(dir, "channel.marker");
+  const debugPath = join(dir, "fork.debug");
+  try {
+    const out = await driveFork(broker, { token: broker.token, markerPath, debugPath });
+    const dialLines = out.debug.split("\n").filter((l) => l.includes("dial "));
+    assert.equal(dialLines.length, 1, `one strike, first-try (broker log: ${JSON.stringify(logLines)}): ${out.debug}`);
+    assert.match(dialLines[0], / ok$/, `the accepted dial resolves ok: ${dialLines[0]}`);
+    assert.equal(out.marker, null, "no marker write on an uneventful success (transitions only)");
+    assert.equal(upstream.seen.length, 1, "the report reaches herdr");
+  } finally {
+    cleanup();
+    broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- #117: the broker audit log path is module-absolute like its siblings ---
+//
+// BROKER_LOG was the one remaining cwd-relative path in the module: launched
+// directly (not through bin/tui.sh, which cds first) from a non-root cwd, the
+// TUI created a stray .sandcastle/logs/ tree under the WRONG cwd and put the
+// channel's audit trail there. The channel marker and the sandbox-id file
+// were already resolved against the module's own directory
+// (join(dirname(fileURLToPath(import.meta.url)), …)) — the audit log must
+// resolve the same way. Executed, not grepped: the template's own BROKER_LOG
+// and mkdirSync initializer expressions are evaluated (in a subprocess whose
+// cwd is a throwaway directory) against a copy of the module placed in a
+// fake scaffold — the resolved paths must land beside the module, never
+// under the launch cwd.
+test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tree)", () => {
+  for (const [name, text] of [["tui.mts template (rendered)", RENDERED_TUI_MTS], ["live tui.mts", readFileSync(LIVE_TUI, "utf8")]]) {
+    const decl = text.match(/const BROKER_LOG = ([^;]+);/);
+    assert.ok(decl, `${name}: BROKER_LOG declaration found`);
+    const mkdirArg = text.match(/mkdirSync\(([^,]+), \{ recursive: true \}\);/);
+    assert.ok(mkdirArg, `${name}: the log-dir mkdirSync found`);
+    const dir = mkdtempSync(join(tmpdir(), "brokerlog-"));
+    const modPath = join(dir, "scaffold", ".sandcastle", "tui.mts");
+    const cwd = join(dir, "elsewhere");
+    mkdirSync(dirname(modPath), { recursive: true });
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(modPath, text);
+    const script = `
+      import { dirname, join } from "node:path";
+      import { fileURLToPath } from "node:url";
+      const modUrl = ${JSON.stringify(pathToFileURL(modPath).href)};
+      const resolveExpr = (raw) => {
+        const expr = raw.split("import.meta.url").join("MODURL");
+        return new Function("dirname", "join", "fileURLToPath", "MODURL", '"use strict"; return (' + expr + ");")(
+          dirname, join, fileURLToPath, modUrl,
+        );
+      };
+      console.log(JSON.stringify({
+        brokerLog: resolveExpr(${JSON.stringify(decl[1])}),
+        mkdirTarget: resolveExpr(${JSON.stringify(mkdirArg[1])}.split("BROKER_LOG").join(${JSON.stringify(decl[1])})),
+      }));
+    `;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", cwd });
+    assert.equal(r.status, 0, `harness failed: ${r.stderr}`);
+    const out = JSON.parse(r.stdout.trim());
+    const logsDir = join(dirname(modPath), "logs");
+    assert.ok(
+      out.brokerLog === join(logsDir, "herdr-broker.log"),
+      `${name}: the audit log must resolve module-absolute (${logsDir}/herdr-broker.log) — got ${JSON.stringify(out.brokerLog)}`,
+    );
+    assert.ok(!out.brokerLog.startsWith(cwd), `${name}: never a cwd-relative stray — got ${out.brokerLog}`);
+    assert.equal(out.mkdirTarget, logsDir, `${name}: the mkdir target is the log's directory beside the module`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- #118: every rejection logs before destroy — including the unparseable
+// hello. The audit-trail contract (spec §7) has one line per rejection; the
+// unparseable-hello path destroyed silently — the one rejection nobody could
+// reconstruct from the log afterwards. Fail-closed behaviour is unchanged:
+// the client is still destroyed, with no error frame (garbage gets no
+// reply), exactly like the unparseable-report path logs-and-destroys.
+test("#118: an unparseable hello logs its rejection before the destroy", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const mod = await import(shippedModule(dir));
+  const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
+  try {
+    // raw non-JSON bytes on the wire (talk() would stringify — the one thing
+    // that always parses). A direct socket writes actual garbage.
+    const garbageLog = await new Promise((res) => {
+      const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      const lines = [];
+      let buf = "";
+      sock.on("connect", () => sock.write("not json at all — just garbage\n"));
+      sock.on("data", (d) => {
+        buf += d.toString();
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          lines.push(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      });
+      sock.on("close", () => res(lines));
+      sock.on("error", () => {});
+    });
+    assert.equal(garbageLog.length, 0, "no error frame for unparseable input (fail-closed unchanged)");
+    assert.equal(upstream.seen.length, 0, "nothing may be forwarded without auth");
+    assert.ok(
+      logLines.some((l) => l.includes("REJECTED unparseable hello")),
+      `the unparseable hello must produce a rejection log line like every other class (got: ${JSON.stringify(logLines)})`,
+    );
+    // no regression: the sibling classes still log
+    await talk(broker.port, [hello("f".repeat(64)), report()]);
+    assert.ok(logLines.some((l) => l.includes("REJECTED connection (bad token)")), "bad-token logging unchanged");
+    const rogue = await talk(broker.port, [report()]);
+    assert.match(rogue.lines[0] ?? "", /unauthorized/, "rogue greeting still gets the unauthorized frame (logged as bad token above)");
+  } finally {
+    cleanup();
+    broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

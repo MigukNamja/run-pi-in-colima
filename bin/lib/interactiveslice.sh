@@ -1,0 +1,209 @@
+# interactiveslice.sh — the installer's interactive-scaffold phase (slice ②
+# of the installer split, #128; the shape proof was slice ①,
+# bin/lib/afkslice.sh). Installer-PRIVATE: never shipped to provisioned
+# repos, never in the manifest. Sourced by bin/init-repo.sh alone.
+#
+# phase_interactive_scaffold
+#   One entry function, explicit args in: none — the phase's inputs are the
+#   host config globals (below) and the shared models.json the caller
+#   already staged (a second phase_models_file call here would re-run the
+#   report on its own output; ADR-0007: no build verdict exists). The
+#   scaffold is pure generation.
+#   Config globals in: SCRIPT_DIR, MODEL_REF, THINKING, IMAGE,
+#     PK_REQUIRED_LIST, NPM_EXTENSIONS, LOOSE_EXTENSIONS, PI_CONFIG_FILES,
+#     HOME (host pi config source: ~/.pi/agent).
+#   Host helpers consumed, NOT defined here (the caller provides them, as
+#     before): die, info, warn; the secret-literal matchers
+#     (secret_literal_in / json_apikey_literal_in — secretgate.sh, sourced
+#     below). The per-file gate CALLS move with the section; the call site
+#     over the generated-file sets (secret_literal_gate) stays installer-side.
+#   Artifacts written: .sandcastle/.pi/extensions/* (loose files, refreshed
+#     every run), .sandcastle/.pi/agent/* (pi context, re-copied),
+#     .sandcastle/advisor.json (gated staged copy — refused on a literal-key
+#     hit; ADR-0007: MOUNTED at container start, never baked), .sandcastle/
+#     Dockerfile + .sandcastle/entrypoint.sh (template renders — the hash
+#     inputs are the RENDERED bytes; the entrypoint wrapper is what copies the
+#     mounted config into pi's dir), .sandcastle/herdr-{working,broker,
+#     ladder}.mjs, .sandcastle/tui.mts (rendered with the derived
+#     model/thinking/image + the #91 no-inheritance guard deletes).
+#   Verdict buckets set: none — the phase communicates via artifacts and
+#     die(); soft outcomes (absent host files, refused advisor.json) are
+#     warn()s, never verdicts.
+#   Dies on refusal (host die()) — every render_template failure, and any
+#     Broken state the scaffold cannot recover from.
+#
+# Out of bounds (stay installer-side): the interactive .dockerignore hygiene
+# + SETUP_ISSUE_TRACKER.md, the models.json generation note, the launcher
+# render (slice ③), the shipped-files manifest, the secret_literal_gate call
+# site, the build+smoke battery (glued to imagebuild.sh), the done banner.
+# Rendered-byte contract: artifacts byte-identical to the pre-split installer
+# (test/templategolden.test.mjs pins the tpl renders; test/interactiveslice.
+# test.mjs pins the phase's copy/gate/render decisions offline).
+
+# bash 5.2 patsub_replacement opt-out (same as render.sh — this module calls
+# render_template and carries ${var//} conventions of its own).
+if shopt -u patsub_replacement 2>/dev/null; then :; fi
+
+INTERACTIVESLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$INTERACTIVESLICE_DIR/render.sh" || return 1      # render_template
+source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1  # per-file secret matchers
+
+phase_interactive_scaffold() {
+  # The interactive Dockerfile target — the render below owns it (the
+  # installer defines its own copy for the gate + build legs).
+  local DF=".sandcastle/Dockerfile"
+# --- 2c) extensions: loose files into .sandcastle/.pi/extensions -----------------
+# The repo dir is the source of truth for loose extension files; the image COPYs
+# them (build-time baseline) and bin/tui.sh re-syncs them at every container
+# start (freshness without a rebuild). npm-packaged extensions can't be file-
+# copied (their node_modules deps live in pi's package root) — those are baked
+# in the Dockerfile in step 3. Re-runs refresh the listed items without
+# touching anything else you may have added to the dir.
+EXT_DIR=".sandcastle/.pi/extensions"
+mkdir -p "$EXT_DIR"
+info "Installing loose extensions into $EXT_DIR (source: ~/.pi/agent/extensions)…"
+for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
+  src="$HOME/.pi/agent/extensions/$item"
+  if [[ -e "$src" ]]; then
+    rm -rf "$EXT_DIR/$item"
+    cp -R "$src" "$EXT_DIR/$item"
+  else
+    warn "extension '$item' not found in ~/.pi/agent/extensions — skipped"
+  fi
+done
+find "$EXT_DIR" -name .DS_Store -delete 2>/dev/null || true
+
+# --- 2d) pi context: APPEND_SYSTEM.md + AGENTS.md into .sandcastle/.pi/agent -----
+# The TUI sandbox should mirror your local agentic setup: your user-scope
+# APPEND_SYSTEM.md (appended to the system prompt) and AGENTS.md (agent
+# instructions) are copied into the repo and baked into the image at pi user
+# scope (/home/agent/.pi/agent/), plus re-synced at every container start
+# (same freshness model as the extensions). This is what the scaffold's
+# prompt.md did for the AFK loop — that file is AFK-only and removed below.
+PI_CFG_DIR=".sandcastle/.pi/agent"
+mkdir -p "$PI_CFG_DIR"
+info "Copying pi context files into $PI_CFG_DIR (source: ~/.pi/agent)…"
+for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
+  src="$HOME/.pi/agent/$item"
+  if [[ -f "$src" ]]; then
+    cp -f "$src" "$PI_CFG_DIR/$item"
+    # defense-in-depth: these files get baked into the image — refuse to copy
+    # anything that looks like a pasted literal API key (warn only: these are
+    # prose instructions, so a pattern hit may be legitimate documentation).
+    # Word-bounded token matcher (#40): the old unanchored sk-{20} grep
+    # matched "risk-" + 20 alphanumerics; boundary-checked prefixes keep the
+    # prose, catch the tokens — and now catch the other providers' shapes too.
+    if secret_literal_in "$PI_CFG_DIR/$item"; then
+      warn "$item looks like it contains a literal API key — check it before building the image!"
+    fi
+  else
+    warn "pi context file '$item' not found in ~/.pi/agent — skipped"
+  fi
+done
+
+# prompt.md is AFK-OWNED (spec §5): the interactive-slice writer never touches
+# it — the AFK step above wrote it (stock init template, only-if-absent), and
+# it must survive installer re-runs (it is the user's task description).
+
+# --- 3) Dockerfile — installer-AUTHORED, REWRITTEN EVERY RUN (spec §3) ---------
+# No more in-place patching: the whole file is interactive-owned. gh is baked
+# via the EXACT stock sandcastle githubcli apt recipe (GITHUB_CLI_TOOLS in
+# @ai-hero/sandcastle dist/main.js) so gh releases ride an image rebuild
+# instead of a runtime download. Idempotency: identical content → unchanged
+# .image-build-hash → no rebuild.
+# Advisor staging (ADR-0007): the provisioned copy is mounted at container
+# start and copied in by the image's entrypoint wrapper — no COPY in the
+# Dockerfile, no hash input. Missing host config → no staged copy (the
+# sandbox gets pi-advisor-flow's built-in defaults).
+ADV_STAGED=".sandcastle/advisor.json"
+if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
+  cp -f "$HOME/.pi/agent/advisor.json" "$ADV_STAGED"
+  # Same literal-key check as models.json (both matchers, #62) — advisor.json
+  # carries model/effort config only, and must stay secret-free (spec §3).
+  if secret_literal_in "$ADV_STAGED" || json_apikey_literal_in "$ADV_STAGED"; then
+    rm -f "$ADV_STAGED"
+    warn "host advisor.json looks like it contains a secret — NOT staged (the sandbox will not get it)."
+  else
+    info "advisor.json: copied from host config (no literal-key patterns) — mounted at container start (ADR-0007)."
+  fi
+else
+  rm -f "$ADV_STAGED"
+fi
+# Untracking migration (ADR-0007), same as models.json in the models-file
+# phase: the staged copy is re-copied from the host config every provision.
+if git ls-files --error-unmatch "$ADV_STAGED" >/dev/null 2>&1; then
+  git rm --cached --quiet "$ADV_STAGED"
+  info "$ADV_STAGED untracked (ADR-0007: re-copied from your host config every provision) — commit the untracking."
+fi
+
+NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
+# Render the interactive Dockerfile from its template (#61). The hash inputs
+# are the RENDERED bytes — byte-fidelity vs the old heredoc output is pinned
+# by test/templategolden.test.mjs (a drift would force an image rebuild).
+# ADR-0007: no ADVISOR_BLOCK parameter — config is mounted, not baked.
+render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
+  "NPM_EXTENSIONS=$NPM_LIST" \
+  || die "template render failed: $DF (bin/lib/tpl/Dockerfile.tpl missing or corrupt?)"
+
+# Render the entrypoint wrapper from its template (ADR-0007) — the image bakes
+# it and it copies the mounted config into /home/agent/.pi/agent/ at container
+# start. Content has no placeholders, so the render is a pure copy; it is
+# still rendered (not shipped) to keep every .sandcastle payload template-
+# derived, like the launchers.
+render_template .sandcastle/entrypoint.sh "$SCRIPT_DIR/lib/tpl/entrypoint.sh.tpl" \
+  || die "template render failed: .sandcastle/entrypoint.sh (bin/lib/tpl/entrypoint.sh.tpl missing or corrupt?)"
+chmod 0755 .sandcastle/entrypoint.sh
+
+# --- 3e) legacy runtime-gh cleanup (--gh-cli mechanism REMOVED, spec §3) -------
+# gh is baked into the image now (block above). Strip artifacts older provisions
+# left behind; the rewritten Dockerfile already drops the old ENV PATH block.
+# main.mts is AFK-owned (spec §5) — stale gh hook lines there stay as-is (the
+# hook was non-fatal by design).
+if [[ -f .sandcastle/install-gh-cli.sh || -d .sandcastle/.cache/gh ]]; then
+  rm -f .sandcastle/install-gh-cli.sh
+  rm -rf .sandcastle/.cache/gh
+  info "removed legacy runtime-gh artifacts (install-gh-cli.sh, .cache/gh)"
+fi
+if grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null; then
+  GITIGNORE_TMP="$(mktemp)"
+  grep -v '^\.cache/$' .sandcastle/.gitignore > "$GITIGNORE_TMP" || true
+  mv "$GITIGNORE_TMP" .sandcastle/.gitignore
+fi
+# --- 4) .env — handled by the .env gate before any docker checks (spec §6) -------
+
+# --- 5) interactive entry (tui.mts) + launcher ----------------------------------
+# Re-generated on every run so --model/--thinking changes take effect without a
+# rebuild: the image only bakes provider config, never the model choice.
+# tui.mts includes the Herdr bridge (issue #20): self-reporting API, gated on
+# HERDR_ENV/HERDR_PANE_ID/herdr CLI — inert outside a Herdr pane. The
+# bridge's session-freshness detection ships as .sandcastle/herdr-working.mjs
+# (issue #43): cwd-independent resolution (M12) + absolute-difference
+# freshness (M11), unit-tested offline by test/herdrworking.test.mjs. The
+# broker tier (secure-herdr-channel spec §2–§3, build ticket #65) ships as
+# .sandcastle/herdr-broker.mjs next to it: the generated tui.mts starts the
+# narrow broker in-process before the container boots and imports the
+# channel auth from it; unit-tested offline by test/herdrbroker.test.mjs.
+# The degraded ladder (spec §5, build ticket #67) ships as
+# .sandcastle/herdr-ladder.mjs next to them: the generated tui.mts hands it
+# the broker (or its absence — engage signal 3) and it owns the reporting-
+# tier state machine (fallback tier, engage signals, quiescent handover,
+# recovery rebind); unit-tested offline by test/herdrladder.test.mjs.
+info "Writing .sandcastle/tui.mts (model=$MODEL_REF, thinking=$THINKING)…"
+render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/lib/tpl/herdr-working.mjs.tpl" \
+  || die "template render failed: .sandcastle/herdr-working.mjs (bin/lib/tpl/herdr-working.mjs.tpl missing or corrupt?)"
+render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/lib/tpl/herdr-broker.mjs.tpl" \
+  || die "template render failed: .sandcastle/herdr-broker.mjs (bin/lib/tpl/herdr-broker.mjs.tpl missing or corrupt?)"
+render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/lib/tpl/herdr-ladder.mjs.tpl" \
+  || die "template render failed: .sandcastle/herdr-ladder.mjs (bin/lib/tpl/herdr-ladder.mjs.tpl missing or corrupt?)"
+# The interactive runner's no-inheritance guards (#91): one delete line per
+# derived key + GH_TOKEN, baked at render time — three-way equality with the
+# models.json references and the launcher gates (asserted by the launchers
+# at every start; the installer validated the names at install time).
+TUI_GUARD_DELETES=""
+for GK in $PK_REQUIRED_LIST GH_TOKEN; do TUI_GUARD_DELETES+="delete process.env.$GK;
+"; done
+TUI_GUARD_DELETES="${TUI_GUARD_DELETES%$'\n'}"
+render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
+  "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
+  || die "template render failed: .sandcastle/tui.mts (bin/lib/tpl/tui.mts.tpl missing or corrupt?)"
+}

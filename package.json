@@ -1,7 +1,7 @@
 {
   "name": "run-pi-in-colima",
   "version": "1.0.0",
-  "description": "Wire up pi + GreenPT + Sandcastle in a git repo on colima, in one of two modes: interactive pi TUI (bin/init-repo.sh) or unattended AFK runner (bin/init-repo.sh --afk). Keys live only in .sandcastle/.env (0600, gitignored). See docs/specs/install-refactor.md.",
+  "description": "Wire up pi + GreenPT + Sandcastle in a git repo on colima. Single provisioning: one bin/init-repo.sh run writes both slices (interactive + AFK) and both launchers, and builds both images (unless --skip-build); the mode choice is run-time only (bin/tui.sh or bin/afk.sh). Keys live only in .sandcastle/.env (0600, gitignored). See docs/specs/install-refactor.md.",
   "main": "index.js",
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
@@ -20,7 +20,7 @@
     "url": "https://github.com/MigukNamja/run-pi-in-colima/issues"
   },
   "homepage": "https://github.com/MigukNamja/run-pi-in-colima#readme",
-  "private": "true",
+  "private": true,
   "devDependencies": {
     "@ai-hero/sandcastle": "^0.12.0",
     "tsx": "^4.23.15",

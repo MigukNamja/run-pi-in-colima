@@ -1,7 +1,7 @@
 // Seam: the installer's AFK parameterization pass over main.mts — spec §4
 // items 1–6, extracted to bin/lib/parameterize.awk (issue #34). Item 7 (the
-// #18 errored-turn exit guard) is appended by bin/init-repo.sh separately and
-// is outside this program's scope. Item 6 is the ADR-0007 config staging
+// #18 errored-turn exit guard) is appended by bin/lib/afkslice.sh separately
+// and is outside this program's scope. Item 6 is the ADR-0007 config staging
 // (fs import, presence guard, configMounts). The awk program is a pure
 // text→text transform (variables bound via -v, no shell interpolation), so
 // it is exercisable offline: feed a minimal stock-shaped main.mts, assert
@@ -12,7 +12,7 @@
 // Catches: stock-template shape drift (anchors moved/renamed upstream) and
 // pass regressions (items dropped, values mis-emitted — e.g. a bad lockstep
 // edit to maxIterations). Misses: the install-time verification grep PAT
-// list in bin/init-repo.sh, which stays install-time (documented gap).
+// list in bin/lib/afkslice.sh, which stays install-time (documented gap).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
