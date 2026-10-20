@@ -28,6 +28,7 @@ const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const SCAFFOLD = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
 const LAUNCHERS = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const MODELS = resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh");
 const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 
 function literalIn(content) {
@@ -206,8 +207,11 @@ test("json: a missing file is not an error and does not trip", () => {
 });
 
 test("json: the bare unanchored sk- fragment that made M10 dangerous is gone from the installer", () => {
-  const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!src.includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must be gone from the installer");
+  // #130: the models-file gate moved into the modelsfile phase module — the
+  // pins follow it.
+  const src = readFileSync(MODELS, "utf8");
+  assert.ok(!src.includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must be gone from the phase module");
+  assert.ok(!readFileSync(INSTALLER, "utf8").includes("sk-[A-Za-z0-9]|api"), "the old conflated inline grep must stay gone from the installer");
   // The models gate must NOT compose the JSON apiKey matcher: its "[^"]-not-$
   // shape cannot know the keyless sentinel ("no key required") is legitimate,
   // and it refused every copy-all run with a keyless provider (#95). Spec

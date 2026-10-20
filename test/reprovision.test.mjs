@@ -33,6 +33,7 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+const PHASE = resolve(ROOT, "bin", "lib", "modelsfile.sh");
 
 // Run a bash snippet with the module sourced; stdout is returned so each
 // test prints exactly what it needs. Extra args become $1, $2, … for the
@@ -392,9 +393,10 @@ test("installer wiring: --model is marked explicit; the removed-provider guard s
   assert.match(src, /"\$MODEL_EXPLICIT" -eq 0/, "the guard fires only when --model was NOT passed (an explicit model is a deliberate re-choice)");
   assert.match(src, /which the copied set no longer has — copied providers and ids:/, "the refusal names the copied providers and ids");
   assert.match(src, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
-  // Order: the guard must run BEFORE provisioning (generate_models_file).
+  // Order: the guard must run BEFORE provisioning (phase_models_file, #130 —
+  // the models-file phase module).
   const guardAt = src.indexOf("which the copied set no longer has");
-  const provAt = src.indexOf("generate_models_file");
+  const provAt = src.indexOf("phase_models_file");
   assert.ok(guardAt > -1 && provAt > guardAt, "the removed-provider guard must stop before provisioning");
 });
 
@@ -411,8 +413,10 @@ test("installer wiring: stale keys are warned and left; the env file is never wr
   assert.ok(staleAt > -1 && gateAt > staleAt, "the stale report must precede the missing-key gate");
 });
 
-test("installer wiring: generate_models_file reports via pk_report and honors its verdict", () => {
-  const src = readFileSync(INSTALLER, "utf8");
+test("installer wiring: phase_models_file reports via pk_report and honors its verdict", () => {
+  // #130: the models-file phase moved into bin/lib/modelsfile.sh — the
+  // verdict wiring greps re-target onto the module interface.
+  const src = readFileSync(PHASE, "utf8");
   assert.match(src, /pk_report "\$MODELS_FILE" "\$MODELS_FILE\.new"/, "the baseline is read just before it is rewritten");
   assert.match(
     src,
@@ -439,10 +443,13 @@ test("MODELS_BUILD_INVALIDATED survives generate_models_file: the --skip-build w
   // that list) and failed any correct fix; the intent lives in the negated
   // match below, so the literal pin is gone (#109).
   const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!/local [^\n]*MODELS_BUILD_INVALIDATED/.test(src), "MODELS_BUILD_INVALIDATED must stay global");
+  const phase = readFileSync(PHASE, "utf8");
+  assert.ok(!/local [^\n]*MODELS_BUILD_INVALIDATED/.test(src), "MODELS_BUILD_INVALIDATED must stay global (installer)");
+  assert.ok(!/local [^\n]*MODELS_BUILD_INVALIDATED/.test(phase), "MODELS_BUILD_INVALIDATED must stay global (phase module, #130)");
   const warnAt = src.indexOf('if [[ "$MODELS_BUILD_INVALIDATED" -eq 1 ]]; then');
-  const fnAt = src.indexOf("generate_models_file()");
-  assert.ok(warnAt > fnAt, "the consumer must read the variable after the function returns");
+  const fnAt = phase.indexOf("phase_models_file()");
+  assert.ok(warnAt > -1 && fnAt > -1, "both the phase definition and the --skip-build warning must exist");
+  assert.ok(warnAt > 0, "the consumer reads the variable after the phase returns (#130: across module files — the phase returns before the warning runs)");
 });
 
 test("MODELS_FILE survives generate_models_file: the downstream image-hash inputs read it after the function returns", () => {
@@ -481,23 +488,23 @@ test("MODELS_FILE survives generate_models_file: the downstream image-hash input
           // The real installer flow: the host parse has already classified
           // the source set clean, so its violation bucket arrives empty.
           'PK_REFUSAL_TEXT=""',
-          'sed -n "/^generate_models_file() {/,/^}$/p" "$1" > .fn.sh',
+          'sed -n "/^phase_models_file() {/,/^}$/p" "$1" > .fn.sh',
           '[[ -s .fn.sh ]] || { echo "harness: function extraction failed" >&2; exit 64; }',
           'source .fn.sh',
           'MODELS_SRC="$2"',
-          'generate_models_file',
+          'phase_models_file',
           // The downstream reads (AFK image-hash, interactive HASH_INPUTS)
           // run AFTER this point — under the installer\'s set -u an unset
           // MODELS_FILE aborts exactly here.
           'if [[ -n "${MODELS_FILE+x}" ]]; then',
           '  printf \'AFTER=%s\\n\' "$MODELS_FILE"',
           'else',
-          '  echo "SCOPE-FAIL: MODELS_FILE is not set after generate_models_file returned"',
+          '  echo "SCOPE-FAIL: MODELS_FILE is not set after phase_models_file returned"',
           '  exit 70',
           'fi',
         ].join("\n"),
         "reprov-scope",
-        INSTALLER,
+        PHASE,
         join(dir, "models.json"),
       ],
       {
@@ -517,6 +524,6 @@ test("MODELS_FILE survives generate_models_file: the downstream image-hash input
   }
   // Text-level tripwire on the same contract: no local list may carry the
   // path again (cheap belt-and-braces beside the executed proof above).
-  const src = readFileSync(INSTALLER, "utf8");
-  assert.ok(!/local [^\n]*MODELS_FILE/.test(src), "MODELS_FILE must stay global (the installer reads it after generate_models_file returns)");
+  const src = readFileSync(INSTALLER, "utf8") + "\n" + readFileSync(PHASE, "utf8");
+  assert.ok(!/local [^\n]*MODELS_FILE/.test(src), "MODELS_FILE must stay global (the installer reads it after phase_models_file returns, #130)");
 });

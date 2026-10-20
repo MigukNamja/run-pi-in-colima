@@ -36,6 +36,7 @@ const ENVCHECK = resolve(ROOT, "bin", "lib", "envcheck.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 const LAUNCHERS = resolve(ROOT, "bin", "lib", "launchers.sh");
+const MODELS = resolve(ROOT, "bin", "lib", "modelsfile.sh");
 const TPL_AFK = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const TPL_TUI = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
 const SECRETS = resolve(ROOT, "bin", "lib", "secretgate.sh");
@@ -582,7 +583,8 @@ test("#125: the installer prints, the module renders — the per-kind case label
 });
 
 test("the translated-provider note names both host-service requirements; link-local warns", () => {
-  const src = readFileSync(INSTALLER, "utf8");
+  // #130: the note lines moved with the models-file phase module.
+  const src = readFileSync(MODELS, "utf8");
   assert.match(src, /loopback address translated to host\.docker\.internal/, "translation is reported");
   assert.match(src, /\(1\) bind where the container can reach it and \(2\) accept host\.docker\.internal/, "one note line, both requirements");
   assert.match(src, /link-local address .* cannot be translated/, "link-local warns and continues");
