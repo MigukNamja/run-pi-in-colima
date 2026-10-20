@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research: EU open-weight inference providers — price vs. availability (DeepSeek-V4.1-Flash-1017 and GLM-5.3-class serving)</title>
+<style>
+@page { size: A4; margin: 22mm 18mm 24mm 18mm; }
+:root { --ink: #1a1a1a; --muted: #555; --navy: #1f3a5f; --rule: #d7dde5; --band: #eef2f7; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+@media screen { body { max-width: 860px; margin: 2rem auto; padding: 0 1.5rem; } }
+body { font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); background: #fff; }
+p { margin: 0 0 9px 0; }
+a { color: var(--navy); text-decoration: none; word-break: break-all; }
+a:hover { text-decoration: underline; }
+ul, ol { margin: 4px 0 10px 0; padding-left: 22px; }
+li { margin: 2px 0; }
+strong { color: #000; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: #f4f5f7; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f6f7f9; border: 1px solid var(--rule); border-radius: 4px; padding: 10px 14px; overflow-x: auto; font-size: 9pt; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+h1, h2, h3, h4, h5, h6 { color: var(--navy); line-height: 1.25; margin: 0 0 8px 0; }
+h1 { font-size: 17pt; margin-top: 0; }
+h2 { font-size: 15pt; margin-top: 22px; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--navy); letter-spacing: .2px; }
+h3 { font-size: 12pt; margin-top: 16px; margin-bottom: 6px; }
+h4, h5, h6 { font-size: 11pt; margin-top: 14px; margin-bottom: 5px; color: #222; }
+h2, h3 { page-break-after: avoid; }
+blockquote {
+  font-style: italic; color: #2a2a2a; border-left: 3px solid var(--navy);
+  background: var(--band); padding: 7px 12px; margin: 7px 0 10px 0;
+  border-radius: 0 3px 3px 0; font-size: 10pt;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 9pt;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+th {
+  background: var(--navy); color: #fff; text-align: left; padding: 5px 8px;
+  font-weight: 600; font-size: 8.5pt; letter-spacing: .2px;
+}
+td { border-bottom: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; }
+tr:nth-child(even) td { background: #f7f9fb; }
+hr { border: none; border-top: 1px solid var(--rule); margin: 1.6em 0; }
+img { max-width: 100%; }
+
+</style>
+</head>
+<body>
+<h1 id="research-eu-open-weight-inference-providers-price-vs-availability-deepseek-v41-flash-1017-and-glm-53-class-serving">Research: EU open-weight inference providers — price vs. availability (DeepSeek-V4.1-Flash-1017 and GLM-5.3-class serving)</h1>
+<p><strong>Status:</strong> Research note, final merged report (v1, 2026-10-19). Merges the three part notes on disk in <code>docs/research/eu-parts/</code> (partA-greenpt-tensorx.md, partB-eu-native-providers.md, partC-hyperscalers-routers.md), which remain the raw material. Every price was read <strong>at the point of claim on 2026-10-19</strong> from the provider's own pages, docs, price PDFs, or first-party JSON APIs — nothing carried forward from memory or from a comparison site. Figures are labelled <strong>[quoted]</strong> (vendor statement), <strong>[measured]</strong> (read from a first-party API/page payload), or <strong>[our arithmetic]</strong> (our own cost math, assumptions stated). Before merging, five load-bearing prices were re-probed live against the same endpoints on the same date; every probe matched the parts except one (OpenRouter EU GLM-5.3-flash output, §4 footnote). Currencies are normalized only via the single ECB FX rate stated below.</p>
+<p><strong>Scope:</strong> for a buyer in Europe running <code>deepseek-v4.1-flash</code> / <code>deepseek-v4.1-flash-1017</code> and <code>glm-5.3-flash</code>-class open-weight models: which EU-relevant provider has the best ratio of model availability to price. Parts A–C cover the two already-configured providers (GreenPT, TensorX), EU-native providers, and EU access via hyperscalers/routers.</p>
+<h2 id="prompt-agent-and-llm-used">Prompt, Agent, and LLM Used</h2>
+<ul>
+<li><strong>Prompt (verbatim):</strong> "Using the skill research, I would like to find the most cost effective model provider of OpenLoit models in Europe that has the best ratio of model availability to price. For example, TensorX already has the latest DeepseqV four point one flash one zero one seven up, but the price is a bit high. It's fifty cents per one million input tokens, thirteen cents per one million cash read, and one point five zero for one million output. Can you find another provider in Europe that offers similar models, but for lower token costs?" <em>(Voice-transcription notes: "OpenLoit" is read as open-weight; "DeepseqV four point one flash one zero one seven" = <code>deepseek-v4.1-flash-1017</code>; the quoted "thirteen cents … cash read" matches TensorX's website-rounded cache-read price of $0.13 — the API's exact value is $0.125.)</em></li>
+<li><strong>Agent:</strong> <strong>researcher background agent via pi subagent</strong> (research skill), merging parts A–C written by the pi coding agent in prior sessions.</li>
+<li><strong>LLM:</strong> <code>greenpt/deepseek-v4.1-flash</code> — i.e. <strong>one of the two GreenPT models priced below</strong>. The orchestrating session and the research agent share the same underlying model, so this note is <strong>not</strong> an independent evaluation of any DeepSeek-via-GreenPT serving; every vendor number below is quoted or measured from the vendor's own source, not from this model's judgment.</li>
+<li><strong>Method:</strong> primary-source price reads dated 2026-10-19; live API probes of GreenPT (<code>GET /v1/pricing</code>, <code>/v1/models</code>) and TensorX (<code>GET /v1/model/info</code>, <code>/v1/models</code>) with keys referenced only as <code>$GREENPT_API_KEY</code> / <code>$TENSORX_API_KEY</code> (never printed or written to any file); one ECB FX rate with date (below); parts A–C merged with all prices kept exactly as recorded.</li>
+<li><strong>Merge-session re-probes (2026-10-19, all matched the parts unless noted):</strong> GreenPT <code>deepseek-v4.1-flash</code> €0.22/€0.011c/€1.10 and <code>glm-5.3-flash</code> €0.11/€0.022c/€0.44 — unchanged. TensorX <code>deepseek-v4.1-flash-1017</code> $0.50/$0.125c/$1.50 — unchanged. ECB rate still 1.1253 (fixing 2026-10-16). Nebius <code>models_info</code> still pins DeepSeek-V4.1/GML-5.3 rows to US. DeepInfra live JSON still lists both DeepSeek-V4.1 ids (180 models). OpenRouter EU: 71 models, <code>glm-5.3-flash</code> output re-read at <strong>$0.552 vs Part C's recorded $0.69</strong> (same date; discrepancy disclosed in §4, recorded price kept). GreenPT's <code>/v1/models</code> timestamp field (<code>created</code>, milliseconds) decodes to <strong>2026-09-11 UTC</strong> for <code>deepseek-v4.1-flash</code> — new supporting evidence for §2's revision wrinkle.</li>
+<li><strong>FX [measured]:</strong> <strong>1 EUR = 1.1253 USD</strong>, European Central Bank euro foreign-exchange reference rate, fixing date <strong>2026-10-16</strong> (the latest business day published when read; the 2026-10-19 fixing had not yet appeared), read 2026-10-19 from <code>https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml</code> (mirrored by <code>https://api.frankfurter.dev/v1/latest?base=EUR&amp;symbols=USD</code>). All <code>≈ $</code> / <code>≈ €</code> cross-currency figures are <strong>[our arithmetic]</strong> at this one rate (1 USD ≈ €0.8887); no other FX source is used anywhere in this note.</li>
+</ul>
+<hr>
+<h2 id="1-the-short-answer">1. The short answer</h2>
+<p>Ranked verdict for a buyer who mostly runs DeepSeek-V4.1-Flash- and GLM-5.3-Flash-class models from Europe. Workload figures are from the cost-per-workload arithmetic in §4 (1M input, 600K cache-hit, 250K output = "warm"):</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Verdict</th>
+<th>Why</th>
+<th>Main caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>GreenPT — stay; you are already better off than you think.</strong></td>
+<td>Cheapest for <strong>both</strong> target classes: DeepSeek warm <strong>€0.3696</strong> and GLM-5.3-flash warm <strong>€0.1672</strong> — below every EU-relevant rival in this survey; EU inference by default (Scaleway Paris + Finnish sub-processors); EUR billing; broadest EU-resident open-weight catalog (31 LLM ids).</td>
+<td>Served DeepSeek <strong>revision unconfirmed</strong> — no snapshot disclosed anywhere; every catalog signal dates to 2026-09-11 (§2).</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Prem (Swiss, EFTA — flagged non-EU) — switch if a verifiable <code>-1017</code> id is the requirement.</strong></td>
+<td>Serves <code>deepseek-v4.1-flash-1017</code> <strong>by id</strong> in a declared <code>eu</code> region at $0.30/$0.01c/$1.20 → warm ≈ <strong>€0.3786</strong>, ~35% below TensorX for the same snapshot id.</td>
+<td>HQ is Switzerland (not EU); the region is a coarse <code>eu</code> string with no datacenter named; catalog is per-API-key.</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>TensorX — not the outlier the prompt suggests; it is mid-pack for a premium snapshot id.</strong></td>
+<td>The -1017 id is verified and served same-day; warm <strong>€0.5776</strong> — ~1.5× GreenPT's unconfirmed revision, ~1.5× Prem's confirmed one. Dublin HQ, "100% EU Sovereign Infrastructure", 3 EU regions.</td>
+<td>No per-request region selector; per-request routing (Dublin/Helsinki/Paris) unpublished; most expensive of the three verified-1017 EU options.</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Scaleway (DeepSeek, residency-clean) / OpenRouter EU (GLM, cheapest EU-routed full GLM).</strong></td>
+<td>Scaleway <code>deepseek-v4.1-flash</code> <strong>€0.60/€0.12c/€1.80</strong> in its own Paris region — the unambiguous-EU-residency DeepSeek row (≈2.1× GreenPT warm; Batches −50% closes it to €0.3810 warm). OpenRouter's <code>eu.openrouter.ai</code> serves full GLM-5.3 at <strong>$0.55/$1.00</strong> — roughly half of every other EU-routed GLM-5.3 row.</td>
+<td>Scaleway's DeepSeek row carries <strong>no revision label</strong>; OpenRouter's EU catalog has <strong>no DeepSeek-V4.1 at all</strong>.</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Alibaba Model Studio Frankfurt — the breadth play.</strong></td>
+<td>Only self-serve platform found that EU-workspace-hosts <code>deepseek-v4.1-flash-1017</code> + GLM-5.3 + Kimi K3 + Qwen3.5-397B + Qwen3.6-35B <strong>together</strong>; the 1017 row is the cheapest V4.1 in the survey at idle hours ($0.141/$0.565).</td>
+<td>Rows priced under Frankfurt's <strong>"Global" scope — residency not documented</strong> by the vendor; no cache price published on the DeepSeek row.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>DeepInfra — cheapest DeepSeek rows anywhere, only if EU processing does not matter.</strong></td>
+<td>$0.20/—/$0.60 for <strong>both</strong> <code>DeepSeek-V4.1-Flash</code> ids (cold ≈ €0.3110) — below every EU-hosted option.</td>
+<td>Hosting region <strong>undocumented/unverified</strong>; no cached-input price published.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Direct answer to the prompt's question:</strong> no EU-relevant provider beats GreenPT on token cost for the models you run — GreenPT already undercuts TensorX by ~1.5× on DeepSeek-v4.1-flash and ~1.25× on GLM-5.3-flash on this workload (§4). The only TensorX capability you cannot buy cheaper in the EU is a <em>verifiable</em> <code>-1017</code> id — and even that is 35% cheaper at Prem's <code>eu</code> region.</p>
+<hr>
+<h2 id="2-the-incumbent-question-is-the-user-already-better-off-than-they-think">2. The incumbent question — is the user already better off than they think?</h2>
+<p>Yes, on price. GreenPT (the configured incumbent) is cheaper than TensorX (the provider the prompt calls "a bit high") for <strong>both</strong> model classes, in the user's own billing currency, with EU inference by default. What TensorX verifiably offers that GreenPT does not is only the snapshot label.</p>
+<p><strong>Side by side, normalized to EUR at one rate (1 EUR = 1.1253 USD, ECB fixing 2026-10-16):</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>GreenPT <code>deepseek-v4.1-flash</code></th>
+<th>TensorX <code>deepseek/deepseek-v4.1-flash-1017</code></th>
+<th>GreenPT <code>glm-5.3-flash</code></th>
+<th>TensorX <code>z-ai/glm-5.3-flash</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Native price in/cached/out (per 1M) [measured]</td>
+<td>€0.22 / €0.011 / €1.10</td>
+<td>$0.50 / $0.125 / $1.50</td>
+<td>€0.11 / €0.022 / €0.44</td>
+<td>$0.20 / $0.05 / $0.50</td>
+</tr>
+<tr>
+<td>Same in one currency (EUR; USD in parens) [our arithmetic]</td>
+<td>€0.22 / €0.011 / €1.10 (<strong>$0.248 / $0.012 / $1.24</strong>)</td>
+<td><strong>€0.4443</strong> / <strong>€0.1111</strong> / <strong>€1.3330</strong> ($0.50/$0.125/$1.50)</td>
+<td>€0.11 / €0.022 / €0.44 (<strong>$0.124 / $0.025 / $0.50</strong>)</td>
+<td><strong>€0.1777</strong> / <strong>€0.0444</strong> / <strong>€0.4443</strong> ($0.20/$0.05/$0.50)</td>
+</tr>
+<tr>
+<td>Warm workload (§4)</td>
+<td><strong>€0.3696</strong> ($0.4159)</td>
+<td><strong>€0.5776</strong> ($0.65)</td>
+<td><strong>€0.1672</strong> ($0.1882)</td>
+<td><strong>€0.2088</strong> ($0.235)</td>
+</tr>
+<tr>
+<td>Cold workload (§4)</td>
+<td><strong>€0.4950</strong> ($0.5570)</td>
+<td><strong>€0.7776</strong> ($0.875)</td>
+<td><strong>€0.2200</strong> ($0.2476)</td>
+<td><strong>€0.2888</strong> ($0.325)</td>
+</tr>
+<tr>
+<td>Served revision</td>
+<td><strong>Not disclosed — unconfirmed</strong></td>
+<td><strong><code>-1017</code> by id</strong></td>
+<td>n/a (GLM)</td>
+<td>n/a (GLM)</td>
+</tr>
+<tr>
+<td>EU hosting [quoted]</td>
+<td>"The default GreenPT endpoint <strong>always uses EU inference</strong>" (Scaleway Paris + Inceptron/Tensorix/Melious Finland); US is a separate explicit endpoint</td>
+<td>"<strong>100% EU Sovereign Infrastructure</strong>", "<strong>3 EU Data Centre Regions</strong>" (Dublin, Helsinki, Paris)</td>
+<td>(same GreenPT column)</td>
+<td>(same TensorX column)</td>
+</tr>
+</tbody>
+</table>
+<p>(The prompt's "$0.13 cache read" is TensorX's <strong>website-rounded</strong> figure; the API's exact <code>cache_read_input_token_cost</code> is $0.125 [measured]. Using $0.13 would give warm $0.6530 — a &lt;1% difference.)</p>
+<p><strong>The revision wrinkle (why like-for-like comparison stops here):</strong></p>
+<ul>
+<li><strong>TensorX names the snapshot:</strong> it serves <code>deepseek/deepseek-v4.1-flash-1017</code> and <code>deepseek/deepseek-v4.1-flash</code> as <strong>distinct ids</strong> at identical prices, and its homepage banner says the 1017 revision went live "the same day it dropped" [quoted, part A].</li>
+<li><strong>GreenPT documents no revision:</strong> no snapshot, revision, weights, or "1017" string anywhere in its Model Cards, model guide, or catalog pages; <code>/v1/models</code> exposes no revision field; chat responses return <code>system_fingerprint: null</code> [measured, part A]. GreenPT's served DeepSeek revision was carried as <strong>UNVERIFIED</strong> in part A and remains so.</li>
+<li><strong>The catalog predates the release:</strong> GreenPT's changelog entry for <code>deepseek-v4.1-flash</code> is "<strong>11 September 2026 — New model</strong>", and its release post is dated September 11, 2026 — five weeks <strong>before</strong> DeepSeek shipped <code>-1017</code> on <strong>2026-10-17</strong>. Fresh merge-session evidence: the <code>created</code> timestamp on GreenPT's <code>/v1/models</code> entry for <code>deepseek-v4.1-flash</code> decodes (milliseconds) to <strong>2026-09-11 00:00 UTC</strong> [measured 2026-10-19] — the entry was created on launch day and never bumped past the 1017 release.</li>
+<li><strong>Consequence:</strong> GreenPT's price advantage is real, but its served snapshot is unconfirmed — the cheapest cell in the table may or may not be the <code>-1017</code> build (§5.2). Cheapest is not equivalent if the snapshot differs.</li>
+</ul>
+<hr>
+<h2 id="3-provider-matrix-merged-parts-ac">3. Provider matrix (merged parts A–C)</h2>
+<p>Every row read <strong>2026-10-19</strong>. Prices are exactly as recorded in the parts — label in/out/cached per 1M tokens, native currency, no rounding. "n/a" = no cached-input price published. Target-model coverage is abbreviated to the DeepSeek-V4.1/GLM rows the prompt asks about plus the scarce open-weight models named in the parts.</p>
+<table>
+<thead>
+<tr>
+<th>Provider (HQ)</th>
+<th>EU hosting story (quoted where it matters)</th>
+<th>Target models served — in/cached/out</th>
+<th>Source (read 2026-10-19)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GreenPT</strong> (GreenPT BV; HQ country not stated on the pages read)</td>
+<td>"The default GreenPT endpoint <strong>always uses EU inference</strong>" — sub-processors: Scaleway (Paris, ISO 27001), Inceptron/Tensorix/Melious (Finland); US is a separate explicit endpoint</td>
+<td>31 LLM ids: <code>deepseek-v4.1-flash</code> €0.22/€0.011c/€1.10 (rev. undisclosed); <code>glm-5.3-flash</code> €0.11/€0.022c/€0.44; <code>glm-5.3</code> €1.10/€0.275c/€4.40; <code>kimi-k3</code> €3.30/€0.825c/€16.50; <code>minimax-m3</code> €0.44/€0.11c/€2.20; <code>qwen3.5-397b-a17b</code> €0.70/—/€4.35; <code>qwen3.6-35b-a3b</code> €0.30/—/€1.80; <code>gpt-oss-120b</code> €0.20/—/€0.70; <code>llama-3.3-70b-instruct</code> €1.10/—/€1.10; <code>gemma4</code> €0.50/—/€1.50; <code>mistral-medium-3.5-128b</code> €1.80/—/€9.00</td>
+<td>api.eu.greenpt.ai/v1/pricing; docs.greenpt.ai/pricing</td>
+</tr>
+<tr>
+<td><strong>TensorX</strong> (TensorX Ltd, Dublin, Ireland; no. 796387)</td>
+<td>"<strong>100% EU Sovereign Infrastructure</strong>", "<strong>3 EU Data Centre Regions</strong>" (Dublin, Helsinki, Paris); no per-request region selector / routing unpublished</td>
+<td>16 ids: <code>deepseek-v4.1-flash-1017</code> <strong>$0.50/$0.125c/$1.50</strong> (fp8); <code>deepseek-v4.1-flash</code> $0.50/$0.125c/$1.50; <code>glm-5.3-flash</code> $0.20/$0.05c/$0.50; <code>glm-5.3</code> $1.75/$0.4375c/$4.50; <code>kimi-k3</code> $3.00/$0.75c/$15.00; <code>minimax-m3</code> $0.40/$0.10c/$2.00; <code>qwen3.8-flash-next</code> $0.20/$0.05c/$0.50</td>
+<td>api.tensorx.ai/v1/model/info; tensorx.ai/pricing</td>
+</tr>
+<tr>
+<td><strong>Nebius</strong> (Amsterdam, Netherlands; Nasdaq: NBIS)</td>
+<td>Per-model region pinned in first-party <code>models_info</code> JSON — but <strong>all DeepSeek-V4.1 and GLM-5.3 rows sit in <code>us-north1</code> (US)</strong>; EU-resident rows elsewhere only (Kimi-K3 FR, Qwen3.5/gpt-oss/GLM-5.1 FI)</td>
+<td>DeepSeek-V4.1-Flash $0.30/n-a/$1.20 (US); GLM-5.3-Flash $0.15/n-a/$0.50 (US); GLM-5.3 $1.40/n-a/$4.40 (US); Kimi-K3 $3.00/n-a/$15.00 (FR); Qwen3.5-397B-A17B $0.60/n-a/$3.60 (FI); gpt-oss-120b $0.15/n-a/$0.60 (FI); Qwen3-Embedding-8B $0.01 (FI). <strong>No cached-input field at all; no <code>-1017</code> id</strong></td>
+<td>tokenfactory.nebius.com/api/public/models_info</td>
+</tr>
+<tr>
+<td><strong>Scaleway</strong> (Paris, France)</td>
+<td>"<strong>All hosted in Europe</strong>"; price table tagged "Region: Paris"; own data centers</td>
+<td><code>deepseek-v4.1-flash</code> €0.60/€0.12c/€1.80 (rev. unlabeled); <code>glm-5.3</code> €1.80/—/€5.50 (no flash tier); <code>qwen3.6-35b-a3b</code> €0.25/—/€1.50 (only EU-native surveyed with it); <code>qwen3.5-397b-a17b</code> €0.60/—/€3.60; <code>gpt-oss-120b</code> €0.15/—/€0.60; <code>gemma-4-26b-a4b-it</code> €0.25/—/€0.50; <code>mistral-medium-3.5-128b</code> €1.50/—/€7.50; <code>llama-3.3-70b-instruct</code> €0.90/—/€0.90; embeddings €0.10. Batches −50%; free 1M-token tier. Not: Kimi K3, MiniMax</td>
+<td>scaleway.com/en/pricing/model-as-a-service/</td>
+</tr>
+<tr>
+<td><strong>OVHcloud</strong> (Roubaix, France)</td>
+<td>Every catalog model carries <code>"datacenters":[{"country_code":"FR"}]</code> in the page's embedded JSON [measured, part B]; no explicit residency sentence found</td>
+<td>16-model catalog: <code>gpt-oss-120b</code> €0.08/—/€0.40 (cheapest EU row); <code>qwen3.5-397b-a17b</code> €0.60/—/€3.60; <code>llama-3.3-70b</code> €0.67/—/€0.67; <code>qwen3.6-27b</code> €0.40/—/€2.70; <code>bge-multilingual-gemma2</code> €0.01. Not: DeepSeek, GLM, Kimi, MiniMax, Mistral Med 3.5, Gemma 4, Qwen3.6-35B-A3B</td>
+<td>endpoints.ai.cloud.ovh.net/</td>
+</tr>
+<tr>
+<td><strong>IONOS</strong> (IONOS Cloud GmbH, Germany)</td>
+<td>"<strong>All inference is performed in IONOS CLOUD data centers in Germany, and your prompts and the generated outputs are processed there and nowhere else</strong>" [quoted — strongest wording found]</td>
+<td><code>gpt-oss-120b</code> €0.15/—/€0.65; <code>llama-3.3-70b</code> €0.65/—/€0.65; <code>qwen3.5-397b-a17b</code> €0.60/—/€3.60; <code>qwen3.8-27b</code> €0.40/—/€2.70; LightOnOCR 2 €0.15/—/€0.30. Not: DeepSeek, GLM, Kimi, MiniMax, Mistral Med, Gemma 4</td>
+<td>docs.ionos.com/…/ionos-cloud-eur-en.md</td>
+</tr>
+<tr>
+<td><strong>STACKIT</strong> (Schwarz Digits, Germany; region EU01)</td>
+<td>Data-sovereign Schwarz cloud; "Your data and queries are <strong>neither stored</strong> nor <strong>used to train models</strong>"; every row tagged Region EU01 (Germany South)</td>
+<td><code>gemma-4-31b</code> €0.45/—/€0.65; <code>gpt-oss-120b</code> €0.45/—/€0.65; <code>llama-3.3-70b</code> FP8 €0.45/—/€0.65; <code>qwen3.8-27b</code> €0.45/—/€0.65; <code>qwen3.6-27b</code> €0.45/—/€0.65. Not: DeepSeek, GLM, Kimi, MiniMax, Qwen3.5-397B</td>
+<td>stackit.com/en/products/data-ai/stackit-ai-model-serving</td>
+</tr>
+<tr>
+<td><strong>Mistral</strong> (Paris, France)</td>
+<td>Global endpoint: "<em>Mistral does not commit to a specific inference location</em>"; EU endpoint <code>api.eu.mistral.ai</code> = "Multiple data centers in EU and EFTA countries" at <strong>1.1×</strong> list price; Agents/Batch/Files unavailable regional</td>
+<td>Own: Mistral Medium 3.5 $1.5/$0.15c/$7.5; Large 4 (Sale) $0.68/$0.07c/$2.09; Small 4 $0.15/$0.015c/$0.6. Third-party: <strong>Z.ai GLM 5.3 $1.4/$0.14c/$4.4</strong>. Batch −50%. Not: DeepSeek, Kimi, Qwen, Llama, GPT-OSS</td>
+<td>docs.mistral.ai/inference/pricing</td>
+</tr>
+<tr>
+<td><strong>Prem</strong> (Lugano, <strong>Switzerland — EFTA, not EU; flagged</strong>)</td>
+<td>"ZDR partners operate in the European Union (<code>eu</code>), Switzerland (<code>ch</code>), and the United Kingdom (<code>uk</code>). The <code>regions</code> field is the current source of truth" — region string is coarse <code>eu</code>, no country/datacenter named; per-key catalog</td>
+<td><strong><code>deepseek-v4.1-flash-1017</code> $0.30/$0.01c/$1.20 ZDR, region <code>eu</code></strong>; plain <code>deepseek-v4.1-flash</code> same price <code>eu</code>; confidential alias $0.35/—/$1.40; <code>glm-5.3-flash</code> $0.22/$0.044c/$0.52 <code>eu</code>; <code>glm-5.2</code> $1.50/$0.28c/$4.50; <code>kimi-k3</code> $3.50/$0.35c/$15.25 <code>eu</code>; <code>qwen38-24t</code> $2.50/$0.25c/$6.00 <code>eu</code></td>
+<td>docs.prem.io/models-and-pricing.md</td>
+</tr>
+<tr>
+<td><strong>Alibaba Model Studio</strong> (China; Frankfurt workspace)</td>
+<td>Frankfurt workspace described as executing inference in-region; but the target rows are priced under its "<strong>Global</strong>" scope — <strong>residency for Global-scope calls not documented</strong> (part C uncertainty); peak 08:00–22:00 UTC+8, idle otherwise</td>
+<td>Frankfurt tab: <code>deepseek-v4.1-flash</code> / <strong><code>deepseek-v4.1-flash-1017</code></strong> $0.283 busy in / $0.141 idle / $1.131 busy out / $0.565 idle (no cache price published); <code>glm-5.3</code> $1.131/—/$3.957; <code>kimi-k3</code> $2.827/—/$14.133 (cache read $0.894, write $3.713); <code>qwen3.5-397b-a17b</code> $0.172/—/$1.032 (&lt;128K); <code>qwen3.6-35b-a3b</code> $0.248/—/$1.485. MiniMax: not on intl console</td>
+<td>alibabacloud.com/help/en/model-studio/model-pricing</td>
+</tr>
+<tr>
+<td><strong>AWS Bedrock EU</strong> (US)</td>
+<td>In-region EU rows in 5 EU price files (eu-central-1, eu-north-1, eu-west-1, eu-south-1, eu-west-2); flex/batch −50%, priority 1.75×</td>
+<td>In-region standard: DeepSeek <strong>V3.2</strong> $7.40/$22.20 (<strong>V4.1-Flash: not offered anywhere on Bedrock; no <code>-1017</code></strong>) ; GLM <strong>5</strong> $12.00/$38.40, GLM 4.7 Flash $0.80/$4.80 (<strong>GLM-5.3: not offered</strong>); <strong>Kimi K3 $33.00/$165.00</strong> (flex $16.50/$82.50); <strong>MiniMax M2.5 $3.60/$14.40</strong> (only M2.5 in the whole survey outside Alibaba Beijing); gpt-oss-120b $1.50–2.00/$6.00–7.90; Qwen3-235B-A22B; Llama 3.3 70B: <strong>no EU rows</strong></td>
+<td>AWS Price List bulk JSON (AmazonBedrock, pub. 2026-10-16); Bedrock region docs</td>
+</tr>
+<tr>
+<td><strong>Azure Foundry</strong> (US)</td>
+<td>"Data Zone" deployments: "data processed <strong>within any EU member nation</strong>" (Data Zone Standard — Europe, 12 EU regions); standard Global deployments carry no EU promise</td>
+<td>Data Zone EU: DeepSeek V3.2 $0.62/$0.31c/$1.85 (Fireworks-served meters); DeepSeek V4-Flash (0423/0731), V4-Pro $1.925/$3.828; Kimi K2.5/2.6/2.7 (no K3); Llama-3.3-70B; Mistral-Large-3; <strong>mistral-medium-3-5</strong>. <strong>No V4.1-Flash (no meters, no rows), no GLM/gpt-oss/Qwen/MiniMax/Gemma</strong></td>
+<td>Azure Retail Prices API; Microsoft Learn region tables</td>
+</tr>
+<tr>
+<td><strong>Fireworks AI</strong> (Redwood City, US)</td>
+<td>"US, EU, and APAC regions"; multi-regions (incl. EUROPE) "may run in <strong>any</strong> single region within that multi-region" — serverless calls <strong>not EU-pinned</strong>; single region <code>EU_FRANKFURT_1</code>; documented EU pinning = dedicated/PolicySettings; new-account serverless quota is GLOBAL</td>
+<td>Serverless: <strong>DeepSeek V4.1 Flash 1017 $0.30/$0.006c/$1.20</strong>; GLM 5.3 $1.40/$0.26c/$4.40; GLM 5.3 Flash $0.15/$0.03c/$0.50; Kimi K3 $3.00/$0.30c/$15.00; MiniMax M3 $0.30/$0.06c/$1.20; gpt-oss-120b $0.15/$0.015c/$0.60. Batch 50%. Not: Qwen3.5/3.6, Mistral Med 3.5, Llama 3.3, Gemma 4</td>
+<td>docs.fireworks.ai/serverless/pricing; docs.fireworks.ai/regions</td>
+</tr>
+<tr>
+<td><strong>DeepInfra</strong> (Palo Alto, US)</td>
+<td><strong>No region selection, no EU-hosting statement found — hosting region undocumented/unverified</strong></td>
+<td><code>deepseek-ai/DeepSeek-V4.1-Flash</code> <strong>and</strong> <code>-1017</code>: <strong>$0.20/n-a/$0.60</strong>; Llama-3.3-70B-Turbo $0.10/$0.32; gpt-oss-120b $0.037/$0.17 (cheapest anywhere); Gemma-4 listed (token prices unverified). Not: GLM-5.3, Kimi K3, MiniMax, Qwen3.5/3.6</td>
+<td>DeepInfra live models JSON (180 entries)</td>
+</tr>
+<tr>
+<td><strong>OpenRouter EU</strong> (OpenRouter LLC, US)</td>
+<td><code>https://eu.openrouter.ai</code> "serves <strong>only from EU/EEA + UK + CH</strong> shared inference endpoints" [measured]; 71-model EU catalog out of 468; main catalog has zero <code>:europe</code> model variants</td>
+<td>EU catalog: <code>z-ai/glm-5.3</code> <strong>$0.55/$0.18c/$1.00</strong> (cheapest EU-routed full GLM); <code>z-ai/glm-5.3-flash</code> $0.10/$0.075c/$0.69; <code>glm-5.2</code> $0.69/$0.14c/$2.52; <code>deepseek-v4-flash-0731</code> $0.13/$0.027c/$0.3996; <code>mistral-medium-3-5</code> $1.65/—/$8.25; <code>gpt-oss-120b</code> $0.15/—/$0.60. <strong>DeepSeek-V4.1-Flash (both ids) NOT in the EU catalog</strong>; no K3/MiniMax/Qwen3.5</td>
+<td>openrouter.ai/api/v1/models; eu.openrouter.ai</td>
+</tr>
+<tr>
+<td>DataCrunch/Verda (Finland)</td>
+<td>GPU-rental/body-shop only; pages JS-rendered, no per-token LLM rows observed</td>
+<td>—</td>
+<td>datacrunch.io/pricing; verda.cloud/pricing</td>
+</tr>
+<tr>
+<td>Gcore (Luxembourg)</td>
+<td>Everywhere Inference = dedicated models, "GPU per-second pricing" [quoted] — not pay-per-token</td>
+<td>—</td>
+<td>gcore.com/everywhere-inference</td>
+</tr>
+<tr>
+<td>Genesis Cloud (Germany)</td>
+<td>Site returned <strong>HTTP 522 on every attempt</strong> on 2026-10-19 — nothing verifiable; outage is the finding</td>
+<td>—</td>
+<td>genesiscloud.com/pricing</td>
+</tr>
+<tr>
+<td>Aleph Alpha (Heidelberg, Germany)</td>
+<td>Own sovereign models (Kolibri, Apache-2.0) for public sector; <strong>no third-party open-weight per-token hosting</strong></td>
+<td>—</td>
+<td>aleph-alpha.com/kolibri/</td>
+</tr>
+<tr>
+<td>LightOn (Paris, France)</td>
+<td>Model developer + enterprise platform; platform hosted "For the LightOn Suite platform: <strong>Scaleway SAS</strong> … Paris" [quoted]; its models consumed per-token <strong>via</strong> EU-native hosts (Scaleway lightonocr-3-0.8b €2.20; IONOS LightOnOCR 2 €0.15/€0.30)</td>
+<td>—</td>
+<td>lighton.ai/legal-notice</td>
+</tr>
+<tr>
+<td>Google Vertex AI (US)</td>
+<td>DeepSeek-V4.1-Flash priced $0.30/—/$1.20 (cache read $0.03) — but pinned to the <code>global</code> endpoint with an explicit <strong>no-residency</strong> statement → <strong>not an EU-residency option</strong>, regardless of price</td>
+<td>—</td>
+<td>Vertex AI pricing + data-residency docs</td>
+</tr>
+<tr>
+<td>IBM watsonx (US)</td>
+<td>Third-party catalog lacks all target models (only DeepSeek R1 distills, gpt-oss, Llama 3.3, mistral-large); per-token prices <strong>unverified</strong> (page JS-collapsed; docs HTTP 403)</td>
+<td>—</td>
+<td>watsonx catalog page</td>
+</tr>
+<tr>
+<td>Cloudflare Workers AI (US)</td>
+<td>Per-token prices on a global edge; <strong>no EU-residency option documented</strong></td>
+<td>GLM-5.3 $1.40/$0.26c/$4.40; GLM-5.3-flash $0.15/$0.03c/$0.50; deepseek v4-flash-0731 only ($0.44/$0.014c/$1.32) — <strong>no V4.1 row</strong>; no Kimi K3</td>
+<td>developers.cloudflare.com/workers-ai/platform/pricing/</td>
+</tr>
+<tr>
+<td>Together AI (US)</td>
+<td>Serverless has <strong>no region selection</strong>; "EU data residency is available only through dedicated endpoints or VPC deployments" [quoted, part C]; dedicated pricing unverified</td>
+<td>—</td>
+<td>Together privacy/data-usage docs</td>
+</tr>
+<tr>
+<td>Requesty (US)</td>
+<td>EU-routing gateway: "Route your AI traffic through Requesty's EU infrastructure in <strong>Frankfurt, Germany (AWS <code>eu-central-1</code>)</strong>" — two-layer caveat [quoted]: the EU endpoint keeps <em>Requesty's</em> processing in the EU; the model must also be EU-hosted or the request is forwarded outside the EU</td>
+<td>Coverage tracks the upstream EU-hosted catalogs above</td>
+<td>docs.requesty.ai (EU Routing)</td>
+</tr>
+<tr>
+<td>Portkey (US)</td>
+<td><strong>No EU-routing / EU-residency feature documented</strong> (full-text docs search)</td>
+<td>—</td>
+<td>portkey.ai/docs</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="4-cost-per-workload">4. Cost per workload</h2>
+<p><strong>Workload:</strong> 1,000,000 input tokens, of which <strong>600,000 are cache hits</strong>, plus <strong>250,000 output tokens</strong> ("warm"); and the same volumes with <strong>0</strong> cached tokens ("cold"). Reasoning tokens are billed as output on both probe providers, so the 250K output budget covers thinking + answer combined. Formula: warm = <code>0.4×in + 0.6×cached + 0.25×out</code>; cold = <code>1.0×in + 0.25×out</code>, using each vendor's per-1M rates from §3.</p>
+<p><strong>One currency (EUR), one FX rate:</strong> 1 EUR = 1.1253 USD (ECB reference, fixing 2026-10-16; read 2026-10-19); 1 USD ≈ €0.8887. Every number below is <strong>[our arithmetic]</strong> over the recorded prices — not a benchmark, not a vendor figure. Native currency in parentheses.</p>
+<p><strong>DeepSeek-V4.1-Flash class</strong> (recorded rates: GreenPT €0.22/€0.011c/€1.10 · Prem $0.30/$0.01c/$1.20 · Fireworks $0.30/$0.006c/$1.20 · Alibaba $0.283/$1.131 busy, no cache price · TensorX $0.50/$0.125c/$1.50 · Scaleway €0.60/€0.12c/€1.80):</p>
+<table>
+<thead>
+<tr>
+<th>Provider / id (snapshot status)</th>
+<th>Warm (≈ $)</th>
+<th>Cold (≈ $)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GreenPT</strong> <code>deepseek-v4.1-flash</code> (rev. unconfirmed)</td>
+<td><strong>€0.3696</strong> ($0.4159)</td>
+<td><strong>€0.4950</strong> ($0.5570)</td>
+</tr>
+<tr>
+<td><strong>Prem</strong> <code>deepseek-v4.1-flash-1017</code> ZDR, <code>eu</code> (verified id)</td>
+<td><strong>€0.3786</strong> ($0.426)</td>
+<td><strong>€0.5332</strong> ($0.60)</td>
+</tr>
+<tr>
+<td><strong>Fireworks</strong> "DeepSeek V4.1 Flash 1017", multi-region (id on pricing page; <strong>EU pinning unverified</strong>)</td>
+<td><strong>€0.3764</strong> ($0.4236)</td>
+<td><strong>€0.5332</strong> ($0.60)</td>
+</tr>
+<tr>
+<td><strong>Alibaba Frankfurt</strong> <code>deepseek-v4.1-flash-1017</code> (verified id; Global-scope residency undocumented)</td>
+<td>— †</td>
+<td><strong>€0.5028</strong> ($0.5657) busy; <strong>≈ €0.2508</strong> ($0.2822) idle hours</td>
+</tr>
+<tr>
+<td><strong>TensorX</strong> <code>deepseek/deepseek-v4.1-flash-1017</code> (verified id)</td>
+<td><strong>€0.5776</strong> ($0.65)</td>
+<td><strong>€0.7776</strong> ($0.875)</td>
+</tr>
+<tr>
+<td><strong>Scaleway</strong> <code>deepseek-v4.1-flash</code>, Paris region (rev. unlabeled)</td>
+<td><strong>€0.7620</strong> ($0.8575); Batches −50%: <strong>€0.3810</strong></td>
+<td><strong>€1.0500</strong> ($1.1816); batch: <strong>€0.5250</strong></td>
+</tr>
+</tbody>
+</table>
+<p>† Alibaba publishes no cache price on its DeepSeek Frankfurt row, so the 600K-cache-hit component cannot be priced; cache hits would bill at full input, making warm ≈ cold ($0.5657 busy) — interpretation, not a recorded price.</p>
+<p>Non-EU anchors, same formula: DeepInfra (both ids, $0.20/n-a/$0.60, region undocumented) cold ≈ <strong>€0.3110</strong> ($0.35) — no cache discount published; Nebius (US-pinned $0.30/$1.20) carries <strong>no cached-input field at all</strong>, so its warm cost is not computable. The cheapest -1017 row anywhere is OpenRouter-global's DeepInfra flex endpoint ($0.0784/$0.2352), which is a cross-region gateway price, not an EU one.</p>
+<p><strong>GLM-5.3-flash class</strong> (recorded rates: GreenPT €0.11/€0.022c/€0.44 · Fireworks $0.15/$0.03c/$0.50 · TensorX $0.20/$0.05c/$0.50 · Prem $0.22/$0.044c/$0.52 · OpenRouter EU $0.10/$0.075c/$0.69):</p>
+<table>
+<thead>
+<tr>
+<th>Provider / id</th>
+<th>Warm (≈ $)</th>
+<th>Cold (≈ $)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GreenPT</strong> <code>glm-5.3-flash</code></td>
+<td><strong>€0.1672</strong> ($0.1882)</td>
+<td><strong>€0.2200</strong> ($0.2476)</td>
+</tr>
+<tr>
+<td><strong>Fireworks</strong> GLM 5.3 Flash, multi-region (EU pinning unverified)</td>
+<td><strong>€0.1804</strong> ($0.203)</td>
+<td><strong>€0.2444</strong> ($0.275)</td>
+</tr>
+<tr>
+<td><strong>TensorX</strong> <code>z-ai/glm-5.3-flash</code></td>
+<td><strong>€0.2088</strong> ($0.235)</td>
+<td><strong>€0.2888</strong> ($0.325)</td>
+</tr>
+<tr>
+<td><strong>Prem</strong> <code>glm-5.3-flash</code>, <code>eu</code></td>
+<td><strong>€0.2172</strong> ($0.2444)</td>
+<td><strong>€0.3110</strong> ($0.35)</td>
+</tr>
+<tr>
+<td><strong>OpenRouter EU</strong> <code>z-ai/glm-5.3-flash</code></td>
+<td><strong>€0.2288</strong> ($0.2575)</td>
+<td><strong>€0.2422</strong> ($0.2725)</td>
+</tr>
+</tbody>
+</table>
+<p><em>Footnote (merge-session re-probe):</em> OpenRouter's live EU endpoint returned <code>glm-5.3-flash</code> output at <strong>$0.552</strong> per 1M on 2026-10-19, vs the <strong>$0.69</strong> recorded in part C (same date; all other fields match). The recorded $0.69 is kept above. With $0.552 the row becomes warm ≈ €0.1982 / cold ≈ €0.2115 — which would make OpenRouter EU the <em>cold</em>-cheapest GLM-flash row, marginally below GreenPT (€0.2200) but still ~18% above GreenPT warm. The ranking of every other row is unaffected. Re-check before committing volume.</p>
+<p>Full GLM-5.3 (non-flash) EU-routed rows for reference [our arithmetic, recorded prices]: OpenRouter EU <strong>$0.55/$0.18c/$1.00</strong> (cheapest EU-routed by a wide margin) · Alibaba Frankfurt $1.131/$3.957 (Global-scope caveat) · GreenPT €1.10/€0.275c/€4.40 (≈ $1.24/$4.95) · TensorX $1.75/$0.4375c/$4.50 · Mistral $1.4/$0.14c/$4.4 (EU endpoint +10%) · Scaleway €1.80/€5.50 · Nebius $1.40/$4.40 (US-pinned) · Cloudflare $1.40/$0.26c/$4.40 (no residency).</p>
+<p><strong>Read-out</strong> (our arithmetic): GreenPT wins both classes as seen from Europe — warm DeepSeek €0.3696 vs TensorX's €0.5776 (<strong>1.56×</strong>) and warm GLM-flash €0.1672 vs €0.2088 (<strong>1.25×</strong>). Among <strong>verified <code>-1017</code></strong> options, Prem's <code>eu</code> row (€0.3786 warm) undercuts TensorX by <strong>35%</strong> and is within €0.01 of Fireworks' multi-region row (whose EU pinning is unverified). Scaleway buys unambiguous Paris-residency at 2.06× GreenPT warm — but its −50% Batches API closes the gap on batch-shaped workloads. Caching changes the shape of the bill more than the ranking (it cuts ~25% off GreenPT's DeepSeek, ~26% off TensorX's).</p>
+<hr>
+<h2 id="5-availability-and-revision-axis">5. Availability and revision axis</h2>
+<h3 id="51-target-model-list-vs-who-serves-it-compact">5.1 Target-model list vs who serves it (compact)</h3>
+<table>
+<thead>
+<tr>
+<th>Target model</th>
+<th>Served under EU hosting (provider: price)</th>
+<th>Served only outside the EU / region undocumented</th>
+<th>Not offered in the survey</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DeepSeek-V4.1-Flash (incl. -1017)</strong></td>
+<td>GreenPT €0.22/0.011c/1.10 (rev. unconf.); TensorX $0.50/0.125c/1.50 (both ids); Scaleway €0.60/0.12c/1.80 (rev. unlabeled); Prem <code>eu</code> $0.30/0.01c/1.20 (+ 1017 id); Alibaba Frankfurt $0.283b/$0.141i in, $1.131b/$0.565i out (Global-scope caveat)</td>
+<td>DeepInfra $0.20/—/0.60 (region undocumented); OpenRouter global-only endpoints (e.g. DeepInfra flex $0.0784/$0.2352); Nebius $0.30/$1.20 (US-pinned); Vertex $0.30/$1.20 via <code>global</code> (explicit no-residency); Fireworks $0.30/0.006c/1.20 (EU pinning unverified)</td>
+<td>AWS Bedrock, Azure, Cloudflare, watsonx, IONOS, OVH, STACKIT, Mistral, OpenRouter EU catalog</td>
+</tr>
+<tr>
+<td><strong>GLM-5.3-flash</strong></td>
+<td>GreenPT €0.11/0.022c/0.44; TensorX $0.20/0.05c/0.50; Prem <code>eu</code> $0.22/0.044c/0.52; OpenRouter EU $0.10/0.075c/0.69</td>
+<td>Nebius $0.15/—/$0.50 (US); Fireworks $0.15/0.03c/0.50 (EU pinning unverified); Cloudflare $0.15/0.03c/0.50 (no residency)</td>
+<td>Scaleway, OVH, IONOS, STACKIT, Mistral</td>
+</tr>
+<tr>
+<td><strong>GLM-5.3 (full)</strong></td>
+<td>OpenRouter EU <strong>$0.55/0.18c/1.00</strong>; GreenPT €1.10/0.275c/4.40; Scaleway €1.80/5.50; Alibaba Frankfurt $1.131/3.957 (caveat); Mistral $1.4/0.14c/4.4 (EU endpoint +10%); TensorX $1.75/0.4375c/4.50</td>
+<td>Nebius (US); Cloudflare (no residency); Fireworks (EU pinning unverified); Vertex (GLM 5.2 only, <code>global</code>)</td>
+<td>IONOS, OVH, STACKIT</td>
+</tr>
+<tr>
+<td><strong>Kimi K3</strong></td>
+<td>GreenPT €3.30/0.825c/16.50; TensorX $3.00/0.75c/15.00; Nebius FR $3.00/—/$15.00; AWS Bedrock EU in-region $33.00/$165.00 (flex/batch $16.50/$82.50); Prem <code>eu</code> $3.50/0.35c/15.25; Alibaba Frankfurt $2.827/14.133 (caveat)</td>
+<td>—</td>
+<td>Scaleway, OVH, IONOS, STACKIT, Mistral, OpenRouter EU, Cloudflare, DeepInfra</td>
+</tr>
+<tr>
+<td><strong>MiniMax M2.5</strong></td>
+<td>AWS Bedrock EU $3.60/$14.40 (in-region, all 5 EU regions)</td>
+<td>Alibaba Beijing only ($0.304/$1.213)</td>
+<td>everywhere else; M3 only at GreenPT/TensorX/Nebius US/Fireworks</td>
+</tr>
+<tr>
+<td><strong>Qwen3.5-397B-A17B</strong></td>
+<td>GreenPT €0.70/—/4.35; Scaleway €0.60/3.60; OVH €0.60/3.60; IONOS €0.60/3.60; Alibaba Frankfurt $0.172/1.032 (&lt;128K); Nebius FI $0.60/3.60</td>
+<td>—</td>
+<td>Prem, Mistral, Bedrock, OpenRouter EU</td>
+</tr>
+<tr>
+<td><strong>Qwen3.6-35B-A3B</strong></td>
+<td>Scaleway €0.25/—/1.50 (the only EU-native); Alibaba Frankfurt $0.248/1.485 (caveat); GreenPT €0.30/—/1.80</td>
+<td>—</td>
+<td>everywhere else</td>
+</tr>
+<tr>
+<td><strong>Mistral Medium 3.5</strong></td>
+<td>Mistral own $1.5/0.15c/7.5 (EU endpoint +10%); Scaleway €1.50/7.50; Azure Data Zone EU; OpenRouter EU $1.65/—/8.25; GreenPT €1.80/—/9.00 ("not recommended")</td>
+<td>—</td>
+<td>OVH, IONOS, STACKIT, Bedrock</td>
+</tr>
+<tr>
+<td><strong>Llama 3.3 70B</strong></td>
+<td>GreenPT €1.10/—/1.10; Scaleway €0.90/0.90; OVH €0.67/0.67; IONOS €0.65/0.65; STACKIT €0.45/0.65; Azure Data Zone EU</td>
+<td>DeepInfra Turbo $0.10/0.32 (region undocumented)</td>
+<td><strong>AWS Bedrock EU</strong> (no EU price rows at all), OpenRouter EU</td>
+</tr>
+<tr>
+<td><strong>GPT-OSS-120B</strong></td>
+<td>OVH <strong>€0.08/—/0.40</strong> (cheapest EU); Scaleway €0.15/0.60; IONOS €0.15/0.65; GreenPT €0.20/—/0.70; STACKIT €0.45/0.65; OpenRouter EU $0.15/—/0.60; Nebius FI $0.15/0.60; Fireworks $0.15/0.015c/0.60 (pinning unverified); Bedrock EU $1.50–2.00/$6.00–7.90</td>
+<td>DeepInfra $0.037/0.17 (region undocumented)</td>
+<td>Azure, Mistral, Vertex</td>
+</tr>
+<tr>
+<td><strong>Gemma 4</strong></td>
+<td>Scaleway 26B-A4B €0.25/—/0.50; STACKIT 31B €0.45/0.65; GreenPT gemma4 €0.50/—/1.50</td>
+<td>DeepInfra (listed; token prices unverified)</td>
+<td>Bedrock (Google-only license), all others</td>
+</tr>
+<tr>
+<td><strong>Embeddings (bge-multilingual-gemma2 + qwen3-embedding-8b)</strong></td>
+<td>bge: Scaleway €0.10, OVH €0.01; qwen3-emb-8b: Scaleway €0.10, OVH €0.10, Nebius FI $0.01, GreenPT €0.25, TensorX $0.02</td>
+<td>IONOS/STACKIT serve only the multimodal Qwen3-<strong>VL</strong>-Embedding-8B variant</td>
+<td>Mistral, Prem, Bedrock</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-revision-status-of-deepseek-v41-flash-who-serves-1017">5.2 Revision status of DeepSeek-V4.1-Flash (who serves <code>-1017</code>?)</h3>
+<p>The <code>-1017</code> snapshot was released by DeepSeek on <strong>2026-10-17</strong>. Two days later, the survey splits three ways — and this matters, because the cheapest row is not equivalent if the snapshot differs:</p>
+<ul>
+<li><strong>Serves <code>-1017</code> verifiably, by model id:</strong> <strong>TensorX</strong> (<code>deepseek/deepseek-v4.1-flash-1017</code>, distinct id, $0.50/$0.125c/$1.50; homepage banner "live, the same day it dropped" [quoted]); <strong>Alibaba Frankfurt</strong> (<code>deepseek-v4.1-flash-1017</code> on the pricing page dated "Last Updated: Oct 19, 2026"; Global-scope residency undocumented); <strong>Prem</strong> (<code>deepseek-v4.1-flash-1017</code> ZDR, region <code>eu</code>, $0.30/$0.01c/$1.20); <strong>Fireworks</strong> ("DeepSeek V4.1 Flash 1017" on its serverless pricing page, $0.30/$0.006c/$1.20 — but serverless multi-region EU pinning unverified); <strong>DeepInfra</strong> (<code>deepseek-ai/DeepSeek-V4.1-Flash-1017</code> in the live models JSON, re-verified 2026-10-19 — region undocumented).</li>
+<li><strong>Serves the model but revision unverifiable:</strong> <strong>GreenPT</strong> (no revision disclosed anywhere; catalog entry <code>created</code> 2026-09-11, <code>system_fingerprint: null</code> — could be the Sept build or <code>-1017</code>); <strong>Scaleway</strong> (row has no revision suffix); <strong>Nebius</strong> ("DeepSeek V4.1 Flash" with no <code>-1017</code> anywhere in its 28-model catalog); <strong>Vertex</strong> (<code>global</code> endpoint, revision unspecified).</li>
+<li><strong>Known stale / older snapshots only:</strong> <strong>AWS Bedrock</strong> (DeepSeek V3.1/V3.2 only); <strong>Azure</strong> (V4-Flash of 2026-04-23 and -0731, V4-Pro — no V4.1 at all); <strong>Cloudflare</strong> (v4-flash-0731 / v4-pro-0813 only); <strong>watsonx</strong> (R1 distills only); OpenRouter's <strong>EU</strong> catalog (no V4.1 at all; only <code>deepseek-v4-flash-0731</code>).</li>
+</ul>
+<p><strong>Bottom line:</strong> the cheapest verified-<code>-1017</code> row in an EU-resident region is <strong>Prem</strong> (warm ≈ €0.3786); GreenPT is cheaper still (€0.3696) but its snapshot is unconfirmed; TensorX is the most expensive of the three dedicated <code>eu</code>-region options while being the one whose 1017 status was never in doubt.</p>
+<hr>
+<h2 id="6-ranked-verdict">6. Ranked verdict</h2>
+<p><strong>Best price-to-availability overall: GreenPT.</strong> For the buyer's two model classes it is simultaneously the cheapest (warm €0.3696 DeepSeek, €0.1672 GLM-flash), EUR-billed, EU-inference-by-default with a published sub-processor list (Scaleway Paris + three Finnish providers), and the broadest EU-resident catalog (31 LLM ids — every target family of this survey is served, including MiniMax-M3, Qwen3.6-35B-A3B, and both target embeddings). Its single disqualifier for a snapshot-purist is the unconfirmed DeepSeek revision (§2). The user's cost question is already answered by their incumbent configuration.</p>
+<ul>
+<li><strong>Cheapest credible DeepSeek-V4.1-Flash (<code>-1017</code>) in the EU: Prem, <code>deepseek-v4.1-flash-1017</code>, region <code>eu</code>, $0.30/$0.01c/$1.20 (warm ≈ €0.3786).</strong> It beats TensorX by ~35% for the same verified snapshot id. Trade-offs: Prem is Swiss-headquartered (EFTA — outside this survey's strict EU-only scope, flagged in part B), the region is a coarse <code>eu</code> string with no datacenter named, and the catalog is per-API-key. Fireworks matches the price band but does not guarantee EU pinning on serverless; Alibaba Frankfurt undercuts everyone at idle hours but publishes no cache price and no Global-scope residency promise.</li>
+<li><strong>Cheapest GLM-5.3-class in the EU: GreenPT <code>glm-5.3-flash</code> (€0.11/€0.022c/€0.44; warm €0.1672)</strong> — no EU-hosted rival comes within 8%; OpenRouter EU is the value pick for <strong>full</strong> GLM-5.3 ($0.55/$1.00, roughly half of every other EU-routed row), with the caveat of its output-price volatility (§4 footnote).</li>
+<li><strong>Broadest open-weight catalog under EU hosting: GreenPT (31 LLM ids)</strong> — ahead of TensorX (16) and Scaleway (the deepest first-party EU-owned list, plus the only EU-native Qwen3.6-35B-A3B). Trade-off: GreenPT's breadth rides on sub-processors, so the residency chain is one hop longer than Scaleway's.</li>
+<li><strong>Strongest EU-residency guarantee: IONOS</strong> — "All inference is performed in IONOS CLOUD data centers in Germany, and your prompts and the generated outputs are processed there and nowhere else" — but it serves <strong>none</strong> of the target models. For the target models specifically: <strong>Scaleway</strong> (own Paris data centers, region named on the price table) is the strongest guarantee that actually serves DeepSeek/GLM; GreenPT's EU default is contractual (sub-processors) rather than self-operated.</li>
+<li><strong>Best option if non-EU inference is acceptable: DeepInfra</strong> — $0.20/—/$0.60 for both DeepSeek-V4.1 ids (cold ≈ €0.3110, ~37% below GreenPT cold) and $0.037/$0.17 gpt-oss-120b, with the explicit caveat that its hosting region is undocumented/unverified; through OpenRouter's global (non-EU) endpoints the DeepInfra flex rate drops to $0.0784/$0.2352. This is the cheap end of the market the survey exists to bound: roughly 2× cheaper than GreenPT on input, at the cost of any residency story.</li>
+</ul>
+<hr>
+<h2 id="7-verify-this-yourself">7. Verify this yourself</h2>
+<p>All commands are read-only GETs. API keys are referenced as environment variables — never paste a literal key.</p>
+<pre><code class="language-bash"># GreenPT — full price list (docs.greenpt.ai/regions calls this endpoint &quot;the authoritative price list&quot;)
+curl -s -H &quot;Authorization: Bearer $GREENPT_API_KEY&quot; https://api.eu.greenpt.ai/v1/pricing | python3 -m json.tool | grep -A6 '&quot;deepseek-v4.1-flash&quot;'
+# GreenPT — catalog timestamps (created is in MILLISECONDS; the DeepSeek entry lands on 2026-09-11)
+curl -s -H &quot;Authorization: Bearer $GREENPT_API_KEY&quot; https://api.eu.greenpt.ai/v1/models \
+  | python3 -c &quot;import json,sys,datetime;[print(m['id'],datetime.datetime.fromtimestamp(m['created']/1000,datetime.timezone.utc).strftime('%Y-%m-%d')) for m in json.load(sys.stdin)['data'] if 'deepseek' in m['id']]&quot;
+
+# TensorX — model info (prices ×1e6 = cost per 1M tokens; note there is NO /v1/pricing endpoint — it returns 403)
+curl -s -H &quot;Authorization: Bearer $TENSORX_API_KEY&quot; https://api.tensorx.ai/v1/model/info | python3 -m json.tool
+
+# Scaleway — Generative APIs price table (region Paris; look for deepseek-v4.1-flash)
+curl -s https://www.scaleway.com/en/pricing/model-as-a-service/ | grep -io 'deepseek-v4.1-flash[^&lt;]*'
+# Nebius — first-party model/region JSON (check the regions[] country code on DeepSeek/GLM rows)
+curl -s https://tokenfactory.nebius.com/api/public/models_info | python3 -m json.tool | less
+# OpenRouter — main catalog (468 models) and the EU-only endpoint (71 models)
+curl -s https://openrouter.ai/api/v1/models | python3 -c &quot;import json,sys;print(len(json.load(sys.stdin)['data']))&quot;
+curl -s https://eu.openrouter.ai/api/v1/models | python3 -m json.tool | grep -B2 -A8 'glm-5.3'
+
+# ECB FX reference used for every currency conversion in this note (expect USD rate 1.1253, fixing 2026-10-16 or later)
+curl -s https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml | grep -o &quot;currency='USD' rate='[0-9.]*'&quot;
+curl -s &quot;https://api.frankfurter.dev/v1/latest?base=EUR&amp;symbols=USD&quot;
+</code></pre>
+<p>Caveat learned while verifying: the OVHcloud catalog's embedded datacenter JSON (<code>"country_code":"FR"</code>) was <strong>not</strong> retrievable via plain <code>curl</code> on the merge date (empty payload), although part B extracted it from the same page's payload earlier the same day — if your curl also returns nothing, check the page in a JS-capable browser instead. Non-GET verification is on each vendor's own pricing page: <a href="https://www.scaleway.com/en/pricing/model-as-a-service/">Scaleway</a>, <a href="https://endpoints.ai.cloud.ovh.net/">OVHcloud catalog</a>, <a href="https://www.alibabacloud.com/help/en/model-studio/model-pricing">Alibaba Model Studio pricing</a>, <a href="https://docs.fireworks.ai/serverless/pricing">Fireworks serverless pricing</a>, <a href="https://docs.prem.io/models-and-pricing.md">Prem models &amp; pricing</a>, <a href="https://docs.mistral.ai/inference/pricing">Mistral pricing</a>.</p>
+<hr>
+<h2 id="sources">Sources</h2>
+<p>All URLs read <strong>2026-10-19</strong> unless the page carries its own later date (noted where it does).</p>
+<p><strong>Part A — GreenPT + TensorX (first-party):</strong> <a href="https://docs.greenpt.ai/pricing">docs.greenpt.ai/pricing</a> · <a href="https://docs.greenpt.ai/model-cards">docs.greenpt.ai/model-cards</a> · <a href="https://docs.greenpt.ai/regions">docs.greenpt.ai/regions</a> · <a href="https://docs.greenpt.ai/privacy/locations">docs.greenpt.ai/privacy/locations</a> · <a href="https://docs.greenpt.ai/privacy/processor">docs.greenpt.ai/privacy/processor</a> · <a href="https://docs.greenpt.ai/deepseek-v4-1-flash">docs.greenpt.ai/deepseek-v4-1-flash</a> · <a href="https://docs.greenpt.ai/compression-models">docs.greenpt.ai/compression-models</a> · <a href="https://greenpt.com/models">greenpt.com/models</a> · measured: <code>GET https://api.eu.greenpt.ai/v1/pricing</code>, <code>GET https://api.eu.greenpt.ai/v1/models</code>, two <code>POST /v1/chat/completions</code> probes · <a href="https://tensorx.ai/pricing">tensorx.ai/pricing</a> · <a href="https://tensorx.ai/models">tensorx.ai/models</a> · <a href="https://tensorx.ai/about">tensorx.ai/about</a> · <a href="https://tensorx.ai/privacy">tensorx.ai/privacy</a> · <a href="https://tensorx.ai/terms">tensorx.ai/terms</a> · <a href="https://tensorx.ai/models/deepseek--deepseek-v4.1-flash-1017/">tensorx.ai/models/deepseek--deepseek-v4.1-flash-1017/</a> · <a href="https://docs.tensorx.ai/billing">docs.tensorx.ai/billing</a> · <a href="https://docs.tensorx.ai/api-reference/model-deprecation">docs.tensorx.ai/api-reference/model-deprecation</a> · <a href="https://docs.tensorx.ai/api-reference/prompt-caching">docs.tensorx.ai/api-reference/prompt-caching</a> · <a href="https://docs.tensorx.ai/llms.txt">docs.tensorx.ai/llms.txt</a> · measured: <code>GET https://api.tensorx.ai/v1/models</code>, <code>GET https://api.tensorx.ai/v1/model/info</code>, two chat probes.</p>
+<p><strong>Part B — EU-native providers (first-party):</strong> Nebius: <code>https://tokenfactory.nebius.com/api/public/models_info</code> (first-party JSON, 28 entries) · <a href="https://nebius.com/about">nebius.com/about</a> · Scaleway: <a href="https://www.scaleway.com/en/pricing/model-as-a-service/">scaleway.com/en/pricing/model-as-a-service/</a> · <a href="https://www.scaleway.com/en/docs/generative-apis/faq/">scaleway.com/en/docs/generative-apis/faq/</a> · OVHcloud: <a href="https://endpoints.ai.cloud.ovh.net/">endpoints.ai.cloud.ovh.net/</a> (catalog HTML incl. embedded deployment metadata) · Mistral: <a href="https://docs.mistral.ai/inference/pricing">docs.mistral.ai/inference/pricing</a> · <a href="https://docs.mistral.ai/inference/regional-inference.md">docs.mistral.ai/inference/regional-inference.md</a> · <a href="https://docs.mistral.ai/guides/batch-inference/">docs.mistral.ai/guides/batch-inference/</a> · <a href="https://docs.mistral.ai/llms.txt">docs.mistral.ai/llms.txt</a> · IONOS: <a href="https://docs.ionos.com/cloud/support/general-information/price-list/ionos-cloud-eur-en.md">docs.ionos.com/cloud/support/general-information/price-list/ionos-cloud-eur-en.md</a> · <a href="https://docs.ionos.com/cloud/ai/ai-model-hub/governance-and-compliance/data-handling.md">docs.ionos.com/cloud/ai/ai-model-hub/governance-and-compliance/data-handling.md</a> · STACKIT: <a href="https://stackit.com/en/products/data-ai/stackit-ai-model-serving">stackit.com/en/products/data-ai/stackit-ai-model-serving</a> · <a href="https://docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/">docs.stackit.cloud/products/data-and-ai/ai-model-serving/basics/available-shared-models/</a> · <a href="https://stackit.com/en/asset/download/37788/file/STACKIT_price_list.pdf?version=24">STACKIT price list PDF</a> (compute-only) · Gcore: <a href="https://gcore.com/everywhere-inference">gcore.com/everywhere-inference</a> · <a href="https://gcore.com/about">gcore.com/about</a> · DataCrunch/Verda: <a href="https://datacrunch.io/pricing">datacrunch.io/pricing</a> · <a href="https://verda.cloud/pricing">verda.cloud/pricing</a> (HTTP 200, JS-rendered) · Genesis Cloud: <a href="https://genesiscloud.com/pricing">genesiscloud.com/pricing</a> (HTTP 522) · Aleph Alpha: <a href="https://aleph-alpha.com/">aleph-alpha.com</a> · <a href="https://aleph-alpha.com/kolibri/">aleph-alpha.com/kolibri/</a> · <a href="https://aleph-alpha.com/en/impressum/">aleph-alpha.com/impressum/</a> · <a href="https://huggingface.co/Aleph-Alpha/Kolibri-1">huggingface.co/Aleph-Alpha/Kolibri-1</a> · LightOn: <a href="https://www.lighton.ai/">lighton.ai</a> · <a href="https://www.lighton.ai/legal-notice">lighton.ai/legal-notice</a> · Prem: <a href="https://premai.io/">premai.io</a> · <a href="https://docs.prem.io/">docs.prem.io</a> · <a href="https://docs.prem.io/models-and-pricing.md">docs.prem.io/models-and-pricing.md</a> · <a href="https://docs.prem.io/llms.txt">docs.prem.io/llms.txt</a>.</p>
+<p><strong>Part C — hyperscalers/routers (first-party):</strong> AWS: Price List bulk JSON per EU region, AmazonBedrock offer, publicationDate 2026-10-16 (e.g. <code>https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/20261016171432/eu-central-1/index.json</code>); Bedrock docs "Regional availability by models" (anchor <code>models-region-compatibility</code>) · Azure: Microsoft Learn "Models sold directly by Azure — region availability" (Data Zone Standard tabs); Azure Retail Prices API (public JSON) · Google Vertex AI: DeepSeek/GLM/Kimi/MiniMax/gpt-oss/Llama/Mistral pricing pages; Vertex data-residency documentation (<code>global</code> endpoint, no residency guarantee) · IBM watsonx: third-party foundation-model catalog page; docs (HTTP 403) · Alibaba: <a href="https://www.alibabacloud.com/help/en/model-studio/model-pricing">alibabacloud.com/help/en/model-studio/model-pricing</a> ("Last Updated: Oct 19, 2026"; Frankfurt/Singapore/Beijing tabs) · Fireworks: <a href="https://docs.fireworks.ai/regions">docs.fireworks.ai/regions</a> · <a href="https://docs.fireworks.ai/serverless/pricing">docs.fireworks.ai/serverless/pricing</a> · Fireworks account-quota docs (GLOBAL quota) · Cloudflare: <a href="https://developers.cloudflare.com/workers-ai/platform/pricing/">developers.cloudflare.com/workers-ai/platform/pricing/</a> · <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">workers-ai/platform/data-usage/</a> · DeepInfra: first-party live models JSON (180 entries) · Together: privacy/data-usage docs · OpenRouter: <a href="https://openrouter.ai/api/v1/models">openrouter.ai/api/v1/models</a> (468 models) + EU-filtered set (71) + per-model endpoint dumps · Requesty: <a href="https://docs.requesty.ai/">docs.requesty.ai</a> — "EU Routing" page · Portkey: <a href="https://portkey.ai/docs">portkey.ai/docs</a> full-text.</p>
+<p><strong>FX:</strong> <a href="https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml">ECB euro foreign-exchange reference rates</a> (EUR→USD 1.1253, fixing 2026-10-16, re-read 2026-10-19) · <a href="https://api.frankfurter.dev/v1/latest?base=EUR&amp;symbols=USD">api.frankfurter.dev/v1/latest?base=EUR&amp;symbols=USD</a> (ECB mirror, same rate/date).</p>
+<p><strong>Secondary:</strong> none used for any price in parts A–C; no comparison/aggregator site was consulted for any provider's rates.</p>
+<hr>
+<p><strong>Known gaps (what could not be verified):</strong></p>
+<ol>
+<li><strong>GreenPT's served DeepSeek revision is undisclosed</strong> — no snapshot string, no revision field, <code>system_fingerprint: null</code>; the 2026-09-11 catalog <code>created</code> timestamp (re-verified 2026-10-19) is consistent with, but does not prove, a pre-1017 build. Expected-but-unconfirmed: that a price-led EU provider updated to the day-of-release weights.</li>
+<li><strong>TensorX's per-request region is unpublished</strong> — Dublin/Helsinki/Paris are named, but neither the API nor the docs disclose which serves a given request, and there is no region selector. Its USD-only currency rests on schema.org <code>priceCurrency</code> metadata plus billing-doc wording, not an explicit sentence.</li>
+<li><strong>OpenRouter EU <code>glm-5.3-flash</code> output price is unstable across two same-day readings</strong> — $0.69 recorded in part C vs $0.552 re-probed at merge time; treat the OpenRouter EU GLM-flash row as volatile until re-checked.</li>
+<li><strong>Prem's region promise is a coarse <code>eu</code> string</strong> (no country/datacenter/sub-processor named), its catalog is per-API-key, and its Switzerland HQ sits outside the EU proper.</li>
+<li><strong>Alibaba Frankfurt "Global"-scope residency</strong> is our interpretation of a region-scoped workspace, not a documented vendor promise; and its DeepSeek row publishes no cache price.</li>
+<li><strong>Fireworks serverless EU pinning</strong> — documented EU paths are dedicated deployments/PolicySettings/<code>EU_FRANKFURT_1</code>; whether a new account can pin serverless traffic to EUROPE is unverified.</li>
+<li><strong>OVHcloud's residency</strong> rests on embedded <code>country_code:"FR"</code> datacenter metadata (not a quoted residency sentence), and that payload resisted plain-curl retrieval at merge time; <strong>IBM watsonx</strong> prices unverified (JS-collapsed page, docs 403); <strong>Genesis Cloud</strong> entirely unreadable (HTTP 522 all day, 2026-10-19); <strong>Cloudflare/DeepInfra/Together</strong> publish no EU-residency path for per-token serverless.</li>
+<li><strong>Nebius publishes no cached-input price field at all</strong> and no batch product page was found — its "warm" cost is not computable from published data.</li>
+<li><strong>FX is one business day stale:</strong> the 2026-10-19 ECB fixing was not published when read; the 2026-10-16 rate (1.1253) is used throughout.</li>
+<li><strong>Self-reference:</strong> the orchestrating session and the research agent share the same underlying model (greenpt/deepseek-v4.1-flash), so this note is not an independent evaluation of DeepSeek-via-GreenPT serving; all vendor figures are quoted/measured from vendor sources.</li>
+</ol>
+</body>
+</html>
