@@ -56,6 +56,25 @@ const skillsMounts = existsSync(SKILLS_DIR)
   ? [{ hostPath: SKILLS_DIR, sandboxPath: "/home/agent/.agents/skills", readonly: true }]
   : [];
 
+// Agents (ADR-0009): the subagent extension is baked into the image, but it
+// discovers agent definitions only at ~/.pi/agent/agents (user scope) or an
+// ancestor .pi/agents (project scope) — neither exists in the sandbox, so
+// every skill that dispatches subagents (research, bug-hunter, code-review)
+// silently degrades to "the driving session did it". Mount the HOST registry
+// read-only into the container's user scope, mirroring the skills mount:
+// always current, no image rebuild. ~/.pi/agent/agents is a MOUNTED class of
+// file (ADR-0009) — never baked, never copied. A registry-less host is
+// legitimate (unlike models.json, warn-not-die): the degraded skills still
+// run, they just do the work themselves — but the skip must be loud, not
+// silent, because the silent skip IS the bug class (#82).
+const AGENTS_DIR = `${homedir()}/.pi/agent/agents`;
+const agentsMounts = existsSync(AGENTS_DIR)
+  ? [{ hostPath: AGENTS_DIR, sandboxPath: "/home/agent/.pi/agent/agents", readonly: true }]
+  : [];
+if (!existsSync(AGENTS_DIR)) {
+  console.error("WARNING: no agent registry at ~/.pi/agent/agents — the subagent tool has nothing to dispatch, so skills that name agents (research, bug-hunter, code-review) degrade to the driving session. Remedy: author pi-shaped agent definitions there (Markdown + name/description/tools/model frontmatter) and relaunch bin/tui.sh (ADR-0009).");
+}
+
 // Config staging (ADR-0007): the provisioned config is mounted read-only at
 // /home/agent/.sandcastle-config/ and the image's ENTRYPOINT wrapper copies
 // it into /home/agent/.pi/agent/ at container start — nothing config-ish is
@@ -287,7 +306,7 @@ try {
   // Pin the interactive image tag — bin/tui.sh parses THIS line and builds
   // exactly this tag (single source of truth, same pattern as main.mts for
   // bin/afk.sh). Value: sandcastle's stock defaultImageName for this repo.
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts] }),
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts] }),
     hooks: piSyncHooks,
     env: passthroughEnv,
     ...(initialPrompt ? { prompt: initialPrompt } : {}),

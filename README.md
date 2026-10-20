@@ -118,9 +118,12 @@ Same Docker sandbox and key posture as AFK (head strategy: the container
 bind-mounts your working tree — edits/commits land on your current branch).
 Your host skills (~/.agents/skills) are mounted read-only into the sandbox;
 host-only dependencies they reference (MCP servers, pi packages) are not
-imported. Sessions persist in .sandcastle/pi-sessions/ (gitignored). Re-run
-init-repo.sh with new --model/--thinking to change TUI defaults — no rebuild
-needed.
+imported. Your host agent registry (~/.pi/agent/agents) is mounted read-only
+too (ADR-0009), so the baked subagent extension dispatches your own agent
+definitions — a host without a registry still launches, with a warning, and
+the skills that name agents degrade to the driving session. Sessions persist
+in .sandcastle/pi-sessions/ (gitignored). Re-run init-repo.sh with new
+--model/--thinking to change TUI defaults — no rebuild needed.
 
 Tools: the image bakes fd, ripgrep and uv (static musl binaries, pinned: fd
 10.5.0, ripgrep 15.2.0, uv 0.13.1) into pi's own tool dir
@@ -275,8 +278,9 @@ ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying)
   rides in through the environment.
 - What is mounted: your working tree (bind-mounted — edits/commits land on
   your current branch), your host skills dir (~/.agents/skills, read-only),
-  and `.sandcastle/ssh/` (generated at install, read-only, at
-  /home/agent/.ssh).
+  your host agent registry (~/.pi/agent/agents, read-only, at
+  /home/agent/.pi/agent/agents — ADR-0009), and `.sandcastle/ssh/`
+  (generated at install, read-only, at /home/agent/.ssh).
 - The container's git credential is this repo's READ-WRITE deploy key and
   nothing else (ADR-0008): it cannot touch another repo, and it cannot call
   the GitHub API. It CAN push to this repo — so the morning review is a

@@ -92,8 +92,9 @@
 #          the .sandcastle/ build context, #35)
 #        - .sandcastle/tui.mts (sandcastle interactive() entry: runs the pi TUI
 #          inside the container; head strategy bind-mounts THIS working tree,
-#          and ~/.agents/skills is mounted read-only so all your pi skills
-#          work) and bin/tui.sh (launcher). Re-running with new
+#          and ~/.agents/skills + ~/.pi/agent/agents are mounted read-only so
+#          all your pi skills and agent definitions work (ADR-0009)) and
+#          bin/tui.sh (launcher). Re-running with new
 #          --model/--thinking rewrites both — no image rebuild needed.
 #   4. .sandcastle/.env: the gate creates it from the canonical template with
 #      EMPTY values (0600, gitignored) and refuses to provision until the keys
@@ -742,6 +743,11 @@ Interactive slice:
     so /skill:<name> works there too. Host-only dependencies a skill needs
     (MCP servers, pi packages, tools referenced by absolute paths) are NOT
     imported — only the skill files themselves.
+  - Your host agent registry (~/.pi/agent/agents) is mounted read-only too
+    (ADR-0009), so the baked subagent extension dispatches your own agent
+    definitions; a host without a registry launches with a warning and the
+    skills that name agents (research, bug-hunter, code-review) degrade to
+    the driving session.
   - Extensions live in .sandcastle/.pi/extensions (loose files, tracked in git)
     and are synced into the container at every TUI start — edit them in the
     repo and just relaunch, no rebuild. The ${#NPM_EXTENSIONS[@]} npm
