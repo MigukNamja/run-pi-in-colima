@@ -126,7 +126,10 @@ finish() {
 EVID=/tmp/tier-b-95.md
 IMAGE=sandcastle:run-pi-in-colima
 BRANCH=research/provider-generic-scaffold
-ERRATA_MARKER="#95: Tier-B leg 3 redesigned"
+# The leg-3 redesign + this wizard landed in 06ea8e3 ("#95: Tier-B leg 3
+# redesigned …"). Presence is checked by ancestry, not subject-matching:
+# BSD grep on macOS mishandles UTF-8 commit subjects that GNU grep accepts.
+ERRATA_COMMIT=06ea8e3000363a6df69083b757883251cd075233
 
 record() { # record "heading" "line"
   { [[ -f "$EVID" ]] && grep -qF "$1" "$EVID" || printf '\n## %s\n' "$1" >> "$EVID"; } || true
@@ -170,7 +173,7 @@ git fetch origin "$BRANCH" >/dev/null 2>&1 || true
 if git pull --ff-only origin "$BRANCH"; then
   :
 else
-  if git log --oneline -5 | grep -qF "$ERRATA_MARKER"; then
+  if git merge-base --is-ancestor "$ERRATA_COMMIT" HEAD; then
     warn "pull failed (offline or remote hiccup) — but HEAD already contains the"
     say "  redesign commit; continuing with the local checkout."
   else
@@ -179,8 +182,8 @@ else
     exit 1
   fi
 fi
-if ! git log --oneline -5 | grep -qF "$ERRATA_MARKER"; then
-  warn "expected the leg-3 redesign commit ($ERRATA_MARKER) in the last 5 commits."
+if ! git merge-base --is-ancestor "$ERRATA_COMMIT" HEAD; then
+  warn "expected the leg-3 redesign commit (06ea8e3) in this checkout's history."
   say "  HEAD is: $(git log --oneline -1)"
   confirm "Continue anyway?" || exit 1
 fi
