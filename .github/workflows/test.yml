@@ -17,8 +17,13 @@ name: test
 
 on:
   pull_request:
+  # Any branch, not just main: this repo's commits go straight to main, so
+  # without this a guard could only ever be observed AFTER it landed — and
+  # #139's whole point is a proof (red before the fix, and a negative control
+  # on a throwaway branch) that has to exist before the merge. Main is still
+  # covered by this pattern; the cost is a run per branch push.
   push:
-    branches: [main]
+    branches: ["**"]
 
 permissions:
   contents: read
