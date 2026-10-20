@@ -204,7 +204,21 @@ test("two providers deriving the same name collide: duplicate_name (#91 injectiv
     },
   });
   assert.equal(r.required, "ONE_API_KEY");
-  assert.equal(r.viol, "One\tduplicate_name\tONE_API_KEY");
+  // #116: the record names BOTH providers — kind + shared name + the FIRST
+  // provider that established the name — so the refusal can render
+  // "providers one and One derive the same key name ONE_API_KEY" instead of
+  // presenting the shared key name as a second provider.
+  assert.equal(r.viol, "One\tduplicate_name\tONE_API_KEY\tone");
+});
+
+test("#116: the duplicate_name record's owner is the FIRST provider, separator-blind", () => {
+  const r = parse({
+    providers: {
+      "green-pt": { apiKey: "${GREENPT_API_KEY}" },  // establishes GREENPT_API_KEY
+      GreenPT: { apiKey: "${GREENPT_API_KEY}" },     // collides on the same declared name
+    },
+  });
+  assert.equal(r.viol, "GreenPT\tduplicate_name\tGREENPT_API_KEY\tgreen-pt");
 });
 
 test("a selected provider the file does not define is absent_provider", () => {
@@ -458,6 +472,13 @@ test("violations render as ONE refusal with per-class messages; values never ech
   const block = src.slice(src.indexOf("if [[ -n \"$PK_VIOLATIONS\" ]]"), src.indexOf('done <<< "$PK_VIOLATIONS"'));
   assert.ok(!block.includes("got: ${"), "the violation render never interpolates a declared value");
   assert.ok(block.includes("got: <redacted non-ref value>"), "the not_ref line keeps the redaction placeholder");
+  // #116: the duplicate_name refusal names BOTH providers and distinguishes
+  // them from the shared key name — the record's 4th field is the first
+  // provider; the shared name renders as a KEY NAME, not a provider.
+  assert.match(block, /providers \$VK_OWNER and \$VK_PROV derive the same key name \\\$\{\$VK_DETAIL\}/,
+    "duplicate_name must render: both providers, then the shared key name as a name");
+  assert.ok(!block.includes("$VK_PROV and $VK_DETAIL derive the same key name"),
+    "the misleading wording (shared key name presented as a second provider) is gone");
 });
 
 test("the translated-provider note names both host-service requirements; link-local warns", () => {

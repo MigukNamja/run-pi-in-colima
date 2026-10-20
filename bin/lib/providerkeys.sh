@@ -65,8 +65,9 @@ PK_LEVEL_TAIL_RE='^(.*):(off|minimal|low|medium|high|xhigh|max)$'
 #       noncanonical_name  reference stem is not the derived
 #                          <PROVIDER>_API_KEY family (detail = declared name)
 #       duplicate_name     second provider deriving an already-derived name
-#                          (detail = the derived name; provider→key must
-#                          stay injective)
+#                          (detail = the derived name, field 4 = the FIRST
+#                          provider that established it, #116; provider→key
+#                          must stay injective)
 #       not_ref            anything else (a literal key; never echoed)
 #       provider_name      provider name contains '/' or is outside the
 #                          provider-name character set (detail = the name;
@@ -90,6 +91,7 @@ pk_parse() {
   PK_REQUIRED=""; PK_REQUIRED_LIST=""
   PK_KEYLESS=""; PK_NO_CREDENTIAL=""
   PK_VIOLATIONS=""
+  PK_KEY_OWNERS="" # ref<TAB>first-owner records (#116): names a collision's both providers
   local tmp mwire prov flag value ref norm canon_norm mrec mid
   tmp="$(mktemp "${TMPDIR:-/tmp}/providerkeys.XXXXXX")" || return 3
   mwire="$(mktemp "${TMPDIR:-/tmp}/providerkeys-m.XXXXXX")" || { rm -f "$tmp"; return 3; }
@@ -197,13 +199,18 @@ PKNODE_EOF
     case " $PK_REQUIRED_LIST " in
       *" $ref "*)
         # Injectivity (#91): a second provider deriving the same name is a
-        # refusal, not a silent dedupe.
-        PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"duplicate_name"$'\t'"$ref"$'\n'
+        # refusal, not a silent dedupe. The record carries the FIRST
+        # provider that established the name (#116) — the renderer names
+        # both providers and keeps the shared name labeled as a key name.
+        local dup_owner=""
+        dup_owner="$(printf '%s\n' "$PK_KEY_OWNERS" | awk -F'\t' -v k="$ref" '$1 == k {print $2; exit}')"
+        PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"duplicate_name"$'\t'"$ref"$'\t'"$dup_owner"$'\n'
         ;;
       *)
         PK_REQUIRED="${PK_REQUIRED}${ref}
 "
         PK_REQUIRED_LIST="${PK_REQUIRED_LIST:+$PK_REQUIRED_LIST }$ref"
+        PK_KEY_OWNERS="${PK_KEY_OWNERS}${ref}"$'\t'"${prov}"$'\n'
         ;;
     esac
   done < "$tmp"

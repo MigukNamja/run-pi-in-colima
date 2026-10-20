@@ -420,7 +420,7 @@ pk_parse "$MODELS_SRC" \
 # name (<PROVIDER>_API_KEY) per provider.
 if [[ -n "$PK_VIOLATIONS" ]]; then
   VK_MSG=""
-  while IFS=$'\t' read -r VK_PROV VK_KIND VK_DETAIL; do
+  while IFS=$'\t' read -r VK_PROV VK_KIND VK_DETAIL VK_OWNER; do
     [[ -n "$VK_PROV" ]] || continue
     VK_FIX="$(printf '%s' "$VK_PROV" | tr '[:lower:].-' '[:upper:]__')_API_KEY"
     case "$VK_KIND" in
@@ -452,7 +452,7 @@ if [[ -n "$PK_VIOLATIONS" ]]; then
     The installer never rewrites models.json — fix the reference, then re-run." ;;
       duplicate_name)
         VK_MSG+="
-  $VK_PROV: Your models.json providers $VK_PROV and $VK_DETAIL derive the same key name — provider→key must stay injective.
+  $VK_PROV: Your models.json providers $VK_OWNER and $VK_PROV derive the same key name \${$VK_DETAIL} — provider→key must stay injective.
     Refusing to continue: give each provider its own \${<PROVIDER>_API_KEY} reference, then re-run." ;;
       not_ref)
         VK_MSG+="
