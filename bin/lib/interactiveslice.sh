@@ -173,6 +173,12 @@ NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
 # (ADR-0007) rebuilds. Unresolvable/absent host installs fall back to the
 # bare floating form with a stderr note (pinned render never hard-fails).
 NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"
+# #157 (option 3): the provision report states the rule the launch-time drift
+# check (bin/tui.sh → pimirror_drift) enforces: the LIST is repo-owned — only
+# the versions above mirror the host — so a host-side package add/remove
+# between provisions is invisible until the launcher notes it, and syncing
+# the image takes an array edit + a re-run, not just a re-run.
+info "extension list is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh, ${#NPM_EXTENSIONS[@]} packages) — a host-side pi install/remove is noted at the next launch; syncing the image means editing that array + re-running this installer (rebuild)."
 # Render the interactive Dockerfile from its template (#61). The hash inputs
 # are the RENDERED bytes — byte-fidelity vs the old heredoc output is pinned
 # by test/templategolden.test.mjs (a drift would force an image rebuild).

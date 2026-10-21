@@ -24,6 +24,18 @@
 # Launcher-lib conventions (#131): no info/warn/die/have — status via stdout
 # tokens ("changed"/"unchanged"), diagnostics on stderr, real failures
 # non-zero. Targets bash 3.2 (no namerefs, no mapfile); set -u-safe.
+#
+# List MEMBERSHIP (issue #157): the image's package list is repo-owned — the
+# NPM_EXTENSIONS array in bin/init-repo.sh (static since the initial commit);
+# only the VERSIONS mirror the host. A host-side `pi install`/remove between
+# provisions therefore never reaches the image through the re-pin (it
+# re-versions only packages already in the rendered list). pimirror_drift
+# (called by the interactive launcher) diffs the host settings.json package
+# set against the rendered list and prints the delta + the true remedy. It is
+# a NOTE, not a build trigger: no byte moves, the hash gate stays the single
+# freshness decider (ADR-0010). The AFK image bakes no extensions
+# (ADR-0003) — it has no list to drift, so only the interactive launcher
+# checks.
 
 # --- ADR-0010 render stamps ------------------------------------------------
 # The rendered Dockerfiles are untracked derived artifacts that the launchers
@@ -141,6 +153,26 @@ pimirror_cli_pkg() {
 #   cannot be pinned (missing host install, non-semver version) stay bare
 #   with a stderr note. Malformed (unquoted, bad-charset) tokens are a hard
 #   error — that is a corrupt Dockerfile, not host state.
+# pimirror_strip_version NAME
+#   Strips a trailing version suffix only: @ must be followed by a digit (a
+#   scope's leading @ is followed by letters, so @scope/pkg survives). One
+#   owner (the #59 pattern) — pimirror_decorate_list and
+#   pimirror_rendered_names strip through this, so the two directions of the
+#   #157 drift diff can never disagree about what a "name" is.
+pimirror_strip_version() {
+  printf '%s\n' "$1" | sed -E 's/@[0-9][0-9A-Za-z.+-]*$//'
+}
+
+# pimirror_decorate_list LIST
+#   Re-pins a rendered extension list for the Dockerfile's
+#   `for p in <LIST> ; do pi install "npm:$p" ...` line. LIST is the
+#   space-joined quoted-token form the installer renders
+#   (`"a" "b@1.2.3" ` — trailing space kept, byte-compat with the template).
+#   Each token: an existing version suffix is stripped (scope-safe), then the
+#   token is re-pinned from the host's current install. Tokens that
+#   cannot be pinned (missing host install, non-semver version) stay bare
+#   with a stderr note. Malformed (unquoted, bad-charset) tokens are a hard
+#   error — that is a corrupt Dockerfile, not host state.
 pimirror_decorate_list() {
   local list="$1" out="" w bare name v
   for w in $list; do
@@ -158,9 +190,7 @@ pimirror_decorate_list() {
       printf 'pimirror: unexpected package token in install line: %s\n' "$w" >&2
       return 1
     fi
-    # Strip a trailing version suffix only: @ must be followed by a digit
-    # (a scope's leading @ is followed by letters, so @scope/pkg survives).
-    name="$(printf '%s\n' "$bare" | sed -E 's/@[0-9][0-9A-Za-z.+-]*$//')"
+    name="$(pimirror_strip_version "$bare")"
     v="$(pimirror_pkg_version "$name")"
     if [[ -n "$v" ]] && pimirror_semver_ok "$v"; then
       out="$out\"${name}@${v}\" "
@@ -170,6 +200,133 @@ pimirror_decorate_list() {
     fi
   done
   printf '%s\n' "$out"
+}
+
+# pimirror_host_pkgs
+#   Prints the host settings.json's pi package set as bare names, one per
+#   line: the `npm:` scheme and any trailing @version are stripped (the same
+#   scope-safe strip the rendered side uses, via pimirror_strip_version —
+#   so the #157 diff compares like with like). Non-`npm:` entries (git/file
+#   specs) pass through stripped of a version suffix only — they can never
+#   match the rendered list, which is exactly the drift the note reports.
+#   rc carries DATA AVAILABILITY, not success: rc 0 = the settings.json has a
+#   packages key (possibly empty — an explicit empty array means the host
+#   removed everything, which IS drift); rc 1 = nothing to compare (file
+#   absent, no packages key, or unparseable — a host without pi config is a
+#   degraded-but-valid state, and the caller treats it as no drift, like
+#   pkg_version's absent-install policy). stdout is empty whenever rc is 1.
+#   Disablement is VISIBLE: an existing file with no packages key prints a
+#   one-line stderr note — a host schema rename must not silently turn the
+#   check off. The path is
+#   ${PIMIRROR_HOST_SETTINGS:-$HOME/.pi/agent/settings.json}: the override
+#   exists so tests and probes never need to touch a live HOME (the #157
+#   smoke-incident class), never because the default is negotiable.
+pimirror_host_pkgs() {
+  local f="${PIMIRROR_HOST_SETTINGS:-${HOME%/}/.pi/agent/settings.json}"
+  [[ -f "$f" ]] || return 1
+  if ! grep -qE '"packages"[[:space:]]*:' "$f"; then
+    printf 'pimirror: no packages key in %s — drift check skipped\n' "$f" >&2
+    return 1
+  fi
+  local block e
+  # Extract ONLY the packages array's interior: from the first "[" after the
+  # "packages" key to the first "]" — a state machine, not a line range, so a
+  # sibling key on the same line (or after the array) can never leak into the
+  # diff (single-line arrays, trailing commas and keys all stay out).
+  block="$(awk '
+    !pk && index($0, "\"packages\"") { pk = 1; line = $0 }
+    pk {
+      if (line == "") line = $0
+      j = index(line, "[")
+      if (j) line = substr(line, j + 1)
+      i = index(line, "]")
+      if (i) { line = substr(line, 1, i - 1); pk = 2 }
+      print line
+      if (pk == 2) exit
+      line = ""
+      next
+    }
+  ' "$f")" || return 1
+  [[ -n "$block" ]] || return 0
+  # Every quoted string inside the array block (the key name itself cannot
+  # appear — the extractor strips through the opening bracket; the guard
+  # stays as belt for the malformed no-bracket case).
+  while IFS= read -r e; do
+    [[ "$e" == "packages" ]] && continue
+    e="${e#npm:}"
+    e="$(pimirror_strip_version "$e")"
+    if [[ -n "$e" ]]; then printf '%s\n' "$e"; fi
+  done < <(printf '%s\n' "$block" | grep -oE '"[^"]+"' | tr -d '"')
+  return 0
+}
+
+# pimirror_rendered_names FILE
+#   Prints the bare package names in FILE's extension-install line, one per
+#   line (the quoted-token list re-parsed through the shared strip — the
+#   image side of the #157 diff). The empty-list placeholder yields empty
+#   output. rc 1 on a missing install line: a Dockerfile rendered by an
+#   older installer — the same shape-drift remedy as pimirror_refresh.
+pimirror_rendered_names() {
+  local file="$1" line list w bare
+  line="$(grep -m1 '^RUN cd /home/agent && for p in ' "$file")" || {
+    printf 'pimirror: %s: extension install line not found (unexpected Dockerfile shape) — run bin/init-repo.sh to re-render.\n' "$file" >&2
+    return 1
+  }
+  list="${line#RUN cd /home/agent && for p in }"
+  list="${list%% ; do pi install*}"
+  for w in $list; do
+    bare="${w%\"}"
+    bare="${bare#\"}"
+    [[ -z "$bare" ]] && continue          # empty-list placeholder
+    pimirror_strip_version "$bare"
+  done
+  return 0
+}
+
+# pimirror_drift FILE
+#   Compares the host settings.json package set with the rendered list in
+#   FILE (issue #157). Stdout token: "drift" | "same". On drift, a stderr
+#   note names BOTH directions of the delta and the true remedy — the list
+#   is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh), so "re-run the
+#   installer" alone is NOT sufficient and the note must not say it is.
+#   The note never fires when the sets agree, and "nothing to compare" is
+#   "same": settings.json absent, no packages key, or unparseable (rc 1 from
+#   pimirror_host_pkgs — the per-package pin notes already cover degraded
+#   hosts). An EXPLICIT empty packages array is real drift (host removed
+#   everything). A note, never a build trigger: no byte moves here.
+#   rc 1 only for a missing install line (shape drift).
+pimirror_drift() {
+  local file="$1" rendered host added removed host_ok=0
+  rendered="$(pimirror_rendered_names "$file")" || return 1
+  if host="$(pimirror_host_pkgs)"; then host_ok=1; fi
+  added=""
+  removed=""
+  if [[ "$host_ok" -ne 1 ]]; then
+    printf 'same\n'
+    return 0
+  fi
+  if [[ -n "$rendered" && -n "$host" ]]; then
+    added="$(printf '%s\n' "$rendered" | LC_ALL=C sort | comm -13 - <(printf '%s\n' "$host" | LC_ALL=C sort))"
+    removed="$(printf '%s\n' "$rendered" | LC_ALL=C sort | comm -23 - <(printf '%s\n' "$host" | LC_ALL=C sort))"
+  elif [[ -z "$rendered" && -n "$host" ]]; then
+    added="$host"
+  elif [[ -n "$rendered" && -z "$host" ]]; then
+    removed="$rendered"
+  fi
+  if [[ -z "$added" && -z "$removed" ]]; then
+    printf 'same\n'
+    return 0
+  fi
+  printf 'drift\n'
+  printf 'pimirror: package-list drift between your host and %s:\n' "$file" >&2
+  if [[ -n "$added" ]]; then
+    printf 'pimirror:   installed on your host, missing from the image: %s\n' "$(printf '%s\n' "$added" | tr '\n' ' ' | sed 's/ $//')" >&2
+  fi
+  if [[ -n "$removed" ]]; then
+    printf 'pimirror:   baked in the image, no longer on your host: %s\n' "$(printf '%s\n' "$removed" | tr '\n' ' ' | sed 's/ $//')" >&2
+  fi
+  printf 'pimirror:   the image package LIST is repo-owned — NPM_EXTENSIONS in bin/init-repo.sh (only\npimirror:   the versions mirror your host, ADR-0010). To sync the image: edit that array, then\npimirror:   re-run bin/init-repo.sh (re-render + rebuild).\n' >&2
+  return 0
 }
 
 # pimirror_refresh FILE MODE

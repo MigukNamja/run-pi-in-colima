@@ -18,8 +18,17 @@
 // MODE=cli (AFK image: CLI line only) refusing to run in full mode against a
 // loop-less Dockerfile, and the hash-gate integration: a bumped host version
 // changes image_hash_compute's input bytes, an unchanged host does not.
-// Misses: real npm/registry behavior and the actual image build (stubs
-// prove the byte contract, the host re-run is the load-bearing validation).
+// #157 adds the list-MEMBERSHIP seam: host_pkgs parses the host
+// settings.json package set (data-availability rc semantics: an explicit
+// empty array is data, an absent file/key is not), rendered_names re-parses
+// the rendered list through the SAME version strip, and drift diffs the two
+// — a NOTE (byte-no-op on the Dockerfile) naming both delta directions and
+// the repo-owned-list remedy, silent on agreement and on nothing-to-compare.
+// The wiring is pinned statically: bin/tui.sh calls drift, bin/afk.sh must
+// NOT (ADR-0003: the AFK image bakes no extensions), and the provision
+// report states the rule. Misses: real npm/registry behavior and the actual
+// image build (stubs prove the byte contract, the host re-run is the
+// load-bearing validation).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -83,6 +92,15 @@ function makeDf(dir, name, content) {
   const p = join(dir, name);
   writeFileSync(p, content);
   return p;
+}
+
+// Writes a fixture host settings.json into a fake HOME (#157: the drift
+// diff's host side reads $HOME/.pi/agent/settings.json).
+function hostSettings(home, content) {
+  const d = join(home, ".pi", "agent");
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, "settings.json"), content);
+  return home;
 }
 
 // --- pimirror_semver_ok ------------------------------------------------------
@@ -469,4 +487,200 @@ test("the stamp survives a refresh (passthrough) and lands in the hash inputs", 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// --- list-membership drift (#157) --------------------------------------------
+// The image's package LIST is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh);
+// only the versions mirror the host. A host-side pi install/remove between
+// provisions never reaches the image through the re-pin — drift() is the
+// launcher's note about it. A note, never a build trigger: the Dockerfile
+// bytes must not move.
+
+test("#157 host_pkgs parses the settings.json package set: scheme + version stripped, scope-safe, sibling keys ignored", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const home = hostSettings(
+      join(dir, "h"),
+      [
+        "{",
+        '  "theme": "dark",',
+        '  "packages": [',
+        '    "npm:pi-web-access@0.44.0",',
+        '    "npm:@shuhaowu/pi-tps-report@0.1.2",',
+        '    "pi-agentsmd",',
+        '    "git+https://example.com/x.git"',
+        '  ],',
+        '  "count": 4,',
+        '  "note": "packages mentioned in prose must not leak"',
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const r = run("pimirror_host_pkgs", { home });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.split("\n").filter(Boolean), [
+      "pi-web-access",
+      "@shuhaowu/pi-tps-report",
+      "pi-agentsmd",
+      // non-npm specs pass through: they can never match the rendered list,
+      // which is exactly the drift the note reports
+      "git+https://example.com/x.git",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 host_pkgs rc semantics: explicit empty array is data (rc 0, empty); absent file and missing key are not (rc 1)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const empty = hostSettings(join(dir, "empty"), '{"packages": []}\n');
+    const r0 = run("pimirror_host_pkgs", { home: empty });
+    assert.equal(r0.status, 0, r0.stderr);
+    assert.equal(r0.stdout, "", "an explicit empty packages array means the host removed everything — data, not absence");
+
+    const noKey = hostSettings(join(dir, "nokey"), '{"theme": "dark"}\n');
+    const r1 = run("pimirror_host_pkgs", { home: noKey });
+    assert.equal(r1.status, 1, "no packages key = nothing to compare, not an empty set");
+    assert.equal(r1.stdout, "");
+    assert.match(r1.stderr, /no packages key in .*settings\.json — drift check skipped/, "disablement is visible — a schema rename must not silence the check silently");
+
+    const r2 = run("pimirror_host_pkgs", { home: join(dir, "absent") });
+    assert.equal(r2.status, 1, "absent settings.json = nothing to compare");
+    assert.equal(r2.stdout, "");
+    assert.equal(r2.stderr, "", "an absent file is a normal degraded host — silent");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 PIMIRROR_HOST_SETTINGS override: tests and probes never need to touch a live HOME", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const settings = join(dir, "my-settings.json");
+    writeFileSync(settings, '{"packages": ["npm:pi-web-access@0.44.0"]}\n');
+    const r = run(`PIMIRROR_HOST_SETTINGS=${JSON.stringify(settings)} pimirror_host_pkgs`, { home: join(dir, "empty-home") });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.split("\n").filter(Boolean), ["pi-web-access"], "the override wins over HOME");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 rendered_names re-parses the rendered list through the shared strip; empty placeholder is empty; missing line dies with the remedy", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" "@shuhaowu/pi-tps-report@0.1.2" '));
+    const r = run(`pimirror_rendered_names ${JSON.stringify(df)}`, { home: dir });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.split("\n").filter(Boolean), ["pi-web-access", "@shuhaowu/pi-tps-report"]);
+
+    const emptyList = makeDf(dir, "Dockerfile-empty", dockerfile('"" '));
+    const r2 = run(`pimirror_rendered_names ${JSON.stringify(emptyList)}`, { home: dir });
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.equal(r2.stdout, "");
+
+    const shapeDrift = makeDf(dir, "Dockerfile-bad", "FROM node:22-bookworm\n");
+    const r3 = run(`pimirror_rendered_names ${JSON.stringify(shapeDrift)}`, { home: dir });
+    assert.equal(r3.status, 1, "a Dockerfile without the install line is shape drift");
+    assert.match(r3.stderr, /run bin\/init-repo\.sh to re-render/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 drift: same set (versions aside) is 'same' — membership only, versions never fire the note", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const home = hostSettings(
+      join(dir, "h"),
+      '{"packages": ["npm:pi-web-access@0.99.0", "npm:@shuhaowu/pi-tps-report"]}\n',
+    );
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" "@shuhaowu/pi-tps-report@0.1.2" '));
+    const before = readFileSync(df);
+    const r = run(`pimirror_drift ${JSON.stringify(df)}`, { home });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "same");
+    assert.equal(r.stderr, "", "agreement is silent — the note fires on membership drift only");
+    assert.ok(before.equals(readFileSync(df)), "drift is a note, never a build trigger: the Dockerfile bytes must not move");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 drift: a host-side ADD is named with the repo-owned-list remedy (not 'just re-run init-repo.sh')", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const home = hostSettings(
+      join(dir, "h"),
+      '{"packages": ["npm:pi-web-access@0.44.0", "npm:pi-newpkg@1.0.0"]}\n',
+    );
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" '));
+    const before = readFileSync(df);
+    const r = run(`pimirror_drift ${JSON.stringify(df)}`, { home });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "drift");
+    assert.match(r.stderr, /pi-newpkg/);
+    assert.match(r.stderr, /NPM_EXTENSIONS in bin\/init-repo\.sh/);
+    assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
+    assert.ok(!/just re-run/.test(r.stderr), "the remedy must name the array edit — a bare re-run cannot pick up a new package");
+    assert.ok(before.equals(readFileSync(df)), "byte-no-op: the note must not rebuild");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 drift: a host-side REMOVE is named, and both directions fire together", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const home = hostSettings(
+      join(dir, "h"),
+      '{"packages": ["npm:@shuhaowu/pi-tps-report@0.1.2", "npm:pi-newpkg@1.0.0"]}\n',
+    );
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" "@shuhaowu/pi-tps-report@0.1.2" '));
+    const r = run(`pimirror_drift ${JSON.stringify(df)}`, { home });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "drift");
+    assert.match(r.stderr, /no longer on your host: pi-web-access/);
+    assert.match(r.stderr, /missing from the image: pi-newpkg/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 drift: explicit empty host array is drift (everything removed); absent file and missing key are 'same'", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" '));
+
+    const empty = hostSettings(join(dir, "empty"), '{"packages": []}\n');
+    const r0 = run(`pimirror_drift ${JSON.stringify(df)}`, { home: empty });
+    assert.equal(r0.status, 0, r0.stderr);
+    assert.equal(r0.stdout.trim(), "drift");
+    assert.match(r0.stderr, /no longer on your host: pi-web-access/);
+
+    const noKey = hostSettings(join(dir, "nokey"), '{"theme": "dark"}\n');
+    const r1 = run(`pimirror_drift ${JSON.stringify(df)}`, { home: noKey });
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.equal(r1.stdout.trim(), "same");
+
+    const r2 = run(`pimirror_drift ${JSON.stringify(df)}`, { home: join(dir, "absent") });
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.equal(r2.stdout.trim(), "same");
+    assert.equal(r2.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 wiring: bin/tui.sh calls the drift check; bin/afk.sh must NOT (ADR-0003: the AFK image bakes no extensions); the provision report states the rule", () => {
+  const tui = readFileSync(resolve(import.meta.dirname, "..", "bin", "tui.sh"), "utf8");
+  assert.match(tui, /pimirror_drift "\$DF"/, "the interactive launcher diffs host settings.json against the rendered list");
+  assert.match(tui, /ADR-0003/, "the AFK-skip rationale must live at the call site");
+
+  const afk = readFileSync(resolve(import.meta.dirname, "..", "bin", "afk.sh"), "utf8");
+  assert.doesNotMatch(afk, /pimirror_drift/, "the AFK image has no extension list to drift (ADR-0003 pruned stock)");
+
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  assert.match(slice, /NPM_EXTENSIONS in bin\/init-repo\.sh/, "the provision report states that the list is repo-owned (#157 option 3)");
 });
