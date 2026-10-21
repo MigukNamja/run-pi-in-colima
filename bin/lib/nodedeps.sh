@@ -57,17 +57,40 @@ nd_require_host_platform() {
 }
 
 # nd_repair NODE_MODULES PLATFORM [CONTEXT]
-#   Installer-side repair: rebuild the tree for this host, then prove it took.
-#   Dies if the repair does not produce the platform binary — a silently
-#   half-fixed tree is the failure this module exists to prevent.
+#   Installer-side repair: rebuild the tree for this host, then prove it
+#   took. Dies if the repair does not produce the platform binary — a
+#   silently half-fixed tree is the failure this module exists to prevent.
+#   npm's own output is captured to a temp log, not discarded (#178): when
+#   both npm ci and npm install fail, the log tail is printed and the repair
+#   dies — the old code swallowed both failures with `|| true` and its
+#   post-check treated the vanished tree as "fine" (the never-installed
+#   state), so the installer sailed on with NO node_modules and died much
+#   later with an unrelated error. After any successful install, the
+#   platform binary must EXIST — absent is fine only for a tree that was
+#   never installed, never for one this function just rebuilt.
 nd_repair() {
-  local nm="$1" plat="$2" ctx="${3:-install}" found
+  local nm="$1" plat="$2" ctx="${3:-install}" found log
   found="$(nd_esbuild_mismatch "$nm" "$plat")" || return 0
   printf '==> node_modules holds another platform'"'"'s esbuild (found: %s) — reinstalling for %s …\n' "${found:-none}" "$plat" >&2
   rm -rf "$nm"
-  npm ci --no-fund --no-audit >/dev/null 2>&1 || npm install --no-fund --no-audit >/dev/null 2>&1 || true
-  found="$(nd_esbuild_mismatch "$nm" "$plat")" || return 0
-  nd_die "${ctx}: node_modules still lacks @esbuild/${plat} after reinstalling (found: ${found:-none}).
+  log="$(mktemp "${TMPDIR:-/tmp}/nd-repair.XXXXXX")"
+  if ! npm ci --no-fund --no-audit >"$log" 2>&1; then
+    printf '==> npm ci failed — falling back to npm install\n' >&2
+    if ! npm install --no-fund --no-audit >>"$log" 2>&1; then
+      tail -n 20 "$log" >&2
+      rm -f "$log"
+      nd_die "${ctx}: npm ci and npm install both failed — node_modules was removed and NOT rebuilt (npm's error tail is above).
+  Fix the cause (network, or package-lock.json out of sync with package.json), then re-run bin/init-repo.sh."
+    fi
+  fi
+  rm -f "$log"
+  # Proof, not hope: the host platform's binary must be present now. The
+  # "absent tree is fine" rule above applies only BEFORE a repair — after
+  # one, absent (or still the wrong platform) is the failed-repair state.
+  if [[ ! -d "$nm/@esbuild/$plat" ]]; then
+    found="$(nd_esbuild_mismatch "$nm" "$plat")" || found=""
+    nd_die "${ctx}: node_modules still lacks @esbuild/${plat} after reinstalling (found: ${found:-none}).
   Run this by hand to see the error:
     rm -rf node_modules && npm ci"
+  fi
 }

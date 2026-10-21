@@ -409,6 +409,10 @@ case "$HT_STATUS" in
 esac
 
 # --- 1) repo dependencies ----------------------------------------------------
+# Named phase (#160/#178): without it, any failure in this window renders the
+# banner with the previous phase's name ("key gate (slice ⑤)") — stale and
+# misleading (that is exactly how #178's bogus banner read).
+errtrap_phase "repo dependencies"
 info "Ensuring npm package.json + devDependencies ($REPO)…"
 if [[ ! -f package.json ]]; then
   npm init -y >/dev/null

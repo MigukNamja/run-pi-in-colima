@@ -118,13 +118,39 @@ test("#160 report-only: if-conditions and && lists never fire; success paths are
   assert.match(r.stdout, /done/);
 });
 
-test("#160 command substitution: the double banner (inner line + assignment line) is the diagnosis", () => {
+test("#178 command substitution: a real failure banners exactly ONCE — the parent, at the assignment line", () => {
+  // The old "double-print" is gone (#178): the subshell instance of the trap
+  // is silent (BASH_SUBSHELL > 0), so the parent's assignment-line banner is
+  // the whole report — one, correctly attributed.
   const r = runFixture(`${PRELUDE}\nV="$(false)"\necho "unreachable"`);
   assert.equal(r.status, 1);
   const banners = r.stderr.match(/installer step failed/g) ?? [];
-  assert.ok(banners.length >= 1, "at least the assignment-site banner fires");
+  assert.equal(banners.length, 1, `the parent banner is the only one: ${r.stderr}`);
   assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
   assert.doesNotMatch(r.stdout, /unreachable/);
+});
+
+test("#178 substitution failure: the ORIGINAL status survives the silent subshell and the banner", () => {
+  const r = runFixture(`${PRELUDE}\nfail7() { return 7; }\nV="$(fail7)"`);
+  assert.equal(r.status, 7, `the failing command's status must survive: ${r.stderr}`);
+  const banners = r.stderr.match(/installer step failed/g) ?? [];
+  assert.equal(banners.length, 1);
+  assert.match(r.stderr, /\(status 7\)/);
+});
+
+test("#178 guarded substitution: a value-returning non-zero NEVER banners (the macOS bash 3.2 case)", () => {
+  // nd_esbuild_mismatch returns 1 to say "tree fine / not installed" and is
+  // called as `found="$(…)" || return 0`. On pre-4.4 bash (macOS ships 3.2)
+  // the caller's -e-ignored || context does NOT extend into the $( )
+  // subshell, so the ERR trap fired THERE — a bogus "installer step failed
+  // (status 1) at init-repo.sh:69" banner (wrong file, stale phase) that
+  // exited only the subshell while the run continued (#178, seen live).
+  // Pinned: silence, fallback runs, status 0.
+  const r = runFixture(`${PRELUDE}\nv="$(false)" || echo "fallback ran"\necho done`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "", "no banner for a legitimate non-zero inside a guarded substitution");
+  assert.match(r.stdout, /fallback ran/);
+  assert.match(r.stdout, /done/);
 });
 
 test("#160 wiring: init-repo.sh arms the trap before phase work; info() records; every phase names itself", () => {

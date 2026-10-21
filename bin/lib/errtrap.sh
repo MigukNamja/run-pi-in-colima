@@ -21,10 +21,20 @@
 #     behavior. The trap only adds diagnosis where there was silence.
 #   - Success paths are byte-silent: info() records one variable; nothing is
 #     printed unless something failed.
-#   - Known double-print: a failure INSIDE a command substitution fires the
-#     trap twice (once in the subshell at the failing line, once in the
-#     parent at the assignment line — both are useful diagnosis). Documented
-#     noise, not a bug.
+#   - Subshells (command substitutions, ( ) groups) NEVER banner: the trap
+#     body exits with the ORIGINAL status and no output when BASH_SUBSHELL >
+#     0. A subshell is where value-returning helpers live — nodedeps'
+#     nd_esbuild_mismatch returns 1 to say "tree fine / not installed" — and
+#     on pre-4.4 bash (macOS ships 3.2) the caller's -e-ignored `||` context
+#     does NOT extend into the $( ) subshell, so the trap fired there for
+#     those LEGITIMATE returns: a bogus banner (wrong file — the script name
+#     is pinned at arm time; stale phase) that exited only the subshell, so
+#     the run continued under an ERROR banner (#178, seen live on a macOS
+#     host at the nd_repair re-check). Real failures in a substitution still
+#     banner exactly once — the parent fires at the assignment line
+#     (BASH_SUBSHELL = 0) — unless the caller is guarded, in which case the
+#     caller's own `|| die` wording is the whole report. (This replaces the
+#     old "double-print" behavior: one banner, correctly attributed.)
 #
 # Mechanics: `set -E` (errtrace) so the trap fires inside the phase modules
 # (functions), not just at the top level; subshells inherit it. $LINENO is
@@ -78,8 +88,13 @@ errtrap_phase() {
 #   The trap body. Prints the banner to stderr, then exits with the
 #   ORIGINAL status — set -e's outcome, unchanged. STATUS comes from $? at
 #   trap time; LINE from $LINENO (both single-quoted in the trap string).
+#   Inside a subshell (BASH_SUBSHELL > 0) it prints NOTHING and exits with
+#   the original status: see the contract above (#178).
 errtrap_on_err() {
   local st="$1" line="$2"
+  if [[ "${BASH_SUBSHELL:-0}" -gt 0 ]]; then
+    exit "$st"
+  fi
   # Self-contained on purpose: no color or helper borrowed from the installer
   # (a handler that dies on unbound RED would be ironic). "ERROR:" matches
   # the installer's die() prefix so the banner reads like the house voice.

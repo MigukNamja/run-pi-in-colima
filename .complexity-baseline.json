@@ -51,7 +51,7 @@
         "loc_per_fn": 57
       },
       "errtrap": {
-        "loc_per_fn": 28
+        "loc_per_fn": 32
       },
       "herdrrelease": {
         "loc_per_fn": 32
@@ -63,7 +63,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 320
+        "loc_per_fn": 322
       },
       "interactivebuild": {
         "loc_per_fn": 186
@@ -81,7 +81,7 @@
         "loc_per_fn": 151
       },
       "nodedeps": {
-        "loc_per_fn": 19
+        "loc_per_fn": 24
       },
       "pimirror": {
         "loc_per_fn": 32
