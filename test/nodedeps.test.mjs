@@ -98,5 +98,11 @@ test("both launchers run the guard before they exec a runner", () => {
   // The installer repairs rather than refuses (it owns the dependency tree).
   const installer = readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8");
   assert.match(installer, /nd_repair node_modules/);
-  assert.match(installer, /"bin\/lib\/nodedeps\.sh"/, "shipped next to the launchers");
+  // Shipped next to the launchers — the set's single owner is
+  // bin/lib/shipmanifest.sh (#152 C1).
+  assert.match(
+    readFileSync(resolve(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8"),
+    /"bin\/lib\/nodedeps\.sh"/,
+    "shipped next to the launchers",
+  );
 });

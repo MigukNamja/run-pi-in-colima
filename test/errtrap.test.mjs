@@ -152,7 +152,12 @@ test("#160 wiring: both image_hash_compute call sites are explicitly || die-guar
 });
 
 test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", () => {
-  const init = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8");
-  const manifest = init.slice(init.indexOf("SHIPPED_FILES=("), init.indexOf(")", init.indexOf("SHIPPED_FILES=(")));
+  // The shipped set's single owner is bin/lib/shipmanifest.sh (#152 C1) —
+  // the manifest is read from there, and the slice must be non-empty (a
+  // vacuous doesNotMatch would pass on any rename).
+  const manifestSrc = readFileSync(join(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8");
+  const manifest = manifestSrc.slice(manifestSrc.indexOf("SHIPMANIFEST_ENTRIES=("), manifestSrc.indexOf(")", manifestSrc.indexOf("SHIPMANIFEST_ENTRIES=(")));
+  assert.ok(manifest.length > 20, "the manifest block must be sliceable from shipmanifest.sh");
   assert.doesNotMatch(manifest, /errtrap\.sh/, "provisioned repos never receive the installer's failure banner");
+  assert.doesNotMatch(manifest, /shipmanifest\.sh/, "the manifest module itself is never a member of its own list");
 });

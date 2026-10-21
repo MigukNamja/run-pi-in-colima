@@ -2,7 +2,7 @@
 #
 # Owner: the AFK launcher's failure path. Shipped to provisioned repos next to
 # bin/afk.sh (which sources it before the run), written by the installer's
-# AFK-slice ship step, listed in SHIPPED_FILES (the #161 lesson: a manifest
+# AFK-slice ship step, listed in bin/lib/shipmanifest.sh (the #161 lesson: a manifest
 # entry without a writer dies at the fresh-install verify loop).
 #
 # The problem: main.mts's branch strategy is merge-to-head — when the
