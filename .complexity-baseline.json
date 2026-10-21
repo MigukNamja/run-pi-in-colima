@@ -30,13 +30,13 @@
     },
     "A3_depth": {
       "afk": {
-        "loc": 207
+        "loc": 215
       },
       "afkslice": {
         "loc_per_fn": 303
       },
       "afksync": {
-        "loc_per_fn": 51
+        "loc_per_fn": 46
       },
       "clean": {
         "loc_per_fn": 56

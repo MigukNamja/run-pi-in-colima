@@ -28,7 +28,7 @@
 // the valid case skips the build. No docker, no live provisioning.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -85,6 +85,10 @@ const MODELS = JSON.stringify({
 // launcher execs the runner (stubbed npx).
 function sandbox(envContent) {
   const dir = mkdtempSync(join(tmpdir(), "keygate-"));
+  // #158: the launcher now carries a launch-time sync preflight — the fixture
+  // must be a launch-safe clone (clean git repo). Untracked fixture files are
+  // deliberately left untracked: --untracked-files=no must not refuse them.
+  execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));

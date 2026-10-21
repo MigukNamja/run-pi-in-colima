@@ -162,6 +162,14 @@ fi
 info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
 source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+# #158 sync preflight: the run's output sync-merges into THIS clone at end
+# of run; a detached/mid-merge/locked/dirty clone makes that merge refuse
+# blind — git's real error is swallowed upstream (the SyncError wall).
+# Refuse HERE, at launch, with the named repair, before the run burns an
+# hour. (Placed after the build/gate section: the keygate's refusal matrix
+# is pre-build and stays untouched; a dirty clone discovered after a cold
+# image build is the accepted cost of not reshaping the gate's contract.)
+afksync_preflight
 # #162: the runner's sync merge onto main fails upstream with git's real
 # error swallowed — a (FiberFailure) SyncError wall whose embedded retry
 # runbook breaks on a mid-merge state. So: no exec (there must be a post-run
