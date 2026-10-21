@@ -21,7 +21,11 @@
 # pi config dir writable, entrypoint wrapper in place — config is NOT baked,
 # ADR-0007: models.json/advisor.json are mounted at container start and
 # copied in by the wrapper),
-# then execs main.mts. run() never builds (spec §4) and main.mts pins the image
+# then runs main.mts — without exec (#162): stdout streams live, stderr is
+# teed to a capture file, and a failed sync merge (the upstream runner
+# swallows git's real error and dies in a (FiberFailure) SyncError wall) is
+# answered by bin/lib/afksync.sh's recovery guide instead, with the child's
+# exit code preserved. run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
 # runner won't use. Keys come only from .sandcastle/.env; host env is never
 # inherited (main.mts deletes the leak paths itself).
@@ -156,4 +160,35 @@ fi
 
 # --- AFK: works the ticket queue headlessly --------------------------------------
 info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
-exec npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}"
+source bin/lib/afksync.sh \
+  || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+# #162: the runner's sync merge onto main fails upstream with git's real
+# error swallowed — a (FiberFailure) SyncError wall whose embedded retry
+# runbook breaks on a mid-merge state. So: no exec (there must be a post-run
+# moment) — stdout streams live, stderr is teed to a capture file, and a
+# non-zero exit is answered with the recovery guide (guide, not auto-repair:
+# this launcher never runs git, never deletes, never retries). The child's
+# exit code is preserved exactly in every path.
+ERRCAP="$(mktemp "${TMPDIR:-/tmp}/afksync-stderr.XXXXXX")"
+DONEF="$ERRCAP.done"
+RC=0
+npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" 2> >(tee "$ERRCAP" >&2; touch "$DONEF") || RC=$?
+# bash does not wait for process substitutions — give the tee a moment to
+# finish draining before scanning the capture (bounded, then proceed with
+# whatever landed; a lost tail degrades to rc 1 → the short pointer line).
+for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$DONEF" ]] && break; sleep 0.1; done
+if [[ "$RC" -ne 0 ]]; then
+  case "$RC" in
+    130|143) : ;;  # Ctrl-C / TERM — the child already reported; not a failure to explain
+    *)
+      if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
+        if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then MID=1; else MID=0; fi
+        afksync_guide "$SYNC_BRANCH" "$MID"
+      else
+        warn "AFK run exited $RC — the run's log tail is under .sandcastle/logs/ (path printed above at start)."
+      fi
+      ;;
+  esac
+fi
+rm -f "$ERRCAP" "$DONEF"
+exit "$RC"

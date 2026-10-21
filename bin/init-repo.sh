@@ -301,6 +301,7 @@ SHIPPED_FILES=(
   "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
   "bin/lib/pimirror.sh"     # launcher helper (ADR-0010, #153): host-version pins
   "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
+  "bin/lib/afksync.sh"      # launcher helper (#162): failed-sync recovery guide
 )
 
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,

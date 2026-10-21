@@ -1,0 +1,101 @@
+# afksync.sh — the AFK run's failed-sync recovery guide (#162; #158 option c)
+#
+# Owner: the AFK launcher's failure path. Shipped to provisioned repos next to
+# bin/afk.sh (which sources it before the run), written by the installer's
+# AFK-slice ship step, listed in SHIPPED_FILES (the #161 lesson: a manifest
+# entry without a writer dies at the fresh-install verify loop).
+#
+# The problem: main.mts's branch strategy is merge-to-head — when the
+# upstream runner's sync merge onto main fails, `@ai-hero/sandcastle` throws
+# a `(FiberFailure) SyncError` with git's REAL stderr swallowed, and the run
+# ends in a ~40-line uncaught-exception wall whose embedded retry runbook is
+# incomplete (a mid-merge state makes `git branch -D` refuse; a blind retry
+# compounds the state). Recovery became manual branch surgery with no
+# diagnosis. This module answers the wall with a humane recovery guide
+# instead.
+#
+# The contract (guide, not auto-repair):
+#   - The launcher runs main.mts WITHOUT exec (so there is a post-run
+#     moment), tees stderr to a capture file, preserves the child's exit
+#     code, and calls afksync_scan on non-zero exits (quietly passing
+#     interrupts through). This module never runs git, never deletes, never
+#     retries — it reads a file and prints text.
+#   - afksync_scan rc 0 means the capture matches the sync-failure
+#     signature AND yields the preserved branch name on stdout. Anything
+#     else is rc 1 (not our shape — the launcher prints one short pointer
+#     line instead of inventing a diagnosis).
+#   - afksync_guide prints to STDERR only (the wall already went to stderr;
+#     the guide must be the last thing on screen next to it). The mid-merge
+#     bit is computed by the caller (`git rev-parse -q --verify MERGE_HEAD`)
+#     so tests don't need a git repo.
+#   - The diagnostic gold is step 1: the HUMAN runs `git merge <branch>` and
+#     git's real stderr (conflict / dirty tree / lock) finally reaches the
+#     screen. The guide branches on what git said — including the warning
+#     that .git/index.lock may only be removed when no git process runs.
+#
+# Dependencies: none beyond sed/grep (everywhere git itself runs). bash
+# 3.2-safe, set -u-safe.
+#
+# Misses: upstream message drift (a reworded SyncError stops matching —
+# scan returns rc 1 and the launcher degrades to the short pointer line,
+# never to a wrong guide); the actual merge outcome (the human performs it).
+
+# afksync_scan CAPTURE_FILE
+#   Reads a captured stderr file. rc 0 + branch on stdout when the capture
+#   carries the sync-merge-failure signature; rc 1 otherwise (missing file,
+#   different failure, or a signature line with no parseable branch — a
+#   match without a branch is useless to the guide, so it degrades).
+#   The parse is deliberately loose (anything between the quotes): the
+#   signature anchors it, and the branch pattern upstream uses
+#   (`sandcastle/<ts>-<hex>`) must not be duplicated here — if upstream ever
+#   changes its naming, the guide still names whatever branch it was told.
+afksync_scan() {
+  local f="$1" branch
+  [[ -f "$f" ]] || return 1
+  grep -qE "\(FiberFailure\) SyncError|SyncError: Merge of '" "$f" || return 1
+  branch="$(sed -nE "s/^SyncError: Merge of '([^']+)' onto .*/\1/p" "$f" | head -1)"
+  [[ -n "$branch" ]] || return 1
+  printf '%s\n' "$branch"
+  return 0
+}
+
+# afksync_guide BRANCH MID_MERGE
+#   Prints the recovery guide to stderr. BRANCH is the preserved temp branch
+#   (from afksync_scan); MID_MERGE is 1 when the caller found MERGE_HEAD set
+#   in the host clone (the failed merge left the clone mid-merge — the state
+#   the upstream message's own retry instructions silently break on), 0 when
+#   clean. Step 0 tailors its verdict to the bit; steps 1–3 are the humane
+#   version of the upstream wall's runbook, with the ordering pinned: the
+#   branch is deleted ONLY after the merge has landed, and the #158 pointer
+#   tells the human what evidence the root-cause diagnosis still needs.
+afksync_guide() {
+  local branch="$1" mid="$2"
+  printf '%s\n' "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch." >&2
+  printf '%s\n' "    The upstream runner swallows git's real error; these steps recover it. Nothing has been deleted." >&2
+  printf '%s\n' "" >&2
+  printf '%s\n' "    Preserved branch: ${branch}" >&2
+  printf '%s\n' "" >&2
+  printf '%s\n' "    Step 0 — check whether the failed merge left your clone mid-merge:" >&2
+  printf '%s\n' "        git rev-parse -q --verify MERGE_HEAD" >&2
+  if [[ "$mid" == 1 ]]; then
+    printf '%s\n' "      It IS mid-merge — finish it (resolve, git add, git commit) or undo it (git merge --abort) FIRST:" >&2
+  else
+    printf '%s\n' "      (Clean — no half-done merge. Continue.)" >&2
+  fi
+  printf '%s\n' "" >&2
+  printf '%s\n' "    Step 1 — run the merge yourself; this time git prints WHY it failed:" >&2
+  printf '%s\n' "        git merge ${branch}" >&2
+  printf '%s\n' "" >&2
+  printf '%s\n' "    Step 2 — react to what git said:" >&2
+  printf '%s\n' "        conflict           → resolve the marked files, git add them, git commit" >&2
+  printf '%s\n' "        uncommitted/dirty  → commit or stash your local changes first, then retry the merge" >&2
+  printf '%s\n' "        index.lock exists  → make sure no git process is running, then remove .git/index.lock and retry" >&2
+  printf '%s\n' "" >&2
+  printf '%s\n' "    Step 3 — once the merge has landed, remove the preserved branch:" >&2
+  printf '%s\n' "        git branch -D ${branch}" >&2
+  printf '%s\n' "" >&2
+  printf '%s\n' "    Then re-run ./bin/afk.sh when convenient. If the merge keeps failing, paste" >&2
+  printf '%s\n' "    git log --oneline -3 ${branch} on issue #158 — that is the evidence the" >&2
+  printf '%s\n' "    root-cause diagnosis (the needs-info runbook there) still needs." >&2
+  return 0
+}

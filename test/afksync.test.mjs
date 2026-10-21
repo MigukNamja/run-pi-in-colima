@@ -1,0 +1,239 @@
+// Seam: bin/lib/afksync.sh (issue #162; #158 option c) — the AFK run's
+// failed-sync recovery guide. The upstream runner's branch strategy is
+// merge-to-head; when the sync merge onto main fails, @ai-hero/sandcastle
+// throws a (FiberFailure) SyncError with git's REAL stderr swallowed, and
+// the run dies in a ~40-line uncaught-exception wall whose embedded retry
+// runbook breaks on a mid-merge state (MERGE_HEAD set → `git branch -D`
+// refuses; a blind retry compounds the state). Recovery was manual branch
+// surgery with no diagnosis.
+//
+// This module answers the wall with a humane recovery guide instead. The
+// contract (guide, not auto-repair): afksync_scan matches the sync-failure
+// signature in a captured-stderr file and yields the preserved branch name
+// (rc 1 for anything else — a missing file, a different failure, or a
+// signature line with no parseable branch, so the launcher degrades to a
+// short pointer line instead of a wrong guide); afksync_guide prints to
+// STDERR only (the wall is already on stderr — the guide must be the last
+// thing on screen next to it), tailors step 0's verdict to the caller's
+// MERGE_HEAD bit, branches step 2 on git's real complaint (conflict / dirty
+// tree / lock, with the only-when-no-git-process-runs warning), pins the
+// ordering (the preserved branch is deleted ONLY after the merge lands),
+// and points the human at #158 with the evidence the root-cause diagnosis
+// still needs. The launcher (bin/lib/tpl/afk.sh.tpl) drops the exec so
+// there IS a post-run moment, preserves the child's exit code exactly, and
+// passes interrupts through quietly (130/143 — Ctrl-C is not a failure to
+// explain).
+//
+// Catches: scanner fidelity against the VERBATIM incident wall from #158
+// (match + branch extraction, both occurrences, loose inner parse), the
+// degradation paths (missing capture file, non-sync failure shapes, a
+// reworded signature, a signature with no branch), guide content (step 0
+// both wordings, the branch interpolated, the after-the-merge-lands
+// ordering, the #158 pointer, no auto-delete in the module's own actions),
+// stderr-only emission, and the launcher wiring pinned statically (tpl
+// sources the lib, drops the exec, preserves the exit code, passes
+// interrupts through, and the ship-step writer + SHIPPED_FILES manifest
+// stay in lockstep — the #161 lesson).
+//
+// Misses: real upstream behavior (the fixture is the incident's actual
+// output; a future upstream reword degrades to the pointer line by design),
+// the live tee-drain race (bounded wait, then proceed with what landed),
+// and the actual merge (the human performs it — that is the diagnostic
+// gold, git's real stderr finally on screen).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
+const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
+const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const COMMITTED_LAUNCHER = resolve(import.meta.dirname, "..", "bin", "afk.sh");
+
+// The verbatim incident wall from #158 (trimmed to the load-bearing lines —
+// the stack frames carry no signal; the signature and the embedded runbook
+// do). This is the shape the scanner must survive, including the message
+// appearing TWICE (top-level + nested in the FiberFailure dump).
+const INCIDENT_WALL = [
+  "Worktree removed (no uncommitted changes)",
+  "node:internal/modules/run_main:107",
+  "    triggerUncaughtException(",
+  "    ^",
+  "",
+  "SyncError: Merge of 'sandcastle/20261021-120510-f63f43' onto 'main' failed. The temporary branch 'sandcastle/20261021-120510-f63f43' has been preserved. To retry: git merge sandcastle/20261021-120510-f63f43, then clean up: git branch -D sandcastle/20261021-120510-f63f43",
+  "    at catch (/Users/davidharris/run-pi-in-colima/node_modules/@ai-hero/sandcastle/dist/chunk-VOG34SRF.js:26060:25)",
+  "  name: '(FiberFailure) SyncError',",
+  "  Symbol(effect/Runtime/FiberFailure): Symbol(effect/Runtime/FiberFailure),",
+  "    _tag: 'Fail',",
+  "    error: SyncError: Merge of 'sandcastle/20261021-120510-f63f43' onto 'main' failed. The temporary branch 'sandcastle/20261021-120510-f63f43' has been preserved. To retry: git merge sandcastle/20261021-120510-f63f43, then clean up: git branch -D sandcastle/20261021-120510-f63f43",
+  "        at catch (/Users/davidharris/run-pi-in-colima/node_modules/@ai-hero/sandcastle/dist/chunk-VOG34SRF.js:26060:25)",
+  "      _tag: 'SyncError'",
+  "}",
+  "",
+  "Node.js v26.7.0",
+  "",
+].join("\n");
+
+function run(script) {
+  const full = ["set -euo pipefail", `source ${JSON.stringify(LIB)}`, script].join("\n");
+  return spawnSync("bash", ["-c", full], { encoding: "utf8" });
+}
+
+function withCapture(body) {
+  const dir = mkdtempSync(join(tmpdir(), "afksync-test-"));
+  const f = join(dir, "stderr.cap");
+  writeFileSync(f, body);
+  return { f, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("scan matches the verbatim #158 incident wall and extracts the preserved branch", () => {
+  const { f, cleanup } = withCapture(INCIDENT_WALL);
+  try {
+    const r = run(`afksync_scan ${JSON.stringify(f)}`);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "sandcastle/20261021-120510-f63f43\n");
+  } finally {
+    cleanup();
+  }
+});
+
+test("scan matches a minimal one-line signature too (no wall around it)", () => {
+  const { f, cleanup } = withCapture(
+    "SyncError: Merge of 'sandcastle/20260101-000000-abcdef' onto 'main' failed.\n"
+  );
+  try {
+    const r = run(`afksync_scan ${JSON.stringify(f)}`);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "sandcastle/20260101-000000-abcdef\n");
+  } finally {
+    cleanup();
+  }
+});
+
+test("scan degrades on a missing capture file", () => {
+  const r = run("afksync_scan /nonexistent/afksync/nope.cap");
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
+});
+
+test("scan degrades on a non-sync failure (the short-pointer path, not a wrong guide)", () => {
+  const { f, cleanup } = withCapture("Error: Cannot find module '.sandcastle/main.mts'\n    at ...\n");
+  try {
+    const r = run(`afksync_scan ${JSON.stringify(f)}`);
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, "");
+  } finally {
+    cleanup();
+  }
+});
+
+test("scan degrades on an empty capture (a lost stderr tail must not fabricate a guide)", () => {
+  const { f, cleanup } = withCapture("");
+  try {
+    const r = run(`afksync_scan ${JSON.stringify(f)}`);
+    assert.equal(r.status, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("scan degrades when the signature line carries no parseable branch (upstream reworded)", () => {
+  const { f, cleanup } = withCapture("SyncError: Merge failed for an unknown reason.\n");
+  try {
+    const r = run(`afksync_scan ${JSON.stringify(f)}`);
+    assert.equal(r.status, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("guide: clean state (MID=0) — step 0 says clean, branch interpolated, order pinned", () => {
+  const r = run("afksync_guide sandcastle/20261021-120510-f63f43 0");
+  assert.equal(r.status, 0);
+  const out = r.stderr;
+  assert.equal(r.stdout, "", "the guide is stderr-only — stdout stays clean for status tokens");
+  assert.match(out, /your work is safe on the preserved branch/);
+  assert.match(out, /Nothing has been deleted/);
+  assert.match(out, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+  assert.match(out, /git rev-parse -q --verify MERGE_HEAD/);
+  assert.match(out, /Clean — no half-done merge/);
+  assert.match(out, /git merge sandcastle\/20261021-120510-f63f43/);
+  assert.match(out, /git branch -D sandcastle\/20261021-120510-f63f43/);
+  assert.match(out, /#158/);
+  assert.match(out, /index\.lock/);
+  assert.match(out, /no git process is running/);
+  // Ordering pin: delete only AFTER the merge has landed; merge BEFORE delete.
+  assert.ok(
+    out.indexOf("once the merge has landed") < out.indexOf("git branch -D"),
+    "the delete instruction must come after the once-the-merge-has-landed condition"
+  );
+  assert.ok(
+    out.indexOf("git merge sandcastle/") < out.indexOf("git branch -D"),
+    "the merge instruction must precede the delete instruction"
+  );
+});
+
+test("guide: mid-merge state (MID=1) — step 0 demands finish-or-abort first (the state the upstream runbook breaks on)", () => {
+  const r = run("afksync_guide sandcastle/20261021-120510-f63f43 1");
+  assert.equal(r.status, 0);
+  const out = r.stderr;
+  assert.match(out, /It IS mid-merge/);
+  assert.match(out, /git merge --abort/);
+  assert.match(out, /FIRST/);
+  assert.doesNotMatch(out, /Clean — no half-done merge/);
+});
+
+test("guide: mid-merge verdict appears BEFORE step 1 (check first, then merge)", () => {
+  const r = run("afksync_guide sandcastle/x 1");
+  const out = r.stderr;
+  assert.ok(
+    out.indexOf("It IS mid-merge") < out.indexOf("git merge sandcastle/x"),
+    "step 0's verdict must precede step 1's merge"
+  );
+});
+
+test("module's own actions: no git invocation, no delete, no retry — guide, not auto-repair", () => {
+  const src = readFileSync(LIB, "utf8");
+  assert.doesNotMatch(src, /^\s*(git branch -D|git merge |git rev-parse )/m, "the module never RUNS git");
+  assert.doesNotMatch(src, /rm -[rf]/, "the module never deletes");
+});
+
+test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit code, passes interrupts through", () => {
+  const tpl = readFileSync(TPL, "utf8");
+  assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
+  assert.doesNotMatch(tpl, /^exec npx /m, "the exec must be gone — there must be a post-run moment (#162)");
+  assert.match(tpl, /npx --yes tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
+  assert.match(tpl, /2> >\(tee "\$ERRCAP" >&2/, "stderr is teed to the capture file");
+  assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
+  assert.match(tpl, /exit "\$RC"/, "the child's exit code is preserved exactly");
+  assert.match(tpl, /130\|143/, "interrupts pass through quietly");
+  assert.match(tpl, /afksync_scan "\$ERRCAP"/, "non-zero exits are scanned");
+  assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID"/, "a match prints the guide");
+  assert.match(tpl, /git rev-parse -q --verify MERGE_HEAD/, "the mid-merge bit is computed live by the launcher");
+  assert.match(tpl, /log tail is under \.sandcastle\/logs/, "non-sync failures get the short pointer line");
+  assert.match(tpl, /rm -f "\$ERRCAP" "\$DONEF"/, "the capture file is cleaned up");
+});
+
+test("committed launcher carries the same tail (regenerated, not hand-edited)", () => {
+  const committed = readFileSync(COMMITTED_LAUNCHER, "utf8");
+  const tpl = readFileSync(TPL, "utf8");
+  const tplTail = tpl.slice(tpl.indexOf("source bin/lib/afksync.sh"));
+  const committedTail = committed.slice(committed.indexOf("source bin/lib/afksync.sh"));
+  // The tpl's __PROVIDER_KEY_NAMES__ placeholder is elsewhere in the file;
+  // the tail (from the source line on) must be byte-identical after render.
+  assert.equal(committedTail, tplTail.replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY"));
+});
+
+test("manifest + writer in lockstep (the #161 lesson): SHIPPED_FILES entry and the afkslice ship line", () => {
+  const installer = readFileSync(INSTALLER, "utf8");
+  assert.match(installer, /"bin\/lib\/afksync\.sh"/, "SHIPPED_FILES must list the module");
+  const slice = readFileSync(AFKSLICE, "utf8");
+  assert.match(
+    slice,
+    /\[\[ "\$SCRIPT_DIR\/lib\/afksync\.sh" -ef bin\/lib\/afksync\.sh \]\] \|\| cp "\$SCRIPT_DIR\/lib\/afksync\.sh" bin\/lib\/afksync\.sh/,
+    "the ship step must write the module (a manifest entry without a writer dies at the fresh-install verify loop)"
+  );
+});
