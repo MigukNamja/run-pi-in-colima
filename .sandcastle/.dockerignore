@@ -4,3 +4,4 @@ logs/
 worktrees/
 .image-build-hash
 .image-build-hash-afk
+ssh/

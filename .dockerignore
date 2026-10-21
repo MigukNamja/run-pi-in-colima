@@ -6,3 +6,4 @@ node_modules
 .sandcastle/worktrees/
 .sandcastle/.image-build-hash
 .sandcastle/.image-build-hash-afk
+.sandcastle/ssh/

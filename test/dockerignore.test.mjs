@@ -26,6 +26,7 @@ const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "dockerignore.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".dockerignore");
+const SANDCASTLE_DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".sandcastle", ".dockerignore");
 
 // The required per-context entry sets (issue #35 acceptance criteria),
 // hand-derived from the documented contexts — an independent spec, not a
@@ -37,6 +38,7 @@ const INTERACTIVE_REQUIRED = [
   "worktrees/",
   ".image-build-hash", // image-hash state
   ".image-build-hash-afk",
+  "ssh/", // private deploy key (ADR-0008)
 ];
 const ROOT_REQUIRED = [
   "node_modules",
@@ -47,6 +49,7 @@ const ROOT_REQUIRED = [
   ".sandcastle/worktrees/",
   ".sandcastle/.image-build-hash",
   ".sandcastle/.image-build-hash-afk",
+  ".sandcastle/ssh/", // private deploy key (ADR-0008)
 ];
 
 // Run the helper: `ensure_dockerignore FILE ENTRY...` in a bash that sources
@@ -126,6 +129,42 @@ test("the committed root .dockerignore is a fixed point of the installer's merge
     `the committed .dockerignore is not a fixed point of the installer's merge — ` +
       `missing required entries: ` +
       `${ROOT_REQUIRED.filter((e) => !committed.split("\n").includes(e)).join(", ") || "(ordering/whitespace drift)"} ` +
+      `— regenerate the committed file (run bin/init-repo.sh once and commit, or append the named lines)`,
+  );
+});
+
+test("the committed interactive .sandcastle/.dockerignore is a fixed point of the installer's merge (#149)", () => {
+  // Same drift class #141 fixed for the root file, now guarding the SECOND
+  // committed file: the installer rewrites .sandcastle/.dockerignore on every
+  // run (interactive context = .sandcastle/), so a code change that alters an
+  // entry would leave the repo shipping a stale copy. The guard runs the REAL
+  // merge with the REAL list (dockerignore_entries interactive — the same
+  // source the installer passes) against a temp copy of the committed file
+  // and requires byte-stability. Until #149 the interactive file had only
+  // source-shape assertions; this is its fixed-point guard.
+  const committed = readFileSync(SANDCASTLE_DOCKERIGNORE_FILE, "utf8");
+  const merged = withDir((dir) => {
+    const copy = join(dir, ".dockerignore");
+    writeFileSync(copy, committed);
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        'source "$LIB" && ensure_dockerignore "$1" $(dockerignore_entries interactive)',
+        "fixed-point",
+        copy,
+      ],
+      { encoding: "utf8", env: { ...process.env, LIB } },
+    );
+    assert.equal(r.status, 0, `the real merge must run clean: ${r.stderr}`);
+    return readFileSync(copy, "utf8");
+  });
+  assert.equal(
+    merged,
+    committed,
+    `the committed .sandcastle/.dockerignore is not a fixed point of the installer's merge — ` +
+      `missing required entries: ` +
+      `${INTERACTIVE_REQUIRED.filter((e) => !committed.split("\n").includes(e)).join(", ") || "(ordering/whitespace drift)"} ` +
       `— regenerate the committed file (run bin/init-repo.sh once and commit, or append the named lines)`,
   );
 });

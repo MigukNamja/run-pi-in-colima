@@ -20,16 +20,14 @@
 # dockerignore_entries VARIANT
 #   The one source of truth for the required per-context entries (#141) —
 #   prints them one per line on stdout, never touching any file:
-#     root        the repo-root context: Dockerfile.afk builds pass
-#                 --dockerfile → context = cwd, so the .sandcastle/ data set
-#                 is excluded by path.
+#     root        the repo-root context: Dockerfile.afk builds pass --dockerfile,
+#                 whose context is the cwd — the .sandcastle/ data set is excluded by path.
 #     interactive the .sandcastle/ context: interactive builds (installer
 #                 step 6 + bin/tui.sh build-if-needed) use it as the context.
-#   Callers pass the output straight to ensure_dockerignore (entries are
-#   space-free constants; newline splitting is exact). The fixed-point test
-#   (#141) reads the SAME list, so a code change that alters an entry without
-#   regenerating the committed .dockerignore fails the test naming the line.
-#   Unknown variants are a loud failure — callers must not guess.
+#   Callers pass the output straight to ensure_dockerignore (space-free
+#   constants; newline splitting is exact). The fixed-point test (#141) reads
+#   the SAME list, so an entry change without regenerating the committed
+#   .dockerignore fails the test naming the line. Unknown variants fail loud.
 dockerignore_entries() {
   case "$1" in
     root)
@@ -41,7 +39,8 @@ dockerignore_entries() {
         '.sandcastle/logs/' \
         '.sandcastle/worktrees/' \
         '.sandcastle/.image-build-hash' \
-        '.sandcastle/.image-build-hash-afk'
+        '.sandcastle/.image-build-hash-afk' \
+        '.sandcastle/ssh/'
       ;;
     interactive)
       printf '%s\n' \
@@ -50,7 +49,8 @@ dockerignore_entries() {
         'logs/' \
         'worktrees/' \
         '.image-build-hash' \
-        '.image-build-hash-afk'
+        '.image-build-hash-afk' \
+        'ssh/'
       ;;
     *)
       echo "dockerignore_entries: unknown variant '$1' (root|interactive)" >&2
