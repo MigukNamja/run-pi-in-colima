@@ -22,19 +22,21 @@
 #   - Success paths are byte-silent: info() records one variable; nothing is
 #     printed unless something failed.
 #   - Subshells (command substitutions, ( ) groups) NEVER banner: the trap
-#     body exits with the ORIGINAL status and no output when BASH_SUBSHELL >
-#     0. A subshell is where value-returning helpers live — nodedeps'
-#     nd_esbuild_mismatch returns 1 to say "tree fine / not installed" — and
-#     on pre-4.4 bash (macOS ships 3.2) the caller's -e-ignored `||` context
-#     does NOT extend into the $( ) subshell, so the trap fired there for
-#     those LEGITIMATE returns: a bogus banner (wrong file — the script name
-#     is pinned at arm time; stale phase) that exited only the subshell, so
-#     the run continued under an ERROR banner (#178, seen live on a macOS
-#     host at the nd_repair re-check). Real failures in a substitution still
-#     banner exactly once — the parent fires at the assignment line
-#     (BASH_SUBSHELL = 0) — unless the caller is guarded, in which case the
-#     caller's own `|| die` wording is the whole report. (This replaces the
-#     old "double-print" behavior: one banner, correctly attributed.)
+#     body exits with the ORIGINAL status, silently, when BASH_SUBSHELL > 0.
+#     A subshell is where value-returning helpers live — nodedeps'
+#     nd_esbuild_mismatch returns 1 to say "tree fine" — and pre-4.4 bash
+#     (macOS ships 3.2) does NOT extend the caller's -e-ignored `||` context
+#     into the $( ) subshell, so the trap fired there for those LEGITIMATE
+#     returns: a bogus banner (wrong file — the name is pinned at arm time;
+#     stale phase) that exited only the subshell while the run continued
+#     under an ERROR banner (#178, seen live). Real failures still banner
+#     exactly once — the parent, at the assignment line, wherever the
+#     substitution's status is OBSERVABLE (bare `X="$(…)"`, if/while, a
+#     ||/&& arm); a caller's own `|| die` keeps its wording. A status masked
+#     by its consumer (`fn "$(…)"` returning 0, `local x="$(…)"` = 0) was
+#     already silent before this module — none exist here (audited #178);
+#     if one is ever added, give it an explicit `|| die`, not the trap.
+#     (Replaces the old "double-print": one banner, correctly attributed.)
 #
 # Mechanics: `set -E` (errtrace) so the trap fires inside the phase modules
 # (functions), not just at the top level; subshells inherit it. $LINENO is
