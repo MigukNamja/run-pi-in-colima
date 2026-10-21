@@ -53,16 +53,23 @@ const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ d
 // ADR-0010: both launchers re-pin the pi CLI + package versions from the
 // host at launch (host = source of truth), so the fixture Dockerfiles carry
 // the real pinned shape — with the stub `pi` below (9.9.9) the re-pin is an
-// idempotent no-op and the seeded hashes stay valid.
+// idempotent no-op and the seeded hashes stay valid. The launchers also
+// refuse a stale render stamp, so the fixture carries the CURRENT template
+// hashes (computed live — the stamp-freshness test in pimirror.test.mjs
+// enforces that the shipped constants match these same templates).
+const tplSha = (tpl) => createHash("sha256").update(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "tpl", tpl))).digest("hex");
+const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
   "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +
   "RUN cd /home/agent && for p in \"pi-web-access@9.9.9\"  ; do pi install \"npm:$p\" --no-approve || exit 1; done\n" +
-  "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n";
+  "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n" +
+  stamp("Dockerfile.tpl");
 const DF_AFK =
   "FROM scratch\n" +
   "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +
-  "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n";
+  "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n" +
+  stamp("Dockerfile.afk.tpl");
 // ADR-0007: the entrypoint script is an image input (hashed with the
 // Dockerfile) and its existence is pre-checked by both launchers.
 const EPI = "#!/bin/sh\nexec \"$@\"\n";
@@ -130,9 +137,29 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   // Hash inputs are Dockerfile + entrypoint.sh (ADR-0007 — config is not an
-  // image input).
+  // image input). The pi-state manifests (#153) are recorded the same way the
+  // launcher records them after a verified build — via the module itself (a
+  // deterministic pi stub supplies the version), so build-if-needed + the
+  // pi-state gate both skip and the runner is exec'd.
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
+  const piStub = join(dir, "stub", "pi");
+  // The stub must report the SAME version the fixture Dockerfiles pin (9.9.9):
+  // the launcher re-pins before hashing, and a differing version would rewrite
+  // the pinned bytes → hash mismatch → a build instead of the exec assertion.
+  writeFileSync(piStub, '#!/usr/bin/env bash\nprintf "%s\\n" "9.9.9"\n');
+  chmodSync(piStub, 0o755);
+  spawnSync(
+    "bash",
+    [
+      "-c",
+      'source "$LIB" && ' +
+        'pi_state_write .sandcastle/.pi-state "$(pi_state_manifest .sandcastle/Dockerfile)" && ' +
+        'pi_state_write .sandcastle/.pi-state-afk "$(pi_state_manifest .sandcastle/Dockerfile.afk)"',
+      "fixture-pi-state",
+    ],
+    { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}` } },
+  );
   setEnv(dir, envContent);
   return dir;
 }

@@ -54,3 +54,4 @@ WORKDIR /home/agent
 # the wrapper always runs and the CMD is the sleep the sandbox expects.
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
+# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:672dac2ee5e0880808eb2fba1046c781a8d72499efc10e1600d17eaf410276dc — template changed? run bin/init-repo.sh

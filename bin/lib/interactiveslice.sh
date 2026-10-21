@@ -182,6 +182,9 @@ render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
   "NPM_EXTENSIONS=$NPM_LIST" \
   "PI_CLI_PKG=$(pimirror_cli_pkg)" \
   || die "template render failed: $DF (bin/lib/tpl/Dockerfile.tpl missing or corrupt?)"
+# ADR-0010 render stamp: record which template produced this file — the
+# launchers refuse a stale-template render (the re-pin cannot re-render).
+pimirror_stamp_append "$DF" Dockerfile.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE"
 
 # Untracking migration (ADR-0010), same pattern as models.json/advisor.json
 # (ADR-0007): the rendered Dockerfile is a DERIVED artifact — its pins are

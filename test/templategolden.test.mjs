@@ -74,6 +74,28 @@ const NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}"`).join(" ") + " ";
 const PINNED_CLI = "@earendil-works/pi-coding-agent@9.9.9";
 const PINNED_NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}@9.9.9"`).join(" ") + " ";
 
+// The ADR-0010 render stamp for a Dockerfile template: the installer appends
+// the template's sha256 (shipped constant in pimirror.sh, CI-freshness-
+// enforced) to every rendered file, and the launchers refuse a stale stamp.
+// The goldens carry the stamp too — a template edit fails the freshness test
+// AND the golden test, forcing one deliberate re-bless with the change.
+function pimirrorStamp(tplName) {
+  const r = spawnSync(
+    "bash",
+    ["-c", [
+      "set -euo pipefail",
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh"))}`,
+      `printf '%s\\n' "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`,
+    ].join("\n")],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `pimirror stamp probe failed: ${r.stderr}`);
+  const [shaDf, shaAf] = r.stdout.split("\n");
+  const sha = { "Dockerfile.tpl": shaDf, "Dockerfile.afk.tpl": shaAf }[tplName];
+  assert.ok(sha, `no stamp constant for ${tplName}`);
+  return `# ADR-0010 render stamp: tpl ${tplName} sha256:${sha} — template changed? run bin/init-repo.sh\n`;
+}
+
 // The real pimirror values for the CURRENT host — the same module the
 // installer and both launchers source (bash probe, not a JS re-implementation).
 function livePinValues() {
@@ -194,7 +216,7 @@ test("Dockerfile.afk renders byte-identical to the frozen golden (#127, syntheti
   // the golden freezes a SYNTHETIC CLI pin — the live pin is asserted below.
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`]);
   try {
-    assert.ok(bytes.equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
+    assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
   } finally {
     cleanup();
   }
@@ -212,7 +234,7 @@ test("Dockerfile.afk tracks the live provisioned copy through the real host pin 
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`]);
   try {
     assert.ok(
-      !existsSync(live) || bytes.equals(readFileSync(live)),
+      !existsSync(live) || Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(readFileSync(live)),
       "the provisioned Dockerfile.afk diverged from the current host render — re-run bin/init-repo.sh (or launch bin/afk.sh once)",
     );
   } finally {
@@ -228,7 +250,7 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
     `PI_CLI_PKG=${PINNED_CLI}`,
   ]);
   try {
-    assert.ok(bytes.equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
+    assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
   } finally {
     cleanup();
   }
@@ -245,7 +267,7 @@ test("Dockerfile tracks the live provisioned copy through the real host pins (fr
   ]);
   try {
     assert.ok(
-      !existsSync(live) || bytes.equals(readFileSync(live)),
+      !existsSync(live) || Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(readFileSync(live)),
       "the provisioned Dockerfile diverged from the current host render — re-run bin/init-repo.sh (or launch bin/tui.sh once)",
     );
   } finally {

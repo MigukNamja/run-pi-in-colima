@@ -8,8 +8,11 @@
 # provision time and RE-RENDERED at launch time — a host-side
 # `pi update` / `pi update --extensions` changes the pinned bytes, so the
 # existing image-input hash gate (ADR-0007) rebuilds the image on the next
-# launch. No second freshness mechanism is introduced: the hash gate stays
-# the single decider.
+# launch. While the pins hold, the hash gate stays the single decider; the
+# degrade-to-bare path below is why the pi-state manifest gate (ADR-0011,
+# bin/lib/imagebuild.sh) exists as the sanctioned launch-side backstop — a
+# bare float leaves the bytes unchanged on a host update, so only the
+# manifest comparison can still see that drift.
 #
 # Non-semver / unresolvable host versions (git deps, file: links, missing
 # installs) fall back to the old bare (floating) form with a stderr note —
@@ -21,6 +24,54 @@
 # Launcher-lib conventions (#131): no info/warn/die/have — status via stdout
 # tokens ("changed"/"unchanged"), diagnostics on stderr, real failures
 # non-zero. Targets bash 3.2 (no namerefs, no mapfile); set -u-safe.
+
+# --- ADR-0010 render stamps ------------------------------------------------
+# The rendered Dockerfiles are untracked derived artifacts that the launchers
+# re-pin in place — they are NEVER re-rendered at launch. That leaves one
+# silent-stale path: a pull that changes bin/lib/tpl/Dockerfile[.afk].tpl
+# without a re-provision. The installer therefore stamps each rendered file
+# with the sha256 of the template it was rendered from, and the launchers
+# refuse to launch when the stamp no longer matches the shipped constant
+# below ("rendered from an older template — run bin/init-repo.sh").
+# The constants are CI-enforced (test/pimirror.test.mjs: freshness of the
+# stamp constants) — a template edit fails the suite until they are
+# re-derived deliberately, in the same commit as the template change.
+PIMIRROR_TPL_SHA_DOCKERFILE="6cd6d3fbf3aaf3383b4716a905bd893a15e7c9a6db757c6aad90f42f9219048d"
+PIMIRROR_TPL_SHA_DOCKERFILE_AFK="672dac2ee5e0880808eb2fba1046c781a8d72499efc10e1600d17eaf410276dc"
+
+# pimirror_stamp_line TPLNAME SHA
+#   Prints the stamp comment appended to a rendered Dockerfile.
+pimirror_stamp_line() {
+  printf '# ADR-0010 render stamp: tpl %s sha256:%s — template changed? run bin/init-repo.sh\n' "$1" "$2"
+}
+
+# pimirror_stamp_append FILE TPLNAME SHA
+#   Appends the stamp to a freshly rendered Dockerfile (idempotent: an
+#   existing stamp line is stripped first, so a re-append never doubles).
+pimirror_stamp_append() {
+  local file="$1" tmp line
+  if [[ -f "$file" ]] && grep -q '^# ADR-0010 render stamp: ' "$file"; then
+    tmp="$(mktemp "${file%/*}/.pimirror.XXXXXX")" || { printf 'pimirror: mktemp failed next to %s\n' "$file" >&2; return 1; }
+    grep -v '^# ADR-0010 render stamp: ' "$file" > "$tmp" || true
+    mv -f "$tmp" "$file"
+  fi
+  pimirror_stamp_line "$2" "$3" >> "$file"
+}
+
+# pimirror_stamp_ok FILE EXPECTED_SHA
+#   0 if FILE carries the render stamp EXPECTED_SHA (the shipped template
+#   hash). A missing or stale stamp means the file was rendered by an older
+#   installer (or hand-edited) — the launcher refuses with the remedy.
+pimirror_stamp_ok() {
+  local file="$1" want="$2" got=""
+  if [[ -f "$file" ]]; then
+    got="$(sed -nE 's/^# ADR-0010 render stamp: tpl [^ ]+ sha256:([0-9a-f]{64}).*/\1/p' "$file" | head -n 1)"
+  fi
+  if [[ "$got" != "$want" ]]; then
+    printf 'pimirror: %s rendered from an older template (stamp: %s, expected: %s) — run bin/init-repo.sh to re-render.\n' "$file" "${got:-none}" "$want" >&2
+    return 1
+  fi
+}
 
 # pimirror_semver_ok VERSION
 #   0 if VERSION parses as a strict-enough semver (X.Y.Z with optional

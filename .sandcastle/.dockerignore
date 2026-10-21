@@ -4,4 +4,6 @@ logs/
 worktrees/
 .image-build-hash
 .image-build-hash-afk
+.pi-state
+.pi-state-afk
 ssh/

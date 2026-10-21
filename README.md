@@ -186,15 +186,22 @@ pi-advisor-flow, pi-agentsmd, pi-context-tools,
 the image at build time via `pi install` (their npm deps can't be file-copied);
 changing that list means a re-run + rebuild. Versions are PINNED to exactly
 what your host has installed (ADR-0010): the installer and both launchers
-render name@version from your host's pi npm scope into the Dockerfiles, so a
-host `pi update` / `pi update --extensions` re-pins the bytes at the next
+render `name@version` from your host's pi npm scope into the Dockerfiles, so
+a host `pi update` / `pi update --extensions` re-pins the bytes at the next
 launch and the hash gate rebuilds the image — the sandbox mirrors the host
 after one foreground rebuild, not "latest at build time". A version that
 can't be pinned (absent host install, non-semver) falls back to the bare
-floating form with a stderr note. The rendered Dockerfiles are derived
-artifacts: untracked, re-rendered on every provision and launch — don't hand-
-edit them; the templates in bin/lib/tpl/ are the audit source. The AFK
-image (sandcastle:<repo>-afk) bakes none of the extensions — it is the trimmed stock
+floating form with a stderr note — and because bare bytes don't move on a
+host update, a launch-side pi-state freshness gate (ADR-0011) backstops the
+hash gate: both launchers compare the host's pi/package versions against the
+manifest recorded at the last verified build and route any drift through the
+forced, cache-defeating rebuild path, so no host change can hide behind a
+replayed layer cache. The rendered Dockerfiles are derived artifacts:
+untracked, stamped by the installer with the template hash they were rendered
+from (a stale stamp makes the launchers refuse until you re-run
+bin/init-repo.sh), re-pinned in place at every launch — don't hand-edit them;
+the templates in bin/lib/tpl/ are the audit source. The AFK image
+(sandcastle:<repo>-afk) bakes none of the extensions — it is the trimmed stock
 posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
 — config arrives via the run-time mount (ADR-0007), never baked.
 

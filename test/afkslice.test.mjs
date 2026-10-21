@@ -234,12 +234,12 @@ test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the u
 
 test("#127: the tpl renders to the golden through the frozen pin value (render path parity)", () => {
   // ADR-0010: Dockerfile.afk.tpl now carries __PI_CLI_PKG__ — the golden is
-  // the render of the tpl through the fixture's frozen stub pin (9.9.9),
-  // not a byte-copy of the tpl.
+  // the render of the tpl through the fixture's frozen stub pin (9.9.9)
+  // plus the render stamp, not a byte-copy of the tpl.
   const out = join(tmpdir(), "afkslice-parity-" + process.pid + ".rendered");
   const r = spawnSync(
     "bash",
-    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9"`],
+    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "pimirror.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" && pimirror_stamp_append "${out.replace(/"/g, '\\\"')}" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`],
     { encoding: "utf8" },
   );
   try {

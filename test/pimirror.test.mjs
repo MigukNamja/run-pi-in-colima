@@ -399,3 +399,74 @@ test("host version bump changes the hash-gate input bytes; unchanged host does n
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --- ADR-0010 render stamps: the stale-template guard -----------------------
+// The rendered Dockerfiles are untracked and re-pinned in place (never
+// re-rendered at launch), so a pull that changes bin/lib/tpl/Dockerfile*.tpl
+// without a re-provision would otherwise build a stale-structure image
+// silently. The installer stamps each render with the template's sha256;
+// the launchers refuse a stamp that no longer matches the shipped constant.
+
+test("stamp constants match the actual templates (CI-enforced freshness)", () => {
+  const lib = readFileSync(LIB, "utf8");
+  for (const [tpl, constant] of [
+    ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE"],
+    ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK"],
+  ]) {
+    const actual = createHash("sha256").update(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "tpl", tpl))).digest("hex");
+    const m = lib.match(new RegExp(`${constant}="([0-9a-f]{64})"`));
+    assert.ok(m, `pimirror.sh must carry the ${constant} constant`);
+    assert.equal(m[1], actual, `${constant} drifted from bin/lib/tpl/${tpl} — re-derive it in the same commit as the template change`);
+  }
+});
+
+test("stamp_append is idempotent and stamp_ok matches / refuses / fails on a missing stamp", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.44.0" '));
+    const sha = "a".repeat(64);
+    let r = run(`pimirror_stamp_append ${JSON.stringify(df)} Dockerfile.tpl ${sha}`);
+    assert.equal(r.status, 0, r.stderr);
+    const one = readFileSync(df, "utf8").match(/# ADR-0010 render stamp: tpl Dockerfile\.tpl sha256:a{64}/g);
+    assert.equal(one?.length, 1, "exactly one stamp line after append");
+    // Idempotent: a second append never doubles the stamp.
+    r = run(`pimirror_stamp_append ${JSON.stringify(df)} Dockerfile.tpl ${sha}`);
+    assert.equal(r.status, 0, r.stderr);
+    const two = readFileSync(df, "utf8").match(/# ADR-0010 render stamp:/g);
+    assert.equal(two?.length, 1, "re-append strips before writing — never two stamp lines");
+    // Match, mismatch, and missing-stamp refusals.
+    r = run(`pimirror_stamp_ok ${JSON.stringify(df)} ${sha}`);
+    assert.equal(r.status, 0, r.stderr);
+    r = run(`pimirror_stamp_ok ${JSON.stringify(df)} ${"b".repeat(64)}`);
+    assert.equal(r.status, 1, "a stale stamp must refuse (rc 1)");
+    assert.match(r.stderr, /rendered from an older template.*bin\/init-repo\.sh/);
+    const bare = makeDf(dir, "Bare", dockerfile('"pi-web-access@0.44.0" '));
+    r = run(`pimirror_stamp_ok ${JSON.stringify(bare)} ${sha}`);
+    assert.equal(r.status, 1, "a missing stamp (pre-stamp installer render) must refuse");
+    assert.match(r.stderr, /stamp: none/);
+    r = run(`pimirror_stamp_ok ${JSON.stringify(join(dir, "absent"))} ${sha}`);
+    assert.equal(r.status, 1, "a missing file must refuse, not crash");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the stamp survives a refresh (passthrough) and lands in the hash inputs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const home = fakeHome(dir, { "pi-web-access": "0.44.0" });
+    const stub = join(dir, "stub");
+    mkdirSync(stub, { recursive: true });
+    writeFileSync(join(stub, "pi"), '#!/usr/bin/env bash\necho "1.3.0"\n');
+    chmodSync(join(stub, "pi"), 0o755);
+    const sha = "c".repeat(64);
+    const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" ') + `# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`);
+    const r = run(`pimirror_refresh ${JSON.stringify(df)} full`, { home, env: { PATH: `${stub}:${process.env.PATH}` } });
+    assert.equal(r.status, 0, r.stderr);
+    const after = readFileSync(df, "utf8");
+    assert.ok(after.includes(`sha256:${sha}`), "the stamp line must pass through a re-pin untouched");
+    assert.ok(after.includes('"pi-web-access@0.44.0"'), "the re-pin still applies around the stamp");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
