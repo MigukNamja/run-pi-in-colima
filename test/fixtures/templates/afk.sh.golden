@@ -2,7 +2,7 @@
 # afk.sh — one command to kick off an AFK (headless) sandcastle run.
 #
 #   ./bin/afk.sh            build the image if needed, then run the queue
-#   ./bin/afk.sh --rebuild  force the image rebuild even if up to date
+#   ./bin/afk.sh --rebuild  force a TRUE rebuild: defeats the layer cache, ID-verified (#153)
 #   npm run afk             alias for ./bin/afk.sh
 #
 # Preflights docker + .sandcastle/.env via the key gate's module
@@ -94,7 +94,7 @@ if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
   info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
 else
   info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
-  image_build "$IMG" "$DF"
+  image_build_maybe_forced "$IMG" "$REBUILD" "$DF"   # --rebuild defeats the layer cache, verifies the ID changed (#153)
 
   # Smoke test — shape check + container probes (a bad rebuild must fail
   # here, not burn a headless run). pi --version is warn-only, as before.

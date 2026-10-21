@@ -113,7 +113,9 @@ flowchart TD
   bin/tui.sh             # build-if-needed (hash-gated) + pi TUI in the container,
                          # bound to your working tree
   bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
-  bin/tui.sh --rebuild   # force an interactive-image rebuild even if up to date
+  bin/tui.sh --rebuild   # force a TRUE rebuild even if up to date: defeats the layer
+                         # cache (rmi + builder prune — prune alone reclaims 0B against a
+                         # tagged image, #153) and verifies the image ID changed
 Same Docker sandbox and key posture as AFK (head strategy: the container
 bind-mounts your working tree — edits/commits land on your current branch).
 Your host skills (~/.agents/skills) are mounted read-only into the sandbox;

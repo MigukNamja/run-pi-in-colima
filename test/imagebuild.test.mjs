@@ -9,10 +9,14 @@
 // so a formula change would force both images to rebuild on every user's
 // next run), freshness-predicate regressions, build invocation shape
 // (--dockerfile only when a Dockerfile is passed, tag ALWAYS explicit),
-// the post-build existence check dying on a missing image, and the
-// condition-context contract of image_up_to_date under set -e.
+// the post-build existence check dying on a missing image, the condition-
+// context contract of image_up_to_date under set -e, and the forced-rebuild
+// path (issue #153): cache defeat MUST run rmi -f + builder prune -f before
+// the build, and an unchanged image ID (a cache replay) must die with the
+// pinned-container remedy instead of passing a no-op off as a rebuild.
 // Misses: sandcastle's build behavior itself (stubbed) and the real
-// docker daemon.
+// docker daemon — the stubs prove call order and branch behavior, not
+// docker semantics; the host re-run is the load-bearing validation.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,13 +33,25 @@ function stubs(dir, { withShasum = true } = {}) {
   const bin = join(dir, "bin-stub");
   rmSync(bin, { recursive: true, force: true }); // idempotent: run() may be called repeatedly on one dir
   mkdirSync(bin, { recursive: true });
-  // docker stub: logs argv, inspect exits per DOCKER_INSPECT_EXIT
+  // docker stub: logs argv, inspect exits per DOCKER_INSPECT_EXIT; inspect
+  // echoes one line per call from DOCKER_INSPECT_IDFILE (consumed in order —
+  // the forced path inspects three times: pre-ID, existence, post-ID, so a
+  // sequence of [old, x, new] pins old→new across the build); rmi/builder
+  // prune honor DOCKER_RMI_EXIT / DOCKER_PRUNE_EXIT for failure tolerance.
   writeFileSync(
     join(bin, "docker"),
     [
       "#!/usr/bin/env bash",
       'printf \'%s\\n\' "docker $*" >> "$DOCKER_LOG"',
-      'if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then exit "${DOCKER_INSPECT_EXIT:-0}"; fi',
+      'if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then',
+      '  if [ -n "${DOCKER_INSPECT_IDFILE:-}" ] && [ -s "$DOCKER_INSPECT_IDFILE" ]; then',
+      '    sed -n "1p" "$DOCKER_INSPECT_IDFILE"',
+      '    sed -i "1d" "$DOCKER_INSPECT_IDFILE"',
+      "  fi",
+      '  exit "${DOCKER_INSPECT_EXIT:-0}"',
+      "fi",
+      'if [ "$1" = "rmi" ] && [ -n "${DOCKER_RMI_EXIT:-}" ]; then exit "$DOCKER_RMI_EXIT"; fi',
+      'if [ "$1" = "builder" ] && [ -n "${DOCKER_PRUNE_EXIT:-}" ]; then exit "$DOCKER_PRUNE_EXIT"; fi',
       "exit 0",
     ].join("\n"),
   );
@@ -82,10 +98,10 @@ function calls(dir, log) {
 
 // --- structural -------------------------------------------------------------
 
-test("module exists with the five policy functions", () => {
+test("module exists with the policy functions", () => {
   assert.ok(existsSync(LIB), "bin/lib/imagebuild.sh must exist");
   const src = readFileSync(LIB, "utf8");
-  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_hash_write()"]) {
+  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_hash_write()"]) {
     assert.ok(src.includes(fn), `the module must define ${fn}`);
   }
   assert.match(src, /shasum -a 256/, "hash path must use shasum -a 256");
@@ -241,6 +257,145 @@ test("image_build dies when the built image is missing (tag went somewhere else)
     assert.equal(calls(dir, "npx.log").length, 1, "the build itself must still have run");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- forced rebuild: cache defeat + ID verification (issue #153) -------------
+
+function idSequence(dir, ids) {
+  writeFileSync(join(dir, "ids"), ids.join("\n") + "\n");
+  return { DOCKER_INSPECT_IDFILE: join(dir, "ids") };
+}
+
+test("image_cache_defeat runs rmi -f then builder prune -f, tolerating both failing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const r = run(dir, "image_cache_defeat sandcastle:forced", { extraEnv: { DOCKER_RMI_EXIT: "1", DOCKER_PRUNE_EXIT: "1" } });
+    assert.equal(r.status, 0, "both levers are best-effort — failure must not abort");
+    assert.deepEqual(calls(dir, "docker.log"), [
+      "docker rmi -f sandcastle:forced",
+      "docker builder prune -f",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build_forced: defeat precedes the build, ID change passes — call order pinned", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const env = idSequence(dir, ["sha256:old", "x", "sha256:new"]);
+    const r = run(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(calls(dir, "docker.log"), [
+      "docker image inspect --format {{.Id}} sandcastle:forced", // pre-build ID
+      "docker rmi -f sandcastle:forced",                          // defeat: unpin
+      "docker builder prune -f",                                  // defeat: clear
+      "docker image inspect sandcastle:forced",                   // image_build existence check
+      "docker image inspect --format {{.Id}} sandcastle:forced", // post-build ID
+    ]);
+    const npx = calls(dir, "npx.log");
+    assert.equal(npx.length, 1, "exactly one build, through the shared sandcastle path");
+    assert.match(npx[0], /--image-name sandcastle:forced/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build_forced forwards the Dockerfile argument (AFK path)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const env = idSequence(dir, ["sha256:old", "x", "sha256:new"]);
+    const r = run(dir, "image_build_forced sandcastle:afk .sandcastle/Dockerfile.afk", { extraEnv: env });
+    assert.equal(r.status, 0, r.stderr);
+    const npx = calls(dir, "npx.log");
+    assert.equal(npx.length, 1);
+    assert.match(npx[0], /--dockerfile \.sandcastle\/Dockerfile\.afk/);
+    assert.match(npx[0], /--image-name sandcastle:afk/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build_forced dies on an unchanged ID (cache replay) with the pinned-container remedy", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const env = idSequence(dir, ["sha256:same", "x", "sha256:same"]);
+    const r = run(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
+    assert.equal(r.status, 1, "a replay must not pass for a rebuild");
+    assert.match(r.stderr, /replays cached layers/);
+    assert.match(r.stderr, /sha256:same/);
+    assert.match(r.stderr, /ancestor=sandcastle:forced/, "the remedy must name the exact inspect command");
+    assert.equal(calls(dir, "npx.log").length, 1, "the build itself still ran");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build_forced: first build (no pre-existing image) skips the ID comparison but still defeats the cache", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const r = run(dir, "image_build_forced sandcastle:fresh", { extraEnv: { DOCKER_INSPECT_EXIT: "1" } });
+    assert.equal(r.status, 1, "image_build's existence check still dies on a missing image");
+    assert.match(r.stderr, /not found/);
+    assert.doesNotMatch(r.stderr, /replays cached layers/, "no pre-build image → no ID comparison to fail");
+    const log = calls(dir, "docker.log");
+    assert.ok(log.some((l) => l.startsWith("docker rmi -f sandcastle:fresh")), "defeat runs even when the tag is absent (a BuildKit store survives a manual rmi)");
+    assert.ok(log.some((l) => l === "docker builder prune -f"));
+    assert.equal(calls(dir, "npx.log").length, 1, "the build was still attempted");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build_maybe_forced dispatches: REBUILD=1 → forced path; REBUILD=0 → plain build", () => {
+  let dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    // REBUILD=1: the defeat MUST run before the build
+    const env = idSequence(dir, ["sha256:old", "x", "sha256:new"]);
+    let r = run(dir, 'image_build_maybe_forced sandcastle:m1 1', { extraEnv: env });
+    assert.equal(r.status, 0, r.stderr);
+    const forced = calls(dir, "docker.log");
+    assert.ok(forced.some((l) => l === "docker rmi -f sandcastle:m1"), "forced path must rmi");
+    assert.ok(forced.some((l) => l === "docker builder prune -f"), "forced path must prune");
+    assert.equal(calls(dir, "npx.log").length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    // REBUILD=0: plain build — no rmi, no prune, no ID inspects
+    const r = run(dir, 'image_build_maybe_forced sandcastle:m0 0');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(calls(dir, "docker.log"), ["docker image inspect sandcastle:m0"]);
+    assert.equal(calls(dir, "npx.log").length, 1);
+    assert.match(calls(dir, "npx.log")[0], /--image-name sandcastle:m0/);
+    assert.ok(!calls(dir, "npx.log")[0].includes("--dockerfile"), "no --dockerfile for the default context");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build_maybe_forced forwards the Dockerfile argument on both paths", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const r = run(dir, 'image_build_maybe_forced sandcastle:afk 0 .sandcastle/Dockerfile.afk');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(calls(dir, "npx.log")[0], /--dockerfile \.sandcastle\/Dockerfile\.afk/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("launchers write the hash only AFTER the (possibly forced) build call — no-op rebuilds never count fresh", () => {
+  for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
+    const src = readFileSync(tpl, "utf8");
+    const build = src.indexOf("image_build_maybe_forced ");
+    const write = src.indexOf("image_hash_write ");
+    assert.ok(build !== -1, `${tpl} must call image_build_maybe_forced`);
+    assert.ok(write !== -1, `${tpl} must call image_hash_write`);
+    assert.ok(write > build, `${tpl}: image_hash_write must come after the build (ADR-0007: hash only after a verified build)`);
+    assert.equal(src.split("image_hash_write ").length - 1, 1, `${tpl}: exactly one hash write`);
   }
 });
 

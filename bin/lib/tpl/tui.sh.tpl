@@ -8,7 +8,7 @@
 #   bin/tui.sh "initial prompt" # start with an initial prompt
 #   bin/tui.sh -c               # continue the most recent session
 #   bin/tui.sh -r               # pick a session to resume
-#   bin/tui.sh --rebuild        # force the interactive-image rebuild even if up to date
+#   bin/tui.sh --rebuild        # force a TRUE rebuild: defeats the layer cache, ID-verified (#153)
 #
 # Build-if-needed (issue #26): the interactive image is built only when its tag
 # is missing locally or its inputs (.sandcastle/Dockerfile + entrypoint.sh —
@@ -112,7 +112,7 @@ if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
   echo "==> Interactive image $IMG is up to date — skipping build. (Force: bin/tui.sh --rebuild)"
 else
   echo "==> Building interactive image $IMG (dockerfile: $DF, context: .sandcastle/)…"
-  image_build "$IMG"
+  image_build_maybe_forced "$IMG" "$REBUILD"   # --rebuild defeats the layer cache, verifies the ID changed (#153)
   image_hash_write "$HASHF" "$H"
   echo "==> wrote $HASHF (next launch skips the build)."
 fi
