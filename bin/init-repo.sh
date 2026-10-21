@@ -442,6 +442,9 @@ fi
 # --- PK_REQUIRED_LIST.
 phase_key_gate
 
+# #148: cd BEFORE the deploy-key block — dk_write_assets writes cwd-relative (.sandcastle/ssh/).
+cd "$REPO"
+
 # --- the sandbox's git credential (ADR-0008): classify the host deploy key,
 # --- ASSERT it authenticates as this repo (not an account — research §6.2),
 # --- then write .sandcastle/ssh/ {pi-deploy-key, config, known_hosts}. Runs
@@ -471,8 +474,6 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
 
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
   || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max)"
-
-cd "$REPO"
 
 # --- secret-literal gate (spec §8): generated runner files must never carry
 # --- key material — they are re-buildable, committed artifacts. The gate lives

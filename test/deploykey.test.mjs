@@ -258,6 +258,30 @@ test("#147: dk_greeting_verdict names its dk_paths precondition instead of dying
   }
 });
 
+test("#148: the main-flow `cd \"$REPO\"` precedes the deploy-key block — assets land inside the repo", () => {
+  // Static source-shape assertion (the installer cannot run offline —
+  // destructive; needs real keys, docker, GitHub — so its risky idioms are
+  // pinned at the source level, like test/clean.test.mjs reads a script as
+  // text). dk_write_assets writes cwd-relative (.sandcastle/ssh/), and the
+  // installer runs under set -euo pipefail with REPO canonicalized to an
+  // absolute path long before either position — so the bare `cd "$REPO"`
+  // must move ABOVE the dk_paths…dk_report block, or a from-anywhere
+  // invocation (README: point the installer at your repo) strands the
+  // credential in the invoking directory, outside the repo's lifecycle.
+  const src = readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8");
+  const cdIdx = src.indexOf('\ncd "$REPO"\n'); // bare form only — the --clean branch's line carries `|| die`
+  const dkIdx = src.indexOf('dk_paths "$(basename "$REPO")"');
+  assert.ok(cdIdx !== -1, 'the bare main-flow `cd "$REPO"` line not found');
+  assert.ok(dkIdx !== -1, 'the dk_paths "$(basename "$REPO")" call not found');
+  const cdLine = src.slice(0, cdIdx).split("\n").length;
+  const dkLine = src.slice(0, dkIdx).split("\n").length;
+  assert.ok(
+    cdIdx < dkIdx,
+    `main-flow cd "$REPO" sits at line ${cdLine} but the deploy-key block starts at line ${dkLine} (#148): ` +
+      `the cd must precede dk_paths…dk_write_assets or the deploy-key assets land in the invoking cwd, not the repo`,
+  );
+});
+
 test("both runners mount the credential directory at the container's ~/.ssh", () => {
   const tui = readFileSync(resolve(ROOT, "bin", "lib", "tpl", "tui.mts.tpl"), "utf8");
   assert.match(tui, /hostPath: "\.sandcastle\/ssh", sandboxPath: "\/home\/agent\/\.ssh", readonly: true/);
