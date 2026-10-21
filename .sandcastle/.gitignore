@@ -13,3 +13,5 @@ ssh/
 channel-state
 sandbox-id
 fork-debug.log
+Dockerfile
+Dockerfile.afk

@@ -70,8 +70,7 @@
 # What it does (one run, both slices):
 #   1. npm-install Sandcastle + tsx + zod as repo devDependencies
 #   2. Provision the AFK slice via stock `sandcastle init` (scratch dir):
-#        - Dockerfile.afk: init's Dockerfile + the pi package rename + a
-#          models.json COPY
+#        - Dockerfile.afk: init's Dockerfile + the pi package rename + a models.json COPY
 #        - main.mts: init output + the 6-item parameterization pass (§4)
 #        - prompt.md (only if absent — it is your task description),
 #          SETUP_ISSUE_TRACKER.md (only if init emits one), .gitignore lines,
@@ -295,6 +294,7 @@ SHIPPED_FILES=(
   "bin/lib/envcheck.sh"     # launcher helper (#39): quote-aware key preflight
   "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
   "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
+  "bin/lib/pimirror.sh"     # launcher helper (ADR-0010, #153): host-version pins
   "bin/lib/deploykey.sh"    # launcher helper (ADR-0008): sandbox git-credential preflight
   "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
 )
@@ -784,17 +784,17 @@ AFK slice:
     from THIS repo's GitHub Issues (the label filter lives in prompt.md; stock
     template uses "Sandcastle"); completed issues are closed with a comment
     (stock github-issues wiring).
-  - Rebuilds happen only when Dockerfile.afk or entrypoint.sh changes
-    (hash: .sandcastle/.image-build-hash-afk) — enforced at install time here
-    and again at run time by bin/afk.sh. models.json/advisor.json are NOT
-    build inputs (ADR-0007): they are mounted at container start.
+  - Rebuilds happen only when Dockerfile.afk or entrypoint.sh changes — or
+    the host's pi version drifts (ADR-0010: bin/afk.sh re-pins the CLI line
+    before hashing). models.json/advisor.json are NOT build inputs
+    (ADR-0007): they are mounted at container start.
 
 Both slices:
   - Re-running this script is SAFE and picks up new features: tui.mts +
     bin/tui.sh and main.mts + bin/afk.sh are regenerated; each image rebuilds
-    only when its own inputs (Dockerfile[.afk] or entrypoint.sh) changed.
-    (ADR-0007: config is mounted, not baked — provider/advisor edits never
-    trigger a rebuild.)
+    only when its own inputs (Dockerfile[.afk] or entrypoint.sh) changed, or
+    the host's pi versions drifted (ADR-0010 re-pin at launch; ADR-0007:
+    config is mounted, not baked — provider/advisor edits never rebuild).
   - Keys come only from .sandcastle/.env (every key the copied providers
     declare, plus GH_TOKEN — 0600, gitignored). Host env values are never
     inherited.

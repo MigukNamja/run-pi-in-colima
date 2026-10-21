@@ -81,6 +81,15 @@ MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk EPI=.sandcastle/entrypoi
 [[ -f $MODELS ]] || die "$MODELS missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)."
 source bin/lib/imagebuild.sh \
   || die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/pimirror.sh \
+  || die "bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+# ADR-0010 (#153): re-pin the AFK Dockerfile's pi CLI line to the host's
+# installed pi version before hashing — a host-side `pi update` changes the
+# pinned bytes, so the hash gate below rebuilds the image on this launch.
+PM_ST="$(pimirror_refresh "$DF" cli)" || die "pimirror_refresh failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render."
+if [[ "$PM_ST" == changed ]]; then
+  info "Host pi CLI drifted from $DF — re-pinned; image rebuilds this launch."
+fi
 IMG="$(image_tag_from_runner "$MAIN")"
 [[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
 H="$(image_hash_compute "$DF" "$EPI")"

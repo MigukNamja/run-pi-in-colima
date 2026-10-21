@@ -184,10 +184,17 @@ them in the repo/host instead). npm pi-packages (pi-web-access, pi-web-fetch,
 pi-advisor-flow, pi-agentsmd, pi-context-tools,
 @juicesharp/rpiv-ask-user-question, @shuhaowu/pi-tps-report) are baked into
 the image at build time via `pi install` (their npm deps can't be file-copied);
-changing that list means a re-run + rebuild. Versions float to latest-matching
-at build time (bare ranges, mirroring your host settings.json) — pin
-name@version in NPM_EXTENSIONS if you need reproducible builds. The AFK
-image (sandcastle:<repo>-afk) bakes none of this — it is the trimmed stock
+changing that list means a re-run + rebuild. Versions are PINNED to exactly
+what your host has installed (ADR-0010): the installer and both launchers
+render name@version from your host's pi npm scope into the Dockerfiles, so a
+host `pi update` / `pi update --extensions` re-pins the bytes at the next
+launch and the hash gate rebuilds the image — the sandbox mirrors the host
+after one foreground rebuild, not "latest at build time". A version that
+can't be pinned (absent host install, non-semver) falls back to the bare
+floating form with a stderr note. The rendered Dockerfiles are derived
+artifacts: untracked, re-rendered on every provision and launch — don't hand-
+edit them; the templates in bin/lib/tpl/ are the audit source. The AFK
+image (sandcastle:<repo>-afk) bakes none of the extensions — it is the trimmed stock
 posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
 — config arrives via the run-time mount (ADR-0007), never baked.
 
@@ -198,7 +205,9 @@ and in-container-edit caveat as the extensions) — so the sandbox mirrors your
 local agentic setup. The image build hash covers Dockerfile + entrypoint.sh,
 NOT these .md files: host edits reach the
 TUI via the runtime sync without a rebuild; the image baseline refreshes on
-the next Dockerfile-triggered rebuild. Config is likewise never a build
+the next Dockerfile-triggered rebuild — which now includes host pi version
+drift (ADR-0010): a host `pi update` re-pins the rendered Dockerfiles at the
+next launch and rebuilds. Config is likewise never a build
 input (ADR-0007): a provider/advisor edit takes effect on the next launch
 with no rebuild — models.json and advisor.json are regenerated from your
 host config on every provision and are untracked (never git objects).

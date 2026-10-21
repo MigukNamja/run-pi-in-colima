@@ -41,6 +41,7 @@ const TPL_TUI_SH = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
+const PIMIRROR = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
 const DEPLOYKEY = resolve(import.meta.dirname, "..", "bin", "lib", "deploykey.sh");
 const NODEDEPS = resolve(import.meta.dirname, "..", "bin", "lib", "nodedeps.sh");
 
@@ -49,8 +50,19 @@ const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive
 // #92 shape: the agent line carries the QUALIFIED reference (resolved at
 // install time); the launchers never parse it, but the fixture stays honest.
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
-const DF = "FROM scratch\n";
-const DF_AFK = "FROM scratch\n";
+// ADR-0010: both launchers re-pin the pi CLI + package versions from the
+// host at launch (host = source of truth), so the fixture Dockerfiles carry
+// the real pinned shape — with the stub `pi` below (9.9.9) the re-pin is an
+// idempotent no-op and the seeded hashes stay valid.
+const DF =
+  "FROM scratch\n" +
+  "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +
+  "RUN cd /home/agent && for p in \"pi-web-access@9.9.9\"  ; do pi install \"npm:$p\" --no-approve || exit 1; done\n" +
+  "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n";
+const DF_AFK =
+  "FROM scratch\n" +
+  "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +
+  "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n";
 // ADR-0007: the entrypoint script is an image input (hashed with the
 // Dockerfile) and its existence is pre-checked by both launchers.
 const EPI = "#!/bin/sh\nexec \"$@\"\n";
@@ -69,6 +81,10 @@ function sandbox(envContent) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));
+  // ADR-0010: the launchers probe `pi --version` for the host pin — stub it
+  // (the docker/gh stubs' dir is PATH-first) so the re-pin is deterministic.
+  writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
+  chmodSync(join(dir, "stub", "pi"), 0o755);
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
@@ -77,6 +93,7 @@ function sandbox(envContent) {
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
+  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh"));
   copyFileSync(DEPLOYKEY, join(dir, "bin", "lib", "deploykey.sh"));
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
   // ADR-0008: both launchers now preflight the sandbox git credential, so the
@@ -104,6 +121,12 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
+  // ADR-0010: the launchers probe $HOME/.pi/agent/npm for the host's package
+  // versions — the fake HOME carries the same versions the fixture Dockerfiles
+  // pin (9.9.9), so the launch-time re-pin is an idempotent byte no-op.
+  const home = join(dir, "home");
+  mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
+  writeFileSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access", "package.json"), JSON.stringify({ name: "pi-web-access", version: "9.9.9" }) + "\n");
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   // Hash inputs are Dockerfile + entrypoint.sh (ADR-0007 — config is not an
@@ -122,11 +145,16 @@ function setEnv(dir, envContent) {
 }
 
 function launch(dir, script) {
+  // ADR-0010: the launchers probe $HOME/.pi/agent/npm for the host's package
+  // versions — isolate HOME into the fixture (with a matching npm tree) so
+  // the re-pin is deterministic and the seeded hashes stay valid.
+  const home = join(dir, "home");
   return spawnSync("bash", [join(dir, "bin", script)], {
     encoding: "utf8",
     cwd: dir,
     env: {
       ...process.env,
+      HOME: home,
       PATH: `${join(dir, "stub")}:${process.env.PATH}`,
       DOCKER_LOG: join(dir, "docker.log"),
       NPX_LOG: join(dir, "npx.log"),

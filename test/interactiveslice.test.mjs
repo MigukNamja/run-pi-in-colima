@@ -62,8 +62,12 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
   if (!loose) rmSync(join(home, ".pi", "agent", "extensions", "loose-one"), { recursive: true, force: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
   for (const name of ["docker", "gh"]) writeFileSync(join(dir, "stub", name), "#!/bin/sh\nexit 1\n");
+  // ADR-0010: the phase pins the pi CLI version via `pi --version` — stub it
+  // so the rendered Dockerfile is host-independent (deterministic fixture).
+  writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "docker"), 0o755);
   chmodSync(join(dir, "stub", "gh"), 0o755);
+  chmodSync(join(dir, "stub", "pi"), 0o755);
   return { dir, home };
 }
 

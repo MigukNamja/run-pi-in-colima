@@ -62,6 +62,35 @@ const NPM_EXTENSIONS = [
 ];
 const NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}"`).join(" ") + " ";
 
+// ADR-0010 (#153): the Dockerfiles are PINNED renders — the extension list
+// and the pi CLI spec carry the host's installed versions as build inputs.
+// Two assertions, two different jobs:
+//   1. DETERMINISM (frozen golden): render with SYNTHETIC pins → byte-stable
+//      golden fixture. Proves the substitution surface without freezing any
+//      host's versions — a host pi update never forces a re-bless.
+//   2. FRESHNESS (live copy): render through the REAL pimirror values for
+//      the current host → must equal the live provisioned file. Survives
+//      host updates; fails only while the provision is stale.
+const PINNED_CLI = "@earendil-works/pi-coding-agent@9.9.9";
+const PINNED_NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}@9.9.9"`).join(" ") + " ";
+
+// The real pimirror values for the CURRENT host — the same module the
+// installer and both launchers source (bash probe, not a JS re-implementation).
+function livePinValues() {
+  const r = spawnSync(
+    "bash",
+    ["-c", [
+      "set -euo pipefail",
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh"))}`,
+      `printf '%s\\n' "$(pimirror_cli_pkg)" "$(pimirror_decorate_list ${JSON.stringify(NPM_LIST)})"`,
+    ].join("\n")],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `pimirror probe failed: ${r.stderr}`);
+  const lines = r.stdout.split("\n");
+  return { cli: lines[0], list: lines[1] };
+}
+
 // Render tpl → dst via the real bash function (same bytes the installer gets).
 function render(tpl, values = []) {
   const dir = mkdtempSync(join(tmpdir(), "golden-"));
@@ -158,28 +187,67 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
   }
 });
 
-test("Dockerfile.afk renders byte-identical to the frozen golden (#127)", () => {
+test("Dockerfile.afk renders byte-identical to the frozen golden (#127, synthetic pin — determinism)", () => {
   // #127: the AFK image's Dockerfile source of truth moved from the installer's
   // inline sed+heredoc+awk assembly to bin/lib/tpl/Dockerfile.afk.tpl, rendered
-  // by the SAME single rendering path as the interactive Dockerfile. The
-  // golden freezes the assembly's output — byte-identical rendering keeps the
-  // image-input hashes from moving. Live-copy check rides alongside (the
-  // Dockerfile.afk is regenerated every install, like tui.mts/Dockerfile).
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"));
+  // by the SAME single rendering path as the interactive Dockerfile. ADR-0010:
+  // the golden freezes a SYNTHETIC CLI pin — the live pin is asserted below.
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`]);
   try {
     assert.ok(bytes.equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
-    assert.ok(bytes.equals(readFileSync(join(LIVE, "Dockerfile.afk"))), "Dockerfile.afk render diverged from the live provisioned copy");
   } finally {
     cleanup();
   }
 });
 
-test("Dockerfile renders byte-identical to the heredoc generator's output (frozen values)", () => {
+test("Dockerfile.afk tracks the live provisioned copy through the real host pin (freshness)", () => {
+  // ADR-0010: the live file's pin equals what the current host renders — a
+  // host `pi update` without a re-provision/launch breaks this (by design:
+  // the suite flags the stale provision). The rendered file is an untracked
+  // derived artifact, so a fresh clone has none — that state is a FACT the
+  // test asserts (absent), not a skip: CI's no-skip verdict (#139) must keep
+  // holding offline, and the convergence half still bites on provisioned repos.
+  const live = join(LIVE, "Dockerfile.afk");
+  const { cli } = livePinValues();
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`]);
+  try {
+    assert.ok(
+      !existsSync(live) || bytes.equals(readFileSync(live)),
+      "the provisioned Dockerfile.afk diverged from the current host render — re-run bin/init-repo.sh (or launch bin/afk.sh once)",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("Dockerfile renders byte-identical to the frozen golden (synthetic pins — determinism)", () => {
   // ADR-0007: no ADVISOR_BLOCK param — the Dockerfile no longer takes one.
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [`NPM_EXTENSIONS=${NPM_LIST}`]);
+  // ADR-0010: the golden freezes SYNTHETIC pins; the live pin set below.
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
+    `NPM_EXTENSIONS=${PINNED_NPM_LIST}`,
+    `PI_CLI_PKG=${PINNED_CLI}`,
+  ]);
   try {
     assert.ok(bytes.equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
-    assert.ok(bytes.equals(readFileSync(join(LIVE, "Dockerfile"))), "Dockerfile render diverged from the live provisioned copy");
+  } finally {
+    cleanup();
+  }
+});
+
+test("Dockerfile tracks the live provisioned copy through the real host pins (freshness)", () => {
+  // Same untracked-derived-artifact rule as the .afk twin above: absent on a
+  // fresh clone (asserted as a fact, never skipped), convergent when provisioned.
+  const live = join(LIVE, "Dockerfile");
+  const { cli, list } = livePinValues();
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
+    `NPM_EXTENSIONS=${list}`,
+    `PI_CLI_PKG=${cli}`,
+  ]);
+  try {
+    assert.ok(
+      !existsSync(live) || bytes.equals(readFileSync(live)),
+      "the provisioned Dockerfile diverged from the current host render — re-run bin/init-repo.sh (or launch bin/tui.sh once)",
+    );
   } finally {
     cleanup();
   }

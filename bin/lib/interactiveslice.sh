@@ -46,6 +46,7 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
 INTERACTIVESLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$INTERACTIVESLICE_DIR/render.sh" || return 1      # render_template
+source "$INTERACTIVESLICE_DIR/pimirror.sh" || return 1    # host-version pins (ADR-0010, #153)
 source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1  # per-file secret matchers
 
 phase_interactive_scaffold() {
@@ -166,13 +167,37 @@ if git ls-files --error-unmatch "$ADV_STAGED" >/dev/null 2>&1; then
 fi
 
 NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
+# ADR-0010 (#153): the list is pinned to the host's installed versions before
+# rendering — the image installs exactly what the host has, so a host-side
+# `pi update --extensions` changes the rendered bytes and the hash gate
+# (ADR-0007) rebuilds. Unresolvable/absent host installs fall back to the
+# bare floating form with a stderr note (pinned render never hard-fails).
+NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"
 # Render the interactive Dockerfile from its template (#61). The hash inputs
 # are the RENDERED bytes — byte-fidelity vs the old heredoc output is pinned
 # by test/templategolden.test.mjs (a drift would force an image rebuild).
 # ADR-0007: no ADVISOR_BLOCK parameter — config is mounted, not baked.
+# ADR-0010: NPM_EXTENSIONS (pinned above) + PI_CLI_PKG are build inputs.
 render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
   "NPM_EXTENSIONS=$NPM_LIST" \
+  "PI_CLI_PKG=$(pimirror_cli_pkg)" \
   || die "template render failed: $DF (bin/lib/tpl/Dockerfile.tpl missing or corrupt?)"
+
+# Untracking migration (ADR-0010), same pattern as models.json/advisor.json
+# (ADR-0007): the rendered Dockerfile is a DERIVED artifact — its pins are
+# re-rendered from the host's pi versions at every provision AND every
+# launcher launch. A tracked copy would churn M on every host pi update and
+# invite hand edits the next render silently clobbers. The template stays
+# the committed audit source.
+if git ls-files --error-unmatch "$DF" >/dev/null 2>&1; then
+  git rm --cached --quiet "$DF"
+  info "$DF untracked (ADR-0010: re-rendered from your host pi versions every provision/launch) — commit the untracking."
+fi
+# Keep the derived artifact out of accidental `git add .` sweeps too (fresh
+# provisions never track it; re-provisions get both layers via this merge).
+for gl in 'Dockerfile' 'Dockerfile.afk'; do
+  grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
+done
 
 # Render the entrypoint wrapper from its template (ADR-0007) — the image bakes
 # it and it copies the mounted config into /home/agent/.pi/agent/ at container

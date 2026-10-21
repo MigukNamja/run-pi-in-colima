@@ -24,8 +24,10 @@ ARG AGENT_GID=1000
 # Rename the base image's "node" user to "agent" and align UID/GID.
 RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d /home/agent -m -l agent node
 
-# Install pi coding agent (run as root before USER agent)
-RUN npm install -g @earendil-works/pi-coding-agent
+# Install pi coding agent (run as root before USER agent). __PI_CLI_PKG__ is
+# pinned to the host's installed pi version at render/launch time (ADR-0010,
+# issue #153) — the AFK image pins the CLI only (no package loop; ADR-0003).
+RUN npm install -g __PI_CLI_PKG__
 
 # Config staging (ADR-0007): the provisioned config is NOT baked — the
 # launcher bind-mounts it read-only at /home/agent/.sandcastle-config/ and

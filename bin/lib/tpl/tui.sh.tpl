@@ -101,6 +101,19 @@ TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile EPI=.sandcastle/entrypoint.sh 
 [[ -f $MODELS ]] || { echo "ERROR: $MODELS missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)." >&2; exit 1; }
 source bin/lib/imagebuild.sh \
   || { echo "ERROR: bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+source bin/lib/pimirror.sh \
+  || { echo "ERROR: bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+# ADR-0010 (#153): the Dockerfile pins the HOST's pi CLI + package versions.
+# A host-side `pi update` / `pi update --extensions` changes those pinned
+# bytes, so the existing hash gate below rebuilds the image on this launch —
+# the host stays the source of truth, no second freshness mechanism. A re-pin
+# over an already-current file is a byte-no-op. `changed` notes the drift;
+# a missing install line means the rendered shape drifted from its template
+# (provisioned by an older installer) — fail with the remedy.
+PM_ST="$(pimirror_refresh "$DF" full)" || { echo "ERROR: pimirror_refresh failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render." >&2; exit 1; }
+if [[ "$PM_ST" == changed ]]; then
+  echo "==> Host pi versions drifted from $DF — re-pinned; image rebuilds this launch."
+fi
 IMG="$(image_tag_from_runner "$TUI")"
 [[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
 # Same hash inputs + formula as bin/init-repo.sh's interactive build.

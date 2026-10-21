@@ -32,6 +32,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
   "bin/lib/imagebuild.sh",
+  "bin/lib/pimirror.sh",   // ADR-0010, #153: host-version pins for both images
   "bin/lib/deploykey.sh",   // ADR-0008: the sandbox credential's launcher preflight
   "bin/lib/nodedeps.sh",    // #138: shared-node_modules platform guard
 ];

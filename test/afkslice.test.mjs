@@ -161,8 +161,12 @@ function fixtureRepo() {
   writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify({ providers: {} }, null, 2) + "\n");
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), "#!/bin/sh\nexit 0\n");
   for (const name of ["docker", "gh"]) writeFileSync(join(dir, "stub", name), "#!/bin/sh\nexit 1\n");
+  // ADR-0010: the phase pins the pi CLI version via `pi --version` — stub it
+  // so the rendered Dockerfile (and the frozen golden) is host-independent.
+  writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "docker"), 0o755);
   chmodSync(join(dir, "stub", "gh"), 0o755);
+  chmodSync(join(dir, "stub", "pi"), 0o755);
   return dir;
 }
 
@@ -228,9 +232,22 @@ test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the u
   }
 });
 
-test("#127: the tpl is the golden's source (render path parity, no placeholder drift)", () => {
-  const { bytes } = { bytes: readFileSync(TPL) };
-  assert.ok(bytes.equals(readFileSync(GOLDEN)), "Dockerfile.afk.tpl and its golden must be the same bytes at capture time (render_template is a plain copy for this placeholder-free tpl)");
+test("#127: the tpl renders to the golden through the frozen pin value (render path parity)", () => {
+  // ADR-0010: Dockerfile.afk.tpl now carries __PI_CLI_PKG__ — the golden is
+  // the render of the tpl through the fixture's frozen stub pin (9.9.9),
+  // not a byte-copy of the tpl.
+  const out = join(tmpdir(), "afkslice-parity-" + process.pid + ".rendered");
+  const r = spawnSync(
+    "bash",
+    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9"`],
+    { encoding: "utf8" },
+  );
+  try {
+    assert.equal(r.status, 0, `render failed: ${r.stderr}`);
+    assert.ok(readFileSync(out).equals(readFileSync(GOLDEN)), "Dockerfile.afk.tpl rendered through the frozen pin must equal the golden");
+  } finally {
+    rmSync(out, { force: true });
+  }
 });
 
 test("#127: main.mts is the deterministic stock+pass shape — items 1–6 plus the #18 guard", () => {

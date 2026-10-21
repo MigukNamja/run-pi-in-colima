@@ -28,8 +28,11 @@ ARG AGENT_GID=1000
 # Rename the base image's "node" user to "agent" and align UID/GID.
 RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d /home/agent -m -l agent node
 
-# Install pi coding agent (run as root before USER agent)
-RUN npm install -g @earendil-works/pi-coding-agent
+# Install pi coding agent (run as root before USER agent). __PI_CLI_PKG__ is
+# pinned to the host's installed pi version at render/launch time (ADR-0010,
+# issue #153): a host-side `pi update` changes this line, so the existing
+# image-input hash gate (ADR-0007) rebuilds the image on the next launch.
+RUN npm install -g __PI_CLI_PKG__
 
 # pi provider/advisor config is NOT baked into the image (ADR-0007): the
 # runner bind-mounts the provisioned copies read-only at

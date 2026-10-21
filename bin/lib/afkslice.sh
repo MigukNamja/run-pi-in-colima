@@ -52,6 +52,7 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 
 AFKSLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$AFKSLICE_DIR/render.sh" || return 1      # render_template (Dockerfile.afk, bin/afk.sh)
+source "$AFKSLICE_DIR/pimirror.sh" || return 1    # pi CLI pin (ADR-0010, #153)
 source "$AFKSLICE_DIR/imagebuild.sh" || return 1  # the build-if-needed + hash functions
 source "$AFKSLICE_DIR/secretgate.sh" || return 1  # secret_literal_gate over the AFK-generated files (#142)
 
@@ -64,8 +65,20 @@ phase_afk_slice() {
   # test/afkslice.test.mjs pins the frozen golden, so the image-input hashes
   # do not move.
   AFK_DF=".sandcastle/Dockerfile.afk"
+  # ADR-0010 (#153): the AFK image pins the host's pi CLI version (the AFK
+  # image has no package loop — ADR-0003 pruned stock). A host-side
+  # `pi update` changes the rendered bytes → the hash gate rebuilds.
+  # Unresolvable host versions fall back to the bare floating form loudly.
   render_template "$AFK_DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.afk.tpl" \
+    "PI_CLI_PKG=$(pimirror_cli_pkg)" \
     || die "template render failed: $AFK_DF (bin/lib/tpl/Dockerfile.afk.tpl missing or corrupt?)"
+  # Untracking migration (ADR-0010), same pattern as the interactive
+  # Dockerfile (interactiveslice.sh): the rendered AFK Dockerfile is derived
+  # — re-rendered from host state at every provision and afk launch.
+  if git ls-files --error-unmatch "$AFK_DF" >/dev/null 2>&1; then
+    git rm --cached --quiet "$AFK_DF"
+    info "$AFK_DF untracked (ADR-0010: re-rendered from your host pi version every provision/launch) — commit the untracking."
+  fi
 
   # --- main.mts: stock output + the 7-item parameterization pass (the ONLY
   # post-init edit, per ADR-0003). Regenerated every run: installer re-runs
@@ -144,6 +157,7 @@ AFK_GUARD_EOF
   [[ "$SCRIPT_DIR/lib/envcheck.sh" -ef bin/lib/envcheck.sh ]] || cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
   [[ "$SCRIPT_DIR/lib/herdrrelease.sh" -ef bin/lib/herdrrelease.sh ]] || cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
   [[ "$SCRIPT_DIR/lib/imagebuild.sh" -ef bin/lib/imagebuild.sh ]] || cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
+  [[ "$SCRIPT_DIR/lib/pimirror.sh" -ef bin/lib/pimirror.sh ]] || cp "$SCRIPT_DIR/lib/pimirror.sh" bin/lib/pimirror.sh   # ADR-0010 (#153)
   # The bin/afk.sh render lives in the launchers phase now (slice ③, #129 —
   # one phase renders both launchers and runs the verify loop); the secret-
   # literal gate drops the launcher file-arg accordingly (the launchers phase
@@ -161,7 +175,9 @@ AFK_GUARD_EOF
     cp "$STOCK_SC/SETUP_ISSUE_TRACKER.md" .sandcastle/SETUP_ISSUE_TRACKER.md
   fi
   # .gitignore: merge init's extra lines (logs/, worktrees/) — the gate owns
-  # this file (write-once lines, idempotent).
+  # this file (write-once lines, idempotent). Dockerfile/Dockerfile.afk join
+  # via the interactive slice's ADR-0010 merge (both images' rendered forms
+  # are derived artifacts); the duplicate-merge here is for AFK-only paths.
   for gl in 'logs/' 'worktrees/'; do
     grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
   done
