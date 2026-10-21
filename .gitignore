@@ -4,6 +4,7 @@
 .DS_Store
 .scratch/
 node_modules/
+tmp/
 
 # Research notes live on the host only (md + md2html twins). The code comments
 # and README that cite them are written for this checkout, not for a clone.
