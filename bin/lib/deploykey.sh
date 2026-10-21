@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # deploykey.sh — the sandbox's ONE git credential (ADR-0008), module-owned.
 #
-# Sourced by bin/init-repo.sh (installer) and by BOTH launchers (bin/tui.sh,
-# bin/afk.sh) — the same one-rule/three-adapters shape envcheck.sh uses for
-# keys, so the three entry points cannot drift.
+# Sourced by bin/init-repo.sh and BOTH launchers (bin/tui.sh, bin/afk.sh) —
+# the same one-rule/three-adapters shape envcheck.sh uses, so they cannot drift.
 #
 # What this module owns:
 #   - the host-side key location and its classification (exists, mode 0600,
@@ -12,10 +11,9 @@
 #     an ssh_config that resolves BOTH `github.com` and the host checkout's
 #     `github-<repo>` alias (research §6.1) to the deploy key, and a pinned
 #     known_hosts;
-#   - the host identity assertion — the ONLY signal that distinguishes this
-#     repo's deploy key (`Hi owner/repo!`) from an account key
-#     (`Hi username!`). ADR-0008 §4: this replaces the removed exit-128
-#     tripwire, so it must refuse, not warn.
+#   - the host identity assertion — the ONLY signal distinguishing this
+#     repo's deploy key (`Hi owner/repo!`) from an account key (`Hi username!`).
+#     ADR-0008 §4: replaces the removed exit-128 tripwire; it must refuse, not warn.
 #
 # The assets land in .sandcastle/ssh/ (fully gitignored, generated every run,
 # never an image input — ADR-0008 §2) and are bind-mounted read-only at
@@ -91,6 +89,8 @@ dk_require_file() {
 # carries the owner, which is how the first cut of this module misread a
 # correct key as an account key.
 dk_greeting_verdict() {
+  # Precondition: dk_paths ran first (sets DK_REPO) — a bare set -u call dies unbound (#147).
+  : "${DK_REPO:?dk_paths must run first}"
   local line
   line="$(printf '%s' "$1" | head -n 1)"
   case "$line" in
@@ -117,8 +117,10 @@ dk_host_identity() {
              -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
              -T git@github.com 2>&1)" && rc=0 || rc=$?
   out="${out//$'\r'/}"
-  dk_greeting_verdict "$out"
-  case $? in
+  # #147: capture before dispatch — under set -e a bare call aborts before the refusal can print.
+  local verdict=0
+  dk_greeting_verdict "$out" || verdict=$?
+  case "$verdict" in
     0) return 0 ;;
     1)
       dk_die "deploy key ${DK_KEY_SRC} authenticated as an ACCOUNT ($(printf '%s' "$out" | head -n 1)).

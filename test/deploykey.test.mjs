@@ -65,6 +65,14 @@ function putKey(sb, body = PEM, mode = 0o600) {
   return f;
 }
 
+// Stub ssh: the identity probe must not depend on github.com being reachable.
+// A quoted heredoc prints the greeting byte-exact (apostrophes and `!` safe).
+function putSsh(sb, greeting, code) {
+  const ssh = join(sb.bin, "ssh");
+  writeFileSync(ssh, `#!/bin/sh\ncat <<'EOT'\n${greeting}\nEOT\nexit ${code}\n`);
+  chmodSync(ssh, 0o755);
+}
+
 function classify(sb, file) {
   const r = run(sb, 'source "$DK" && dk_paths "$REPO" && dk_key_reject "$1"', [file]);
   return { why: r.stdout.trim(), ok: r.status === 1 };
@@ -179,6 +187,72 @@ test("greeting verdict: the owner/repo form is the ONLY repo answer", () => {
     assert.equal(verdict("Hi MigukNamja/other-repo! x"), 1, "another REPO's deploy key is not this repo's key");
     assert.equal(verdict("ssh: Could not resolve hostname github.com: Name or service not known"), 2, "connectivity, not a key verdict");
     assert.equal(verdict(""), 2);
+  } finally {
+    rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test("#147: the account-key refusal survives the caller's set -e — it must not exit silently", () => {
+  // ADR-0008 §4: "it must refuse, not warn" — a refusal that says nothing is
+  // not a refusal. Under `set -euo pipefail` (the installer's shell) the bare
+  // `dk_greeting_verdict` call aborted the shell on its non-zero verdict,
+  // before `case $?` could dispatch to dk_die, so the account-key explanation
+  // never printed. dk_paths runs first (as bin/init-repo.sh does), binding
+  // every classifier global — so a silent non-zero exit here pins the set -e
+  // dispatch kill; an unbound-variable crash would print bash's own
+  // diagnostic instead, attributing a different bug.
+  const sb = sandbox();
+  try {
+    putKey(sb);
+    putSsh(sb, "Hi someone!", 0);
+    const r = run(sb, 'set -euo pipefail; source "$DK" && dk_paths "$REPO" && dk_host_identity');
+    assert.notEqual(r.status, 0, "an account key must be refused");
+    assert.match(r.stderr, /authenticated as an ACCOUNT/, "the refusal must be explained, not silent");
+  } finally {
+    rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test("#147: the connectivity refusal survives the caller's set -e — it must not exit silently", () => {
+  // Verdict 2 (offline / DNS / port 22 blocked) is deliberately NOT a key
+  // defect, and the message says so — but under `set -e` the bare classifier
+  // call exited with its status before that message could print, sending the
+  // human to re-register a working key with zero output to explain why.
+  const sb = sandbox();
+  try {
+    putKey(sb);
+    putSsh(sb, "git@github.com: Permission denied (publickey).", 255);
+    const r = run(sb, 'set -euo pipefail; source "$DK" && dk_paths "$REPO" && dk_host_identity');
+    assert.notEqual(r.status, 0, "an unverifiable probe must fail closed");
+    assert.match(r.stderr, /connectivity result/, "the refusal must name it a connectivity result, not a key verdict");
+  } finally {
+    rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test("#147: the happy path stays green and silent under set -euo pipefail", () => {
+  const sb = sandbox();
+  try {
+    putKey(sb);
+    putSsh(sb, `Hi MigukNamja/${REPO}!`, 0);
+    const r = run(sb, 'set -euo pipefail; source "$DK" && dk_paths "$REPO" && dk_host_identity');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "", "no output when this repo's deploy key greets");
+  } finally {
+    rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test("#147: dk_greeting_verdict names its dk_paths precondition instead of dying on unbound DK_REPO", () => {
+  // The classifier is independently callable (this suite calls it directly),
+  // but its case pattern embeds ${DK_REPO}, set only by dk_paths. Under `set
+  // -u` a bare call died with bash's unbound-variable diagnostic; the
+  // precondition now fails with a named refusal instead.
+  const sb = sandbox();
+  try {
+    const r = run(sb, 'set -u; source "$DK" && dk_greeting_verdict "Hi someone!"');
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /dk_paths must run first/);
   } finally {
     rmSync(sb.dir, { recursive: true, force: true });
   }
