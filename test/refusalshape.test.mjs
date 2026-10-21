@@ -157,6 +157,30 @@ test("#166 detector teeth: the known tui/afk docker-line drift is detectable", (
   assert.equal(hasAction("docker CLI not found — is colima installed? (brew install colima docker && colima start)"), true, "the afk twin's text is the conformant shape");
 });
 
+test("#166 known residual (tracked, not silenced): a bare path mention reads as an action", () => {
+  // The launchers.sh:71/84 class — "template render failed: bin/tui.sh (tpl
+  // missing or corrupt?)" — was self-caught during detector design, NOT caught
+  // by the scanner: a path-shaped token in the verdict satisfies CMD. The
+  // sites are remediated, but the detector still under-approximates this
+  // class. This fixture pins the residual so it is regression-checked: if a
+  // future detector tightening flips the first assert, audit every
+  // render/gate site that names an artifact, then flip it in the same commit.
+  assert.equal(hasAction("template render failed: bin/tui.sh (tpl missing or corrupt?)"), true, "KNOWN RESIDUAL — the detector admits this blind class; see the PR #176 record and launchers.sh:71");
+});
+
+test("#166 tier data guard: overrides narrow to Tier 1, never widen a one-liner out of a Tier-2 family's stricter sites", () => {
+  // Families-as-data must not be able to reclassify a multi-part site as T1
+  // by prefix accident. The credential-violations prefix is NOT in the T1
+  // override list, so it keeps keygate's family tier (2) regardless of what
+  // text follows; a listed prefix DOES demote its site.
+  const keygate = FAMILIES.find((f) => f.file === "bin/lib/keygate.sh");
+  assert.equal(tierFor(keygate, "models.json credential violations — anything"), 2, "unlisted prefixes keep the family tier");
+  assert.equal(tierFor(keygate, "node not found — anything"), 1, "listed prefixes demote to Tier 1");
+  for (const p of T1_PREFIXES["bin/lib/keygate.sh"]) {
+    assert.ok(!/^models\.json credential|^Model reference|^Extension smoke|^Entrypoint|^pi config dir/.test(p), `override prefix '${p}' must never shadow a Tier-2 site`);
+  }
+});
+
 test("#166 exemplar control: afksync_guide's live output carries all four Tier-2 parts", () => {
   const lib = R("bin/lib/afksync.sh");
   const r = spawnSync("bash", ["-c", 'die() { exit 9; }; source "$1"; afksync_guide "sandcastle/20261021-120510-f63f43" 0', "bash", lib], { encoding: "utf8" });
