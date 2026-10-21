@@ -213,8 +213,7 @@ REPO="$(cd "$REPO" && pwd)"
 [[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository."
 
 # Absolute dir of this script, resolved BEFORE any cd below: installer-owned
-# helper files ship alongside it (bin/lib/parameterize.awk) and must be found
-# regardless of the invocation cwd (advisor review on #34).
+# helpers (bin/lib/parameterize.awk) must be found regardless of the invocation cwd (advisor review on #34).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- merged-.dockerignore maintenance (issue #35): BOTH build contexts must
@@ -711,13 +710,14 @@ else
     die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'"
   fi
   # pi must actually LOAD the mounted config: list packages from settings.json.
-  if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >/tmp/init-pi-list.$$ 2>&1; then
+  pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image."
+  if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >"$pi_list_out" 2>&1; then
     info "pi list inside the image:"
-    sed 's/^/    /' /tmp/init-pi-list.$$ | head -12
-    rm -f /tmp/init-pi-list.$$
+    sed 's/^/    /' "$pi_list_out" | head -12
+    rm -f "$pi_list_out"
   else
     warn "pi list failed inside the image — extensions may not load; check /home/agent/.pi/agent/settings.json."
-    rm -f /tmp/init-pi-list.$$
+    rm -f "$pi_list_out"
   fi
 
   info "Egress note: the image reaches the copied providers' endpoints at run time using the env keys in $ENV_FILE (loopback addresses were translated to host.docker.internal — see the README's Host prerequisites)."
