@@ -240,7 +240,10 @@ AFK_GUARD_EOF
   # --- fresh installs died here under set -e. Same template there: bytes never move.
   render_entrypoint
   HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
-  IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" .sandcastle/entrypoint.sh)"
+  # #160: guarded explicitly — the known-fragile substitution: if the hash
+  # compute dies, set -e alone would exit near-silent; die names the remedy.
+  IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" .sandcastle/entrypoint.sh)" \
+    || die "AFK image hash compute failed on $AFK_DF + .sandcastle/entrypoint.sh — cannot decide rebuild freshness; re-run bin/init-repo.sh"
   # Config files are NOT hash inputs (ADR-0007): they are mounted at container
   # start and copied in by the image's entrypoint wrapper — a provider or
   # advisor edit never rebuilds the image.

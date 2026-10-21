@@ -1,0 +1,141 @@
+// errtrap.sh tests — the installer's report-only ERR banner (#160).
+//
+// Catches: banner presence and shape on an unguarded failure (failing
+// file:line, phase, last info step as "last step:", the re-run hint), exit
+// status preservation (the handler exits with the ORIGINAL status — 1 and
+// non-1), the errtrace contract (a failure inside a phase FUNCTION still
+// banners — without set -E it never would), the report-only guarantee
+// (guarded contexts — `|| die`, `if`, `&&` — never fire the trap and keep
+// their own wording; success paths are byte-silent), and the static wiring
+// (init-repo.sh arms it before phase work, info() records, every phase
+// dispatch names itself, both image_hash_compute call sites are explicitly
+// `|| die`-guarded, and errtrap.sh stays OUT of the shipped-files manifest —
+// installer-private, provisioned repos never receive it).
+// Misses: real installer runs (docker/keys) and bash-version-specific trap
+// internals beyond the documented contracts.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const ERRTRAP = join(ROOT, "bin", "lib", "errtrap.sh");
+
+// Runs a fixture script that sources the real module. The fixture is written
+// to a temp dir; the source path is substituted so the fixture is readable
+// in assertions (the banner carries the fixture's basename + failing line).
+function runFixture(body) {
+  const dir = mkdtempSync(join(tmpdir(), "errtrap-"));
+  const script = join(dir, "fixture.sh");
+  writeFileSync(script, `set -euo pipefail\nERRTRAP="${ERRTRAP}"\n${body}\n`);
+  const r = spawnSync("bash", [script], { encoding: "utf8" });
+  rmSync(dir, { recursive: true, force: true });
+  return { ...r, script };
+}
+
+const PRELUDE = [
+  'source "$ERRTRAP"',
+  // fixture defines info() and die() exactly as bin/init-repo.sh does (the
+  // module owns neither — the installer does); the errtrap_record tail is
+  // the wiring under test.
+  'info() { printf \'%s\\n\' "==> $*"; errtrap_record "$*"; }',
+  'die()  { printf \'%s\\n\' "ERROR: $*" >&2; exit 1; }',
+  "errtrap_install",
+  "errtrap_phase 'smoke test phase'",
+  'info "about to do the fragile step"',
+].join("\n");
+
+test("#160 unguarded failure: banner (file:line, phase, last step, re-run hint), original status preserved", () => {
+  const r = runFixture(`${PRELUDE}\nfalse`);
+  assert.equal(r.status, 1, "set -e still aborts — the trap is report-only");
+  assert.match(r.stderr, /ERROR: installer step failed \(status 1\) at fixture\.sh:\d+/);
+  assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
+  assert.doesNotMatch(r.stderr, /unbound variable/, "the handler is self-contained — no installer color/helper borrowed");
+  assert.match(r.stderr, /phase: smoke test phase/);
+  assert.match(r.stderr, /last step: about to do the fragile step/);
+  assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
+  assert.equal(r.stdout.trim(), "==> about to do the fragile step", "the info banner itself still prints to stdout");
+});
+
+test("#160 non-1 statuses are preserved too (the handler never rewrites the code)", () => {
+  const r = runFixture(`${PRELUDE}\nfail7() { return 7; }\nfail7`);
+  assert.equal(r.status, 7, `the failing command's status must survive: ${r.stderr}`);
+  assert.match(r.stderr, /\(status 7\)/);
+});
+
+test("#160 errtrace contract: a failure INSIDE a phase function banners with the phase's context", () => {
+  const r = runFixture(
+    `${PRELUDE}\nphase_something() {\n  info "inside the phase"\n  false\n}\nphase_something`,
+  );
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /installer step failed \(status 1\) at fixture\.sh:\d+/);
+  // Bash quirk (pinned): the ERR trap's LINENO inside a function reports the
+  // CALL SITE (the phase dispatch line), not the inner failing line — the
+  // phase + last step carry the real context. If a bash upgrade starts
+  // reporting the inner line, this assertion is the one to relax.
+  assert.match(r.stderr, /last step: inside the phase/);
+});
+
+test("#160 report-only: guarded contexts never fire — || die keeps its exact wording", () => {
+  const r = runFixture(`${PRELUDE}\nfalse || die "custom remedy text"`);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /custom remedy text/);
+  assert.doesNotMatch(r.stderr, /installer step failed/, "an explicit || die policy owns the failure — no duplicate banner");
+});
+
+test("#160 report-only: if-conditions and && lists never fire; success paths are byte-silent", () => {
+  const r = runFixture(
+    [
+      PRELUDE,
+      'if false; then echo took-if; else echo took-else; fi',
+      "false && echo never-runs",
+      'info "still going"',
+      "echo done",
+    ].join("\n"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "", "no banner anywhere on a guarded-only run");
+  assert.match(r.stdout, /took-else/);
+  assert.match(r.stdout, /done/);
+});
+
+test("#160 command substitution: the double banner (inner line + assignment line) is the diagnosis", () => {
+  const r = runFixture(`${PRELUDE}\nV="$(false)"\necho "unreachable"`);
+  assert.equal(r.status, 1);
+  const banners = r.stderr.match(/installer step failed/g) ?? [];
+  assert.ok(banners.length >= 1, "at least the assignment-site banner fires");
+  assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
+  assert.doesNotMatch(r.stdout, /unreachable/);
+});
+
+test("#160 wiring: init-repo.sh arms the trap before phase work; info() records; every phase names itself", () => {
+  const src = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8");
+  const installAt = src.indexOf("errtrap_install");
+  const firstPhaseAt = src.indexOf("errtrap_phase");
+  const sourceAt = src.indexOf('source "$SCRIPT_DIR/lib/errtrap.sh"');
+  assert.ok(sourceAt > -1, "the module is sourced");
+  assert.ok(installAt > -1, "the trap is armed");
+  assert.ok(firstPhaseAt > installAt, "phase naming starts after the arm");
+  const armedBeforeFirstSource = src.indexOf('source "$SCRIPT_DIR/lib/dockerignore.sh"');
+  assert.ok(installAt < armedBeforeFirstSource, "armed before ANY other module is sourced — no silent window");
+  assert.match(src, /info\(\) \{ printf '%s\\n' "\$\{GREEN\}==>\$\{OFF\} \$\*"; errtrap_record "\$\*"; \}/, "info() records the last step");
+  const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const phase of ["key gate", "models file", "AFK slice", "interactive scaffold", "launchers", "image build + smoke"]) {
+    assert.match(src, new RegExp(`errtrap_phase "[^"]*${escapeRe(phase)}`), `phase named: ${phase}`);
+  }
+});
+
+test("#160 wiring: both image_hash_compute call sites are explicitly || die-guarded (the known-fragile substitutions)", () => {
+  const init = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8");
+  assert.match(init, /IMAGE_HASH="\$\(image_hash_compute "\$\{HASH_INPUTS\[@\]\}"\)" \\\n\s*\|\| die "image hash compute failed/, "the installer-side hash substitution names the remedy");
+  const afk = readFileSync(join(ROOT, "bin", "lib", "afkslice.sh"), "utf8");
+  assert.match(afk, /IMAGE_HASH_AFK="\$\(image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh\)" \\\n\s*\|\| die "AFK image hash compute failed/, "the AFK-side hash substitution names the remedy");
+});
+
+test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", () => {
+  const init = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8");
+  const manifest = init.slice(init.indexOf("SHIPPED_FILES=("), init.indexOf(")", init.indexOf("SHIPPED_FILES=(")));
+  assert.doesNotMatch(manifest, /errtrap\.sh/, "provisioned repos never receive the installer's failure banner");
+});

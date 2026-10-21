@@ -8,10 +8,11 @@
       "dockerignore": 0,
       "envcheck": 0,
       "envexample": 0,
+      "errtrap": 0,
       "herdrrelease": 0,
       "humantmp": 0,
       "imagebuild": 0,
-      "init-repo": 13,
+      "init-repo": 14,
       "interactiveslice": 3,
       "keygate": 3,
       "launchers": 2,
@@ -29,7 +30,7 @@
         "loc": 159
       },
       "afkslice": {
-        "loc_per_fn": 301
+        "loc_per_fn": 304
       },
       "clean": {
         "loc_per_fn": 33
@@ -43,6 +44,9 @@
       "envexample": {
         "loc_per_fn": 57
       },
+      "errtrap": {
+        "loc_per_fn": 28
+      },
       "herdrrelease": {
         "loc_per_fn": 32
       },
@@ -53,7 +57,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 413
+        "loc_per_fn": 422
       },
       "interactiveslice": {
         "loc_per_fn": 275
@@ -137,6 +141,10 @@
       [
         "init-repo",
         "dockerignore"
+      ],
+      [
+        "init-repo",
+        "errtrap"
       ],
       [
         "init-repo",
