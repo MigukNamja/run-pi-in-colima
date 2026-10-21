@@ -215,10 +215,19 @@ pimirror_decorate_list() {
 #   absent, no packages key, or unparseable — a host without pi config is a
 #   degraded-but-valid state, and the caller treats it as no drift, like
 #   pkg_version's absent-install policy). stdout is empty whenever rc is 1.
+#   Disablement is VISIBLE: an existing file with no packages key prints a
+#   one-line stderr note — a host schema rename must not silently turn the
+#   check off. The path is
+#   ${PIMIRROR_HOST_SETTINGS:-$HOME/.pi/agent/settings.json}: the override
+#   exists so tests and probes never need to touch a live HOME (the #157
+#   smoke-incident class), never because the default is negotiable.
 pimirror_host_pkgs() {
-  local f="${HOME%/}/.pi/agent/settings.json"
+  local f="${PIMIRROR_HOST_SETTINGS:-${HOME%/}/.pi/agent/settings.json}"
   [[ -f "$f" ]] || return 1
-  grep -qE '"packages"[[:space:]]*:' "$f" || return 1
+  if ! grep -qE '"packages"[[:space:]]*:' "$f"; then
+    printf 'pimirror: no packages key in %s — drift check skipped\n' "$f" >&2
+    return 1
+  fi
   local block e
   # Extract ONLY the packages array's interior: from the first "[" after the
   # "packages" key to the first "]" — a state machine, not a line range, so a

@@ -543,10 +543,25 @@ test("#157 host_pkgs rc semantics: explicit empty array is data (rc 0, empty); a
     const r1 = run("pimirror_host_pkgs", { home: noKey });
     assert.equal(r1.status, 1, "no packages key = nothing to compare, not an empty set");
     assert.equal(r1.stdout, "");
+    assert.match(r1.stderr, /no packages key in .*settings\.json — drift check skipped/, "disablement is visible — a schema rename must not silence the check silently");
 
     const r2 = run("pimirror_host_pkgs", { home: join(dir, "absent") });
     assert.equal(r2.status, 1, "absent settings.json = nothing to compare");
     assert.equal(r2.stdout, "");
+    assert.equal(r2.stderr, "", "an absent file is a normal degraded host — silent");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#157 PIMIRROR_HOST_SETTINGS override: tests and probes never need to touch a live HOME", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
+  try {
+    const settings = join(dir, "my-settings.json");
+    writeFileSync(settings, '{"packages": ["npm:pi-web-access@0.44.0"]}\n');
+    const r = run(`PIMIRROR_HOST_SETTINGS=${JSON.stringify(settings)} pimirror_host_pkgs`, { home: join(dir, "empty-home") });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.split("\n").filter(Boolean), ["pi-web-access"], "the override wins over HOME");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
