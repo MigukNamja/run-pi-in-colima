@@ -162,6 +162,50 @@ test("clean seam: clean_npm_scripts removes only afk/sandcastle from package.jso
   }
 });
 
+test("#151: clean_npm_scripts prints EMPTY output when nothing matched — the header contract, byte-exact", () => {
+  // The contract comment promises "empty output when nothing matched"; both
+  // no-match paths used to print exactly one newline (a phantom empty name
+  // for any future consumer reading stdout directly — the sole caller hides
+  // it via command-substitution stripping). Byte-exact assertions, no trim:
+  // the existing trim-based tests stay green either way, so this pins the
+  // bytes. Case 3 pins that the fix didn't stop printing on the matched path.
+  const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
+  const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
+  try {
+    // 1. Absent file: no output at all, exit 0.
+    const absent = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", join(dir, "nope.json")], {
+      encoding: "utf8",
+      env: { ...process.env, LIB },
+    });
+    assert.equal(absent.status, 0);
+    assert.equal(absent.stdout.length, 0, `absent file must print nothing — got ${JSON.stringify(absent.stdout)}`);
+
+    // 2. Script-free package.json: no output, exit 0, file untouched on disk.
+    const f = join(dir, "package.json");
+    writeFileSync(f, '{"name":"x"}');
+    const r = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", f], {
+      encoding: "utf8",
+      env: { ...process.env, LIB },
+    });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.length, 0, `no-match must print nothing — got ${JSON.stringify(r.stdout)}`);
+    assert.equal(readFileSync(f, "utf8"), '{"name":"x"}', "a script-free package.json must be untouched");
+
+    // 3. od-style sanity: a package.json WITH afk still yields exactly "afk\n".
+    const g = join(dir, "with-afk.json");
+    writeFileSync(g, JSON.stringify({ scripts: { afk: "bin/afk.sh" } }, null, 2) + "\n");
+    const m = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", g], {
+      encoding: "utf8",
+      env: { ...process.env, LIB },
+    });
+    assert.equal(m.status, 0);
+    assert.equal(m.stdout, "afk\n");
+    assert.equal(m.stdout.length, 4, "the matched path must still print the name with one trailing newline");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("installer wires the clean seam: sources the lib, cleans scripts + .dockerignore + shipped lib", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/clean\.sh"$/m, "installer must source bin/lib/clean.sh");
