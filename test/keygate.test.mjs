@@ -589,3 +589,31 @@ test("committed bin/afk.sh (the other adapter) also requires every copied key vi
   assert.match(src, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/);
   assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });
+
+// --- ADR-0010 render-stamp guard, launcher level ----------------------------
+// The unit tests (test/pimirror.test.mjs) prove pimirror_stamp_ok's rc and
+// message; this proves the LAUNCHER wiring: a stale or missing stamp must
+// refuse the launch with the re-provision remedy BEFORE the re-pin, the hash
+// gate, docker, or the runner — the exact ordering that makes the guard
+// able to catch a pull that changed a template without a re-provision.
+test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin or build", () => {
+  for (const [label, content] of [
+    ["stale stamp (foreign template hash)", DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64))],
+    ["missing stamp (pre-stamp installer render)", DF.replace(stamp("Dockerfile.tpl"), "")],
+  ]) {
+    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    try {
+      writeFileSync(join(dir, ".sandcastle", "Dockerfile"), content);
+      const r = launch(dir, "tui.sh");
+      assert.notEqual(r.status, 0, `${label}: the launch must refuse`);
+      assert.match(r.stderr, /rendered from an older template/, `${label}: the refusal names the drift`);
+      assert.match(r.stderr, /bin\/init-repo\.sh/, `${label}: the refusal carries the remedy`);
+      assert.deepEqual(npxLog(dir), [], `${label}: no build, no runner — the refusal precedes everything`);
+      // The seeded Dockerfile bytes must be untouched: the refusal fires
+      // before pimirror_refresh could rewrite the install lines in place.
+      assert.equal(readFileSync(join(dir, ".sandcastle", "Dockerfile"), "utf8"), content, `${label}: no re-pin happened either`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

@@ -487,7 +487,11 @@ test("pi_state_packages parses the committed template's render — template drif
       "the parse is pinned to the committed template's render — if the template's pi-install line shape changes, this test is the tripwire (else drift detection goes silently blind)",
     );
     // The provisioned copy: absence on a fresh clone is the expected
-    // post-ADR-0010 state (asserted fact); presence must parse to the same shape.
+    // post-ADR-0010 state (asserted fact); presence must parse to the same
+    // shape. The assumption is bidirectional: if the rendered Dockerfile ever
+    // becomes tracked again, CI's clean checkout gains the file and this live
+    // branch reactivates automatically — the absence branch is not a blind
+    // spot, it is the fresh-clone contract.
     if (existsSync(df)) {
       const lr = run(dir, `pi_state_packages '${df}'`);
       assert.equal(lr.status, 0, lr.stderr);
