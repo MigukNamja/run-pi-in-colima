@@ -602,11 +602,14 @@ test("the translated-provider note names both host-service requirements; link-lo
 });
 
 test("the container smokes verify the entrypoint wrapper, not a baked config (ADR-0007)", () => {
+  // #152 C4: the smoke probes moved (byte-verbatim) into the interactive
+  // build phase module; the installer keeps only the dispatch.
   const src = readFileSync(INSTALLER, "utf8");
+  const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the smokes");
   assert.ok(!src.includes('cmp -s - "$MODELS_FILE"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
-  assert.match(src, /test -x \/usr\/local\/bin\/sandcastle-entrypoint\.sh/, "smokes must assert the baked entrypoint wrapper");
-  assert.match(src, /test ! -e \/home\/agent\/\.pi\/agent\/models\.json/, "smokes must assert the config dir is empty (nothing baked)");
+  assert.match(ibuild, /test -x \/usr\/local\/bin\/sandcastle-entrypoint\.sh/, "smokes must assert the baked entrypoint wrapper");
+  assert.match(ibuild, /test ! -e \/home\/agent\/\.pi\/agent\/models\.json/, "smokes must assert the config dir is empty (nothing baked)");
 });
 
 // --- the self-hosting chain ---------------------------------------------------

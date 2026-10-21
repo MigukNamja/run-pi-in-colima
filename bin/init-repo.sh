@@ -276,6 +276,15 @@ source "$SCRIPT_DIR/lib/clean.sh"
 # --- launchers); the launchers source the SHIPPED copy of this module so
 # --- installer and launchers can never disagree -----------------------------
 source "$SCRIPT_DIR/lib/imagebuild.sh"
+# --- the interactive build + smoke battery phase (slice ⑥ of the installer
+# --- split, #152 phase C4): the interactive secret-literal gate call site
+# --- (spec §8) + the whole battery — build-if-needed decision (hash +
+# --- pi-state freshness, #60/#153), the build, the in-image smoke probes and
+# --- the hash/state commit — one entry function (phase_interactive_build),
+# --- installer-private. Globals in: DF, IMAGE, SKIP_BUILD, the host config
+# --- arrays, ENV_FILE; artifacts out: .image-build-hash + .pi-state (written
+# --- only after a verified build).
+source "$SCRIPT_DIR/lib/interactivebuild.sh"
 # --- template rendering (issue #61): the generated payloads live as template
 # --- files in bin/lib/tpl/ (ADR-0004 amendment 2026-10-18) and are rendered
 # --- by one function; byte-fidelity vs the old heredoc output is pinned by
@@ -518,8 +527,10 @@ fi
 # --- render + herdr payloads + tui.mts — all in bin/lib/interactiveslice.sh
 # --- (installer-private, one entry function, zero args: pure generation from
 # --- the host config globals; models.json was already generated once above).
-# --- The launcher render, shipped-files manifest, secret-literal gate call
-# --- site, build + smoke battery and done banner stay installer-side.
+# --- the launcher render and the shipped-files verify loop stay in the
+# --- launchers phase; the secret-literal gate call site and the build +
+# --- smoke battery moved to bin/lib/interactivebuild.sh (#152 phase C4);
+# --- the done banner stays installer-side.
 errtrap_phase "interactive scaffold (slice ②)"
 phase_interactive_scaffold
 
@@ -533,140 +544,11 @@ phase_interactive_scaffold
 errtrap_phase "launchers (slice ③)"
 phase_launchers
 
-  # --- secret-literal gate over the interactive-generated files (spec §8)
-  secret_literal_gate "$DF" .sandcastle/tui.mts
-
-  # --- 6) build + smoke test ------------------------------------------------------
-# IMAGE / IMAGE_AFK are defined right after flag parsing (single source).
-HASH_FILE=".sandcastle/.image-build-hash"
-# Image inputs are the Dockerfile + the entrypoint script (ADR-0007: config
-# is mounted at container start — never an image input, so a provider or
-# advisor edit never triggers a rebuild). If none changed since the last
-# SUCCESSFUL build, a re-run skips the build entirely — re-running this
-# script to change --model/--thinking (tui.mts-only) never needs a rebuild.
+# --- the interactive secret-literal gate call site (spec §8) and the whole
+# --- build + smoke battery moved to bin/lib/interactivebuild.sh (#152 phase
+# --- C4); the dispatch below is all that stays.
 errtrap_phase "image build + smoke"
-HASH_INPUTS=("$DF" .sandcastle/entrypoint.sh)
-# #160: guarded explicitly — the known-fragile substitution: if the hash
-# compute dies, set -e alone would exit near-silent; die names the remedy.
-IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")" \
-  || die "image hash compute failed on ${HASH_INPUTS[*]} — cannot decide rebuild freshness; re-run bin/init-repo.sh"
-# pi-state gate (#153): pi and the npm pi-packages float at BUILD time and
-# docker's layer cache keys on the command string — never the registry — so a
-# drift-triggered rebuild must DEFEAT the cache or it replays the frozen
-# `pi install` layer. The manifest (host pi version + the baked packages'
-# host-installed versions) is recorded after a verified build; a host
-# `pi update` / `pi update --extensions` forces the rebuild at the next
-# launcher launch (and this install-time gate keeps a re-run consistent).
-PISTATE=.sandcastle/.pi-state
-PI_MANIFEST="$(pi_state_manifest "$DF")"
-PI_DRIFTED=0
-pi_state_fresh "$PISTATE" "$PI_MANIFEST" || PI_DRIFTED=1
-if [[ "$SKIP_BUILD" -eq 1 ]]; then
-  info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
-  info "  npx @ai-hero/sandcastle docker build-image"
-elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH" && pi_state_fresh "$PISTATE" "$PI_MANIFEST"; then
-  info "Sandbox image ${IMAGE} is up to date — skipping build + smoke tests."
-  info "(Force a rebuild: rm $HASH_FILE && npx @ai-hero/sandcastle docker build-image)"
-else
-  FORCE=0
-  if [[ "$PI_DRIFTED" -eq 1 ]]; then
-    FORCE=1
-    info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
-    pi_state_diff "$PISTATE" "$PI_MANIFEST"
-  fi
-  info "Building sandbox image ${IMAGE} (context: .sandcastle/)…"
-  image_build_maybe_forced "$IMAGE" "$FORCE"
-
-  # Smoke test: pi + the entrypoint wrapper inside ${IMAGE}… (the image sets
-  # ENTRYPOINT [sandcastle-entrypoint.sh, sleep infinity] — override it for
-  # the probes below.)
-  info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
-  # Config is NOT baked (ADR-0007) — the container gets it from the run-time
-  # mount via the entrypoint wrapper, so the image checks cover the wrapper
-  # and the empty config dir only. (No byte-compare: the mount is trusted.)
-  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
-      -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json'; then
-    info "entrypoint wrapper present, pi config dir writable, config not baked."
-  else
-    die "Entrypoint/permission check failed — inspect the image manually, e.g.:
-  docker run --rm --entrypoint sh $IMAGE -c 'ls -la /usr/local/bin/sandcastle-entrypoint.sh /home/agent/.pi/agent'"
-  fi
-  if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" --version; then
-    info "pi runs inside the image as your UID."
-  else
-    warn "pi --version failed inside the image — inspect manually before the first TUI run."
-  fi
-  # Regression guard: a root-owned /home/agent/.pi/agent makes pi fail to load
-  # models.json at startup (auth.json write denied) — provider silently gone.
-  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
-      -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.sandcastle-config'; then
-    info "pi config dir is writable by the runtime user."
-  else
-    die "pi config dir NOT writable in the image (ownership bug) — rebuild with the fixed Dockerfile."
-  fi
-  # Extensions: npm packages installed into pi's package root, loose files +
-  # agent-owned dirs (the runtime hook rm+cps into extensions/, which requires
-  # agent ownership of both the dir and its existing content). Also asserts
-  # the pi context files (APPEND_SYSTEM.md / AGENTS.md) that exist on the host
-  # landed at pi user scope.
-  NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
-  LOOSE_IMG_LIST=$(printf '%s ' ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"})
-  PI_MD_IMG_LIST=""
-  PI_MD_SIZES=""
-  for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
-    if [[ -f "$HOME/.pi/agent/$item" ]]; then
-      PI_MD_IMG_LIST+="$item "
-      PI_MD_SIZES+="$item=$(stat_size "$HOME/.pi/agent/$item") "
-    fi
-  done
-  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent \
-      -e NPM_IMG_LIST="$NPM_IMG_LIST" -e LOOSE_IMG_LIST="$LOOSE_IMG_LIST" \
-      -e PI_MD_IMG_LIST="$PI_MD_IMG_LIST" -e PI_MD_SIZES="$PI_MD_SIZES" "$IMAGE" \
-      -c '
-        set -e
-        for p in $NPM_IMG_LIST; do
-          test -d "/home/agent/.pi/agent/npm/node_modules/$p" || { echo "MISSING npm package: $p" >&2; exit 1; }
-        done
-        for f in $LOOSE_IMG_LIST; do
-          test -e "/home/agent/.pi/agent/extensions/$f" || { echo "MISSING extension file: $f" >&2; exit 1; }
-        done
-        for f in $PI_MD_IMG_LIST; do
-          test -f "/home/agent/.pi/agent/$f" || { echo "MISSING pi context file: $f" >&2; exit 1; }
-        done
-        for kv in $PI_MD_SIZES; do
-          f=${kv%%=*}; want=${kv##*=}
-          got=$(wc -c < "/home/agent/.pi/agent/$f" | tr -d " ")
-          [ "$got" = "$want" ] || { echo "pi context file $f size mismatch: image=$got host=$want" >&2; exit 1; }
-        done
-        # Tools baked for pi (fd/rg short-circuit its runtime downloader; uv is
-        # the web_fetch Python runner). Must exist, be executable, and RUN.
-        for t in fd rg uv uvx; do
-          test -x "/home/agent/.pi/agent/bin/$t" || { echo "MISSING tool: $t" >&2; exit 1; }
-          "/home/agent/.pi/agent/bin/$t" --version >/dev/null 2>&1 || { echo "tool $t does not run" >&2; exit 1; }
-          test -x "/usr/local/bin/$t" || { echo "MISSING PATH symlink: /usr/local/bin/$t" >&2; exit 1; }
-        done
-        owner=$(stat -c %U /home/agent/.pi/agent/extensions 2>/dev/null)
-        [ "$owner" = "agent" ] || { echo "extensions dir owner is $owner, expected agent" >&2; exit 1; }
-      '; then
-    info "extensions verified in image (${#NPM_EXTENSIONS[@]} npm packages + ${#LOOSE_EXTENSIONS[@]} loose items, agent-owned; fd/rg/uv tools run)."
-  else
-    die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'"
-  fi
-  # pi must actually LOAD the mounted config: list packages from settings.json.
-  pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image."
-  if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >"$pi_list_out" 2>&1; then
-    info "pi list inside the image:"
-    sed 's/^/    /' "$pi_list_out" | head -12
-    rm -f "$pi_list_out"
-  else
-    warn "pi list failed inside the image — extensions may not load; check /home/agent/.pi/agent/settings.json."
-    rm -f "$pi_list_out"
-  fi
-
-  info "Egress note: the image reaches the copied providers' endpoints at run time using the env keys in $ENV_FILE (loopback addresses were translated to host.docker.internal — see the README's Host prerequisites)."
-  image_hash_write "$HASH_FILE" "$IMAGE_HASH"
-  pi_state_write "$PISTATE" "$PI_MANIFEST"
-fi
+phase_interactive_build
 
 # --- done ------------------------------------------------------------------------
 cat <<NEXT_EOF

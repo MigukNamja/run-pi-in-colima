@@ -145,8 +145,10 @@ test("#160 wiring: init-repo.sh arms the trap before phase work; info() records;
 });
 
 test("#160 wiring: both image_hash_compute call sites are explicitly || die-guarded (the known-fragile substitutions)", () => {
-  const init = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8");
-  assert.match(init, /IMAGE_HASH="\$\(image_hash_compute "\$\{HASH_INPUTS\[@\]\}"\)" \\\n\s*\|\| die "image hash compute failed/, "the installer-side hash substitution names the remedy");
+  // #152 C4: the interactive call site moved (byte-verbatim) into the
+  // interactive build phase module — the AFK one stays in its own module.
+  const ibuild = readFileSync(join(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
+  assert.match(ibuild, /IMAGE_HASH="\$\(image_hash_compute "\$\{HASH_INPUTS\[@\]\}"\)" \\\n\s*\|\| die "image hash compute failed/, "the interactive-side hash substitution names the remedy");
   const afk = readFileSync(join(ROOT, "bin", "lib", "afkslice.sh"), "utf8");
   assert.match(afk, /IMAGE_HASH_AFK="\$\(image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh\)" \\\n\s*\|\| die "AFK image hash compute failed/, "the AFK-side hash substitution names the remedy");
 });

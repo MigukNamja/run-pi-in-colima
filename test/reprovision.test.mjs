@@ -442,13 +442,15 @@ test("installer wiring: phase_models_file reports via pk_report and honors its v
 test("models.json is never an image input (ADR-0007): the build hashes cover the Dockerfile + entrypoint only", () => {
   // Regression pin for the ADR-0007 un-baking: neither build's hash inputs
   // may include the staged config; both must include the entrypoint script.
-  // #127–#130 split the build sites into phase modules — the AFK hash lives
-  // in bin/lib/afkslice.sh, the interactive one in bin/init-repo.sh.
+  // #127–#130 split the build sites into phase modules; #152 C4 moved the
+  // interactive hash into bin/lib/interactivebuild.sh, the AFK hash lives
+  // in bin/lib/afkslice.sh.
   const src = readFileSync(INSTALLER, "utf8");
   const afkPhase = readFileSync(AFKSLICE, "utf8");
+  const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.match(afkPhase, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
-  assert.match(src, /HASH_INPUTS=\("\$DF" \.sandcastle\/entrypoint\.sh\)/, "interactive hash: Dockerfile + entrypoint.sh");
-  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase), "no hash input may name models.json");
+  assert.match(ibuild, /HASH_INPUTS=\("\$DF" \.sandcastle\/entrypoint\.sh\)/, "interactive hash: Dockerfile + entrypoint.sh");
+  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase + ibuild), "no hash input may name models.json");
   // The launchers agree (same inputs, same formula).
   for (const tpl of ["bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl"]) {
     const lsrc = readFileSync(resolve(import.meta.dirname, "..", tpl), "utf8");
