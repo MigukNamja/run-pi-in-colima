@@ -18,11 +18,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const CLEAN_LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
 
@@ -207,13 +208,151 @@ test("#151: clean_npm_scripts prints EMPTY output when nothing matched — the h
   }
 });
 
-test("installer wires the clean seam: sources the lib, cleans scripts + .dockerignore + shipped lib", () => {
+test("the clean seam is wired: the installer dispatches phase_clean; the module owns the call sites (#152 C2)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/clean\.sh"$/m, "installer must source bin/lib/clean.sh");
-  assert.match(src, /clean_npm_scripts "package\.json"/, "the clean block must remove installer-added npm scripts");
-  assert.match(src, /clean_dockerignore "\.dockerignore"/, "the clean block must clean the root .dockerignore");
-  assert.match(src, /clean_dockerignore "\.dockerignore" \$\(dockerignore_entries root\)/, "the clean block must strip exactly the single-source entry list (#141)");
-  assert.match(src, /shipmanifest_remove/, "the shipped launcher helpers must be removed via the shipped-files module (herdrrelease.sh used to survive a hand-copied list, #59; one owner since #152 C1)");
+  assert.match(src, /^  errtrap_phase "clean uninstall \(--clean\)"$/m, "--clean must be a named errtrap phase (#160 banner coverage)");
+  assert.match(src, /^  phase_clean$/m, "the installer keeps only the dispatch — one owner of the call sites (the module entry always exits)");
+  const mod = readFileSync(CLEAN_LIB, "utf8");
+  assert.match(mod, /^  exit 0\n\}$/m, "phase_clean must end in exit 0 — no fall-through, so provisioning stays unreachable under --clean");
+  assert.match(mod, /^phase_clean\(\) \{/m, "the uninstall entry must live in bin/lib/clean.sh");
+  assert.match(mod, /clean_npm_scripts "package\.json"/, "the clean leg must remove installer-added npm scripts");
+  assert.match(mod, /clean_dockerignore "\.dockerignore" \$\(dockerignore_entries root\)/, "the clean leg must strip exactly the single-source entry list (#141)");
+  assert.match(mod, /shipmanifest_remove/, "the shipped launcher helpers must be removed via the shipped-files module (herdrrelease.sh used to survive a hand-copied list, #59; one owner since #152 C1)");
+});
+
+// --- characterization lock (#152 phase C2): the --clean ORDER contract -----
+// The uninstall is a distinct command mode whose contract is an ORDER (the
+// C2 card): non-TTY confirm → abort; --yes → .sandcastle/ → shipped files →
+// devDependencies → npm scripts → root .dockerignore → image rmi hints →
+// done. The lock pins that sequence (green before and after the C2
+// relocation of the leg into bin/lib/clean.sh, so the move cannot silently
+// reorder destructive steps); a red result against the pre-move code is a
+// discovery — stop and investigate before moving anything.
+
+// The rich fixture: everything the leg warns about and every shipped file,
+// so each step of the order is observable in the output.
+const SHIPPED_LOCK_FILES = [
+  "bin/afk.sh",
+  "bin/tui.sh",
+  "bin/lib/envcheck.sh",
+  "bin/lib/herdrrelease.sh",
+  "bin/lib/imagebuild.sh",
+  "bin/lib/pimirror.sh",
+  "bin/lib/nodedeps.sh",
+  "bin/lib/afksync.sh",
+];
+
+function makeLockFixture() {
+  const dir = mkdtempSync(join(tmpdir(), "clean-lock-"));
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify(
+      {
+        name: "lock-fixture",
+        version: "1.0.0",
+        scripts: { afk: "bin/afk.sh", sandcastle: "npx tsx .sandcastle/main.mts" },
+        devDependencies: { "@ai-hero/sandcastle": "0.12.0", tsx: "^4", zod: "^4" },
+      },
+      null, 2,
+    ) + "\n",
+  );
+  mkdirSync(join(dir, ".sandcastle", "pi-sessions"), { recursive: true });
+  writeFileSync(join(dir, ".sandcastle", "marker.txt"), "scaffold\n");
+  writeFileSync(join(dir, ".sandcastle", ".env"), "GREENPT_API_KEY=fixture-not-real\n");
+  writeFileSync(join(dir, ".sandcastle", "pi-sessions", "s1.jsonl"), "{}\n");
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  for (const f of SHIPPED_LOCK_FILES) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
+  writeFileSync(join(dir, ".dockerignore"), INSTALLER_ENTRIES.join("\n") + "\n");
+  return dir;
+}
+
+test("characterization lock: non-TTY --clean aborts with the pinned refusal and removes nothing", () => {
+  const dir = makeLockFixture();
+  try {
+    // spawnSync runs without a TTY — the confirm gate must demand --yes.
+    const r = spawnSync("bash", [INSTALLER, "--clean", dir], { encoding: "utf8", cwd: dir });
+    assert.notEqual(r.status, 0, "non-TTY --clean without --yes must abort");
+    // Byte-exact against the installer's real die() — colors included (the
+    // same fidelity rule the #160 fixture suite pinned for its die()).
+    assert.equal(
+      r.stderr,
+      "\x1b[31mERROR:\x1b[0m --clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/).\n",
+      "the refusal wording is pinned byte-exact",
+    );
+    assert.ok(existsSync(join(dir, ".sandcastle")), "abort must remove nothing: .sandcastle/ survives");
+    assert.ok(existsSync(join(dir, "bin", "lib", "envcheck.sh")), "abort must remove nothing: shipped files survive");
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.equal(pkg.scripts.afk, "bin/afk.sh", "abort must remove nothing: package.json untouched");
+    assert.equal(pkg.devDependencies["@ai-hero/sandcastle"], "0.12.0", "abort must remove nothing: devDependencies untouched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("characterization lock: --yes removal order — .sandcastle → shipped files → devDeps → npm scripts → dockerignore → image hints → done", () => {
+  const dir = makeLockFixture();
+  const stubDir = mkdtempSync(join(tmpdir(), "clean-docker-stub-"));
+  // Stub docker: `have docker` passes and `docker image inspect` succeeds, so
+  // both rmi hints print — the tail of the order becomes observable offline.
+  writeFileSync(join(stubDir, "docker"), "#!/usr/bin/env bash\nexit 0\n");
+  chmodSync(join(stubDir, "docker"), 0o755);
+  try {
+    // Merged stream (2>&1): the order contract spans stdout (info) and stderr
+    // (warn) — the interleaving of the two .sandcastle warns with the removal
+    // infos is part of the pinned sequence.
+    const r = spawnSync(
+      "bash",
+      ["-c", '"$1" --clean --yes "$2" 2>&1', "bash", INSTALLER, dir],
+      { encoding: "utf8", cwd: dir, env: { ...process.env, PATH: `${stubDir}:${process.env.PATH}` } },
+    );
+    assert.equal(r.status, 0, `--clean --yes failed: ${r.stdout}${r.stderr}`);
+    const out = r.stdout;
+    const markers = [
+      ".sandcastle/.env is being deleted",                             // 1. env warn (destructive-warning first)
+      ".sandcastle/pi-sessions/ is being deleted",                      // 2. sessions warn
+      "removed .sandcastle/",                                           // 3. scaffold removal
+      "removed bin/afk.sh (launcher",                                   // 4. shipped files (manifest order)
+      "removed bin/lib/envcheck.sh (launcher helper",                   // 5.   …libs follow the launchers
+      "removing devDependencies:",                                       // 6. devDependencies
+      "removed npm scripts:afk sandcastle",                             // 7. installer-added npm scripts
+      "removed .dockerignore (it only held installer-added entries)",    // 8. root .dockerignore
+      "docker rmi sandcastle:",                                          // 9. image rmi hints (both tags)
+      "docker rmi sandcastle:",                                          //      …second tag (search continues forward)
+      "host-side files",                                                 // 10. host note
+      "uninstall complete",                                              // 11. done
+    ];
+    let pos = -1;
+    for (const m of markers) {
+      const at = out.indexOf(m, pos + 1);
+      assert.ok(at > pos, `step out of order or missing: "${m}"`);
+      pos = at;
+    }
+    assert.equal(
+      (out.match(/docker rmi sandcastle:/g) || []).length,
+      2,
+      "both image tags must get exactly one rmi hint",
+    );
+    // Post-conditions of the pinned order: everything the steps claim is gone.
+    assert.ok(!existsSync(join(dir, ".sandcastle")), "step 3 must have removed .sandcastle/");
+    for (const f of SHIPPED_LOCK_FILES) {
+      assert.ok(!existsSync(join(dir, f)), `shipped-files step must have removed ${f}`);
+    }
+    assert.ok(!existsSync(join(dir, "bin", "lib")), "emptied bin/lib must not linger");
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.equal(pkg.scripts.afk, undefined, "npm-scripts step must have removed scripts.afk");
+    // npm install rewrites package.json and drops an emptied devDependencies
+    // object entirely — absence of the key is the pass condition too.
+    assert.ok(
+      !pkg.devDependencies || pkg.devDependencies["@ai-hero/sandcastle"] === undefined,
+      "devDeps step must have removed @ai-hero/sandcastle",
+    );
+    assert.ok(!existsSync(join(dir, ".dockerignore")), "dockerignore step must have removed the pure-installer file");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(stubDir, { recursive: true, force: true });
+  }
 });
 
 test("README uninstall section states the full removal list", () => {

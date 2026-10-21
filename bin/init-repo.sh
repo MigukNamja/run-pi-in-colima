@@ -265,9 +265,11 @@ source "$SCRIPT_DIR/lib/launchers.sh"
 source "$SCRIPT_DIR/lib/modelsfile.sh"
 # --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate.
 source "$SCRIPT_DIR/lib/keygate.sh"
-# --- --clean uninstall helpers (issue #41, M5): remove the installer-added
-# --- npm scripts + root .dockerignore entries without touching user-authored
-# --- content ----------------------------------------------------------------
+# --- --clean uninstall (issue #41, M5; the whole leg since #152 phase C2):
+# --- one entry function (phase_clean) owns the uninstall contract — confirm
+# --- gate, .sandcastle/, shipped files, devDependencies, installer-added npm
+# --- scripts, root .dockerignore, image hints — user-authored content never
+# --- touched. This file keeps only the dispatch.
 source "$SCRIPT_DIR/lib/clean.sh"
 # --- build-if-needed policy (issue #60): hash/freshness/build/verify used to
 # --- be four hand-copied blocks (installer AFK + interactive steps, both
@@ -321,92 +323,17 @@ IMAGE="sandcastle:$IMAGE_NAME"
 IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
 # --- --clean: uninstall — remove everything this script installed into the
-#     repo, then exit. Removes .sandcastle/ (Dockerfile, main/tui.mts,
-#     .pi/ context + extensions, .env, models.json, sessions, caches, build
-#     hash), the bin/afk.sh + bin/tui.sh launchers, and the devDependencies
-#     the scripts add
-#     (@ai-hero/sandcastle, tsx, zod). Runs BEFORE the docker/jq checks so an
-#     uninstall works even without a running daemon.
+#     repo, then exit (bin/lib/clean.sh owns the contract since #152 phase
+#     C2; the entry always exits). Removes .sandcastle/ (Dockerfile,
+#     main/tui.mts, .pi/ context + extensions, .env, models.json, sessions,
+#     caches, build hash), the bin/afk.sh + bin/tui.sh launchers, and the
+#     devDependencies the scripts add (@ai-hero/sandcastle, tsx, zod). Runs
+#     BEFORE the docker/jq checks so an uninstall works even without a
+#     running daemon. The removal/warning ORDER is lock-pinned
+#     (test/clean.test.mjs, #152 C2) — change it in the module, never here.
 if [[ "$CLEAN" -eq 1 ]]; then
-  cd "$REPO" || die "cannot enter $REPO"
-  # Destructive: gate behind an explicit confirmation (skippable with --yes;
-  # non-interactive callers must pass --yes so a scripted typo can't wipe
-  # .env secrets / session history silently).
-  NEEDS_CONFIRM=0
-  [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
-  shipmanifest_present && NEEDS_CONFIRM=1
-  grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
-  if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
-    if [[ -t 0 ]]; then
-      warn "--clean deletes .sandcastle/ (including .env keys and pi-sessions/ history — NOT recoverable)"
-      warn "          and removes the @ai-hero/sandcastle, tsx, zod devDependencies."
-      printf 'Type "uninstall" to proceed, anything else to abort: '
-      read -r REPLY
-      [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; exit 0; }
-    else
-      die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/)."
-    fi
-  fi
-  info "Uninstalling the sandcastle scaffold from ${REPO}…"
-  CLEAN_FAILED=0
-  if [[ -d .sandcastle ]]; then
-    [[ -s .sandcastle/.env ]] && warn ".sandcastle/.env is being deleted — if you pasted a dedicated GreenPT key into it, it is gone (retrieve it from your records)."
-    [[ -d .sandcastle/pi-sessions ]] && warn ".sandcastle/pi-sessions/ is being deleted — sandbox session history (-c / -r) is not recoverable."
-    rm -rf .sandcastle
-    info "removed .sandcastle/"
-  else
-    info "no .sandcastle/ directory — nothing to remove there"
-  fi
-  # Shipped-files manifest, consumer 2 of 3 (#59): the removal list is the
-  # module's — every file the installer installs outside .sandcastle/ goes
-  # (bin/lib/herdrrelease.sh used to survive this leg's hand-copied
-  # predecessor); an emptied bin/lib does not linger. The module owns the
-  # iteration and its reporting (#152 phase C1).
-  shipmanifest_remove
-  if [[ -f package.json ]] && have node && have npm; then
-    REMOVED_DEPS=""
-    for dep in "@ai-hero/sandcastle" "tsx" "zod"; do
-      # bash 3.2-safe dep check via env var (the dep name contains a slash)
-      if SA_DEP="$dep" node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));process.exit(p.devDependencies&&p.devDependencies[process.env.SA_DEP]?0:1)'; then
-        npm pkg delete "devDependencies.$dep" >/dev/null
-        REMOVED_DEPS="$REMOVED_DEPS $dep"
-      fi
-    done
-    if [[ -n "$REMOVED_DEPS" ]]; then
-      info "removing devDependencies:$REMOVED_DEPS (npm install syncs package-lock.json and prunes node_modules)…"
-      npm install --no-fund --no-audit || { CLEAN_FAILED=1; warn "npm install failed — run it manually to sync package-lock.json and prune node_modules."; }
-    fi
-  elif [[ -f package.json ]]; then
-    warn "node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."
-  fi
-  # Installer-added npm scripts (spec §4 invocation, #41): remove only the
-  # two keys the installer added — user-authored scripts survive.
-  if [[ -f package.json ]]; then
-    REMOVED_SCRIPTS="$(clean_npm_scripts "package.json")" || CLEAN_FAILED=1
-    if [[ -n "$REMOVED_SCRIPTS" ]]; then
-      info "removed npm scripts:$REMOVED_SCRIPTS"
-    fi
-  fi
-  # Root .dockerignore (#41): the installer MERGED required entries into it
-  # (#35), so strip exactly those lines; the file goes away only when
-  # nothing user-authored remains.
-  DI_STATUS="$(clean_dockerignore ".dockerignore" $(dockerignore_entries root))" || CLEAN_FAILED=1
-  case "$DI_STATUS" in
-    removed)  info "removed .dockerignore (it only held installer-added entries)" ;;
-    trimmed)  info "stripped installer-added entries from .dockerignore (your own lines are kept)" ;;
-  esac
-  for TAG in "$IMAGE" "$IMAGE_AFK"; do
-    if have docker && docker image inspect "$TAG" >/dev/null 2>&1; then
-      info "sandbox image left in place (outside this repo) — remove with: docker rmi $TAG"
-    fi
-  done
-  info "host-side files (~/.pi, ~/.agents) are never touched."
-  if [[ "$CLEAN_FAILED" -eq 1 ]]; then
-    warn "uninstall finished WITH WARNINGS — see above (scaffold is gone; fix the remaining issue manually)"
-  else
-    info "uninstall complete"
-  fi
-  exit 0
+  errtrap_phase "clean uninstall (--clean)"
+  phase_clean
 fi
 
 # --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate —

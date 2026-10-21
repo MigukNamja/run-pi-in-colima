@@ -239,9 +239,16 @@ test("the installer sources the lib and calls it in the provisioning sequence, a
   assert.ok(callAt > -1, "the provisioning call site is missing");
   const cdAt = src.indexOf('cd "$REPO"');
   assert.ok(cdAt > -1 && cdAt < callAt, "the call must be cwd-relative AFTER cd \"$REPO\" (#148 ordering)");
-  const cleanExitAt = src.indexOf("exit 0", src.indexOf('if [[ "$CLEAN" -eq 1 ]]; then'));
-  assert.ok(cleanExitAt > -1 && cleanExitAt < callAt,
-    "the call must be unreachable under --clean (the uninstall exits before provisioning)");
+  // Since #152 phase C2 the uninstall leg lives in bin/lib/clean.sh and the
+  // installer keeps only the dispatch — the entry always exits (pinned in
+  // test/clean.test.mjs), so reaching the dispatch still means --clean can
+  // never fall through to provisioning.
+  const cleanDispatchAt = src.indexOf('if [[ "$CLEAN" -eq 1 ]]; then');
+  assert.ok(cleanDispatchAt > -1 && cleanDispatchAt < callAt,
+    "the call must be after the --clean dispatch (the uninstall must exit before provisioning)");
+  const dispatch = src.slice(cleanDispatchAt, callAt);
+  assert.ok(dispatch.includes("phase_clean"),
+    "the dispatch must reach the module entry (phase_clean always exits — provisioning stays unreachable under --clean)");
   assert.match(src, /case "\$HT_STATUS" in/, "the call site must case-match the status tokens");
   for (const bucket of ["created)", "appended)"]) {
     assert.ok(src.includes(bucket), `the call site must message the ${bucket.replace(")", "")} bucket`);
@@ -250,19 +257,20 @@ test("the installer sources the lib and calls it in the provisioning sequence, a
 
 test("--clean leaves tmp/ and the root .gitignore alone (the #154 first-class decision)", () => {
   const src = installerSource();
+  // The dispatch is all the installer keeps (#152 C2); the leg itself is
+  // bin/lib/clean.sh, so the not-touched pins run against the module source.
   const cleanBranch = src.slice(
     src.indexOf('if [[ "$CLEAN" -eq 1 ]]; then'),
-    src.indexOf("exit 0", src.indexOf('if [[ "$CLEAN" -eq 1 ]]; then')),
+    src.indexOf("\nfi", src.indexOf('if [[ "$CLEAN" -eq 1 ]]; then')),
   );
-  assert.ok(cleanBranch.length > 0, "the clean branch must be sliceable");
-  assert.ok(!cleanBranch.includes(".gitignore"), "--clean must never touch the root .gitignore");
-  assert.ok(!/\brm\b[^\n]*\btmp\b/.test(cleanBranch), "--clean must never remove tmp/");
+  assert.ok(cleanBranch.includes("phase_clean"), "the branch must be the module dispatch (#152 C2) — the leg lives in bin/lib/clean.sh");
+  const cleanSrc = readFileSync(CLEAN_LIB, "utf8");
+  assert.ok(!cleanSrc.includes(".gitignore"), "--clean must never touch the root .gitignore");
+  assert.ok(!/rm\b[^\n]*\btmp\//.test(cleanSrc), "--clean must never remove tmp/ (the dockerignore scratch file is $tmp, no slash)");
   const manifest = readFileSync(MANIFEST, "utf8").match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m);
   assert.ok(manifest, "the shipped set must be sliceable from bin/lib/shipmanifest.sh (#152 C1)");
   assert.ok(!/tmp\/|\.gitignore/.test(manifest[1]),
     "tmp/ and the root .gitignore are not installer machinery — never in the removal manifest");
-  const cleanSrc = readFileSync(CLEAN_LIB, "utf8");
-  assert.ok(!cleanSrc.includes(".gitignore"), "bin/lib/clean.sh must never reference the root .gitignore");
 });
 
 test("the module calls no installer helper (no humantmp → init-repo edge — an A1 cycle with the source edge)", () => {
