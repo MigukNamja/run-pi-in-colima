@@ -13,7 +13,8 @@
       "herdrrelease": 0,
       "humantmp": 0,
       "imagebuild": 0,
-      "init-repo": 15,
+      "init-repo": 16,
+      "interactivebuild": 3,
       "interactiveslice": 3,
       "keygate": 3,
       "launchers": 3,
@@ -62,7 +63,10 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 379
+        "loc_per_fn": 320
+      },
+      "interactivebuild": {
+        "loc_per_fn": 180
       },
       "interactiveslice": {
         "loc_per_fn": 275
@@ -180,6 +184,10 @@
       ],
       [
         "init-repo",
+        "interactivebuild"
+      ],
+      [
+        "init-repo",
         "interactiveslice"
       ],
       [
@@ -212,6 +220,18 @@
       ],
       [
         "init-repo",
+        "statsize"
+      ],
+      [
+        "interactivebuild",
+        "imagebuild"
+      ],
+      [
+        "interactivebuild",
+        "secretgate"
+      ],
+      [
+        "interactivebuild",
         "statsize"
       ],
       [

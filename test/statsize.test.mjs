@@ -127,8 +127,11 @@ test("helper is GNU-first, matching the proven AFK-side order", () => {
 });
 
 test("installer sources the lib and the old BSD-first size line is gone", () => {
+  // #152 C4: the smoke-leg consumer moved into the interactive build phase
+  // module; the installer keeps the source line (and the negative).
   const src = readFileSync(INSTALLER, "utf8");
+  const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/statsize\.sh"$/m, "installer must source bin/lib/statsize.sh");
-  assert.match(src, /\$\(stat_size /, "interactive smoke test must collect sizes via stat_size");
-  assert.ok(!src.includes("stat -f %z"), "old BSD-first `stat -f %z` line must be gone from the installer");
+  assert.match(ibuild, /\$\(stat_size /, "interactive smoke test must collect sizes via stat_size");
+  assert.ok(!src.includes("stat -f %z") && !ibuild.includes("stat -f %z"), "old BSD-first `stat -f %z` line must be gone from the installer and the module");
 });

@@ -25,9 +25,11 @@ test("#150: the pi-list probe uses mktemp — no /tmp/init-pi-list.$$ literal re
 });
 
 test("#150: the pi-list probe captures its output path via mktemp with the TMPDIR fallback", () => {
-  const src = readFileSync(INSTALLER, "utf8");
+  // #152 C4: the probe moved (byte-verbatim) into the interactive build
+  // phase module — the pin follows the code.
+  const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.ok(
-    src.includes('mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX"'),
+    ibuild.includes('mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX"'),
     "the probe must capture its output path once via mktemp \"${TMPDIR:-/tmp}/init-pi-list.XXXXXX\" (#150) — the repo convention (clean.sh) and the || die guard",
   );
 });

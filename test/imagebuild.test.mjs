@@ -596,7 +596,9 @@ test("#153: both launcher templates gate the build on hash-fresh AND pi-state-fr
 });
 
 test("#153: the install-time gates share the same rule — record state only after hash", () => {
-  for (const [file, state] of [["bin/init-repo.sh", ".pi-state"], ["bin/lib/afkslice.sh", ".pi-state-afk"]]) {
+  // #152 C4: the interactive gate moved (byte-verbatim) into the interactive
+  // build phase module; the AFK one stays in its own module.
+  for (const [file, state] of [["bin/lib/interactivebuild.sh", ".pi-state"], ["bin/lib/afkslice.sh", ".pi-state-afk"]]) {
     const src = readFileSync(file, "utf8");
     assert.ok(src.includes(`.sandcastle/${state}`), `${file} must record the ${state} state file`);
     assert.ok(src.includes("pi_state_fresh "), `${file} must gate on pi-state freshness`);
