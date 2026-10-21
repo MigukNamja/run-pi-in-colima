@@ -56,7 +56,7 @@
         "loc_per_fn": 413
       },
       "interactiveslice": {
-        "loc_per_fn": 269
+        "loc_per_fn": 275
       },
       "keygate": {
         "loc_per_fn": 99
@@ -71,7 +71,7 @@
         "loc_per_fn": 19
       },
       "pimirror": {
-        "loc_per_fn": 29
+        "loc_per_fn": 31
       },
       "providerkeys": {
         "loc_per_fn": 75
@@ -86,7 +86,7 @@
         "loc_per_fn": 25
       },
       "tui": {
-        "loc": 171
+        "loc": 184
       }
     },
     "A4_edges": [

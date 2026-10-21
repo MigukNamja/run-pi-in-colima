@@ -129,6 +129,19 @@ PM_ST="$(pimirror_refresh "$DF" full)" || { echo "ERROR: pimirror_refresh failed
 if [[ "$PM_ST" == changed ]]; then
   echo "==> Host pi versions drifted from $DF — re-pinned; image rebuilds this launch."
 fi
+# #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages
+# already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS
+# in bin/init-repo.sh), so a host-side pi install/remove between provisions
+# never reaches the image through the refresh. Diff the host settings.json
+# against the rendered list and note the delta + the true remedy (edit the
+# array, re-run the installer). A note, not a build trigger: no byte moves,
+# ADR-0010's hash gate stays the single freshness decider. The AFK launcher
+# skips this by design (ADR-0003: the AFK image bakes no extensions — no list
+# to drift).
+DRIFT_ST="$(pimirror_drift "$DF")" || { echo "ERROR: pimirror_drift failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render." >&2; exit 1; }
+if [[ "$DRIFT_ST" == drift ]]; then
+  echo "==> Package-list drift between your host and $DF — see the pimirror note above."
+fi
 IMG="$(image_tag_from_runner "$TUI")"
 [[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
 # Same hash inputs + formula as bin/init-repo.sh's interactive build.
