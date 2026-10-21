@@ -274,8 +274,14 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
   mkdirSync(join(dir, "stub"), { recursive: true });
   mkdirSync(join(dir, "tmp"), { recursive: true });   // TMPDIR for the launcher's mktemp — captures land inside the fixture, not the host /tmp
   copyFileSync(LIB, join(dir, "bin", "lib", "afksync.sh"));
+  // The tail now carries the #158 launch preflight — every fixture must be a
+  // launch-safe clone (clean git repo). The mid-merge case sets MERGE_HEAD
+  // AFTER the clean init: at launch that clone is correctly REFUSED by the
+  // preflight (asserted below); the guide's step-0 mid-merge branch stays
+  // unit-pinned on afksync_guide directly.
+  execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   if (midMerge) {
-    execSync("git init -q && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init && git rev-parse HEAD > .git/MERGE_HEAD", { cwd: dir, stdio: "ignore" });
+    execSync("git rev-parse HEAD > \"$(git rev-parse --git-path MERGE_HEAD)\"", { cwd: dir, stdio: "ignore" });
   }
   const stub = [
     "#!/usr/bin/env bash",
@@ -371,13 +377,32 @@ test("e2e: no wall + exit 1 → the single pointer line, no invented guide, rc 1
   }
 });
 
-test("e2e: wall + exit 1 + MERGE_HEAD set → step 0 demands finish-or-abort first", () => {
+test("e2e: MERGE_HEAD at launch → the preflight refuses BEFORE the run (the guide's step-0 mid-merge branch stays unit-pinned)", () => {
   const h = failureHarness({ wall: true, code: 1, midMerge: true });
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /It IS mid-merge/);
+    assert.match(r.stderr, /merge is already in progress/);
     assert.match(r.stderr, /git merge --abort/);
+    assert.doesNotMatch(r.stderr, /Preserved branch:/, "the run never happened — no wall, no guide");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: dirty clone at launch → the preflight refuses BEFORE the run (the #158 root cause, end to end)", () => {
+  const h = failureHarness({ wall: true, code: 1 });
+  // tracked + committed, THEN modified: --untracked-files=no must ignore
+  // untracked scratch (pinned above) — the refusal is for real tracked edits.
+  writeFileSync(join(h.dir, "tracked.txt"), "committed work\n");
+  execSync("git add tracked.txt && git -c user.email=t@t -c user.name=t commit -q -m work", { cwd: h.dir, stdio: "ignore" });
+  writeFileSync(join(h.dir, "tracked.txt"), "in-flight work\n");
+  try {
+    const r = h.run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /uncommitted changes/);
+    assert.match(r.stderr, /commit or stash/);
+    assert.doesNotMatch(r.stderr, /Preserved branch:/, "the run never happened — nothing to strand");
   } finally {
     h.cleanup();
   }
@@ -392,4 +417,145 @@ test("e2e: wall on STDOUT (fd uncertainty belt) → scan still catches it", () =
   } finally {
     h.cleanup();
   }
+});
+
+// --- #158 sync preflight -----------------------------------------------------
+// The root cause of the SyncError wall was the HOST CLONE'S STATE at sync
+// time (uncommitted changes; the reflog showed the user committing the
+// in-flight work 28 minutes after the crash, after which the same merge
+// succeeded by hand). afksync_preflight refuses to launch on exactly the
+// states that make the end-of-run sync merge refuse blind. Each case builds
+// a REAL temp git repo in the accused state — no fixtures, git itself is
+// the oracle for what each state looks like.
+
+function preflightRun(repoDir) {
+  // die is caller-provided (the launcher's); the harness provides its own so
+  // the refusal is observable: exit 9 + the message on stderr.
+  return run(
+    [
+      'die() { printf "REFUSAL: %s\\n" "$*" >&2; exit 9; }',
+      `cd ${JSON.stringify(repoDir)}`,
+      "afksync_preflight",
+    ].join("\n")
+  );
+}
+
+function withRepo(state) {
+  const dir = mkdtempSync(join(tmpdir(), "afksync-pf-"));
+  const g = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  g(["init", "-q", "-b", "main"]);
+  g(["config", "user.email", "pf@test"]);
+  g(["config", "user.name", "pf"]);
+  writeFileSync(join(dir, "tracked.txt"), "one\n");
+  g(["add", "tracked.txt"]);
+  g(["commit", "-q", "-m", "seed"]);
+  if (state === "dirty") writeFileSync(join(dir, "tracked.txt"), "one\ntwo\n");
+  if (state === "mid-merge") writeFileSync(join(dir, ".git", "MERGE_HEAD"), g(["rev-parse", "HEAD"]).stdout);
+  if (state === "auto-merge") g(["update-ref", "AUTO_MERGE", "HEAD"]);
+  if (state === "lock") writeFileSync(join(dir, g(["rev-parse", "--git-path", "index.lock"]).stdout.trim()), "");
+  if (state === "detached") g(["checkout", "-q", "--detach"]);
+  if (state === "untracked") writeFileSync(join(dir, "scratch.txt"), "untracked\n");
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("preflight passes a clean clone (rc 0, silent)", () => {
+  const h = withRepo("clean");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 0);
+    assert.equal(r.stderr, "");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses a dirty clone with the named repair (the #158 root-cause case)", () => {
+  const h = withRepo("dirty");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /REFUSAL: uncommitted changes/);
+    assert.match(r.stderr, /commit or stash/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses untracked-only changes too — but untracked files are exempt", () => {
+  const h = withRepo("untracked");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 0, "untracked scratch must NOT refuse — --untracked-files=no is the precision the work order pinned");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses a mid-merge clone (MERGE_HEAD set)", () => {
+  const h = withRepo("mid-merge");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /merge is already in progress/);
+    assert.match(r.stderr, /git merge --abort/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses on AUTO_MERGE too", () => {
+  const h = withRepo("auto-merge");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /merge is already in progress/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses a stale index.lock with the only-when-no-git-process warning", () => {
+  const h = withRepo("lock");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /index\.lock exists/);
+    assert.match(r.stderr, /no git process is running/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses a detached HEAD", () => {
+  const h = withRepo("detached");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /detached HEAD/);
+    assert.match(r.stderr, /git checkout/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses a non-repository directory", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afksync-pf-norepo-"));
+  try {
+    const r = preflightRun(dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /not a git repository/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#158: the launcher sources the module once, at preflight, before the run", () => {
+  const tpl = readFileSync(TPL, "utf8");
+  const sourceAt = tpl.indexOf("source bin/lib/afksync.sh");
+  const pfAt = tpl.indexOf("afksync_preflight");
+  const runAt = tpl.indexOf("npx --yes tsx .sandcastle/main.mts");
+  assert.ok(sourceAt !== -1 && pfAt !== -1 && runAt !== -1);
+  assert.ok(pfAt > sourceAt, "the preflight call must follow the source");
+  assert.ok(pfAt < runAt, "the preflight must run BEFORE the run — launch-time, not post-mortem");
+  assert.equal(tpl.split("source bin/lib/afksync.sh").length - 1, 1, "exactly one source site");
 });

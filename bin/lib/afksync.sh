@@ -18,8 +18,11 @@
 #   - The launcher runs main.mts WITHOUT exec (so there is a post-run
 #     moment), tees stderr to a capture file, preserves the child's exit
 #     code, and calls afksync_scan on non-zero exits (quietly passing
-#     interrupts through). This module never runs git, never deletes, never
-#     retries — it reads a file and prints text.
+#     interrupts through). The scan/guide pair never runs git, never
+#     deletes, never retries — they read a file and print text. The one
+#     exception is afksync_preflight (#158 root cause): read-only git
+#     (rev-parse/status), run at launch, refusing with a named repair when
+#     the clone is in a state the end-of-run sync merge cannot survive.
 #   - afksync_scan rc 0 means the capture matches the sync-failure
 #     signature AND yields the preserved branch name on stdout. Anything
 #     else is rc 1 (not our shape — the launcher prints one short pointer
@@ -39,6 +42,39 @@
 # Misses: upstream message drift (a reworded SyncError stops matching —
 # scan returns rc 1 and the launcher degrades to the short pointer line,
 # never to a wrong guide); the actual merge outcome (the human performs it).
+
+# afksync_preflight
+#   Launch-time gate (#158 root cause: uncommitted changes in the host
+#   clone). The runner's sync merge fires at END of run, merges into THIS
+#   clone against the current HEAD, and swallows git's real error on
+#   refusal — a detached/mid-merge/locked/dirty clone turns a finished run
+#   into branch surgery. Refuse HERE, at launch, before the run burns an
+#   hour; each refusal names the exact repair, in the guide's vocabulary.
+#   Read-only git (rev-parse/status); rc 0 = launch-safe; die is
+#   caller-provided (the launcher's).
+#   --untracked-files=no on purpose: git's merge refusal triggers on
+#   modified TRACKED files; untracked scratch would over-refuse (ignored
+#   files never count). The residual case — an untracked file the merge
+#   would add — is covered by the guide's step 1, where git names it.
+afksync_preflight() {
+  local head lock
+  head="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" \
+    || die "not a git repository (or git unreachable) — the AFK run's work must sync back into a clone."
+  if [[ -z "$head" || "$head" == "HEAD" ]]; then
+    die "detached HEAD — the end-of-run sync merge targets no branch. git checkout <branch> (where the run's work should land), then relaunch."
+  fi
+  if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 || git rev-parse -q --verify AUTO_MERGE >/dev/null 2>&1; then
+    die "a merge is already in progress (MERGE_HEAD/AUTO_MERGE set) — finish it (resolve, git add, git commit) or undo it (git merge --abort), then relaunch."
+  fi
+  lock="$(git rev-parse --git-path index.lock 2>/dev/null)" || lock=".git/index.lock"
+  if [[ -n "$lock" && -e "$lock" ]]; then
+    die "$lock exists — make sure no git process is running, then remove it and relaunch."
+  fi
+  if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+    die "uncommitted changes in this clone — commit or stash them first: the end-of-run sync merge refuses a dirty clone, and its real error is swallowed upstream (the #158 crash)."
+  fi
+  return 0
+}
 
 # afksync_scan CAPTURE_FILE
 #   Reads a captured stderr file. rc 0 + branch on stdout when the capture
