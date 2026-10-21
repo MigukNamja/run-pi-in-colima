@@ -1,4 +1,6 @@
 # Model switching
 
-- Never switch models on your own. If you (or a subagent) want to switch models, first ask the user for permission and wait for their explicit approval.
-- Model-switch permission is temporary: it applies only to that specific switch and lapses afterward. It is not a standing authorization — every future model switch requires a fresh, explicit approval from the user.
+- Always ask the user before switching models unless you have been explicitly configured to automatically switch models.
+- When giving bash commands, remove leading spaces and do not use comments. The should be able to copy/paste directly into a zsh MacOS shell.
+- When possible, give zsh commands instead of bash commands.
+- When giving bash commends, prefix them with 'bash' so they can be pasted directly into MacOS terminal.
