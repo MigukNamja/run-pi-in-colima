@@ -68,7 +68,7 @@ phase_launchers() {
   fi
   render_template bin/tui.sh "$SCRIPT_DIR/lib/tpl/tui.sh.tpl" \
     "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
-    || die "template render failed: bin/tui.sh (bin/lib/tpl/tui.sh.tpl missing or corrupt?)"
+    || die "template render failed: bin/tui.sh (bin/lib/tpl/tui.sh.tpl missing or corrupt?) — re-run bin/init-repo.sh to re-render."
   chmod +x bin/tui.sh
 
   info "Writing bin/afk.sh (launcher)…"
@@ -81,7 +81,7 @@ phase_launchers() {
   fi
   render_template bin/afk.sh "$SCRIPT_DIR/lib/tpl/afk.sh.tpl" \
     "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
-    || die "template render failed: bin/afk.sh (bin/lib/tpl/afk.sh.tpl missing or corrupt?)"
+    || die "template render failed: bin/afk.sh (bin/lib/tpl/afk.sh.tpl missing or corrupt?) — re-run bin/init-repo.sh to re-render."
   chmod +x bin/afk.sh
 
   # Secret-literal gate over the generated launchers (spec §8): generated

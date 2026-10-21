@@ -329,7 +329,7 @@ test("the interactive secret gate runs BEFORE any build or probe (moved call sit
 test("#150 shape carried over: the pi-list probe captures its path via mktemp with the TMPDIR fallback", () => {
   const src = readFileSync(MODULE, "utf8");
   assert.ok(
-    src.includes('pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image."'),
+    src.includes('pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image. Check TMPDIR and disk space, then re-run bin/init-repo.sh."'),
     "the probe must capture its output path once via mktemp with the || die guard (#150)",
   );
   const hits = [...src.matchAll(/>\s*\/tmp\/\S*\$\$/g)];

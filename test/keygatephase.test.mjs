@@ -172,7 +172,7 @@ test("#131: the removed-provider guard — a silent rebind refuses; an explicit 
     let { r } = runPhase(repo, { model: "glm-5.3-flash", explicit: "0" });
     assert.notEqual(r.status, 0, "a default that resolves through a removed provider must stop BEFORE provisioning");
     assert.match(r.stderr, /resolves through provider 'oldprov', which the copied set no longer has/, "the refusal names the removed provider");
-    assert.match(r.stderr, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
+    assert.match(r.stderr, /pass --model <provider\/id> to choose the provider explicitly/, "the remedy is spelled out");
     ({ r } = runPhase(repo, { model: "greenpt/glm-5.3-flash", explicit: "1" }));
     assert.equal(r.status, 0, `an explicit --model is a deliberate re-choice: ${r.stderr}`);
   } finally {

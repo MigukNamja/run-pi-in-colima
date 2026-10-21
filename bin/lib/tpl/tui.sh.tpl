@@ -68,7 +68,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 have() { command -v "$1" >/dev/null 2>&1; }
-have docker || { echo "ERROR: docker CLI not found — is colima installed?" >&2; exit 1; }
+have docker || { echo "ERROR: docker CLI not found — is colima installed? (brew install colima docker && colima start)" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
 
 # --- shared node_modules (issue #138): node_modules/ is bind-mounted into the
