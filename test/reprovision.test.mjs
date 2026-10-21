@@ -398,7 +398,7 @@ test("installer wiring: --model is marked explicit; the removed-provider guard s
   assert.match(phase, /PREV_MODEL_REF="\$\(pk_prev_model_ref "\$REPO\/.sandcastle\/tui\.mts"\)"/, "the previous binding is read from the baked tui.mts");
   assert.match(phase, /"\$MODEL_EXPLICIT" -eq 0/, "the guard fires only when --model was NOT passed (an explicit model is a deliberate re-choice)");
   assert.match(phase, /which the copied set no longer has \u2014 copied providers and ids:/, "the refusal names the copied providers and ids");
-  assert.match(phase, /pass --model <provider\/id> to choose explicitly/, "the remedy is spelled out");
+  assert.match(phase, /pass --model <provider\/id> to choose the provider explicitly/, "the remedy is spelled out");
   // Order: the guard must run BEFORE provisioning \u2014 the phase call (which
   // carries it) precedes the provisioning phases (#131).
   const gateAt = src.indexOf("phase_key_gate");

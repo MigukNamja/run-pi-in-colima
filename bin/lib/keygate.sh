@@ -85,7 +85,7 @@ ENV_EXAMPLE="$ENV_DIR/.env.example"
 # them. docker stays checked after the key gate (a bad key never pays for a
 # daemon probe).
 have jq       || die "jq not found — brew install jq"
-have node     || die "node not found"
+have node     || die "node not found — install it (brew install node or https://nodejs.org), then re-run."
 
 # What the copied providers declare (issues #90+#91): ONE owner reads it
 # (bin/lib/providerkeys.sh) — EVERY provider, no allowlist: the sandbox's
@@ -95,17 +95,17 @@ have node     || die "node not found"
 # set is valid; GH_TOKEN stays demanded separately (the one name exempt
 # from derivation).
 MODELS_SRC="$HOME/.pi/agent/models.json"
-[[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC"
+[[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC — create it (pi's provider config) or restore it, then re-run."
 jq -e '.providers | type == "object" and length > 0' "$MODELS_SRC" >/dev/null 2>&1 \
   || die "No providers in $MODELS_SRC — the sandbox copies your provider set verbatim; add at least one provider, then re-run."
 pk_parse "$MODELS_SRC" \
-  || die "provider parse failed on $MODELS_SRC (unreadable or not JSON)"
+  || die "provider parse failed on $MODELS_SRC (unreadable or not JSON) — fix the JSON, then re-run."
 # Violations render as ONE refusal (#91, wording module-owned since #125):
 # pk_parse emits the complete per-kind blocks in PK_REFUSAL_TEXT — values are
 # never echoed, fix hints derive the canonical name per provider. The
 # installer's part is the policy statement (the header) and the die.
 if [[ -n "$PK_REFUSAL_TEXT" ]]; then
-  die "models.json credential violations — refusing to continue (fix ~/.pi/agent/models.json, then re-run):$PK_REFUSAL_TEXT"
+  die "models.json credential violations — refusing to continue. Steps: 1) fix the violations listed below in ~/.pi/agent/models.json; 2) re-run bin/init-repo.sh:$PK_REFUSAL_TEXT"
 fi
 # Soft shapes are reported, not refused (#91): PK_NOTES carries one line per
 # keyless / no-credential provider (module-owned wording, #125) — the
@@ -137,7 +137,8 @@ done < <(jq -r '.providers | to_entries[] | [.key, (.value.baseUrl // ""), (.val
 pk_model_ref "$MODELS_SRC" "$MODEL" \
   || die "Model reference refused — $PK_MODEL_ERR
   pi will not catch a bad reference (it warns and sends the request anyway), so this validation is the only guard.
-  Pass --model <provider/id> (or a bare id unique to one copied provider); thinking levels come from --thinking."
+  Pass --model <provider/id> (or a bare id unique to one copied provider); thinking levels come from --thinking.
+  Steps: 1) read the refusal above ($PK_MODEL_ERR names the problem); 2) re-run bin/init-repo.sh with the corrected --model."
 MODEL_REF="$PK_MODEL_REF"
 info "model reference: $MODEL_REF (thinking: $THINKING — always the separate flag)."
 
@@ -156,7 +157,8 @@ if [[ -n "$PREV_MODEL_REF" && "$PREV_MODEL_REF" == */* && "$MODEL_EXPLICIT" -eq 
   PREV_PROVIDER="${PREV_MODEL_REF%%/*}"
   if ! jq -e --arg p "$PREV_PROVIDER" '.providers | type == "object" and has($p)' "$MODELS_SRC" >/dev/null 2>&1; then
     die "Model reference '$PREV_MODEL_REF' resolves through provider '$PREV_PROVIDER', which the copied set no longer has — copied providers and ids: $(jq -r '[.providers | to_entries[] | .key + ": " + ([.value.models[]?.id] | join(", "))] | join("; ")' "$MODELS_SRC").
-  A re-run must not silently rebind the launchers to a different provider — pass --model <provider/id> to choose explicitly."
+  A re-run must not silently rebind the launchers to a different provider.
+  Steps: 1) pass --model <provider/id> to choose the provider explicitly; 2) re-run bin/init-repo.sh."
   fi
 fi
 

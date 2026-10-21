@@ -99,7 +99,9 @@ else
     info "entrypoint wrapper present, pi config dir writable, config not baked."
   else
     die "Entrypoint/permission check failed — inspect the image manually, e.g.:
-  docker run --rm --entrypoint sh $IMAGE -c 'ls -la /usr/local/bin/sandcastle-entrypoint.sh /home/agent/.pi/agent'"
+  docker run --rm --entrypoint sh $IMAGE -c 'ls -la /usr/local/bin/sandcastle-entrypoint.sh /home/agent/.pi/agent'
+  Steps: 1) read the probe output above; 2) fix the cause it names in the Dockerfile; 3) re-run bin/init-repo.sh.
+  Evidence: the failing probe's full output is printed above."
   fi
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" --version; then
     info "pi runs inside the image as your UID."
@@ -112,7 +114,9 @@ else
       -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.sandcastle-config'; then
     info "pi config dir is writable by the runtime user."
   else
-    die "pi config dir NOT writable in the image (ownership bug) — rebuild with the fixed Dockerfile."
+    die "pi config dir NOT writable in the image (ownership bug) — rebuild with the fixed Dockerfile.
+  Steps: 1) check the Dockerfile's chown lines for /home/agent/.pi; 2) fix them; 3) re-run bin/init-repo.sh to rebuild.
+  Evidence: the write probe's output is printed above."
   fi
   # Extensions: npm packages installed into pi's package root, loose files +
   # agent-owned dirs (the runtime hook rm+cps into extensions/, which requires
@@ -160,10 +164,12 @@ else
       '; then
     info "extensions verified in image (${#NPM_EXTENSIONS[@]} npm packages + ${#LOOSE_EXTENSIONS[@]} loose items, agent-owned; fd/rg/uv tools run)."
   else
-    die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'"
+    die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'
+  Steps: 1) read the smoke-test output above; 2) fix the packaging it names; 3) re-run bin/init-repo.sh.
+  Evidence: the smoke test's output is printed above."
   fi
   # pi must actually LOAD the mounted config: list packages from settings.json.
-  pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image."
+  pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image. Check TMPDIR and disk space, then re-run bin/init-repo.sh."
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >"$pi_list_out" 2>&1; then
     info "pi list inside the image:"
     sed 's/^/    /' "$pi_list_out" | head -12

@@ -84,7 +84,7 @@ clean_dockerignore() {
 # dependencies; the order is lock-pinned (test/clean.test.mjs).
 phase_clean() {
   local NEEDS_CONFIRM REPLY CLEAN_FAILED REMOVED_DEPS dep REMOVED_SCRIPTS DI_STATUS TAG
-  cd "$REPO" || die "cannot enter $REPO"
+  cd "$REPO" || die "cannot enter $REPO — check that it exists and is readable, then re-run bin/init-repo.sh --clean."
   # Destructive: gate behind an explicit confirmation (skippable with --yes;
   # non-interactive callers must pass --yes so a scripted typo can't wipe
   # .env secrets / session history silently).

@@ -66,13 +66,13 @@
         "loc_per_fn": 320
       },
       "interactivebuild": {
-        "loc_per_fn": 180
+        "loc_per_fn": 186
       },
       "interactiveslice": {
         "loc_per_fn": 275
       },
       "keygate": {
-        "loc_per_fn": 99
+        "loc_per_fn": 100
       },
       "launchers": {
         "loc_per_fn": 99

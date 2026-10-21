@@ -203,14 +203,14 @@ while [[ $# -gt 0 ]]; do
     --clean)           CLEAN=1; shift ;;
     --yes)             YES=1; shift ;;
     -h|--help)         usage; exit 0 ;;
-    *)                 if [[ -z "$REPO" ]]; then REPO="$1"; shift; else die "Unexpected argument: $1"; fi ;;
+    *)                 if [[ -z "$REPO" ]]; then REPO="$1"; shift; else die "Unexpected argument: $1 — run bin/init-repo.sh --help for usage."; fi ;;
   esac
 done
 
 [[ -n "$REPO" ]] || { usage; exit 1; }
-[[ -d "$REPO" ]] || die "Repo directory not found: $REPO"
+[[ -d "$REPO" ]] || die "Repo directory not found: $REPO — pass the clone's directory as the only argument (bin/init-repo.sh --help for usage)."
 REPO="$(cd "$REPO" && pwd)"
-[[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository."
+[[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository — git clone first, then re-run bin/init-repo.sh inside the clone."
 
 # Absolute dir of this script, resolved BEFORE any cd below: installer-owned
 # helpers (bin/lib/parameterize.awk) must be found regardless of the invocation cwd (advisor review on #34).
@@ -222,7 +222,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # --- instead of silence. Guarded contexts (if, ||, &&) never fire it — the
 # --- explicit || die policies keep their exact wording. Outcomes never
 # --- change: same failures, same statuses, more diagnosis.
-source "$SCRIPT_DIR/lib/errtrap.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/errtrap.sh" >&2; exit 1; }
+source "$SCRIPT_DIR/lib/errtrap.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/errtrap.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 errtrap_install
 
 # --- the shipped-files manifest's single owner (#152 phase C1, #59): the
@@ -230,7 +230,7 @@ errtrap_install
 # --- call the module, afkslice's ship step and the launchers phase's verify
 # --- loop consume it there. Hard-exit guard: the --clean leg's safety
 # --- (what to remove) depends on this module existing.
-source "$SCRIPT_DIR/lib/shipmanifest.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/shipmanifest.sh" >&2; exit 1; }
+source "$SCRIPT_DIR/lib/shipmanifest.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/shipmanifest.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 
 # --- merged-.dockerignore maintenance (issue #35): BOTH build contexts must
 # --- exclude keys and agent data, merged into any existing file (never
@@ -390,7 +390,7 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
   || warn "No git user.name on host — pi cannot commit inside the sandbox until one exists."
 
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
-  || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max)"
+  || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max) — re-run with one of the listed values."
 
 # --- secret-literal gate (spec §8): generated runner files must never carry
 # --- key material — they are re-buildable, committed artifacts. The gate lives
@@ -402,7 +402,7 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
 # --- the ephemeral shared human location (issue #154): tmp/ at the repo root,
 # --- where the agent drops files the human should see (GLOSSARY; never a git
 # --- object; #35 merge posture; --clean leaves dir + line — human channel).
-HT_STATUS="$(ensure_human_tmp)" || die "could not provision tmp/ — see the error above"
+HT_STATUS="$(ensure_human_tmp)" || die "could not provision tmp/ — see the error above; resolve it (permissions, disk space), then re-run bin/init-repo.sh."
 case "$HT_STATUS" in
   created)  info "created tmp/ (the ephemeral shared human location — the agent places files here for you) and .gitignore ignoring it — commit .gitignore" ;;
   appended) info "added tmp/ to .gitignore (the ephemeral shared human location) — your existing lines are kept" ;;
@@ -442,7 +442,7 @@ nd_repair node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev
 provision_afk_slice() {
   info "AFK slice: stock init → Dockerfile.afk → 6-item pass → image $IMAGE_AFK."
   SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
-  [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed."
+  [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
 
   AFK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/afk-init.XXXXXX")"
   # Non-interactive init requires EVERY choice flag — including --create-label,
@@ -455,11 +455,11 @@ provision_afk_slice() {
           --issue-tracker "$TRACKER" --model "$MODEL" \
           --create-label true --build-image false --install-template-deps true ); then
     rm -rf "$AFK_TMP"
-    die "stock init failed — see output above. (Every choice flag is passed; if this persists it is an installer bug.)"
+    die "stock init failed — see output above. (Every choice flag is passed; if this persists it is an installer bug.) Re-run bin/init-repo.sh; if it persists, report it with the output above."
   fi
   INIT_SC="$AFK_TMP/.sandcastle"
   [[ -f "$INIT_SC/Dockerfile" && -f "$INIT_SC/main.mts" && -f "$INIT_SC/prompt.md" ]] \
-    || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing."; }
+    || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing. Re-run bin/init-repo.sh; if it repeats, report it with the stock-init output."; }
   mkdir -p .sandcastle
 
   # --- models.json (shared file, spec §5): regenerated from the host config —
@@ -513,7 +513,7 @@ fi
 SETUP_DOC=".sandcastle/SETUP_ISSUE_TRACKER.md"
 if [[ ! -f "$SETUP_DOC" ]]; then
   render_template "$SETUP_DOC" "$SCRIPT_DIR/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl" \
-    || die "template render failed: $SETUP_DOC (bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl missing or corrupt?)"
+    || die "template render failed: $SETUP_DOC (bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl missing or corrupt?) — re-pull (git pull) and re-run bin/init-repo.sh."
   info "wrote .sandcastle/SETUP_ISSUE_TRACKER.md (custom-tracker variant)"
 fi
 # --- 2b) staged models.json — shared file, already generated ONCE this run by
