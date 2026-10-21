@@ -48,7 +48,7 @@
 #   init-repo edge in the module graph, an A1 cycle with the source edge),
 #   the same emit-nothing discipline as dockerignore.sh.
 #   Sourced by bin/init-repo.sh alone; installer-private (never shipped, never
-#   in SHIPPED_FILES). Exercised offline by test/humantmp.test.mjs.
+#   in the shipped-files manifest — bin/lib/shipmanifest.sh). Exercised offline by test/humantmp.test.mjs.
 
 HUMANTMP_MARKER="# --- added by bin/init-repo.sh: ephemeral shared human location (GLOSSARY) ---"
 

@@ -654,9 +654,12 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
 });
 
 test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launcher", () => {
-  // #127: the ship step moved into the AFK phase module (one entry function).
+  // #127: the ship step moved into the AFK phase module (one entry function);
+  // #152 C1: the ship step is shipmanifest_ship iterating the single-owner
+  // list (bin/lib/shipmanifest.sh) — coverage of every lib entry is pinned
+  // behaviorally in test/shippedmanifest.test.mjs.
   const phase = readFileSync(PHASE, "utf8");
-  assert.match(phase, /cp "\$SCRIPT_DIR\/lib\/envcheck\.sh" bin\/lib\/envcheck\.sh/, "the lib must be installed next to the generated launchers (now by the AFK phase)");
+  assert.match(phase, /shipmanifest_ship "\$SCRIPT_DIR"/, "the lib must be installed next to the generated launchers (by the AFK phase, via the shipped-set module)");
 });
 
 test("AFK launcher preflight gates via the module — the four module-owned checks, no hand-copied blocks (#126)", () => {

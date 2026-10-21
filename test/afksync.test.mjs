@@ -32,7 +32,7 @@
 // ordering, the #158 pointer, no auto-delete in the module's own actions),
 // stderr-only emission, and the launcher wiring pinned statically (tpl
 // sources the lib, drops the exec, preserves the exit code, passes
-// interrupts through, and the ship-step writer + SHIPPED_FILES manifest
+// interrupts through, and the ship-step writer + shipped-files manifest
 // stay in lockstep — the #161 lesson).
 //
 // Misses: real upstream behavior (the fixture is the incident's actual
@@ -50,6 +50,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const COMMITTED_LAUNCHER = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 
@@ -234,15 +235,16 @@ test("committed launcher carries the same tail (regenerated, not hand-edited)", 
   assert.equal(committedTail, tplTail.replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY"));
 });
 
-test("manifest + writer in lockstep (the #161 lesson): SHIPPED_FILES entry and the afkslice ship line", () => {
-  const installer = readFileSync(INSTALLER, "utf8");
-  assert.match(installer, /"bin\/lib\/afksync\.sh"/, "SHIPPED_FILES must list the module");
+test("manifest + writer in lockstep (the #161 lesson): the list IS the writer now (#152 C1)", () => {
+  // Pre-C1 this pinned the afksync entry AND its cp line as a hand-held pair;
+  // the ship step now iterates the one list in bin/lib/shipmanifest.sh, so
+  // the pair is structurally one thing. The pin: afksync is in the module's
+  // list (the defined-once pin in shippedmanifest.test.mjs checks the whole
+  // set) and afkslice's ship step is the module call.
+  const manifest = readFileSync(MANIFEST, "utf8");
+  assert.match(manifest, /"bin\/lib\/afksync\.sh"/, "the shipped set must list the module");
   const slice = readFileSync(AFKSLICE, "utf8");
-  assert.match(
-    slice,
-    /\[\[ "\$SCRIPT_DIR\/lib\/afksync\.sh" -ef bin\/lib\/afksync\.sh \]\] \|\| cp "\$SCRIPT_DIR\/lib\/afksync\.sh" bin\/lib\/afksync\.sh/,
-    "the ship step must write the module (a manifest entry without a writer dies at the fresh-install verify loop)"
-  );
+  assert.match(slice, /shipmanifest_ship "\$SCRIPT_DIR"/, "the ship step must write the set via the module (a manifest entry without a writer is structurally impossible now)");
 });
 
 // --- end-to-end failure path, docker-free ----------------------------------------

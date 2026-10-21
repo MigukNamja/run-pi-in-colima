@@ -8,8 +8,9 @@
 #   config globals (below). Pure render + verify: no stock init, no docker,
 #   no host-config reads.
 #   Config globals in: PK_REQUIRED_LIST (the derived names both launchers
-#     bake as PROVIDER_KEY_NAMES), SCRIPT_DIR (tpl location), SHIPPED_FILES
-#     (the shipped-files manifest, consumer 1 of 3 — #59).
+#     bake as PROVIDER_KEY_NAMES), SCRIPT_DIR (tpl location). The shipped
+#     set it verifies is the module's (shipmanifest_verify — bin/lib/
+#     shipmanifest.sh, sourced below; #152 C1, #59).
 #   Host helpers consumed, NOT defined here (the caller provides them, as
 #     before): die, info, warn. secret_literal_gate is NOT the caller's: this
 #     module sources secretgate.sh for it (#142 — a phase carries the gate it
@@ -19,10 +20,11 @@
 #   Ordering constraint: launchers render only after both slices' artifacts
 #     exist — the orchestrator's sequence (AFK phase → interactive-scaffold
 #     phase → this phase) enforces it; the phase assumes it and does not
-#     re-verify slice artifacts. The bin/lib ship step (envcheck/herdrrelease/
-#     imagebuild copies) stays in the AFK phase module (#127's pins) — the
-#     launchers source those libs at runtime; the verify loop below confirms
-#     they exist by the end of provisioning.
+#     re-verify slice artifacts. The bin/lib ship step is shipmanifest_ship
+#     in the AFK phase module (the set's single owner is bin/lib/
+#     shipmanifest.sh, #152 phase C1) — the launchers source those libs at
+#     runtime; the verify loop below confirms they exist by the end of
+#     provisioning.
 #   Artifacts written: bin/tui.sh (regenerated every run; hand-edits are
 #     lost), bin/afk.sh (same) — byte-identical to the frozen goldens
 #     (test/fixtures/templates/*.golden, pinned by test/templategolden.test.
@@ -52,6 +54,7 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 LAUNCHERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$LAUNCHERS_DIR/render.sh" || return 1      # render_template
 source "$LAUNCHERS_DIR/secretgate.sh" || return 1  # secret_literal_gate over both generated launchers (#142)
+source "$LAUNCHERS_DIR/shipmanifest.sh" || return 1  # shipmanifest_verify — the shipped set's single owner (#152 C1, #59)
 
 phase_launchers() {
   info "Writing bin/tui.sh (launcher)…"
@@ -91,7 +94,6 @@ phase_launchers() {
   # Shipped-files manifest, consumer 1 of 3 (#59): everything the installer
   # installs outside .sandcastle/ must exist by now — a provisioning writer
   # that forgets a file dies here instead of at the launcher's first run.
-  for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
-    [[ -f $f ]] || die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
-  done
+  # The set and the iteration live in bin/lib/shipmanifest.sh (#152 C1).
+  shipmanifest_verify
 }

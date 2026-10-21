@@ -55,6 +55,7 @@ source "$AFKSLICE_DIR/render.sh" || return 1      # render_template (Dockerfile.
 source "$AFKSLICE_DIR/pimirror.sh" || return 1    # pi CLI pin (ADR-0010, #153)
 source "$AFKSLICE_DIR/imagebuild.sh" || return 1  # the build-if-needed + hash functions
 source "$AFKSLICE_DIR/secretgate.sh" || return 1  # secret_literal_gate over the AFK-generated files (#142)
+source "$AFKSLICE_DIR/shipmanifest.sh" || return 1  # shipmanifest_ship — the shipped set's single owner (#152 C1, #59)
 
 phase_afk_slice() {
   local STOCK_SC="$1" AFK_TMP="$2"
@@ -151,18 +152,15 @@ AFK_GUARD_EOF
   # --- the image tag from main.mts (single source of truth), rebuilds only
   # --- when Dockerfile.afk/models.json changed, then execs main.mts.
   mkdir -p bin
-  # bin/lib/envcheck.sh ships next to the launchers (#39): bin/afk.sh sources
-  # it for the quote-aware key preflight. Installer-owned, regenerated every
-  # run like bin/afk.sh (hand-edits are lost). Same-file guard: on a re-run
-  # SCRIPT_DIR IS <repo>/bin, so cp same-file would fail (set -e aborts the
-  # run the banner promises is safe) — the -ef test makes it a no-op.
-  mkdir -p bin/lib
-  [[ "$SCRIPT_DIR/lib/envcheck.sh" -ef bin/lib/envcheck.sh ]] || cp "$SCRIPT_DIR/lib/envcheck.sh" bin/lib/envcheck.sh
-  [[ "$SCRIPT_DIR/lib/herdrrelease.sh" -ef bin/lib/herdrrelease.sh ]] || cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
-  [[ "$SCRIPT_DIR/lib/imagebuild.sh" -ef bin/lib/imagebuild.sh ]] || cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
-  [[ "$SCRIPT_DIR/lib/pimirror.sh" -ef bin/lib/pimirror.sh ]] || cp "$SCRIPT_DIR/lib/pimirror.sh" bin/lib/pimirror.sh   # ADR-0010 (#153)
-  [[ "$SCRIPT_DIR/lib/nodedeps.sh" -ef bin/lib/nodedeps.sh ]] || cp "$SCRIPT_DIR/lib/nodedeps.sh" bin/lib/nodedeps.sh   # #138 manifest, writer missed until #161
-  [[ "$SCRIPT_DIR/lib/afksync.sh" -ef bin/lib/afksync.sh ]] || cp "$SCRIPT_DIR/lib/afksync.sh" bin/lib/afksync.sh   # #162: failed-sync recovery guide (manifest + writer in lockstep — the #161 lesson)
+  # The shipped lib set is written by ONE call (#152 phase C1, #39): the
+  # manifest in bin/lib/shipmanifest.sh owns both the list and the writer, so
+  # a new entry is written with no second edit — the #161 class (a manifest
+  # entry with no provisioning writer — nodedeps sat unwritten since #138)
+  # and its hand-enforced "manifest + writer in lockstep" comments (#153's
+  # ADR-0010 line, #162's afksync line) are structurally dead. Same-file
+  # guard lives in the module (on a re-run SCRIPT_DIR IS <repo>/bin); the
+  # module creates bin/lib itself.
+  shipmanifest_ship "$SCRIPT_DIR"
   # The bin/afk.sh render lives in the launchers phase now (slice ③, #129 —
   # one phase renders both launchers and runs the verify loop); the secret-
   # literal gate drops the launcher file-arg accordingly (the launchers phase

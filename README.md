@@ -151,7 +151,9 @@ Uninstall: run bin/init-repo.sh --clean to remove everything the installer
 put in the repo: the whole .sandcastle/ tree (including .env — your
 pasted keys — and pi-sessions/ session history, both unrecoverable), the
 bin/tui.sh + bin/afk.sh launchers and the bin/lib/ launcher helpers they
-ship (envcheck.sh, herdrrelease.sh — bin/init-repo.sh itself is kept), the installer-added npm scripts
+ship (the authoritative shipped set lives in bin/lib/shipmanifest.sh;
+that module and bin/init-repo.sh itself are kept — install them and the
+launchers come back on the next run), the installer-added npm scripts
 (`afk`, `sandcastle` — your own script entries are kept), and the root
 .dockerignore's installer-added entries (the file is removed entirely when
 nothing of yours remains), plus the @ai-hero/sandcastle, tsx and zod

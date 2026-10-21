@@ -235,9 +235,11 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
   assert.ok(!tpl.includes("herdr pane release-agent"), "template must not inline the release call anymore");
 
   assert.match(
-    // #127: the ship step moved into the AFK phase module.
+    // #127: the ship step moved into the AFK phase module; #152 C1: it is
+    // shipmanifest_ship iterating the single-owner list (coverage pinned in
+    // test/shippedmanifest.test.mjs).
     readFileSync(PHASE, "utf8"),
-    /cp "\$SCRIPT_DIR\/lib\/herdrrelease\.sh" bin\/lib\/herdrrelease\.sh/,
-    "the installer must ship the seam into provisioned repos (next to envcheck.sh, #39; now by the AFK phase)",
+    /shipmanifest_ship "\$SCRIPT_DIR"/,
+    "the installer must ship the seam into provisioned repos (next to envcheck.sh, #39; by the AFK phase via the shipped-set module)",
   );
 });

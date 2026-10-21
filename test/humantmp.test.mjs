@@ -43,6 +43,7 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "humantmp.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const CLEAN_LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const COMMITTED_GITIGNORE = resolve(import.meta.dirname, "..", ".gitignore");
 
@@ -256,8 +257,8 @@ test("--clean leaves tmp/ and the root .gitignore alone (the #154 first-class de
   assert.ok(cleanBranch.length > 0, "the clean branch must be sliceable");
   assert.ok(!cleanBranch.includes(".gitignore"), "--clean must never touch the root .gitignore");
   assert.ok(!/\brm\b[^\n]*\btmp\b/.test(cleanBranch), "--clean must never remove tmp/");
-  const manifest = src.match(/^SHIPPED_FILES=\(([\s\S]*?)^\)/m);
-  assert.ok(manifest, "SHIPPED_FILES must be sliceable");
+  const manifest = readFileSync(MANIFEST, "utf8").match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m);
+  assert.ok(manifest, "the shipped set must be sliceable from bin/lib/shipmanifest.sh (#152 C1)");
   assert.ok(!/tmp\/|\.gitignore/.test(manifest[1]),
     "tmp/ and the root .gitignore are not installer machinery — never in the removal manifest");
   const cleanSrc = readFileSync(CLEAN_LIB, "utf8");

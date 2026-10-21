@@ -9,13 +9,14 @@
 //   phase_launchers
 //
 // Explicit args in: none — the phase's inputs are the config globals
-// (PK_REQUIRED_LIST for the renders, SCRIPT_DIR for the tpls,
-// SHIPPED_FILES for the verify loop), documented in the module header.
+// (PK_REQUIRED_LIST for the renders, SCRIPT_DIR for the tpls), documented in
+// the module header. The shipped set it verifies is bin/lib/shipmanifest.sh's
+// (#152 C1) — the harness stages exactly that list, not a private copy.
 // Ordering constraint (module header too): launchers render only after both
 // slices' artifacts exist — the orchestrator's sequence enforces it; the
-// phase assumes it. The bin/lib ship step (envcheck/herdrrelease/imagebuild
-// copies) stays in the AFK phase module (#127's pins) — the launchers source
-// those libs at runtime; the manifest verifies they exist by then.
+// phase assumes it. The bin/lib ship step is shipmanifest_ship in the AFK
+// phase module (one owner, #152 C1) — the launchers source those libs at
+// runtime; the module verifies they exist by then.
 //
 // Gate coverage: the phase gates BOTH generated launchers. bin/afk.sh was
 // already gated (the AFK gate call carried it); bin/tui.sh joins — strict
@@ -37,18 +38,23 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "launchers.sh");
+const MANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
 const GOLDENS = resolve(ROOT, "test", "fixtures", "templates");
 const LIBS = resolve(ROOT, "bin", "lib");
 
 const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
-const SHIPPED = ["bin/afk.sh", "bin/tui.sh", "bin/lib/envcheck.sh", "bin/lib/herdrrelease.sh", "bin/lib/imagebuild.sh"];
+// The module's own lib entries — the fixture stages exactly what the verify
+// loop (shipmanifest_verify) demands, parsed from the single owner.
+const SHIPPED_LIBS = [...readFileSync(MANIFEST, "utf8").match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m)[1].matchAll(/"([^"]+)"/g)]
+  .map((x) => x[1])
+  .filter((f) => f.startsWith("bin/lib/"));
 
 function fixtureRepo({ missing = null, legacy = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "launchers-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  for (const f of ["envcheck.sh", "herdrrelease.sh", "imagebuild.sh"]) {
-    copyFileSync(join(LIBS, f), join(dir, "bin", "lib", f));
+  for (const f of SHIPPED_LIBS) {
+    copyFileSync(join(ROOT, f), join(dir, f));
   }
   if (missing) rmSync(join(dir, missing), { force: true });
   if (legacy) {
@@ -74,7 +80,6 @@ function runPhase(repo) {
     'GATED=""',
     `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
     `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
-    `SHIPPED_FILES=(${SHIPPED.map((s) => JSON.stringify(s)).join(" ")})`,
     `source ${JSON.stringify(MODULE)}`,
     'secret_literal_in() { GATED="$GATED|$1"; return 1; }',
     'phase_launchers',
@@ -153,7 +158,6 @@ test("#129: a broken launcher render dies fail-closed", () => {
       'warn() { :; }',
       `SCRIPT_DIR=${JSON.stringify(repo + "/nowhere")}`,
       `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
-      `SHIPPED_FILES=()`,
       `source ${JSON.stringify(MODULE)}`,
       'phase_launchers',
     ].join("\n");

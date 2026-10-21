@@ -3,7 +3,7 @@
     "A1_cycles": [],
     "A2_fanout": {
       "afk": 5,
-      "afkslice": 5,
+      "afkslice": 6,
       "afksync": 0,
       "clean": 0,
       "dockerignore": 0,
@@ -13,16 +13,17 @@
       "herdrrelease": 0,
       "humantmp": 0,
       "imagebuild": 0,
-      "init-repo": 14,
+      "init-repo": 15,
       "interactiveslice": 3,
       "keygate": 3,
-      "launchers": 2,
+      "launchers": 3,
       "modelsfile": 2,
       "nodedeps": 0,
       "pimirror": 0,
       "providerkeys": 1,
       "render": 0,
       "secretgate": 0,
+      "shipmanifest": 0,
       "statsize": 0,
       "tui": 5
     },
@@ -31,7 +32,7 @@
         "loc": 207
       },
       "afkslice": {
-        "loc_per_fn": 305
+        "loc_per_fn": 303
       },
       "afksync": {
         "loc_per_fn": 51
@@ -61,7 +62,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 422
+        "loc_per_fn": 415
       },
       "interactiveslice": {
         "loc_per_fn": 275
@@ -70,7 +71,7 @@
         "loc_per_fn": 99
       },
       "launchers": {
-        "loc_per_fn": 97
+        "loc_per_fn": 99
       },
       "modelsfile": {
         "loc_per_fn": 151
@@ -89,6 +90,9 @@
       },
       "secretgate": {
         "loc_per_fn": 25
+      },
+      "shipmanifest": {
+        "loc_per_fn": 23
       },
       "statsize": {
         "loc_per_fn": 25
@@ -137,6 +141,10 @@
       [
         "afkslice",
         "secretgate"
+      ],
+      [
+        "afkslice",
+        "shipmanifest"
       ],
       [
         "init-repo",
@@ -192,6 +200,10 @@
       ],
       [
         "init-repo",
+        "shipmanifest"
+      ],
+      [
+        "init-repo",
         "statsize"
       ],
       [
@@ -225,6 +237,10 @@
       [
         "launchers",
         "secretgate"
+      ],
+      [
+        "launchers",
+        "shipmanifest"
       ],
       [
         "modelsfile",

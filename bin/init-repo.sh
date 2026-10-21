@@ -225,6 +225,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/errtrap.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/errtrap.sh" >&2; exit 1; }
 errtrap_install
 
+# --- the shipped-files manifest's single owner (#152 phase C1, #59): the
+# --- set lives in bin/lib/shipmanifest.sh; the clean leg's confirm + removal
+# --- call the module, afkslice's ship step and the launchers phase's verify
+# --- loop consume it there. Hard-exit guard: the --clean leg's safety
+# --- (what to remove) depends on this module existing.
+source "$SCRIPT_DIR/lib/shipmanifest.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/shipmanifest.sh" >&2; exit 1; }
+
 # --- merged-.dockerignore maintenance (issue #35): BOTH build contexts must
 # --- exclude keys and agent data, merged into any existing file (never
 # --- skipped — a pre-existing user .dockerignore used to leave
@@ -284,25 +291,14 @@ source "$SCRIPT_DIR/lib/afkslice.sh"
 # regenerating the committed file fails the test naming the line. (The lists
 # used to be duplicated here as installer arrays.)
 
-# --- shipped-files manifest (one list, three consumers) -------------------------
+# --- shipped-files manifest — ONE definition: bin/lib/shipmanifest.sh ---------
 # Every file this installer installs into the target repo OUTSIDE .sandcastle/
 # (--clean removes that directory wholesale, so scaffold contents never appear
-# here). The consumers: (1) the provisioning writer — the post-provision
-# verify loop below dies if any entry is missing; (2) the --clean uninstaller
-# — removes exactly these (bin/lib/herdrrelease.sh used to survive this
-# list's hand-copied predecessor, #59); (3) the --clean dirty-install confirm
-# — any present entry triggers the prompt. Adding a shipped file means adding
-# it HERE; all three consumers follow.
-SHIPPED_FILES=(
-  "bin/afk.sh"              # launcher, AFK slice (regenerated every run)
-  "bin/tui.sh"              # launcher, interactive slice (regenerated every run)
-  "bin/lib/envcheck.sh"     # launcher helper (#39): quote-aware key preflight
-  "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
-  "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
-  "bin/lib/pimirror.sh"     # launcher helper (ADR-0010, #153): host-version pins
-  "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
-  "bin/lib/afksync.sh"      # launcher helper (#162): failed-sync recovery guide
-)
+# there) is listed in bin/lib/shipmanifest.sh (#152 phase C1, #59). Its three
+# consumers all read that module — the ship step (shipmanifest_ship), the
+# post-provision verify loop (shipmanifest_verify), and this file's --clean
+# leg (shipmanifest_present + shipmanifest_remove). Adding a shipped file
+# means adding it THERE.
 
 # --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
 # --- so --issue-tracker/--template scope to the AFK slice only ------------------
@@ -338,9 +334,7 @@ if [[ "$CLEAN" -eq 1 ]]; then
   # .env secrets / session history silently).
   NEEDS_CONFIRM=0
   [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
-  for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
-    if [[ -f $f ]]; then NEEDS_CONFIRM=1; fi
-  done
+  shipmanifest_present && NEEDS_CONFIRM=1
   grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
   if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
     if [[ -t 0 ]]; then
@@ -364,19 +358,11 @@ if [[ "$CLEAN" -eq 1 ]]; then
     info "no .sandcastle/ directory — nothing to remove there"
   fi
   # Shipped-files manifest, consumer 2 of 3 (#59): the removal list is the
-  # manifest — every file the installer installs outside .sandcastle/ goes,
-  # including the launcher helpers in bin/lib (herdrrelease.sh used to
-  # survive this loop's hand-copied predecessor); an emptied bin/lib does
-  # not linger.
-  for f in ${SHIPPED_FILES[@]+"${SHIPPED_FILES[@]}"}; do
-    [[ -f $f ]] || continue
-    rm -f "$f"
-    case "$f" in
-      bin/afk.sh|bin/tui.sh) info "removed $f (launcher — bin/init-repo.sh itself is kept)" ;;
-      *)                     info "removed $f (launcher helper shipped by the installer)" ;;
-    esac
-  done
-  rmdir bin/lib 2>/dev/null || true
+  # module's — every file the installer installs outside .sandcastle/ goes
+  # (bin/lib/herdrrelease.sh used to survive this leg's hand-copied
+  # predecessor); an emptied bin/lib does not linger. The module owns the
+  # iteration and its reporting (#152 phase C1).
+  shipmanifest_remove
   if [[ -f package.json ]] && have node && have npm; then
     REMOVED_DEPS=""
     for dep in "@ai-hero/sandcastle" "tsx" "zod"; do

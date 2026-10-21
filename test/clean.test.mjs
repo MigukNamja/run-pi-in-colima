@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
+const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
 
 const INSTALLER_ENTRIES = [
@@ -212,11 +213,7 @@ test("installer wires the clean seam: sources the lib, cleans scripts + .dockeri
   assert.match(src, /clean_npm_scripts "package\.json"/, "the clean block must remove installer-added npm scripts");
   assert.match(src, /clean_dockerignore "\.dockerignore"/, "the clean block must clean the root .dockerignore");
   assert.match(src, /clean_dockerignore "\.dockerignore" \$\(dockerignore_entries root\)/, "the clean block must strip exactly the single-source entry list (#141)");
-  assert.ok(src.includes("rm -f \"$f\""), "the shipped launcher helper must be removed too");
-  assert.ok(
-    /for f in \$\{SHIPPED_FILES\[@\]\+\"\$\{SHIPPED_FILES\[@\]\}"\}; do[\s\S]*?rm -f "\$f"/.test(src),
-    "the shipped launcher helpers must be removed via the shipped-files manifest (herdrrelease.sh used to survive a hand-copied list, #59)",
-  );
+  assert.match(src, /shipmanifest_remove/, "the shipped launcher helpers must be removed via the shipped-files module (herdrrelease.sh used to survive a hand-copied list, #59; one owner since #152 C1)");
 });
 
 test("README uninstall section states the full removal list", () => {
@@ -224,9 +221,8 @@ test("README uninstall section states the full removal list", () => {
   assert.ok(readme.includes("npm scripts"), "README uninstall must mention the installer-added npm scripts");
   assert.ok(readme.includes(".dockerignore"), "README uninstall must mention the root .dockerignore");
   assert.ok(readme.includes("bin/lib/"), "README uninstall must mention the shipped launcher helpers");
-  assert.ok(readme.includes("envcheck.sh"), "README uninstall must mention the shipped launcher helper envcheck.sh");
   assert.ok(
-    readme.includes("herdrrelease.sh"),
-    "README uninstall must mention the shipped launcher helper herdrrelease.sh (removed since #59)",
+    readme.includes("shipmanifest.sh"),
+    "README uninstall must point at bin/lib/shipmanifest.sh as the authoritative shipped set (#152 C1) — a README-side enumeration of the set is the subset-drift class itself",
   );
 });
