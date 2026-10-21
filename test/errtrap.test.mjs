@@ -153,11 +153,22 @@ test("#160 wiring: both image_hash_compute call sites are explicitly || die-guar
 
 test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", () => {
   // The shipped set's single owner is bin/lib/shipmanifest.sh (#152 C1) —
-  // the manifest is read from there, and the slice must be non-empty (a
-  // vacuous doesNotMatch would pass on any rename).
+  // the manifest is read from there. The block is sliced with an anchored
+  // regex (a bare indexOf(")") truncates at the first ) inside an entry
+  // comment, which would make doesNotMatch vacuous) and the assertions run
+  // against the PARSED entry list, not raw text — a length floor is not a
+  // completeness proof.
   const manifestSrc = readFileSync(join(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8");
-  const manifest = manifestSrc.slice(manifestSrc.indexOf("SHIPMANIFEST_ENTRIES=("), manifestSrc.indexOf(")", manifestSrc.indexOf("SHIPMANIFEST_ENTRIES=(")));
-  assert.ok(manifest.length > 20, "the manifest block must be sliceable from shipmanifest.sh");
-  assert.doesNotMatch(manifest, /errtrap\.sh/, "provisioned repos never receive the installer's failure banner");
-  assert.doesNotMatch(manifest, /shipmanifest\.sh/, "the manifest module itself is never a member of its own list");
+  const m = manifestSrc.match(/^SHIPMANIFEST_ENTRIES=\(([^]*?)^\)$/m);
+  assert.ok(m, "the manifest block must be sliceable from shipmanifest.sh");
+  const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  assert.equal(entries.length, 8, "the manifest must list the full shipped set (8 entries) — a truncated slice would undercount");
+  for (const base of ["afk.sh", "tui.sh", "envcheck.sh", "herdrrelease.sh", "imagebuild.sh", "pimirror.sh", "nodedeps.sh", "afksync.sh"]) {
+    assert.ok(entries.some((e) => e.endsWith(base)), `the manifest must list ${base}`);
+  }
+  assert.ok(
+    entries.every((e) => !e.includes("shipmanifest")),
+    "the manifest module itself is never a member of its own list (nor is errtrap.sh — the set is parsed, so comments cannot smuggle a false negative)",
+  );
+  assert.ok(entries.every((e) => !e.includes("errtrap")), "provisioned repos never receive the installer's failure banner");
 });

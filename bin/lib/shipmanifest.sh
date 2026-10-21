@@ -27,7 +27,12 @@
 #
 # Entry ORDER is manifest order (launchers first, then libs); shipmanifest_
 # ship copies only the bin/lib entries — the launchers are rendered by the
-# launchers phase (#129), never copied.
+# launchers phase (#129), never copied. The add-an-entry-equals-add-the-
+# writer invariant therefore holds for bin/lib entries; a FUTURE non-bin/lib
+# entry must be written by its own provisioning phase (the same way the two
+# launchers are rendered), and shipmanifest_verify is the net that catches
+# any entry nothing writes — at install time, not at the launcher's first
+# run.
 #
 # Host helpers consumed, NOT defined here (the caller provides them, as
 # everywhere in bin/lib): die, info.
