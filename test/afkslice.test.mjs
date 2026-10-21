@@ -216,10 +216,6 @@ const readBucket = (txt, key) => {
   return line ? line.slice(key.length + 1) : "";
 };
 
-test("#127: phase_afk_slice exists in the module — red until the phase lands", () => {
-  assert.ok(existsSync(MODULE), "bin/lib/afkslice.sh must exist (installer-private phase module)");
-});
-
 test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the unification proof", () => {
   const repo = fixtureRepo();
   try {

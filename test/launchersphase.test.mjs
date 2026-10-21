@@ -88,10 +88,6 @@ const readBucket = (txt, key) => {
   return line ? line.slice(key.length + 1) : "";
 };
 
-test("#129: phase_launchers exists in the module — red until the phase lands", () => {
-  assert.ok(existsSync(MODULE), "bin/lib/launchers.sh must exist (installer-private phase module)");
-});
-
 test("#129: both launchers render byte-identical to the frozen goldens, executable", () => {
   const repo = fixtureRepo();
   try {

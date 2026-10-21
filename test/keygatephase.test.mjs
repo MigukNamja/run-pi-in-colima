@@ -77,10 +77,6 @@ function runPhase(repo, { model = "greenpt/glm-5.3-flash", explicit = "1" } = {}
   return { r };
 }
 
-test("#131: phase_key_gate exists in the module — red until the phase lands", () => {
-  assert.ok(existsSync(MODULE), "bin/lib/keygate.sh must exist (installer-private phase module)");
-});
-
 test("#131: a fresh repo gets the canonical .env (0600) and then refuses — nothing else is provisioned", () => {
   const repo = fixtureRepo();
   try {

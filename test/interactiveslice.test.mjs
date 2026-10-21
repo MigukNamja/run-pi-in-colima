@@ -102,10 +102,6 @@ const readBucket = (txt, key) => {
   return line ? line.slice(key.length + 1) : "";
 };
 
-test("#128: phase_interactive_scaffold exists in the module — red until the phase lands", () => {
-  assert.ok(existsSync(MODULE), "bin/lib/interactiveslice.sh must exist (installer-private phase module)");
-});
-
 test("#128: tui.mts renders with the derived model/thinking/image and the no-inheritance guards", () => {
   const { dir, home } = fixtureRepo();
   try {

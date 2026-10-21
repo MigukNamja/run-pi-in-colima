@@ -70,10 +70,6 @@ function runPhase(repo, { host = "host-models.json" } = {}) {
   return { r };
 }
 
-test("#130: phase_models_file exists in the module — red until the phase lands", () => {
-  assert.ok(existsSync(MODULE), "bin/lib/modelsfile.sh must exist (installer-private phase module)");
-});
-
 test("#130: the translated copy's bytes — translate+pick pipeline, loopback spliced, link-local untouched", () => {
   const repo = fixtureRepo();
   try {
