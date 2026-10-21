@@ -59,3 +59,23 @@ render_template() {
   fi
   printf '%s' "$out" > "$dst"
 }
+
+# render_entrypoint — the ADR-0007 entrypoint-wrapper render, shared by BOTH
+#   phase modules (one function, so byte-fidelity across call sites is
+#   structural, not aspirational). Both images bake .sandcastle/entrypoint.sh
+#   (Dockerfile[.afk] COPY) and hash it as a build input, but its only render
+#   used to live in the interactive slice — which runs AFTER the AFK phase —
+#   so on a fresh repo the AFK hash's cat failed and set -e killed the
+#   installer with no banner: no fresh install could complete (#159). The
+#   template is placeholder-free: rendered bytes == template bytes, and if it
+#   ever GAINS a placeholder the correct response is giving both call sites
+#   per-image values — never relaxing the render. Runs against the invoking
+#   cwd (the repo root — every caller cd's first, #148); the template path
+#   resolves from this file's own location, independent of the cwd.
+render_entrypoint() {
+  local tpl_dir
+  tpl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tpl"
+  render_template .sandcastle/entrypoint.sh "$tpl_dir/entrypoint.sh.tpl" \
+    || die "template render failed: .sandcastle/entrypoint.sh (bin/lib/tpl/entrypoint.sh.tpl missing or corrupt?)"
+  chmod 0755 .sandcastle/entrypoint.sh
+}

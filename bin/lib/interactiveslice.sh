@@ -206,10 +206,13 @@ done
 # it and it copies the mounted config into /home/agent/.pi/agent/ at container
 # start. Content has no placeholders, so the render is a pure copy; it is
 # still rendered (not shipped) to keep every .sandcastle payload template-
-# derived, like the launchers.
-render_template .sandcastle/entrypoint.sh "$SCRIPT_DIR/lib/tpl/entrypoint.sh.tpl" \
-  || die "template render failed: .sandcastle/entrypoint.sh (bin/lib/tpl/entrypoint.sh.tpl missing or corrupt?)"
-chmod 0755 .sandcastle/entrypoint.sh
+# derived, like the launchers. The shared render_entrypoint() lives in
+# render.sh because the AFK phase needs the SAME file EARLIER (it is a build
+# input there — hash + Dockerfile.afk COPY; #159) — one function, so both
+# call sites render identical bytes by construction. Idempotent: the re-render
+# overwrites with the same bytes (hand edits do not survive a re-run —
+# template-derived, like every other .sandcastle payload).
+render_entrypoint
 
 # --- 3e) legacy runtime-gh cleanup (--gh-cli mechanism REMOVED, spec §3) -------
 # gh is baked into the image now (block above). Strip artifacts older provisions

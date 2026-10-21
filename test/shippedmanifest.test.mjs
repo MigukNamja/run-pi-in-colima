@@ -50,6 +50,39 @@ test("manifest is defined exactly once and matches the shipped set (#59)", () =>
   }
 });
 
+test("#161 every manifest entry has a provisioning writer — cp (bin/lib) or render_template (launchers)", () => {
+  // Consumer 1 of 3 (the verify loop) catches a missing writer only at real-
+  // install time, and no fresh install had run since the phase split — so
+  // bin/lib/nodedeps.sh sat in the manifest since #138 with NO writer and
+  // every fresh install died at the verify loop ("provisioning incomplete").
+  // This pins the writer half statically for the CURRENT module set: a
+  // manifest entry without a provisioning writer fails here, before any
+  // install. Scope note: it matches literal writer lines in the four modules
+  // listed below — a writer added in a NEW provisioning module must be added
+  // to that list, and reachability (right phase, live branch) is only
+  // enforced by the verify loop at install time.
+  const src = [
+    INSTALLER,
+    resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh"),
+    resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"),
+    resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh"),
+  ].map((p) => readFileSync(p, "utf8")).join("\n");
+  for (const f of EXPECTED_SHIPPED) {
+    const base = f.split("/").pop();
+    if (f.startsWith("bin/lib/")) {
+      assert.ok(
+        src.includes(`cp "$SCRIPT_DIR/lib/${base}" bin/lib/${base}`),
+        `${f} is in the manifest but no provisioning module copies it — add the ship line (the verify loop only catches this at install time)`,
+      );
+    } else {
+      assert.ok(
+        src.includes(`render_template ${f} `),
+        `${f} is in the manifest but no phase renders it`,
+      );
+    }
+  }
+});
+
 test("all three consumers read the manifest, not hand-copied lists (#59)", () => {
   // #129: the verify consumer moved into the launchers phase module; confirm
   // + removal stay installer-side.

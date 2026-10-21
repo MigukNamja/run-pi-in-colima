@@ -161,6 +161,7 @@ AFK_GUARD_EOF
   [[ "$SCRIPT_DIR/lib/herdrrelease.sh" -ef bin/lib/herdrrelease.sh ]] || cp "$SCRIPT_DIR/lib/herdrrelease.sh" bin/lib/herdrrelease.sh
   [[ "$SCRIPT_DIR/lib/imagebuild.sh" -ef bin/lib/imagebuild.sh ]] || cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
   [[ "$SCRIPT_DIR/lib/pimirror.sh" -ef bin/lib/pimirror.sh ]] || cp "$SCRIPT_DIR/lib/pimirror.sh" bin/lib/pimirror.sh   # ADR-0010 (#153)
+  [[ "$SCRIPT_DIR/lib/nodedeps.sh" -ef bin/lib/nodedeps.sh ]] || cp "$SCRIPT_DIR/lib/nodedeps.sh" bin/lib/nodedeps.sh   # #138 manifest, writer missed until #161
   # The bin/afk.sh render lives in the launchers phase now (slice ③, #129 —
   # one phase renders both launchers and runs the verify loop); the secret-
   # literal gate drops the launcher file-arg accordingly (the launchers phase
@@ -234,6 +235,10 @@ AFK_GUARD_EOF
   fi
 
   # --- AFK image build (sole build point; run() never builds — spec §4)
+  # --- the entrypoint wrapper FIRST (#159): both images bake it and the hash
+  # --- below cats it, but its only render lived in the LATER interactive slice —
+  # --- fresh installs died here under set -e. Same template there: bytes never move.
+  render_entrypoint
   HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
   IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" .sandcastle/entrypoint.sh)"
   # Config files are NOT hash inputs (ADR-0007): they are mounted at container
@@ -252,8 +257,10 @@ AFK_GUARD_EOF
   if [[ "$SKIP_BUILD" -eq 1 ]]; then
     if docker image inspect "$IMAGE_AFK" >/dev/null 2>&1; then
       info "--skip-build: image $IMAGE_AFK exists — skipping build."
-      [[ "$AFK_INPUTS_CHANGED" -eq 1 ]] \
-        && warn "Dockerfile.afk/entrypoint.sh changed but --skip-build is set — bin/afk.sh rebuilds before the next AFK run."
+      # NOT `[[ x ]] && warn` (#160): false condition = branch's last statement = phase returns 1 = silent set-e death.
+      if [[ "$AFK_INPUTS_CHANGED" -eq 1 ]]; then
+        warn "Dockerfile.afk/entrypoint.sh changed but --skip-build is set — bin/afk.sh rebuilds before the next AFK run."
+      fi
     else
       warn "--skip-build is set and the AFK image $IMAGE_AFK does not exist yet — bin/afk.sh builds it on first launch (build-if-needed), or build now with:
   npx @ai-hero/sandcastle docker build-image --dockerfile .sandcastle/Dockerfile.afk --image-name $IMAGE_AFK"

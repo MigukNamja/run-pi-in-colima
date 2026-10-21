@@ -34,7 +34,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -144,10 +144,12 @@ const runResult = await run({
 ` + GUARD;
 
 // The phase is driven in a fixture repo dir: package.json (npm-scripts
-// target), a stock dir (init output stand-in), the models.json + entrypoint.sh
-// the build hashes cover (ADR-0007: hash inputs are Dockerfile + entrypoint,
-// the config itself is mounted), and a PATH stub so docker/gh cannot escape
-// offline.
+// target), a stock dir (init output stand-in), models.json, and a PATH stub
+// so docker/gh cannot escape offline. Deliberately NO .sandcastle/entrypoint.sh:
+// a fresh repo has none when this phase runs (the interactive slice renders
+// it later), and the phase must render its own copy before hashing/building
+// with it (#159). The fixture used to pre-create it — which is exactly why
+// the fresh-repo ordering bug survived the suite.
 function fixtureRepo() {
   const dir = mkdtempSync(join(tmpdir(), "afkslice-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
@@ -158,7 +160,6 @@ function fixtureRepo() {
   writeFileSync(join(dir, "stock", "prompt.md"), "work the queue\n");
   writeFileSync(join(dir, "stock", "Dockerfile"), "FROM node:22-bookworm\n");
   writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify({ providers: {} }, null, 2) + "\n");
-  writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), "#!/bin/sh\nexit 0\n");
   for (const name of ["docker", "gh"]) writeFileSync(join(dir, "stub", name), "#!/bin/sh\nexit 1\n");
   // ADR-0010: the phase pins the pi CLI version via `pi --version` — stub it
   // so the rendered Dockerfile (and the frozen golden) is host-independent.
@@ -182,7 +183,8 @@ function runPhase(repoDir) {
     // files it classifies are the files it gates.
     'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
     'info() { :; }',
-    'warn() { :; }',
+    'warn() { WARN_CALLS="$WARN_CALLS|$1"; }',
+    'WARN_CALLS=""',
     'ENSURE_DI_CALLS=0',
     'ensure_dockerignore() { ENSURE_DI_CALLS=$((ENSURE_DI_CALLS+1)); }',
     'SECRET_GATE_CALLS=""',
@@ -209,7 +211,7 @@ function runPhase(repoDir) {
     'phase_afk_slice stock afktmp',
     // Buckets out (files, not stdout parsing — the patterns are multi-line-safe).
     '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; } > ' + JSON.stringify(buckets),
-    '{ printf "secret_gate=%s\\n" "$SECRET_GATE_CALLS"; printf "ensure_di=%s\\n" "$ENSURE_DI_CALLS"; } >> ' + JSON.stringify(buckets),
+    '{ printf "secret_gate=%s\\n" "$SECRET_GATE_CALLS"; printf "ensure_di=%s\\n" "$ENSURE_DI_CALLS"; printf "warn_calls=%s\\n" "$WARN_CALLS"; } >> ' + JSON.stringify(buckets),
   ].join("\n");
   return { r: spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(repoDir, "stub")}:${process.env.PATH}` } }), buckets };
 }
@@ -246,6 +248,80 @@ test("#127: the tpl renders to the golden through the frozen pin value (render p
     assert.ok(readFileSync(out).equals(readFileSync(GOLDEN)), "Dockerfile.afk.tpl rendered through the frozen pin must equal the golden");
   } finally {
     rmSync(out, { force: true });
+  }
+});
+
+test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself before hashing/building with it", () => {
+  // Regression: ADR-0007 made .sandcastle/entrypoint.sh a build input of BOTH
+  // images (the AFK hash AND Dockerfile.afk's COPY from the repo-root context)
+  // but left its render in the interactive slice, which runs AFTER this phase.
+  // On a fresh repo (no prior successful install) the hash's `cat` failed —
+  // "cat: .sandcastle/entrypoint.sh: No such file or directory" — and set -e
+  // killed the installer with no ERROR banner. The fixture no longer pre-
+  // creates the file, so every test in this suite now walks the fresh-repo
+  // path; this test pins the contract explicitly.
+  const repo = fixtureRepo();
+  try {
+    const { r } = runPhase(repo);
+    assert.equal(r.status, 0, `phase must succeed on a fresh repo (no pre-existing entrypoint.sh): ${r.stderr}`);
+    const epi = join(repo, ".sandcastle", "entrypoint.sh");
+    assert.ok(existsSync(epi), "the phase must render .sandcastle/entrypoint.sh (hash input + Dockerfile.afk COPY source)");
+    assert.ok(readFileSync(epi).equals(readFileSync(resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl"))),
+      "rendered entrypoint.sh must equal the placeholder-free template's bytes — the interactive slice re-renders the same template later, so the hash input must not move");
+    assert.ok(statSync(epi).mode & 0o111, "the rendered entrypoint.sh must be executable (parity with the interactive slice's chmod 0755)");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not 1 (silent set-e death)", () => {
+  // The #161 e2e could not reach this branch: a fresh repo has no image (its
+  // stub fails inspect), and --skip-build never writes the hash file, so
+  // AFK_INPUTS_CHANGED stays 1 and the warn arm runs. This test builds the
+  // exact lethal state — image "exists" (inspect stub → 0) and a hash file
+  // matching the inputs the phase computes. Pre-fix, `[[ cond ]] && warn`
+  // was the phase's last statement: a false condition returned 1 and the
+  // installer's bare call site died silently under set -e.
+  const repo = fixtureRepo();
+  try {
+    // First pass renders Dockerfile.afk + entrypoint.sh via the normal
+    // image-missing path (the fixture's inspect stub fails).
+    const first = runPhase(repo);
+    assert.equal(first.r.status, 0, `first pass must succeed: ${first.r.stderr}`);
+    // Upgrade the stub: the image now "exists". Every docker call is
+    // recorded so the test proves the skip-branch was TAKEN (inspect called,
+    // build never attempted) — otherwise a future hash-formula change would
+    // push the phase down a different path and the test would pass vacuously
+    // (advisor review on the #159 fix). The hash file uses imagebuild.sh's
+    // exact formula so AFK_INPUTS_CHANGED computes 0.
+    writeFileSync(join(repo, "stub", "docker"),
+      '#!/bin/sh\nprintf \'%s\\n\' "$*" >> docker-calls.txt\n[ "$1" = image ] && [ "$2" = inspect ] && exit 0\nexit 1\n');
+    chmodSync(join(repo, "stub", "docker"), 0o755);
+    spawnSync("bash", ["-c",
+      "cat .sandcastle/Dockerfile.afk .sandcastle/entrypoint.sh | shasum -a 256 | awk '{print $1}' > .sandcastle/.image-build-hash-afk"],
+      { cwd: repo });
+    const second = runPhase(repo);
+    assert.equal(second.r.status, 0,
+      "re-run with existing image + unchanged hash must exit 0 (pre-fix the phase returned 1 via the trailing [[ ]] && warn)");
+    const calls = readFileSync(join(repo, "docker-calls.txt"), "utf8");
+    assert.match(calls, /image inspect/, "the skip-build branch must be the one taken (image inspected)");
+    assert.doesNotMatch(calls, /\bbuild\b/, "no build may be attempted — a build call here means the hash drifted and the test is covering the wrong branch");
+    // Vacuousness guard (advisor review): under SKIP_BUILD the phase never
+    // builds, so exit-0 alone proves nothing about WHICH arm ran. The warn
+    // recorder in runPhase makes the arms observable: unchanged hash → the
+    // fixed line's FALSE path (no warn — pre-fix this was the return-1
+    // killer); drifted hash → the warn arm fires, still exit 0.
+    const noWarn = readBucket(readFileSync(join(repo, "buckets.txt"), "utf8"), "warn_calls");
+    assert.ok(!noWarn.includes("changed but --skip-build"),
+      "unchanged hash must take the false arm — no skip-build warn");
+    spawnSync("bash", ["-c", "echo deadbeef > .sandcastle/.image-build-hash-afk"], { cwd: repo });
+    const third = runPhase(repo);
+    assert.equal(third.r.status, 0, "drifted hash under --skip-build must still exit 0 (warn arm, not a set-e death)");
+    const drifted = readBucket(readFileSync(join(repo, "buckets.txt"), "utf8"), "warn_calls");
+    assert.match(drifted, /changed but --skip-build/,
+      "drifted hash must fire the warn arm — otherwise this test is not on the skip-build path at all");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });
 

@@ -29,7 +29,7 @@
         "loc": 159
       },
       "afkslice": {
-        "loc_per_fn": 294
+        "loc_per_fn": 301
       },
       "clean": {
         "loc_per_fn": 33
@@ -56,7 +56,7 @@
         "loc_per_fn": 413
       },
       "interactiveslice": {
-        "loc_per_fn": 266
+        "loc_per_fn": 269
       },
       "keygate": {
         "loc_per_fn": 99
@@ -77,7 +77,7 @@
         "loc_per_fn": 75
       },
       "render": {
-        "loc_per_fn": 61
+        "loc_per_fn": 41
       },
       "secretgate": {
         "loc_per_fn": 25
