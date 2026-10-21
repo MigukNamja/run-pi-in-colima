@@ -43,7 +43,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -206,15 +206,22 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
   assert.doesNotMatch(tpl, /^exec npx /m, "the exec must be gone — there must be a post-run moment (#162)");
   assert.match(tpl, /npx --yes tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
-  assert.match(tpl, /2> >\(tee "\$ERRCAP" >&2/, "stderr is teed to the capture file");
+  assert.match(tpl, /2> >\(tee -a "\$ERRCAP" >&2/, "stderr is teed to the capture file");
+  assert.match(tpl, /> >\(tee -a "\$ERRCAP"\)/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
   assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
   assert.match(tpl, /exit "\$RC"/, "the child's exit code is preserved exactly");
-  assert.match(tpl, /130\|143/, "interrupts pass through quietly");
-  assert.match(tpl, /afksync_scan "\$ERRCAP"/, "non-zero exits are scanned");
+  assert.match(tpl, /"\$RC" -eq 130 \|\| "\$RC" -eq 143/, "interrupts pass through quietly");
+  // The scan must NOT be gated on a non-zero exit: upstream printing the wall
+  // and exiting 0 would otherwise be a silent-dead-feature mode.
+  assert.match(tpl, /SYNC_BRANCH="\$\(afksync_scan "\$ERRCAP"\)"/);
+  assert.doesNotMatch(tpl, /-ne 0 \; then\s*\n\s*if SYNC_BRANCH/, "the scan must not sit inside a non-zero-exit gate");
   assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID"/, "a match prints the guide");
   assert.match(tpl, /git rev-parse -q --verify MERGE_HEAD/, "the mid-merge bit is computed live by the launcher");
   assert.match(tpl, /log tail is under \.sandcastle\/logs/, "non-sync failures get the short pointer line");
-  assert.match(tpl, /rm -f "\$ERRCAP" "\$DONEF"/, "the capture file is cleaned up");
+  assert.match(tpl, /captured run output kept at \$ERRCAP/, "a match KEEPS the capture and names it — evidence, not litter");
+  assert.match(tpl, /rm -rf "\$AFKSYNC_WORK"/, "the capture dir is cleaned up when nothing matched");
+  // Ordering: interrupt passthrough BEFORE the scan; cleanup BEFORE the pointer line.
+  assert.ok(tpl.indexOf("-eq 130") < tpl.indexOf("afksync_scan"), "interrupts must skip the scan");
 });
 
 test("committed launcher carries the same tail (regenerated, not hand-edited)", () => {
@@ -236,4 +243,151 @@ test("manifest + writer in lockstep (the #161 lesson): SHIPPED_FILES entry and t
     /\[\[ "\$SCRIPT_DIR\/lib\/afksync\.sh" -ef bin\/lib\/afksync\.sh \]\] \|\| cp "\$SCRIPT_DIR\/lib\/afksync\.sh" bin\/lib\/afksync\.sh/,
     "the ship step must write the module (a manifest entry without a writer dies at the fresh-install verify loop)"
   );
+});
+
+// --- end-to-end failure path, docker-free ----------------------------------------
+// The advisor review's load-bearing ask: the launcher tail (drain → scan →
+// guide/pointer → exit-code preservation) must be exercised as BEHAVIOR, not
+// just pinned statically. No docker is needed: the committed launcher is run
+// for real, but only its tail — sliced from the `source bin/lib/afksync.sh`
+// line to EOF — with a preamble supplying the head's helpers, a stubbed npx
+// that emits a chosen wall to a chosen fd and exits with a chosen code, and
+// (optionally) a real git repo with MERGE_HEAD set for the mid-merge verdict.
+// The slice comes from the COMMITTED launcher's actual bytes, so there is no
+// fixture drift: the committed-launcher byte-equality test above plus this
+// harness together pin the tpl, the committed file, and the behavior.
+
+const { execSync } = await import("node:child_process");
+
+function launcherTail() {
+  const src = readFileSync(COMMITTED_LAUNCHER, "utf8");
+  const at = src.indexOf("source bin/lib/afksync.sh");
+  assert.ok(at > 0, "committed launcher must carry the recovery tail");
+  return src.slice(at);
+}
+
+function failureHarness({ wall, code, fd = 2, midMerge = false }) {
+  const dir = mkdtempSync(join(tmpdir(), "afksync-e2e-"));
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, "stub"), { recursive: true });
+  mkdirSync(join(dir, "tmp"), { recursive: true });   // TMPDIR for the launcher's mktemp — captures land inside the fixture, not the host /tmp
+  copyFileSync(LIB, join(dir, "bin", "lib", "afksync.sh"));
+  if (midMerge) {
+    execSync("git init -q && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init && git rev-parse HEAD > .git/MERGE_HEAD", { cwd: dir, stdio: "ignore" });
+  }
+  const stub = [
+    "#!/usr/bin/env bash",
+    wall ? `printf '%s\\n' "$AFKSYNC_STUB_WALL" >&${fd}` : ":",
+    `exit "$AFKSYNC_STUB_CODE"`,
+    "",
+  ].join("\n");
+  writeFileSync(join(dir, "stub", "npx"), stub);
+  chmodSync(join(dir, "stub", "npx"), 0o755);
+  const script = [
+    "set -euo pipefail",
+    'G=""; Y=""; R=""; O=""',
+    'info() { printf \'%s\\n\' "$*"; }',
+    'warn() { printf \'%s\\n\' "$*" >&2; }',
+    'die()  { printf \'%s\\n\' "$*" >&2; exit 1; }',
+    "ARGS=()",
+    launcherTail(),
+  ].join("\n");
+  return {
+    dir,
+    run: () =>
+      spawnSync("bash", ["-c", script], {
+        encoding: "utf8",
+        cwd: dir,
+        env: {
+          ...process.env,
+          AFKSYNC_STUB_WALL: INCIDENT_WALL,
+          AFKSYNC_STUB_CODE: String(code),
+          PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+          TMPDIR: join(dir, "tmp"), // captures land INSIDE the fixture, not the host /tmp
+        },
+      }),
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+function keptCaptures(dir) {
+  const tmp = join(dir, "tmp");
+  if (!existsSync(tmp)) return [];
+  return readdirSync(tmp).filter((n) => n.startsWith("afksync."));
+}
+
+test("e2e: wall + exit 1 → guide on stderr, capture kept and named, rc preserved", () => {
+  const h = failureHarness({ wall: true, code: 1 });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+    assert.match(r.stderr, /git merge sandcastle\/20261021-120510-f63f43/);
+    assert.match(r.stderr, /once the merge has landed/);
+    assert.match(r.stderr, /captured run output kept at .+\/capture/);
+    assert.ok(keptCaptures(h.dir).length === 1, "exactly one capture dir is kept");
+    assert.ok(existsSync(join(h.dir, "tmp", keptCaptures(h.dir)[0], "capture")), "the capture file itself survives");
+    assert.ok(existsSync(join(h.dir, "tmp", keptCaptures(h.dir)[0], "capture")) && readFileSync(join(h.dir, "tmp", keptCaptures(h.dir)[0], "capture"), "utf8").includes("SyncError: Merge of"), "the capture carries the wall");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: wall + exit 0 → guide still printed (the scan is not gated on failure — no silent-dead mode)", () => {
+  const h = failureHarness({ wall: true, code: 0 });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: wall + exit 130 → quiet passthrough, no guide, rc 130 preserved", () => {
+  const h = failureHarness({ wall: true, code: 130 });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 130);
+    assert.ok(!r.stderr.includes("Preserved branch"), "Ctrl-C is not a failure to explain");
+    assert.ok(keptCaptures(h.dir).length === 0, "the capture dir is cleaned up on interrupt");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: no wall + exit 1 → the single pointer line, no invented guide, rc 1 preserved", () => {
+  const h = failureHarness({ wall: false, code: 1 });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /AFK run exited 1 — the run's log tail is under \.sandcastle\/logs/);
+    assert.ok(!r.stderr.includes("Preserved branch"), "no guide for a non-sync failure");
+    assert.ok(keptCaptures(h.dir).length === 0, "the capture dir is cleaned up when nothing matched");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: wall + exit 1 + MERGE_HEAD set → step 0 demands finish-or-abort first", () => {
+  const h = failureHarness({ wall: true, code: 1, midMerge: true });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /It IS mid-merge/);
+    assert.match(r.stderr, /git merge --abort/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("e2e: wall on STDOUT (fd uncertainty belt) → scan still catches it", () => {
+  const h = failureHarness({ wall: true, code: 1, fd: 1 });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+  } finally {
+    h.cleanup();
+  }
 });
