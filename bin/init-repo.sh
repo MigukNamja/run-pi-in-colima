@@ -127,7 +127,7 @@
 set -euo pipefail
 
 BOLD=$'\033[1m'; DIM=$'\033[2m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; OFF=$'\033[0m'
-info() { printf '%s\n' "${GREEN}==>${OFF} $*"; }
+info() { printf '%s\n' "${GREEN}==>${OFF} $*"; errtrap_record "$*"; }
 warn() { printf '%s\n' "${YELLOW}WARNING:${OFF} $*" >&2; }
 die()  { printf '%s\n' "${RED}ERROR:${OFF} $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -215,6 +215,15 @@ REPO="$(cd "$REPO" && pwd)"
 # Absolute dir of this script, resolved BEFORE any cd below: installer-owned
 # helpers (bin/lib/parameterize.awk) must be found regardless of the invocation cwd (advisor review on #34).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# --- report-only ERR banner (#160): one handler installer-wide, armed before
+# --- any phase work. An unguarded failure under set -euo pipefail now dies
+# --- WITH a banner (failing file:line, phase, last info step, re-run hint)
+# --- instead of silence. Guarded contexts (if, ||, &&) never fire it — the
+# --- explicit || die policies keep their exact wording. Outcomes never
+# --- change: same failures, same statuses, more diagnosis.
+source "$SCRIPT_DIR/lib/errtrap.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/errtrap.sh" >&2; exit 1; }
+errtrap_install
 
 # --- merged-.dockerignore maintenance (issue #35): BOTH build contexts must
 # --- exclude keys and agent data, merged into any existing file (never
@@ -424,8 +433,8 @@ fi
 # --- Dockerfile render. Globals out (the rest of the installer reads them):
 # --- ENV_DIR, ENV_FILE, ENV_EXAMPLE, MODELS_SRC, MODEL_REF,
 # --- PK_REQUIRED_LIST.
+errtrap_phase "key gate (slice ⑤)"
 phase_key_gate
-
 # #148: cd BEFORE any cwd-relative writes — the phase blocks below write
 # --- repo-relative paths (.sandcastle/…).
 cd "$REPO"
@@ -537,6 +546,7 @@ provision_afk_slice() {
   # --- (installer-private, one entry function). Globals out are pinned
   # --- (#96/#109): MODELS_FILE survives the phase. ADR-0007: there is no
   # --- build verdict — the staged copy is mounted, never baked.
+  errtrap_phase "models file (slice ④)"
   phase_models_file
 
   # --- the AFK phase (slice ① of the installer split, #127): Dockerfile.afk
@@ -545,6 +555,7 @@ provision_afk_slice() {
   # --- hygiene, then the image build + smoke battery — all in
   # --- bin/lib/afkslice.sh (installer-private, one entry function, pk_parse-
   # --- style args/buckets). Stock output + models.json are already in place.
+  errtrap_phase "AFK slice (slice ①)"
   phase_afk_slice "$INIT_SC" "$AFK_TMP"
 
 }
@@ -595,6 +606,7 @@ fi
 # --- the host config globals; models.json was already generated once above).
 # --- The launcher render, shipped-files manifest, secret-literal gate call
 # --- site, build + smoke battery and done banner stay installer-side.
+errtrap_phase "interactive scaffold (slice ②)"
 phase_interactive_scaffold
 
 # --- the launchers phase (slice ③ of the installer split, #129): both
@@ -604,6 +616,7 @@ phase_interactive_scaffold
 # --- function). Ordering constraint: runs after both slices' artifacts exist
 # --- — the sequence here (AFK phase → interactive-scaffold phase → this
 # --- phase) enforces it.
+errtrap_phase "launchers (slice ③)"
 phase_launchers
 
   # --- secret-literal gate over the interactive-generated files (spec §8)
@@ -617,8 +630,12 @@ HASH_FILE=".sandcastle/.image-build-hash"
 # advisor edit never triggers a rebuild). If none changed since the last
 # SUCCESSFUL build, a re-run skips the build entirely — re-running this
 # script to change --model/--thinking (tui.mts-only) never needs a rebuild.
+errtrap_phase "image build + smoke"
 HASH_INPUTS=("$DF" .sandcastle/entrypoint.sh)
-IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")"
+# #160: guarded explicitly — the known-fragile substitution: if the hash
+# compute dies, set -e alone would exit near-silent; die names the remedy.
+IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")" \
+  || die "image hash compute failed on ${HASH_INPUTS[*]} — cannot decide rebuild freshness; re-run bin/init-repo.sh"
 # pi-state gate (#153): pi and the npm pi-packages float at BUILD time and
 # docker's layer cache keys on the command string — never the registry — so a
 # drift-triggered rebuild must DEFEAT the cache or it replays the frozen
