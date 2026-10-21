@@ -23,6 +23,16 @@
 # .sandcastle/, where the Dockerfile's COPYs are rooted). The hash file is
 # written only after a verified build, so a failed build retries next launch.
 #
+# pi-state freshness gate (#153): pi and the npm pi-packages float to the
+# registry at BUILD time, so an image whose hash inputs never change bakes
+# them frozen forever. The manifest (.sandcastle/.pi-state) records the
+# host's pi version + the baked packages' host-installed versions at each
+# verified build; when a host `pi update` / `pi update --extensions` changes
+# that state, the next launch rebuilds — and takes the FORCED path, because
+# docker's layer cache keys on the command string, never the registry: a
+# cached rebuild would replay the frozen `pi install` layer and then record
+# the new state, hiding the staleness it claims to fix.
+#
 # The key gate (issues #55–#57, copy-all #91, single-sourced #126): the
 # preflight sources bin/lib/envcheck.sh and runs the module-owned checks in
 # order — permissions (0600, fail-closed, #126), every key the copied
@@ -107,14 +117,27 @@ IMG="$(image_tag_from_runner "$TUI")"
 # Config files are NOT inputs (ADR-0007) — they ride the run-time mount.
 H_INPUTS=("$DF" "$EPI")
 H="$(image_hash_compute "${H_INPUTS[@]}")"
+# pi-state gate (#153): manifest of the host's pi version + the baked
+# packages' host-installed versions, vs. what the last build recorded.
+PISTATE=.sandcastle/.pi-state
+MANIFEST="$(pi_state_manifest "$DF")"
+PI_DRIFTED=0
+pi_state_fresh "$PISTATE" "$MANIFEST" || PI_DRIFTED=1
 
-if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
+if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H" && pi_state_fresh "$PISTATE" "$MANIFEST"; then
   echo "==> Interactive image $IMG is up to date — skipping build. (Force: bin/tui.sh --rebuild)"
 else
+  FORCE="$REBUILD"
+  if [[ "$PI_DRIFTED" -eq 1 ]]; then
+    FORCE=1
+    echo "==> Host pi state changed since the last build — forcing a cache-defeating rebuild so the sandbox re-floats pi + packages (#153):"
+    pi_state_diff "$PISTATE" "$MANIFEST"
+  fi
   echo "==> Building interactive image $IMG (dockerfile: $DF, context: .sandcastle/)…"
-  image_build_maybe_forced "$IMG" "$REBUILD"   # --rebuild defeats the layer cache, verifies the ID changed (#153)
+  image_build_maybe_forced "$IMG" "$FORCE"   # FORCE=1: --rebuild or pi-state drift — defeats the layer cache, verifies the ID changed (#153)
   image_hash_write "$HASHF" "$H"
-  echo "==> wrote $HASHF (next launch skips the build)."
+  pi_state_write "$PISTATE" "$MANIFEST"
+  echo "==> wrote $HASHF + $PISTATE (next launch skips the build)."
 fi
 
 # Herdr release (issues #20 + #42): the TUI's ctrl+c teardown kills the node

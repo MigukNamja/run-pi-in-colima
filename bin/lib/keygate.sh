@@ -202,6 +202,11 @@ grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "
 grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
+# pi-state freshness gate (#153): the manifests of what the last build saw
+# (host pi version + the baked packages' versions). Machine-local build state
+# — regenerated on the next forced rebuild — never a git object.
+grep -q '^\.pi-state$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.pi-state' >> "$ENV_DIR/.gitignore"
+grep -q '^\.pi-state-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.pi-state-afk' >> "$ENV_DIR/.gitignore"
 # Staged config is re-copied from the host config every run (ADR-0007) — never a
 # git object. (Old provisions tracked models.json/advisor.json; the untrack
 # migration in bin/lib/modelsfile.sh + bin/lib/interactiveslice.sh removes them

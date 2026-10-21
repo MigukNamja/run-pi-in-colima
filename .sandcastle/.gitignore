@@ -5,6 +5,8 @@ pi-sessions/
 node_modules/
 .image-build-hash
 .image-build-hash-afk
+.pi-state
+.pi-state-afk
 models.json
 advisor.json
 ssh/

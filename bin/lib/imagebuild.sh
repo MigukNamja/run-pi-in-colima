@@ -8,6 +8,22 @@
 # none). Shipped next to the launchers; sourced by bin/init-repo.sh,
 # bin/afk.sh and bin/tui.sh.
 #
+# pi-state freshness gate (issue #153): the hash inputs (Dockerfile bytes +
+# entrypoint.sh, ADR-0007) cannot see REGISTRY drift — pi and the npm
+# pi-packages float at build time (`npm install -g`, `pi install`), so an
+# image whose Dockerfile never changes bakes them frozen forever. The
+# pi_state_* functions give the launchers a second, launch-side freshness
+# signal: a manifest of the host's pi version + the baked packages'
+# host-installed versions, recorded in .sandcastle/.pi-state[-afk] only after
+# a verified build. A host `pi update` / `pi update --extensions` changes the
+# manifest → the next launch rebuilds — and MUST take the forced path
+# (image_build_forced), because docker's layer cache keys on the command
+# string, never the registry: a cached rebuild would replay the frozen
+# `pi install` layer and then record the new state, hiding the staleness.
+# The manifest is launch-side state, never an image input (ADR-0007
+# untouched) and never a hash input — the hash formula keeps matching what
+# older provisions hashed.
+#
 # set -euo pipefail note: image_up_to_date RETURNS a status — call it only in a
 # condition context (if / elif / && / ||), never as a bare statement.
 
@@ -104,11 +120,88 @@ image_build_forced() {
   fi
 }
 
-# image_build_maybe_forced IMG REBUILD [DOCKERFILE] — the launchers' ONE build
-# call: REBUILD=1 takes the cache-defeating, ID-verified forced path (#153);
-# otherwise the plain hash-stale build — only a human force defeats the cache.
+# image_build_maybe_forced IMG FORCE [DOCKERFILE] — the launchers' ONE build
+#   call: FORCE=1 takes the cache-defeating, ID-verified forced path (#153 —
+#   the human's --rebuild, OR pi-state drift, which a cached replay would
+#   silently swallow); FORCE=0 the plain hash-stale build.
 image_build_maybe_forced() {
-  if [[ "$2" -eq 1 ]]; then image_build_forced "$1" "${3:-}"; else image_build "$1" "${3:-}"; fi
+  if [[ "${2:-0}" -eq 1 ]]; then image_build_forced "$1" "${3:-}"; else image_build "$1" "${3:-}"; fi
+}
+
+# pi_state_packages DOCKERFILE — prints the npm pi-packages the image bakes,
+#   one per line, parsed from the rendered `pi install` loop line (the
+#   install-time render of __NPM_EXTENSIONS__; interactiveslice.sh line).
+#   Empty output for a Dockerfile without the loop (Dockerfile.afk — the AFK
+#   image bakes no packages), so the same manifest call scopes itself per
+#   image. The parse is pinned against the real rendered template
+#   (test/imagebuild.test.mjs) — a template reshuffle that breaks it must
+#   surface there, not as silently-blind drift detection.
+pi_state_packages() {
+  [[ -f "$1" ]] || { printf 'ERROR: pi_state_packages needs the rendered Dockerfile: %s\n' "$1" >&2; return 1; }
+  sed -nE 's/^RUN cd \/home\/agent && for p in (.*) ; do pi install "npm:\$p".*/\1/p' "$1" \
+    | tr -d '"' | tr ' ' '\n' | sed '/^$/d'
+}
+
+# pi_state_manifest DOCKERFILE — prints the host pi-state manifest: one
+#   `pi-core <version>` line plus one `pkg <name> <version>` line per baked
+#   package, in Dockerfile order. Versions come from the host's pi package
+#   root (~/.pi/agent/npm/node_modules — pi's user scope, mirrored in the
+#   image); anything unresolvable records `absent` — never fatal: a host
+#   without pi on PATH, or without a package installed, yields a stable
+#   manifest that simply differs when that changes. This manifest is the
+#   drift SIGNAL, not the image's content — the image floats to the registry
+#   at build time; the recorded host state is what the rebuild trigger keys
+#   on (host changed since last build → re-float).
+pi_state_manifest() {
+  local df="$1" p pkgjson vline ver
+  local pi_ver="absent"
+  pi_ver="$(pi --version 2>/dev/null)" || pi_ver="absent"
+  printf 'pi-core %s\n' "$pi_ver"
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    ver="absent"
+    pkgjson="$HOME/.pi/agent/npm/node_modules/$p/package.json"
+    if [[ -f "$pkgjson" ]]; then
+      # First "version" key in the file = the package's own (npm-written
+      # package.json shapes: pretty-printed or compact — anchor-free match
+      # covers both; dependencies carry ranges, never a "version" key).
+      vline="$(grep -m1 -E '"version"[[:space:]]*:' "$pkgjson" 2>/dev/null)" || vline=""
+      if [[ -n "$vline" ]]; then
+        ver="$(printf '%s\n' "$vline" | sed -E 's/^.*"version"[[:space:]]*:[[:space:]]*"?([^",]*)"?.*/\1/')"
+        [[ -n "$ver" ]] || ver="absent"
+      fi
+    fi
+    printf 'pkg %s %s\n' "$p" "$ver"
+  done < <(pi_state_packages "$df")
+}
+
+# pi_state_fresh STATEFILE MANIFEST — pi-state freshness predicate: exits 0
+#   iff the state file exists AND still holds MANIFEST (the last build saw
+#   exactly this host state). A missing state file is NEVER fresh: unknown
+#   baked state → forced rebuild (this is how pre-#153 images, the frozen
+#   ones the issue is about, get refreshed on first launch). Condition
+#   context only — same contract as image_up_to_date.
+pi_state_fresh() {
+  [[ -f "$1" ]] && [[ "$(<"$1")" == "$2" ]]
+}
+
+# pi_state_write STATEFILE MANIFEST — commits the manifest; the caller's
+#   signal that the build + verification passed (written only after the hash,
+#   so a failed build never counts the state fresh).
+pi_state_write() {
+  printf '%s\n' "$2" > "$1"
+}
+
+# pi_state_diff STATEFILE MANIFEST — renders the drift for the rebuild
+#   notice: a unified diff of what the last build saw vs. the host now; a
+#   missing state file shows the full manifest instead. Best-effort and
+#   never failing (diff's differences-exit is swallowed) — information only.
+pi_state_diff() {
+  if [[ -f "$1" ]]; then
+    diff "$1" <(printf '%s\n' "$2") 2>/dev/null | sed 's/^/  /' || true
+  else
+    printf '%s\n' "$2" | sed 's/^/  /'
+  fi
 }
 
 # image_hash_write HASHFILE HASH

@@ -186,7 +186,15 @@ pi-advisor-flow, pi-agentsmd, pi-context-tools,
 the image at build time via `pi install` (their npm deps can't be file-copied);
 changing that list means a re-run + rebuild. Versions float to latest-matching
 at build time (bare ranges, mirroring your host settings.json) — pin
-name@version in NPM_EXTENSIONS if you need reproducible builds. The AFK
+name@version in NPM_EXTENSIONS if you need reproducible builds. Floating
+re-runs automatically (pi-state freshness gate, #153 / ADR-0010): both
+launchers record the host's pi version + the baked packages' host-installed
+versions at each verified build (.sandcastle/.pi-state, .pi-state-afk), and
+a host `pi update` / `pi update --extensions` forces a cache-defeating
+rebuild at the next bin/tui.sh or bin/afk.sh start — the sandbox follows
+your host with no hand-run command. (The rebuild must defeat the layer
+cache: docker keys cached layers on the command string, never the registry,
+so a cached rebuild would replay the frozen `pi install` layer.) The AFK
 image (sandcastle:<repo>-afk) bakes none of this — it is the trimmed stock
 posture: node:22-bookworm, git/curl/jq, gh (stock github-issues recipe), pi
 — config arrives via the run-time mount (ADR-0007), never baked.

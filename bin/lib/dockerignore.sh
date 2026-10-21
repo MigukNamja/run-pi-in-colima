@@ -40,6 +40,8 @@ dockerignore_entries() {
         '.sandcastle/worktrees/' \
         '.sandcastle/.image-build-hash' \
         '.sandcastle/.image-build-hash-afk' \
+        '.sandcastle/.pi-state' \
+        '.sandcastle/.pi-state-afk' \
         '.sandcastle/ssh/'
       ;;
     interactive)
@@ -50,6 +52,8 @@ dockerignore_entries() {
         'worktrees/' \
         '.image-build-hash' \
         '.image-build-hash-afk' \
+        '.pi-state' \
+        '.pi-state-afk' \
         'ssh/'
       ;;
     *)

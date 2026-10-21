@@ -38,6 +38,8 @@ const INTERACTIVE_REQUIRED = [
   "worktrees/",
   ".image-build-hash", // image-hash state
   ".image-build-hash-afk",
+  ".pi-state", // pi-state freshness manifests (#153) — build state, not context
+  ".pi-state-afk",
   "ssh/", // private deploy key (ADR-0008)
 ];
 const ROOT_REQUIRED = [
@@ -49,6 +51,8 @@ const ROOT_REQUIRED = [
   ".sandcastle/worktrees/",
   ".sandcastle/.image-build-hash",
   ".sandcastle/.image-build-hash-afk",
+  ".sandcastle/.pi-state", // pi-state freshness manifests (#153)
+  ".sandcastle/.pi-state-afk",
   ".sandcastle/ssh/", // private deploy key (ADR-0008)
 ];
 

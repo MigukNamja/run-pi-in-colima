@@ -128,7 +128,7 @@ test("#131: the happy path — write-once .env untouched, .env.example user bloc
     assert.match(example, /JIRA_TOKEN=my-own-value/, "the user-owned issue-tracker block must survive the rewrite (#37)");
     assert.match(example, /^GREENPT_API_KEY=$/m, "the canonical header still propagates");
     const gitignore = readFileSync(join(repo, ".sandcastle", ".gitignore"), "utf8");
-    for (const line of [".env", "pi-sessions/", ".image-build-hash", ".image-build-hash-afk"]) {
+    for (const line of [".env", "pi-sessions/", ".image-build-hash", ".image-build-hash-afk", ".pi-state", ".pi-state-afk"]) {
       assert.match(gitignore, new RegExp(`^${line.replace(/[/.]/g, "\\$&")}$`, "m"), `.gitignore must carry ${line}`);
     }
     assert.equal(statSync(join(repo, ".sandcastle", ".env")).mode & 0o777, 0o600, ".env must be 0600 every run");

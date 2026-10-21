@@ -107,9 +107,26 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   // Hash inputs are Dockerfile + entrypoint.sh (ADR-0007 — config is not an
-  // image input).
+  // image input). The pi-state manifests (#153) are recorded the same way the
+  // launcher records them after a verified build — via the module itself (a
+  // deterministic pi stub supplies the version), so build-if-needed + the
+  // pi-state gate both skip and the runner is exec'd.
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
+  const piStub = join(dir, "stub", "pi");
+  writeFileSync(piStub, '#!/usr/bin/env bash\nprintf "%s\\n" "1.3.0"\n');
+  chmodSync(piStub, 0o755);
+  spawnSync(
+    "bash",
+    [
+      "-c",
+      'source "$LIB" && ' +
+        'pi_state_write .sandcastle/.pi-state "$(pi_state_manifest .sandcastle/Dockerfile)" && ' +
+        'pi_state_write .sandcastle/.pi-state-afk "$(pi_state_manifest .sandcastle/Dockerfile.afk)"',
+      "fixture-pi-state",
+    ],
+    { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}` } },
+  );
   setEnv(dir, envContent);
   return dir;
 }

@@ -220,6 +220,14 @@ AFK_GUARD_EOF
   # Config files are NOT hash inputs (ADR-0007): they are mounted at container
   # start and copied in by the image's entrypoint wrapper — a provider or
   # advisor edit never rebuilds the image.
+  # pi-state gate (#153): pi floats at BUILD time; the manifest (host pi
+  # version; the AFK image bakes no pi-packages) is recorded after a verified
+  # build, and a host `pi update` forces a cache-defeating rebuild at the
+  # next bin/afk.sh launch.
+  PISTATE_AFK=".sandcastle/.pi-state-afk"
+  PI_MANIFEST="$(pi_state_manifest "$AFK_DF")"
+  PI_DRIFTED=0
+  pi_state_fresh "$PISTATE_AFK" "$PI_MANIFEST" || PI_DRIFTED=1
   AFK_INPUTS_CHANGED=0
   [[ -f "$HASH_FILE_AFK" && "$(cat "$HASH_FILE_AFK" 2>/dev/null)" != "$IMAGE_HASH_AFK" ]] && AFK_INPUTS_CHANGED=1
   if [[ "$SKIP_BUILD" -eq 1 ]]; then
@@ -231,12 +239,18 @@ AFK_GUARD_EOF
       warn "--skip-build is set and the AFK image $IMAGE_AFK does not exist yet — bin/afk.sh builds it on first launch (build-if-needed), or build now with:
   npx @ai-hero/sandcastle docker build-image --dockerfile .sandcastle/Dockerfile.afk --image-name $IMAGE_AFK"
     fi
-  elif image_up_to_date "$IMAGE_AFK" "$HASH_FILE_AFK" "$IMAGE_HASH_AFK"; then
+  elif image_up_to_date "$IMAGE_AFK" "$HASH_FILE_AFK" "$IMAGE_HASH_AFK" && pi_state_fresh "$PISTATE_AFK" "$PI_MANIFEST"; then
     info "AFK image $IMAGE_AFK is up to date — skipping build."
     info "(Force a rebuild: ./bin/afk.sh --rebuild)"
   else
+    FORCE=0
+    if [[ "$PI_DRIFTED" -eq 1 ]]; then
+      FORCE=1
+      info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
+      pi_state_diff "$PISTATE_AFK" "$PI_MANIFEST"
+    fi
     info "Building AFK image $IMAGE_AFK (dockerfile: .sandcastle/Dockerfile.afk, context: repo root)…"
-    image_build "$IMAGE_AFK" .sandcastle/Dockerfile.afk
+    image_build_maybe_forced "$IMAGE_AFK" "$FORCE" .sandcastle/Dockerfile.afk
 
     # Smoke tests (trimmed for the minimal AFK image: entrypoint, pi, gh,
     # perms). Config is NOT baked (ADR-0007) — the container gets it from the
@@ -256,5 +270,6 @@ AFK_GUARD_EOF
     docker run --rm --entrypoint gh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version >/dev/null \
       || die "gh missing in the AFK image — github-issues cannot work. (Stock ISSUE_TRACKER_TOOLS recipe should bake it.)"
     image_hash_write "$HASH_FILE_AFK" "$IMAGE_HASH_AFK"
+    pi_state_write "$PISTATE_AFK" "$PI_MANIFEST"
   fi
 }

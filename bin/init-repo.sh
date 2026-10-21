@@ -623,15 +623,32 @@ HASH_FILE=".sandcastle/.image-build-hash"
 # script to change --model/--thinking (tui.mts-only) never needs a rebuild.
 HASH_INPUTS=("$DF" .sandcastle/entrypoint.sh)
 IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")"
+# pi-state gate (#153): pi and the npm pi-packages float at BUILD time and
+# docker's layer cache keys on the command string — never the registry — so a
+# drift-triggered rebuild must DEFEAT the cache or it replays the frozen
+# `pi install` layer. The manifest (host pi version + the baked packages'
+# host-installed versions) is recorded after a verified build; a host
+# `pi update` / `pi update --extensions` forces the rebuild at the next
+# launcher launch (and this install-time gate keeps a re-run consistent).
+PISTATE=.sandcastle/.pi-state
+PI_MANIFEST="$(pi_state_manifest "$DF")"
+PI_DRIFTED=0
+pi_state_fresh "$PISTATE" "$PI_MANIFEST" || PI_DRIFTED=1
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
   info "  npx @ai-hero/sandcastle docker build-image"
-elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH"; then
+elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH" && pi_state_fresh "$PISTATE" "$PI_MANIFEST"; then
   info "Sandbox image ${IMAGE} is up to date — skipping build + smoke tests."
   info "(Force a rebuild: rm $HASH_FILE && npx @ai-hero/sandcastle docker build-image)"
 else
+  FORCE=0
+  if [[ "$PI_DRIFTED" -eq 1 ]]; then
+    FORCE=1
+    info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
+    pi_state_diff "$PISTATE" "$PI_MANIFEST"
+  fi
   info "Building sandbox image ${IMAGE} (context: .sandcastle/)…"
-  image_build "$IMAGE"
+  image_build_maybe_forced "$IMAGE" "$FORCE"
 
   # Smoke test: pi + the entrypoint wrapper inside ${IMAGE}… (the image sets
   # ENTRYPOINT [sandcastle-entrypoint.sh, sleep infinity] — override it for
@@ -721,6 +738,7 @@ else
 
   info "Egress note: the image reaches the copied providers' endpoints at run time using the env keys in $ENV_FILE (loopback addresses were translated to host.docker.internal — see the README's Host prerequisites)."
   image_hash_write "$HASH_FILE" "$IMAGE_HASH"
+  pi_state_write "$PISTATE" "$PI_MANIFEST"
 fi
 
 # --- done ------------------------------------------------------------------------
@@ -749,7 +767,9 @@ Interactive slice:
   - Extensions live in .sandcastle/.pi/extensions (loose files, tracked in git)
     and are synced into the container at every TUI start — edit them in the
     repo and just relaunch, no rebuild. The ${#NPM_EXTENSIONS[@]} npm
-    pi-packages are baked into the image (rebuild = re-run this script).
+    pi-packages are baked into the image; a host `pi update --extensions`
+    (or `pi update`) is detected at the next bin/tui.sh / bin/afk.sh start,
+    which forces a cache-defeating rebuild (#153) — no hand-run command.
   - Your pi context files (APPEND_SYSTEM.md / AGENTS.md) are copied from
     ~/.pi/agent into .sandcastle/.pi/agent (tracked in git), baked into the
     image and re-synced at every TUI start — pi loads them at user scope, so

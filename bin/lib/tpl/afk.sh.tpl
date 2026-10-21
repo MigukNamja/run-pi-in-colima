@@ -13,7 +13,11 @@
 # launcher; ""/!command/literal refuse; spec §4.3). Builds the AFK image from
 # Dockerfile.afk only when its inputs changed (hash: .image-build-hash-afk,
 # the same build-if-needed module (bin/lib/imagebuild.sh) bin/init-repo.sh
-# sources, so the two never disagree), smoke-tests a fresh build (gh present,
+# sources, so the two never disagree) or the host's pi state drifted since
+# the last build (pi-state gate #153: pi floats to the registry at build
+# time; a host `pi update` forces a CACHE-DEFEATING rebuild at the next
+# launch — a cached replay would keep the frozen pi layer), smoke-tests a
+# fresh build (gh present,
 # pi config dir writable, entrypoint wrapper in place — config is NOT baked,
 # ADR-0007: models.json/advisor.json are mounted at container start and
 # copied in by the wrapper),
@@ -87,14 +91,32 @@ H="$(image_hash_compute "$DF" "$EPI")"
 # Config files are NOT hash inputs (ADR-0007): they are mounted at container
 # start and copied in by the image's entrypoint wrapper — a provider or
 # advisor edit never rebuilds the image.
+# pi-state gate (#153): pi itself floats at BUILD time (`npm install -g`), and
+# docker's layer cache keys on the command string — never the registry — so a
+# drift-triggered rebuild must DEFEAT the cache or it replays the frozen pi
+# layer. The AFK image bakes no pi-packages (no `pi install` layer —
+# pi_state_packages finds none), so the manifest is the host pi version only;
+# a host `pi update` is followed at the next launch. Recorded in
+# .sandcastle/.pi-state-afk at build time.
+PISTATE=.sandcastle/.pi-state-afk
+MANIFEST="$(pi_state_manifest "$DF")"
+PI_DRIFTED=0
+pi_state_fresh "$PISTATE" "$MANIFEST" || PI_DRIFTED=1
 
-# --- build ONE-TIME / only when inputs changed (hash written only after a
-# --- fully verified build, so a failed build retries next time) ------------------
-if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H"; then
+# --- build ONE-TIME / only when inputs changed or pi-state drifted (hash and
+# --- state written only after a fully verified build, so a failed build
+# --- retries next time) ----------------------------------------------
+if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H" && pi_state_fresh "$PISTATE" "$MANIFEST"; then
   info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
 else
+  FORCE="$REBUILD"
+  if [[ "$PI_DRIFTED" -eq 1 ]]; then
+    FORCE=1
+    info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
+    pi_state_diff "$PISTATE" "$MANIFEST"
+  fi
   info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
-  image_build_maybe_forced "$IMG" "$REBUILD" "$DF"   # --rebuild defeats the layer cache, verifies the ID changed (#153)
+  image_build_maybe_forced "$IMG" "$FORCE" "$DF"   # FORCE=1: --rebuild or pi-state drift — defeats the layer cache, verifies the ID changed (#153)
 
   # Smoke test — shape check + container probes (a bad rebuild must fail
   # here, not burn a headless run). pi --version is warn-only, as before.
@@ -112,7 +134,8 @@ else
   ' || die "smoke test failed in $IMG (gh=2, perms=3, entrypoint=4) — inspect: docker run --rm --entrypoint sh $IMG"
   info "smoke test passed (gh present, pi config dir writable, config not baked, entrypoint wrapper in place)."
   image_hash_write "$HASHF" "$H"
-  info "wrote $HASHF (next run skips the build)."
+  pi_state_write "$PISTATE" "$MANIFEST"
+  info "wrote $HASHF + $PISTATE (next run skips the build)."
 fi
 
 # --- AFK: works the ticket queue headlessly --------------------------------------

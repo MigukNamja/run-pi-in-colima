@@ -26,10 +26,10 @@
     },
     "A3_depth": {
       "afk": {
-        "loc": 120
+        "loc": 143
       },
       "afkslice": {
-        "loc_per_fn": 260
+        "loc_per_fn": 275
       },
       "clean": {
         "loc_per_fn": 33
@@ -38,7 +38,7 @@
         "loc_per_fn": 19
       },
       "dockerignore": {
-        "loc_per_fn": 39
+        "loc_per_fn": 41
       },
       "envcheck": {
         "loc_per_fn": 33
@@ -53,16 +53,16 @@
         "loc_per_fn": 83
       },
       "imagebuild": {
-        "loc_per_fn": 15
+        "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 405
+        "loc_per_fn": 415
       },
       "interactiveslice": {
         "loc_per_fn": 238
       },
       "keygate": {
-        "loc_per_fn": 97
+        "loc_per_fn": 98
       },
       "launchers": {
         "loc_per_fn": 97
@@ -86,7 +86,7 @@
         "loc_per_fn": 25
       },
       "tui": {
-        "loc": 130
+        "loc": 153
       }
     },
     "A4_edges": [
