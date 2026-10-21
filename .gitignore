@@ -9,9 +9,3 @@ tmp/
 # Research notes live on the host only (md + md2html twins). The code comments
 # and README that cite them are written for this checkout, not for a clone.
 docs/research/
-
-# prototype/run artifacts (never commit; evidence lives in ticket comments)
-.sandcastle/channel-state
-.sandcastle/sandbox-id
-.sandcastle/logs/
-.sandcastle/fork-debug.log

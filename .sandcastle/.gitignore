@@ -8,3 +8,8 @@ node_modules/
 models.json
 advisor.json
 ssh/
+
+# prototype/run artifacts (never commit; evidence lives in ticket comments)
+channel-state
+sandbox-id
+fork-debug.log
