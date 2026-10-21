@@ -515,11 +515,13 @@ test("ref: malformed ${} fails", () => {
 // The key gate's canonical refusal (#56): the exact wording lives only in
 // bin/lib/envcheck.sh; the two structural tests below assert the adapters
 // call it instead of carrying their own classify/die loops.
-test("installer sources the lib; provider keys gate via env_require_provider_keys, GH_TOKEN stays separate", () => {
-  // #131: the validation matrix moved into the key-gate phase module.
+test("the key-gate phase sources the lib; provider keys gate via env_require_provider_keys, GH_TOKEN stays separate", () => {
+  // #131: the validation matrix moved into the key-gate phase module; #154
+  // then removed the installer's vestigial source line (the installer calls
+  // nothing from this lib — the phase sources its own dependencies).
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(KEYGATE, "utf8");
-  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envcheck\.sh"$/m, "installer must source bin/lib/envcheck.sh");
+  assert.match(phase, /^source "\$KEYGATE_DIR\/envcheck\.sh"/m, "the key-gate phase must source bin/lib/envcheck.sh");
   assert.match(phase, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "all copied-provider keys in ONE combined call (#91)");
   assert.match(phase, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN keeps its own canonical env_require_key refusal");
   for (const [name, body] of [["installer", src], ["key-gate phase", phase]]) {

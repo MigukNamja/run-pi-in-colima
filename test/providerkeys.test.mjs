@@ -446,10 +446,12 @@ test("the owner classifies through envcheck.sh and never re-implements the ref s
 // --- the installer wiring (#91) ----------------------------------------------
 
 test("the installer parses EVERY provider and refuses in ONE message", () => {
-  // #131: the parse + the matrix moved into the key-gate phase module.
+  // #131: the parse + the matrix moved into the key-gate phase module; #154
+  // then removed the installer's vestigial source line (the installer calls
+  // nothing from the parse owner — the phase sources its own dependencies).
   const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/providerkeys\.sh"$/m, "installer must source the parse owner");
+  assert.match(phase, /^source "\$KEYGATE_DIR\/providerkeys\.sh"/m, "the key-gate phase must source the parse owner");
   assert.match(phase, /pk_parse "\$MODELS_SRC" \\/, "the parse must be unscoped — every provider (copy-all)");
   assert.match(phase, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "one combined gate call");
   assert.match(phase, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN stays an always-demanded separate check");

@@ -201,12 +201,14 @@ test("canonical template without a marker line is rejected loudly (fail-closed)"
   });
 });
 
-test("installer sources the lib, its template carries the marker, and the unconditional rewrite is gone", () => {
-  // #131: the template assembly + rewrite moved into the key-gate phase module.
+test("the key-gate phase sources the lib, its template carries the marker, and the unconditional rewrite is gone", () => {
+  // #131: the template assembly + rewrite moved into the key-gate phase module;
+  // #154 then removed the installer's vestigial source line (the installer
+  // calls nothing from this lib — the phase sources its own dependencies).
   const src = readFileSync(INSTALLER, "utf8");
   const lib = readFileSync(LIB, "utf8");
   const phase = readFileSync(KEYGATE, "utf8");
-  assert.match(src, /^source "\$SCRIPT_DIR\/lib\/envexample\.sh"$/m, "installer must source bin/lib/envexample.sh");
+  assert.match(phase, /^source "\$KEYGATE_DIR\/envexample\.sh"/m, "the key-gate phase must source bin/lib/envexample.sh");
   assert.match(lib, /canonical_env_template\(\)/, "the canonical assembly lives beside the writer, fed by the parse owner (#90)");
   assert.match(phase, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the key-gate phase must assemble the template from the parse-derived names");
   assert.ok(lib.includes(MARKER_PREFIX), "canonical template must carry the issue-tracker marker");

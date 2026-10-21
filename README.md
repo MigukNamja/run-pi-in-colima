@@ -3,7 +3,11 @@
 One installer run provisions everything (docs/specs/install-refactor.md, #24):
 `bin/init-repo.sh` writes both slices — the interactive pi TUI and the
 unattended AFK loop — plus both launchers (`bin/tui.sh`, `bin/afk.sh`), and
-builds both images. You pick the mode purely at run time. Both share the same
+builds both images. It also provisions the ephemeral shared human location
+`tmp/` at the repo root (plus its root-`.gitignore` line, so it is never a
+git object): the place where the agent drops finding files and reports for
+you — unlike `/tmp` it survives container restarts. You pick the mode purely
+at run time. Both share the same
 Docker sandbox (colima) and key posture: one key per copied provider, derived
 from the provider's name (`<PROVIDER>_API_KEY`), plus `GH_TOKEN`, live in
 `.sandcastle/.env` (chmod 600, gitignored) — never exported on the host, never
@@ -151,7 +155,17 @@ ship (envcheck.sh, herdrrelease.sh — bin/init-repo.sh itself is kept), the ins
 (`afk`, `sandcastle` — your own script entries are kept), and the root
 .dockerignore's installer-added entries (the file is removed entirely when
 nothing of yours remains), plus the @ai-hero/sandcastle, tsx and zod
-devDependencies. --clean asks for typed confirmation (non-interactive
+devDependencies. One thing survives --clean on purpose: the ephemeral shared
+human location `tmp/` and its root-`.gitignore` line — tmp/ is a human
+communication channel, not installer machinery (files you may not have read
+are never destroyed), and removing a generic `tmp/` line could un-ignore a
+tmp/ directory of your own. This is a deliberate divergence from the
+installer-added .dockerignore entries, which --clean removes (marker-scoped):
+those are build plumbing; --clean otherwise never touches the root
+.gitignore at all. When a `tmp/` (or `tmp`, `/tmp/`, `/tmp` — including
+trailing-space and CRLF variants, which git treats identically) line of
+yours was already present, the installer added nothing at all.
+--clean asks for typed confirmation (non-interactive
 callers must pass --yes; without a TTY and --yes it aborts). The built
 docker images live outside the repo; the script prints the `docker rmi`
 commands for both tags.

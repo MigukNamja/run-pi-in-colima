@@ -10,8 +10,9 @@
       "envcheck": 0,
       "envexample": 0,
       "herdrrelease": 0,
+      "humantmp": 0,
       "imagebuild": 0,
-      "init-repo": 16,
+      "init-repo": 14,
       "interactiveslice": 2,
       "keygate": 3,
       "launchers": 2,
@@ -47,6 +48,9 @@
       },
       "herdrrelease": {
         "loc_per_fn": 32
+      },
+      "humantmp": {
+        "loc_per_fn": 83
       },
       "imagebuild": {
         "loc_per_fn": 15
@@ -136,11 +140,7 @@
       ],
       [
         "init-repo",
-        "envcheck"
-      ],
-      [
-        "init-repo",
-        "envexample"
+        "humantmp"
       ],
       [
         "init-repo",
@@ -165,10 +165,6 @@
       [
         "init-repo",
         "nodedeps"
-      ],
-      [
-        "init-repo",
-        "providerkeys"
       ],
       [
         "init-repo",

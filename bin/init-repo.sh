@@ -109,7 +109,8 @@
 #   --clean runs none of the above: it uninstalls instead — removes .sandcastle/
 #   (after a confirmation prompt, unless --yes) and the devDependencies this
 #   script adds (@ai-hero/sandcastle, tsx, zod), then exits. The built docker
-#   image is left in place (a `docker rmi` hint is printed).
+#   image is left in place (a `docker rmi` hint is printed). tmp/ + its root-
+#   .gitignore line are deliberately left: a human channel, not machinery (#154).
 #
 # Re-running is idempotent: existing .sandcastle files are kept, tui.mts +
 # bin/tui.sh and main.mts + bin/afk.sh are regenerated (so new script features
@@ -225,15 +226,9 @@ source "$SCRIPT_DIR/lib/dockerignore.sh"
 # --- with the failed first attempt fully discarded (the old BSD-first line
 # --- captured a GNU filesystem dump + size concatenated on Linux) ----------
 source "$SCRIPT_DIR/lib/statsize.sh"
-# --- .env.example rewrite policy (issue #37, M4): canonical header enforced
-# --- every run; the issue-tracker block below the marker is user-owned and
-# --- preserved across re-runs (spec §6 + the setup doc's edit instruction,
-# --- reconciled) --------------------------------------------------------------
-source "$SCRIPT_DIR/lib/envexample.sh"
-# --- .env secret-value gate helpers (issue #39, M8+M9): quote-aware
-# --- placeholder/empty classification shared by the installer gate and the
-# --- shipped bin/afk.sh preflight --------------------------------------------
-source "$SCRIPT_DIR/lib/envcheck.sh"
+# --- the ephemeral shared human location (issue #154): tmp/ at the target
+# --- repo's root + its root-.gitignore line; the call site owns messaging ---
+source "$SCRIPT_DIR/lib/humantmp.sh"
 # --- the sandbox credential (ADR-0008): deploy-key classification, asset
 # --- generation and the host identity assertion — shared by the installer and
 # --- both launchers, so the three entry points cannot drift.
@@ -242,11 +237,6 @@ source "$SCRIPT_DIR/lib/deploykey.sh"
 # --- seen by the host and the sandbox, so esbuild's platform must match this
 # --- host — the installer repairs it, the launchers refuse with the fix.
 source "$SCRIPT_DIR/lib/nodedeps.sh"
-# --- the provider parse (issue #90): the single owner of what models.json
-# --- declares — required key names, keyless / no-credential buckets and
-# --- violations; the gate, the env template and both launcher renders draw
-# --- their names from it -------------------------------------------------------------
-source "$SCRIPT_DIR/lib/providerkeys.sh"
 # --- secret-literal gate matcher (issue #40, M10): word-bounded key shapes
 # --- (prose like "risk-12345678" no longer fails provisioning; real keys —
 # --- including modern sk-proj/sk-svcacct — still trip it, fail-closed) -----
@@ -480,6 +470,15 @@ git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name
 # --- the phase modules that call it source it themselves. The installer's own
 # --- call site (the interactive scaffold) is below, and it reaches the gate
 # --- through the lib it already sources at the top.
+
+# --- the ephemeral shared human location (issue #154): tmp/ at the repo root,
+# --- where the agent drops files the human should see (GLOSSARY; never a git
+# --- object; #35 merge posture; --clean leaves dir + line — human channel).
+HT_STATUS="$(ensure_human_tmp)" || die "could not provision tmp/ — see the error above"
+case "$HT_STATUS" in
+  created)  info "created tmp/ (the ephemeral shared human location — the agent places files here for you) and .gitignore ignoring it — commit .gitignore" ;;
+  appended) info "added tmp/ to .gitignore (the ephemeral shared human location) — your existing lines are kept" ;;
+esac
 
 # --- 1) repo dependencies ----------------------------------------------------
 info "Ensuring npm package.json + devDependencies ($REPO)…"
