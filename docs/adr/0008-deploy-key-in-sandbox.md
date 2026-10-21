@@ -1,6 +1,7 @@
 # ADR-0008: The sandbox holds this repo's read-write deploy key
 
-**Status:** Accepted · 2026-10-20 · supersedes [research `per-repo-deploy-key.md` §4](../research/per-repo-deploy-key.md) (which rejected the same option as "C"), the recommendation being reversed by owner decision the same day.
+**Status:** Superseded by [ADR-0012](0012-pat-is-the-sandbox-git-credential.md) · 2026-10-21 — the SSH deploy-key architecture this ADR introduced (`.sandcastle/ssh/` asset set, the `bin/lib/deploykey.sh` preflight, the SSH transport) is removed; the fine-grained PAT is the sandbox's only credential, over HTTPS. Retained below unmodified as the record of what shipped and why.
+**Was:** Accepted · 2026-10-20 · supersedes [research `per-repo-deploy-key.md` §4](../research/per-repo-deploy-key.md) (which rejected the same option as "C"), the recommendation being reversed by owner decision the same day.
 **Amends:** [ADR-0002](0002-env-single-source-no-inheritance.md) — a file carrier joins the `.env` carrier for exactly one secret.
 
 ## Context

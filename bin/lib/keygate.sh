@@ -213,12 +213,11 @@ grep -q '^\.pi-state-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.
 # from the index while keeping the working-tree copies — this keeps them ignored.)
 grep -q '^models\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'models.json' >> "$ENV_DIR/.gitignore"
 grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'advisor.json' >> "$ENV_DIR/.gitignore"
-# The sandbox's git credential (ADR-0008): the deploy key copy + its ssh_config
-# and pinned known_hosts are generated every run and must NEVER be a git object.
-# The whole directory is ignored, not just the key — a half-ignored asset set is
-# the failure mode where `config` gets committed and points at a key path that
-# only exists after an install.
-grep -q '^ssh/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'ssh/' >> "$ENV_DIR/.gitignore"
+# Git credential (ADR-0012): the sandbox's git credential is the fine-grained
+# PAT (GH_TOKEN) over HTTPS — baked into the images (Dockerfile[.afk], system
+# gitconfig), nothing generated per-run, so no ssh/ line is emitted here. A
+# pre-ADR-0012 provision's own .gitignore already carries one; the emitter
+# never deletes, so those repos keep ignoring their legacy leftovers.
 
 # Validation matrix (spec §6, #24+#91): required = every key the copied
 # providers declare (canonical-validated names from the parse owner) +
@@ -250,8 +249,9 @@ info "key check OK: $ENV_FILE has all required keys (values not shown)."
 #   unknown               anything else — installation/app tokens, or a typo.
 #
 # gho_ is what `gh auth login` leaves behind, so it is the shape a careful user
-# ends up with by accident. It is the widest credential in the sandbox: a
-# deploy key can only push THIS repo, while an OAuth token can rename it.
+# ends up with by accident. It is the widest credential in the sandbox: since
+# ADR-0012 the fine-grained PAT (the token this gate demands) is scoped to THIS
+# repo by the token page, while an OAuth token can rename everything you own.
 kg_gh_token_shape() {
   case "$1" in
     github_pat_*)     echo fine-grained ;;
@@ -263,10 +263,13 @@ kg_gh_token_shape() {
 }
 
 # kg_gh_token_posture ENV_FILE — report the scope class and, when the token is
-# account-wide, say exactly why that undercuts the deploy key and how to fix it.
-# A warning, not a refusal: a working token must never block provisioning, and
-# GitHub may add prefixes we cannot know. The point is that nobody should end up
-# with a wide token in the sandbox without having been told.
+# account-wide, say exactly why that undercuts the sandbox's whole credential
+# model and how to fix it. A warning, not a refusal: a working token must never
+# block provisioning, and GitHub may add prefixes we cannot know. The point is
+# that nobody should end up with a wide token in the sandbox without having been
+# told. Since ADR-0012 the PAT is the sandbox's ONLY credential — git over
+# HTTPS (Contents: write) and the GitHub API (Issues: write) both ride it — so
+# an account-wide token hands the sandbox every repo you can reach.
 kg_gh_token_posture() {
   local f="$1" raw v shape
   raw="$(grep -E '^GH_TOKEN=' "$f" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
@@ -279,12 +282,11 @@ kg_gh_token_posture() {
       info "  prefix cannot show which repositories it was scoped to, so confirm the selection"
       info "  lists only this repo: https://github.com/settings/personal-access-tokens (#140)" ;;
     classic-oauth|classic-personal|classic-user-server)
-      warn "GH_TOKEN is an ACCOUNT-WIDE $shape token, not a repo-scoped fine-grained PAT."
-      warn "  It can act as you on every repo you can reach — the deploy key's whole"
-      warn "  point (only this repo, push-only) is undone by the credential beside it."
+      warn "GH_TOKEN is an ACCOUNT-WIDE $shape token — the sandbox's ONLY credential."
+      warn "  It can act as you on every repo you can reach: push, rename, delete."
       warn "  Fix: https://github.com/settings/personal-access-tokens/new → only this repo,"
-      warn "  Issues: Read and write + Contents: Read + Actions: Read-only (workflow runs);"
-      warn "  paste it into .sandcastle/.env as GH_TOKEN."
+      warn "  Issues: Read and write + Contents: Read and write (git push) + Actions:"
+      warn "  Read-only (workflow runs); paste it into .sandcastle/.env as GH_TOKEN."
       warn "  (A gho_ token is normally gh CLI's own login — replacing the .env copy does not"
       warn "  affect gh on your host.)" ;;
     *)

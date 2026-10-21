@@ -40,7 +40,7 @@ const INTERACTIVE_REQUIRED = [
   ".image-build-hash-afk",
   ".pi-state", // pi-state freshness manifests (#153) — build state, not context
   ".pi-state-afk",
-  "ssh/", // private deploy key (ADR-0008)
+  "ssh/", // legacy deploy-key dir (pre-ADR-0012 leftovers stay ignored)
 ];
 const ROOT_REQUIRED = [
   "node_modules",
@@ -53,7 +53,7 @@ const ROOT_REQUIRED = [
   ".sandcastle/.image-build-hash-afk",
   ".sandcastle/.pi-state", // pi-state freshness manifests (#153)
   ".sandcastle/.pi-state-afk",
-  ".sandcastle/ssh/", // private deploy key (ADR-0008)
+  ".sandcastle/ssh/", // legacy deploy-key dir (pre-ADR-0012 leftovers stay ignored)
 ];
 
 // Run the helper: `ensure_dockerignore FILE ENTRY...` in a bash that sources

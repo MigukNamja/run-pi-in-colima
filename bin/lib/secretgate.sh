@@ -63,16 +63,15 @@ json_apikey_literal_in() {
   grep -Eiq 'api[_-]?key"[[:space:]]*:[[:space:]]*"[^$]' "$1"
 }
 
-# deploy_key_literal_in FILE (ADR-0008 §3)
-#   Exits 0 when FILE carries a PRIVATE KEY PEM header — this repo now ships a
-#   real key into the sandbox, so the generated-tree gate must recognise the
-#   shape it is protecting. Only the OpenSSH header is matched: an RSA PEM
-#   that bin/lib/deploykey.sh already refuses at install time would be a
-#   second, quieter way to pass. Prose mentions (this comment, ADR-0008, the
-#   rotation spec, whose tests assert the header is ABSENT from output) never
-#   contain the header as a standalone line, so they do not trip it.
-#   Missing files are skipped (exit 1), same contract as the matchers above.
-deploy_key_literal_in() {
+# private_key_literal_in FILE
+#   Exits 0 when FILE carries a PRIVATE KEY PEM header — key material must
+#   never be a committed or generated git object (general discipline since
+#   ADR-0012 retired the in-sandbox deploy key: the sandbox holds no key at
+#   all, so ANY private key here is out of place). Prose mentions (this
+#   comment, the ADRs) never contain a header as a standalone line, so they
+#   do not trip it. Missing files are skipped (exit 1), same contract as the
+#   matchers above.
+private_key_literal_in() {
   [[ -f "$1" ]] || return 1
   grep -Eq '^-----BEGIN (OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY-----$' "$1"
 }
@@ -91,11 +90,10 @@ secret_literal_gate() {
     if secret_literal_in "$f"; then
       die "SECRET LITERAL detected in $f — generated files must reference env vars, never key values. Remove it before building."
     fi
-    # ADR-0008 §3: this repo now carries a real key into the sandbox, so the
-    # gate recognises the shape it protects. A committed private key is the
-    # one leak that hands away write access to this repo forever.
-    if deploy_key_literal_in "$f"; then
-      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (ADR-0008: .sandcastle/ssh/ is gitignored and generated at install time)."
+    # A committed private key is the one leak that hands away write access to
+    # this repo forever — the sandbox holds no key at all (ADR-0012).
+    if private_key_literal_in "$f"; then
+      die "PRIVATE KEY detected in $f — key material must never be a committed or generated git object (the sandbox carries no key; ADR-0012)."
     fi
   done
 }

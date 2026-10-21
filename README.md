@@ -275,8 +275,9 @@ section):
 Reads this repo's GitHub Issues, works them one at a time (stock
 github-issues tracker; label filter lives in .sandcastle/prompt.md), closes
 each with a what-was-done comment, merges to head. Same key posture as the
-TUI; the sandbox holds this repo's read-write deploy key (ADR-0008) — the
-run can push, so review the branch before you keep it (below).
+TUI; the sandbox's one git credential is the repo-scoped fine-grained PAT
+(ADR-0012) — the run can push, so review the branch before you keep it
+(below).
 
 ## Recommended flow for large changes (wayfinder → to-spec → to-tickets → implement → code-review)
 
@@ -301,26 +302,27 @@ ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying)
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - What enters the container via Sandcastle's .sandcastle/.env -> container env
   chain: one key per copied provider that declares an env-var reference
-  (named `<PROVIDER>_API_KEY` by derivation), plus the dedicated GitHub
-  token (scoped to this repo's issue/PR work — use a fine-grained PAT with
-  issues:write + contents:read + actions:read, and set its Repository access
-  to Only select repositories → this repo — the installer can classify the
-  token's kind but cannot see the selection, so confirm it on the token page
+  (named `<PROVIDER>_API_KEY` by derivation), plus the GitHub token — the
+  sandbox's ONE credential, for the GitHub API AND for git over HTTPS
+  (ADR-0012): use a fine-grained PAT with issues:read-write +
+  contents:read-write (git push) + actions:read, and set its Repository
+  access to Only select repositories → this repo — the installer can
+  classify the token's kind but cannot see the selection, so confirm it on
+  the token page
   (https://github.com/settings/personal-access-tokens): an AFK agent cannot
-  otherwise see whether the CI run its own push started passed; a deploy key
-  cannot call the API, so this one credential stays). Host
+  otherwise see whether the CI run its own push started passed. Host
   env values are explicitly scrubbed before container start, so nothing else
   rides in through the environment.
 - What is mounted: your working tree (bind-mounted — edits/commits land on
   your current branch), your host skills dir (~/.agents/skills, read-only),
-  your host agent registry (~/.pi/agent/agents, read-only, at
-  /home/agent/.pi/agent/agents — ADR-0009), and `.sandcastle/ssh/`
-  (generated at install, read-only, at /home/agent/.ssh).
-- The container's git credential is this repo's READ-WRITE deploy key and
-  nothing else (ADR-0008): it cannot touch another repo, and it cannot call
-  the GitHub API. It CAN push to this repo — so the morning review is a
-  discipline you must keep, not a wall that stops you. `git log`/`git diff`
-  before you push or merge.
+  and your host agent registry (~/.pi/agent/agents, read-only, at
+  /home/agent/.pi/agent/agents — ADR-0009).
+- The container's git credential is this repo's fine-grained PAT and
+  nothing else (ADR-0012): the baked credential helper answers only for
+  github.com, and SSH→HTTPS URL rewrites keep an SSH-shaped origin working
+  over the PAT. No SSH key ships in the sandbox. It CAN push to this repo —
+  so the morning review is a discipline you must keep, not a wall that
+  stops you. `git log`/`git diff` before you push or merge.
 - Sandcastle ships NO egress firewall (its docker lifecycle has no --cap-add
   passthrough, so init-firewall.sh can't run). The container boundary + scoped
   key + no-push rule is the data boundary. Treat repo content as untrusted.

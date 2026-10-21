@@ -36,8 +36,8 @@
 # The constants are CI-enforced (test/pimirror.test.mjs: freshness of the
 # stamp constants) — a template edit fails the suite until they are
 # re-derived deliberately, in the same commit as the template change.
-PIMIRROR_TPL_SHA_DOCKERFILE="6cd6d3fbf3aaf3383b4716a905bd893a15e7c9a6db757c6aad90f42f9219048d"
-PIMIRROR_TPL_SHA_DOCKERFILE_AFK="672dac2ee5e0880808eb2fba1046c781a8d72499efc10e1600d17eaf410276dc"
+PIMIRROR_TPL_SHA_DOCKERFILE="2e4ce928d7cc63772e848b18f13a4a3cf607b70b58c5f8e8b2e2e2b61cf3b105"
+PIMIRROR_TPL_SHA_DOCKERFILE_AFK="679d644e60f3363c973da6ca54a96912e12925dbe83bb59eebfa3894bd3e1c98"
 
 # pimirror_stamp_line TPLNAME SHA
 #   Prints the stamp comment appended to a rendered Dockerfile.

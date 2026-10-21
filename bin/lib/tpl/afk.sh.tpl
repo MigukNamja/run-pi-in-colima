@@ -62,14 +62,10 @@ env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; w
 env_require_provider_keys "$ENVF" __PROVIDER_KEY_NAMES__   # collect-all: one refusal names every bad key
 env_require_key "$ENVF" GH_TOKEN         # the AFK slice's token — byte-identical refusal since #56
 env_assert_key_agreement "$MODELS" __PROVIDER_KEY_NAMES__  # module-owned (#126): ""/!command/literal refuse; declared refs == baked names
-# --- sandbox git credential (ADR-0008): the deploy-key asset set is generated
-# --- by bin/init-repo.sh and bind-mounted read-only at /home/agent/.ssh. Local
-# --- checks only (no ssh probe — a launch must not depend on GitHub being up),
-# --- and BEFORE the image build, so a missing/half-written set costs nothing.
-source bin/lib/deploykey.sh \
-  || die "bin/lib/deploykey.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-dk_paths "$(basename "$PWD")"
-dk_require_ready
+# --- sandbox git credential (ADR-0012): none to preflight — the repo-scoped
+# --- fine-grained PAT (GH_TOKEN, from the .env gate above) is the credential,
+# --- and the credential helper + SSH→HTTPS URL rewrites are baked into the
+# --- image at build time (system gitconfig; the smoke test probes them).
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
@@ -138,14 +134,21 @@ else
   # baked (ADR-0007) — the container gets it from the run-time mount via the
   # entrypoint wrapper, so the image checks cover the wrapper and the empty
   # config dir only. (No byte-compare: the mount is trusted.)
-  info "Smoke test: gh + perms + entrypoint inside $IMG ..."
+  info "Smoke test: gh + perms + entrypoint + git credential inside $IMG ..."
   docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMG" -c '
     gh --version >/dev/null 2>&1 || exit 2
     test -x /usr/local/bin/sandcastle-entrypoint.sh || exit 4
     test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json || exit 3
     pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
-  ' || die "smoke test failed in $IMG (gh=2, perms=3, entrypoint=4) — inspect: docker run --rm --entrypoint sh $IMG"
-  info "smoke test passed (gh present, pi config dir writable, config not baked, entrypoint wrapper in place)."
+    # ADR-0012: the baked git credential must actually WORK, not merely exist —
+    # run the helper matrix (github.com answers, other hosts stay silent) and
+    # assert the SSH→HTTPS rewrites are in the system gitconfig.
+    printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -qx "password=smoke-dummy" || exit 5
+    printf "protocol=https\nhost=evil.example\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -q . && exit 5
+    git config --system --get credential.helper | grep -qx sandcastle || exit 5
+    git config --system --get-regexp "^url\\..*insteadof$" | grep -q "https://github.com/" || exit 5
+  ' || die "smoke test failed in $IMG (gh=2, perms=3, entrypoint=4, git credential=5) — inspect: docker run --rm --entrypoint sh $IMG"
+  info "smoke test passed (gh present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired)."
   image_hash_write "$HASHF" "$H"
   pi_state_write "$PISTATE" "$MANIFEST"
   info "wrote $HASHF + $PISTATE (next run skips the build)."

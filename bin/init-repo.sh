@@ -228,10 +228,6 @@ source "$SCRIPT_DIR/lib/statsize.sh"
 # --- the ephemeral shared human location (issue #154): tmp/ at the target
 # --- repo's root + its root-.gitignore line; the call site owns messaging ---
 source "$SCRIPT_DIR/lib/humantmp.sh"
-# --- the sandbox credential (ADR-0008): deploy-key classification, asset
-# --- generation and the host identity assertion — shared by the installer and
-# --- both launchers, so the three entry points cannot drift.
-source "$SCRIPT_DIR/lib/deploykey.sh"
 # --- shared node_modules platform guard (issue #138): the bind-mounted tree is
 # --- seen by the host and the sandbox, so esbuild's platform must match this
 # --- host — the installer repairs it, the launchers refuse with the fix.
@@ -295,7 +291,6 @@ SHIPPED_FILES=(
   "bin/lib/herdrrelease.sh" # launcher helper (#20): herdr pane-release seam
   "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
   "bin/lib/pimirror.sh"     # launcher helper (ADR-0010, #153): host-version pins
-  "bin/lib/deploykey.sh"    # launcher helper (ADR-0008): sandbox git-credential preflight
   "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
 )
 
@@ -431,20 +426,21 @@ fi
 # --- PK_REQUIRED_LIST.
 phase_key_gate
 
-# #148: cd BEFORE the deploy-key block — dk_write_assets writes cwd-relative (.sandcastle/ssh/).
+# #148: cd BEFORE any cwd-relative writes — the phase blocks below write
+# --- repo-relative paths (.sandcastle/…).
 cd "$REPO"
 
-# --- the sandbox's git credential (ADR-0008): classify the host deploy key,
-# --- ASSERT it authenticates as this repo (not an account — research §6.2),
-# --- then write .sandcastle/ssh/ {pi-deploy-key, config, known_hosts}. Runs
-# --- before any build so a wrong key costs nothing but the probe, and before
-# --- the slices render (both runners mount that directory).
-dk_paths "$(basename "$REPO")"
-dk_require_file "$DK_KEY_SRC" "host preflight"
-dk_host_identity
-dk_write_assets
-dk_report
-
+# --- the sandbox's git credential (ADR-0012): the repo-scoped fine-grained
+# --- PAT (GH_TOKEN, from the key gate above) over HTTPS; the credential
+# --- helper + SSH→HTTPS URL rewrites are baked into both images at build
+# --- time (Dockerfile[.afk], system gitconfig). Nothing to generate here —
+# --- but a pre-ADR-0012 provision may have left a .sandcastle/ssh/ asset set
+# --- (a private-key copy) behind. It is INERT (nothing mounts it anymore)
+# --- and still gitignored; never delete user-machine state destructively, so
+# --- point at it and move on.
+if [[ -d .sandcastle/ssh ]]; then
+  info "legacy .sandcastle/ssh/ deploy-key assets found (pre-ADR-0012 provision) — no longer used or mounted; safe to delete: rm -rf .sandcastle/ssh"
+fi
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
@@ -818,9 +814,10 @@ Both slices:
   - Keys come only from .sandcastle/.env (every key the copied providers
     declare, plus GH_TOKEN — 0600, gitignored). Host env values are never
     inherited.
-  - The container's git credential is THIS REPO's read-write deploy key
-    only (ADR-0008): .sandcastle/ssh/ is generated here and mounted
-    read-only at /home/agent/.ssh. Nothing account-wide rides along.
+  - The container's ONE git credential is the repo-scoped fine-grained PAT
+    (GH_TOKEN from .sandcastle/.env) over HTTPS (ADR-0012): the credential
+    helper + SSH→HTTPS URL rewrites are baked into the images. Nothing
+    account-wide rides along — keep the PAT scoped to this repo only.
   - You still review and push deliberately — the review step is procedural
     now (the sandbox CAN push), so run git log/diff before you push.
   - Treat repo content as untrusted inside the sandbox; check your

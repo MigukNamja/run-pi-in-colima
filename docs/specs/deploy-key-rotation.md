@@ -1,6 +1,7 @@
 # Spec: Host-side GitHub deploy-key rotation
 
-**Status:** Draft for sign-off — written 2026-10-20 from a hand rotation performed that day (no ticket yet; `/to-tickets` once accepted).
+**Status:** Superseded · 2026-10-21 — [ADR-0012](../adr/0012-pat-is-the-sandbox-git-credential.md) retires the SSH deploy-key architecture this spec rotates around: GitHub access is fine-grained PATs over HTTPS, exclusively, and the PAT rotates by value swap in `.sandcastle/.env` — no key material, no registration ceremony. Retained below unmodified as the record of the hand rotation it documents.
+**Was:** Draft for sign-off — written 2026-10-20 from a hand rotation performed that day (no ticket yet; `/to-tickets` once accepted).
 **Scope:** decision-complete design for `bin/rotate-deploy-key.sh`. This document changes no code.
 **Companions:** [`per-repo-deploy-key.md`](../research/per-repo-deploy-key.md) §4 (sandbox decision — **superseded 2026-10-20 by [ADR-0008](../adr/0008-deploy-key-in-sandbox.md)**, which puts the RW key in the sandbox under `/home/agent/.ssh`; this spec's rotation procedure is unchanged by that) and §6/§7 (the host-side key this spec rotates) · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) (the `.env` key gate, which deliberately does **not** cover this credential — amended with the file carrier) · [GLOSSARY.md](../../GLOSSARY.md)
 

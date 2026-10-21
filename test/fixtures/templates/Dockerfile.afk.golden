@@ -7,6 +7,46 @@ RUN apt-get update && apt-get install -y \
   jq \
   && rm -rf /var/lib/apt/lists/*
 
+# The sandbox's ONE git credential (ADR-0012): the repo-scoped fine-grained
+# PAT (GH_TOKEN, injected from .sandcastle/.env by the runner) over HTTPS —
+# no SSH key ships in the sandbox. The helper is installed CREDENTIAL-FREE:
+# it reads GH_TOKEN from the environment at git-invocation time, and answers
+# ONLY for github.com (a helper that answered every host would hand the
+# token to any remote a run points at). The SSH→HTTPS URL rewrites keep an
+# inherited SSH-shaped origin working — the credential is the PAT, so the
+# transport must be HTTPS; insteadOf applies to fetch, push AND submodule
+# URLs, but the stored origin still reads SSH after the rewrite.
+# This RUN must stay BEFORE the USER switch (it writes /etc/gitconfig) and
+# AFTER the apt layer above (it runs git). Editing the helper lines below
+# means re-blessing the Dockerfile goldens and the pimirror stamp.
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      '# git-credential-sandcastle — the sandbox git credential (ADR-0012).' \
+      '# Answers `git credential fill` ONLY for github.com, ONLY when' \
+      '# GH_TOKEN is set: the fine-grained PAT is a github.com credential,' \
+      '# and a helper that answers every host would hand it to any remote' \
+      '# a run points at. Empty output = git fails the request' \
+      '# (GIT_TERMINAL_PROMPT=0 below keeps that a fast failure, never an' \
+      '# interactive hang inside a non-interactive container).' \
+      'case "$1" in' \
+      '  get|fill|"") ;;' \
+      '  *) exit 0 ;;' \
+      'esac' \
+      '[ -n "$GH_TOKEN" ] || exit 0' \
+      'host="$(sed -n "s/^host=//p" | head -n 1)"' \
+      '[ "$host" = github.com ] || exit 0' \
+      'printf "username=x-access-token\npassword=%s\n" "$GH_TOKEN"' \
+      > /usr/local/bin/git-credential-sandcastle \
+    && chmod 0755 /usr/local/bin/git-credential-sandcastle \
+    && git config --system credential.helper sandcastle \
+    && git config --system --add url."https://github.com/".insteadOf "git@github.com:" \
+    && git config --system --add url."https://github.com/".insteadOf "git@github.com/" \
+    && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com/" \
+    && git config --system --add url."https://github.com/".insteadOf "ssh://git@github.com:22/"
+# A missing or under-scoped PAT must fail the request, not prompt a terminal
+# that no one can answer inside a non-interactive container.
+ENV GIT_TERMINAL_PROMPT=0
+
 # Install GitHub CLI
 RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
   | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
@@ -54,4 +94,4 @@ WORKDIR /home/agent
 # the wrapper always runs and the CMD is the sleep the sandbox expects.
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:672dac2ee5e0880808eb2fba1046c781a8d72499efc10e1600d17eaf410276dc — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:679d644e60f3363c973da6ca54a96912e12925dbe83bb59eebfa3894bd3e1c98 — template changed? run bin/init-repo.sh

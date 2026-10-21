@@ -1,7 +1,8 @@
-// Seam: GH_TOKEN's SCOPE class (bin/lib/keygate.sh) — ADR-0008 §5.
+// Seam: GH_TOKEN's SCOPE class (bin/lib/keygate.sh) — ADR-0012 §4 (§5 classifies).
 //
-// A deploy key can push this repo and nothing else. The API token sitting next
-// to it in .sandcastle/.env is what determines the sandbox's real blast radius,
+// The fine-grained PAT is the sandbox's ONLY credential: it pushes this repo
+// and calls its API, and nothing else. The token sitting in .sandcastle/.env
+// is what determines the sandbox's real blast radius,
 // and the widest kind is the one you get by accident: `gh auth login` leaves a
 // gho_ OAuth token that acts as you across every repo you can reach. Nothing in
 // the pipeline used to look at the token's shape at all, so a sandbox built
@@ -90,7 +91,7 @@ test("an account-wide token is named, explained, and repaired in the output — 
   assert.match(r.out, /ACCOUNT-WIDE classic-oauth/, "names the class it found");
   assert.match(r.out, /every repo you can reach/, "states the actual capability, not a severity word");
   assert.match(r.out, /personal-access-tokens\/new/, "points at the fix");
-  assert.match(r.out, /Issues: Read and write \+ Contents: Read \+ Actions: Read-only/, "and at the exact permission set");
+  assert.match(r.out, /Issues: Read and write \+ Contents: Read and write \(git push\) \+ Actions:/, "and at the exact permission set");
   assert.ok(!r.out.includes(tok(P.oauth)), "the token value never reaches the output");
   assert.ok(!/gh[opsu]_[A-Za-z0-9]{10,}/.test(r.out), "no token-SHAPED string is echoed — the prefix alone is the point");
 });
@@ -99,9 +100,9 @@ test("the template asks for a fine-grained PAT and states why a token is still n
   const { readFileSync } = await import("node:fs");
   const tpl = readFileSync(resolve(ROOT, "bin", "lib", "envexample.sh"), "utf8");
   assert.match(tpl, /FINE-GRAINED PAT/);
-  assert.match(tpl, /Issues = Read and write, Contents = Read/);
+  assert.match(tpl, /Issues = Read and write, Contents = Read AND write \(git push\)/);
   assert.match(tpl, /Actions = Read-only/, "workflow runs are readable from the sandbox (#138, #139)");
-  assert.match(tpl, /Deploy keys are git-over-SSH only and cannot call the API/);
+  assert.match(tpl, /the only credential the sandbox holds/, "ADR-0012: the PAT is the ONE credential — git rides it too");
 });
 
 test("the README token bullet names the repository selection — the half the installer cannot see (#140)", async () => {

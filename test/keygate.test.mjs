@@ -42,7 +42,6 @@ const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh")
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 const PIMIRROR = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
-const DEPLOYKEY = resolve(import.meta.dirname, "..", "bin", "lib", "deploykey.sh");
 const NODEDEPS = resolve(import.meta.dirname, "..", "bin", "lib", "nodedeps.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
@@ -101,17 +100,7 @@ function sandbox(envContent) {
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
   copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh"));
-  copyFileSync(DEPLOYKEY, join(dir, "bin", "lib", "deploykey.sh"));
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
-  // ADR-0008: both launchers now preflight the sandbox git credential, so the
-  // provisioned asset set must exist here too (shape only — no key material).
-  const sshDir = join(dir, ".sandcastle", "ssh");
-  mkdirSync(sshDir, { recursive: true });
-  chmodSync(sshDir, 0o700);
-  writeFileSync(join(sshDir, "pi-deploy-key"), "-----BEGIN OPENSSH PRIVATE KEY-----\nstub\n");
-  chmodSync(join(sshDir, "pi-deploy-key"), 0o600);
-  writeFileSync(join(sshDir, "config"), "Host github.com\n");
-  writeFileSync(join(sshDir, "known_hosts"), "github.com ssh-ed25519 AAAA\n");
   // Stubs: docker (preflight + image inspect always succeed) and npx (records
   // every invocation — build or runner — and succeeds).
   const dockerStub = join(dir, "stub", "docker");
