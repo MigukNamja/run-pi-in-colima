@@ -162,6 +162,7 @@ AFK_GUARD_EOF
   [[ "$SCRIPT_DIR/lib/imagebuild.sh" -ef bin/lib/imagebuild.sh ]] || cp "$SCRIPT_DIR/lib/imagebuild.sh" bin/lib/imagebuild.sh
   [[ "$SCRIPT_DIR/lib/pimirror.sh" -ef bin/lib/pimirror.sh ]] || cp "$SCRIPT_DIR/lib/pimirror.sh" bin/lib/pimirror.sh   # ADR-0010 (#153)
   [[ "$SCRIPT_DIR/lib/nodedeps.sh" -ef bin/lib/nodedeps.sh ]] || cp "$SCRIPT_DIR/lib/nodedeps.sh" bin/lib/nodedeps.sh   # #138 manifest, writer missed until #161
+  [[ "$SCRIPT_DIR/lib/afksync.sh" -ef bin/lib/afksync.sh ]] || cp "$SCRIPT_DIR/lib/afksync.sh" bin/lib/afksync.sh   # #162: failed-sync recovery guide (manifest + writer in lockstep — the #161 lesson)
   # The bin/afk.sh render lives in the launchers phase now (slice ③, #129 —
   # one phase renders both launchers and runs the verify loop); the secret-
   # literal gate drops the launcher file-arg accordingly (the launchers phase
