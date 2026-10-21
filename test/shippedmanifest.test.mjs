@@ -32,6 +32,7 @@ const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const CLEAN = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
 
 const EXPECTED_SHIPPED = [
@@ -199,24 +200,33 @@ test("shipmanifest_remove: removes every present entry with pinned reporting, em
 
 // --- the wiring: one owner, three consumers, no second definition ----------
 
-test("init-repo delegates the shipped set to the module — no second definition (#152 C1)", () => {
+test("the shipped set has one definition; the clean leg consumes the module (#152 C1)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   assert.ok(!/^SHIPPED_FILES=\(/m.test(src), "init-repo must not define the shipped set — one owner: bin/lib/shipmanifest.sh");
   assert.ok(
     /^source "\$SCRIPT_DIR\/lib\/shipmanifest\.sh" \|\| \{ printf '%s\\n' "ERROR: missing/m.test(src),
     "init-repo must source shipmanifest.sh with the hard-exit guard (the clean leg's safety depends on it)",
   );
-  assert.ok(src.includes("shipmanifest_present"), "the --clean confirm gate must consume the module");
-  assert.ok(src.includes("shipmanifest_remove"), "the --clean removal leg must consume the module");
+  // The clean leg lives in bin/lib/clean.sh since #152 phase C2 — the
+  // consumption pins follow the call sites, not the old inline location.
+  const csrc = readFileSync(CLEAN, "utf8");
+  assert.ok(csrc.includes("shipmanifest_present"), "the --clean confirm gate must consume the module");
+  assert.ok(csrc.includes("shipmanifest_remove"), "the --clean removal leg must consume the module");
 });
 
 test("all three consumers read the one owner, not hand-copied lists (#59, #152 C1)", () => {
-  const isrc = readFileSync(INSTALLER, "utf8");
   const lsrc = readFileSync(PHASE, "utf8");
   const asrc = readFileSync(AFKSLICE, "utf8");
+  const csrc = readFileSync(CLEAN, "utf8");
   assert.ok(lsrc.includes("shipmanifest_verify"), "the launchers phase's verify loop must call shipmanifest_verify");
   assert.ok(asrc.includes("shipmanifest_ship"), "the AFK slice's ship step must call shipmanifest_ship");
-  const loops = isrc + lsrc + asrc;
+  assert.ok(
+    csrc.includes("shipmanifest_present") && csrc.includes("shipmanifest_remove"),
+    "the clean leg (gate + removal) must consume the module — no hand-copied shipped list",
+  );
+  // Scan every file that could grow a hand-copied list, including the
+  // installer that used to hold the inline leg.
+  const loops = lsrc + asrc + csrc + readFileSync(INSTALLER, "utf8");
   assert.ok(
     !/for f in \$\{SHIPPED_FILES\[@\]/.test(loops),
     "the manifest array loops must be gone — the module owns iteration",

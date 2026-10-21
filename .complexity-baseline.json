@@ -5,7 +5,7 @@
       "afk": 5,
       "afkslice": 6,
       "afksync": 0,
-      "clean": 0,
+      "clean": 2,
       "dockerignore": 0,
       "envcheck": 0,
       "envexample": 0,
@@ -38,7 +38,7 @@
         "loc_per_fn": 51
       },
       "clean": {
-        "loc_per_fn": 33
+        "loc_per_fn": 56
       },
       "dockerignore": {
         "loc_per_fn": 41
@@ -62,7 +62,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 415
+        "loc_per_fn": 379
       },
       "interactiveslice": {
         "loc_per_fn": 275
@@ -144,6 +144,14 @@
       ],
       [
         "afkslice",
+        "shipmanifest"
+      ],
+      [
+        "clean",
+        "dockerignore"
+      ],
+      [
+        "clean",
         "shipmanifest"
       ],
       [
