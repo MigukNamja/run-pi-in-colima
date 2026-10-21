@@ -37,11 +37,13 @@ function runFixture(body) {
 
 const PRELUDE = [
   'source "$ERRTRAP"',
-  // fixture defines info() and die() exactly as bin/init-repo.sh does (the
-  // module owns neither — the installer does); the errtrap_record tail is
-  // the wiring under test.
-  'info() { printf \'%s\\n\' "==> $*"; errtrap_record "$*"; }',
-  'die()  { printf \'%s\\n\' "ERROR: $*" >&2; exit 1; }',
+  // fixture defines info() and die() byte-identically to bin/init-repo.sh
+  // (the module owns neither — the installer does; including its colors, so
+  // "keeps its exact wording" is asserted against the REAL die). The
+  // errtrap_record tail is the wiring under test.
+  "BOLD=$'\u001b[1m'; DIM=$'\u001b[2m'; RED=$'\u001b[31m'; GREEN=$'\u001b[32m'; YELLOW=$'\u001b[33m'; OFF=$'\u001b[0m'",
+  'info() { printf \'%s\\n\' "${GREEN}==>${OFF} $*"; errtrap_record "$*"; }',
+  'die()  { printf \'%s\\n\' "${RED}ERROR:${OFF} $*" >&2; exit 1; }',
   "errtrap_install",
   "errtrap_phase 'smoke test phase'",
   'info "about to do the fragile step"',
@@ -56,7 +58,7 @@ test("#160 unguarded failure: banner (file:line, phase, last step, re-run hint),
   assert.match(r.stderr, /phase: smoke test phase/);
   assert.match(r.stderr, /last step: about to do the fragile step/);
   assert.match(r.stderr, /re-run bin\/init-repo\.sh/);
-  assert.equal(r.stdout.trim(), "==> about to do the fragile step", "the info banner itself still prints to stdout");
+  assert.match(r.stdout, /==>.\[0m about to do the fragile step/, "the info banner itself still prints to stdout (real colors — fixture mirrors the installer)");
 });
 
 test("#160 non-1 statuses are preserved too (the handler never rewrites the code)", () => {
@@ -83,6 +85,21 @@ test("#160 report-only: guarded contexts never fire — || die keeps its exact w
   assert.equal(r.status, 1);
   assert.match(r.stderr, /custom remedy text/);
   assert.doesNotMatch(r.stderr, /installer step failed/, "an explicit || die policy owns the failure — no duplicate banner");
+});
+
+test("#160 report-only: a FUNCTION failing in a guarded context never fires — the guard's fallback runs", () => {
+  // The subtle bash case: errtrace puts the trap inside functions, so the
+  // question is whether a phase-style function called as `fn || fallback`
+  // (or `if fn`) banners when its BODY fails. Bash semantics say no — the
+  // whole invocation is a guarded context. This pins it: version drift in
+  // bash's trap suppression would show up here as a spurious banner.
+  const r = runFixture(
+    `${PRELUDE}\nphase_flaky() {\n  false\n}\nphase_flaky || echo "fallback ran"\necho done`,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "", "no banner for a function invoked in a guarded context");
+  assert.match(r.stdout, /fallback ran/);
+  assert.match(r.stdout, /done/);
 });
 
 test("#160 report-only: if-conditions and && lists never fire; success paths are byte-silent", () => {
