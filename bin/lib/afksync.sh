@@ -53,6 +53,15 @@
 # the same named repair on stderr the launcher prints. The dispatch is a
 # single case: any other argv (or no argv) refuses with the usage — never a
 # silent exit 0, which would read as "launch-safe".
+#
+# Since #188 the runner calls a SECOND time: main.mts owns the end-of-run
+# sync (branchStrategy afk/staging + its own `git merge --ff-only`), so the
+# preflight re-runs right before the merge — a tree dirtied DURING the run is
+# the incident's exact shape, and this module's named repair is the
+# classification the runner relays verbatim. The launcher's scan/guide below
+# stays as the backstop for upstream-internal failures (the worktree merge
+# onto the staging branch), whose signature can never be produced by the
+# runner's own sync.
 
 # afksync_preflight
 #   Launch-time gate (#158 root cause: uncommitted changes in the host

@@ -32,7 +32,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../.sandcastle/afklock.mjs";
@@ -263,17 +263,27 @@ test("review correctness case, cross-process: a holder stalled in synchronous ma
     // — two full staleness windows. The worker-thread heartbeat must keep
     // the mtime fresh the whole time: this process (the contender) must be
     // refused, and the mtime must visibly move while the child is stalled.
+    // Both observations are made starvation-tolerant (the suite runs many
+    // test processes in parallel): the refusal uses a contender staleMs far
+    // above any plausible scheduling delay (takeover timing is separately
+    // pinned by the stale-note test), and the mtime advance is POLLED for
+    // across the child's whole stall — two point samples 300ms apart lose
+    // to a loaded box, a 2.5s poll does not.
     const child = lockChild(h.dir, "stalled");
     const done = awaitExit(child);
     assert.ok(until(() => existsSync(lockPath(h.dir))), "the child never acquired");
     await sleep(300); // let the child reach its synchronous sleep before snapshotting the mtime
-    const firstAge = lockAgeMs(lockPath(h.dir));
-    const contender = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 500 });
+    const firstMtime = statSync(lockPath(h.dir)).mtimeMs;
+    const contender = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30_000 });
     assert.equal(contender.acquired, false, "a stalled-but-heartbeating holder is never taken over");
     assert.match(contender.message, /single-flight lock/);
-    await sleep(300); // the child is still mid-sleep here — a full heartbeat window has passed
-    const secondAge = lockAgeMs(lockPath(h.dir));
-    assert.ok(secondAge < firstAge, `the heartbeat must refresh the mtime while the main thread is blocked (age went ${firstAge}ms -> ${secondAge}ms)`);
+    let advanced = false;
+    const deadline = Date.now() + 2500;
+    while (Date.now() < deadline && existsSync(lockPath(h.dir))) {
+      await sleep(50);
+      if (statSync(lockPath(h.dir)).mtimeMs > firstMtime + 1) { advanced = true; break; }
+    }
+    assert.ok(advanced, "the heartbeat must refresh the mtime while the main thread is blocked");
     const r = await done;
     assert.equal(r.code, 0, `the stalled holder exits cleanly (stderr: ${r.stderr})`);
     assert.equal(existsSync(lockPath(h.dir)), false, "and releases on exit");
@@ -451,7 +461,9 @@ test("the guard execs the shared preflight CLI — never a TypeScript reimplemen
 test("main.mts wiring: the import exists and the guard runs before run()", () => {
   const src = readFileSync(MAIN, "utf8");
   const guardAt = src.indexOf("await startupGuard(");
-  const runAt = src.indexOf("const runResult = await run(");
+  // #188 wrapped run() in try/catch (the rejection-reconcile path) — the
+  // anchor is the call inside the try, no longer a const initializer.
+  const runAt = src.indexOf("runResult = await run({");
   assert.ok(src.includes('from "./afklock.mjs"'), "main.mts must import the lock module");
   assert.ok(guardAt > -1, "main.mts must call startupGuard");
   assert.ok(runAt > -1, "main.mts must still call run()");

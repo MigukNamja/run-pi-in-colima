@@ -186,6 +186,11 @@ afksync_preflight
 # second run cannot re-report a prior run's issues. Empty globals degrade
 # the report to its "sync outcome unknown" wording, never a failed launch.
 afkreport_pin_base
+# #188: the runner's catch path reconciles from the staging branch against
+# THIS pin (commits ahead of the pinned base get synced by the same path) —
+# the child inherits it exported; a direct main.mts invocation has no pin and
+# falls back to HEAD.
+export AFKREPORT_BASE
 # #179 human log: one stable, DECORATED file — tail -F never re-points and -F
 # survives the per-launch truncation. Lives under logs/ (gitignored,
 # machine-local), NOT in AFKSYNC_WORK, so the Ctrl-C cleanup keeps it; two
