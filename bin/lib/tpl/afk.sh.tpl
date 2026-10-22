@@ -25,7 +25,11 @@
 # teed to a capture file, and a failed sync merge (the upstream runner
 # swallows git's real error and dies in a (FiberFailure) SyncError wall) is
 # answered by bin/lib/afksync.sh's recovery guide instead, with the child's
-# exit code preserved and the capture kept as evidence on a match. run() never builds (spec §4) and main.mts pins the image
+# exit code preserved and the capture kept as evidence on a match. After the
+# run, a deterministic issue report lands in the human log (bin/lib/
+# afkreport.sh, #181): one close banner per issue the synced commit subjects
+# attribute (tracker state via gh, best-effort), plus the run-end summary —
+# independent of any agent marker. run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
 # runner won't use. Keys come only from .sandcastle/.env; host env is never
 # inherited (main.mts deletes the leak paths itself).
@@ -162,6 +166,8 @@ fi
 info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
 source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+source bin/lib/afkreport.sh \
+  || die "bin/lib/afkreport.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 # #158 sync preflight: the run's output sync-merges into THIS clone at end
 # of run; a detached/mid-merge/locked/dirty clone makes that merge refuse
 # blind — git's real error is swallowed upstream (the SyncError wall).
@@ -170,6 +176,11 @@ source bin/lib/afksync.sh \
 # is pre-build and stays untouched; a dirty clone discovered after a cold
 # image build is the accepted cost of not reshaping the gate's contract.)
 afksync_preflight
+# #181: pin the sync base BEFORE the child starts — HEAD of the host branch
+# at launch bounds the commit range the run-end report attributes, so a
+# second run cannot re-report a prior run's issues. Empty globals degrade
+# the report to its "sync outcome unknown" wording, never a failed launch.
+afkreport_pin_base
 # #179 human log: one stable, DECORATED file — tail -F never re-points and -F
 # survives the per-launch truncation. Lives under logs/ (gitignored,
 # machine-local), NOT in AFKSYNC_WORK, so the Ctrl-C cleanup keeps it; two
@@ -187,6 +198,8 @@ RULE55=$(printf '━%.0s' {1..55})
   printf '%s\n' "$RULE55"
   printf '%s\n' "▶ AFK RUN — image $IMG"
   printf '%s\n' "  started $(date '+%Y-%m-%dT%H:%M:%S%z') · human log: tail -F $AFKLOG (this file)"
+  printf '%s\n' "  queue: open \"Sandcastle\"-labeled issues, picked by the agent in-image — issue-close banners land here as work syncs (#181)"
+  printf '%s\n' "  per-run raw log: .sandcastle/logs/main-<agent-branch>.log — exact path printed below when the run starts"
   printf '%s\n' "$RULE55"
   printf '%s\n' ""
 } > "$AFKLOG"
@@ -208,27 +221,36 @@ info "human-readable run log: tail -F $AFKLOG"
 AFKSYNC_WORK="$(mktemp -d "${TMPDIR:-/tmp}/afksync.XXXXXX")"   # unique per launch: concurrent AFK sessions never share a capture
 ERRCAP="$AFKSYNC_WORK/capture"
 DONEF="$AFKSYNC_WORK/stderr-drained"
+AFKOUT_DONE="$AFKSYNC_WORK/stdout-drained"   # #181: the report must append AFTER both tees drain, not just stderr's
 RC=0
 # The procsubs are forked BEFORE their fd is redirected, so the tee inside
 # sees the ORIGINAL stdout/stderr — live streaming is preserved, not looped.
 # tee -a on both: two appends never truncate each other regardless of open
 # order; line interleaving between the streams is approximate — irrelevant
 # to a signature grep.
-npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG") 2> >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
-# bash does not wait for process substitutions — give the stderr tee a
-# moment to finish draining before scanning (bounded, then proceed with
-# whatever landed; a lost tail degrades to rc 1 → the short pointer line).
-for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$DONEF" ]] && break; sleep 0.1; done
+npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
+# bash does not wait for process substitutions — give BOTH tees a moment to
+# finish draining before the run-end report appends (#181: a report racing
+# the stdout chain would interleave with the log's tail) and before scanning
+# (bounded, then proceed with whatever landed; a lost tail degrades to
+# rc 1 → the short pointer line).
+for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$DONEF" && -e "$AFKOUT_DONE" ]] && break; sleep 0.1; done
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
   rm -rf "$AFKSYNC_WORK"
   exit "$RC"   # Ctrl-C / TERM — the child already reported; not a failure to explain
 fi
 if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
   if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then MID=1; else MID=0; fi
+  afkreport_sync_failed "$SYNC_BRANCH" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"   # #181: the human log states the failed sync deterministically
   afksync_guide "$SYNC_BRANCH" "$MID"
   warn "captured run output kept at $ERRCAP — paste it on the issue if you report the failure."
   exit "$RC"   # capture deliberately NOT deleted: it is the evidence (#158's steps 0–6 need it)
 fi
+# #181: the deterministic run-end report — per-issue close banners + summary
+# derived from the synced commit subjects, tracker state best-effort via gh.
+# Never fails the launcher: the module guards every fallible step.
+afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
+info "run-end report appended to $AFKLOG"
 rm -rf "$AFKSYNC_WORK"
 if [[ "$RC" -ne 0 ]]; then
   warn "AFK run exited $RC — human log: $AFKLOG; the run's raw log tail is under .sandcastle/logs/ (path printed above at start)."

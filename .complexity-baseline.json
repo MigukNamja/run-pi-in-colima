@@ -2,7 +2,8 @@
   "rules": {
     "A1_cycles": [],
     "A2_fanout": {
-      "afk": 5,
+      "afk": 6,
+      "afkreport": 0,
       "afkslice": 6,
       "afksync": 0,
       "clean": 2,
@@ -31,7 +32,10 @@
     },
     "A3_depth": {
       "afk": {
-        "loc": 236
+        "loc": 258
+      },
+      "afkreport": {
+        "loc_per_fn": 31
       },
       "afkslice": {
         "loc_per_fn": 303
@@ -100,7 +104,7 @@
         "loc": 50
       },
       "shipmanifest": {
-        "loc_per_fn": 23
+        "loc_per_fn": 24
       },
       "statsize": {
         "loc_per_fn": 25
@@ -110,6 +114,10 @@
       }
     },
     "A4_edges": [
+      [
+        "afk",
+        "afkreport"
+      ],
       [
         "afk",
         "afksync"

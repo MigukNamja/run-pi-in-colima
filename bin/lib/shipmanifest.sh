@@ -47,6 +47,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
   "bin/lib/afksync.sh"      # launcher helper (#162): failed-sync recovery guide
   "bin/lib/afklog.awk"      # launcher helper (#179): AFK run-log decorator (awk, host-side)
+  "bin/lib/afkreport.sh"    # launcher helper (#181): deterministic run-end issue report
 )
 
 # Print the shipped set, one path per line. bash 3.2-safe, set -u-safe

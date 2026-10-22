@@ -49,6 +49,7 @@ import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 const AWKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
+const REPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh");   // #181: sourced right after afksync
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
@@ -304,6 +305,8 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
   // the fixture must ship what the tail uses, or the launcher's own
   // missing-module die fires before the behavior under test runs.
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
+  // #181: same for the run-end report module — sourced right after afksync.
+  copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh"));
   // The tail now carries the #158 launch preflight — every fixture must be a
   // launch-safe clone (clean git repo). The mid-merge case sets MERGE_HEAD
   // AFTER the clean init: at launch that clone is correctly REFUSED by the

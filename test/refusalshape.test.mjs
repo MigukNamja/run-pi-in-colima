@@ -255,7 +255,7 @@ function tracePopulation() {
 
 test("#168 trace population: 69 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 71, "population frozen at 69 + 2 (work order; #180 re-freeze adds the #179 bin/lib/afklog.awk preflight die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 72, "population frozen at 70 + 2 (work order; #181 re-freeze adds the #181 bin/lib/afkreport.sh preflight die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -268,11 +268,11 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
-    "bin/afk.sh": 2, "bin/init-repo.sh": 47, "bin/lib/afklog.awk": 1, "bin/lib/afksync.sh": 1, "bin/lib/envcheck.sh": 2,
+    "bin/afk.sh": 2, "bin/init-repo.sh": 48, "bin/lib/afklog.awk": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 1, "bin/lib/envcheck.sh": 2,
     "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2,
     "bin/lib/pimirror.sh": 2, "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "14 distinct repo-relative paths, 65 mentions (#180 re-freeze: the #179 afklog.awk die names init-repo.sh and bin/lib/afklog.awk) — all exist on disk (existence-only rule)");
+  }, "15 distinct repo-relative paths, 67 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh) — all exist on disk (existence-only rule)");
   assert.deepEqual(flat("flag"), { "--afk": 1, "--clean": 2, "--help": 3, "--model": 3, "--thinking": 2, "--yes": 1 },
     "6 distinct repo flags (incl. removed-of-record --afk), each grounded against accepted ∪ removed");
   assert.deepEqual(flat("var"), { "$DF": 7, "$ENV_FILE": 1, "$EPI": 2, "$MAIN": 2, "$MODELS": 2, "$MODELS_SRC": 4, "$TUI": 2 },
