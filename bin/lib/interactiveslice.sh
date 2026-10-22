@@ -18,8 +18,9 @@
 #     below). The per-file gate CALLS move with the section; the call site
 #     over the generated-file sets (secret_literal_gate) stays installer-side.
 #   Artifacts written: .sandcastle/.pi/extensions/* (loose files, refreshed
-#     every run; the repo-owned broker fork is provisioned from the installer
-#     checkout when absent — never host-mirrored, never clobbered: #184),
+#     every run; the repo-owned broker fork (#184) and skill-tool shim (#185)
+#     are provisioned from the installer checkout when absent — never
+#     host-mirrored, never clobbered),
 #     .sandcastle/.pi/agent/* (pi context, re-copied),
 #     .sandcastle/advisor.json (gated staged copy — refused on a literal-key
 #     hit; ADR-0007: MOUNTED at container start, never baked), .sandcastle/
@@ -50,6 +51,98 @@ INTERACTIVESLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$INTERACTIVESLICE_DIR/render.sh" || return 1      # render_template
 source "$INTERACTIVESLICE_DIR/pimirror.sh" || return 1    # host-version pins (ADR-0010, #153)
 source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1  # per-file secret matchers
+
+# The two repo-owned extension provisioning helpers (called by the phase, in
+# position) live OUTSIDE the phase body: each is a self-contained
+# provision-when-absent / never-clobber / warn-on-drift decision, and the
+# single-function phase was already at its A3 depth budget — the #185 shim
+# block would have pushed it over (the gate's own remedy: split the functions,
+# not the budget).
+
+# --- 2c-bis) the repo-owned broker fork: provision, then guard -----------------
+# herdr-agent-state.ts is repo-owned (the broker's transport fork, spec §2–§3,
+# #65) and is deliberately NOT host-synced — see the LOOSE_EXTENSIONS comment:
+# herdr's updater writes stock code to ~/.pi/agent/extensions/, and a stock
+# copy still parses, still loads, and the sandbox simply never reaches the
+# broker. #184: the exclusion alone left fresh repos with NO fork at all —
+# nothing else creates one, the guard only fired on a wrong file, and the
+# image baked fork-less (herdr agent rows stuck idle; zero state frames; the
+# restore leg never re-gated). Every provisioned repo runs the bridge (the
+# rendered tui.mts carries it unconditionally), so provisioning here is
+# unconditional too. Source of truth is the INSTALLER'S OWN checkout — one
+# file, no template copy to drift from upstream (#65 sync duty). An existing
+# fork is never clobbered (repo-owned: edits in the repo stay); a stock copy
+# is still refused (the silent-clobber tripwire); a byte-drift from the
+# installer's copy warns without dying.
+provision_herdr_fork() {
+  FORK_REL="$EXT_DIR/herdr-agent-state.ts"
+  FORK_SRC="$SCRIPT_DIR/../.sandcastle/.pi/extensions/herdr-agent-state.ts"
+  if [[ ! -f "$FORK_REL" ]]; then
+    if [[ ! -f "$FORK_SRC" ]]; then
+      die "the installer checkout has no fork to provision: $FORK_SRC is missing.
+    $FORK_REL is the broker's transport layer (spec §2–§3, #65): without it the
+    sandbox runs fork-less and never reports a single state frame (herdr agent
+    rows stuck idle, the restore leg dead — #184), so this installer refuses to
+    provision a repo without it.
+    Copy the fork from the run-pi-in-colima checkout into
+    $SCRIPT_DIR/../.sandcastle/.pi/extensions/ (it must carry the REPO-OWNED FORK
+    review-gate header), then re-run bin/init-repo.sh."
+    fi
+    cp -f "$FORK_SRC" "$FORK_REL"
+    info "Provisioned the repo-owned broker fork into $FORK_REL (from the installer checkout; #184)."
+  elif ! grep -q "REPO-OWNED FORK" "$FORK_REL"; then
+    die "$FORK_REL is not the repo's fork (a stock herdr copy replaced it).
+    That file is the broker's transport layer (spec §2–§3, #65) and must never be
+    host-synced: herdr's updater writes stock code to ~/.pi/agent/extensions/.
+    Restore the fork:
+      git -C \"$PWD\" checkout -- $FORK_REL
+    If this repo never committed the fork, copy it from the installer checkout
+    instead: cp \"$SCRIPT_DIR/../.sandcastle/.pi/extensions/herdr-agent-state.ts\" \"$FORK_REL\"
+    If you edited the host copy on purpose, port the change INTO the fork instead."
+  elif [[ -f "$FORK_SRC" ]] && ! cmp -s "$FORK_SRC" "$FORK_REL"; then
+    warn "$FORK_REL differs from the installer's fork copy ($FORK_SRC).
+    Repo-owned by design — expected if you have customized the fork; a
+    deliberate edit stays. If the difference is unintentional (e.g. an upstream
+    integration-version bump, #65 sync duty), copy the installer's fork over it
+    and re-run bin/init-repo.sh."
+  fi
+}
+
+# --- 2c-ter) the repo-owned skill-tool shim: provision, then guard -------------
+# skill-tool.ts is repo-owned (#185, the #184 pattern): it registers the
+# `skill` tool behind the ported skills' "Call the Skill tool with X"
+# phrasing, and is deliberately NOT host-synced (see the LOOSE_EXTENSIONS
+# comment) — the repo copy is the source of truth, and a host mirror would
+# silently overwrite repo edits. Severity is deliberately SOFTER than the
+# fork's: the bridge is unconditional, so a missing fork breaks the herdr
+# channel outright, but a missing skill-tool only degrades gracefully — skills
+# fall back to loading with `read` — so installer refusal is not required; a
+# warn naming the remedy is enough. There is no stock-copy tripwire either:
+# nothing ever writes a "stock" skill-tool over the host copy. An existing
+# shim is never clobbered (repo-owned: edits in the repo stay); a byte-drift
+# from the installer's copy warns without dying.
+provision_skill_tool() {
+  SKILLTOOL_REL="$EXT_DIR/skill-tool.ts"
+  SKILLTOOL_SRC="$SCRIPT_DIR/../.sandcastle/.pi/extensions/skill-tool.ts"
+  if [[ ! -f "$SKILLTOOL_REL" ]]; then
+    if [[ ! -f "$SKILLTOOL_SRC" ]]; then
+      warn "the installer checkout has no skill-tool shim to provision: $SKILLTOOL_SRC is missing.
+      $SKILLTOOL_REL registers the skill tool the ported skills expect when they
+      say \"Call the Skill tool with X\" (#185) — without it those calls dead-end
+      into read-tool fallbacks. Copy the shim from the run-pi-in-colima checkout
+      into $SCRIPT_DIR/../.sandcastle/.pi/extensions/ (it must carry the
+      REPO-OWNED SKILL-TOOL SHIM header), then re-run bin/init-repo.sh."
+    else
+      cp -f "$SKILLTOOL_SRC" "$SKILLTOOL_REL"
+      info "Provisioned the repo-owned skill-tool shim into $SKILLTOOL_REL (from the installer checkout; #185)."
+    fi
+  elif [[ -f "$SKILLTOOL_SRC" ]] && ! cmp -s "$SKILLTOOL_SRC" "$SKILLTOOL_REL"; then
+    warn "$SKILLTOOL_REL differs from the installer's skill-tool copy ($SKILLTOOL_SRC).
+      Repo-owned by design — expected if you have customized the shim; a
+      deliberate edit stays. If the difference is unintentional, copy the
+      installer's shim over it and re-run bin/init-repo.sh."
+  fi
+}
 
 phase_interactive_scaffold() {
   # The interactive Dockerfile target — the render below owns it (the
@@ -89,52 +182,13 @@ $DANGLING
   They must be real files inside $EXT_DIR (cp -L copies content, not links).
   Re-run after removing the link from ~/.pi/agent/extensions/."
 
-# --- 2c-bis) the repo-owned broker fork: provision, then guard -----------------
-# herdr-agent-state.ts is repo-owned (the broker's transport fork, spec §2–§3,
-# #65) and is deliberately NOT host-synced — see the LOOSE_EXTENSIONS comment:
-# herdr's updater writes stock code to ~/.pi/agent/extensions/, and a stock
-# copy still parses, still loads, and the sandbox simply never reaches the
-# broker. #184: the exclusion alone left fresh repos with NO fork at all —
-# nothing else creates one, the guard only fired on a wrong file, and the
-# image baked fork-less (herdr agent rows stuck idle; zero state frames; the
-# restore leg never re-gated). Every provisioned repo runs the bridge (the
-# rendered tui.mts carries it unconditionally), so provisioning here is
-# unconditional too. Source of truth is the INSTALLER'S OWN checkout — one
-# file, no template copy to drift from upstream (#65 sync duty). An existing
-# fork is never clobbered (repo-owned: edits in the repo stay); a stock copy
-# is still refused (the silent-clobber tripwire); a byte-drift from the
-# installer's copy warns without dying.
-FORK_REL="$EXT_DIR/herdr-agent-state.ts"
-FORK_SRC="$SCRIPT_DIR/../.sandcastle/.pi/extensions/herdr-agent-state.ts"
-if [[ ! -f "$FORK_REL" ]]; then
-  if [[ ! -f "$FORK_SRC" ]]; then
-    die "the installer checkout has no fork to provision: $FORK_SRC is missing.
-  $FORK_REL is the broker's transport layer (spec §2–§3, #65): without it the
-  sandbox runs fork-less and never reports a single state frame (herdr agent
-  rows stuck idle, the restore leg dead — #184), so this installer refuses to
-  provision a repo without it.
-  Copy the fork from the run-pi-in-colima checkout into
-  $SCRIPT_DIR/../.sandcastle/.pi/extensions/ (it must carry the REPO-OWNED FORK
-  review-gate header), then re-run bin/init-repo.sh."
-  fi
-  cp -f "$FORK_SRC" "$FORK_REL"
-  info "Provisioned the repo-owned broker fork into $FORK_REL (from the installer checkout; #184)."
-elif ! grep -q "REPO-OWNED FORK" "$FORK_REL"; then
-  die "$FORK_REL is not the repo's fork (a stock herdr copy replaced it).
-  That file is the broker's transport layer (spec §2–§3, #65) and must never be
-  host-synced: herdr's updater writes stock code to ~/.pi/agent/extensions/.
-  Restore the fork:
-    git -C \"$PWD\" checkout -- $FORK_REL
-  If this repo never committed the fork, copy it from the installer checkout
-  instead: cp \"$SCRIPT_DIR/../.sandcastle/.pi/extensions/herdr-agent-state.ts\" \"$FORK_REL\"
-  If you edited the host copy on purpose, port the change INTO the fork instead."
-elif [[ -f "$FORK_SRC" ]] && ! cmp -s "$FORK_SRC" "$FORK_REL"; then
-  warn "$FORK_REL differs from the installer's fork copy ($FORK_SRC).
-  Repo-owned by design — expected if you have customized the fork; a
-  deliberate edit stays. If the difference is unintentional (e.g. an upstream
-  integration-version bump, #65 sync duty), copy the installer's fork over it
-  and re-run bin/init-repo.sh."
-fi
+# --- 2c-bis + 2c-ter) repo-owned extensions: provision, then guard -------------
+# The broker fork (#184) and the skill-tool shim (#185) are both provisioned
+# from the installer's own checkout — never host-mirrored, never clobbered.
+# The shared shape and the per-file severity rationale live with the helpers
+# above; here they run in scaffold order.
+provision_herdr_fork
+provision_skill_tool
 
 # --- 2d) pi context: APPEND_SYSTEM.md + AGENTS.md into .sandcastle/.pi/agent -----
 # The TUI sandbox should mirror your local agentic setup: your user-scope

@@ -178,7 +178,18 @@ are copied from ~/.pi/agent/extensions; herdr-agent-state.ts — the repo-owned
 broker transport fork (#65) — is provisioned by the installer from ITS OWN
 checkout when the repo has none (#184), never from the host: herdr's updater
 writes stock code to ~/.pi/agent/extensions/, and a stock copy cannot reach
-the broker. All are synced into the container at EVERY TUI start — edit them
+the broker. skill-tool.ts — the repo-owned `skill` compatibility shim (#185,
+the #184 pattern) — is provisioned the same way (absent → provisioned, never
+clobbered, drift warned; a missing source only warns, since without it skills
+merely fall back to `read`): it registers the tool the ported mattpocock
+skills mean when they say "Call the Skill tool with `X`", loading
+<skills-root>/X/SKILL.md from the project's .agents/skills/ first, then
+~/.agents/skills/. It is repo-owned for the fork's reason class — the repo
+copy is the source of truth, and a host mirror would silently overwrite repo
+edits — while the machine-local host copy (if you keep one in
+~/.pi/agent/extensions/) covers every OTHER project on that machine and dies
+with it; only the repo copy survives onto fresh machines. All are synced into
+the container at EVERY TUI start — edit them
 in the repo and relaunch, no rebuild. A re-run never clobbers an existing
 fork (repo-owned; a drift from the installer's copy warns instead), while the
 two host-mirrored files refresh every run. Two properties to know: the repo
