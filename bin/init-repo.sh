@@ -584,8 +584,8 @@ Interactive slice:
   - Extensions live in .sandcastle/.pi/extensions (loose files, tracked in git)
     and are synced into the container at every TUI start — edit them in the
     repo and just relaunch, no rebuild. The ${#NPM_EXTENSIONS[@]} npm
-    pi-packages are baked into the image; a host `pi update --extensions`
-    (or `pi update`) is detected at the next bin/tui.sh / bin/afk.sh start,
+    pi-packages are baked into the image; a host \`pi update --extensions\`
+    (or \`pi update\`) is detected at the next bin/tui.sh / bin/afk.sh start,
     which forces a cache-defeating rebuild (#153) — no hand-run command.
   - Your pi context files (APPEND_SYSTEM.md / AGENTS.md) are copied from
     ~/.pi/agent into .sandcastle/.pi/agent (tracked in git), baked into the
