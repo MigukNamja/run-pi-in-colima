@@ -29,7 +29,12 @@
 # run, a deterministic issue report lands in the human log (bin/lib/
 # afkreport.sh, #181): one close banner per issue the synced commit subjects
 # attribute (tracker state via gh, best-effort), plus the run-end summary —
-# independent of any agent marker. run() never builds (spec §4) and main.mts pins the image
+# independent of any agent marker. While the run is in flight, a bounded
+# background watcher (#186) follows the runner's own per-run log through the
+# decorator's select mode once the startup pair names it: file logging routes
+# the banners into that file (the child's stdout carries only the pair), the
+# tail admits the five banner shapes only and drops the firehose, and the
+# launcher stops the tail before any post-run sink appends. run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
 # runner won't use. Keys come only from .sandcastle/.env; host env is never
 # inherited (main.mts deletes the leak paths itself).
@@ -198,7 +203,7 @@ RULE55=$(printf '━%.0s' {1..55})
   printf '%s\n' "$RULE55"
   printf '%s\n' "▶ AFK RUN — image $IMG"
   printf '%s\n' "  started $(date '+%Y-%m-%dT%H:%M:%S%z') · human log: tail -F $AFKLOG (this file)"
-  printf '%s\n' "  queue: open \"Sandcastle\"-labeled issues, picked by the agent in-image — issue-close banners land here as work syncs (#181)"
+  printf '%s\n' "  queue: open \"Sandcastle\"-labeled issues, picked by the agent in-image — iteration + issue banners land here live as the run works (#186), close banners + summary at run end (#181)"
   printf '%s\n' "  per-run raw log: .sandcastle/logs/main-<agent-branch>.log — exact path printed below when the run starts"
   printf '%s\n' "$RULE55"
   printf '%s\n' ""
@@ -223,6 +228,51 @@ ERRCAP="$AFKSYNC_WORK/capture"
 DONEF="$AFKSYNC_WORK/stderr-drained"
 AFKOUT_DONE="$AFKSYNC_WORK/stdout-drained"   # #181: the report must append AFTER both tees drain, not just stderr's
 RC=0
+# #186 live banners: file logging (the run() default) routes the Iteration
+# heartbeats, the completion line and the agent's AFK▶/AFK✔/AFK⏸ markers into
+# the runner's per-run main-sandcastle-*.log — the child's stdout carries only
+# the startup pair, so the #179 decorator on the stream chains never fires
+# between the header and the run-end report. A background watcher polls the
+# capture (tee-first: the tail only READS the pair, the capture stays the
+# child's bytes) for that pair — printFileDisplayStartup names the per-run
+# log — and tails the file through the decorator's SELECT mode: same five
+# banner shapes, unknown lines DROPPED (the per-run log is the full prose
+# firehose; the pass-through contract is a child-stream contract and stays on
+# the chains above). Bounded poll (AFKLOG_RUNLOG_POLL × AFKLOG_RUNLOG_POLLS,
+# overridable for tests): a drifted runner degrades to today's behavior,
+# never a hang. The launcher stops the tail below, before any post-run sink
+# appends; a real Ctrl-C kills the process group — launcher, watcher, tail —
+# so nothing orphans and no report runs at all.
+AFKLOG_RUNLOG_POLL="${AFKLOG_RUNLOG_POLL:-0.5}"
+AFKLOG_RUNLOG_POLLS="${AFKLOG_RUNLOG_POLLS:-1200}"
+RUNLOG_TAILPID="$AFKSYNC_WORK/runlog-tail.pid"
+RUNLOG_DRAINED="$AFKSYNC_WORK/runlog-tail.drained"
+(
+  _rl=""
+  _p=0
+  while [[ "$_p" -lt "$AFKLOG_RUNLOG_POLLS" ]]; do
+    _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$ERRCAP" 2>/dev/null || true)"
+    if [[ -n $_rl ]]; then break; fi
+    _p=$((_p + 1))
+    sleep "$AFKLOG_RUNLOG_POLL"
+  done
+  if [[ -n $_rl ]]; then
+    # -n +1 catches up banners the poll missed: the runner prints the pair
+    # about a log file it has already created, so by the time the tail starts
+    # the existing lines are re-read from the first one (select mode drops the
+    # firehose, so this is cheap); -F survives the file being recreated
+    # mid-run, and a file that appears only later is followed from its
+    # then-current end. The drained-touch is owned by the pipeline's last
+    # stage, so it still fires if this watcher subshell is killed while the
+    # tail drains. The PID file records the tail's own PID: bash's $$ would
+    # name the launcher, so the writer is a POSIX sh that echoes its own $$
+    # and execs into tail.
+    sh -c 'echo $$ >"$1"; exec tail -F -n +1 -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" 2>/dev/null \
+      | awk -v mode=select -f "$AFKLOG_AWK" \
+      | { tee -a "$AFKLOG"; touch "$RUNLOG_DRAINED"; }
+  fi
+) &
+TAILWATCH_PID=$!
 # The procsubs are forked BEFORE their fd is redirected, so the tee inside
 # sees the ORIGINAL stdout/stderr — live streaming is preserved, not looped.
 # tee -a on both: two appends never truncate each other regardless of open
@@ -235,6 +285,21 @@ npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP
 # (bounded, then proceed with whatever landed; a lost tail degrades to
 # rc 1 → the short pointer line).
 for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$DONEF" && -e "$AFKOUT_DONE" ]] && break; sleep 0.1; done
+# #186: stop the live per-run-log tail BEFORE any post-run sink write (capture
+# scan, sync-failed banner, run-end report) — normal and failed exits both
+# pass here (Ctrl-C never reaches this point: the process group dies by
+# signal). Kill the tail first — the watcher's pipeline then drains and the
+# last stage touches the done file — then stop a watcher that is still
+# polling (no pair ever matched). The re-check closes the kill/check window
+# where the watcher started the tail in between; a tail missed even then
+# follows a dead run's quiesced file and appends nothing.
+if [[ -e "$RUNLOG_TAILPID" ]]; then
+  kill "$(cat "$RUNLOG_TAILPID" 2>/dev/null)" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$RUNLOG_DRAINED" ]] && break; sleep 0.1; done
+fi
+kill "$TAILWATCH_PID" 2>/dev/null || true
+[[ -e "$RUNLOG_TAILPID" ]] && kill "$(cat "$RUNLOG_TAILPID" 2>/dev/null)" 2>/dev/null || true
+wait "$TAILWATCH_PID" 2>/dev/null || true
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
   rm -rf "$AFKSYNC_WORK"
   exit "$RC"   # Ctrl-C / TERM — the child already reported; not a failure to explain

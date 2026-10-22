@@ -1,12 +1,26 @@
 # afklog.awk — decorate the AFK run stream for a human tailing the log (#179).
 #
+# Two modes (#186). Both know the same shapes and emit the same banner
+# grammar; they differ ONLY on unknown lines.
+#
+# Default (no mode variable) — PASS-THROUGH filter, the child-stream contract.
 # Owner: the decorator pass bin/afk.sh pipes the child's streams through.
-# Contract (pass-through filter): every line this program does not recognize
-# is emitted BYTE-IDENTICAL — decoration only ever ADDS lines around known
-# shapes, never rewrites one. That is what keeps the other two sinks safe:
-# the raw capture afksync_scan greps (#158/#162) and the runner's own
-# main-sandcastle-*.log evidence file are separate, untouched sinks, and a
-# signature can never be mangled by a banner.
+# Every line this program does not recognize is emitted BYTE-IDENTICAL —
+# decoration only ever ADDS lines around known shapes, never rewrites one.
+# That is what keeps the other two sinks safe: the raw capture afksync_scan
+# greps (#158/#162) and the runner's own main-sandcastle-*.log evidence file
+# are separate, untouched sinks, and a signature can never be mangled by a
+# banner.
+#
+# mode=select (#186) — SELECT filter for the launcher's tail of the runner's
+# per-run log. With file logging (the run() default) the shapes below are
+# written into main-sandcastle-*.log, NOT onto the child's stdout — so the
+# launcher tails that file through this mode once the startup pair names it.
+# The per-run log is the full firehose (status lines, tool calls, prose
+# paragraphs), so unknown lines are DROPPED: only the banner shapes may reach
+# the human log from the file tail. The pass-through contract above is a
+# child-stream contract and stays untouched for the capture/tee chains; the
+# startup-pair rewrite is likewise child-stream-only and never fires here.
 #
 # Known shapes → banner (blank line, ━×55 rule, event line, rule, blank):
 #   ^Iteration i/N$                                      (runner heartbeat —
@@ -41,6 +55,7 @@ function flushp() { # a stashed branch pointer the tail-f line never joined —
 BEGIN {
   RULE = ""
   for (i = 0; i < 55; i++) RULE = RULE "━"
+  selmode = (mode == "select")   # #186: file-tail mode — banners only, firehose dropped
 }
 
 # Runner heartbeat — the deterministic boundary. toupper keeps the source's
@@ -85,13 +100,13 @@ BEGIN {
 # no-ops on a non-TTY). Both lines are navigability noise for the human log;
 # they are stashed and rewritten into a single deterministic pointer line.
 # Piped through: the lines arrive adjacent (sequential writes, same fd).
-/^\[Agent\] Started on branch [^ \t]+$/ {
+/^\[Agent\] Started on branch [^ \t]+$/ && !selmode {
   if (pending) { emit("  agent branch: " pending_branch); pending_branch = "" }
   pending_branch = $0; sub(/^\[Agent\] Started on branch /, "", pending_branch)
   pending = 1
   next
 }
-/^  tail -f [^ \t]/ {
+/^  tail -f [^ \t]/ && !selmode {
   if (pending) {
     path = $0; sub(/^  tail -f /, "", path)
     emit("  agent branch: " pending_branch " · raw run log: tail -F " path)
@@ -102,8 +117,9 @@ BEGIN {
 
 # Everything else: byte-identical pass-through — flushing a pending branch
 # pointer first when the tail-f line never arrived (drifted stream: still
-# deterministic, still no crash).
+# deterministic, still no crash). Select mode (#186) drops the line instead:
+# the per-run log's firehose never reaches the human log.
 {
   if (pending) { emit("  agent branch: " pending_branch); pending_branch = ""; pending = 0 }
-  print; fflush()
+  if (!selmode) { print; fflush() }
 }
