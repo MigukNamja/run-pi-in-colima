@@ -269,7 +269,9 @@ source "$SCRIPT_DIR/lib/keygate.sh"
 # --- one entry function (phase_clean) owns the uninstall contract — confirm
 # --- gate, .sandcastle/, shipped files, devDependencies, installer-added npm
 # --- scripts, root .dockerignore, image hints — user-authored content never
-# --- touched. This file keeps only the dispatch.
+# --- touched. This file keeps only the dispatch — and the `exit 0` that
+# --- ends the --clean run (#174; the module itself returns, like every
+# --- bin/lib module).
 source "$SCRIPT_DIR/lib/clean.sh"
 # --- build-if-needed policy (issue #60): hash/freshness/build/verify used to
 # --- be four hand-copied blocks (installer AFK + interactive steps, both
@@ -333,7 +335,8 @@ IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
 # --- --clean: uninstall — remove everything this script installed into the
 #     repo, then exit (bin/lib/clean.sh owns the contract since #152 phase
-#     C2; the entry always exits). Removes .sandcastle/ (Dockerfile,
+#     C2; the module returns 0 — this branch owns the exit, #174). Removes
+#     .sandcastle/ (Dockerfile,
 #     main/tui.mts, .pi/ context + extensions, .env, models.json, sessions,
 #     caches, build hash), the bin/afk.sh + bin/tui.sh launchers, and the
 #     devDependencies the scripts add (@ai-hero/sandcastle, tsx, zod). Runs
@@ -343,6 +346,7 @@ IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 if [[ "$CLEAN" -eq 1 ]]; then
   errtrap_phase "clean uninstall (--clean)"
   phase_clean
+  exit 0
 fi
 
 # --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate —

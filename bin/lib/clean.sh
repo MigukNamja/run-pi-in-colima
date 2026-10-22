@@ -18,8 +18,12 @@
 #   Host helpers expected (the caller provides them, as everywhere in
 #   bin/lib): die, info, warn, have; sibling modules expected sourced by the
 #   caller before dispatch: shipmanifest.sh, dockerignore.sh.
-#   NEVER RETURNS: every path ends in exit (0) or die — the installer's call
-#   site is a bare dispatch under `if [[ "$CLEAN" -eq 1 ]]`.
+#   RETURNS, never exits (#174 seam consistency — every bin/lib module
+#   returns to its caller): 0 on completion and on TTY user-abort, `die` on
+#   refusal (non-TTY without --yes) or any failed step. The installer's
+#   branch under `if [[ "$CLEAN" -eq 1 ]]` owns the `exit 0` after the
+#   dispatch — the no-fall-through guarantee that keeps provisioning
+#   unreachable under --clean.
 
 # clean_npm_scripts FILE
 #   Deletes the scripts.afk and scripts.sandcastle keys from the package.json
@@ -98,7 +102,7 @@ phase_clean() {
       warn "          and removes the @ai-hero/sandcastle, tsx, zod devDependencies."
       printf 'Type "uninstall" to proceed, anything else to abort: '
       read -r REPLY
-      [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; exit 0; }
+      [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; return 0; }
     else
       die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/)."
     fi
@@ -162,5 +166,5 @@ phase_clean() {
   else
     info "uninstall complete"
   fi
-  exit 0
+  return 0
 }

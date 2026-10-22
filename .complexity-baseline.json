@@ -39,7 +39,7 @@
         "loc_per_fn": 46
       },
       "clean": {
-        "loc_per_fn": 56
+        "loc_per_fn": 57
       },
       "dockerignore": {
         "loc_per_fn": 41
@@ -63,7 +63,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 322
+        "loc_per_fn": 324
       },
       "interactivebuild": {
         "loc_per_fn": 186
