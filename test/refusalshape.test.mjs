@@ -14,9 +14,13 @@
 // one-liners to Tier 1 by the contract's own definition, keyed by message
 // prefix (stable across line drift). Template sites are scanned in TEMPLATE
 // source (render-equality is guarded by the golden lockstep tests); module
-// sites are scanned comment-stripped (the #154 pin pattern). Presence only:
-// target-existence tracing is #168, exit codes #167, home dedup #170;
-// GLOSSARY-pinned sentences and info/progress lines are out of scope.
+// sites are scanned comment-stripped (the #154 pin pattern). Presence +
+// resolution: target tracing is #168 (test/lib/doctrace.mjs) and rides the
+// per-family loop below AFTER the shape assertion; exit codes were #167, home
+// dedup is #170. GLOSSARY-pinned sentences and info/progress lines stay out
+// of scope — except the 2 README-anchor info lines the #168 work order
+// deliberately extends the trace to (doc-naming user-facing strings, same
+// doc-trace duty).
 //
 // Red-first protocol (work order, mandatory): this scanner ran against the
 // untouched tree BEFORE any message edit; the failure list is the PR body's
@@ -27,8 +31,20 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { buildCtxFromRepo, glossaryHas, README_HEADING, TEETH, traceAll, traceSite } from "./lib/doctrace.mjs";
 
 const R = (p) => resolve(import.meta.dirname, "..", p);
+
+// #168 context, built once from the live tree (README, GLOSSARY, the
+// installer's flag sets, the launcher/keygate assignment lines). Building
+// eagerly is deliberate: if the pinned README section is renamed away, this
+// throws at load — ONE loud failure naming the one constant to re-point, not
+// scattered per-site reds.
+const CTX = buildCtxFromRepo(resolve(import.meta.dirname, ".."), [
+  "bin/lib/tpl/tui.sh.tpl",
+  "bin/lib/tpl/afk.sh.tpl",
+  "bin/lib/keygate.sh",
+]);
 
 const FAMILIES = [
   { name: "tui.sh.tpl preflight ERROR", file: "bin/lib/tpl/tui.sh.tpl", idioms: ["error"], tier: 1, min: 10 },
@@ -144,10 +160,16 @@ function violationsFor(family) {
 
 // --- the scanner ---------------------------------------------------------------
 for (const family of FAMILIES) {
-  test(`#166 ${family.name}: every refusal carries its tier's recovery shape`, () => {
+  test(`#166+#168 ${family.name}: every refusal carries its tier's recovery shape and every named target resolves`, () => {
     const { sites, bad } = violationsFor(family);
     assert.ok(sites.length >= family.min, `under-extraction guard: ${family.file} yielded ${sites.length} sites, floor is ${family.min} — fix the extractor, do not lower the floor`);
     assert.deepEqual(bad, [], `tier violations (remediation adds only the missing part — verdicts are not reworded):\n  ${bad.join("\n  ")}`);
+    // #168 doc-trace, after the shape assertion: every pointer the refusal
+    // names must resolve (existence only — wording stays free).
+    const dangling = sites.flatMap((s) =>
+      traceSite(s.text, CTX).targets.filter((t) => !t.ok).map((t) => `${family.file}:${s.line} — ${t.kind} '${t.token}': ${t.how}`),
+    );
+    assert.deepEqual(dangling, [], `#168 dangling doc pointers in ${family.file} (re-point the refusal or waive on the ticket — never mint a doc section):\n  ${dangling.join("\n  ")}`);
   });
 }
 
@@ -189,4 +211,137 @@ test("#166 exemplar control: afksync_guide's live output carries all four Tier-2
   assert.ok(hasSteps(out), `no steps in:\n${out}`);
   assert.ok(hasEvidence(out), `no evidence in:\n${out}`);
   assert.ok(hasAction(out), `no next action in:\n${out}`);
+});
+
+// --- #168 doc-trace (target resolution) ---------------------------------------
+// Population: the #166 extraction (floors unchanged) plus the 2 README-anchor
+// info lines the #168 work order deliberately extends the trace to. Red-first
+// protocol: the trace ran GREEN against the untouched tree (all 13 repo
+// paths exist, all 6 repo flags ∈ accepted ∪ removed, both anchors live, all
+// shape-captured tools whitelisted) — the red proof lives in the teeth below.
+
+const ANCHOR_SCAN_FILES = [
+  ...FAMILIES.map((f) => f.file),
+  "bin/lib/modelsfile.sh", // not a refusal family; its info line names a README section
+];
+
+function anchorInfoSites() {
+  const sites = [];
+  for (const file of ANCHOR_SCAN_FILES) {
+    const src = stripComments(readFileSync(R(file), "utf8"));
+    for (const m of src.matchAll(/\binfo\s+"/g)) {
+      const q = m.index + m[0].length - 1;
+      const text = src.slice(q + 1, closeQuote(src, q));
+      if (/README(?:'s|,)\s/.test(text)) {
+        sites.push({ file, line: src.slice(0, m.index).split("\n").length, text });
+      }
+    }
+  }
+  return sites;
+}
+
+function tracePopulation() {
+  const refusal = FAMILIES.flatMap((family) =>
+    violationsFor(family).sites.map((s) => ({ file: family.file, line: s.line, text: s.text })),
+  );
+  return [...refusal, ...anchorInfoSites()];
+}
+
+test("#168 trace population: 68 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
+  const population = tracePopulation();
+  assert.equal(population.length, 70, "population frozen at 68 + 2 (work order) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  const r = traceAll(population, CTX);
+  assert.deepEqual(
+    r.failures,
+    [],
+    `dangling doc pointers (re-point the refusal or waive on the ticket — never mint a doc section to satisfy a pointer):\n  ${r.failures.map((f) => `${f.file}:${f.line} — ${f.kind} '${f.token}': ${f.detail}`).join("\n  ")}`,
+  );
+});
+
+test("#168 target census: resolvable targets, exactly as counted at the freeze", () => {
+  const { tallies } = traceAll(tracePopulation(), CTX);
+  const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
+  assert.deepEqual(flat("repo-path"), {
+    "bin/afk.sh": 2, "bin/init-repo.sh": 46, "bin/lib/afksync.sh": 1, "bin/lib/envcheck.sh": 2,
+    "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2,
+    "bin/lib/pimirror.sh": 2, "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
+    "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
+  }, "13 distinct repo-relative paths, 64 mentions — all exist on disk (existence-only rule)");
+  assert.deepEqual(flat("flag"), { "--afk": 1, "--clean": 2, "--help": 3, "--model": 3, "--thinking": 2, "--yes": 1 },
+    "6 distinct repo flags (incl. removed-of-record --afk), each grounded against accepted ∪ removed");
+  assert.deepEqual(flat("var"), { "$DF": 7, "$ENV_FILE": 1, "$EPI": 2, "$MAIN": 2, "$MODELS": 2, "$MODELS_SRC": 4, "$TUI": 2 },
+    "7 resolvable vars via the assignment map (launcher input lines + keygate chain)");
+  assert.deepEqual(flat("host-path"), { "~/.pi/agent/models.json": 3 },
+    "host paths ground via the README Host prerequisites mention — never disk-checked (CI has no such file)");
+  assert.deepEqual(flat("tool"), { brew: 5, colima: 6, docker: 5, git: 8, jq: 1, node: 1 },
+    "6 distinct tools, every mention documented in the whitelist section");
+  assert.deepEqual(flat("readme-anchor"), { "Host prerequisites": 2 }, "both anchors name the pinned section");
+});
+
+test("#168 skip tallies are exact equalities — a new silent skip must red", () => {
+  const { tallies } = traceAll(tracePopulation(), CTX);
+  const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
+  assert.deepEqual(flat("flag-external"), { "--abort": 1, "--entrypoint": 3, "--rm": 3, "-c": 2, "-la": 2, "-r": 1 },
+    "external tool surface (docker/git probes; -r is keygate's embedded jq -r)");
+  assert.deepEqual(flat("var-skip"), {
+    "$HASH_INPUTS": 1, "$IMAGE": 2, "$IMG": 2, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
+    "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$REPO": 4, "$SCRIPT_DIR": 2,
+    "$SETUP_DOC": 1, "$THINKING": 1,
+  }, "12 named vars quote runtime state, not targets (work-order list + the ${HASH_INPUTS[*]} census delta)");
+  assert.deepEqual(flat("var-shell"), { "$1": 3, "$f": 1, "$lock": 1 }, "positionals/lowercase locals quote state");
+  assert.deepEqual(flat("path-absolute"), {
+    "/home/agent/.pi": 1, "/home/agent/.pi/agent": 1, "/home/agent/.pi/agent/extensions": 1,
+    "/home/agent/.pi/agent/npm/node_modules": 1, "/usr/local/bin/sandcastle-entrypoint.sh": 1,
+  }, "container namespace — never resolved repo-relative (work order table listed the entrypoint class; the interactivebuild probe paths are the same class)");
+  assert.deepEqual(flat("namespace"), { ".sandcastle/": 1, ".sandcastle/.env": 1 }, "provisioning products / git-managed — grounded, not skipped silently");
+  assert.deepEqual(flat("url"), { "https://nodejs.org": 1 }, "network — out of scope by construction");
+  assert.deepEqual(flat("issue-ref"), { "#158": 1, "#24": 1 }, "issue refs need the API — counted skips; a plausible later ticket covers them");
+});
+
+test("#168 the shared HEADING constant matches a live README heading and locates the whitelist section", () => {
+  const line = readFileSync(R("README.md"), "utf8").split("\n").find((l) => l.startsWith("#") && l.includes(README_HEADING));
+  assert.ok(line, `no README heading carries "${README_HEADING}" — renamed away? Re-point the ONE constant in test/lib/doctrace.mjs (the anchor class AND the tool whitelist consume it); never mint a section to satisfy a pointer`);
+  assert.ok(CTX.prereqText.includes("~/.pi/agent/models.json"), "the section grounds the host-path class");
+  assert.ok(["brew", "colima", "docker", "git", "jq", "node"].every((t) => CTX.prereqText.includes(t)), "the section is the tool whitelist");
+});
+
+test("#168 the namespace exemption is grounded: GLOSSARY's scaffold entry exists and names .sandcastle/", () => {
+  const para = CTX.glossaryText.split(/\n\n/).find((p) => p.startsWith("**scaffold**"));
+  assert.ok(para, "the .sandcastle/** skip class rests on the scaffold entry");
+  assert.ok(para.includes(".sandcastle/"), "the entry must name the exempted namespace");
+  assert.ok(glossaryHas("scaffold", CTX.glossaryText), "glossaryHas agrees with the paragraph scan");
+});
+
+test("#168 teeth: flags bite both ways", () => {
+  const unknown = traceSite(TEETH.unknownFlag, CTX);
+  assert.equal(unknown.ok, false, "--clen must red: neither accepted, removed-of-record, nor external surface");
+  assert.deepEqual(unknown.targets.filter((t) => !t.ok).map((t) => `${t.kind}:${t.token}`), ["flag:--clen"]);
+  const removed = traceSite(TEETH.removedFlagPasses, CTX);
+  assert.equal(removed.ok, true, "a removed-of-record mention is grounding, not presence");
+});
+
+test("#168 teeth: paths and vars bite both ways", () => {
+  const dangling = traceSite(TEETH.danglingPath, CTX);
+  assert.equal(dangling.ok, false, "a repo path not on disk must red");
+  assert.deepEqual(dangling.targets.filter((t) => !t.ok).map((t) => `${t.kind}:${t.token}`), ["repo-path:bin/lib/nosuchmodule.sh"]);
+  assert.equal(traceSite(TEETH.livePathPasses, CTX).ok, true);
+  const unknownVar = traceSite(TEETH.unknownVar, CTX);
+  assert.equal(unknownVar.ok, false, "a named var outside the assignment map and the skip inventory must red");
+  assert.deepEqual(unknownVar.targets.filter((t) => !t.ok).map((t) => `${t.kind}:${t.token}`), ["var:$NOSUCHVAR"]);
+  assert.equal(traceSite(TEETH.skipVarPasses, CTX).ok, true, "runtime-state vars skip, counted");
+});
+
+test("#168 teeth: tools, GLOSSARY and anchors bite both ways", () => {
+  const fake = traceSite(TEETH.fakeTool, CTX);
+  assert.equal(fake.ok, false, "foobarnotreal not found must red: absent from the README whitelist section");
+  assert.deepEqual(fake.targets.filter((t) => !t.ok).map((t) => `${t.kind}:${t.token}`), ["tool:foobarnotreal"]);
+  assert.equal(traceSite(TEETH.liveToolPasses, CTX).ok, true);
+  const term = traceSite(TEETH.danglingGlossary, CTX);
+  assert.equal(term.ok, false, "a dangling **term** must red (0 live refs today; the class is load-bearing the day one appears)");
+  assert.deepEqual(term.targets.filter((t) => !t.ok).map((t) => `${t.kind}:${t.token}`), ["glossary:nosuchterm"]);
+  assert.equal(traceSite(TEETH.liveGlossaryPasses, CTX).ok, true);
+  const renamed = traceSite(TEETH.renamedAnchor, CTX);
+  assert.equal(renamed.ok, false, "an anchor phrase no live heading carries must red");
+  assert.deepEqual(renamed.targets.filter((t) => !t.ok).map((t) => `${t.kind}:${t.token}`), ["readme-anchor:Host prerequisites expanded"]);
+  assert.equal(traceSite(TEETH.liveAnchorPasses, CTX).ok, true);
 });
