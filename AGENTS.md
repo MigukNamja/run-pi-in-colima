@@ -27,6 +27,14 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Host-tree hygiene
+
+An AFK run may be in flight at any moment — the queue is launched repeatedly — so an interactive session in this repo must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn. Either commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The in-flight (or next) run's end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it — the #187 incident's exact shape.
+
+- **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. (Untracked/ignored scratch — `.scratch/`, `docs/research/`, `tmp/` — is exempt: the preflight and git's merge refusal trigger on **tracked** files only.)
+- **"Inert for the in-flight run" is an invalid judgment.** No session can know which files a future sync will need to rewrite; a tracked edit that looks unrelated today is tomorrow's merge refusal.
+- If the preflight refuses, follow its named repair on stderr (same vocabulary as `bash bin/lib/afksync.sh --preflight`): commit, stash, or discard the named files — never mid-merge, never force.
+
 ## Research notes
 
 Research notes (`docs/research/*.md` and their `.html` twins) are ephemeral, host-only artifacts: gitignored, never committed. They feed the same run's wayfinder work; the durable record is the map, spec, or story that consumes the findings — quote findings there rather than referencing the files.
