@@ -1,6 +1,8 @@
 import { run, pi } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { startupGuard } from "./afklock.mjs";
 
 // Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
 // values must NEVER reach the container — keys come only from
@@ -30,6 +32,22 @@ const configMounts = [
   // Git credential (ADR-0012): none — the fine-grained PAT (GH_TOKEN, via the
   // runner env) rides the helper baked into the image at build time.
 ];
+
+// #189 launch-time guard: the shared sync preflight (bin/lib/afksync.sh
+// --preflight — the launcher's checks exec'd, ONE definition of dirty/
+// mid-merge/detached/locked, never a TypeScript reimplementation) plus the
+// single-flight lock (.sandcastle/afk.lock — mkdir-atomic, mtime heartbeat,
+// stale takeover) so no second AFK run can sync concurrently — closing the
+// direct-main.mts hole from the 2026-10-22 21:20 incident, where the
+// launcher's preflight was simply skipped. A refusal prints the named repair
+// and exits non-zero; the lock is released on every exit path (exit / SIGINT
+// / SIGTERM traps inside the module) or goes stale and is taken over. The
+// lock blocks only a second AFK run; interactive sessions are policy
+// (AGENTS.md), not something a lock can or should police. Note: afkslice.sh
+// regenerates main.mts on installer re-runs, so this wiring lives in git
+// (pinned by test/afklock.test.mjs) and must be re-applied after a re-render
+// — the same rule the #18 guard already lives under.
+await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 
 // Blank template: customize this to build your own orchestration.
 // Run this with: npx tsx .sandcastle/main.mts

@@ -593,3 +593,72 @@ test("#158: the launcher sources the module once, at preflight, before the run",
   assert.ok(pfAt < runAt, "the preflight must run BEFORE the run — launch-time, not post-mortem");
   assert.equal(tpl.split("source bin/lib/afksync.sh").length - 1, 1, "exactly one source site");
 });
+
+// --- #189 CLI mode: the runner shares ONE preflight definition -----------------
+// .sandcastle/main.mts execs `bash bin/lib/afksync.sh --preflight` before
+// run() (#189): the direct-main.mts hole from the 2026-10-22 21:20 incident
+// was exactly that the launcher's preflight never ran. The contract: the CLI
+// answers with the SAME named repairs the sourced function gives the
+// launcher — as exit codes (0 = launch-safe, non-zero = the named repair on
+// stderr) — so launcher and runner cannot drift apart. The same withRepo
+// states from the sourced-matrix above are the oracle; git itself decides
+// what each state looks like.
+
+function cliPreflight(repoDir) {
+  return spawnSync("bash", [LIB, "--preflight"], { cwd: repoDir, encoding: "utf8" });
+}
+
+const CLI_CASES = [
+  { state: "clean", expect: 0, why: "a clean clone is launch-safe" },
+  { state: "untracked", expect: 0, why: "untracked scratch stays exempt in CLI mode too" },
+  { state: "dirty", expect: 1, text: [/uncommitted changes/, /commit or stash/] },
+  { state: "mid-merge", expect: 1, text: [/merge is already in progress/, /git merge --abort/] },
+  { state: "auto-merge", expect: 1, text: [/merge is already in progress/] },
+  { state: "lock", expect: 1, text: [/index\.lock exists/, /no git process is running/] },
+  { state: "detached", expect: 1, text: [/detached HEAD/, /git checkout/] },
+];
+
+for (const c of CLI_CASES) {
+  test(`cli --preflight (${c.state}): ${c.expect === 0 ? "exit 0" : "named repair, exit 1"} — ${c.why}`, () => {
+    const h = withRepo(c.state);
+    try {
+      const r = cliPreflight(h.dir);
+      assert.equal(r.status, c.expect, `stderr was: ${r.stderr}`);
+      if (c.expect === 0) {
+        assert.equal(r.stderr, "", "launch-safe must be silent — the refusal text is the non-zero channel");
+      } else {
+        for (const re of c.text) assert.match(r.stderr, re, `stderr was: ${r.stderr}`);
+        assert.equal(r.stdout, "", "refusals are stderr-only");
+      }
+    } finally {
+      h.cleanup();
+    }
+  });
+}
+
+test("cli --preflight (non-repo): exit 1 with the named repair", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afksync-cli-norepo-"));
+  try {
+    const r = cliPreflight(dir);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /not a git repository/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("cli: any other argv (or no argv) refuses with the usage — a bare exec must never read as launch-safe", () => {
+  const noArgs = spawnSync("bash", [LIB], { encoding: "utf8" });
+  assert.equal(noArgs.status, 1);
+  assert.match(noArgs.stderr, /usage: bash bin\/lib\/afksync\.sh --preflight/);
+  assert.match(noArgs.stderr, /re-run it/);
+  const badArg = spawnSync("bash", [LIB, "--preflight-extra"], { encoding: "utf8" });
+  assert.equal(badArg.status, 1);
+  assert.match(badArg.stderr, /usage: bash bin\/lib\/afksync\.sh --preflight/);
+});
+
+test("sourcing the module still defines the CLI function but never dispatches it (the launcher's contract)", () => {
+  const r = run('[[ "$(type -t afksync_cli)" == "function" ]]');
+  assert.equal(r.status, 0, "the CLI dispatch must exist as a function after source");
+  assert.equal(r.stderr, "", "sourcing must not exec anything — the launcher calls the functions itself");
+});

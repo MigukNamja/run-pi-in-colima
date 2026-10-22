@@ -42,6 +42,17 @@
 # Misses: upstream message drift (a reworded SyncError stops matching —
 # scan returns rc 1 and the launcher degrades to the short pointer line,
 # never to a wrong guide); the actual merge outcome (the human performs it).
+#
+# CLI mode (#189): the module is both SOURCED (bin/afk.sh calls
+# afksync_preflight as a function with its own die) and EXEC'd
+# (`bash bin/lib/afksync.sh --preflight` — the runner, .sandcastle/main.mts,
+# does exactly that before run()). Launcher and runner must share ONE
+# definition of dirty/mid-merge/detached/locked — they diverge within a month
+# otherwise, and a TypeScript reimplementation in main.mts was the exact
+# divergence the #189 work order forbids. Exit 0 = launch-safe; non-zero =
+# the same named repair on stderr the launcher prints. The dispatch is a
+# single case: any other argv (or no argv) refuses with the usage — never a
+# silent exit 0, which would read as "launch-safe".
 
 # afksync_preflight
 #   Launch-time gate (#158 root cause: uncommitted changes in the host
@@ -135,3 +146,20 @@ afksync_guide() {
   printf '%s\n' "    root-cause diagnosis (the needs-info runbook there) still needs." >&2
   return 0
 }
+
+# --- CLI mode (#189) -------------------------------------------------------------
+# Exec'd as `bash bin/lib/afksync.sh --preflight` by the runner; the guard keeps
+# the block inert when the module is SOURCED (the launchers call
+# afksync_preflight as a function with their own die — never this one). The
+# preflight runs git in the CURRENT directory: the caller pins cwd to the repo
+# root (main.mts passes its repo root explicitly).
+afksync_cli() {
+  case "${1:-}" in
+    --preflight) afksync_preflight ;;
+    *) die "usage: bash bin/lib/afksync.sh --preflight — the module's only CLI mode; re-run it to gate an AFK launch (exit 0 = launch-safe; non-zero = the named repair on stderr)" ;;
+  esac
+}
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  die() { printf '%s\n' "$*" >&2; exit 1; }
+  afksync_cli "$@"
+fi

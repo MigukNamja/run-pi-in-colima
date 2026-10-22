@@ -6,6 +6,13 @@
 node_modules/
 tmp/
 
+# AFK single-flight lock (#189): runtime state of a live/past AFK run — the
+# lock dir (holder.json + mtime heartbeat) and the stale-takeover note. Like
+# the logs: machine-local, never committed. Gitignored un-prefixed to match
+# the file's existing any-directory patterns.
+afk.lock/
+afk.lock.stale-note.json
+
 # Research notes live on the host only (md + md2html twins). The code comments
 # and README that cite them are written for this checkout, not for a clone.
 docs/research/

@@ -114,6 +114,34 @@ export function parseFlagSets(src) {
   return { accepted, removed };
 }
 
+// Module CLI surfaces (#189): a bin/lib module exec'd directly dispatches its
+// argv through a `case "${1:-}" in` block (afksync.sh --preflight is the first
+// live surface). Same accepted/removed rule as the installer's loop; the
+// FIRST such case is the module's arg surface, and the anchors are teeth —
+// a module that loses its dispatch reds here. Raw token presence is not
+// grounding: a refusal may name a flag only the dispatch arm makes real.
+export function parseModuleCliFlags(src, label) {
+  const anchor = 'case "${1:-}" in';
+  const caseAt = src.indexOf(anchor);
+  if (caseAt < 0) throw new Error(`doctrace: module CLI case dispatch not found in ${label}`);
+  const bodyStart = caseAt + anchor.length;
+  const endAt = src.indexOf("\n  esac", bodyStart); // module dispatches indent their closing esac
+  if (endAt < 0) throw new Error(`doctrace: module CLI case block not terminated in ${label}`);
+  const accepted = new Set();
+  const removed = new Set();
+  for (const arm of src.slice(bodyStart, endAt).split(";;")) {
+    const patEnd = arm.indexOf(")");
+    if (patEnd < 0) continue;
+    const isRemoved = /was removed/.test(arm);
+    for (const raw of arm.slice(0, patEnd).split("|")) {
+      const flag = raw.trim();
+      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue; // skips the *) wildcard
+      (isRemoved ? removed : accepted).add(flag);
+    }
+  }
+  return { accepted, removed };
+}
+
 // Assignment map for $VAR resolution, self-grounding: harvested from the given
 // sources' `NAME=value` lines (the launcher input lines + keygate's chain),
 // right-hand sides chained through $VAR references at resolve time.
@@ -171,14 +199,21 @@ function classifyResolved(value, ctx) {
   return { ok: false, how: "resolves to neither a repo path nor an exemption" };
 }
 
-export function buildCtx({ repoRoot, readmeText, glossaryText, initRepoSrc, assignmentSources }) {
+export function buildCtx({ repoRoot, readmeText, glossaryText, initRepoSrc, assignmentSources, extraFlagSources = [] }) {
   const headings = [...readmeText.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => m[1].trim());
   const headingAt = readmeText.split("\n").findIndex((l) => l.startsWith("#") && l.includes(README_HEADING));
   if (headingAt < 0) throw new Error(`doctrace: no README heading carries "${README_HEADING}"`);
   const rest = readmeText.split("\n").slice(headingAt + 1);
   const nextAt = rest.findIndex((l) => /^#{1,6}\s/.test(l));
   const prereqText = (nextAt < 0 ? rest : rest.slice(0, nextAt)).join("\n");
-  const { accepted, removed } = parseFlagSets(initRepoSrc);
+  const installer = parseFlagSets(initRepoSrc);
+  const accepted = new Set(installer.accepted);
+  const removed = new Set(installer.removed);
+  for (const { file, src } of extraFlagSources) {
+    const parsed = parseModuleCliFlags(src, file);
+    for (const f of parsed.accepted) accepted.add(f);
+    for (const f of parsed.removed) removed.add(f);
+  }
   return {
     repoRoot,
     headings,
@@ -190,6 +225,9 @@ export function buildCtx({ repoRoot, readmeText, glossaryText, initRepoSrc, assi
 }
 
 // Convenience loader (reads only; keeps refusalshape.test.mjs thin).
+// bin/lib/afksync.sh is always a flag source (#189): the runner's shared
+// preflight surface (`--preflight`) lives there, and refusals anywhere may
+// name it.
 export function buildCtxFromRepo(repoRoot, files) {
   const rd = (p) => readFileSync(join(repoRoot, p), "utf8");
   return buildCtx({
@@ -198,6 +236,7 @@ export function buildCtxFromRepo(repoRoot, files) {
     glossaryText: rd("GLOSSARY.md"),
     initRepoSrc: rd("bin/init-repo.sh"),
     assignmentSources: files.map((file) => ({ file, src: rd(file) })),
+    extraFlagSources: ["bin/lib/afksync.sh"].map((file) => ({ file, src: rd(file) })),
   });
 }
 
