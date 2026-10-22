@@ -118,6 +118,33 @@ test("#181 multiple commits, multiple issues: one banner per issue in first-appe
   }
 });
 
+test("#182 collision: an issue number that prefixes an earlier one is never dropped (#23 synced before #2)", () => {
+  const { dir, git } = makeRepo();
+  try {
+    // The collision class (#182): a seen-set probed by leading delimiter only
+    // records `\n23`, whose prefix `\n2` then matches #2 — dropped banner,
+    // missing summary entry, wrong count. Order is the trigger: #2 first is
+    // fine, #23 first must not swallow #2.
+    const r = run(dir, [
+      "afkreport_pin_base",
+      'git commit -q --allow-empty -m "#23: the longer number lands first"',
+      'git commit -q --allow-empty -m "#2: the shorter number must not be swallowed"',
+      'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
+    ].join("\n"), { stub: NO_GH });
+    assert.equal(r.status, 0, r.stderr);
+    const s1 = git("rev-parse", "--short", "HEAD~1");
+    const s2 = git("rev-parse", "--short", "HEAD");
+    const out = readFileSync(join(dir, "out.log"), "utf8");
+    assert.equal(out,
+      banner(`✔ ISSUE #23 CLOSED — 1 commit synced to main · tracker state: tracker unavailable · ${s1} "#23: the longer number lands first"`) +
+      banner(`✔ ISSUE #2 CLOSED — 1 commit synced to main · tracker state: tracker unavailable · ${s2} "#2: the shorter number must not be swallowed"`) +
+      banner("■ RUN END — 2 issues touched: #23, #2 · 2 commits synced to main"),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#181 tracker state: gh answers → closed / still open, and still-open flags → blocked in the summary", () => {
   const { dir, git } = makeRepo();
   try {

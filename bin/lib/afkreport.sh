@@ -119,11 +119,11 @@ afkreport_emit() { # $1 = base sha, $2 = host branch, $3 = log file
           case "$num" in *[!0-9]*|"") continue ;; esac
           recs="${recs}${num}	${sha7}	${subj}
 "
-          case "$nums" in *"
-$num"*) ;;
-            *) nums="$nums
-$num" ;;
-          esac
+          # Exact whole-line membership (#182) — a prefix probe lets #23 shadow #2.
+          if ! printf '%s\n' "$nums" | grep -Fxq -- "$num"; then
+            nums="$nums
+$num"
+          fi
           ;;
       esac
     done < <(git rev-list --reverse "$base..HEAD" 2>/dev/null)
