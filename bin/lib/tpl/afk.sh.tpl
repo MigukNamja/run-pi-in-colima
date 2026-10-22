@@ -180,7 +180,7 @@ afksync_preflight
 # mangled — and the LAST tee is the sole thing that prints to the terminal.
 AFKLOG=.sandcastle/logs/afk.log
 AFKLOG_AWK=bin/lib/afklog.awk
-[[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+[[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — __SENT_REINIT_SHIPS_LIBS__"
 mkdir -p .sandcastle/logs
 RULE55=$(printf '━%.0s' {1..55})
 {

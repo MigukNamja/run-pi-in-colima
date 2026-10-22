@@ -45,7 +45,7 @@ const TABLE = R("bin/lib/sentences.sh");
 const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
 
 const CENSUS = {
-  SENT_REINIT_SHIPS_LIBS: { tui: 5, afk: 5 },
+  SENT_REINIT_SHIPS_LIBS: { tui: 5, afk: 6 }, // afk: 6 — #180 migrated the #179 afklog.awk die from a hand-copy to the placeholder (conscious census bump)
   SENT_RUN_TO_PROVISION: { tui: 2, afk: 1 },
   SENT_RUN_TO_PROVISION_MODELS: { tui: 1, afk: 1 },
   SENT_REINIT_TAG_BUILDER: { tui: 1, afk: 1 },
