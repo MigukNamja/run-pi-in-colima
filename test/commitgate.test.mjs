@@ -23,6 +23,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+
+// #191: every test here classifies through a tsx child — when the tsx/esbuild
+// runtime can't run in this environment (platform binary missing, worktree
+// without node_modules), the tests SKIP with a named reason instead of
+// failing as assertion noise. Computed once per process by the shared probe.
+const tsxSkip = tsxSkipOption();
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXTENSION = resolve(ROOT, ".pi", "extensions", "gitleaks-gate.ts");
@@ -58,7 +65,7 @@ function classify(...commands) {
 
 // --- #110: the three documented marker-stripping forms must be bypasses ----
 
-test("every documented marker-stripping env form classifies as a hook bypass", () => {
+test("every documented marker-stripping env form classifies as a hook bypass", { skip: tsxSkip }, () => {
   const FORMS = [
     "env -uPI_CODING_AGENT git commit -m x", // attached short option — no whitespace
     "env --unset=PI_CODING_AGENT git commit -m x", // long option, =-attached argument
@@ -72,7 +79,7 @@ test("every documented marker-stripping env form classifies as a hook bypass", (
   }
 });
 
-test("the pre-existing bypass forms do not regress", () => {
+test("the pre-existing bypass forms do not regress", { skip: tsxSkip }, () => {
   const EXISTING = [
     "env -u PI_CODING_AGENT git commit -m x", // spaced short option (already caught)
     "env -i git commit -m x", // whole-environment strip (already caught)
@@ -89,7 +96,7 @@ test("the pre-existing bypass forms do not regress", () => {
   }
 });
 
-test("benign env usage next to a commit is NOT flagged (no over-blocking)", () => {
+test("benign env usage next to a commit is NOT flagged (no over-blocking)", { skip: tsxSkip }, () => {
   const BENIGN = [
     "env -u OTHER_VAR git commit -m x", // strips a different variable
     "env FOO=bar git commit -m x", // sets a variable, strips nothing
@@ -102,7 +109,7 @@ test("benign env usage next to a commit is NOT flagged (no over-blocking)", () =
   }
 });
 
-test("merge/rebase commit-creation is gated: pre-scan classification + --no-verify blocked (#111)", () => {
+test("merge/rebase commit-creation is gated: pre-scan classification + --no-verify blocked (#111)", { skip: tsxSkip }, () => {
   const CASES = [
     // [command, expected classification]
     ["git merge --no-verify origin/main", { bypass: true }], // skips pre-merge-commit
@@ -125,7 +132,7 @@ test("merge/rebase commit-creation is gated: pre-scan classification + --no-veri
   }
 });
 
-test("plain and amend commits stay commit-classified without being bypasses", () => {
+test("plain and amend commits stay commit-classified without being bypasses", { skip: tsxSkip }, () => {
   const COMMITS = ["git commit -m x", "git commit --amend -m x"];
   const results = classify(...COMMITS);
   for (const cmd of COMMITS) {
@@ -134,7 +141,7 @@ test("plain and amend commits stay commit-classified without being bypasses", ()
   }
 });
 
-test("non-commit commands touch neither list", () => {
+test("non-commit commands touch neither list", { skip: tsxSkip }, () => {
   const MISC = ["git status", "git config user.email", "ls -la"];
   const results = classify(...MISC);
   for (const cmd of MISC) {

@@ -29,6 +29,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+
+// #191: the execute matrix runs the real shim through a tsx child — when the
+// tsx/esbuild runtime can't run in this environment, those tests SKIP with a
+// named reason instead of failing as assertion noise (the grep-level tests
+// above run regardless). Computed once per process by the shared probe.
+const tsxSkip = tsxSkipOption();
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIM = resolve(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts");
@@ -153,7 +160,7 @@ async function execute(name, fx) {
   return JSON.parse(r.out.trim().split("\n").pop());
 }
 
-test("execute matrix: grilling loads from the user root, naming the file so relative refs stay resolvable", async () => {
+test("execute matrix: grilling loads from the user root, naming the file so relative refs stay resolvable", { skip: tsxSkip }, async () => {
   const fx = fixture();
   try {
     const result = await execute("grilling", fx);
@@ -168,7 +175,7 @@ test("execute matrix: grilling loads from the user root, naming the file so rela
   }
 });
 
-test("execute matrix: a hyphenated skill resolves from the PROJECT root (project overrides global)", async () => {
+test("execute matrix: a hyphenated skill resolves from the PROJECT root (project overrides global)", { skip: tsxSkip }, async () => {
   const fx = fixture();
   try {
     const result = await execute("probe-skill", fx);
@@ -182,7 +189,7 @@ test("execute matrix: a hyphenated skill resolves from the PROJECT root (project
   }
 });
 
-test("execute matrix: 'Grilling' case-folds onto the same skill", async () => {
+test("execute matrix: 'Grilling' case-folds onto the same skill", { skip: tsxSkip }, async () => {
   const fx = fixture();
   try {
     const result = await execute("Grilling", fx);
@@ -194,7 +201,7 @@ test("execute matrix: 'Grilling' case-folds onto the same skill", async () => {
   }
 });
 
-test("execute matrix: an unknown skill is an error listing what IS available", async () => {
+test("execute matrix: an unknown skill is an error listing what IS available", { skip: tsxSkip }, async () => {
   const fx = fixture();
   try {
     const result = await execute("no-such-skill-xyz", fx);
@@ -207,7 +214,7 @@ test("execute matrix: an unknown skill is an error listing what IS available", a
   }
 });
 
-test("execute matrix: traversal shapes are rejected by the name allowlist, never resolved", async () => {
+test("execute matrix: traversal shapes are rejected by the name allowlist, never resolved", { skip: tsxSkip }, async () => {
   const fx = fixture();
   try {
     const result = await execute("../../etc/passwd", fx);
@@ -220,7 +227,7 @@ test("execute matrix: traversal shapes are rejected by the name allowlist, never
   }
 });
 
-test("execute matrix: a symlink escaping the skills root is refused by the containment check", async () => {
+test("execute matrix: a symlink escaping the skills root is refused by the containment check", { skip: tsxSkip }, async () => {
   const fx = fixture();
   try {
     const result = await execute("evil", fx);

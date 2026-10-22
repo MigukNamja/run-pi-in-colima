@@ -35,6 +35,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+
+// #191: only the two #115 tests drive the REAL fork bytes through a tsx
+// child — when the tsx/esbuild runtime can't run in this environment those
+// tests SKIP with a named reason instead of failing as assertion noise
+// (every other test here is in-process or tsx-free). Computed once per
+// process by the shared probe.
+const tsxSkip = tsxSkipOption();
 
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-broker.mjs.tpl");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-broker.mjs");
@@ -1150,7 +1158,7 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
   return parsed;
 }
 
-test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, marker goes dead", async () => {
+test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, marker goes dead", { skip: tsxSkip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   const mod = await import(shippedModule(dir));
   const { broker, upstream, cleanup } = await startBroker(mod, {}); // broker's token ≠ the fork's
@@ -1172,7 +1180,7 @@ test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, ma
   }
 });
 
-test("#115: an accepted report still resolves first-try — happy path unchanged", async () => {
+test("#115: an accepted report still resolves first-try — happy path unchanged", { skip: tsxSkip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   const mod = await import(shippedModule(dir));
   const { broker, upstream, cleanup, logLines } = await startBroker(mod, {});
