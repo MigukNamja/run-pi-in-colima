@@ -67,7 +67,7 @@ function tableEntries() {
   }
   const r = spawnSync(
     "bash",
-    ["-c", 'set -eu\nsource "$1"\nfor n in "$@"; do printf \'%s=%s\\n\' "$n" "${!n}"; done', "table", TABLE, ...names],
+    ["-c", 'set -eu\nsource "$1"\nshift\nfor n in "$@"; do printf \'%s=%s\n\' "$n" "${!n}"; done', "table", TABLE, ...names],
     { encoding: "utf8" },
   );
   assert.equal(r.status, 0, `sourcing bin/lib/sentences.sh failed: ${r.stderr}`);

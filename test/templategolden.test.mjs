@@ -32,6 +32,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
+const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
 const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "tpl");
 const FIXTURES = resolve(import.meta.dirname, "..", "test", "fixtures", "templates");
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
@@ -114,6 +115,10 @@ function livePinValues() {
 }
 
 // Render tpl → dst via the real bash function (same bytes the installer gets).
+// The launcher templates' refusal sentences live in bin/lib/sentences.sh
+// (#170) — every renderer feeds the table, so the byte-compares below pin
+// table values to the frozen goldens (an edited value fails here and takes
+// the re-bless ritual).
 function render(tpl, values = []) {
   const dir = mkdtempSync(join(tmpdir(), "golden-"));
   const dst = join(dir, "rendered");
@@ -121,7 +126,7 @@ function render(tpl, values = []) {
     "bash",
     [
       "-c",
-      `source ${JSON.stringify(RENDER)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "$@"`,
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "$@" \"\${SENTENCE_ARGS[@]}\"`,
       "render_template",
       ...values,
     ],

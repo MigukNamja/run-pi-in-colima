@@ -211,11 +211,12 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
         'set -euo pipefail\n' +
         'cd "$1"\n' +
         'source bin/lib/render.sh\n' +
+        'source bin/lib/sentences.sh\n' +
         'source bin/lib/providerkeys.sh\n' +
         'pk_parse "$2"\n' +
         '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
         'tmp="$(mktemp)"\n' +
-        'render_template "$tmp" "$4" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+        'render_template "$tmp" "$4" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
         'cat "$tmp"; rm -f "$tmp"\n',
         "lockstep", root, models, TUI_SH, TPL_TUI,
       ],

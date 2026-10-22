@@ -54,6 +54,25 @@ const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const COMMITTED_LAUNCHER = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 
+// #170: the launcher tail carries the afksync source-or-die guard, whose
+// missing-module refusal sentence now lives in bin/lib/sentences.sh (the one
+// owner). Expand the __SENT_<NAME>__ placeholders exactly the way the render
+// does — source the table, never hardcode the text here.
+const SENTENCE_VALUES = (() => {
+  const r = spawnSync(
+    "bash",
+    ["-c", 'set -eu\nsource "$1"\nshift\nfor kv in "${SENTENCE_ARGS[@]}"; do printf \'%s\\n\' "$kv"; done', "table", resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh")],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `sourcing bin/lib/sentences.sh failed: ${r.stderr}`);
+  const m = {};
+  for (const kv of r.stdout.split("\n").filter(Boolean)) {
+    const eq = kv.indexOf("=");
+    m[kv.slice(0, eq)] = kv.slice(eq + 1);
+  }
+  return m;
+})();
+
 // The verbatim incident wall from #158 (trimmed to the load-bearing lines —
 // the stack frames carry no signal; the signature and the embedded runbook
 // do). This is the shape the scanner must survive, including the message
@@ -232,7 +251,12 @@ test("committed launcher carries the same tail (regenerated, not hand-edited)", 
   const committedTail = committed.slice(committed.indexOf("source bin/lib/afksync.sh"));
   // The tpl's __PROVIDER_KEY_NAMES__ placeholder is elsewhere in the file;
   // the tail (from the source line on) must be byte-identical after render.
-  assert.equal(committedTail, tplTail.replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY"));
+  // The #170 sentence table feeds the __SENT_*__ placeholder in the tail's
+  // own source-or-die guard.
+  const rendered = tplTail
+    .replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY")
+    .replace(/__(SENT_[A-Z0-9_]+)__/g, (_, n) => SENTENCE_VALUES[n]);
+  assert.equal(committedTail, rendered);
 });
 
 test("manifest + writer in lockstep (the #161 lesson): the list IS the writer now (#152 C1)", () => {

@@ -12,9 +12,15 @@
 //
 // Families are data ({file, idioms, tier}); per-site overrides move simple
 // one-liners to Tier 1 by the contract's own definition, keyed by message
-// prefix (stable across line drift). Template sites are scanned in TEMPLATE
-// source (render-equality is guarded by the golden lockstep tests); module
-// sites are scanned comment-stripped (the #154 pin pattern). Presence +
+// prefix (stable across line drift). The two launcher families are scanned
+// in the COMMITTED RENDERED launchers (bin/tui.sh, bin/afk.sh — #170 §6: the
+// shape contract's subject is user-visible bytes; render == committed is
+// pinned by the goldens + the herdrrelease/providerkeys/keygate lockstep
+// renders, and the template-side guarantee that the placeholders carry the
+// pinned bytes lives in test/refusaltable.test.mjs assertions 1–2, which
+// amended this note from #166's "template sites are scanned in TEMPLATE
+// source"); module sites are scanned comment-stripped (the #154 pin
+// pattern). Presence +
 // resolution: target tracing is #168 (test/lib/doctrace.mjs) and rides the
 // per-family loop below AFTER the shape assertion; exit codes were #167, home
 // dedup is #170. GLOSSARY-pinned sentences and info/progress lines stay out
@@ -47,8 +53,8 @@ const CTX = buildCtxFromRepo(resolve(import.meta.dirname, ".."), [
 ]);
 
 const FAMILIES = [
-  { name: "tui.sh.tpl preflight ERROR", file: "bin/lib/tpl/tui.sh.tpl", idioms: ["error"], tier: 1, min: 10 },
-  { name: "afk.sh.tpl preflight die", file: "bin/lib/tpl/afk.sh.tpl", idioms: ["die"], tier: 1, min: 13 },
+  { name: "bin/tui.sh preflight ERROR", file: "bin/tui.sh", idioms: ["error"], tier: 1, min: 10 },
+  { name: "bin/afk.sh preflight die", file: "bin/afk.sh", idioms: ["die"], tier: 1, min: 13 },
   { name: "keygate.sh die", file: "bin/lib/keygate.sh", idioms: ["die"], tier: 2, min: 7 },
   { name: "interactivebuild.sh die", file: "bin/lib/interactivebuild.sh", idioms: ["die"], tier: 2, min: 4 },
   { name: "clean.sh die", file: "bin/lib/clean.sh", idioms: ["die"], tier: 2, min: 2 },

@@ -49,19 +49,19 @@ while [[ $# -gt 0 ]]; do
 done
 
 # --- preflight: docker + the key gate (values never echoed; same matrix as init-repo.sh)
-command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
-docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
+command -v docker >/dev/null 2>&1 || die "__SENT_DOCKER_CLI__"
+docker info >/dev/null 2>&1 || die "__SENT_DOCKER_DAEMON__"
 
 # --- shared node_modules (issue #138): the bind mount shows the sandbox the
 # --- host's node_modules and vice versa, so a sandbox-side npm install breaks
 # --- this host's esbuild. Refuse with the repair before anything else runs.
 source bin/lib/nodedeps.sh \
-  || die "bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || die "bin/lib/nodedeps.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/afk.sh"
 
 ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
 source bin/lib/envcheck.sh \
-  || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || die "bin/lib/envcheck.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; was warn-only parity, #114)
 env_require_provider_keys "$ENVF" __PROVIDER_KEY_NAMES__   # collect-all: one refusal names every bad key
 env_require_key "$ENVF" GH_TOKEN         # the AFK slice's token — byte-identical refusal since #56
@@ -75,31 +75,31 @@ grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
 
 # --- inputs; image tag parsed from the runner (single source of truth) -----------
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
-[[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh to provision."
+[[ -f $MAIN ]] || die "$MAIN missing — __SENT_RUN_TO_PROVISION__"
 [[ -f $DF && -f $EPI ]] || die "AFK image inputs missing ($DF / $EPI) — run bin/init-repo.sh."
 # The staged config is a run-time mount (ADR-0007), not an image input — but
 # without it the container starts with no provider config, so fail fast with
 # the remedy instead of a cryptic sandbox-creation error. The module-owned
 # agreement check above (env_assert_key_agreement, #126) already pins the
 # declared refs == the baked names, so no inline three-way equality here.
-[[ -f $MODELS ]] || die "$MODELS missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)."
+[[ -f $MODELS ]] || die "$MODELS missing — __SENT_RUN_TO_PROVISION_MODELS__"
 source bin/lib/imagebuild.sh \
-  || die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || die "bin/lib/imagebuild.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 source bin/lib/pimirror.sh \
-  || die "bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || die "bin/lib/pimirror.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 # ADR-0010 (#153): re-pin the AFK Dockerfile's pi CLI line to the host's
 # installed pi version before hashing — a host-side `pi update` changes the
 # pinned bytes, so the hash gate below rebuilds the image on this launch.
 # Stale-template guard (ADR-0010): the re-pin re-versions but never
 # re-renders — refuse a file stamped by an older template.
 pimirror_stamp_ok "$DF" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" \
-  || die "$DF was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch."
-PM_ST="$(pimirror_refresh "$DF" cli)" || die "pimirror_refresh failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render."
+  || die "__SENT_STALE_TEMPLATE__"
+PM_ST="$(pimirror_refresh "$DF" cli)" || die "__SENT_PIMIRROR_REFRESH__"
 if [[ "$PM_ST" == changed ]]; then
   info "Host pi CLI drifted from $DF — re-pinned; image rebuilds this launch."
 fi
 IMG="$(image_tag_from_runner "$MAIN")"
-[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
+[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — __SENT_REINIT_TAG_BUILDER__"
 H="$(image_hash_compute "$DF" "$EPI")"
 # Config files are NOT hash inputs (ADR-0007): they are mounted at container
 # start and copied in by the image's entrypoint wrapper — a provider or
@@ -161,7 +161,7 @@ fi
 # --- AFK: works the ticket queue headlessly --------------------------------------
 info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
 source bin/lib/afksync.sh \
-  || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+  || die "bin/lib/afksync.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 # #158 sync preflight: the run's output sync-merges into THIS clone at end
 # of run; a detached/mid-merge/locked/dirty clone makes that merge refuse
 # blind — git's real error is swallowed upstream (the SyncError wall).
