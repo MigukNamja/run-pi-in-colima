@@ -23,6 +23,16 @@ You are an autonomous AFK agent working through this repo's ticket queue headles
 5. **Commit** — one commit per issue. The message MUST start with `#<number>:` followed by a summary (e.g. `#42: fix AFK launcher env guard`), matching the existing git log style.
 6. **Close** — `gh issue close <number> --comment "<what was done + how to verify>"`.
 
+## Run markers
+
+The run stream is decorated for a human tailing the log. At each issue boundary print the matching marker — exactly once, on a line by itself, nothing else on the line, never wrapped in prose or markdown:
+
+- immediately after picking an issue (before exploring it): `AFK▶ #<number> <title>` — the issue's actual title
+- after closing it: `AFK✔ #<number> closed`
+- when blocked (after leaving the comment, before moving on): `AFK⏸ #<number> blocked`
+
+These are anchors a filter turns into banners — print them verbatim; all visual markup is applied by the filter, not by you.
+
 ## Rules
 
 - Work on **one issue per iteration**. Never bundle several issues into one commit.

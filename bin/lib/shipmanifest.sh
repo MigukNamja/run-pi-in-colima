@@ -46,6 +46,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/pimirror.sh"     # launcher helper (ADR-0010, #153): host-version pins
   "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
   "bin/lib/afksync.sh"      # launcher helper (#162): failed-sync recovery guide
+  "bin/lib/afklog.awk"      # launcher helper (#179): AFK run-log decorator (awk, host-side)
 )
 
 # Print the shipped set, one path per line. bash 3.2-safe, set -u-safe

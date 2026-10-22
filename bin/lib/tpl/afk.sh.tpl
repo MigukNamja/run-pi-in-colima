@@ -170,6 +170,27 @@ source bin/lib/afksync.sh \
 # is pre-build and stays untouched; a dirty clone discovered after a cold
 # image build is the accepted cost of not reshaping the gate's contract.)
 afksync_preflight
+# #179 human log: one stable, DECORATED file — tail -F never re-points and -F
+# survives the per-launch truncation. Lives under logs/ (gitignored,
+# machine-local), NOT in AFKSYNC_WORK, so the Ctrl-C cleanup keeps it; two
+# concurrent runs interleave into it (accepted — the runner's own per-run
+# logs stay the authoritative per-run record). The decorator (afklog.awk,
+# test-pinned) only ever ADDS banner lines: the tee FIRST in each chain fills
+# the raw capture the sync scan greps (#158/#162) — signatures can never be
+# mangled — and the LAST tee is the sole thing that prints to the terminal.
+AFKLOG=.sandcastle/logs/afk.log
+AFKLOG_AWK=bin/lib/afklog.awk
+[[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+mkdir -p .sandcastle/logs
+RULE55=$(printf '━%.0s' {1..55})
+{
+  printf '%s\n' "$RULE55"
+  printf '%s\n' "▶ AFK RUN — image $IMG"
+  printf '%s\n' "  started $(date '+%Y-%m-%dT%H:%M:%S%z') · human log: tail -F $AFKLOG (this file)"
+  printf '%s\n' "$RULE55"
+  printf '%s\n' ""
+} > "$AFKLOG"
+info "human-readable run log: tail -F $AFKLOG"
 # #162: the runner's sync merge onto main fails upstream with git's real
 # error swallowed — a (FiberFailure) SyncError wall whose embedded retry
 # runbook breaks on a mid-merge state. So: no exec (there must be a post-run
@@ -193,7 +214,7 @@ RC=0
 # tee -a on both: two appends never truncate each other regardless of open
 # order; line interleaving between the streams is approximate — irrelevant
 # to a signature grep.
-npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP") 2> >(tee -a "$ERRCAP" >&2; touch "$DONEF") || RC=$?
+npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG") 2> >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
 # bash does not wait for process substitutions — give the stderr tee a
 # moment to finish draining before scanning (bounded, then proceed with
 # whatever landed; a lost tail degrades to rc 1 → the short pointer line).
@@ -210,6 +231,6 @@ if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
 fi
 rm -rf "$AFKSYNC_WORK"
 if [[ "$RC" -ne 0 ]]; then
-  warn "AFK run exited $RC — the run's log tail is under .sandcastle/logs/ (path printed above at start)."
+  warn "AFK run exited $RC — human log: $AFKLOG; the run's raw log tail is under .sandcastle/logs/ (path printed above at start)."
 fi
 exit "$RC"

@@ -44,6 +44,7 @@ const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.
 const PIMIRROR = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
 const NODEDEPS = resolve(import.meta.dirname, "..", "bin", "lib", "nodedeps.sh");
 const AFKSYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
+const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");   // #179: the launcher tail pipes through it
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -107,6 +108,7 @@ function sandbox(envContent) {
   copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh"));
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));   // #162: the launcher sources it before the run
+  copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));     // #179: the launcher tail pipes through it
   // Stubs: docker (preflight + image inspect always succeed) and npx (records
   // every invocation — build or runner — and succeeds).
   const dockerStub = join(dir, "stub", "docker");

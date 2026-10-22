@@ -48,6 +48,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
+const AWKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
@@ -207,8 +208,9 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
   assert.doesNotMatch(tpl, /^exec npx /m, "the exec must be gone — there must be a post-run moment (#162)");
   assert.match(tpl, /npx --yes tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
-  assert.match(tpl, /2> >\(tee -a "\$ERRCAP" >&2/, "stderr is teed to the capture file");
-  assert.match(tpl, /> >\(tee -a "\$ERRCAP"\)/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
+  assert.match(tpl, /2> >\(tee -a "\$ERRCAP"/, "stderr is teed to the capture file (the decorator may follow in the chain — #179)");
+  assert.match(tpl, /> >\(tee -a "\$ERRCAP"/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
+  assert.match(tpl, /awk -f "\$AFKLOG_AWK"/, "both chains run the run-log decorator (#179) — raw capture first, decorated terminal/log last");
   assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
   assert.match(tpl, /exit "\$RC"/, "the child's exit code is preserved exactly");
   assert.match(tpl, /"\$RC" -eq 130 \|\| "\$RC" -eq 143/, "interrupts pass through quietly");
@@ -274,6 +276,10 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
   mkdirSync(join(dir, "stub"), { recursive: true });
   mkdirSync(join(dir, "tmp"), { recursive: true });   // TMPDIR for the launcher's mktemp — captures land inside the fixture, not the host /tmp
   copyFileSync(LIB, join(dir, "bin", "lib", "afksync.sh"));
+  // #179: the launcher tail now pipes both streams through the decorator —
+  // the fixture must ship what the tail uses, or the launcher's own
+  // missing-module die fires before the behavior under test runs.
+  copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   // The tail now carries the #158 launch preflight — every fixture must be a
   // launch-safe clone (clean git repo). The mid-merge case sets MERGE_HEAD
   // AFTER the clean init: at launch that clone is correctly REFUSED by the
@@ -298,6 +304,7 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
     'warn() { printf \'%s\\n\' "$*" >&2; }',
     'die()  { printf \'%s\\n\' "$*" >&2; exit 1; }',
     "ARGS=()",
+    'IMG="sandcastle:fixture-afk"',   // #179: the run header names the image; the head normally computes it
     launcherTail(),
   ].join("\n");
   return {
@@ -369,7 +376,7 @@ test("e2e: no wall + exit 1 → the single pointer line, no invented guide, rc 1
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /AFK run exited 1 — the run's log tail is under \.sandcastle\/logs/);
+    assert.match(r.stderr, /AFK run exited 1 — human log: \.sandcastle\/logs\/afk\.log; the run's raw log tail is under \.sandcastle\/logs/);
     assert.ok(!r.stderr.includes("Preserved branch"), "no guide for a non-sync failure");
     assert.ok(keptCaptures(h.dir).length === 0, "the capture dir is cleaned up when nothing matched");
   } finally {

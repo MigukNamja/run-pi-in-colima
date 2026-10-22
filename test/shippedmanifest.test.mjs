@@ -44,6 +44,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/pimirror.sh",   // ADR-0010, #153: host-version pins for both images
   "bin/lib/nodedeps.sh",    // #138: shared-node_modules platform guard
   "bin/lib/afksync.sh",     // #162: failed-sync recovery guide
+  "bin/lib/afklog.awk",     // #179: AFK run-log decorator (awk, host-side)
 ];
 
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {
