@@ -27,6 +27,10 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Research notes
+
+Research notes (`docs/research/*.md` and their `.html` twins) are ephemeral, host-only artifacts: gitignored, never committed. They feed the same run's wayfinder work; the durable record is the map, spec, or story that consumes the findings — quote findings there rather than referencing the files.
+
 ## Session logs
 
 Pi session transcripts (JSONL, one per run) land in `.sandcastle/pi-sessions/` — machine-local (gitignored), never committed. Read them for retrospectives or to reconstruct what a past session did; quote findings into ticket comments rather than referencing the files.
