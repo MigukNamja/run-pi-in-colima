@@ -1304,8 +1304,14 @@ test("the fork is never host-synced — the installer cannot clobber the transpo
   const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf(")", installer.indexOf("LOOSE_EXTENSIONS=(")));
   assert.ok(!/"herdr-agent-state\.ts"/.test(loose.replace(/#.*$/gm, "")), "the fork must not be listed in LOOSE_EXTENSIONS (host sync would overwrite it)");
 
-  // the tripwire: a stock copy in the tree dies at install time, by name
+  // the tripwire, extended by #184: the fork is PROVISIONED from the
+  // installer's own checkout when the repo has none (a fresh repo baked
+  // fork-less — zero state frames, herdr rows stuck idle), a stock copy
+  // still dies at install time by name, and a fork-less installer checkout
+  // dies with the remedy instead of provisioning silently.
   const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  assert.match(slice, /cp -f "\$FORK_SRC" "\$FORK_REL"/, "an absent fork is provisioned from the installer's own checkout (#184)");
+  assert.match(slice, /no fork to provision/, "a fork-less installer checkout refuses to provision (#184)");
   assert.match(slice, /! grep -q "REPO-OWNED FORK"/, "the installer asserts the fork's review-gate header survived");
-  assert.match(slice, /checkout -- \$EXT_DIR\/herdr-agent-state\.ts/, "and names the restore command");
+  assert.match(slice, /checkout -- \$FORK_REL/, "and names the restore command");
 });

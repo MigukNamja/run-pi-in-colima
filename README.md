@@ -173,11 +173,17 @@ docker images live outside the repo; the script prints the `docker rmi`
 commands for both tags.
 
 Extensions: init-repo.sh installs your pi extensions into the sandbox, rooted
-at .sandcastle/.pi/extensions (tracked in git). Loose files (herdr-agent-state.ts,
-prompt-history.ts, subagent/) are copied from ~/.pi/agent/extensions and synced
-into the container at EVERY TUI start — edit them in the repo and relaunch, no
-rebuild. Two properties to know: the repo dir is a SUPERSET (re-runs overwrite
-the listed items from the host but never delete anything else you put there),
+at .sandcastle/.pi/extensions (tracked in git). prompt-history.ts and subagent/
+are copied from ~/.pi/agent/extensions; herdr-agent-state.ts — the repo-owned
+broker transport fork (#65) — is provisioned by the installer from ITS OWN
+checkout when the repo has none (#184), never from the host: herdr's updater
+writes stock code to ~/.pi/agent/extensions/, and a stock copy cannot reach
+the broker. All are synced into the container at EVERY TUI start — edit them
+in the repo and relaunch, no rebuild. A re-run never clobbers an existing
+fork (repo-owned; a drift from the installer's copy warns instead), while the
+two host-mirrored files refresh every run. Two properties to know: the repo
+dir is a SUPERSET (re-runs overwrite the listed items from the host but never
+delete anything else you put there),
 while the container copy is an exact MIRROR of the repo dir at each start — so
 an extension dropped from LOOSE_EXTENSIONS disappears from the container at the
 next launch (the image baseline lingers until a rebuild), and edits made to

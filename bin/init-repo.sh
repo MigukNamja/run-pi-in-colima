@@ -171,14 +171,20 @@ NPM_EXTENSIONS=(
   "pi-web-fetch"
 )
 LOOSE_EXTENSIONS=(
-  # herdr-agent-state.ts is DELIBERATELY ABSENT: it is repo-owned here, not a
-  # mirror of the host. The version in .sandcastle/.pi/extensions/ is the
-  # transport fork behind the broker (spec §2–§3, #65) — endpoint substitution,
-  # hello auth, session-ref strip, channel marker, dead/ok markers. herdr's own
-  # updater writes STOCK code to ~/.pi/agent/extensions/, so listing it here
-  # meant every install silently replaced the fork with upstream and shipped a
-  # client that cannot dial the broker (found 2026-10-20; 200 lines of diff
-  # gone, with the diff-inventory header that documents it).
+  # herdr-agent-state.ts is DELIBERATELY ABSENT from this host-mirror list: it
+  # is repo-owned, never a mirror of the host. The version in
+  # .sandcastle/.pi/extensions/ is the transport fork behind the broker (spec
+  # §2–§3, #65) — endpoint substitution, hello auth, session-ref strip, channel
+  # marker, dead/ok markers. herdr's own updater writes STOCK code to
+  # ~/.pi/agent/extensions/, so listing it here meant every install silently
+  # replaced the fork with upstream and shipped a client that cannot dial the
+  # broker (found 2026-10-20; 200 lines of diff gone, with the diff-inventory
+  # header that documents it). Absent-from-the-list alone left fresh repos
+  # fork-less (#184): the installer now PROVISIONS the fork into
+  # .sandcastle/.pi/extensions/ from its own checkout when the repo has none
+  # (bin/lib/interactiveslice.sh §2c-bis) — still never host-mirrored, an
+  # existing fork never clobbered, a stock copy still refused, a drift from
+  # the installer's copy warned.
   "prompt-history.ts"
   "subagent"
 )

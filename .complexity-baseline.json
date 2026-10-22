@@ -68,13 +68,13 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 324
+        "loc_per_fn": 327
       },
       "interactivebuild": {
         "loc_per_fn": 186
       },
       "interactiveslice": {
-        "loc_per_fn": 275
+        "loc_per_fn": 305
       },
       "keygate": {
         "loc_per_fn": 100

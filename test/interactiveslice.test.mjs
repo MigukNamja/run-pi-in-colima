@@ -29,7 +29,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -69,6 +69,22 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
   chmodSync(join(dir, "stub", "gh"), 0o755);
   chmodSync(join(dir, "stub", "pi"), 0o755);
   return { dir, home };
+}
+
+const FORK_SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+
+// A minimal installer-checkout skeleton: the real bin/lib/tpl plus a fork
+// source, so a test can kill exactly ONE provisioning input (a template, the
+// fork) without the earlier phases dying first.
+function fixtureInstallerSkeleton({ dropTpl } = {}) {
+  const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-"));
+  const bin = join(sdir, "bin");
+  mkdirSync(join(bin, "lib"), { recursive: true });
+  cpSync(join(TPL_DIR), join(bin, "lib", "tpl"), { recursive: true });
+  if (dropTpl) rmSync(join(bin, "lib", "tpl", dropTpl));
+  mkdirSync(join(sdir, ".sandcastle", ".pi", "extensions"), { recursive: true });
+  cpSync(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
+  return sdir;
 }
 
 function runPhase(repo, home) {
@@ -186,6 +202,10 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const { dir, home } = fixtureRepo();
+  // A full installer skeleton minus ONE template: the fork provisioning (the
+  // earlier #184 step) must succeed so the die genuinely comes from the
+  // render, not from a missing fork source.
+  const sdir = fixtureInstallerSkeleton({ dropTpl: "herdr-broker.mjs.tpl" });
   try {
     const script = [
       "set -euo pipefail",
@@ -193,7 +213,7 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
       'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
       'info() { :; }',
       'warn() { :; }',
-      `SCRIPT_DIR=${JSON.stringify(dir + "/nowhere")}`,
+      `SCRIPT_DIR=${JSON.stringify(join(sdir, "bin"))}`,
       `HOME=${JSON.stringify(home)}`,
       `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
       `THINKING=${JSON.stringify(THINKING)}`,
@@ -210,6 +230,7 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
     assert.match(r.stderr, /ERROR: /, "the refusal must carry the host die() banner");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(sdir, { recursive: true, force: true });
   }
 });
 
@@ -223,4 +244,82 @@ test("loose extensions are copied by value: host symlinks never become dangling 
   assert.match(slice, /cp -RL "\$src" "\$EXT_DIR\/\$item"/, "the copy must dereference symlinks");
   assert.ok(!/cp -R "\$src"/.test(slice), "a bare cp -R would preserve host links");
   assert.match(slice, /find "\$EXT_DIR" -type l/, "and the phase refuses any link that survived");
+});
+
+test("#184: a fresh repo gets the broker fork provisioned from the installer checkout", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    const { r } = runPhase(dir, home);
+    assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+    const staged = join(dir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+    assert.ok(existsSync(staged), "the fork must exist in .sandcastle/.pi/extensions/ after a fresh provision");
+    assert.ok(readFileSync(staged).equals(readFileSync(FORK_SRC)), "the staged fork must be the byte-exact installer copy");
+    assert.match(readFileSync(staged, "utf8"), /REPO-OWNED FORK/, "and it is the fork (review-gate header), not stock");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#184: an existing fork is never clobbered — a drift from the installer copy warns", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    const staged = join(dir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+    mkdirSync(join(dir, ".sandcastle", ".pi", "extensions"), { recursive: true });
+    writeFileSync(staged, readFileSync(FORK_SRC, "utf8") + "\n// deliberate local edit\n");
+    const { r, buckets } = runPhase(dir, home);
+    assert.equal(r.status, 0, `the run must survive a differing fork: ${r.stderr}`);
+    assert.ok(readFileSync(staged, "utf8").endsWith("// deliberate local edit\n"), "repo-owned: the local edit must survive the re-run");
+    assert.match(readBucket(readFileSync(buckets, "utf8"), "warnings"), /differs from the installer/, "the drift must be warned about");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#184: a stock herdr copy staged into the repo is still refused (silent-clobber tripwire kept)", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    const staged = join(dir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+    mkdirSync(join(dir, ".sandcastle", ".pi", "extensions"), { recursive: true });
+    writeFileSync(staged, "// installed by herdr\n// managed by herdr\n// HERDR_INTEGRATION_ID=pi\nexport default function (pi) {}\n");
+    const { r } = runPhase(dir, home);
+    assert.equal(r.status, 9, "the stock copy must die with the host die() (exit 9)");
+    assert.match(r.stderr, /not the repo's fork/, "the refusal must name the clobber");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#184: an installer checkout without the fork dies with the remedy — never provisions fork-less", () => {
+  const { dir, home } = fixtureRepo();
+  // The skeleton has every template but NO fork source: the die must come
+  // from the provisioning step, before any render.
+  const sdir = fixtureInstallerSkeleton();
+  rmSync(join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
+  try {
+    const script = [
+      "set -euo pipefail",
+      `cd ${JSON.stringify(dir)}`,
+      'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
+      'info() { :; }',
+      'warn() { :; }',
+      `SCRIPT_DIR=${JSON.stringify(join(sdir, "bin"))}`,
+      `HOME=${JSON.stringify(home)}`,
+      `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
+      `THINKING=${JSON.stringify(THINKING)}`,
+      `IMAGE=${JSON.stringify(IMAGE)}`,
+      `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
+      'NPM_EXTENSIONS=()',
+      'LOOSE_EXTENSIONS=()',
+      'PI_CONFIG_FILES=()',
+      `source ${JSON.stringify(MODULE)}`,
+      'phase_interactive_scaffold',
+    ].join("\n");
+    const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+    assert.equal(r.status, 9, "a fork-less installer checkout must die with the host die() (exit 9)");
+    assert.match(r.stderr, /no fork to provision/, "the refusal must name the missing source + remedy");
+    assert.ok(!existsSync(join(dir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts")), "no fork must appear in the repo");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(sdir, { recursive: true, force: true });
+  }
 });

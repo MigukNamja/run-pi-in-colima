@@ -18,7 +18,9 @@
 #     below). The per-file gate CALLS move with the section; the call site
 #     over the generated-file sets (secret_literal_gate) stays installer-side.
 #   Artifacts written: .sandcastle/.pi/extensions/* (loose files, refreshed
-#     every run), .sandcastle/.pi/agent/* (pi context, re-copied),
+#     every run; the repo-owned broker fork is provisioned from the installer
+#     checkout when absent — never host-mirrored, never clobbered: #184),
+#     .sandcastle/.pi/agent/* (pi context, re-copied),
 #     .sandcastle/advisor.json (gated staged copy — refused on a literal-key
 #     hit; ADR-0007: MOUNTED at container start, never baked), .sandcastle/
 #     Dockerfile + .sandcastle/entrypoint.sh (template renders — the hash
@@ -87,20 +89,51 @@ $DANGLING
   They must be real files inside $EXT_DIR (cp -L copies content, not links).
   Re-run after removing the link from ~/.pi/agent/extensions/."
 
-# --- 2c-bis) fork guard -------------------------------------------------------
-# herdr-agent-state.ts is repo-owned (the broker's transport fork) and is NOT
-# host-synced — see the LOOSE_EXTENSIONS comment. This tripwire exists because
-# the clobber is silent: the file still parses, still loads, and the sandbox
-# simply never reaches the broker. A stock copy carries `// installed by herdr`
-# and no diff inventory; the fork carries the review-gate header.
-if [[ -f "$EXT_DIR/herdr-agent-state.ts" ]] \
-   && ! grep -q "REPO-OWNED FORK" "$EXT_DIR/herdr-agent-state.ts"; then
-  die "$EXT_DIR/herdr-agent-state.ts is not the repo's fork (a stock herdr copy replaced it).
+# --- 2c-bis) the repo-owned broker fork: provision, then guard -----------------
+# herdr-agent-state.ts is repo-owned (the broker's transport fork, spec §2–§3,
+# #65) and is deliberately NOT host-synced — see the LOOSE_EXTENSIONS comment:
+# herdr's updater writes stock code to ~/.pi/agent/extensions/, and a stock
+# copy still parses, still loads, and the sandbox simply never reaches the
+# broker. #184: the exclusion alone left fresh repos with NO fork at all —
+# nothing else creates one, the guard only fired on a wrong file, and the
+# image baked fork-less (herdr agent rows stuck idle; zero state frames; the
+# restore leg never re-gated). Every provisioned repo runs the bridge (the
+# rendered tui.mts carries it unconditionally), so provisioning here is
+# unconditional too. Source of truth is the INSTALLER'S OWN checkout — one
+# file, no template copy to drift from upstream (#65 sync duty). An existing
+# fork is never clobbered (repo-owned: edits in the repo stay); a stock copy
+# is still refused (the silent-clobber tripwire); a byte-drift from the
+# installer's copy warns without dying.
+FORK_REL="$EXT_DIR/herdr-agent-state.ts"
+FORK_SRC="$SCRIPT_DIR/../.sandcastle/.pi/extensions/herdr-agent-state.ts"
+if [[ ! -f "$FORK_REL" ]]; then
+  if [[ ! -f "$FORK_SRC" ]]; then
+    die "the installer checkout has no fork to provision: $FORK_SRC is missing.
+  $FORK_REL is the broker's transport layer (spec §2–§3, #65): without it the
+  sandbox runs fork-less and never reports a single state frame (herdr agent
+  rows stuck idle, the restore leg dead — #184), so this installer refuses to
+  provision a repo without it.
+  Copy the fork from the run-pi-in-colima checkout into
+  $SCRIPT_DIR/../.sandcastle/.pi/extensions/ (it must carry the REPO-OWNED FORK
+  review-gate header), then re-run bin/init-repo.sh."
+  fi
+  cp -f "$FORK_SRC" "$FORK_REL"
+  info "Provisioned the repo-owned broker fork into $FORK_REL (from the installer checkout; #184)."
+elif ! grep -q "REPO-OWNED FORK" "$FORK_REL"; then
+  die "$FORK_REL is not the repo's fork (a stock herdr copy replaced it).
   That file is the broker's transport layer (spec §2–§3, #65) and must never be
   host-synced: herdr's updater writes stock code to ~/.pi/agent/extensions/.
   Restore the fork:
-    git -C \"$PWD\" checkout -- $EXT_DIR/herdr-agent-state.ts
+    git -C \"$PWD\" checkout -- $FORK_REL
+  If this repo never committed the fork, copy it from the installer checkout
+  instead: cp \"$SCRIPT_DIR/../.sandcastle/.pi/extensions/herdr-agent-state.ts\" \"$FORK_REL\"
   If you edited the host copy on purpose, port the change INTO the fork instead."
+elif [[ -f "$FORK_SRC" ]] && ! cmp -s "$FORK_SRC" "$FORK_REL"; then
+  warn "$FORK_REL differs from the installer's fork copy ($FORK_SRC).
+  Repo-owned by design — expected if you have customized the fork; a
+  deliberate edit stays. If the difference is unintentional (e.g. an upstream
+  integration-version bump, #65 sync duty), copy the installer's fork over it
+  and re-run bin/init-repo.sh."
 fi
 
 # --- 2d) pi context: APPEND_SYSTEM.md + AGENTS.md into .sandcastle/.pi/agent -----
