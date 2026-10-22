@@ -304,12 +304,19 @@ export function startHerdrBroker(options) {
     // forward-time even across a hold) and the restore leg re-gates on the
     // next ACCEPTED state report: pause also drops the pane-authority
     // bookkeeping because the ladder's engage release has dropped the resume
-    // command upstream (§5.2 "quiesce including release").
+    // command upstream (§5.2 "quiesce including release"). That release owns
+    // the restore leg's in-flight forward too: the metadata write itself is
+    // synchronous with the gate (it can never follow the release), but an ACK
+    // resolving after the engage release is not re-latched — the forward
+    // re-checks the release generation, because a re-latch would shadow the
+    // post-recovery re-report (#183).
     let paused = false;
+    let pauseGen = 0; // bumped by every pause() — the engage-release generation, re-checked by the restore leg's in-flight forward (#183)
     let held = null; // { req, params, client } — latest frame held while paused
     function pause() {
       if (paused) return;
       paused = true;
+      pauseGen++; // any release invalidates the restore leg's in-flight forward bookkeeping (#183)
       held = null;
       paneHeld = false; // the ladder releases custom:pi-colima — authority must be re-earned
       reportedSession = null; // the resume command was dropped — re-report after recovery
@@ -384,6 +391,7 @@ export function startHerdrBroker(options) {
       if (!resumeEnabled || !paneHeld || paused || metaInFlight) return;
       const session = observedSession;
       if (!session || session === reportedSession) return;
+      const genAtClaim = pauseGen; // a pause() between here and the ack's resolution means the release landed mid-flight (#183)
       metaInFlight = true;
       try {
         const containerId = readContainerId();
@@ -430,7 +438,21 @@ export function startHerdrBroker(options) {
             /* an unparseable ack is not an acceptance */
           }
         }
-        if (accepted) {
+        if (accepted && pauseGen !== genAtClaim) {
+          // Mid-flight release (#183, §5.2 quiesce-with-release): the engage
+          // landed while this ack was in flight — pause() already dropped the
+          // resume command upstream and nulled the latch. Re-latching here
+          // would make the post-recovery re-report short-circuit on
+          // session === reportedSession, and the reclaimed tier would never
+          // re-send its resume metadata. The generation (not the paused flag)
+          // is the exact predicate: pause+resume can both complete inside the
+          // await window — even with a re-earning state report in between —
+          // and the flags would read as if nothing happened. Dropping the
+          // latch lets the session poll re-report once authority is re-earned.
+          log(
+            "RESUME session ack arrived after the engage release — latch dropped, the restore leg re-reports after recovery (§5.2/§5.3)",
+          );
+        } else if (accepted) {
           reportedSession = session;
           log(`RESUME session reported: session=${session} container=${containerId} seq=${seq} bytes=${resume.bytes} (${reason})`);
         } else {

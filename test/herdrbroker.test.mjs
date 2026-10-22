@@ -635,6 +635,217 @@ test("tier controls: pause drops the restore leg's authority — after resume th
   }
 });
 
+// Mid-flight window for the #183 tests: an upstream that acks the state
+// report immediately but HOLDS the session frame's ack until the test
+// releases it — pause() can then land between the metadata forward's send
+// and its resolution.
+function holdAckUpstream(sockPath) {
+  const seen = [];
+  let releaseAck = () => {};
+  const sessionAck = new Promise((r) => {
+    releaseAck = r;
+  });
+  const server = net.createServer((client) => {
+    let buf = "";
+    client.on("data", (d) => {
+      buf += d.toString();
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const frame = JSON.parse(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+        seen.push(frame);
+        const ack = () => client.write(`${JSON.stringify({ id: frame.id, result: { ok: true } })}\n`);
+        if (frame.method === "pane.report_agent_session") void sessionAck.then(ack);
+        else ack();
+      }
+    });
+    client.on("error", () => {});
+  });
+  return { seen, releaseAck, server, listen: () => new Promise((r) => server.listen(sockPath, r)) };
+}
+
+// Restore-leg scaffold (same shape as the pause test): prefix-holding session
+// dir + sandbox-id file + one observed session.
+function restoreLegFixture(dir) {
+  const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
+  mkdirSync(sessionsDir, { recursive: true });
+  writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
+  writeFileSync(join(sessionsDir, "only.jsonl"), "{}\n");
+  return { sessionsDir, containerIdPath: join(dir, "sandbox-id") };
+}
+
+test("tier controls: pause between the session forward's send and its resolution — the late ack must not re-latch (the reclaimed tier re-reports after recovery)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const { seen, releaseAck, server, listen } = holdAckUpstream(join(dir, "herdr.sock"));
+  try {
+    await listen();
+    const mod = await import(shippedModule(dir));
+    const { sessionsDir, containerIdPath } = restoreLegFixture(dir);
+    const logLines = [];
+    const broker = await mod.startHerdrBroker({
+      socketPath: join(dir, "herdr.sock"),
+      paneId: PANE,
+      sessionsDir,
+      containerIdPath,
+      sessionPollMs: 20,
+      log: (line) => logLines.push(line),
+    });
+    assert.ok(broker, "broker must start with a socket path and a pane id");
+    const metaFrames = () => seen.filter((f) => f.method === "pane.report_agent_session");
+    try {
+      // The poll observes the session file (no report — authority not held yet).
+      const deadline = Date.now() + 2000;
+      while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
+      assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
+      // The accepted state report installs authority → the restore leg fires.
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await awaitUpstream({ seen }, 2); // state report + session metadata
+      assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
+      // MID-FLIGHT (#183): pause() while the session frame's ack is still held.
+      broker.pause();
+      await sleep(60);
+      assert.equal(
+        seen.length,
+        2,
+        "no forward may fire after the release — the metadata write is synchronous with the gate, only the ack crosses it",
+      );
+      releaseAck();
+      await sleep(60);
+      assert.equal(metaFrames().length, 1, "the resolution sends nothing upstream");
+      assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud — dropped, not re-latched (§5.2/§5.3)");
+      // Recovery: resume alone re-reports nothing (authority was dropped).
+      broker.resume();
+      await sleep(80);
+      assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
+      // The fork re-earns the pane: the next ACCEPTED state report must
+      // re-send the reclaimed tier's resume metadata — the re-latch would
+      // have short-circuited this on session === reportedSession (#183).
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await awaitUpstream({ seen }, 4);
+      assert.ok(metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent (a mid-flight re-latch would shadow it)");
+      assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /only\.jsonl$/, "the re-report carries the same session");
+    } finally {
+      broker.stop();
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("tier controls: pause AND resume both land inside the session ack's window — the latch still drops (paused is false again at resolution; the release generation carries it)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const { seen, releaseAck, server, listen } = holdAckUpstream(join(dir, "herdr.sock"));
+  try {
+    await listen();
+    const mod = await import(shippedModule(dir));
+    const { sessionsDir, containerIdPath } = restoreLegFixture(dir);
+    const logLines = [];
+    const broker = await mod.startHerdrBroker({
+      socketPath: join(dir, "herdr.sock"),
+      paneId: PANE,
+      sessionsDir,
+      containerIdPath,
+      sessionPollMs: 20,
+      log: (line) => logLines.push(line),
+    });
+    assert.ok(broker, "broker must start with a socket path and a pane id");
+    const metaFrames = () => seen.filter((f) => f.method === "pane.report_agent_session");
+    try {
+      const deadline = Date.now() + 2000;
+      while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
+      assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await awaitUpstream({ seen }, 2);
+      assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
+      // Both tier transitions complete while the ack is in flight: paused is
+      // already false again at resolution — only the release generation still
+      // carries the pause, so re-checking the flag alone would re-latch and
+      // shadow the post-recovery re-report (#183).
+      broker.pause();
+      broker.resume();
+      await sleep(40);
+      assert.equal(seen.length, 2, "no forward may fire after the release");
+      releaseAck();
+      await sleep(60);
+      assert.equal(metaFrames().length, 1, "the resolution sends nothing upstream");
+      assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even when the tier already recovered (§5.2/§5.3)");
+      // The fork re-earns the pane → the reclaimed tier's resume metadata is
+      // re-sent for the SAME session (the re-latch would have short-circuited).
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await awaitUpstream({ seen }, 4);
+      assert.ok(metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent despite the in-window pause+resume");
+      assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /only\.jsonl$/, "the re-report carries the same session");
+    } finally {
+      broker.stop();
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("tier controls: pause + resume + a re-earning state report all land inside the session ack's window — the latch still drops and the session poll re-reports (#183)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const { seen, releaseAck, server, listen } = holdAckUpstream(join(dir, "herdr.sock"));
+  try {
+    await listen();
+    const mod = await import(shippedModule(dir));
+    const { sessionsDir, containerIdPath } = restoreLegFixture(dir);
+    const logLines = [];
+    const broker = await mod.startHerdrBroker({
+      socketPath: join(dir, "herdr.sock"),
+      paneId: PANE,
+      sessionsDir,
+      containerIdPath,
+      sessionPollMs: 20,
+      log: (line) => logLines.push(line),
+    });
+    assert.ok(broker, "broker must start with a socket path and a pane id");
+    const metaFrames = () => seen.filter((f) => f.method === "pane.report_agent_session");
+    try {
+      const deadline = Date.now() + 2000;
+      while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
+      assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await awaitUpstream({ seen }, 2);
+      assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
+      // The sharpest window: pause + resume + a full re-earning state report
+      // round-trip complete while the first ack is still in flight. The
+      // re-earn restores paneHeld and paused reads false — only the release
+      // generation still says the resume command was dropped mid-flight.
+      broker.pause();
+      broker.resume();
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await awaitUpstream({ seen }, 3); // a1-state, session meta, a2-state
+      assert.equal(metaFrames().length, 1, "the re-earn's own metadata flush is metaInFlight-gated — no second forward yet");
+      releaseAck();
+      await sleep(80);
+      assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even after a full in-window re-earn (§5.2/§5.3)");
+      // No further state report arrives — the session poll alone re-reports
+      // the reclaimed tier's resume metadata (reportedSession stayed null).
+      const pollDeadline = Date.now() + 2000;
+      while (metaFrames().length < 2 && Date.now() < pollDeadline) await sleep(10);
+      assert.ok(metaFrames().length >= 2, "the session poll re-reports the reclaimed tier's resume metadata");
+      assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /only\.jsonl$/, "the re-report carries the same session");
+    } finally {
+      broker.stop();
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
 test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial error when a forward fails", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
