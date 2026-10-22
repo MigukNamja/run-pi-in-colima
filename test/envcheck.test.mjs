@@ -714,10 +714,11 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
         'set -euo pipefail\n' +
         'cd "$1"\n' +
         'source bin/lib/render.sh\n' +
+        'source bin/lib/sentences.sh\n' +
         'source bin/lib/providerkeys.sh\n' +
         'pk_parse "$2"\n' +
         '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-        'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+        'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
         'cmp bin/afk.sh.rendered bin/afk.sh\n' +
         'rm -f bin/afk.sh.rendered\n',
         "lockstep", root, models,

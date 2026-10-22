@@ -240,15 +240,15 @@ test("the installer sources the lib and calls it in the provisioning sequence, a
   const cdAt = src.indexOf('cd "$REPO"');
   assert.ok(cdAt > -1 && cdAt < callAt, "the call must be cwd-relative AFTER cd \"$REPO\" (#148 ordering)");
   // Since #152 phase C2 the uninstall leg lives in bin/lib/clean.sh and the
-  // installer keeps only the dispatch — the entry always exits (pinned in
-  // test/clean.test.mjs), so reaching the dispatch still means --clean can
-  // never fall through to provisioning.
+  // installer keeps only the dispatch — the branch exits 0 right after it
+  // (pinned in test/clean.test.mjs), so --clean can never fall through to
+  // provisioning.
   const cleanDispatchAt = src.indexOf('if [[ "$CLEAN" -eq 1 ]]; then');
   assert.ok(cleanDispatchAt > -1 && cleanDispatchAt < callAt,
     "the call must be after the --clean dispatch (the uninstall must exit before provisioning)");
   const dispatch = src.slice(cleanDispatchAt, callAt);
   assert.ok(dispatch.includes("phase_clean"),
-    "the dispatch must reach the module entry (phase_clean always exits — provisioning stays unreachable under --clean)");
+    "the dispatch must reach the module entry (the branch's exit 0 keeps provisioning unreachable under --clean)");
   assert.match(src, /case "\$HT_STATUS" in/, "the call site must case-match the status tokens");
   for (const bucket of ["created)", "appended)"]) {
     assert.ok(src.includes(bucket), `the call site must message the ${bucket.replace(")", "")} bucket`);

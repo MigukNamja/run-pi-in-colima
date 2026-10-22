@@ -544,10 +544,11 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
         'set -euo pipefail\n' +
         'cd "$1"\n' +
         'source bin/lib/render.sh\n' +
+        'source bin/lib/sentences.sh\n' +
         'source bin/lib/providerkeys.sh\n' +
         'pk_parse "$2"\n' +
         '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-        'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"\n' +
+        'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
         'cmp bin/tui.sh.rendered bin/tui.sh\n' +
         'rm -f bin/tui.sh.rendered\n',
         "lockstep", ROOT, models,

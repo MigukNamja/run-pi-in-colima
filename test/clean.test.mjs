@@ -212,9 +212,10 @@ test("the clean seam is wired: the installer dispatches phase_clean; the module 
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/clean\.sh"$/m, "installer must source bin/lib/clean.sh");
   assert.match(src, /^  errtrap_phase "clean uninstall \(--clean\)"$/m, "--clean must be a named errtrap phase (#160 banner coverage)");
-  assert.match(src, /^  phase_clean$/m, "the installer keeps only the dispatch — one owner of the call sites (the module entry always exits)");
+  assert.match(src, /^  phase_clean$/m, "the installer keeps only the dispatch — one owner of the call sites (the module returns; the branch exits, #174)");
   const mod = readFileSync(CLEAN_LIB, "utf8");
-  assert.match(mod, /^  exit 0\n\}$/m, "phase_clean must end in exit 0 — no fall-through, so provisioning stays unreachable under --clean");
+  assert.match(mod, /^  return 0\n\}$/m, "phase_clean must end in return 0 — bin/lib modules return to their caller, never exit in-module (#174 seam consistency)");
+  assert.match(src, /^  phase_clean\n  exit 0$/m, "the installer's --clean branch must own the exit 0 right after the dispatch — no fall-through, so provisioning stays unreachable under --clean");
   assert.match(mod, /^phase_clean\(\) \{/m, "the uninstall entry must live in bin/lib/clean.sh");
   assert.match(mod, /clean_npm_scripts "package\.json"/, "the clean leg must remove installer-added npm scripts");
   assert.match(mod, /clean_dockerignore "\.dockerignore" \$\(dockerignore_entries root\)/, "the clean leg must strip exactly the single-source entry list (#141)");

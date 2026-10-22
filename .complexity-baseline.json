@@ -17,13 +17,14 @@
       "interactivebuild": 3,
       "interactiveslice": 3,
       "keygate": 3,
-      "launchers": 3,
+      "launchers": 4,
       "modelsfile": 2,
       "nodedeps": 0,
       "pimirror": 0,
       "providerkeys": 1,
       "render": 0,
       "secretgate": 0,
+      "sentences": 1,
       "shipmanifest": 0,
       "statsize": 0,
       "tui": 5
@@ -39,7 +40,7 @@
         "loc_per_fn": 46
       },
       "clean": {
-        "loc_per_fn": 56
+        "loc_per_fn": 57
       },
       "dockerignore": {
         "loc_per_fn": 41
@@ -63,7 +64,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 322
+        "loc_per_fn": 324
       },
       "interactivebuild": {
         "loc_per_fn": 186
@@ -75,7 +76,7 @@
         "loc_per_fn": 100
       },
       "launchers": {
-        "loc_per_fn": 99
+        "loc_per_fn": 102
       },
       "modelsfile": {
         "loc_per_fn": 151
@@ -94,6 +95,9 @@
       },
       "secretgate": {
         "loc_per_fn": 25
+      },
+      "sentences": {
+        "loc": 50
       },
       "shipmanifest": {
         "loc_per_fn": 23
@@ -268,6 +272,10 @@
       ],
       [
         "launchers",
+        "sentences"
+      ],
+      [
+        "launchers",
         "shipmanifest"
       ],
       [
@@ -281,6 +289,10 @@
       [
         "providerkeys",
         "envcheck"
+      ],
+      [
+        "sentences",
+        "pimirror"
       ],
       [
         "tui",

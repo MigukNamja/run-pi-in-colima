@@ -57,7 +57,7 @@ cd "$REPO_ROOT"
 # Herdr release seam (issue #42): ships next to the launchers (like #39's
 # envcheck.sh); fail fast instead of after a full image build.
 source bin/lib/herdrrelease.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/herdrrelease.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || { echo "ERROR: bin/lib/herdrrelease.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 
 REBUILD=0; ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -68,8 +68,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 have() { command -v "$1" >/dev/null 2>&1; }
-have docker || { echo "ERROR: docker CLI not found — is colima installed? (brew install colima docker && colima start)" >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is colima running? (colima start)" >&2; exit 1; }
+have docker || { echo "ERROR: __SENT_DOCKER_CLI__" >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "ERROR: __SENT_DOCKER_DAEMON__" >&2; exit 1; }
 
 # --- shared node_modules (issue #138): node_modules/ is bind-mounted into the
 # --- sandbox, so an npm install run in there leaves the OTHER platform's
@@ -77,14 +77,14 @@ docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon unreachable — is c
 # --- about Windows and WSL. Refuse here, with the repair, before the image
 # --- check — a launcher must never rewrite a dependency tree.
 source bin/lib/nodedeps.sh \
-  || { echo "ERROR: bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || { echo "ERROR: bin/lib/nodedeps.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/tui.sh"
 
 # --- key gate (issues #55–#57): source-or-die the module (the AFK launcher's
 # --- existing pattern), then the module-owned checks — BEFORE the image build.
 ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
 source bin/lib/envcheck.sh \
-  || { echo "ERROR: bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || { echo "ERROR: bin/lib/envcheck.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; was warn-only parity, #114)
 env_require_provider_keys "$ENVF" __PROVIDER_KEY_NAMES__   # collect-all: one refusal names every bad key
 env_require_key "$ENVF" GH_TOKEN         # byte-identical refusal since #56
@@ -97,18 +97,18 @@ env_assert_key_agreement "$MODELS" __PROVIDER_KEY_NAMES__  # module-owned (#126)
 
 # --- build-if-needed: interactive image (tag parsed from the runner) ------------
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
-[[ -f $TUI ]] || { echo "ERROR: $TUI missing — run bin/init-repo.sh to provision." >&2; exit 1; }
-[[ -f $DF && -f $EPI ]] || { echo "ERROR: interactive image inputs missing ($DF / $EPI) — run bin/init-repo.sh to provision." >&2; exit 1; }
+[[ -f $TUI ]] || { echo "ERROR: $TUI missing — __SENT_RUN_TO_PROVISION__" >&2; exit 1; }
+[[ -f $DF && -f $EPI ]] || { echo "ERROR: interactive image inputs missing ($DF / $EPI) — __SENT_RUN_TO_PROVISION__" >&2; exit 1; }
 # The staged config is a run-time mount (ADR-0007), not an image input — but
 # without it the container starts with no provider config, so fail fast with
 # the remedy instead of a cryptic sandbox-creation error. The module-owned
 # agreement check above (env_assert_key_agreement, #126) already pins the
 # declared refs == the baked names, so no inline three-way equality here.
-[[ -f $MODELS ]] || { echo "ERROR: $MODELS missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)." >&2; exit 1; }
+[[ -f $MODELS ]] || { echo "ERROR: $MODELS missing — __SENT_RUN_TO_PROVISION_MODELS__" >&2; exit 1; }
 source bin/lib/imagebuild.sh \
-  || { echo "ERROR: bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || { echo "ERROR: bin/lib/imagebuild.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 source bin/lib/pimirror.sh \
-  || { echo "ERROR: bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+  || { echo "ERROR: bin/lib/pimirror.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 # ADR-0010 (#153): the Dockerfile pins the HOST's pi CLI + package versions.
 # A host-side `pi update` / `pi update --extensions` changes those pinned
 # bytes, so the existing hash gate below rebuilds the image on this launch —
@@ -124,8 +124,8 @@ source bin/lib/pimirror.sh \
 # template hash the installer recorded inside the rendered file) must match
 # the shipped constant; refuse with the remedy instead.
 pimirror_stamp_ok "$DF" "$PIMIRROR_TPL_SHA_DOCKERFILE" \
-  || { echo "ERROR: $DF was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch." >&2; exit 1; }
-PM_ST="$(pimirror_refresh "$DF" full)" || { echo "ERROR: pimirror_refresh failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render." >&2; exit 1; }
+  || { echo "ERROR: __SENT_STALE_TEMPLATE__" >&2; exit 1; }
+PM_ST="$(pimirror_refresh "$DF" full)" || { echo "ERROR: __SENT_PIMIRROR_REFRESH__" >&2; exit 1; }
 if [[ "$PM_ST" == changed ]]; then
   echo "==> Host pi versions drifted from $DF — re-pinned; image rebuilds this launch."
 fi
@@ -143,7 +143,7 @@ if [[ "$DRIFT_ST" == drift ]]; then
   echo "==> Package-list drift between your host and $DF — see the pimirror note above."
 fi
 IMG="$(image_tag_from_runner "$TUI")"
-[[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)." >&2; exit 1; }
+[[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — __SENT_REINIT_TAG_BUILDER__" >&2; exit 1; }
 # Same hash inputs + formula as bin/init-repo.sh's interactive build.
 # Config files are NOT inputs (ADR-0007) — they ride the run-time mount.
 H_INPUTS=("$DF" "$EPI")
