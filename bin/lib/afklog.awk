@@ -22,15 +22,18 @@
 # child-stream contract and stays untouched for the capture/tee chains; the
 # startup-pair rewrite is likewise child-stream-only and never fires here.
 #
-# Known shapes → banner (blank line, ━×55 rule, event line, rule, blank):
+# Known shapes → banner (blank line, ━×55 rule, payload line(s), rule, blank):
 #   ^Iteration i/N$                                      (runner heartbeat —
 #     → "▶ ITERATION i/N"  deterministic, present even when the agent
-#       forgets its tokens: the model can never leave the log boundary-blind)
+#       forgets its tokens: the model can never leave the log boundary-blind;
+#       also remembered as the iteration counter the next issue-start banner
+#       carries, #193)
 #   ^Agent signaled completion after N iteration(s).$    (runner end line →
 #     "■ QUEUE DRAINED — …")
-#   ^AFK▶ #N <title>$   → "▶ ISSUE #N — <title>"          agent markers (the
-#   ^AFK✔ #N closed$    → "✔ ISSUE #N CLOSED"             prompt owns the
-#   ^AFK⏸ #N blocked$   → "⏸ ISSUE #N BLOCKED — commented, skipped"  wording)
+#   ^AFK▶ #N [model title]$  → "iteration i/N" (when a heartbeat has been
+#   ^AFK✔ #N …               →  seen) + "▶ ISSUE #N : <title>"     agent
+#   ^AFK⏸ #N …               →  "⏸ ISSUE #N : <title> — commented, skipped"
+#   ^AFK✘ #N …               →  "✘ ISSUE #N : <title>"                markers
 #
 #   ^\[Agent\] Started on branch <branch>$  +  ^  tail -f <path>$  (runner
 #     startup pair, printFileDisplayStartup — #181 R4) → ONE pointer line
@@ -40,6 +43,23 @@
 #     sink, tee-before-awk). A drifted shape — a lone half of the pair, ANSI
 #     codes, different wording — degrades to byte-identical pass-through,
 #     never a crash.
+#
+# Marker titles come from the TRACKER, not the model (#193): the live run
+# proved the model can fuse its marker into the next sentence (no trailing
+# newline), so a prefix-anchored match once rendered five sentences of prose
+# inside a banner. The ONLY trusted payload in a marker line is the issue
+# number — robust even in a run-on line — and the launcher passes
+# `-v titlemap=<path>`: a number→title map it best-effort fetched from the
+# same queue the agent picks from. Resolution per marker:
+#   map hit        → the tracker title, verbatim; the polluted remainder of
+#                    the line is NEVER rendered, ever.
+#   map miss       → ▶ keeps the model text TRUNCATED at the first sentence
+#                    terminator (". " or ": ") or 72 chars, whichever first,
+#                    plus a visible "[title unresolved]" note (no mid-word
+#                    junk without it); ✔/⏸/✘ render just "[title unresolved]"
+#                    — their model tail is only the status word, never a
+#                    title, so there is nothing trustworthy to show.
+# A missing map file (gh hiccup, no tracker) simply misses: fallback path.
 #
 # Style (#179 decisions): Unicode rules, NO ANSI color anywhere — the file is
 # read with tail -F, less, and editors alike. POSIX/BSD awk only (the host is
@@ -51,47 +71,77 @@ function flushp() { # a stashed branch pointer the tail-f line never joined —
                     # flush deterministically before the next known shape
   if (pending) { emit("  agent branch: " pending_branch); pending_branch = ""; pending = 0 }
 }
+function resolved(num, tail) { # the tracker title, or the #193 fallback
+  if (num in tm) return tm[num]
+  if (tail == "") return "[title unresolved]"
+  cut = index(tail, ". ")
+  q = index(tail, ": ")
+  if (q > 0 && (cut == 0 || q < cut)) cut = q
+  if (cut == 0) cut = length(tail) + 1   # no terminator — cap below decides
+  if (cut - 1 > 72) cut = 73             # 72 chars beats a far terminator
+  if (cut > 1) return substr(tail, 1, cut - 1) " [title unresolved]"
+  return "[title unresolved]"            # terminator at the start — junk only
+}
 
 BEGIN {
   RULE = ""
   for (i = 0; i < 55; i++) RULE = RULE "━"
   selmode = (mode == "select")   # #186: file-tail mode — banners only, firehose dropped
+  lastiter = ""                  # last-seen heartbeat counter (#193 start banner)
+  if (titlemap != "") {          # the launcher's number→title map (#193)
+    while ((getline line < titlemap) > 0) {
+      p = index(line, "\t")
+      if (p > 1) tm[substr(line, 1, p - 1)] = substr(line, p + 1)
+    }
+    close(titlemap)
+  }
 }
 
 # Runner heartbeat — the deterministic boundary. toupper keeps the source's
-# numbers while shouting the shape: "▶ ITERATION 3/20".
+# numbers while shouting the shape: "▶ ITERATION 3/20". Remembered for the
+# next issue-start banner (#193).
 /^Iteration [0-9]+\/[0-9]+$/ {
   flushp()
+  lastiter = $0; sub(/^Iteration /, "", lastiter)
   banner("▶ " toupper($0))
   next
 }
 
 # Runner end line — the queue drained before maxIterations.
-/^Agent signaled completion after [0-9]+ iteration\(s\)\.$/ {
+/^Agent signaled completion after [0-9]+ iteration\(s)\.$/ {
   flushp()
   banner("■ QUEUE DRAINED — " tolower(substr($0, 1, 1)) substr($0, 2))
   next
 }
 
-# Agent markers (best-effort by design — see GLOSSARY.md "AFK marker"):
-# split number and title off the token line rather than trusting spacing.
+# Agent markers (#193 grammar): the number is the trusted payload — matched
+# by prefix so a run-on line (no trailing newline, fused prose) still binds;
+# everything after it is untrusted and NEVER rendered when the map hits.
 /^AFK▶ #[0-9]+/ {
   flushp()
   num = $0; sub(/^AFK▶ #/, "", num); sub(/[ \t].*$/, "", num)
-  title = $0; sub(/^AFK▶ #[0-9]+[ \t]*/, "", title)
-  banner("▶ ISSUE #" num " — " title)
+  tail = $0; sub(/^AFK▶ #[0-9]+[ \t]*/, "", tail)
+  payload = "▶ ISSUE #" num " : " resolved(num, tail)
+  if (lastiter != "") payload = "iteration " lastiter "\n" payload
+  banner(payload)
   next
 }
-/^AFK✔ #[0-9]+ closed/ {
+/^AFK✔ #[0-9]+/ {
   flushp()
-  s = $0; sub(/^AFK✔ /, "", s); sub(/^#/, "✔ ISSUE #", s); sub(/ closed/, " CLOSED", s)
-  banner(s)
+  num = $0; sub(/^AFK✔ #/, "", num); sub(/[ \t].*$/, "", num)
+  banner("✓ ISSUE #" num " : " ((num in tm) ? tm[num] : "[title unresolved]"))
   next
 }
-/^AFK⏸ #[0-9]+ blocked/ {
+/^AFK⏸ #[0-9]+/ {
   flushp()
-  s = $0; sub(/^AFK⏸ /, "", s); sub(/^#/, "⏸ ISSUE #", s); sub(/ blocked/, " BLOCKED — commented, skipped", s)
-  banner(s)
+  num = $0; sub(/^AFK⏸ #/, "", num); sub(/[ \t].*$/, "", num)
+  banner("⏸ ISSUE #" num " : " ((num in tm) ? tm[num] : "[title unresolved]") " — commented, skipped")
+  next
+}
+/^AFK✘ #[0-9]+/ {
+  flushp()
+  num = $0; sub(/^AFK✘ #/, "", num); sub(/[ \t].*$/, "", num)
+  banner("✘ ISSUE #" num " : " ((num in tm) ? tm[num] : "[title unresolved]"))
   next
 }
 

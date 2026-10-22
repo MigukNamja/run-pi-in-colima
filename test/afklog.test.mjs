@@ -1,10 +1,15 @@
-// Seam: the AFK run-log decorator (issue #179) — bin/lib/afklog.awk, piped
-// into bin/afk.sh's proc-subs so a human tailing .sandcastle/logs/afk.log
+// Seam: the AFK run-log decorator (issues #179/#186/#193) — bin/lib/afklog.awk,
+// piped into bin/afk.sh's proc-subs so a human tailing .sandcastle/logs/afk.log
 // sees issue boundaries as banners instead of a prose firehose. The awk
 // program is a pure text→text transform, so it is exercisable offline: feed
 // lines, assert the exact decorated output. The expected strings below are
-// the #179 design (issue thread + user-confirmed mock) — an independent
-// spec, not a copy of the awk logic.
+// the #193 design: the ONLY trusted payload in an agent marker is the issue
+// number (the live run fused a marker into the next sentence — no trailing
+// newline — and the prefix-anchored matcher once rendered five sentences of
+// model prose inside a banner); the title comes from the TRACKER via the
+// launcher's map (-v titlemap=…), and a map miss falls back to truncated
+// model text plus a visible [title unresolved] note. An independent spec,
+// not a copy of the awk logic.
 //
 // The pass-through contract is the load-bearing part: decoration only ever
 // ADDS lines, so the raw capture afksync_scan greps (#158/#162) and the
@@ -17,12 +22,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 const AWK = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 
-function decorate(input) {
-  const r = spawnSync("awk", ["-f", AWK], { input, encoding: "utf8" });
+// map: { "189": "tracker title", ... } → a launch-scoped titles.tsv the way
+// bin/afk.sh's afklog_fetch_titles writes it (number \t title lines).
+function decorate(input, { map, select = false } = {}) {
+  const args = [];
+  let mapfile = null;
+  if (map) {
+    mapfile = join(mkdtempSync(join(tmpdir(), "afklog-map-")), "titles.tsv");
+    writeFileSync(mapfile, Object.entries(map).map(([n, t]) => `${n}\t${t}`).join("\n") + "\n");
+    args.push("-v", `titlemap=${mapfile}`);
+  }
+  if (select) args.push("-v", "mode=select");
+  args.push("-f", AWK);
+  const r = spawnSync("awk", args, { input, encoding: "utf8" });
+  if (mapfile) rmSync(mapfile, { force: true });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
@@ -43,10 +62,105 @@ test("#179 end-of-run: the runner's completion-signal line becomes QUEUE DRAINED
   );
 });
 
-test("#179 agent markers: pick / closed / blocked become their banners (title kept verbatim)", () => {
-  assert.equal(decorate("AFK▶ #167 AFK: human-readable run markers\n"), banner("▶ ISSUE #167 — AFK: human-readable run markers"));
-  assert.equal(decorate("AFK✔ #167 closed\n"), banner("✔ ISSUE #167 CLOSED"));
-  assert.equal(decorate("AFK⏸ #169 blocked\n"), banner("⏸ ISSUE #169 BLOCKED — commented, skipped"));
+// --- #193: the title is the tracker's, the number is the only trusted payload
+
+test("#193 pick with a map hit: tracker title, ` : ` separator, the model's remainder never rendered", () => {
+  const out = decorate("AFK▶ #189 Shared preflight inside main.mts — and while I'm here I will also explore the launcher sources before writing any code\n", {
+    map: { 189: "Shared preflight inside main.mts (afksync.sh CLI mode) + single-flight mkdir lock" },
+  });
+  assert.equal(out, banner("▶ ISSUE #189 : Shared preflight inside main.mts (afksync.sh CLI mode) + single-flight mkdir lock"),
+    "the fused prose after the marker is never echoed — five sentences of pollution is the incident this kills");
+});
+
+test("#193 run-on close marker (no trailing newline): strict ✓ form with the tracker title", () => {
+  const out = decorate("AFK✔ #189 closedNow moving on to the next queue entry\n", { map: { 189: "Shared preflight inside main.mts" } });
+  assert.equal(out, banner("✓ ISSUE #189 : Shared preflight inside main.mts"),
+    "the run-on tail (closedNow…) is dropped — the icon carries the state");
+});
+
+test("#193 well-formed markers with a map hit: the golden delta is the separator (and the close gains a title)", () => {
+  const map = { 167: "AFK: human-readable run markers", 169: "queue drains but the report lies" };
+  assert.equal(decorate("AFK▶ #167 AFK: human-readable run markers\n", { map }), banner("▶ ISSUE #167 : AFK: human-readable run markers"));
+  assert.equal(decorate("AFK✔ #167 closed\n", { map }), banner("✓ ISSUE #167 : AFK: human-readable run markers"));
+  assert.equal(decorate("AFK⏸ #169 blocked\n", { map }), banner("⏸ ISSUE #169 : queue drains but the report lies — commented, skipped"));
+});
+
+test("#193 the new failed marker renders ✘ (map hit and miss)", () => {
+  assert.equal(decorate("AFK✘ #42 failed\n", { map: { 42: "the issue that broke" } }), banner("✘ ISSUE #42 : the issue that broke"));
+  assert.equal(decorate("AFK✘ #42 failedNow giving up for real\n", { map: { 42: "the issue that broke" } }), banner("✘ ISSUE #42 : the issue that broke"),
+    "run-on safe like every other marker");
+  assert.equal(decorate("AFK✘ #42 failed\n"), banner("✘ ISSUE #42 : [title unresolved]"));
+});
+
+test("#193 pick fallback (map miss): model text truncated at the first sentence terminator, note always attached", () => {
+  assert.equal(
+    decorate("AFK▶ #167 Fix the launcher. The rest of this sentence is prose that must never reach a banner\n"),
+    banner("▶ ISSUE #167 : Fix the launcher [title unresolved]"),
+    "cut at `. ` — the polluted remainder is never rendered",
+  );
+  assert.equal(
+    decorate("AFK▶ #167 Fix the launcher: detailed plan follows about the sync merge and much more prose\n"),
+    banner("▶ ISSUE #167 : Fix the launcher [title unresolved]"),
+    "cut at `: `",
+  );
+  assert.equal(
+    decorate(`AFK▶ #167 ${"x".repeat(80)}\n`),
+    banner(`▶ ISSUE #167 : ${"x".repeat(72)} [title unresolved]`),
+    "72-char cap wins over a far terminator — 'whichever first'",
+  );
+  assert.equal(
+    decorate("AFK▶ #167 . dotted prose\n"),
+    banner("▶ ISSUE #167 : [title unresolved]"),
+    "a terminator at the start leaves nothing worth showing — note only, no junk",
+  );
+  assert.equal(
+    decorate("AFK▶ #167\n"),
+    banner("▶ ISSUE #167 : [title unresolved]"),
+    "a bare marker (no title at all) still renders, note only",
+  );
+});
+
+test("#193 close/blocked fallback (map miss): the status word is never mistaken for a title", () => {
+  assert.equal(decorate("AFK✔ #167 closed\n"), banner("✓ ISSUE #167 : [title unresolved]"));
+  assert.equal(decorate("AFK⏸ #169 blocked\n"), banner("⏸ ISSUE #169 : [title unresolved] — commented, skipped"));
+});
+
+test("#193 the iteration counter rides the next issue-start banner when a heartbeat has been seen", () => {
+  const map = { 189: "Shared preflight inside main.mts" };
+  assert.equal(
+    decorate("Iteration 1/20\nAFK▶ #189 Shared preflight inside main.mts\n", { map }),
+    banner("▶ ITERATION 1/20") + banner("iteration 1/20\n▶ ISSUE #189 : Shared preflight inside main.mts"),
+    "the heartbeat keeps its own banner; the start pentad adds the counter line — one pentad, two payload lines",
+  );
+  assert.equal(
+    decorate("AFK▶ #189 Shared preflight inside main.mts\n", { map }),
+    banner("▶ ISSUE #189 : Shared preflight inside main.mts"),
+    "no heartbeat seen → the iteration line is omitted",
+  );
+  assert.equal(
+    decorate("Iteration 1/20\nIteration 2/20\nAFK▶ #189 x\n", { map }),
+    banner("▶ ITERATION 1/20") + banner("▶ ITERATION 2/20") + banner("iteration 2/20\n▶ ISSUE #189 : Shared preflight inside main.mts"),
+    "the LAST-seen heartbeat is the counter; the map hit supplies the title",
+  );
+  assert.equal(
+    decorate("AFK▶ #189 a\nIteration 3/20\nAFK✔ #189 closed\n", { map: { 189: "t" } }),
+    banner("▶ ISSUE #189 : t") + banner("▶ ITERATION 3/20") + banner("✓ ISSUE #189 : t"),
+    "finish banners never carry the counter — one payload line, per the spec",
+  );
+});
+
+test("#193 the standalone heartbeat banner is unchanged (the counter line is an addition, not a rewrite)", () => {
+  assert.equal(decorate("Iteration 3/20\n"), banner("▶ ITERATION 3/20"));
+});
+
+test("#193 map format: tab-separated number→title; junk lines are skipped, an empty map is the fallback", () => {
+  const mapfile = join(mkdtempSync(join(tmpdir(), "afklog-map-")), "titles.tsv");
+  writeFileSync(mapfile, "189\treal title\nno-tab-line\n\n167\tanother\n");
+  const args = ["-v", `titlemap=${mapfile}`, "-f", AWK];
+  const r = spawnSync("awk", args, { input: "AFK✔ #189 closed\nAFK✔ #167 closed\n", encoding: "utf8" });
+  rmSync(mapfile, { force: true });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, banner("✓ ISSUE #189 : real title") + banner("✓ ISSUE #167 : another"));
 });
 
 test("#179 pass-through: unknown lines are byte-identical, even near-misses", () => {
@@ -77,16 +191,16 @@ test("#179 mixed stream: banners are INSERTED around known lines; everything els
     "==> AFK run starting\n" +
     banner("▶ ITERATION 1/20") +
     "  gh issue list … → ~39230 tokens\n" +
-    banner("▶ ISSUE #167 — make the log readable") +
+    banner("iteration 1/20\n▶ ISSUE #167 : make the log readable [title unresolved]") +
     "…prose…\n" +
-    banner("✔ ISSUE #167 CLOSED") +
+    banner("✓ ISSUE #167 : [title unresolved]") +
     banner("▶ ITERATION 2/20") +
     banner("■ QUEUE DRAINED — agent signaled completion after 2 iteration(s).");
   assert.equal(decorate(input.join("\n") + "\n"), expected);
 });
 
 test("#179 style: no ANSI escapes anywhere in the decorated output", () => {
-  const out = decorate("Iteration 1/20\nAFK▶ #1 x\nAFK✔ #1 closed\nAFK⏸ #2 blocked\nplain\n");
+  const out = decorate("Iteration 1/20\nAFK▶ #1 x\nAFK✔ #1 closed\nAFK⏸ #2 blocked\nAFK✘ #3 failed\nplain\n");
   assert.doesNotMatch(out, /\x1b/, "no escape sequences — tail, less, and editors read this file");
 });
 
@@ -142,7 +256,7 @@ test("#181 noise: the pair embedded in a live stream — pointer inserted, banne
     "==> AFK run starting\n" +
     `  agent branch: ${branch} · raw run log: tail -F ${logpath}\n` +
     banner("▶ ITERATION 1/20") +
-    banner("✔ ISSUE #167 CLOSED");
+    banner("✓ ISSUE #167 : [title unresolved]");
   assert.equal(decorate(input.join("\n") + "\n"), expected);
 });
 
@@ -168,12 +282,9 @@ test("#181 noise: the raw capture keeps both noise lines byte-identical (the raw
 // tool calls, prose paragraphs) and only the banners may reach afk.log.
 // The fixtures below are the REAL per-run shapes (the #186 issue's R5 list
 // plus the reporter's own paste): header block, sandbox setup lines, prose
-// paragraphs, markers, heartbeats, the completion line.
-function decorateSelect(input) {
-  const r = spawnSync("awk", ["-v", "mode=select", "-f", AWK], { input, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout;
-}
+// paragraphs, markers, heartbeats, the completion line. #193 adds the
+// tracker map: in production the launcher always passes one.
+const RUNLOG_MAP = { 186: "the per-run log carries the banners; afk.log stays silent", 169: "the queue report drift" };
 
 const RUNLOG = [
   "--- Run started: 2026-10-22T21:10:13.482Z",
@@ -203,20 +314,34 @@ const RUNLOG = [
   "--- Run completed: 2026-10-22T21:41:02.100Z",
 ].join("\n") + "\n";
 
-function runlogBanners() {
+function runlogBanners({ map = RUNLOG_MAP } = {}) {
+  const pick = map && map[186]
+    ? banner("▶ ISSUE #186 : " + map[186])
+    : banner("▶ ISSUE #186 : the per-run log carries the banners; afk.log stays silent [title unresolved]");
+  const close = map && map[186]
+    ? banner("✓ ISSUE #186 : " + map[186])
+    : banner("✓ ISSUE #186 : [title unresolved]");
+  const blocked = map && map[169]
+    ? banner("⏸ ISSUE #169 : " + map[169] + " — commented, skipped")
+    : banner("⏸ ISSUE #169 : [title unresolved] — commented, skipped");
   return (
-    banner("▶ ISSUE #186 — the per-run log carries the banners; afk.log stays silent") +
+    pick +
     banner("▶ ITERATION 1/3") +
-    banner("✔ ISSUE #186 CLOSED") +
+    close +
     banner("▶ ITERATION 2/3") +
-    banner("⏸ ISSUE #169 BLOCKED — commented, skipped") +
+    blocked +
     banner("■ QUEUE DRAINED — agent signaled completion after 2 iteration(s).")
   );
 }
 
 test("#186 select mode: a real per-run log yields EXACTLY the banners — every firehose line dropped", () => {
-  assert.equal(decorateSelect(RUNLOG), runlogBanners(),
+  assert.equal(decorateSelect(RUNLOG, { map: RUNLOG_MAP }), runlogBanners(),
     "headers, sandbox setup, prose paragraphs, near-miss heartbeats and the run-completed line must never reach the human log from the tail");
+});
+
+test("#186 select mode without a map (gh hiccup): the fallback still renders concise banners, never prose", () => {
+  assert.equal(decorateSelect(RUNLOG), runlogBanners({ map: null }),
+    "the truncated pick title + [title unresolved]; the close/blocked banners carry the note alone");
 });
 
 test("#186 select mode drops the startup pair too — the pointer rewrite is child-stream-only", () => {
@@ -245,7 +370,7 @@ test("#186 select mode: an empty-shape log emits nothing (degraded, never noisy)
 });
 
 test("#186 select mode keeps the #179 style: banners, no ANSI, even from the firehose", () => {
-  const out = decorateSelect(RUNLOG);
+  const out = decorateSelect(RUNLOG, { map: RUNLOG_MAP });
   assert.doesNotMatch(out, /\x1b/);
   assert.match(out, /^\n━{55}\n▶ ISSUE/m, "the banner grammar is the pass-through mode's grammar");
 });
@@ -266,3 +391,7 @@ test("#186 default mode is untouched by the select-mode addition (byte-identical
     "prose paragraph\n";
   assert.equal(decorate(input), expected);
 });
+
+function decorateSelect(input, opts = {}) {
+  return decorate(input, { ...opts, select: true });
+}

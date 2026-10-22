@@ -202,7 +202,33 @@ export AFKREPORT_BASE
 AFKLOG=.sandcastle/logs/afk.log
 AFKLOG_AWK=bin/lib/afklog.awk
 [[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — __SENT_REINIT_SHIPS_LIBS__"
+# #193: the only trusted payload in an agent marker is the issue number —
+# the live run fused a marker into the next sentence (no trailing newline),
+# and the prefix-anchored matcher once rendered five sentences of model prose
+# inside a banner. So the banner TITLE comes from the tracker, not the model:
+# this best-effort fetch grabs the same queue the agent picks from into a
+# launch-scoped map the decorator loads at BEGIN. A gh hiccup must never
+# block or fail the launch — bounded by the afkreport_gh_state watchdog
+# pattern, missing gh or a failed fetch degrades to the decorator's
+# truncation fallback (no map file at all).
+AFKLOG_TITLEMAP=.sandcastle/logs/titles.tsv
+afklog_fetch_titles() { # $1 = map path; best-effort, never fails the launch
+  rm -f "$1"            # a stale map from a previous launch must not survive
+  command -v gh >/dev/null 2>&1 || return 0
+  local gpid kpid rc=0
+  gh issue list --state open --label ready-for-agent --json number,title \
+    --jq '.[] | "\(.number)\t\(.title)"' >"$1" 2>/dev/null &
+  gpid=$!
+  ( sleep "${AFKLOG_TITLEMAP_TIMEOUT:-10}" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
+  kpid=$!
+  wait "$gpid" || rc=$?
+  kill "$kpid" 2>/dev/null || true
+  wait "$kpid" 2>/dev/null || true
+  [[ $rc -eq 0 ]] || rm -f "$1"   # a partial/failed fetch is no map at all
+  return 0
+}
 mkdir -p .sandcastle/logs
+afklog_fetch_titles "$AFKLOG_TITLEMAP"
 RULE55=$(printf '━%.0s' {1..55})
 {
   printf '%s\n' "$RULE55"
@@ -273,7 +299,7 @@ RUNLOG_DRAINED="$AFKSYNC_WORK/runlog-tail.drained"
     # name the launcher, so the writer is a POSIX sh that echoes its own $$
     # and execs into tail.
     sh -c 'echo $$ >"$1"; exec tail -F -n +1 -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" 2>/dev/null \
-      | awk -v mode=select -f "$AFKLOG_AWK" \
+      | awk -v mode=select -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" \
       | { tee -a "$AFKLOG"; touch "$RUNLOG_DRAINED"; }
   fi
 ) &
@@ -283,7 +309,7 @@ TAILWATCH_PID=$!
 # tee -a on both: two appends never truncate each other regardless of open
 # order; line interleaving between the streams is approximate — irrelevant
 # to a signature grep.
-npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
+npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
 # bash does not wait for process substitutions — give BOTH tees a moment to
 # finish draining before the run-end report appends (#181: a report racing
 # the stdout chain would interleave with the log's tail) and before scanning

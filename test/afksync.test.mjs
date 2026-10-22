@@ -230,7 +230,9 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.match(tpl, /npx --yes tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
   assert.match(tpl, /2> >\(tee -a "\$ERRCAP"/, "stderr is teed to the capture file (the decorator may follow in the chain — #179)");
   assert.match(tpl, /> >\(tee -a "\$ERRCAP"/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
-  assert.match(tpl, /awk -f "\$AFKLOG_AWK"/, "both chains run the run-log decorator (#179) — raw capture first, decorated terminal/log last");
+  assert.match(tpl, /awk -v titlemap="\$AFKLOG_TITLEMAP" -f "\$AFKLOG_AWK"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last");
+  assert.match(tpl, /awk -v mode=select -v titlemap="\$AFKLOG_TITLEMAP" -f "\$AFKLOG_AWK"/, "the select-mode tail loads the map too (#193)");
+  assert.match(tpl, /afklog_fetch_titles "\$AFKLOG_TITLEMAP"/, "the map is fetched at launch (best-effort, watchdog-bounded) — the decorator's BEGIN reads it");
   assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
   assert.match(tpl, /exit "\$RC"/, "the child's exit code is preserved exactly");
   assert.match(tpl, /"\$RC" -eq 130 \|\| "\$RC" -eq 143/, "interrupts pass through quietly");

@@ -93,7 +93,7 @@ function launcherTail() {
   return src.slice(at);
 }
 
-function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "" } = {}) {
+function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
@@ -104,6 +104,21 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "" } = 
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
   chmodSync(join(dir, "stub", "npx"), 0o755);
+  // #193: the launcher fetches the title map from gh at launch. The stub gh
+  // serves the same queue the stub runner picks from (issue 186), the
+  // afklive way: fast, deterministic, overridable per-test — AFKLIVE_GH_MODE
+  // = fail (exit 1: the fallback path) or hang (sleep past the watchdog).
+  const GH_MODE_DEFAULT = "ok";
+  writeFileSync(join(dir, "stub", "gh"), [
+    "#!/usr/bin/env bash",
+    'case "${AFKLIVE_GH_MODE:-' + GH_MODE_DEFAULT + '}" in',
+    "  fail) exit 1 ;;",
+    "  hang) sleep 30 ;;",
+    "  *) printf '%s\\n' $'186\\tlive banners reach the human log (tracker)' ;;",
+    "esac",
+    "",
+  ].join("\n"));
+  chmodSync(join(dir, "stub", "gh"), 0o755);
   const script = [
     "set -euo pipefail",
     'G=""; Y=""; R=""; O=""',
@@ -126,6 +141,8 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "" } = 
           AFKLIVE_EXIT: String(exit),
           ...(noPair ? { AFKLIVE_NO_PAIR: "1" } : {}),
           ...(wall ? { AFKLIVE_WALL: wall } : {}),
+          ...(ghMode ? { AFKLIVE_GH_MODE: ghMode } : {}),
+          ...(ghTimeout ? { AFKLOG_TITLEMAP_TIMEOUT: ghTimeout } : {}),
           AFKLOG_RUNLOG_POLL: "0.05",
           PATH: `${join(dir, "stub")}:${process.env.PATH}`,
           TMPDIR: join(dir, "tmp"),
@@ -164,9 +181,10 @@ test("#186 e2e: the watcher turns the per-run log's markers into live banners in
     const log = h.afklog();
     // R1: the five shapes land — pick, heartbeat, close, drained — plus the
     // pointer line the child-stream chain still owns.
-    assert.ok(log.includes(`▶ ISSUE #186 — live banners reach the human log`), `pick banner missing from afk.log:\n${log}`);
+    assert.ok(log.includes(`▶ ISSUE #186 : live banners reach the human log (tracker)`), `pick banner missing or title not the tracker's:\n${log}`);
+    assert.ok(!log.includes("live banners reach the human log\n") || log.includes("▶ ISSUE #186 : live banners reach the human log (tracker)"), "the model's marker text must never render raw");
     assert.ok(log.includes("▶ ITERATION 1/3"), `heartbeat banner missing:\n${log}`);
-    assert.ok(log.includes("✔ ISSUE #186 CLOSED"), `close banner missing:\n${log}`);
+    assert.ok(log.includes("✓ ISSUE #186 : live banners reach the human log (tracker)"), `close banner missing (now tracker-titled, #193):\n${log}`);
     assert.ok(log.includes("■ QUEUE DRAINED — agent signaled completion after 1 iteration(s)."), `drained banner missing:\n${log}`);
     assert.ok(log.includes(`raw run log: tail -F ${LOGPATH}`), `pointer line missing (child-stream chain):\n${log}`);
     // R2: the firehose stays out — only banner shapes may cross from the tail.
@@ -222,10 +240,61 @@ test("#186 e2e: child failure without a wall — banners land, pointer names the
     const r = h.run();
     assert.equal(r.status, 1);
     const log = h.afklog();
-    assert.ok(log.includes("✔ ISSUE #186 CLOSED"), `banners land even on a failed run:\n${log}`);
+    assert.ok(log.includes("✓ ISSUE #186 : live banners reach the human log (tracker)"), `banners land even on a failed run:\n${log}`);
     assert.ok(log.includes(`raw run log: tail -F ${LOGPATH}`));
     assert.ok(r.stderr.includes("AFK run exited 1"), "the short pointer line still guides the human");
     assertNoOrphanTail(h.dir);
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- #193: the launcher-scoped title map ------------------------------------
+// The banner title comes from the tracker, not the model: bin/afk.sh
+// best-effort fetches the ready-for-agent queue into
+// .sandcastle/logs/titles.tsv at launch (bounded watchdog, the
+// afkreport_gh_state pattern) and every decorator site loads it at BEGIN. A
+// gh hiccup must never block or fail the launch — the fallback is the
+// decorator's truncation path.
+
+test("#193 e2e: the launcher writes the title map at launch and the banners carry the tracker's titles", () => {
+  const h = harness({ exit: "0" });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 0, `stderr: ${r.stderr}`);
+    const mapPath = join(h.dir, ".sandcastle", "logs", "titles.tsv");
+    assert.ok(existsSync(mapPath), "the launch-scoped map file must exist after the fetch");
+    assert.equal(readFileSync(mapPath, "utf8"), "186\tlive banners reach the human log (tracker)\n",
+      "the map is the gh queue's number\\ttitle lines");
+    const log = h.afklog();
+    assert.ok(log.includes("▶ ISSUE #186 : live banners reach the human log (tracker)"), `map hit renders the tracker title:\n${log}`);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#193 e2e: a failing gh never blocks or fails the launch — fallback banners, no map file", () => {
+  const h = harness({ exit: "0", ghMode: "fail" });
+  try {
+    const r = h.run();
+    assert.equal(r.status, 0, "a failed fetch must not fail the launch");
+    assert.equal(existsSync(join(h.dir, ".sandcastle", "logs", "titles.tsv")), false, "a failed fetch leaves no map behind");
+    const log = h.afklog();
+    assert.ok(log.includes("▶ ISSUE #186 : live banners reach the human log [title unresolved]"),
+      `fallback: the model title, truncated, with the note:\n${log}`);
+    assert.ok(log.includes("✓ ISSUE #186 : [title unresolved]"), `fallback close banner carries the note alone:\n${log}`);
+    assert.ok(!log.includes("AFK▶"), "raw markers never leak into the human log");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#193 e2e: a HUNG gh cannot wedge the launch — the watchdog kills it, the run proceeds", () => {
+  const h = harness({ exit: "0", ghMode: "hang", ghTimeout: "1" }); // a 1s watchdog keeps the suite fast — the mechanism is identical
+  try {
+    const r = h.run();
+    assert.equal(r.status, 0, "the bounded fetch must time out, not hang the launch");
+    assert.equal(existsSync(join(h.dir, ".sandcastle", "logs", "titles.tsv")), false, "the killed fetch leaves no map");
   } finally {
     h.cleanup();
   }

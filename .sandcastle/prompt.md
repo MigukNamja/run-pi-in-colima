@@ -30,6 +30,9 @@ The run stream is decorated for a human tailing the log. At each issue boundary 
 - immediately after picking an issue (before exploring it): `AFK▶ #<number> <title>` — the issue's actual title
 - after closing it: `AFK✔ #<number> closed`
 - when blocked (after leaving the comment, before moving on): `AFK⏸ #<number> blocked`
+- when a picked issue's run fails terminally (checks you cannot fix, upstream breakage — after recording why in the log): `AFK✘ #<number> failed`
+
+The banner title comes from the tracker, not from your marker line (#193): only the issue number is trusted, so keep markers on their own line, but do not worry about trailing prose fusing in — it is never rendered.
 
 These are anchors a filter turns into banners — print them verbatim; all visual markup is applied by the filter, not by you.
 

@@ -32,7 +32,7 @@
     },
     "A3_depth": {
       "afk": {
-        "loc": 328
+        "loc_per_fn": 354
       },
       "afkreport": {
         "loc_per_fn": 31
