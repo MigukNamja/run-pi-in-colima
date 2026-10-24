@@ -152,6 +152,7 @@ const piSyncHooks = {
 // keys arrive only from .sandcastle/.env. One delete per copied provider's
 // key (rendered from the same parse the installer gates with) + GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
+delete process.env.KAPITSA_API_KEY;
 delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 

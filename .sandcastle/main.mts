@@ -12,6 +12,7 @@ import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
 // inherited host variable. One delete per copied provider's key (#91),
 // derived from the same parse the installer gates with — plus GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
+delete process.env.KAPITSA_API_KEY;
 delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 
