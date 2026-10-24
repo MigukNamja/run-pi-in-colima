@@ -16,6 +16,24 @@
         }
       ]
     },
+    "kapitsa": {
+      "api": "openai-completions",
+      "apiKey": "${KAPITSA_API_KEY}",
+      "baseUrl": "http://host.docker.internal:8001/v1",
+      "models": [
+        {
+          "id": "qwen3.8-27b-ud-q4_k_m",
+          "name": "local Qwen3.8-27B-Q4",
+          "contextWindow": 131077,
+          "maxTokens": 100000,
+          "input": ["text"],
+          "reasoning": true,
+          "thinkingLevel": "medium",
+          "thinkingLevelMap": { "high": "xhigh", "low": "low", "max": null, "medium": "medium", "minimal": "low", "off": null, "xhigh": "xhigh" },
+          "cost": { "input": 0.11, "output": 0.44, "cacheRead": 0.022, "cacheWrite": 0.11 }
+        }
+      ]
+    },
     "tensorx": {
       "api": "openai-completions",
       "apiKey": "${TENSORX_API_KEY}",

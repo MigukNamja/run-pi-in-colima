@@ -972,7 +972,7 @@ const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8"
 // names). This offline render uses the same frozen values as the installer
 // would for this repo (#91).
 const RENDERED_TUI_MTS = (() => {
-  const guardDeletes = ["GREENPT_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"].map((k) => `delete process.env.${k};`).join("\n");
+  const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"].map((k) => `delete process.env.${k};`).join("\n");
   const r = spawnSync(
     "bash",
     [
@@ -997,10 +997,11 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
   for (const [name, src] of RUN_GUARANTEED_SOURCES) {
     const text = src();
     // #91: the guard is a render-time placeholder — one delete per copied
-    // provider's key (this repo: greenpt + tensorx) + GH_TOKEN, byte-for-byte.
+    // provider's key (this repo: greenpt + kapitsa + tensorx) + GH_TOKEN,
+    // byte-for-byte.
     assert.match(
       text,
-      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;/,
+      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;/,
       `${name}: the ADR-0002 guard must stay (rendered from the parse owner's names)`,
     );
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);

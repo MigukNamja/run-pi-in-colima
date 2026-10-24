@@ -51,7 +51,7 @@ const IMAGE = "sandcastle:run-pi-in-colima";
 // provisioning-time values — these are the names THIS repo's models.json
 // derives (greenpt + tensorx). A different value re-renders the launchers →
 // goldens get re-blessed together with it.
-const PROVIDER_KEY_NAMES = "GREENPT_API_KEY TENSORX_API_KEY";
+const PROVIDER_KEY_NAMES = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";
 const NPM_EXTENSIONS = [
   "@juicesharp/rpiv-ask-user-question",
   "@shuhaowu/pi-tps-report",

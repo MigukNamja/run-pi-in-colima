@@ -42,7 +42,7 @@ const MANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
 const GOLDENS = resolve(ROOT, "test", "fixtures", "templates");
 const LIBS = resolve(ROOT, "bin", "lib");
 
-const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
+const KEYS = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";
 // The module's own lib entries — the fixture stages exactly what the verify
 // loop (shipmanifest_verify) demands, parsed from the single owner.
 const SHIPPED_LIBS = [...readFileSync(MANIFEST, "utf8").match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m)[1].matchAll(/"([^"]+)"/g)]

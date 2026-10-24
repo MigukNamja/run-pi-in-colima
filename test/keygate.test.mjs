@@ -78,6 +78,7 @@ const EPI = "#!/bin/sh\nexec \"$@\"\n";
 const MODELS = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
     tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
   },
 });
@@ -220,12 +221,12 @@ const CASES = [
   },
   {
     name: "missing GH_TOKEN",
-    env: "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n",
+    env: "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n",
     key: "GH_TOKEN", reason: "missing",
   },
   {
     name: "padded+quoted placeholder GH_TOKEN",
-    env: 'GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n',
+    env: 'GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n',
     key: "GH_TOKEN", reason: "placeholder",
   },
 ];
@@ -280,6 +281,7 @@ for (const c of CASES) {
 const MODELS_EMPTY_ZETA = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
     tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
     zeta: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
   },
@@ -288,6 +290,7 @@ const MODELS_EMPTY_ZETA = JSON.stringify({
 const MODELS_EMPTY_GREENPT = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
     tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
   },
 });
@@ -295,6 +298,7 @@ const MODELS_EMPTY_GREENPT = JSON.stringify({
 const MODELS_SOFT_SHAPES = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
     tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
     zeta: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
     omega: { baseUrl: "https://example.invalid", models: [] },
@@ -302,7 +306,7 @@ const MODELS_SOFT_SHAPES = JSON.stringify({
 });
 
 test("#113: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at run start)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
     // Stale hash → the launcher WOULD take the build branch; the refusal must
@@ -328,7 +332,7 @@ test("#113: empty-string apiKey on an expected provider refuses with the empty-s
   // greenpt.apiKey = "" starves the DECLARED collector, so the three-way
   // equality would refuse with its misleading refs message; the precise
   // empty-string check must win (it runs first).
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
     const r = launch(dir, "afk.sh");
@@ -343,7 +347,7 @@ test("#113: empty-string apiKey on an expected provider refuses with the empty-s
 });
 
 test("#113: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
     // Keep the build-skip honest: the image hash covers Dockerfile.afk +
@@ -370,7 +374,7 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
 // wording; soft shapes stay verbatim, non-fatal.
 
 test("#124: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at TUI start)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
     // Stale hash → the launcher WOULD take the build branch; the refusal must
@@ -393,7 +397,7 @@ test("#124: empty-string apiKey on a third provider refuses BEFORE any build (re
 });
 
 test("#124: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
     const r = launch(dir, "tui.sh");
@@ -408,7 +412,7 @@ test("#124: empty-string apiKey on an expected provider refuses with the empty-s
 });
 
 test("#124: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
     // Keep the build-skip honest: the image hash covers Dockerfile +
@@ -470,7 +474,7 @@ test("#126: the two launchers' 0600 refusals are word-identical (module-owned, c
 // --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -482,7 +486,7 @@ test("valid keys → afk.sh passes the gate and execs the runner (no build)", ()
 });
 
 test("valid keys → tui.sh passes the gate and execs the runner (no build)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -570,8 +574,8 @@ test("template + committed launcher: gate module sourced, every copied key requi
   assert.match(body, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, "the template must bake the names from PROVIDER_KEY_NAMES");
   assert.match(body, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, "the template must call the module-owned agreement check (#126)");
   assert.ok(!body.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(live, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
-  assert.match(live, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/, "the committed launcher must call the module-owned agreement check (#126)");
+  assert.match(live, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
+  assert.match(live, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must call the module-owned agreement check (#126)");
   for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
     assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
     assert.match(src, /env_check_permissions "\$ENVF"/, `${name} must gate permissions via the module (#126)`);
@@ -584,9 +588,9 @@ test("template + committed launcher: gate module sourced, every copied key requi
 
 test("committed bin/afk.sh (the other adapter) also requires every copied key via the module", () => {
   const src = readFileSync(AFK_SH, "utf8");
-  assert.match(src, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/);
+  assert.match(src, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/);
   assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/);
-  assert.match(src, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/);
+  assert.match(src, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/);
   assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });
 
@@ -601,7 +605,7 @@ test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin 
     ["stale stamp (foreign template hash)", DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64))],
     ["missing stamp (pre-stamp installer render)", DF.replace(stamp("Dockerfile.tpl"), "")],
   ]) {
-    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
     try {
       writeFileSync(join(dir, ".sandcastle", "Dockerfile"), content);
       const r = launch(dir, "tui.sh");
