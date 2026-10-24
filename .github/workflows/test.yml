@@ -33,8 +33,14 @@ on:
     branches: ["**"]
 
 
+# issues:write is the one escalation past read-only in this workflow, and it
+# exists for exactly one caller: the red-main tripwire's bookkeeping at the
+# bottom of the job (#196) — open/comment/close ONE tracking issue with the
+# default token. No PAT, no new secrets; fork PRs keep a read-only token no
+# matter what this block says.
 permissions:
   contents: read
+  issues: write
 
 jobs:
   npm-test:
@@ -94,3 +100,29 @@ jobs:
       # it were the thing that broke.)
       - name: "No skip: the #119 bite test must run"
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
+
+      # #196: required status checks gate PR merges only, and this repo lands
+      # work by direct push (the #188 sync ff-merges to main) — a red main was
+      # visible only when a human happened to look (the #179→#180 collision
+      # stayed red for two days). These steps are the tripwire, push-to-main
+      # only: a failing run opens or updates the ONE tracking issue titled
+      # "[CI] main is red" (run link, failing job, head sha); the first green
+      # push to main comments and closes it. Search-before-create in the
+      # script keeps it to one open tracker, and issue creation triggers
+      # nothing (no workflow here listens to issue events), so no loop. The
+      # script exits 0 no matter what and both steps are continue-on-error:
+      # bookkeeping must never make a red run redder or a green run red.
+      - name: "Tripwire: main is red — open or update the tracker issue"
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILING_JOB: ${{ github.job }}
+        run: bash .github/scripts/main-red-tripwire.sh trip
+
+      - name: "Tripwire: main is green — close the tracker issue"
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/main-red-tripwire.sh recover
