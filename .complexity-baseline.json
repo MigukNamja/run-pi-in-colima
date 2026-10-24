@@ -38,7 +38,7 @@
         "loc_per_fn": 31
       },
       "afkslice": {
-        "loc_per_fn": 303
+        "loc_per_fn": 148
       },
       "afksync": {
         "loc_per_fn": 44
@@ -68,7 +68,7 @@
         "loc_per_fn": 17
       },
       "init-repo": {
-        "loc_per_fn": 330
+        "loc_per_fn": 226
       },
       "interactivebuild": {
         "loc_per_fn": 186

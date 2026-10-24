@@ -51,27 +51,43 @@ const THINKING = "medium";
 const IMAGE = "sandcastle:fixture-afk";
 const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
-// Minimal stock-shaped main.mts — the anchors the pass keys on (identical to
-// parameterize.test.mjs's STOCK fixture; one source of truth for the shape).
+// Minimal stock-shaped main.mts — the anchors the pass keys on, plus the
+// stock template's own comment block and promptFile line: the comment block
+// is the #198 wiring pass's guard-insertion anchor (present in the real
+// stock init output; parameterize.awk ignores it, so it is absent from that
+// suite's fixture) and promptFile is a pass-through line inside run() that
+// the wiring's re-indent must preserve.
 const STOCK_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
+
+// Blank template: customize this to build your own orchestration.
+// Run this with: npx tsx .sandcastle/main.mts
+// Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
 
 export const template = true;
 
 await run({
   agent: pi("${MODEL}"),
   sandbox: docker(),
+  promptFile: "./.sandcastle/prompt.md",
 });
 `;
 
-// The #18 errored-turn exit guard, appended verbatim after run() (the moved
-// heredoc; the byte pin keeps the guard from drifting out of the phase).
-const GUARD = `
+// The sync tail the phase appends after the wiring pass: the #18 errored-turn
+// guard, DEFERRED (the flag is set in the detection loop, the EXIT waits for
+// the sync), plus the end-of-run sync itself. Byte pin keeps the tail from
+// drifting out of the phase (#198: the wiring must survive regeneration —
+// the pre-#198 shape lived only in git and 6d55f9e's re-render stripped it).
+const WIRING_TAIL = `
 // Errored-turn guard (#18, local mitigation for upstream #17): pi exits 0
 // even when the final model turn errored (e.g. 401 from a present-but-invalid
 // key), so run() would report success for a run that did nothing. Inspect the
-// LAST assistant message of the captured session and exit non-zero when its
-// stopReason is "error". Removable once pi fixes print-mode exit semantics.
+// LAST assistant message of the captured session; an errored turn sets the
+// flag — the EXIT is deferred until after the end-of-run sync (#188: pre-#188
+// the merge happened inside run(), so an errored-turn exit still had its
+// commits on main; now the sync is ours and must run in every resolve path).
+// Removable once pi fixes print-mode exit semantics.
+let erroredTurn = false;
 try {
   const lastIteration = runResult.iterations[runResult.iterations.length - 1];
   const rawSession = lastIteration?.sessionId
@@ -84,8 +100,8 @@ try {
       try { entry = JSON.parse(sessionLines[i]); } catch { continue; }
       if (entry?.type === "message" && entry.message?.role === "assistant") {
         if (entry.message.stopReason === "error") {
-          console.error(\`AFK guard: final model turn errored (\${entry.message.errorMessage ?? "unknown"}) — exiting 1 (see #17/#18).\`);
-          process.exit(1);
+          console.error(\`AFK guard: final model turn errored (\${entry.message.errorMessage ?? "unknown"}) — exiting 1 after the sync (see #17/#18).\`);
+          erroredTurn = true;
         }
         break;
       }
@@ -94,13 +110,39 @@ try {
 } catch {
   // The guard must never break a healthy run; diagnostics live in the session log.
 }
+
+// End-of-run sync (#188): the shared preflight AGAIN (a tree dirtied during
+// the run is the incident's exact shape), then \`git merge --ff-only
+// afk/staging\` with stderr captured — never upstream's swallowed SyncError.
+// On success the staging branch is deleted, only after the merge landed
+// (the #162 ordering); on refusal the failure is classified (dirty /
+// mid-merge / locked / detached via the module's own named repair, non-ff
+// from the merge's captured stderr) and printed as a compact guide — the
+// runner never stashes, resets, or aborts on its own. The run-end report
+// itself stays launcher-side (#181: it appends after both tee chains drain,
+// which only the launcher can order), reading base..HEAD — it never reads
+// the staging branch, so the branch delete here cannot starve it. Evidence
+// keys on the REAL ref (afk/staging via rev-parse), never run()'s header
+// string (the incident's two-temp-names mismatch).
+const syncResult = endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: true });
+if (syncResult.outcome === "refused") process.exit(1);
+if (erroredTurn) process.exit(1);
 `;
 
 // The expected main.mts: the pass's items 1–6 output (hand-derived in
-// parameterize.test.mjs, same fixture values) + the appended guard.
+// parameterize.test.mjs, same fixture values) + the #198 post-render wiring
+// (imports, the #189 startupGuard before run(), the #188 staging-branch
+// try/catch) + the appended sync tail (deferred #18 exit + endOfRunSync).
+// Hand-derived by applying the documented passes to STOCK_MAIN and
+// cross-checked against the pre-strip reference bytes
+// (`git show 6d55f9e^:.sandcastle/main.mts`) — the wiring blocks below are
+// byte-faithful to that reference; only the parameterized values differ.
 const EXPECTED_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { startupGuard } from "./afklock.mjs";
+import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
 
 // Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
 // values must NEVER reach the container — keys come only from
@@ -131,17 +173,56 @@ const configMounts = [
   // runner env) rides the helper baked into the image at build time.
 ];
 
+// #189 launch-time guard: the shared sync preflight (bin/lib/afksync.sh
+// --preflight — the launcher's checks exec'd, ONE definition of dirty/
+// mid-merge/detached/locked, never a TypeScript reimplementation) plus the
+// single-flight lock (.sandcastle/afk.lock — mkdir-atomic, mtime heartbeat,
+// stale takeover) so no second AFK run can sync concurrently — closing the
+// direct-main.mts hole from the 2026-10-22 21:20 incident, where the
+// launcher's preflight was simply skipped. A refusal prints the named repair
+// and exits non-zero; the lock is released on every exit path (exit / SIGINT
+// / SIGTERM traps inside the module) or goes stale and is taken over. The
+// lock blocks only a second AFK run; interactive sessions are policy
+// (AGENTS.md), not something a lock can or should police. Note: afkslice.sh
+// regenerates main.mts on installer re-runs, so this wiring lives in git
+// (pinned by test/afklock.test.mjs) and must be re-applied after a re-render
+// — the same rule the #18 guard already lives under.
+await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
+
+// Blank template: customize this to build your own orchestration.
+// Run this with: npx tsx .sandcastle/main.mts
+// Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
+
 export const template = true;
 
 const AFK_AGENT = pi("${MODEL_REF}:${THINKING}");
 
-const runResult = await run({
-  agent: AFK_AGENT,
-  maxIterations: 20,
-  branchStrategy: { type: "merge-to-head" },
-  sandbox: docker({ imageName: "${IMAGE}", mounts: configMounts }),
-});
-` + GUARD;
+// #188 branch strategy: sandcastle commits onto afk/staging INSIDE its
+// worktree and never touches the host tree — the host-side merge is ours
+// (endOfRunSync below), so upstream's bare-catch SyncError (stderr
+// swallowed, mattpocock/sandcastle#1053) is never reached.
+let runResult;
+try {
+  runResult = await run({
+    agent: AFK_AGENT,
+    maxIterations: 20,
+    branchStrategy: { type: "branch", branch: STAGING_BRANCH },
+    sandbox: docker({ imageName: "${IMAGE}", mounts: configMounts }),
+    promptFile: "./.sandcastle/prompt.md",
+  });
+} catch (err) {
+  // Catch path (#188): run() wraps Effect.runPromise and rethrows, so a
+  // release failure AFTER a successful run rejects and discards the result
+  // (upstream mattpocock/sandcastle#1048). Reconcile from the staging
+  // branch instead: commits ahead of the launcher's pinned base
+  // (AFKREPORT_BASE, exported by the launcher since #188) sync by the same
+  // path — and this path NEVER deletes the branch, success or not: the run
+  // still failed, and the human inspects what survived.
+  console.error(\`AFK run rejected: \${err?.message ?? err}\`);
+  endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: false });
+  process.exit(1);
+}
+` + WIRING_TAIL;
 
 // The phase is driven in a fixture repo dir: package.json (npm-scripts
 // target), a stock dir (init output stand-in), models.json, and a PATH stub
@@ -325,12 +406,29 @@ test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not
   }
 });
 
-test("#127: main.mts is the deterministic stock+pass shape — items 1–6 plus the #18 guard", () => {
+test("#198: main.mts is the deterministic stock+pass+wiring shape — the #188/#189 wiring survives regeneration", () => {
   const repo = fixtureRepo();
   try {
     const { r } = runPhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
-    assert.equal(readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8"), EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #18 guard");
+    const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
+    assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #188/#189 wiring");
+    // The deferred-exit shape, asserted explicitly (byte equality alone would
+    // not say WHY the shape is load-bearing): try/catch around run(), the
+    // erroredTurn flag, the final deleteOnSuccess:true sync and the deferred
+    // exit AFTER it — an errored turn must not skip the sync.
+    const guardAt = main.indexOf("await startupGuard(");
+    const runAt = main.indexOf("runResult = await run({");
+    const flagAt = main.indexOf("let erroredTurn = false;");
+    const syncAt = main.indexOf("const syncResult = endOfRunSync(");
+    const exitAt = main.indexOf("if (erroredTurn) process.exit(1);");
+    assert.ok(guardAt > -1 && guardAt < runAt, "the #189 guard must be wired BEFORE run()");
+    assert.ok(flagAt > -1 && syncAt > -1 && exitAt > -1, "the #18 flag, the sync and the deferred exit must all exist");
+    assert.ok(flagAt < syncAt && syncAt < exitAt, "the sync must run in every resolve path — the errored-turn exit is deferred until after it");
+    assert.match(main, /endOfRunSync\(\{ repoRoot: resolve\(import\.meta\.dirname, "\.\."\), deleteOnSuccess: true \}\)/,
+      "the resolve-path sync deletes the branch after the merge");
+    assert.match(main, /endOfRunSync\(\{ repoRoot: resolve\(import\.meta\.dirname, "\.\."\), deleteOnSuccess: false \}\)/,
+      "the catch path reconciles and never deletes");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

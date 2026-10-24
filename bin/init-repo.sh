@@ -46,8 +46,12 @@
 # AFK slice (spec §4, provisioned by EVERY run): stock `sandcastle init`
 # output + exactly one 6-item parameterization pass on main.mts
 # (thinking-as-model-suffix, maxIterations 20, merge-to-head,
-# docker({imageName}), host-env deletion guard, errored-turn exit guard #18)
-# — no other machinery (ADR-0003). Init runs in a scratch dir and its own
+# docker({imageName}), host-env deletion guard, config staging) followed by
+# the #198 post-render wiring pass — the #189 launch guard, the #188
+# afk/staging branch strategy + repo-owned end-of-run sync, and the #18
+# errored-turn exit deferred until after that sync (#198: without it, every
+# regeneration stripped the wiring — 6d55f9e turned main red). No other
+# machinery (ADR-0003). Init runs in a scratch dir and its own
 # files are copied in: the §6 .env gate creates .sandcastle/ before
 # provisioning and stock scaffold refuses when that directory exists, so
 # in-repo init is impossible by design (the §4 fallback, made deterministic).
@@ -71,7 +75,8 @@
 #   1. npm-install Sandcastle + tsx + zod as repo devDependencies
 #   2. Provision the AFK slice via stock `sandcastle init` (scratch dir):
 #        - Dockerfile.afk: init's Dockerfile + the pi package rename + a models.json COPY
-#        - main.mts: init output + the 6-item parameterization pass (§4)
+#        - main.mts: init output + the 6-item parameterization pass + the
+#          #198 post-render wiring (§4)
 #        - prompt.md (only if absent — it is your task description),
 #          SETUP_ISSUE_TRACKER.md (only if init emits one), .gitignore lines,
 #          npm scripts (afk / sandcastle), .dockerignore (required
@@ -452,7 +457,9 @@ nd_repair node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev
 
 # --- 1b) AFK slice (docs/specs/install-refactor.md §4, ADR-0003) -----------------
 # Stock posture: the AFK scaffold is stock `sandcastle init` output plus
-# exactly one 6-item parameterization pass on main.mts. In-repo init can never
+# exactly one 6-item parameterization pass on main.mts plus the #198
+# post-render wiring pass (launch guard #189, staging-branch strategy +
+# end-of-run sync #188, deferred errored-turn exit #18). In-repo init can never
 # run: the §6 gate creates .sandcastle/ (write-once .env) BEFORE provisioning
 # and stock scaffold refuses when that directory exists — so the §4 fallback
 # applies, made deterministic: the REAL stock init runs in a scratch dir
@@ -461,7 +468,7 @@ nd_repair node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev
 # bin/tui.sh, .pi/ dirs — §5) are never read or written here. #24: this runs
 # on EVERY install — the single provisioning always ships both slices.
 provision_afk_slice() {
-  info "AFK slice: stock init → Dockerfile.afk → 6-item pass → image $IMAGE_AFK."
+  info "AFK slice: stock init → Dockerfile.afk → 6-item pass + #198 wiring → image $IMAGE_AFK."
   SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
   [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
 
@@ -572,6 +579,11 @@ errtrap_phase "image build + smoke"
 phase_interactive_build
 
 # --- done ------------------------------------------------------------------------
+# The done banner as a named function: the installer split (#129) leaves this
+# the only big top-level blob, and #198's wiring docs pushed the module over
+# its A3 loc/function budget (670/2 = 335 > 330) — the gate's split remedy,
+# applied to the one remaining unsplit unit. Body text unchanged.
+print_done_banner() {
 cat <<NEXT_EOF
 
 Sandbox ready — ONE provisioning, TWO launchers (the mode choice is run-time only).
@@ -623,13 +635,16 @@ Interactive slice:
 AFK slice:
   - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —
     no extensions, context files, fd/rg/uv, or advisor.json).
-  - main.mts = stock init output + the 6-item pass: model $MODEL_REF:$THINKING
+  - main.mts = stock init output + the 6-item pass + the #198 wiring:
+    model $MODEL_REF:$THINKING
     (qualified, #92),
-    maxIterations 20, branchStrategy merge-to-head, sandbox pinned to
-    docker({ imageName: "$IMAGE_AFK" }), the host-env deletion guard, and the
-    errored-turn exit guard (#18). Re-running this installer REGENERATES
-    main.mts (hand-edits are lost — the installer is the sole writer of the
-    stock+pass shape).
+    maxIterations 20, the launch guard (#189), branchStrategy afk/staging
+    with the repo-owned end-of-run sync (#188 — merge-to-head is gone),
+    sandbox pinned to docker({ imageName: "$IMAGE_AFK" }), the host-env
+    deletion guard, and the errored-turn exit deferred until after the sync
+    (#18). Re-running this installer REGENERATES main.mts
+    (hand-edits are lost — the installer is the sole writer of the
+    stock+pass+wiring shape).
   - Task prompt: .sandcastle/prompt.md (edit it, then commit). Issues are read
     from THIS repo's GitHub Issues (the label filter lives in prompt.md; stock
     template uses "Sandcastle"); completed issues are closed with a comment
@@ -658,3 +673,5 @@ Both slices:
     providers' spend controls — a TUI session can burn tokens just like an
     AFK run.
 NEXT_EOF
+}
+print_done_banner
