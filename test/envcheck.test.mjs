@@ -672,9 +672,9 @@ test("AFK launcher preflight gates via the module — the four module-owned chec
   let last = -1;
   for (const re of [
     /env_check_permissions "\$ENVF"/,
-    /env_require_provider_keys "\$ENVF" GREENPT_API_KEY TENSORX_API_KEY/,
+    /env_require_provider_keys "\$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/,
     /env_require_key "\$ENVF" GH_TOKEN/,
-    /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY TENSORX_API_KEY/,
+    /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/,
   ]) {
     const i = src.search(re);
     assert.ok(i > last, `afk.sh must call the module checks in order (missing: ${re})`);

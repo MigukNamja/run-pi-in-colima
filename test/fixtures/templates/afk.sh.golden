@@ -72,9 +72,9 @@ ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
 source bin/lib/envcheck.sh \
   || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; was warn-only parity, #114)
-env_require_provider_keys "$ENVF" GREENPT_API_KEY TENSORX_API_KEY   # collect-all: one refusal names every bad key
+env_require_provider_keys "$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY   # collect-all: one refusal names every bad key
 env_require_key "$ENVF" GH_TOKEN         # the AFK slice's token — byte-identical refusal since #56
-env_assert_key_agreement "$MODELS" GREENPT_API_KEY TENSORX_API_KEY  # module-owned (#126): ""/!command/literal refuse; declared refs == baked names
+env_assert_key_agreement "$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY  # module-owned (#126): ""/!command/literal refuse; declared refs == baked names
 # --- sandbox git credential (ADR-0012): none to preflight — the repo-scoped
 # --- fine-grained PAT (GH_TOKEN, from the .env gate above) is the credential,
 # --- and the credential helper + SSH→HTTPS URL rewrites are baked into the

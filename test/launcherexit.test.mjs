@@ -72,10 +72,11 @@ const EPI = "#!/bin/sh\nexec \"$@\"\n";
 const MODELS = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
     tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
   },
 });
-const VALID_ENV = "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
+const VALID_ENV = "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
 
 // The fixture repo, provisioned the way the installer leaves it: launchers +
 // shipped modules, runner inputs, hash- and pi-state-seeded build inputs so
