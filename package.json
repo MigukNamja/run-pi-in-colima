@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
+    "coverage": "bash test/lib/bashcov.sh --out coverage -- node --test \"test/*.test.mjs\"",
     "complexity": "node --test test/complexity.test.mjs",
     "complexity:rebaseline": "python3 bin/lib/graphscan.py --rebaseline",
     "afk": "bin/afk.sh",

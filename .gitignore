@@ -16,3 +16,6 @@ afk.lock.stale-note.json
 # Research notes live on the host only (md + md2html twins). The code comments
 # and README that cite them are written for this checkout, not for a clone.
 docs/research/
+
+# bashcov coverage output (npm run coverage; #194) — machine-local.
+/coverage/

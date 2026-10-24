@@ -1,0 +1,104 @@
+// #194 — the bash/module coverage map: ONE answer per bin/lib module (and
+// the installer + push.config.sh), enforced in lockstep with the tree.
+//
+// The remediation audit (issue #194) found the suite's per-module coverage
+// was real but UNRECORDED — no artifact said which test exercises which
+// module, so a module could silently lose its only direct test. This map is
+// the record, and the tests below are its lockstep discipline:
+//
+//   1. census — the map covers EXACTLY the module surface: every file in
+//      bin/lib (.sh/.awk/.py), the tpl/ template directory, bin/init-repo.sh
+//      and push.config.sh. A new module without a map entry fails here; a
+//      deleted module with a stale entry fails too;
+//   2. owner lockstep — every entry's named owner test file must exist and
+//      must reference the module (basename match): a rename on either side
+//      fails here;
+//   3. no silent gaps — a non-"direct" entry must carry a note saying why
+//      and what would change it.
+//
+// Modes:
+//   direct   — a test file executes the module (spawnSync bash on the module
+//              or a snippet sourcing it and calling its entry points), with
+//              synthetic inputs; docker-faked where docker is intrinsic.
+//   indirect — exercised only through another module's tests; the note names
+//              the path.
+//
+// The percentages from `npm run coverage` (test/lib/bashcov.sh) are the
+// measurement; THIS map is the contract: every module has a named answer,
+// and nothing in bin/ is covered by silence.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const LIB = resolve(ROOT, "bin", "lib");
+
+const MAP = {
+  "bin/lib/afklog.awk": { mode: "direct", owner: "afklog", note: "executes the awk parser over synthetic AFK logs" },
+  "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", note: "executes the run-end report against fixture runs" },
+  "bin/lib/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" },
+  "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
+  "bin/lib/clean.sh": { mode: "direct", owner: "clean", note: "executes phase_clean against fixture repos; removal order pinned" },
+  "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
+  "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },
+  "bin/lib/envexample.sh": { mode: "direct", owner: "envexample", note: "executes the canonical template + .env.example rewrite" },
+  "bin/lib/errtrap.sh": { mode: "direct", owner: "errtrap", note: "executes the ERR banner against failing commands" },
+  "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" },
+  "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdrrelease", note: "executes the release-payload writers on fixture repos" },
+  "bin/lib/humantmp.sh": { mode: "direct", owner: "humantmp", note: "executes ensure_human_tmp create/append/no-op states (spawns real bash, so bashcov's tracer sees 0% — the tests are real)" },
+  "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", note: "executes build-if-needed policy with a faked docker CLI" },
+  "bin/lib/interactivebuild.sh": { mode: "direct", owner: "interactivebuild", note: "executes the build+smoke battery with faked docker (spawns real bash — bashcov shows 0%)" },
+  "bin/lib/interactiveslice.sh": { mode: "direct", owner: "interactiveslice", note: "executes phase_interactive_scaffold with fixture host config" },
+  "bin/lib/keygate.sh": { mode: "direct", owner: "keygatephase", note: "executes phase_key_gate with a fake HOME (keygatescope pins scoping)" },
+  "bin/lib/launchers.sh": { mode: "direct", owner: "launchersphase", note: "executes phase_launchers render+verify on fixture repos" },
+  "bin/lib/modelsfile.sh": { mode: "direct", owner: "modelsfile", note: "executes phase_models_file write-or-discard on fixture models.json" },
+  "bin/lib/nodedeps.sh": { mode: "direct", owner: "nodedeps", note: "executes nd_repair platform detection/repair" },
+  "bin/lib/parameterize.awk": { mode: "direct", owner: "parameterize", note: "executes the awk pass over stock main.mts fixtures" },
+  "bin/lib/pimirror.sh": { mode: "direct", owner: "pimirror", note: "executes the mirror refresh with a faked docker CLI" },
+  "bin/lib/providerkeys.sh": { mode: "direct", owner: "providerkeys", note: "executes pk_parse/pk_model_ref over fixture models.json" },
+  "bin/lib/render.sh": { mode: "direct", owner: "render", note: "executes render_template (placeholder wiring, surviving-placeholder exit 3)" },
+  "bin/lib/secretgate.sh": { mode: "direct", owner: "secretgate", note: "executes the key-shape matchers over fixture payloads" },
+  "bin/lib/sentences.sh": { mode: "direct", owner: "sentences", note: "#194: direct unit tests of the module contract (was refusaltable-only, which is template-side lockstep)" },
+  "bin/lib/shipmanifest.sh": { mode: "direct", owner: "shippedmanifest", note: "executes ship/verify/remove over fixture repos" },
+  "bin/lib/statsize.sh": { mode: "direct", owner: "statsize", note: "executes the GNU-first size collection over fixture paths (#152)" },
+  "bin/lib/tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares of rendered template output; consumers lockstep in herdr*/envcheck/providerkeys/keygate/launchersphase suites" },
+  "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
+  "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
+};
+
+test("#194 the map covers exactly the module surface — no drift, no silence", () => {
+  const libFiles = readdirSync(LIB)
+    .filter((f) => f !== "tpl" && !f.startsWith("."))
+    .sort()
+    .map((f) => `bin/lib/${f}`);
+  const expected = [...libFiles, "bin/lib/tpl", "bin/init-repo.sh", "push.config.sh"].sort();
+  const mapped = Object.keys(MAP).sort();
+  assert.deepEqual(mapped, expected, "the map must cover exactly bin/lib/* + tpl + the installer + push.config.sh");
+});
+
+test("#194 every entry's owner test file exists and references the module", () => {
+  for (const [mod, entry] of Object.entries(MAP)) {
+    const owner = resolve(ROOT, "test", `${entry.owner}.test.mjs`);
+    assert.ok(existsSync(owner), `${mod}: owner test/${entry.owner}.test.mjs must exist`);
+    const bytes = readFileSync(owner, "utf8");
+    const needle = mod.startsWith("bin/") ? mod.split("/").pop() : mod;
+    assert.ok(
+      bytes.includes(needle),
+      `${mod}: owner test/${entry.owner}.test.mjs must reference "${needle}" — a rename on either side must fail here`,
+    );
+  }
+});
+
+test("#194 no silent gaps: a non-direct entry must say why, and what would change it", () => {
+  for (const [mod, entry] of Object.entries(MAP)) {
+    if (entry.mode !== "direct") {
+      assert.ok(
+        typeof entry.note === "string" && entry.note.length >= 12,
+        `${mod}: mode "${entry.mode}" requires a substantive note`,
+      );
+    }
+    assert.ok(["direct", "indirect"].includes(entry.mode), `${mod}: unknown mode "${entry.mode}"`);
+  }
+});
