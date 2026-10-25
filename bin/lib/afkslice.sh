@@ -205,6 +205,33 @@ if (erroredTurn) process.exit(1);
 AFK_GUARD_EOF
 }
 
+# afkslice_ensure_sandcastle_label TRACKER
+#   The "Sandcastle" label the github-issues commands filter on. Stock init
+#   would create it (run in-repo); running init in a scratch dir loses that,
+#   so the provisioning phase recreates it here — best effort, idempotent.
+#   Diagnose, don't guess (#216): the old block swallowed stderr on both gh
+#   calls and warned "host gh unauthenticated?" — wrong in the field, where
+#   gh was authed via a GH_TOKEN-scoped PAT that cannot see the target repo.
+#   Existence first via `gh api repos/{owner}/{repo}/labels/Sandcastle` —
+#   exact and unpaginated (the old `gh label list | grep` missed past label
+#   #30), and NOT `gh label view`: that subcommand is recent gh (absent in
+#   2.87.x), `gh api` is stable across every gh. Then create with stderr
+#   captured, and the warning names the real error plus the likeliest cause:
+#   an exported GH_TOKEN overrides keyring auth (gh precedence) and 404s
+#   every call for an out-of-scope repo — with the check that proves it.
+afkslice_ensure_sandcastle_label() {
+  local tracker="${1:-}" lbl_err
+  [[ "$tracker" == "github-issues" ]] || return 0
+  if gh api "repos/{owner}/{repo}/labels/Sandcastle" >/dev/null 2>&1; then
+    info "GitHub label 'Sandcastle' already exists"
+  elif lbl_err="$(gh label create "Sandcastle" --description "Issues for Sandcastle to work on" --color "F9A825" 2>&1)"; then
+    info "created GitHub label 'Sandcastle' (the AFK issue commands filter on it)"
+  else
+    warn "could not create GitHub label 'Sandcastle': $lbl_err"
+    warn "create it manually (Issues → Labels, name 'Sandcastle', color F9A825) or the AFK loop finds no issues; if GH_TOKEN is exported in this shell it overrides keyring auth — check with: env -u GH_TOKEN gh label list"
+  fi
+}
+
 phase_afk_slice() {
   local STOCK_SC="$1" AFK_TMP="$2"
   # --- Dockerfile.afk (spec §4 AFK image): the source of truth is a template
@@ -325,18 +352,9 @@ phase_afk_slice() {
   done
   rm -rf "$AFK_TMP"
 
-  # --- Sandcastle label: stock init (run in-repo) would create the
-  # "Sandcastle" label the github-issues commands filter on; running init in
-  # a scratch dir loses that, so recreate it here — best effort, idempotent.
-  if [[ "$TRACKER" == "github-issues" ]]; then
-    if gh label create "Sandcastle" --description "Issues for Sandcastle to work on" --color "F9A825" 2>/dev/null; then
-      info "created GitHub label 'Sandcastle' (the AFK issue commands filter on it)"
-    elif gh label list 2>/dev/null | grep -q '^Sandcastle'; then
-      info "GitHub label 'Sandcastle' already exists"
-    else
-      warn "could not create GitHub label 'Sandcastle' (host gh unauthenticated?) — create it manually or the AFK loop finds no issues"
-    fi
-  fi
+  # --- Sandcastle label: best effort, idempotent (#216) — body in the module
+  # function above (the phase's A3 loc budget: graphscan A3_depth).
+  afkslice_ensure_sandcastle_label "$TRACKER"
 
   # --- npm scripts (spec §4 invocation): ensure, idempotently. "afk" is the
   # --- day-2 entry (build-if-needed + run); "sandcastle" the bare stock runner.
