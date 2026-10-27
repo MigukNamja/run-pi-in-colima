@@ -468,6 +468,18 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     // launchers phase — the AFK gate covers exactly the AFK-generated files.
     assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
     assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
+    // #218: the runtime modules the wiring imports ship with the phase (raw
+    // cp from the installer clone — the destination closure), and the secret
+    // gate covers them (cheap defense-in-depth over the shipped bytes).
+    for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+      assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
+      assert.ok(
+        readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
+        `.sandcastle/${mod} must land as the installer clone's bytes`,
+      );
+    }
+    assert.match(gate, /\.sandcastle\/afklock\.mjs/, "the secret gate must cover the shipped afklock.mjs");
+    assert.match(gate, /\.sandcastle\/afksync\.mjs/, "the secret gate must cover the shipped afksync.mjs");
     // #129: the launcher render check moved to test/launchersphase.test.mjs.
     const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, "bin/afk.sh", "npm script afk must be ensured");
@@ -561,5 +573,104 @@ test("#216: non-github-issues tracker — the step is a silent no-op (gh never c
     assert.equal(r.stdout, "", "no info, no warning, no gh call");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- #218: the AFK runtime modules ship to the provisioned repo --------------
+// The #198 wiring emits two relative imports into every generated main.mts
+// (./afklock.mjs, ./afksync.mjs); pre-#218 nothing wrote those files, so the
+// first AFK run died ERR_MODULE_NOT_FOUND after the image build and smoke
+// test had both passed. Three pins here:
+//   T1 — the destination closure: the ship step + afkslice_verify_main_
+//        imports prove the INSTALLED main.mts's imports resolve in the
+//        provisioned repo. Resolution against the installer clone proves
+//        nothing (the modules exist there regardless) — the destination is
+//        the only faithful form. The verify's die names the missing file and
+//        the repair (T3's refusal shape, same test).
+//   T2 — set equality: the golden main.mts's relative-import set ⊆ the ship
+//        step's source list — a future wiring import without a ship-list
+//        update reds here, not in the field.
+//   T5 — export lockstep: the tracked modules export the symbols the wiring
+//        imports — wiring ↔ module drift dies in the suite.
+
+// Harness: a scratch repo with a synthetic main.mts carrying exactly the
+// wiring's two relative imports; the real installer clone's bin/ feeds
+// SCRIPT_DIR so the ship step copies the REAL tracked modules — and every
+// resolution runs against THIS cwd's .sandcastle/, the destination.
+function moduleShipHarness(repoDir, ...tail) {
+  const script = [
+    "set -euo pipefail",
+    `cd ${JSON.stringify(repoDir)}`,
+    'die() { printf "%s\\n" "ERROR: $*" >&2; exit 9; }',
+    'info() { :; }',
+    `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
+    `source ${JSON.stringify(MODULE)}`,
+    "printf '%s\\n' 'import { startupGuard } from \"./afklock.mjs\";' 'import { endOfRunSync, STAGING_BRANCH } from \"./afksync.mjs\";' > .sandcastle/main.mts",
+    ...tail,
+  ].join("\n");
+  return spawnSync("bash", ["-c", script], { encoding: "utf8" });
+}
+
+test("#218 T1: destination closure — the ship step lands both modules and the verify passes; a missing module dies naming it (T3)", () => {
+  const repo = mkdtempSync(join(tmpdir(), "afkslice-ship-"));
+  try {
+    mkdirSync(join(repo, ".sandcastle"), { recursive: true });
+    const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
+    assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
+    for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+      assert.ok(
+        readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
+        `the ship step must land .sandcastle/${mod} as the installer clone's bytes`,
+      );
+    }
+    // The net (T3): with one module gone from the DESTINATION, the verify
+    // alone must die naming the file and the repair — ship is deliberately
+    // not re-run (the gate runs after it, never instead of it).
+    rmSync(join(repo, ".sandcastle", "afksync.mjs"));
+    const r2 = moduleShipHarness(repo, "afkslice_verify_main_imports");
+    assert.equal(r2.status, 9, "the verify must die on an unresolvable import");
+    assert.match(r2.stderr, /\.sandcastle\/afksync\.mjs is missing/, "the refusal names the missing file");
+    assert.match(r2.stderr, /re-run bin\/init-repo\.sh/, "the refusal names the repair");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's source list", () => {
+  const slice = readFileSync(MODULE, "utf8");
+  const listMatch = slice.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
+  assert.ok(listMatch, "afkslice.sh must define AFK_MODULES_SHIPPED (the ship step's single source list)");
+  const shipped = [...listMatch[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  // The same import-surface shapes the install-time gate extracts (import/
+  // export statements + from-clauses) — path arguments (promptFile:
+  // "./.sandcastle/prompt.md") are not specifiers and must not count.
+  const importLines = EXPECTED_MAIN.split("\n").filter((l) => /^\s*(import|export)\s/.test(l) || /from\s+["']/.test(l));
+  const imports = [...importLines.join("\n").matchAll(/["'](\.\.?\/[^"']+)['"]/g)].map((m) => m[1].replace(/^\.\//, ""));
+  assert.ok(imports.length > 0, "the golden main.mts must carry relative imports (the wiring's) — otherwise this test is vacuous");
+  for (const imp of imports) {
+    assert.ok(
+      shipped.includes(imp),
+      `the wiring imports ./${imp} but the ship step's source list lacks it — add it to AFK_MODULES_SHIPPED (the #218 class: an import with no writer reaches a run)`,
+    );
+  }
+});
+
+test("#218 T5: the tracked modules export the symbols the wiring imports (wiring ↔ module lockstep)", () => {
+  const slice = readFileSync(MODULE, "utf8");
+  const cases = [
+    { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
+    { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"] },
+  ];
+  for (const { mod, src, symbols } of cases) {
+    // The wiring's emitted import (afkslice_write_wiring_awk's print line —
+    // the quotes are awk-escaped in the heredoc).
+    assert.match(
+      slice,
+      new RegExp(`print "import \\{ ${symbols.join(", ")} \\} from \\\\"\\.\\/${mod}\\\\";"`),
+      `the wiring must emit: import { ${symbols.join(", ")} } from ./${mod}`,
+    );
+    for (const sym of symbols) {
+      assert.match(src, new RegExp(`export (?:async )?(?:function|const) ${sym}\\b`), `./${mod} must export ${sym} — the wiring imports it`);
+    }
   }
 });

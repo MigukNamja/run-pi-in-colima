@@ -46,7 +46,7 @@ const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh
 
 const CENSUS = {
   SENT_REINIT_SHIPS_LIBS: { tui: 5, afk: 7 }, // afk: 7 — #181 adds the bin/lib/afkreport.sh source guard to afk.sh (conscious census bump)
-  SENT_RUN_TO_PROVISION: { tui: 2, afk: 1 },
+  SENT_RUN_TO_PROVISION: { tui: 2, afk: 2 },
   SENT_RUN_TO_PROVISION_MODELS: { tui: 1, afk: 1 },
   SENT_REINIT_TAG_BUILDER: { tui: 1, afk: 1 },
   SENT_DOCKER_CLI: { tui: 1, afk: 1 },

@@ -34,6 +34,17 @@
 # any entry nothing writes — at install time, not at the launcher's first
 # run.
 #
+# Cross-note (#218): the shipped set is NOT the whole install. The AFK runtime
+# modules (.sandcastle/afklock.mjs + afksync.mjs — the generated main.mts's
+# relative imports) are a second shipped class OUTSIDE this manifest, which
+# stays bin/-only on purpose: --clean removes the .sandcastle/ scaffold
+# wholesale, so manifest-ing them would silently change --clean semantics
+# (dead entries at best). Their writer is afkslice.sh's afkslice_ship_modules
+# and their enforcement is afkslice_verify_main_imports (install-time import
+# resolution over the INSTALLED main.mts) plus the destination-closure tests
+# (test/afkslice.test.mjs, #218 T1/T2). Do NOT "fix" the asymmetry by
+# manifest-ing them.
+#
 # Host helpers consumed, NOT defined here (the caller provides them, as
 # everywhere in bin/lib): die, info.
 

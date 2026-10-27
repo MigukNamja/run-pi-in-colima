@@ -32,13 +32,13 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 354
+        "loc_per_fn": 358
       },
       "afkreport": {
         "loc_per_fn": 31
       },
       "afkslice": {
-        "loc_per_fn": 115
+        "loc_per_fn": 89
       },
       "afksync": {
         "loc_per_fn": 44
@@ -104,7 +104,7 @@
         "loc": 50
       },
       "shipmanifest": {
-        "loc_per_fn": 24
+        "loc_per_fn": 26
       },
       "statsize": {
         "loc_per_fn": 25

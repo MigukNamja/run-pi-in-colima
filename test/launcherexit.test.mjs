@@ -122,6 +122,12 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
+  // #218: the fixture repo is "provisioned the way the installer leaves it",
+  // which now includes the AFK runtime modules (real tracked bytes) — the
+  // launcher's runtime-module die reads this fixture as pre-fix otherwise.
+  for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+    copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
+  }
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   // Hash inputs are Dockerfile + entrypoint.sh (ADR-0007); the pi-state

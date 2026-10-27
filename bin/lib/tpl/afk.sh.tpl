@@ -86,6 +86,10 @@ grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
 [[ -f $MAIN ]] || die "$MAIN missing — __SENT_RUN_TO_PROVISION__"
 [[ -f $DF && -f $EPI ]] || die "AFK image inputs missing ($DF / $EPI) — run bin/init-repo.sh."
+# #218 defense-in-depth (decision: the install-time import gate is the
+# authoritative net; this check exists for repos provisioned before the fix
+# landed — they get the named repair, not a raw ERR_MODULE_NOT_FOUND stack).
+[[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — __SENT_RUN_TO_PROVISION__"
 # The staged config is a run-time mount (ADR-0007), not an image input — but
 # without it the container starts with no provider config, so fail fast with
 # the remedy instead of a cryptic sandbox-creation error. The module-owned

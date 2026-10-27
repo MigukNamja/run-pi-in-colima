@@ -247,6 +247,14 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.match(tpl, /rm -rf "\$AFKSYNC_WORK"/, "the capture dir is cleaned up when nothing matched");
   // Ordering: interrupt passthrough BEFORE the scan; cleanup BEFORE the pointer line.
   assert.ok(tpl.indexOf("-eq 130") < tpl.indexOf("afksync_scan"), "interrupts must skip the scan");
+  // #218 defense-in-depth (the pre-#218 provision victim class): the runtime-
+  // module check rides the __SENT_RUN_TO_PROVISION__ placeholder — a hand-copy
+  // of the sentence value reds refusaltable's no-hand-copies scan.
+  assert.match(
+    tpl,
+    /\[\[ -f \.sandcastle\/afklock\.mjs && -f \.sandcastle\/afksync\.mjs \]\] \|\| die "AFK runtime modules missing \(\.sandcastle\/afklock\.mjs \/ \.sandcastle\/afksync\.mjs\) — __SENT_RUN_TO_PROVISION__"/,
+    "the #218 runtime-module die must be pinned in the tpl (placeholder form)",
+  );
 });
 
 test("committed launcher carries the same tail (regenerated, not hand-edited)", () => {
@@ -262,6 +270,12 @@ test("committed launcher carries the same tail (regenerated, not hand-edited)", 
     .replaceAll("__PROVIDER_KEY_NAMES__", "GREENPT_API_KEY TENSORX_API_KEY")
     .replace(/__(SENT_[A-Z0-9_]+)__/g, (_, n) => SENTENCE_VALUES[n]);
   assert.equal(committedTail, rendered);
+  // #218 T4: the runtime-module die rides the COMMITTED launcher too, with the
+  // sentence EXPANDED from the table (never hand-copied here either).
+  assert.ok(
+    committed.includes(`[[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — ${SENTENCE_VALUES.SENT_RUN_TO_PROVISION}"`),
+    "the committed launcher must carry the #218 runtime-module die (expanded sentence)",
+  );
 });
 
 test("manifest + writer in lockstep (the #161 lesson): the list IS the writer now (#152 C1)", () => {

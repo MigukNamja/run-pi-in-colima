@@ -24,6 +24,7 @@
 #     secretgate.sh for it (#142 — a phase carries the gate it calls, so the
 #     module graph has no edge back into bin/init-repo.sh).
 #   Artifacts written: .sandcastle/Dockerfile.afk, .sandcastle/main.mts,
+#     .sandcastle/{afklock,afksync}.mjs (the #218 runtime-module ship step),
 #     bin/lib/{envcheck,herdrrelease,imagebuild}.sh (the ship step), prompt.md
 #     / SETUP_ISSUE_TRACKER.md copies (only-if-absent), .sandcastle/.gitignore
 #     merge, root .dockerignore merge, npm scripts, the "Sandcastle" label
@@ -232,6 +233,66 @@ afkslice_ensure_sandcastle_label() {
   fi
 }
 
+# The AFK runtime modules the #198 wiring imports into every generated
+# main.mts (#218): repo-owned static logic with zero per-repo substitutions,
+# so they are raw-cp'd from the installer clone's own .sandcastle/ (the
+# interactiveslice fork precedent) — NOT template-rendered (a .tpl twin would
+# be a second copy that drifts; the tracked copies are the single source of
+# truth test/afklock.test.mjs and test/afksyncrunner.test.mjs import directly).
+# A second shipped class OUTSIDE SHIPMANIFEST_ENTRIES — that list stays bin/-only
+# on purpose (see shipmanifest.sh's cross-note); this list + the import-
+# resolution gate below are its enforcement.
+AFK_MODULES_SHIPPED=(
+  "afklock.mjs"  # the #189 single-flight lock (startupGuard)
+  "afksync.mjs"  # the #188 end-of-run sync (endOfRunSync, STAGING_BRANCH)
+)
+
+# afkslice_ship_modules — copy the AFK runtime modules from the installer
+# clone ($SCRIPT_DIR/../.sandcastle/) into the target repo. Same-file guard:
+# on a self-provision re-run the source IS the target and cp same-file would
+# fail under set -e (pattern: shipmanifest_ship). A missing source dies loudly
+# (pattern: the FORK_SRC die, interactiveslice.sh) — an installer checkout
+# that lost its tracked copies must not silently provision a broken repo.
+afkslice_ship_modules() {
+  local mod src
+  for mod in ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}; do
+    src="$SCRIPT_DIR/../.sandcastle/$mod"
+    if [[ ! -f "$src" ]]; then
+      die "the installer checkout has no AFK runtime module to provision: $src is missing.
+    .sandcastle/$mod is imported by the generated main.mts (#218) — without it
+    the first AFK run dies ERR_MODULE_NOT_FOUND before pi even starts. Restore
+    the tracked file in the installer checkout, then re-run bin/init-repo.sh."
+    fi
+    [[ "$src" -ef ".sandcastle/$mod" ]] || cp "$src" ".sandcastle/$mod"
+  done
+}
+
+# afkslice_verify_main_imports [MAIN] — the #218 class net, the authoritative
+# install-time gate: every relative (./ or ../) import specifier in the
+# INSTALLED main.mts must resolve against .sandcastle/. The extraction covers
+# the import surface's forms — import statements, side-effect imports
+# (import "./x.mjs"), export…from, and multi-line imports (their from-clause
+# tail matches the second shape) — while path ARGUMENTS (promptFile:
+# "./.sandcastle/prompt.md") match neither shape and are correctly ignored.
+# Resolution runs against the DESTINATION, never the source: the modules
+# exist in the installer clone regardless, so only the installed file proves
+# the provision complete. Dies per unresolvable, naming the file and the
+# repair (house named-repair discipline). Runs after the ship step, BEFORE
+# the image build — the #218 failure surfaced only after build + smoke had
+# passed, the most expensive possible diagnosis point.
+afkslice_verify_main_imports() {
+  local main="${1:-${AFK_MAIN:-.sandcastle/main.mts}}" spec rel
+  [[ -f "$main" ]] || die "provisioning incomplete: $main missing after the run (bug in bin/init-repo.sh — please report) — re-run bin/init-repo.sh."
+  while IFS= read -r spec; do
+    [[ -n "$spec" ]] || continue
+    rel="${spec#./}"
+    if [[ ! -f ".sandcastle/$rel" ]]; then
+      die "provisioning incomplete: $main imports \"$spec\" but .sandcastle/$rel is missing after the run — re-run bin/init-repo.sh to provision."
+    fi
+  done < <(grep -E "^[[:space:]]*(import|export)[[:space:]]|from[[:space:]]+[\"']" "$main" \
+           | grep -oE "['\"]\.\.?/[^'\"]*['\"]" | tr -d "\"'" | sort -u)
+}
+
 phase_afk_slice() {
   local STOCK_SC="$1" AFK_TMP="$2"
   # --- Dockerfile.afk (spec §4 AFK image): the source of truth is a template
@@ -327,13 +388,23 @@ phase_afk_slice() {
   # guard lives in the module (on a re-run SCRIPT_DIR IS <repo>/bin); the
   # module creates bin/lib itself.
   shipmanifest_ship "$SCRIPT_DIR"
+  # --- the AFK runtime modules (#218): the wiring's relative imports ship as
+  # --- raw copies from the installer clone (afkslice_ship_modules above),
+  # --- then the authoritative install-time gate — every relative import in
+  # --- the INSTALLED main.mts must resolve (the #218 class net: an import
+  # --- with neither a manifest entry nor a writer can never again reach a
+  # --- run; this catches the bug's future siblings, not just two filenames).
+  afkslice_ship_modules
+  afkslice_verify_main_imports
   # The bin/afk.sh render lives in the launchers phase now (slice ③, #129 —
   # one phase renders both launchers and runs the verify loop); the secret-
   # literal gate drops the launcher file-arg accordingly (the launchers phase
   # gates both generated launchers itself).
   #
-  # --- secret-literal gate over the AFK-generated files (spec §8)
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/prompt.md
+  # --- secret-literal gate over the AFK-generated files (spec §8); the #218
+  # --- shipped modules join the scan (generic per-file scanner, cheap
+  # --- defense-in-depth over the shipped bytes).
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/prompt.md
 
   # --- prompt.md: copy ONLY if absent — it is the user's task description.
   [[ -f .sandcastle/prompt.md ]] || cp "$STOCK_SC/prompt.md" .sandcastle/prompt.md

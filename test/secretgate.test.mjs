@@ -191,12 +191,14 @@ test("the gate still scans both generated-file sets (AFK + interactive call site
   // #129: the launcher renders moved to the launchers phase module, whose
   // gate covers BOTH generated launchers (bin/tui.sh joins — strict
   // coverage growth); the AFK gate drops the launcher file-arg.
+  // #218: the shipped runtime modules join the AFK gate's file list (cheap
+  // defense-in-depth over the shipped bytes).
   // #152 C4: the interactive gate call site moved into the interactive
   // build phase module.
   const phase = readFileSync(PHASE, "utf8");
   const launchers = readFileSync(LAUNCHERS, "utf8");
   const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
-  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain (now in the AFK phase module)");
+  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/afklock\.mjs \.sandcastle\/afksync\.mjs \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain, covering the shipped modules (#218)");
   assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
   assert.match(ibuild, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain (now in the interactive build phase module)");
 });

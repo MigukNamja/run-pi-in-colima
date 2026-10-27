@@ -128,6 +128,12 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
+  // #218: a provisioned repo's .sandcastle/ carries the AFK runtime modules
+  // (the launchers' runtime-module die reads the fixture as pre-fix otherwise).
+  // Real tracked bytes — the same shape the ship step lands.
+  for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+    copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", mod), join(dir, ".sandcastle", mod));
+  }
   // ADR-0010: the launchers probe $HOME/.pi/agent/npm for the host's package
   // versions — the fake HOME carries the same versions the fixture Dockerfiles
   // pin (9.9.9), so the launch-time re-pin is an idempotent byte no-op.

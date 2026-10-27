@@ -112,6 +112,7 @@ fi
 
 for artifact in bin/tui.sh bin/afk.sh .sandcastle/Dockerfile .sandcastle/Dockerfile.afk \
   .sandcastle/main.mts .sandcastle/tui.mts .sandcastle/entrypoint.sh .sandcastle/models.json \
+  .sandcastle/afklock.mjs .sandcastle/afksync.mjs \
   .sandcastle/.env.example .sandcastle/SETUP_ISSUE_TRACKER.md package.json; do
   [[ -f "$FIXTURE/$artifact" ]] || fail "provisioning artifact missing: $artifact"
 done
