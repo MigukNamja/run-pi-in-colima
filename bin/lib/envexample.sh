@@ -46,10 +46,10 @@ ${name}=
   done
   printf '%s' "${out}# Tailscale auth key (bin/tui.sh interactive sandbox) — REQUIRED: bin/tui.sh
 # refuses to launch until this holds a real key. Create a REUSABLE, EPHEMERAL
-# key tagged tag:sandbox in the Tailscale admin console:
+# key tagged tag:sandbox-agent-tag in the Tailscale admin console:
 #   https://login.tailscale.com/admin/settings/keys
 # The node is ephemeral: it leaves the tailnet when the sandbox container
-# stops. Keep the tag:sandbox ACL scoped to only the peers a sandbox should
+# stops. Keep the tag:sandbox-agent-tag ACL scoped to only the peers a sandbox should
 # reach. Rotation: paste a fresh key here, then relaunch bin/tui.sh.
 TAILSCALE_AUTHKEY=
 # The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning
