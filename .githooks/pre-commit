@@ -31,13 +31,38 @@ if [ -z "$GITLEAKS_BIN" ] && [ -x "$HOME/.local/bin/gitleaks" ]; then
 fi
 
 if [ -z "$GITLEAKS_BIN" ]; then
+  # Arch-aware install hint (#235): the sandbox containers are aarch64, and
+  # the old x64-only hint handed them a tarball whose binary cannot execute
+  # (Exec format error) with a checksum that matches no arm64 artifact. Both
+  # shas are pinned in-repo (against the release's own checksums file), so a
+  # missing-binary install stays checksum-verified on either architecture.
+  GL_ARCH="$(uname -m)"
+  GL_ASSET=""
+  GL_SHA256=""
+  case "$GL_ARCH" in
+    x86_64)
+      GL_ASSET="gitleaks_8.30.1_linux_x64.tar.gz"
+      GL_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      ;;
+    aarch64|arm64)
+      GL_ASSET="gitleaks_8.30.1_linux_arm64.tar.gz"
+      GL_SHA256="e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+      ;;
+  esac
   {
     echo "gitleaks-gate: agentic commit blocked — gitleaks is not installed."
-    echo "  Install (checksum-verified, pinned v8.30.1):"
-    echo "    mkdir -p ~/.local/bin && curl -sSfL -o /tmp/gl.tgz \\"
-    echo "      https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \\"
-    echo "      && echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gl.tgz' | sha256sum -c - \\"
-    echo "      && tar -xzf /tmp/gl.tgz -C ~/.local/bin gitleaks"
+    if [ -n "$GL_ASSET" ]; then
+      echo "  Install (checksum-verified, pinned v8.30.1, $GL_ARCH):"
+      echo "    mkdir -p ~/.local/bin && curl -sSfL -o /tmp/gl.tgz \\"
+      echo "      https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$GL_ASSET \\"
+      echo "      && echo '$GL_SHA256  /tmp/gl.tgz' | sha256sum -c - \\"
+      echo "      && tar -xzf /tmp/gl.tgz -C ~/.local/bin gitleaks"
+    else
+      echo "  No checksum-pinned v8.30.1 asset for architecture '$GL_ARCH' — pins"
+      echo "  exist for x86_64 and arm64/aarch64 only. Install gitleaks v8.30.1 for"
+      echo "  this architecture manually into ~/.local/bin/gitleaks, verified against"
+      echo "  the release's gitleaks_8.30.1_checksums.txt."
+    fi
     echo "  Do not bypass this gate; if the finding is a benign fixture, add a"
     echo "  scoped [[allowlists]] entry to .gitleaks.toml instead."
   } >&2

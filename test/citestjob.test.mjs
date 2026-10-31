@@ -24,7 +24,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -154,4 +154,68 @@ test("the pin agrees with the install hint the local gate prints", () => {
   assert.match(hook, new RegExp(`v${version.replace(/\./g, "\\.")}`), `.githooks/pre-commit must name v${version}`);
   assert.match(hook, new RegExp(`gitleaks_${version.replace(/\./g, "\\.")}_linux_x64`), ".githooks/pre-commit must name the same asset");
   assert.ok(hook.includes(sha), ".githooks/pre-commit must carry the same sha256 as CI");
+});
+
+// #235: the sandbox containers are aarch64, so the hook carries a second
+// pinned pair (arm64 asset + its sha256 from the release's checksums file).
+// CI's action stays x64 (the runners are), so this pin has no second in-repo
+// copy to agree with — the literals below mirror it purely to catch a
+// corrupted or dropped arm64 pin, the same drift-detection the agreement
+// test above gives the x64 pair.
+const ARM64_ASSET = "gitleaks_8.30.1_linux_arm64.tar.gz";
+const ARM64_SHA = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
+
+test("the hook carries a pinned arm64 pair next to the x64 one (#235)", () => {
+  const hook = readFileSync(HOOK, "utf8");
+  assert.match(hook, new RegExp(ARM64_ASSET.replace(/\./g, "\\.")), ".githooks/pre-commit must name the arm64 asset");
+  assert.ok(hook.includes(ARM64_SHA), ".githooks/pre-commit must carry the arm64 sha256");
+});
+
+test("the printed install hint is arch-aware: the pinned pair follows uname -m (#235)", () => {
+  // Execute the hook, not grep it: the case statement could carry both pins
+  // and still print the wrong one. A stub uname earlier on PATH simulates
+  // each host arch; a throwaway HOME keeps $HOME/.local/bin/gitleaks absent
+  // so the missing-binary branch always runs.
+  const runHook = (arch) => {
+    const dir = mkdtempSync(join(tmpdir(), "archhint-"));
+    try {
+      const stubBin = join(dir, "bin");
+      mkdirSync(stubBin);
+      writeFileSync(join(stubBin, "uname"), `#!/bin/sh\necho ${arch}\n`, { mode: 0o755 });
+      const home = join(dir, "home");
+      mkdirSync(home);
+      const path = `${stubBin}:/usr/bin:/bin`;
+      const probe = spawnSync("sh", ["-c", "command -v gitleaks"], { env: { PATH: path, HOME: home } });
+      // Not-found is 1 under bash, 127 under dash — any non-zero means absent.
+      assert.notEqual(probe.status, 0, `test env broken: gitleaks resolves under the stub PATH (${path})`);
+      const r = spawnSync("bash", [HOOK], {
+        env: { PATH: path, HOME: home, PI_CODING_AGENT: "1" },
+        encoding: "utf8",
+      });
+      return { status: r.status, stderr: r.stderr };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  for (const [arch, asset, sha] of [
+    ["x86_64", "gitleaks_8.30.1_linux_x64.tar.gz", "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"],
+    ["aarch64", ARM64_ASSET, ARM64_SHA],
+    ["arm64", ARM64_ASSET, ARM64_SHA],
+  ]) {
+    const r = runHook(arch);
+    assert.equal(r.status, 1, `${arch}: a missing gitleaks must still block (fail-closed)`);
+    assert.match(r.stderr, /gitleaks is not installed/, `${arch}: the block reason must survive`);
+    assert.match(r.stderr, new RegExp(asset.replace(/\./g, "\\.")), `${arch}: must print the matching pinned asset`);
+    assert.ok(r.stderr.includes(sha), `${arch}: must print the matching pinned sha256`);
+  }
+
+  // An arch with no pin: still blocked, still told not to bypass, never a
+  // wrong-arch command.
+  const unknown = runHook("riscv64");
+  assert.equal(unknown.status, 1, "an unpinned arch must still block (fail-closed)");
+  assert.match(unknown.stderr, /riscv64/, "the message must name the unpinned arch");
+  assert.match(unknown.stderr, /Do not bypass this gate/, "the bypass warning must survive");
+  assert.ok(!unknown.stderr.includes("linux_x64") && !unknown.stderr.includes("linux_arm64"),
+    "an unpinned arch must not be handed a pinned asset it cannot run");
 });
