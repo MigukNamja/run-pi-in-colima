@@ -106,8 +106,14 @@ const harness = (t) => {
 };
 
 const run = (h, payload, env = {}) => {
+  // #237: an ambient TMUX (this suite can run INSIDE the pi-work pane itself)
+  // short-circuits the wrap's nesting guard, the tmux shim is never invoked,
+  // and every shim-driven test fails (ENOENT tmux.log; 0 instead of 111).
+  // The harness, not the host shell, decides when the guard engages: scrub
+  // the ambient tmux vars; test-provided env (spread last) still wins.
+  const { TMUX: _ambientTmux, TMUX_PANE: _ambientPane, ...hostEnv } = process.env;
   const e = {
-    ...process.env,
+    ...hostEnv,
     PATH: `${h.shim}:${process.env.PATH}`,
     TMUX_SHIM_STATE: join(h.dir, "state"),
     TMUX_SHIM_LOG: join(h.dir, "tmux.log"),
