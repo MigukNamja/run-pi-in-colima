@@ -176,16 +176,30 @@ down for everyone; to get the pane back on the Mac, just re-run
 pane instead.
 
 **Modified Enter keys through the container:** `Shift+Enter` (newline) needs
-an extended-key-capable terminal on the CLIENT side — iTerm2, VS Code
-(≥ 1.109.5), Ghostty, WezTerm, kitty and Alacritty send one; **Terminal.app
-does not**, and pi's macOS-only modifier fallback cannot run in a Linux
-container — so there `Shift+Enter` submits like plain Enter and `Ctrl+J` is
-the newline key (bound in pi as the universal alternative). The image's
-tmux 3.3a + `extended-keys on` translates both extended formats (kitty
-CSI-u and xterm modifyOtherKeys) into the `CSI 13;2u` sequence pi expects —
-verified end-to-end — so the client terminal is the only variable. Probe
-yours outside the container with `cat -v`: `Shift+Enter` printing
-`^[[13;2u` or `^[[27;2;13~` means it will work; a bare `^M` means it won't.
+the modified-key report to survive the whole chain — Ghostty → docker exec →
+tmux → pi. Two links matter:
+
+1. **The client terminal must be able to report modified keys.** tmux asks it
+   with xterm `modifyOtherKeys` mode 2 (`CSI > 4;2m`; tmux 3.8 has no kitty
+   protocol). iTerm2, VS Code (≥ 1.109.5), Ghostty, WezTerm, kitty and
+   Alacritty honor it; **Terminal.app does not** — and pi's macOS-only
+   modifier fallback cannot run in a Linux container — so there `Shift+Enter`
+   submits like plain Enter and `Ctrl+J` is the newline key. Probe yours
+   outside the container with `cat -v`: `Shift+Enter` printing `^[[13;2u` or
+   `^[[27;2;13~` means it will work; a bare `^M` means it won't.
+2. **tmux must enable reporting on the client.** tmux 3.8 identifies the
+   terminal by its XTVERSION reply and matches built-in feature sets by
+   prefix — Ghostty 1.2+ replies `libghostty …`, which no longer matches
+   tmux's `ghostty ` check, so tmux skips the `extkeys` feature and never
+   enables reporting (#243). The sandbox conf grants it explicitly
+   (`set -as terminal-features ",xterm-256color:extkeys"` in the
+   entrypoint-written `~/.tmux.conf`); the image's tmux 3.8 then forwards
+   the client's extended form into the `CSI 13;2u` sequence pi expects —
+   verified end-to-end on a scratch 3.8 server with a `libghostty`-identifying
+   client (#243). An already-running container gets the grant live with
+   `tmux -L pi-work set -sa terminal-features ",xterm-256color:extkeys"`
+   followed by a detach + reattach (features are evaluated at attach).
+
 Per-terminal settings: pi docs terminal-setup.md.
 
 Tools: the image bakes fd, ripgrep and uv (static musl binaries, pinned: fd
