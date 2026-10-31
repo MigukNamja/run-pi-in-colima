@@ -195,9 +195,9 @@ test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's o
 
 test("tui.mts renders byte-identical to the heredoc generator's output (frozen values)", () => {
   // #91: the guard block is a render-time placeholder (one delete line per
-  // parsed provider name + GH_TOKEN), frozen here in lockstep with
-  // PROVIDER_KEY_NAMES.
-  const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN"]
+  // parsed provider name + GH_TOKEN + the launcher-scoped TAILSCALE_AUTHKEY
+  // from #219), frozen here in lockstep with PROVIDER_KEY_NAMES.
+  const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
     .map((k) => `delete process.env.${k};`)
     .join("\n");
   const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [

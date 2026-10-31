@@ -76,7 +76,10 @@ const MODELS = JSON.stringify({
     tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
   },
 });
-const VALID_ENV = "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
+// #219: TAILSCALE_AUTHKEY rides along — bin/tui.sh's launcher-scoped gate
+// requires it, so the tui fixtures must satisfy it (the afk fixtures must
+// NOT: required-by-tui alone is the contract under test).
+const VALID_ENV = "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n";
 
 // The fixture repo, provisioned the way the installer leaves it: launchers +
 // shipped modules, runner inputs, hash- and pi-state-seeded build inputs so

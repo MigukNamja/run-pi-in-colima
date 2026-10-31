@@ -25,7 +25,8 @@
 # build-if-needed (hash + pi-state freshness, #60/#153; matching hash skips
 # everything; pi-state drift forces the cache-defeating path) → probes in
 # the documented order (wrapper/permissions → pi --version → writability →
-# extensions+tools → pi list) → egress note → hash write → state write.
+# extensions+tools → tailscale binaries + double-start guard → pi list) →
+# egress note → hash write → state write.
 # Reorder the probes there first, never here alone.
 #
 # The module carries its own library dependencies (#142 convention — a phase
@@ -166,6 +167,34 @@ else
   else
     die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'
   Steps: 1) read the smoke-test output above; 2) fix the packaging it names; 3) re-run bin/init-repo.sh.
+  Evidence: the smoke test's output is printed above."
+  fi
+  # Tailscale smoke (issue #219): the interactive image bakes the official
+  # binaries + the ts-trial control script, and the daemon start is
+  # pidfile-guarded — ts-trial start twice must leave EXACTLY ONE tailscaled
+  # (the entrypoint wrapper's double-start guard, D4). No authkey here: the
+  # daemon comes up logged out; the GUARD is what's under test, not the
+  # control plane (a real key never exists at build time).
+  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
+      -c '
+        set -e
+        for b in tailscale tailscaled ts-trial; do
+          test -x "/usr/local/bin/$b" || { echo "MISSING tailscale binary: $b" >&2; exit 1; }
+        done
+        ts-trial start >/dev/null
+        ts-trial start >/dev/null
+        n=0
+        for d in /proc/[0-9]*; do
+          if [ "$(cat "$d/comm" 2>/dev/null)" = "tailscaled" ]; then n=$((n+1)); fi
+        done
+        [ "$n" = 1 ] || { echo "expected exactly one tailscaled after a double start, found $n" >&2; exit 1; }
+        ts-trial status >/dev/null
+        ts-trial stop >/dev/null
+      '; then
+    info "tailscale verified in image (binaries + pidfile-guarded single daemon)."
+  else
+    die "Tailscale smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ts-trial status; tail -n 40 /home/agent/.tailscale/tailscaled.log'
+  Steps: 1) read the smoke-test output above; 2) fix the tailscale block it names in the Dockerfile; 3) re-run bin/init-repo.sh.
   Evidence: the smoke test's output is printed above."
   fi
   # pi must actually LOAD the mounted config: list packages from settings.json.

@@ -728,3 +728,58 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
     assert.equal(r.status, 0, `live launcher and rendered template diverged (${models}): ${r.stderr}`);
   }
 });
+
+// --- #219: env_require_launcher_keys — the launcher-scoped required-key gate
+//
+// The interactive sandbox needs a key the AFK slice deliberately does not:
+// TAILSCALE_AUTHKEY (the sandbox's tailnet join key). The launcher declares
+// the requirement at its own call site; the module owns the classification
+// and the canonical refusal (env_require_key's wording, unchanged). The
+// declaration is launcher-scoped by construction: a launcher that never
+// calls this never learns the key name — asserted statically below on the
+// committed AFK launcher and its template.
+
+test("#219: env_require_launcher_keys passes silently when every declared key is real", () => {
+  withEnvFile("GH_TOKEN=ghp_valid\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-realvalue\n", (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_require_launcher_keys "${f}" TAILSCALE_AUTHKEY`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+  });
+});
+
+test("#219: env_require_launcher_keys refuses a missing TAILSCALE_AUTHKEY with the canonical wording", () => {
+  withEnvFile("GH_TOKEN=ghp_valid\n", (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_require_launcher_keys "${f}" TAILSCALE_AUTHKEY`);
+    assert.equal(r.status, 1, "missing launcher key must refuse");
+    assert.match(r.stderr, /ERROR: /, "the module owns the refusal rendering");
+    assert.match(r.stderr, /TAILSCALE_AUTHKEY/);
+    assert.match(r.stderr, /is missing from/);
+    assert.match(r.stderr, /re-run/, "the message states the fix");
+  });
+});
+
+test("#219: env_require_launcher_keys refuses a quoted/padded placeholder (M8 semantics carry over)", () => {
+  withEnvFile('TAILSCALE_AUTHKEY=  "PASTE_A_REAL_TAILSCALE_KEY"  \n', (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_require_launcher_keys "${f}" TAILSCALE_AUTHKEY`);
+    assert.equal(r.status, 1, "placeholder must refuse");
+    assert.match(r.stderr, /is a placeholder/);
+    assert.ok(!r.stderr.includes("PASTE_A_REAL_TAILSCALE_KEY\"") || r.stderr.includes("KEY=\"PASTE_"), "only the classification token, never the raw value");
+  });
+});
+
+test("#219: launcher-scoped by construction — tui declares TAILSCALE_AUTHKEY, afk never learns the name", () => {
+  const tuiTpl = readFileSync(TPL_TUI, "utf8");
+  const tuiLive = readFileSync(resolve(import.meta.dirname, "..", "bin", "tui.sh"), "utf8");
+  const afkTpl = readFileSync(TPL_AFK, "utf8");
+  const afkLive = readFileSync(AFK, "utf8");
+  for (const [name, src] of [["tui.sh.tpl", tuiTpl], ["bin/tui.sh", tuiLive]]) {
+    assert.match(src, /env_require_launcher_keys "\$ENVF" TAILSCALE_AUTHKEY/, `${name} must declare the launcher-scoped key`);
+  }
+  for (const [name, src] of [["afk.sh.tpl", afkTpl], ["bin/afk.sh", afkLive]]) {
+    assert.ok(!src.includes("TAILSCALE_AUTHKEY"), `${name} must never reference the tui-scoped key (D5: afk.sh excluded)`);
+    assert.ok(!src.includes("env_require_launcher_keys"), `${name} must not use the launcher-scoped gate at all`);
+  }
+});

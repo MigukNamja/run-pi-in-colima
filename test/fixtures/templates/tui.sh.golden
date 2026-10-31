@@ -88,6 +88,7 @@ source bin/lib/envcheck.sh \
 env_check_permissions "$ENVF"            # fail-closed 0600 + existence (#126; was warn-only parity, #114)
 env_require_provider_keys "$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY   # collect-all: one refusal names every bad key
 env_require_key "$ENVF" GH_TOKEN         # byte-identical refusal since #56
+env_require_launcher_keys "$ENVF" TAILSCALE_AUTHKEY   # launcher-scoped (#219, D3+D5): tui's sandbox joins the tailnet; afk.sh does not require it; refuses missing/placeholder/quoted BEFORE any image build, value never echoed
 env_assert_key_agreement "$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY  # module-owned (#126): ""/!command/literal refuse; declared refs == baked names
 
 # --- sandbox git credential (ADR-0012): none to preflight — the repo-scoped

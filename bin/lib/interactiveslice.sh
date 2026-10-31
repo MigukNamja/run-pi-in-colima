@@ -349,13 +349,13 @@ render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/lib/tpl/herdr-broker.m
 render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/lib/tpl/herdr-ladder.mjs.tpl" \
   || die "template render failed: .sandcastle/herdr-ladder.mjs (bin/lib/tpl/herdr-ladder.mjs.tpl missing or corrupt?)"
 # The interactive runner's no-inheritance guards (#91): one delete line per
-# derived key + GH_TOKEN, baked at render time — three-way equality with the
-# models.json references and the launcher gates (asserted by the launchers
-# at every start; the installer validated the names at install time).
-TUI_GUARD_DELETES=""
-for GK in $PK_REQUIRED_LIST GH_TOKEN; do TUI_GUARD_DELETES+="delete process.env.$GK;
-"; done
-TUI_GUARD_DELETES="${TUI_GUARD_DELETES%$'\n'}"
+# derived key + GH_TOKEN + the launcher-scoped TAILSCALE_AUTHKEY (#219 —
+# bin/tui.sh requires the .env copy; a host-exported value must never be able
+# to fall through), baked at render time — the models.json references and the
+# launcher gates agree (asserted by the launchers at every start; the
+# installer validated the names at install time). The command substitution
+# strips the trailing newline, so GUARD_DELETES lands newline-free.
+TUI_GUARD_DELETES="$(for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do printf 'delete process.env.%s;\n' "$GK"; done)"
 render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
   "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
   || die "template render failed: .sandcastle/tui.mts (bin/lib/tpl/tui.mts.tpl missing or corrupt?)"

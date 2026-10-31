@@ -27,6 +27,15 @@
 #   - env_var_ref_name prints the referenced variable name iff the value is a
 #     "$VAR"/"${VAR}" reference, else fails (shared by the installer's models
 #     check and the AFK launcher's baked-models check, #39 M9).
+#   - env_require_launcher_keys is the launcher-scoped required-key gate
+#     (issue #219, D3+D5): a launcher whose sandbox needs a key BEYOND the
+#     copied provider keys + GH_TOKEN declares it at its own call site and
+#     gets env_require_key's canonical classify-and-refuse unchanged. The
+#     classification stays module-owned — the launcher only declares WHICH
+#     keys it requires, so the requirement itself is visible, greppable and
+#     testable at the call site while the wording cannot drift. Launcher-
+#     scoped by construction: a launcher that never calls this never learns
+#     the key name (bin/afk.sh declares nothing for TAILSCALE_AUTHKEY).
 # Key names passed here are validated elsewhere as [A-Za-z_][A-Za-z0-9_]*,
 # so they are safe inside the grep -E pattern below.
 
@@ -153,6 +162,22 @@ env_require_provider_keys() {
   fi
   env_die "$n provider key(s) missing or placeholder in $envf — every key the copied providers declare must be real before continuing:
 $lines""edit $envf (0600, gitignored), paste one real key per line above, then re-run."
+}
+
+# env_require_launcher_keys ENVFILE KEY...
+#   The launcher-scoped required-key gate (issue #219, D3+D5): each KEY is
+#   required by THIS launcher and nothing else — bin/tui.sh declares
+#   TAILSCALE_AUTHKEY (its sandbox joins the tailnet); bin/afk.sh declares
+#   none. The refusal is env_require_key's canonical wording unchanged —
+#   module-owned classification + message, launcher only names the key — and
+#   every refusal fires before any image build (the launchers call this from
+#   their preflight block). Values are never echoed.
+env_require_launcher_keys() {
+  local envf="$1"; shift
+  local k
+  for k in "$@"; do
+    env_require_key "$envf" "$k"
+  done
 }
 
 # env_assert_key_agreement MODELS_JSON BAKED_NAME...

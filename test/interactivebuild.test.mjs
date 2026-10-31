@@ -228,14 +228,15 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
     const r = runPhase(repo);
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     const dc = dockerCalls(repo);
-    assert.equal(dc.length, 7, `expected freshness inspect + existence inspect + 5 probe runs; got:\n${dc.join("\n")}`);
+    assert.equal(dc.length, 8, `expected freshness inspect + existence inspect + 6 probe runs; got:\n${dc.join("\n")}`);
     assert.match(dc[0], /^docker image inspect /, "1. freshness inspect");
     assert.match(dc[1], /^docker image inspect /, "2. post-build existence inspect");
     assert.match(dc[2], /^docker run --rm --entrypoint sh .*sandcastle-entrypoint\.sh/, "3. wrapper/permission probe");
     assert.match(dc[3], /^docker run --rm --entrypoint pi .*--version/, "4. pi --version probe");
     assert.match(dc[4], /^docker run --rm --entrypoint sh .*\.sandcastle-config/, "5. writability probe");
     assert.match(dc[5], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "6. extensions + tools probe");
-    assert.match(dc[6], /^docker run --rm --entrypoint pi .* list/, "7. pi list probe");
+    assert.match(dc[6], /^docker run --rm --entrypoint sh .*ts-trial/, "7. tailscale binaries + double-start guard probe (#219)");
+    assert.match(dc[7], /^docker run --rm --entrypoint pi .* list/, "8. pi list probe");
     assert.equal(npxCalls(repo).length, 1, "exactly one build");
     assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/);
     assert.ok(!dc.some((l) => /docker rmi|builder prune/.test(l)), "fresh pi-state must take the PLAIN build path (no cache defeat, #153)");
@@ -247,6 +248,7 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
       "pi runs inside the image as your UID.",
       "pi config dir is writable by the runtime user.",
       "extensions verified in image",
+      "tailscale verified in image (binaries + pidfile-guarded single daemon).",
       "pi list inside the image:",
       "Egress note:",
     ];
@@ -275,10 +277,10 @@ test("pi-state drift forces the cache-defeating rebuild before the build (#153)"
     assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\)/);
     // The forced path's exact docker sequence: freshness inspect (hash is
     // stale) → old-ID inspect → rmi -f → builder prune → [the npx build] →
-    // existence inspect → new-ID inspect → the 5 probes. The stub prints no
+    // existence inspect → new-ID inspect → the 6 probes. The stub prints no
     // image ID, so the replay arbiter's old/new are both empty (first-build
     // shape) — the ORDER is the pin.
-    assert.equal(dc.length, 11, `forced path docker calls:\n${dc.join("\n")}`);
+    assert.equal(dc.length, 12, `forced path docker calls:\n${dc.join("\n")}`);
     assert.match(dc[0], /^docker image inspect sandcastle:c4fixture$/, "1. freshness inspect (hash stale)");
     assert.match(dc[1], /^docker image inspect --format/, "2. old image ID");
     assert.match(dc[2], /^docker rmi -f /, "3. cache defeat: rmi -f");

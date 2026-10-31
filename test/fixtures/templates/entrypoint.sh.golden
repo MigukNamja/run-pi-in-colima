@@ -28,4 +28,49 @@ if [ -f /home/agent/.sandcastle-config/advisor.json ]; then
   cp -f /home/agent/.sandcastle-config/advisor.json /home/agent/.pi/agent/advisor.json
 fi
 
+# Tailscale sandbox networking (issue #219, D4+D6). With a real
+# TAILSCALE_AUTHKEY and the image-baked binaries, start tailscaled
+# (userspace networking — unprivileged, pidfile-guarded via ts-trial) and
+# join the tailnet as pi-tui-<container hostname> (D2; ephemeral node — it
+# leaves the tailnet when the container stops, D1). The outcome lands on the
+# shared mount for the host launcher to surface (D6): pending, then ok, or
+# degraded + reason. EVERY failure is non-fatal — pi must never be blocked by
+# tailnet trouble — so the whole block runs in a guarded subshell and the
+# exec below always happens. No key or no binaries (the AFK image ships
+# neither) → the block is inert and no status file is written.
+TS_DIR=/home/agent/.tailscale
+TS_STATUS_FILE=/home/agent/workspace/.sandcastle/logs/tailscale-status
+ts_status() {
+  mkdir -p "$(dirname "$TS_STATUS_FILE")" 2>/dev/null || return 0
+  printf "%s\n" "$1" > "$TS_STATUS_FILE" 2>/dev/null || return 0
+}
+if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; then
+  (
+    case "$TAILSCALE_AUTHKEY" in
+      PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder — paste a real key into .sandcastle/.env and relaunch bin/tui.sh"; exit 0 ;;
+    esac
+    ts_status pending
+    if ts-trial start; then
+      up_ok=""
+      i=0
+      while [ "$i" -lt 5 ]; do
+        i=$((i + 1))
+        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="pi-tui-$(hostname)" --accept-dns=false >"$TS_DIR/up.log" 2>&1; then
+          up_ok=1
+          break
+        fi
+        if [ "$i" -lt 5 ]; then sleep 2; fi
+      done
+      if [ -n "$up_ok" ]; then
+        ts_status ok
+      else
+        ts_status "degraded: tailscale up failed after 5 attempts — $(tail -n 1 "$TS_DIR/up.log" 2>/dev/null | cut -c1-160) (full log: $TS_DIR/up.log)"
+      fi
+    else
+      ts_status "degraded: tailscaled failed to start — see $TS_DIR/tailscaled.log"
+    fi
+    exit 0
+  ) || true
+fi
+
 exec "$@"

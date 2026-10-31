@@ -29,10 +29,13 @@
 # canonical_env_template REQUIRED_NAMES
 #   REQUIRED_NAMES  whitespace-separated env-var names (from the parse
 #                   owner's PK_REQUIRED_LIST); one provider key line per
-#                   name, in the given order, then the fixed GH_TOKEN block,
-#                   the issue-tracker marker and the TODO block. Prints with
-#                   a trailing newline — the caller's command substitution
-#                   strips it, matching the old heredoc's $() behavior.
+#                   name, in the given order, then the fixed TAILSCALE_AUTHKEY
+#                   block (issue #219 — the interactive sandbox's tailnet
+#                   key; the AFK launcher deliberately does not require it),
+#                   the fixed GH_TOKEN block, the issue-tracker marker and
+#                   the TODO block. Prints with a trailing newline — the
+#                   caller's command substitution strips it, matching the
+#                   old heredoc's $() behavior.
 canonical_env_template() {
   local name out=""
   for name in $1; do
@@ -41,7 +44,15 @@ canonical_env_template() {
 ${name}=
 "
   done
-  printf '%s' "${out}# The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning
+  printf '%s' "${out}# Tailscale auth key (bin/tui.sh interactive sandbox) — REQUIRED: bin/tui.sh
+# refuses to launch until this holds a real key. Create a REUSABLE, EPHEMERAL
+# key tagged tag:sandbox in the Tailscale admin console:
+#   https://login.tailscale.com/admin/settings/keys
+# The node is ephemeral: it leaves the tailnet when the sandbox container
+# stops. Keep the tag:sandbox ACL scoped to only the peers a sandbox should
+# reach. Rotation: paste a fresh key here, then relaunch bin/tui.sh.
+TAILSCALE_AUTHKEY=
+# The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning
 # ships the AFK slice (github-issues tracker + bin/afk.sh), and git inside the
 # sandbox (push/fetch over HTTPS) rides this same token via the baked credential
 # helper. Use a FINE-GRAINED PAT, not a classic one and not gh CLI's gho_ token:

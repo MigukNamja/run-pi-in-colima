@@ -166,6 +166,14 @@ function sandbox(envContent) {
     ],
     { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}` } },
   );
+  // #219: every fixture .env carries a real-shaped TAILSCALE_AUTHKEY by
+  // default — bin/tui.sh requires it (the launcher-scoped gate), so the
+  // pre-existing refusal-matrix tests must not trip over the NEW gate. A
+  // test that exercises the TAILSCALE_AUTHKEY gate itself passes its own
+  // content (or strips the line) explicitly.
+  if (typeof envContent === "string" && !/^TAILSCALE_AUTHKEY=/m.test(envContent)) {
+    envContent += "TAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n";
+  }
   setEnv(dir, envContent);
   return dir;
 }
@@ -477,6 +485,50 @@ test("#126: the two launchers' 0600 refusals are word-identical (module-owned, c
   }
 });
 
+// --- #219: the launcher-scoped gate at the two entry points -----------------
+// TAILSCALE_AUTHKEY is REQUIRED by bin/tui.sh (its sandbox joins the tailnet)
+// and required-by-NONE in bin/afk.sh (D5: afk.sh excluded — the AFK image
+// ships no tailscale). Same .env, opposite outcomes: the tui launcher
+// refuses pre-build with the module's canonical wording; the AFK launcher
+// proceeds to exec the runner. That asymmetry IS the launcher-scoping
+// contract; the module-level wording tests live in envcheck.test.mjs.
+
+test("#219: missing TAILSCALE_AUTHKEY refuses bin/tui.sh BEFORE any build — value never echoed", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    // Explicit .env WITHOUT the key — overrides sandbox()'s default append
+    // (which exists so the pre-#219 tests don't trip over the new gate).
+    setEnv(dir, "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    // Stale hash → the launcher WOULD take the build branch; the refusal must
+    // preempt it (fail-early, D3).
+    writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
+    const r = launch(dir, "tui.sh");
+    assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.ok(line, "refusal must go to stderr as an ERROR line");
+    assert.match(line, /TAILSCALE_AUTHKEY is missing from/);
+    assert.match(line, /paste the real key/);
+    assert.match(line, /re-run/, "refusal must state the fix");
+    const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
+    assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on a missing launcher key: ${dlog}`);
+    assert.deepEqual(npxLog(dir), [], "the runner must never exec");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#219: the SAME .env launches bin/afk.sh — the key is required by the tui launcher alone (D5)", () => {
+  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  try {
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 0, `afk.sh must launch without TAILSCALE_AUTHKEY: ${r.stderr}`);
+    assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the tui-scoped key");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; no refusal");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
@@ -586,6 +638,7 @@ test("template + committed launcher: gate module sourced, every copied key requi
     assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
     assert.match(src, /env_check_permissions "\$ENVF"/, `${name} must gate permissions via the module (#126)`);
     assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/, `${name} must keep GH_TOKEN's separate byte-identical refusal`);
+    assert.match(src, /env_require_launcher_keys "\$ENVF" TAILSCALE_AUTHKEY/, `${name} must declare the launcher-scoped TAILSCALE_AUTHKEY gate (#219, D3)`);
     assert.ok(!src.includes("for k in"), `${name} must not keep the die-on-first key loop (#126: collect-all + separate GH_TOKEN)`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);

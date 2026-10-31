@@ -41,6 +41,14 @@ const CANONICAL = [
   "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
   "# paste the real key (0600, gitignored; the installer never writes this file).",
   "GREENPT_API_KEY=",
+  "# Tailscale auth key (bin/tui.sh interactive sandbox) — REQUIRED: bin/tui.sh",
+  "# refuses to launch until this holds a real key. Create a REUSABLE, EPHEMERAL",
+  "# key tagged tag:sandbox in the Tailscale admin console:",
+  "#   https://login.tailscale.com/admin/settings/keys",
+  "# The node is ephemeral: it leaves the tailnet when the sandbox container",
+  "# stops. Keep the tag:sandbox ACL scoped to only the peers a sandbox should",
+  "# reach. Rotation: paste a fresh key here, then relaunch bin/tui.sh.",
+  "TAILSCALE_AUTHKEY=",
   "# The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning",
   "# ships the AFK slice (github-issues tracker + bin/afk.sh), and git inside the",
   "# sandbox (push/fetch over HTTPS) rides this same token via the baked credential",
@@ -273,6 +281,14 @@ test("canonical_env_template with two names (#91 copy-all): blocks in order, gen
       "# Copied provider key (declared by your models.json as ${TENSORX_API_KEY}) — REQUIRED:",
       "# paste the real key (0600, gitignored; the installer never writes this file).",
       "TENSORX_API_KEY=",
+      "# Tailscale auth key (bin/tui.sh interactive sandbox) — REQUIRED: bin/tui.sh",
+      "# refuses to launch until this holds a real key. Create a REUSABLE, EPHEMERAL",
+      "# key tagged tag:sandbox in the Tailscale admin console:",
+      "#   https://login.tailscale.com/admin/settings/keys",
+      "# The node is ephemeral: it leaves the tailnet when the sandbox container",
+      "# stops. Keep the tag:sandbox ACL scoped to only the peers a sandbox should",
+      "# reach. Rotation: paste a fresh key here, then relaunch bin/tui.sh.",
+      "TAILSCALE_AUTHKEY=",
       "# The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning",
       "# ships the AFK slice (github-issues tracker + bin/afk.sh), and git inside the",
       "# sandbox (push/fetch over HTTPS) rides this same token via the baked credential",
@@ -317,11 +333,13 @@ function renderCanonical(names) {
 
 // Names come from above the marker: everything below it is the user-owned
 // issue-tracker block, where a `NAME=` line is data, not a provider key.
+// GH_TOKEN= and TAILSCALE_AUTHKEY= are the FIXED header blocks (#219), not
+// provider-derived names — canonical_env_template renders them itself.
 function declaredNames(example) {
   return example
     .split(MARKER_PREFIX)[0]
     .split("\n")
-    .filter((l) => /^[A-Z][A-Z0-9_]*=$/.test(l) && l !== "GH_TOKEN=")
+    .filter((l) => /^[A-Z][A-Z0-9_]*=$/.test(l) && l !== "GH_TOKEN=" && l !== "TAILSCALE_AUTHKEY=")
     .map((l) => l.slice(0, -1))
     .join(" ");
 }

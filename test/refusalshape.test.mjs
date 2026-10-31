@@ -255,7 +255,7 @@ function tracePopulation() {
 
 test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 74, "population frozen at 70 + 2 + 1 + 1 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 75, "population frozen at 70 + 2 + 1 + 1 + 1 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die, #219 re-freeze adds the interactivebuild tailscale-smoke die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -268,29 +268,29 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
-    "bin/afk.sh": 2, "bin/init-repo.sh": 49, "bin/lib/afklog.awk": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
+    "bin/afk.sh": 2, "bin/init-repo.sh": 50, "bin/lib/afklog.awk": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
     "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2,
     "bin/lib/pimirror.sh": 2, "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "15 distinct repo-relative paths, 69 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh) — all exist on disk (existence-only rule)");
+  }, "15 distinct repo-relative paths, 70 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh; #219 re-freeze: the tailscale-smoke die names init-repo.sh) — all exist on disk (existence-only rule)");
   assert.deepEqual(flat("flag"), { "--afk": 1, "--clean": 2, "--help": 3, "--model": 3, "--preflight": 1, "--thinking": 2, "--yes": 1 },
     "7 distinct repo flags (incl. removed-of-record --afk and the #189 module-CLI --preflight), each grounded against accepted ∪ removed (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
   assert.deepEqual(flat("var"), { "$DF": 7, "$ENV_FILE": 1, "$EPI": 2, "$MAIN": 2, "$MODELS": 2, "$MODELS_SRC": 4, "$TUI": 2 },
     "7 resolvable vars via the assignment map (launcher input lines + keygate chain)");
   assert.deepEqual(flat("host-path"), { "~/.pi/agent/models.json": 3 },
     "host paths ground via the README Host prerequisites mention — never disk-checked (CI has no such file)");
-  assert.deepEqual(flat("tool"), { brew: 5, colima: 6, docker: 5, git: 8, jq: 1, node: 1 },
-    "6 distinct tools, every mention documented in the whitelist section");
+  assert.deepEqual(flat("tool"), { brew: 5, colima: 6, docker: 6, git: 8, jq: 1, node: 1 },
+    "6 distinct tools, every mention documented in the whitelist section (#219 re-freeze: the tailscale-smoke die's docker inspect-with head)");
   assert.deepEqual(flat("readme-anchor"), { "Host prerequisites": 2 }, "both anchors name the pinned section");
 });
 
 test("#168 skip tallies are exact equalities — a new silent skip must red", () => {
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
-  assert.deepEqual(flat("flag-external"), { "--abort": 1, "--entrypoint": 3, "--rm": 3, "-c": 2, "-la": 2, "-r": 1 },
-    "external tool surface (docker/git probes; -r is keygate's embedded jq -r)");
+  assert.deepEqual(flat("flag-external"), { "--abort": 1, "--entrypoint": 4, "--rm": 4, "-c": 3, "-la": 2, "-n": 1, "-r": 1 },
+    "external tool surface (docker/git probes; -r is keygate's embedded jq -r; -n is the #219 tailscale-smoke die's tail -n 40)");
   assert.deepEqual(flat("var-skip"), {
-    "$HASH_INPUTS": 1, "$IMAGE": 2, "$IMG": 2, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
+    "$HASH_INPUTS": 1, "$IMAGE": 3, "$IMG": 2, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
     "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$REPO": 4, "$SCRIPT_DIR": 2,
     "$SETUP_DOC": 1, "$THINKING": 1,
   }, "12 named vars quote runtime state, not targets (work-order list + the ${HASH_INPUTS[*]} census delta)");
@@ -298,7 +298,8 @@ test("#168 skip tallies are exact equalities — a new silent skip must red", ()
   assert.deepEqual(flat("path-absolute"), {
     "/home/agent/.pi": 1, "/home/agent/.pi/agent": 1, "/home/agent/.pi/agent/extensions": 1,
     "/home/agent/.pi/agent/npm/node_modules": 1, "/usr/local/bin/sandcastle-entrypoint.sh": 1,
-  }, "container namespace — never resolved repo-relative (work order table listed the entrypoint class; the interactivebuild probe paths are the same class)");
+    "/home/agent/.tailscale/tailscaled.log": 1,
+  }, "container namespace — never resolved repo-relative (work order table listed the entrypoint class; the interactivebuild probe paths are the same class; #219 re-freeze adds the tailscaled.log pointer)");
   assert.deepEqual(flat("namespace"), { ".sandcastle/": 1, ".sandcastle/.env": 1, ".sandcastle/afklock.mjs": 1, ".sandcastle/afksync.mjs": 1 }, "provisioning products / git-managed — grounded, not skipped silently (#218 re-freeze adds the shipped runtime modules)");
   assert.deepEqual(flat("url"), { "https://nodejs.org": 1 }, "network — out of scope by construction");
   assert.deepEqual(flat("issue-ref"), { "#158": 1, "#24": 1 }, "issue refs need the API — counted skips; a plausible later ticket covers them");

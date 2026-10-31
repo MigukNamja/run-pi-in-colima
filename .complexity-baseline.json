@@ -50,10 +50,10 @@
         "loc_per_fn": 41
       },
       "envcheck": {
-        "loc_per_fn": 33
+        "loc_per_fn": 32
       },
       "envexample": {
-        "loc_per_fn": 57
+        "loc_per_fn": 62
       },
       "errtrap": {
         "loc_per_fn": 32
@@ -71,7 +71,7 @@
         "loc_per_fn": 226
       },
       "interactivebuild": {
-        "loc_per_fn": 186
+        "loc_per_fn": 215
       },
       "interactiveslice": {
         "loc_per_fn": 121
@@ -110,7 +110,7 @@
         "loc_per_fn": 25
       },
       "tui": {
-        "loc": 184
+        "loc": 185
       }
     },
     "A4_edges": [
