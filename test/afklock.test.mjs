@@ -162,6 +162,32 @@ test("refuse-while-held: the refusal names the lock, the holder's hostname/start
   }
 });
 
+test("lockAgeMs: a vanished lock reads fresh (0), never stale", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afklock-age-"));
+  try {
+    assert.equal(lockAgeMs(join(dir, "nope")), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lockAgeMs: a future-dated mtime reads a POSITIVE age — the absolute difference (M11 precedent, #231)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afklock-age-"));
+  try {
+    const lock = join(dir, "future-lock");
+    mkdirSync(lock);
+    const aheadMs = 600_000;
+    const future = new Date(Date.now() + aheadMs);
+    utimesSync(lock, future, future);
+    const age = lockAgeMs(lock);
+    assert.ok(age > 0, `a future mtime must not read negative (the #231 bug — signed difference), got ${age}`);
+    assert.ok(age <= aheadMs, `now only advances past the write, got ${age}`);
+    assert.ok(age > aheadMs - 1_000, `the absolute age tracks the full skew, got ${age}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a stale takeover leaves a note naming the previous holder, for the human", () => {
   const h = fixture();
   try {
@@ -178,6 +204,43 @@ test("a stale takeover leaves a note naming the previous holder, for the human",
     b.release();
     a.release(); // idempotent no-op — the lock was stolen; must not delete b's lock
     assert.equal(existsSync(lockPath(h.dir)), false, "a stale-note does not keep the dir alive");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a backward clock step (future-dated heartbeat) never pins a dead lock fresh — the next launch takes it over (#231)", () => {
+  const h = fixture();
+  try {
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: 60_000 });
+    // The reproduced #231 state: the holder died, then the VM clock stepped
+    // backwards — its last heartbeat mtime is 10 minutes AHEAD of the
+    // contender's now. The signed age was −600000, staleness never tripped,
+    // and every later launch refused "held for 0s" forever.
+    utimesSync(lockPath(h.dir), new Date(Date.now() + 600_000), new Date(Date.now() + 600_000));
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30_000 });
+    assert.equal(b.acquired, true, "skew past the staleness threshold is stale — takeover, not an eternal refusal");
+    const note = JSON.parse(readFileSync(lockPath(h.dir) + ".stale-note.json", "utf8"));
+    assert.equal(note.previousHolder.hostname, hostname());
+    assert.ok(!Number.isNaN(Date.parse(note.previousHolder.started)));
+    b.release();
+    a.release(); // idempotent no-op — the lock was stolen; must not delete b's lock
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("small future skew (clock jitter under the threshold) still counts as held — the refusal reports a sane, non-negative age", () => {
+  const h = fixture();
+  try {
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, heartbeatMs: 60_000 });
+    utimesSync(lockPath(h.dir), new Date(Date.now() + 2_000), new Date(Date.now() + 2_000));
+    const b = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir, staleMs: 30_000 });
+    assert.equal(b.acquired, false, "a future offset inside the threshold is jitter, not staleness");
+    assert.ok(b.ageMs >= 0, `the reported age never goes negative, got ${b.ageMs}`);
+    assert.match(b.message, /held for 2s/, "the refusal renders the absolute age");
+    assert.equal(existsSync(lockPath(h.dir) + ".stale-note.json"), false, "a refusal writes no note — the holder may be alive");
+    a.release();
   } finally {
     h.cleanup();
   }
@@ -244,15 +307,6 @@ test("refusalMessage: an unreadable holder still refuses, with the held age", ()
   assert.match(m, /holder is unreadable/);
   assert.match(m, /held for 5s/);
   assert.match(m, /wait for it to finish and re-run it/);
-});
-
-test("lockAgeMs: a vanished lock reads fresh (0), never stale", () => {
-  const dir = mkdtempSync(join(tmpdir(), "afklock-age-"));
-  try {
-    assert.equal(lockAgeMs(join(dir, "nope")), 0);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("review correctness case, cross-process: a holder stalled in synchronous main-thread work keeps heartbeating from its worker thread — the contender does NOT take over", async () => {

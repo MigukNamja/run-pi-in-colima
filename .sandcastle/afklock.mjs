@@ -27,8 +27,13 @@
 //    never takes over a live but slow holder. A contender sees the lock as
 //    stale after >= 5x the heartbeat interval with no refresh, takes over,
 //    and leaves `.sandcastle/afk.lock.stale-note.json` naming the previous
-//    holder for the human. A takeover loser re-races the mkdir; whoever
-//    loses reads the fresh holder and refuses.
+//    holder for the human. The staleness age is an ABSOLUTE difference (the
+//    herdr-working.mjs M11 precedent, #231): a backward clock step — colima
+//    suspend / snapshot-restore — after the holder died leaves the mtime in
+//    the future, a signed age read negative and the dead lock was refused
+//    forever; with abs, skew past the threshold is stale, small jitter stays
+//    fresh. A takeover loser re-races the mkdir; whoever loses reads the
+//    fresh holder and refuses.
 //
 //    The pid-alive check was explicitly rejected by the #189 work order
 //    (cross-namespace pid reuse makes it a lie); the stale threshold being
@@ -114,9 +119,18 @@ export function readHolder(lockDir) {
   }
 }
 
+// The age is an ABSOLUTE difference — the herdr-working.mjs M11 precedent
+// (#43), same defect class, fixed here by #231: a signed `now - mtime` made a
+// future-dated mtime read as a NEGATIVE age, so the staleness comparison
+// never tripped and a dead lock was refused forever ("held for 0s") — the
+// holder's clock steps backwards past a contender's `now` whenever the
+// colima VM suspends or restores a snapshot after the holder died. With abs
+// the skew is symmetric: a small future offset (clock jitter) still reads
+// fresh, a future offset past the staleness threshold reads stale and the
+// next launch takes the dead lock over.
 export function lockAgeMs(lockDir, now = Date.now()) {
   try {
-    return now - statSync(lockDir).mtimeMs;
+    return Math.abs(now - statSync(lockDir).mtimeMs);
   } catch {
     return 0; // vanished between the mkdir race and this read — treat as fresh
   }
