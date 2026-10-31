@@ -29,21 +29,42 @@ if [ -f /home/agent/.sandcastle-config/advisor.json ]; then
   cp -f /home/agent/.sandcastle-config/advisor.json /home/agent/.pi/agent/advisor.json
 fi
 
-# tmux server config (#234): the shared pi-work session's tmux server reads
-# this at FIRST start — whichever side creates it (the launcher's docker exec
-# or a Tailscale SSH pi-work login). extended-keys in the tmux 3.2–3.4 form
-# (no extended-keys-format csi-u line; pi docs tmux.md) so pi sees the
-# modified Enter/arrow keys; mouse for scroll/select; truecolor passthrough.
-# Window sizing stays tmux's default (smallest client wins — the phone and
-# the Mac see the same pane geometry; see README, multi-client section).
+# tmux server config (#234, transparent-holder revision #240): the shared
+# pi-work session's tmux server reads this at FIRST start — whichever side
+# creates it (the launcher's docker exec or a Tailscale SSH pi-work login).
+# tmux is a SESSION HOLDER only — zero tmux TUI features (#240; human
+# decision 2026-10-31: Mac-first fidelity, phone fidelity not a priority):
+#   - extended-keys on (kept): the tmux 3.2–3.4 form (no
+#     extended-keys-format csi-u line; pi docs tmux.md) so pi sees the
+#     modified Enter/arrow keys.
+#   - mouse off: tmux must not hijack mouse events in the client chain
+#     (herdr's pane; pi's wheel scroll and mouse regions).
+#   - escape-time 0: no half-second Escape disambiguation delay.
+#   - focus-events on: pi's ?1004 focus reports flow through (redraws on
+#     herdr focus switches).
+#   - status off: no tmux status bar — it stole a row of the client's pane
+#     and is exactly the second-TUI chrome #240 removes.
+#   - window-size largest: Mac-first sizing (README's multi-client section
+#     documents the trade-off: a phone client crops a Mac-sized pane).
+#   - terminal-features RGB (kept): truecolor passthrough.
+# Color QUERIES are a different channel (#240): this tmux (3.3a) neither
+# relays nor answers OSC 10/11/4 — measured (raw-mode probe, attached and
+# detached client) — which is why tui.mts pins pi's theme instead of relying
+# on the query-dependent system theme.
 # Idempotent: written only when absent, so an in-container edit survives for
 # the container's life — the file is container-local and a new container
-# regenerates it.
+# regenerates it. The tmux server reads the file only at server start: a
+# plain bin/tui.sh run (fresh container) picks this up; --attach onto a live
+# pre-existing server does not (#236).
 if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
   printf '%s\n' \
-    '# pi sandbox tmux config (#234) — written by the image entrypoint; safe to edit in-container' \
+    '# pi sandbox tmux config (#234, #240) — written by the image entrypoint; safe to edit in-container' \
     'set -g extended-keys on' \
-    'set -g mouse on' \
+    'set -g mouse off' \
+    'set -sg escape-time 0' \
+    'set -g focus-events on' \
+    'set -g status off' \
+    'setw -g window-size largest' \
     'set -as terminal-features ",*:RGB"' \
     > /home/agent/.tmux.conf
 fi
