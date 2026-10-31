@@ -116,7 +116,7 @@ function sandbox(envContent) {
   const npxStub = join(dir, "stub", "npx");
   writeFileSync(
     npxStub,
-    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\n[[ -n "${NPX_EXIT:-}" ]] && exit "$NPX_EXIT"\nexit 0\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\n[[ -n "${NPX_ENV_DUMP:-}" ]] && env > "$NPX_ENV_DUMP"\n[[ -n "${NPX_EXIT:-}" ]] && exit "$NPX_EXIT"\nexit 0\n',
   );
   chmodSync(npxStub, 0o755);
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
@@ -164,12 +164,12 @@ function setEnv(dir, envContent) {
   if (existsSync(f)) chmodSync(f, 0o600);
 }
 
-function launch(dir, script, extraEnv = {}) {
+function launch(dir, script, extraEnv = {}, extraArgs = []) {
   // HOME is isolated into the fixture (matching npm tree) so the ADR-0010
   // re-pin is deterministic. HERDR_* are blanked so the plain-exec path is
   // deterministic even under a herdr-driven parent (the pane path belongs to
   // herdrrelease.test.mjs).
-  return spawnSync("bash", [join(dir, "bin", script)], {
+  return spawnSync("bash", [join(dir, "bin", script), ...extraArgs], {
     encoding: "utf8",
     cwd: dir,
     env: {
@@ -303,4 +303,44 @@ test("#167 structural probe→code pin: gh→2, perms→3, entrypoint→4, git c
   for (const l of credProbes) {
     assert.match(l, /exit 5\b/, `every git-credential probe must refuse with 5: ${l.trim()}`);
   }
+});
+
+// --- #236: the live-pane attach is OPT-IN (launcher half) --------------------
+// The probe bytes (test/attachgate.test.mjs) read exactly TUI_ATTACH=1 — the
+// launcher must export it iff --attach, and never on a plain run. The dump
+// comes from INSIDE the npx stub, so this asserts what the runner actually
+// receives, not what the launcher meant to do. The `--` form proves the
+// interception is word-boundary exact: `-- --attach` must reach tui.mts as
+// prompt TEXT (the advisor's escape hatch for a prompt literally saying
+// "--attach"), not be eaten as a flag.
+test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never does (even with a stale ambient export)", () => {
+  const dir = sandbox(VALID_ENV);
+  const dump = join(dir, "env-dump.txt");
+  // TUI_ATTACH=1 AMBIENT — the launcher must unset it: the CLI flag is the
+  // sole determinant of the opt-in, not the invoking environment.
+  const plain = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump, TUI_ATTACH: "1" });
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.doesNotMatch(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m, "a plain run must not opt into the attach — not even via a stale ambient export");
+  const attach = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach"]);
+  assert.equal(attach.status, 0, attach.stderr);
+  assert.match(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m);
+});
+
+test("#236 tui: --attach composes with resume flags — both ride along (flags apply on fallthrough)", () => {
+  const dir = sandbox(VALID_ENV);
+  const dump = join(dir, "env-dump.txt");
+  const r = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach", "-c"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m, "--attach must still opt in");
+  assert.match(npxLog(dir).at(-1), /-c$/, "-c must be forwarded so it applies if the fallthrough boot happens");
+});
+
+test("#236 tui: -- is verbatim — `-- --attach -c` reaches tui.mts as prompt text, not flags", () => {
+  const dir = sandbox(VALID_ENV);
+  const dump = join(dir, "env-dump.txt");
+  const r = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--", "--attach", "-c"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(readFileSync(dump, "utf8"), /^TUI_ATTACH=1$/m, "nothing before -- may be intercepted");
+  const last = npxLog(dir).at(-1);
+  assert.match(last, /--attach -c$/, "everything after -- must be forwarded verbatim (prompt text, not flags)");
 });

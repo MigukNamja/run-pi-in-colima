@@ -115,8 +115,9 @@ flowchart TD
 ```
 
   bin/tui.sh             # build-if-needed (hash-gated) + pi TUI in the container,
-                         # bound to your working tree
-  bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions
+                         # bound to your working tree — ALWAYS a fresh session (#236)
+  bin/tui.sh "prompt"    # with an initial prompt; -c / -r resume sessions (fresh container)
+  bin/tui.sh --attach    # opt in to reattaching to the still-live sandbox pane (#234/#236)
   bin/tui.sh --rebuild   # force a TRUE rebuild even if up to date: defeats the layer
                          # cache (rmi + builder prune — prune alone reclaims 0B against a
                          # tagged image, #153) and verifies the image ID changed
@@ -131,20 +132,24 @@ the skills that name agents degrade to the driving session. Sessions persist
 in .sandcastle/pi-sessions/ (gitignored). Re-run init-repo.sh with new
 --model/--thinking to change TUI defaults — no rebuild needed.
 
-### Multi-client attach (#234): same live pane from your Mac and your phone
+### Multi-client attach (#234, opt-in since #236): same live pane from your Mac and your phone
 
 The sandbox pi runs inside the container's shared `pi-work` tmux session, so
 several clients see ONE live pane — the TUI's full scrollback and state —
-simultaneously:
+simultaneously. Since #236, attaching is OPT-IN: plain `bin/tui.sh` (with or
+without `-c`/`-r`/an initial prompt) always boots a fresh container and
+session; only `bin/tui.sh --attach` reattaches to a live pane:
 
-- **Creator** (any `bin/tui.sh` run when no session is live): boots the
+- **Creator** (any fresh `bin/tui.sh` run — the default): boots the
   container, creates the session with pi attached from the first frame.
-- **Attacher** (a `bin/tui.sh` re-run while a session is live): probes
+- **Attacher** (`bin/tui.sh --attach` while a session is live): probes
   `.sandcastle/sandbox-id`, and if that container is running with a live
   session, `docker exec`-attaches to it instead of forking a second pi or
   container (a stale record — container gone, session dead — falls through
-  to a normal fresh launch). Resume flags and an initial prompt are ignored
-  — the running TUI wins.
+  to a normal fresh launch, with a one-line note). Resume flags and an
+  initial prompt are ignored — the running TUI wins. `--attach` combines
+  with them: if nothing is live, the run falls through to a fresh session
+  and the flags/prompt apply as usual.
 - **Second client over SSH** (e.g. your phone on the tailnet):
   `ssh <sandbox-host> -l agent` (the sandbox host's Tailscale name; ACL
   `ssh` rules permitting — tailnet-admin console, doc-only), then
@@ -165,7 +170,7 @@ beside it. And after you detach from the creating terminal, that terminal
 sits silent in the foreground while the hold runs — that is the feature, not
 a hang: leave it be and the session lives; ctrl+c THERE tears the session
 down for everyone; to get the pane back on the Mac, just re-run
-`bin/tui.sh` (it attaches). Window geometry follows the smallest client
+`bin/tui.sh --attach`. Window geometry follows the smallest client
 (tmux default) so phone and Mac agree on one layout — the alternative,
 `set -g window-size largest`, would crop the phone's view of a Mac-sized
 pane instead.

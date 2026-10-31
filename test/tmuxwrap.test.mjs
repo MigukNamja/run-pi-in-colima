@@ -1,7 +1,8 @@
 // Seam: the tmux wrap script (#234) — the sh payload tui.mts.tpl wraps the
 // interactive pi argv in, so the sandbox pi runs inside the image's shared
-// pi-work tmux session (#220/#223) and bin/tui.sh reattaches instead of
-// forking a second pi. The script lives INSIDE the generated tui.mts (which
+// pi-work tmux session (#220/#223) and `bin/tui.sh --attach` reattaches
+// instead of forking a second pi (opt-in since #236). The script lives INSIDE
+// the generated tui.mts (which
 // has top-level await — not importable), so this suite extracts the exact
 // block bytes from the TEMPLATE (the source of truth tests read, like
 // render.sh's contract) and drives them with a PATH-shimmed tmux — the same
