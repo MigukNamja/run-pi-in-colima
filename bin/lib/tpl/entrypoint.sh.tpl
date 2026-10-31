@@ -31,9 +31,11 @@ fi
 # Tailscale sandbox networking (issue #219, D4+D6). With a real
 # TAILSCALE_AUTHKEY and the image-baked binaries, start tailscaled
 # (userspace networking — unprivileged, pidfile-guarded via ts-trial) and
-# join the tailnet as pi-tui-<container hostname> (D2; ephemeral node — it
-# leaves the tailnet when the container stops, D1). The outcome lands on the
-# shared mount for the host launcher to surface (D6): pending, then ok, or
+# join the tailnet as pi-tui-<container hostname> (D2; ephemeral node — the
+# D1 key is ephemeral-TYPE, so the node auto-removes ~30-60 min after the
+# container stops; ts-trial teardown logs out for immediate removal). The
+# outcome lands on the shared mount for the host launcher to surface (D6):
+# pending, then ok, or
 # degraded + reason. EVERY failure is non-fatal — pi must never be blocked by
 # tailnet trouble — so the whole block runs in a guarded subshell and the
 # exec below always happens. No key or no binaries (the AFK image ships
