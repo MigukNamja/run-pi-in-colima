@@ -290,6 +290,31 @@ test("entrypoint.sh renders byte-identical to its golden (ADR-0007; no placehold
   }
 });
 
+test("#244: every tmux client path grants the utf8 terminal feature (glyph corruption regression guard)", () => {
+  // The underscore-glyph bug (#244) returns if ANY of these disappears:
+  //   - entrypoint-written .tmux.conf: the server-side `utf8` terminal feature
+  //     (tty_check_codeset() otherwise paints non-ASCII as `_` with SGR intact)
+  //   - tui.mts.tpl wrap + Dockerfile.tpl pi-work: `tmux -L pi-work -u ...` on
+  //     both client spawners, covering --attach onto a pre-existing server whose
+  //     .tmux.conf predates the fix (#236 shape). Byte-goldens pin these lines
+  //     too, but this test names the invariant instead of failing on drift.
+  const ep = readFileSync(join(TPL_DIR, "entrypoint.sh.tpl"), "utf8");
+  assert.ok(
+    ep.includes('set -as terminal-features ",*:utf8"'),
+    "entrypoint.sh.tpl lost the server-side utf8 terminal feature — #244 glyph corruption returns",
+  );
+  const tui = readFileSync(join(TPL_DIR, "tui.mts.tpl"), "utf8");
+  assert.ok(
+    tui.includes("tmux -L pi-work -u attach") && tui.includes("tmux -L pi-work -u new-session"),
+    "tui.mts.tpl wrap lost the client-side -u flag on a tmux invocation — #244 glyph corruption returns",
+  );
+  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
+  assert.ok(
+    dockerfile.includes("exec tmux -L pi-work -u new-session -A -s pi-work pi"),
+    "Dockerfile.tpl pi-work spawner lost the client-side -u flag — #244 glyph corruption returns",
+  );
+});
+
 test("every template file has a frozen golden (and vice versa)", () => {
   const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
