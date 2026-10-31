@@ -131,6 +131,58 @@ the skills that name agents degrade to the driving session. Sessions persist
 in .sandcastle/pi-sessions/ (gitignored). Re-run init-repo.sh with new
 --model/--thinking to change TUI defaults — no rebuild needed.
 
+### Multi-client attach (#234): same live pane from your Mac and your phone
+
+The sandbox pi runs inside the container's shared `pi-work` tmux session, so
+several clients see ONE live pane — the TUI's full scrollback and state —
+simultaneously:
+
+- **Creator** (any `bin/tui.sh` run when no session is live): boots the
+  container, creates the session with pi attached from the first frame.
+- **Attacher** (a `bin/tui.sh` re-run while a session is live): probes
+  `.sandcastle/sandbox-id`, and if that container is running with a live
+  session, `docker exec`-attaches to it instead of forking a second pi or
+  container (a stale record — container gone, session dead — falls through
+  to a normal fresh launch). Resume flags and an initial prompt are ignored
+  — the running TUI wins.
+- **Second client over SSH** (e.g. your phone on the tailnet):
+  `ssh <sandbox-host> -l agent` (the sandbox host's Tailscale name; ACL
+  `ssh` rules permitting — tailnet-admin console, doc-only), then
+  `tmux -L pi-work attach -t pi-work`. Same pane, same session — type from
+  either side.
+
+Detach with `Ctrl-b d` (not ctrl+c — that kills pi): the detaching client
+returns to its shell while the session — and every other client's pane —
+stays live. The creating run keeps the container up while the session lives
+(unlimited hold; set `TMUX_HOLD_SECS=<seconds>` in the launcher env to bound
+it — note the bound is a TEARDOWN TIMER: on expiry the container closes and
+any still-attached clients are dropped, so keep it generous). When pi
+itself exits, the session dies, the hold ends, and the container is torn
+down as usual. Consequence to know: **the creating `bin/tui.sh` process is
+the container's lifeline** — quitting it (or killing the hold) ends the
+session for every client; the phone's pane lives inside the Mac's run, not
+beside it. And after you detach from the creating terminal, that terminal
+sits silent in the foreground while the hold runs — that is the feature, not
+a hang: leave it be and the session lives; ctrl+c THERE tears the session
+down for everyone; to get the pane back on the Mac, just re-run
+`bin/tui.sh` (it attaches). Window geometry follows the smallest client
+(tmux default) so phone and Mac agree on one layout — the alternative,
+`set -g window-size largest`, would crop the phone's view of a Mac-sized
+pane instead.
+
+**Modified Enter keys through the container:** `Shift+Enter` (newline) needs
+an extended-key-capable terminal on the CLIENT side — iTerm2, VS Code
+(≥ 1.109.5), Ghostty, WezTerm, kitty and Alacritty send one; **Terminal.app
+does not**, and pi's macOS-only modifier fallback cannot run in a Linux
+container — so there `Shift+Enter` submits like plain Enter and `Ctrl+J` is
+the newline key (bound in pi as the universal alternative). The image's
+tmux 3.3a + `extended-keys on` translates both extended formats (kitty
+CSI-u and xterm modifyOtherKeys) into the `CSI 13;2u` sequence pi expects —
+verified end-to-end — so the client terminal is the only variable. Probe
+yours outside the container with `cat -v`: `Shift+Enter` printing
+`^[[13;2u` or `^[[27;2;13~` means it will work; a bare `^M` means it won't.
+Per-terminal settings: pi docs terminal-setup.md.
+
 Tools: the image bakes fd, ripgrep and uv (static musl binaries, pinned: fd
 10.5.0, ripgrep 15.2.0, uv 0.13.1) into pi's own tool dir
 (/home/agent/.pi/agent/bin, plus /usr/local/bin symlinks) — sessions start
