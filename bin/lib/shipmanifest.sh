@@ -56,6 +56,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/imagebuild.sh"   # launcher helper (#60): shared build-if-needed policy
   "bin/lib/pimirror.sh"     # launcher helper (ADR-0010, #153): host-version pins
   "bin/lib/nodedeps.sh"     # launcher helper (#138): shared-node_modules platform guard
+  "bin/lib/tsname.sh"       # launcher helper (#242): tailnet-name label sanitizer
   "bin/lib/afksync.sh"      # launcher helper (#162): failed-sync recovery guide
   "bin/lib/afklog.awk"      # launcher helper (#179): AFK run-log decorator (awk, host-side)
   "bin/lib/afkreport.sh"    # launcher helper (#181): deterministic run-end issue report

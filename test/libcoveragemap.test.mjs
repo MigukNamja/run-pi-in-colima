@@ -63,6 +63,7 @@ const MAP = {
   "bin/lib/sentences.sh": { mode: "direct", owner: "sentences", note: "#194: direct unit tests of the module contract (was refusaltable-only, which is template-side lockstep)" },
   "bin/lib/shipmanifest.sh": { mode: "direct", owner: "shippedmanifest", note: "executes ship/verify/remove over fixture repos" },
   "bin/lib/statsize.sh": { mode: "direct", owner: "statsize", note: "executes the GNU-first size collection over fixture paths (#152)" },
+  "bin/lib/tsname.sh": { mode: "direct", owner: "tsname", note: "#242: differential sanitizer matrix (bash owner vs the entrypoint's sh floor), idempotency, the launcher --name refusal/acceptance contract, seam bytes" },
   "bin/lib/tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares of rendered template output; consumers lockstep in herdr*/envcheck/providerkeys/keygate/launchersphase suites" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },

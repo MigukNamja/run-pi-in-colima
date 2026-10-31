@@ -2,7 +2,7 @@
   "rules": {
     "A1_cycles": [],
     "A2_fanout": {
-      "afk": 6,
+      "afk": 7,
       "afkreport": 0,
       "afkslice": 6,
       "afksync": 0,
@@ -28,11 +28,12 @@
       "sentences": 1,
       "shipmanifest": 0,
       "statsize": 0,
-      "tui": 5
+      "tsname": 0,
+      "tui": 6
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 358
+        "loc_per_fn": 382
       },
       "afkreport": {
         "loc_per_fn": 31
@@ -101,7 +102,7 @@
         "loc_per_fn": 25
       },
       "sentences": {
-        "loc": 50
+        "loc": 54
       },
       "shipmanifest": {
         "loc_per_fn": 26
@@ -109,8 +110,11 @@
       "statsize": {
         "loc_per_fn": 25
       },
+      "tsname": {
+        "loc_per_fn": 28
+      },
       "tui": {
-        "loc": 204
+        "loc": 239
       }
     },
     "A4_edges": [
@@ -137,6 +141,10 @@
       [
         "afk",
         "pimirror"
+      ],
+      [
+        "afk",
+        "tsname"
       ],
       [
         "afkslice",
@@ -325,6 +333,10 @@
       [
         "tui",
         "pimirror"
+      ],
+      [
+        "tui",
+        "tsname"
       ]
     ]
   }

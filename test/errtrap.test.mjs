@@ -190,8 +190,8 @@ test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", 
   const m = manifestSrc.match(/^SHIPMANIFEST_ENTRIES=\(([^]*?)^\)$/m);
   assert.ok(m, "the manifest block must be sliceable from shipmanifest.sh");
   const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
-  assert.equal(entries.length, 10, "the manifest must list the full shipped set (10 entries) — a truncated slice would undercount");
-  for (const base of ["afk.sh", "tui.sh", "envcheck.sh", "herdrrelease.sh", "imagebuild.sh", "pimirror.sh", "nodedeps.sh", "afksync.sh", "afklog.awk", "afkreport.sh"]) {
+  assert.equal(entries.length, 11, "the manifest must list the full shipped set (11 entries) — a truncated slice would undercount");
+  for (const base of ["afk.sh", "tui.sh", "envcheck.sh", "herdrrelease.sh", "imagebuild.sh", "pimirror.sh", "nodedeps.sh", "tsname.sh", "afksync.sh", "afklog.awk", "afkreport.sh"]) {
     assert.ok(entries.some((e) => e.endsWith(base)), `the manifest must list ${base}`);
   }
   assert.ok(

@@ -192,6 +192,13 @@ if (process.env.COLORTERM) passthroughEnv.COLORTERM = process.env.COLORTERM;
 // sets it. The script's own default is 0 — unlimited; the session's death
 // is the teardown signal, not a timer.
 if (process.env.TMUX_HOLD_SECS) passthroughEnv.TMUX_HOLD_SECS = process.env.TMUX_HOLD_SECS;
+// Tailnet name label (#242): forwarded only when the launcher env sets it.
+// bin/tui.sh / bin/afk.sh sanitize (bin/lib/tsname.sh) before export; the
+// entrypoint re-normalizes at the mint point — the floor for a direct
+// `npx tsx .sandcastle/tui.mts` launch with a raw ambient value. Transport
+// only, same posture as TERM/COLORTERM/TMUX_HOLD_SECS (explicit mirror, not
+// a guard-delete — the label is user-supplied and non-secret).
+if (process.env.TUI_NAME) passthroughEnv.TUI_NAME = process.env.TUI_NAME;
 
 // Optional initial prompt: everything after resume flags, joined with spaces.
 const initialPrompt = process.argv

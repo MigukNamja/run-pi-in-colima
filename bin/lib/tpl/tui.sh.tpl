@@ -10,6 +10,8 @@
 #   bin/tui.sh -r               # pick a session to resume (fresh container)
 #   bin/tui.sh --attach         # opt IN to the #234 live-pane attach: reattach to the
 #                               #   still-running sandbox's pi-work tmux session (#236)
+#   bin/tui.sh --name work      # join the tailnet as pi-tui-work-<container id> (#242):
+#                               #   label sanitized to max 4 chars (README, Tailscale)
 #   bin/tui.sh --rebuild        # force a TRUE rebuild: defeats the layer cache, ID-verified (#153)
 #
 # Build-if-needed (issue #26): the interactive image is built only when its tag
@@ -61,15 +63,48 @@ cd "$REPO_ROOT"
 source bin/lib/herdrrelease.sh 2>/dev/null \
   || { echo "ERROR: bin/lib/herdrrelease.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 
-REBUILD=0; ATTACH=0; ARGS=()
+# Tailnet name label sanitizer (#242): ships next to the launchers, same
+# fail-fast posture as the seam above — a missing module must die before any
+# image work, not at the first --name use.
+source bin/lib/tsname.sh 2>/dev/null \
+  || { echo "ERROR: bin/lib/tsname.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
+
+REBUILD=0; ATTACH=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rebuild) REBUILD=1 ;;
     --attach) ATTACH=1 ;;                       # #236: opt INTO the live-pane attach (#234)
+    --name)                                     # #242: tailnet label, parsed HERE — the runner
+      NAME_GIVEN=1                              # folds unknown argv into the initial prompt, so a
+      if [[ $# -lt 2 || "$2" == --* ]]; then    # leaked flag would become prompt text; refuse
+        echo "ERROR: __SENT_NAME_VALUE__" >&2; exit 1
+      fi
+      NAME_RAW="$2"; shift ;;
+    --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
     --) shift; ARGS+=("$@"); break ;;           # everything after -- is prompt text, verbatim
     *) ARGS+=("$1") ;;                          # forwarded to tui.mts verbatim
   esac; shift
 done
+
+# --- tailnet name label (#242): sanitize, echo, export — BEFORE any image
+# --- work (and before the docker checks: bad input never gets past argv).
+# --- Refusals (fail closed, #126 posture): the --attach combination — the
+# --- name is minted at container creation, so an attach run cannot rename a
+# --- live sandbox, and silently ignoring --name there is the #82 class —
+# --- and a label that sanitizes to empty. Sanitize-don't-refuse otherwise
+# --- (decided 2026-10-31): normalize, then tell the user what will be used.
+if [[ $NAME_GIVEN -eq 1 ]]; then
+  if [[ $ATTACH -eq 1 ]]; then
+    echo "ERROR: --name cannot combine with --attach — the tailnet name is minted at container creation. Re-run without --name to attach to the live sandbox as-is, or without --attach to launch a fresh sandbox under the name." >&2
+    exit 1
+  fi
+  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" || {
+    echo "ERROR: --name \"$NAME_RAW\" sanitizes to an empty tailnet label — __SENT_NAME_EMPTY__" >&2
+    exit 1
+  }
+  echo "==> Tailnet name label: $TS_LABEL (node joins as pi-tui-$TS_LABEL-<container id>)"
+  export TUI_NAME="$TS_LABEL"
+fi
 
 have() { command -v "$1" >/dev/null 2>&1; }
 have docker || { echo "ERROR: __SENT_DOCKER_CLI__" >&2; exit 1; }

@@ -95,7 +95,7 @@ function sandbox(envContent) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));
-  for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "afksync"]) {
+  for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "afksync"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   }
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));

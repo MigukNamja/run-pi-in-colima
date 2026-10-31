@@ -1,6 +1,6 @@
-# sentences.sh — the ONE owner of the 8 refusal sentences shared across both
+# sentences.sh — the ONE owner of the 10 refusal sentences shared across both
 # launcher templates (#170; census and per-template splits live on the
-# ticket). Installer-PRIVATE: never shipped to provisioned repos, never in
+# ticket; +2 in #242 for the --name contract). Installer-PRIVATE: never shipped to provisioned repos, never in
 # the manifest (SHIPMANIFEST_ENTRIES) — the launcher preflight refusals fire
 # precisely when a bin/lib module is missing or unsourced, so the sentences
 # must be baked into the launcher's own bytes at render time; a runtime-
@@ -33,6 +33,8 @@ SENT_DOCKER_CLI='docker CLI not found — is colima installed? (brew install col
 SENT_DOCKER_DAEMON='docker daemon unreachable — is colima running? (colima start)'
 SENT_STALE_TEMPLATE='$DF was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch.'
 SENT_PIMIRROR_REFRESH='pimirror_refresh failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render.'
+SENT_NAME_VALUE='--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>.'
+SENT_NAME_EMPTY='pass 1-4 letters/digits (separators map to hyphens), e.g. work or orch.'
 
 # The render args, one NAME=VALUE per entry — launchers.sh and the test
 # snippets expand "${SENTENCE_ARGS[@]}" verbatim into render_template. Kept
@@ -47,4 +49,6 @@ SENTENCE_ARGS=(
   "SENT_DOCKER_DAEMON=$SENT_DOCKER_DAEMON"
   "SENT_STALE_TEMPLATE=$SENT_STALE_TEMPLATE"
   "SENT_PIMIRROR_REFRESH=$SENT_PIMIRROR_REFRESH"
+  "SENT_NAME_VALUE=$SENT_NAME_VALUE"
+  "SENT_NAME_EMPTY=$SENT_NAME_EMPTY"
 )

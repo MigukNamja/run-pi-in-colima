@@ -1,6 +1,6 @@
 // #170 — refusal sentence table lockstep: one owner, zero hand-copies.
 //
-// Contract 5 of the #156 UX decision record: the 8 byte-exact refusal
+// Contract 5 of the #156 UX decision record: the 10 byte-exact refusal
 // sentences shared across both launcher templates get ONE owner —
 // bin/lib/sentences.sh (installer-private, ticket §2: the preflight refusals
 // fire precisely when a bin/lib module is missing or unsourced, so the
@@ -45,7 +45,7 @@ const TABLE = R("bin/lib/sentences.sh");
 const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
 
 const CENSUS = {
-  SENT_REINIT_SHIPS_LIBS: { tui: 5, afk: 7 }, // afk: 7 — #181 adds the bin/lib/afkreport.sh source guard to afk.sh (conscious census bump)
+  SENT_REINIT_SHIPS_LIBS: { tui: 6, afk: 8 }, // tui: 6 — +1 #242 tsname.sh source guard; afk: 8 — #181 afkreport + #242 tsname.sh source guard (conscious census bumps)
   SENT_RUN_TO_PROVISION: { tui: 2, afk: 2 },
   SENT_RUN_TO_PROVISION_MODELS: { tui: 1, afk: 1 },
   SENT_REINIT_TAG_BUILDER: { tui: 1, afk: 1 },
@@ -53,6 +53,8 @@ const CENSUS = {
   SENT_DOCKER_DAEMON: { tui: 1, afk: 1 },
   SENT_STALE_TEMPLATE: { tui: 1, afk: 1 },
   SENT_PIMIRROR_REFRESH: { tui: 1, afk: 1 },
+  SENT_NAME_VALUE: { tui: 1, afk: 1 }, // #242: --name needs a value / looks like a flag (both launchers)
+  SENT_NAME_EMPTY: { tui: 1, afk: 1 }, // #242: label sanitizes to empty (both launchers)
 };
 
 // Enumerate entry NAMES by grepping the module; read VALUES by sourcing it in

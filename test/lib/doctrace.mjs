@@ -32,6 +32,7 @@ export const SKIP_VARS = new Set([
   "IMAGE", "IMG", "PK_MODEL_ERR", "PK_REFUSAL_TEXT", "PREV_MODEL_REF",
   "PREV_PROVIDER", "P_TR", "REPO", "SCRIPT_DIR", "SETUP_DOC", "THINKING",
   "HASH_INPUTS", // census delta vs the work order's list: `${HASH_INPUTS[*]}` (interactivebuild)
+  "NAME_RAW", // #242: the raw --name value the user passed — runtime state, not a target
 ]);
 
 // Long flags that are EXTERNAL tool surface (docker/git probes), not ours.
@@ -97,7 +98,13 @@ export function parseFlagSets(src) {
   const caseAt = src.indexOf('case "$1" in', loopAt);
   if (caseAt < 0) throw new Error("doctrace: arg-parse case block not found");
   const bodyStart = caseAt + 'case "$1" in'.length; // the preamble is not an arm
-  const endAt = src.indexOf("\nesac", bodyStart);
+  // The terminator may be indented: init-repo.sh's esac sits at column 0, the
+  // launchers' (`case "$1" in` inside `while [[ $# -gt 0 ]]; do`) is indented
+  // inside the loop (#242 — the launcher flag grounding). First `esac` at a
+  // line start (any indent) ends the arm list; no earlier line can start with
+  // esac inside a case body.
+  const endRel = src.slice(bodyStart).match(/^[ \t]*esac\b/m);
+  const endAt = endRel ? bodyStart + endRel.index : -1;
   if (endAt < 0) throw new Error("doctrace: arg-parse case block not terminated");
   const accepted = new Set();
   const removed = new Set();
@@ -228,9 +235,14 @@ export function buildCtx({ repoRoot, readmeText, glossaryText, initRepoSrc, assi
 // bin/lib/afksync.sh is always a flag source (#189): the runner's shared
 // preflight surface (`--preflight`) lives there, and refusals anywhere may
 // name it.
+// The launcher templates are flag sources too (#242): the launchers' own
+// --name/--attach surfaces are grounded mechanically from their arg-parse
+// arms (same parseFlagSets shape — `while [[ $# -gt 0 ]]; do` + `case "$1"
+// in`), so a refusal may name a launcher flag only that launcher's parse arm
+// makes real. Raw token presence is NOT grounding.
 export function buildCtxFromRepo(repoRoot, files) {
   const rd = (p) => readFileSync(join(repoRoot, p), "utf8");
-  return buildCtx({
+  const ctx = buildCtx({
     repoRoot,
     readmeText: rd("README.md"),
     glossaryText: rd("GLOSSARY.md"),
@@ -238,6 +250,12 @@ export function buildCtxFromRepo(repoRoot, files) {
     assignmentSources: files.map((file) => ({ file, src: rd(file) })),
     extraFlagSources: ["bin/lib/afksync.sh"].map((file) => ({ file, src: rd(file) })),
   });
+  for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
+    const parsed = parseFlagSets(rd(tpl));
+    for (const f of parsed.accepted) ctx.flagSets.accepted.add(f);
+    for (const f of parsed.removed) ctx.flagSets.removed.add(f);
+  }
+  return ctx;
 }
 
 export function glossaryHas(term, glossaryText) {

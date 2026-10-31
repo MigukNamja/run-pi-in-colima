@@ -255,7 +255,7 @@ function tracePopulation() {
 
 test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 76, "population frozen at 70 + 2 + 1 + 1 + 1 + 1 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die, #219 re-freeze adds the interactivebuild tailscale-smoke die, #225 re-freeze adds the interactivebuild stop-path die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 83, "population frozen at 70 + 2 + 1 + 1 + 1 + 1 + 7 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die, #219 re-freeze adds the interactivebuild tailscale-smoke die, #225 re-freeze adds the interactivebuild stop-path die; #242 re-freeze adds the --name contract: the value refusal and the tsname.sh source guard at BOTH launchers, the empty-label refusal at BOTH launchers, and the tui-only --attach-vs---name refusal) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -268,13 +268,13 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
-    "bin/afk.sh": 2, "bin/init-repo.sh": 51, "bin/lib/afklog.awk": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
-    "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2,
+    "bin/afk.sh": 2, "bin/init-repo.sh": 53, "bin/lib/afklog.awk": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
+    "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2, "bin/lib/tsname.sh": 2,
     "bin/lib/pimirror.sh": 2, "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "15 distinct repo-relative paths, 71 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh; #219 re-freeze: the tailscale-smoke die names init-repo.sh; #225 re-freeze: the stop-path die names init-repo.sh) — all exist on disk (existence-only rule)");
-  assert.deepEqual(flat("flag"), { "--afk": 1, "--clean": 2, "--help": 3, "--model": 3, "--preflight": 1, "--thinking": 2, "--yes": 1 },
-    "7 distinct repo flags (incl. removed-of-record --afk and the #189 module-CLI --preflight), each grounded against accepted ∪ removed (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
+  }, "16 distinct repo-relative paths, 75 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh; #219 re-freeze: the tailscale-smoke die names init-repo.sh; #225 re-freeze: the stop-path die names init-repo.sh; #242 re-freeze: the tsname.sh source guards name bin/lib/tsname.sh and bin/init-repo.sh) — all exist on disk (existence-only rule)");
+  assert.deepEqual(flat("flag"), { "--afk": 1, "--attach": 2, "--clean": 2, "--help": 3, "--model": 3, "--name": 10, "--preflight": 1, "--thinking": 2, "--yes": 1 },
+    "9 distinct repo flags (incl. removed-of-record --afk, the #189 module-CLI --preflight, and the #242 launcher-only --name/--attach — grounded mechanically from the launcher parse arms) (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
   assert.deepEqual(flat("var"), { "$DF": 7, "$ENV_FILE": 1, "$EPI": 2, "$MAIN": 2, "$MODELS": 2, "$MODELS_SRC": 4, "$TUI": 2 },
     "7 resolvable vars via the assignment map (launcher input lines + keygate chain)");
   assert.deepEqual(flat("host-path"), { "~/.pi/agent/models.json": 3 },
@@ -290,10 +290,10 @@ test("#168 skip tallies are exact equalities — a new silent skip must red", ()
   assert.deepEqual(flat("flag-external"), { "--abort": 1, "--entrypoint": 4, "--rm": 4, "-A3": 1, "-c": 3, "-d": 1, "-la": 2, "-n": 1, "-r": 1 },
     "external tool surface (docker/git probes; -r is keygate's embedded jq -r; -n is the #219 tailscale-smoke die's tail -n 40; -A3 and -d are the #225 stop-path die's grep -A3 and docker run -d)");
   assert.deepEqual(flat("var-skip"), {
-    "$HASH_INPUTS": 1, "$IMAGE": 4, "$IMG": 2, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
+    "$HASH_INPUTS": 1, "$IMAGE": 4, "$IMG": 2, "$NAME_RAW": 2, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
     "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$REPO": 4, "$SCRIPT_DIR": 2,
     "$SETUP_DOC": 1, "$THINKING": 1,
-  }, "12 named vars quote runtime state, not targets (work-order list + the ${HASH_INPUTS[*]} census delta)");
+  }, "13 named vars quote runtime state, not targets (work-order list + the ${HASH_INPUTS[*]} census delta + #242's $NAME_RAW — the raw --name value the user passed, echoed verbatim in the refusal)");
   assert.deepEqual(flat("var-shell"), { "$1": 3, "$cid": 2, "$f": 1, "$lock": 1 }, "positionals/lowercase locals quote state ($cid ×2 is the #225 stop-path die's inspect-with recipe)");
   assert.deepEqual(flat("path-absolute"), {
     "/home/agent/.pi": 1, "/home/agent/.pi/agent": 1, "/home/agent/.pi/agent/extensions": 1,

@@ -3,6 +3,8 @@
 #
 #   ./bin/afk.sh            build the image if needed, then run the queue
 #   ./bin/afk.sh --rebuild  force a TRUE rebuild: defeats the layer cache, ID-verified (#153)
+#   ./bin/afk.sh --name w   # label the tailnet name (inert today: the AFK image ships no
+#                           #   tailscale binaries, #219 — same contract as bin/tui.sh, #242)
 #   npm run afk             alias for ./bin/afk.sh
 #
 # Preflights docker + .sandcastle/.env via the key gate's module
@@ -48,14 +50,36 @@ usage() { awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; }
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."          # repo root
 
-REBUILD=0; ARGS=()
+REBUILD=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rebuild) REBUILD=1 ;;
+    --name)                                     # #242: same label contract as bin/tui.sh,
+      NAME_GIVEN=1                              # parsed HERE and stripped from ARGS — main.mts
+      if [[ $# -lt 2 || "$2" == --* ]]; then    # gets prompt text, never this flag
+        die "--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>."
+      fi
+      NAME_RAW="$2"; shift ;;
+    --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
     -h|--help) usage; exit 0 ;;
     *) ARGS+=("$1") ;;                          # forwarded to main.mts verbatim
   esac; shift
 done
+
+# --- tailnet name label (#242): same sanitize/echo/export contract as
+# --- bin/tui.sh, before any image work. Inert end-to-end today (the AFK
+# --- image ships no tailscale binaries, #219 — main.mts does not forward
+# --- TUI_NAME and the entrypoint block never reads it there), so this is
+# --- surface uniformity, not behavior — the decided #242 parity; the label
+# --- is consumed here and can never leak into main.mts's argv.
+source bin/lib/tsname.sh 2>/dev/null \
+  || die "bin/lib/tsname.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+if [[ $NAME_GIVEN -eq 1 ]]; then
+  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" \
+    || die "ERROR: --name \"$NAME_RAW\" sanitizes to an empty tailnet label — pass 1-4 letters/digits (separators map to hyphens), e.g. work or orch."
+  info "Tailnet name label: $TS_LABEL (inert: the AFK image ships no tailscale binaries)"
+  export TUI_NAME="$TS_LABEL"
+fi
 
 # --- preflight: docker + the key gate (values never echoed; same matrix as init-repo.sh)
 command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"

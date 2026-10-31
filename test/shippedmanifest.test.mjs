@@ -43,6 +43,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/imagebuild.sh",
   "bin/lib/pimirror.sh",   // ADR-0010, #153: host-version pins for both images
   "bin/lib/nodedeps.sh",    // #138: shared-node_modules platform guard
+  "bin/lib/tsname.sh",      // #242: tailnet-name label sanitizer
   "bin/lib/afksync.sh",     // #162: failed-sync recovery guide
   "bin/lib/afklog.awk",     // #179: AFK run-log decorator (awk, host-side)
   "bin/lib/afkreport.sh",   // #181: deterministic run-end issue report

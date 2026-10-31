@@ -157,6 +157,22 @@ export PI_CLIPBOARD_OSC52=1
 # tailnet trouble — so the whole block runs in a guarded subshell and the
 # exec below always happens. No key or no binaries (the AFK image ships
 # neither) → the block is inert and no status file is written.
+# ts_name_label (#242): sanitize the optional TUI_NAME into a DNS-label
+# tailnet name segment — the SAME rule bin/lib/tsname.sh applies on the host
+# (launchers), re-implemented here in POSIX sh because the entrypoint is
+# baked into the image and cannot source host files. This is the enforcement
+# floor: a direct `npx tsx .sandcastle/tui.mts` launch bypasses the launchers,
+# so the mint point normalizes whatever arrives. test/tsname.test.mjs runs
+# the differential matrix (this function vs the bash module over the same
+# inputs, byte-identical outputs) plus idempotency. LC_ALL=C everywhere:
+# byte-class matching, locale-independent. Empty in -> empty out.
+ts_name_label() {
+  printf '%s' "${1:-}" \
+    | LC_ALL=C tr '[:upper:]' '[:lower:]' \
+    | LC_ALL=C sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-*//' -e 's/-*$//' \
+    | LC_ALL=C cut -c1-4 \
+    | LC_ALL=C sed -e 's/-$//'
+}
 TS_DIR=/home/agent/.tailscale
 TS_STATUS_FILE=/home/agent/workspace/.sandcastle/logs/tailscale-status
 ts_status() {
@@ -169,6 +185,17 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
       PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder — paste a real key into .sandcastle/.env and relaunch bin/tui.sh"; exit 0 ;;
     esac
     ts_status pending
+    # Node name (#242, D2): pi-tui-<label>-<shortid> with an optional launcher
+    # label; empty/absent label -> today's exact name (pi-tui-<shortid>). The
+    # short ID stays in the name for collision safety (decided 2026-10-31).
+    # The container hostname itself is NOT touched (#66: it is the docker
+    # exec handle) — only this flag carries the tailnet name.
+    TS_LABEL="$(ts_name_label "${TUI_NAME:-}")"
+    if [ -n "$TS_LABEL" ]; then
+      TS_HOSTNAME="pi-tui-${TS_LABEL}-$(hostname)"
+    else
+      TS_HOSTNAME="pi-tui-$(hostname)"
+    fi
     if ts-trial start; then
       up_ok=""
       i=0
@@ -179,7 +206,7 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
       # the sandbox tag), not by this flag.
       while [ "$i" -lt 5 ]; do
         i=$((i + 1))
-        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="pi-tui-$(hostname)" --accept-dns=false --ssh >"$TS_DIR/up.log" 2>&1; then
+        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="$TS_HOSTNAME" --accept-dns=false --ssh >"$TS_DIR/up.log" 2>&1; then
           up_ok=1
           break
         fi

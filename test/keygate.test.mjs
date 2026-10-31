@@ -43,6 +43,7 @@ const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrele
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 const PIMIRROR = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
 const NODEDEPS = resolve(import.meta.dirname, "..", "bin", "lib", "nodedeps.sh");
+const TSNAME = resolve(import.meta.dirname, "..", "bin", "lib", "tsname.sh");
 const AFKSYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");   // #179: the launcher tail pipes through it
 const AFKREPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh"); // #181: the launcher sources the run-end report
@@ -109,6 +110,7 @@ function sandbox(envContent) {
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
   copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh"));
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
+  copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));   // #242: the launcher sources it before the name block
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));   // #162: the launcher sources it before the run
   copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));     // #179: the launcher tail pipes through it
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); // #181: the launcher sources the run-end report
