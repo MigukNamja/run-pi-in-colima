@@ -192,12 +192,12 @@ tmux → pi. Two links matter:
    prefix — Ghostty 1.2+ replies `libghostty …`, which no longer matches
    tmux's `ghostty ` check, so tmux skips the `extkeys` feature and never
    enables reporting (#243). The sandbox conf grants it explicitly
-   (`set -as terminal-features ",xterm-256color:extkeys"` in the
+   (`set -as terminal-features ",xterm*:extkeys"` in the
    entrypoint-written `~/.tmux.conf`); the image's tmux 3.8 then forwards
    the client's extended form into the `CSI 13;2u` sequence pi expects —
    verified end-to-end on a scratch 3.8 server with a `libghostty`-identifying
    client (#243). An already-running container gets the grant live with
-   `tmux -L pi-work set -sa terminal-features ",xterm-256color:extkeys"`
+   `tmux -L pi-work set -sa terminal-features ",xterm*:extkeys"`
    followed by a detach + reattach (features are evaluated at attach).
 
 Per-terminal settings: pi docs terminal-setup.md.
