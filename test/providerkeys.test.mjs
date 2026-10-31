@@ -619,12 +619,17 @@ test("the owner over a models.json renders the committed launchers byte-identica
   // the live one is a generated, untracked artifact — fresh clones don't have
   // it, so the chain must not depend on it) → render both launcher templates
   // with the derived names → the committed bin/*.sh copies must match byte
-  // for byte. The fixture declares the same two providers this repo's
+  // for byte. The fixture declares the same three providers this repo's
   // generated copy derives, so the committed launchers' baked key names stay
-  // the expected render value.
+  // the expected render value. (Two providers greenpt+tensorx until #221:
+  // kapitsa's addition — #202 — never reached this fixture, and the shared
+  // bin/tui.sh.rendered scratch path let the parallel keygate render mask
+  // the drift; de-flaked to per-test mktemp dirs, so the fixture had to
+  // become honest.)
   const fixture = JSON.stringify({
     providers: {
       greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+      kapitsa: { api: "openai-completions", baseUrl: "http://host.docker.internal:8001/v1", apiKey: "${KAPITSA_API_KEY}", models: [{ id: "qwen3.8-27b" }] },
       tensorx: { baseUrl: "https://api.tensorx.invalid/v1", apiKey: "${TENSORX_API_KEY}", models: [{ id: "tensorx-1" }] },
     },
   });
@@ -639,15 +644,16 @@ test("the owner over a models.json renders the committed launchers byte-identica
       'set -euo pipefail\n' +
       'cd "$1"\n' +
       'FIX="$2"\n' +
+      'SCRATCH="$(mktemp -d)"\n' +
+      'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
       'source bin/lib/render.sh\n' +
       'source bin/lib/sentences.sh\n' +
       'source bin/lib/providerkeys.sh\n' +
       'pk_parse "$FIX"\n' +
       '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "fixture models.json is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-      'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
-      'render_template bin/tui.sh.rendered bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
-      'cmp bin/afk.sh.rendered bin/afk.sh && cmp bin/tui.sh.rendered bin/tui.sh\n' +
-      'rm -f bin/afk.sh.rendered bin/tui.sh.rendered\n',
+      'render_template "$SCRATCH/afk.sh.rendered" bin/lib/tpl/afk.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+      'render_template "$SCRATCH/tui.sh.rendered" bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+      'cmp "$SCRATCH/afk.sh.rendered" bin/afk.sh && cmp "$SCRATCH/tui.sh.rendered" bin/tui.sh\n',
       "selfhost", ROOT, fixFile,
     ],
     { encoding: "utf8" },
