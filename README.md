@@ -142,8 +142,9 @@ simultaneously:
 - **Attacher** (a `bin/tui.sh` re-run while a session is live): probes
   `.sandcastle/sandbox-id`, and if that container is running with a live
   session, `docker exec`-attaches to it instead of forking a second pi or
-  container. Resume flags and an initial prompt are ignored — the running
-  TUI wins.
+  container (a stale record — container gone, session dead — falls through
+  to a normal fresh launch). Resume flags and an initial prompt are ignored
+  — the running TUI wins.
 - **Second client over SSH** (e.g. your phone on the tailnet):
   `ssh <sandbox-host> -l agent` (the sandbox host's Tailscale name; ACL
   `ssh` rules permitting — tailnet-admin console, doc-only), then
@@ -154,11 +155,17 @@ Detach with `Ctrl-b d` (not ctrl+c — that kills pi): the detaching client
 returns to its shell while the session — and every other client's pane —
 stays live. The creating run keeps the container up while the session lives
 (unlimited hold; set `TMUX_HOLD_SECS=<seconds>` in the launcher env to bound
-it). When pi itself exits, the session dies, the hold ends, and the
-container is torn down as usual. Consequence to know: **the creating
-`bin/tui.sh` process is the container's lifeline** — quitting it (or killing
-the hold) ends the session for every client; the phone's pane lives inside
-the Mac's run, not beside it. Window geometry follows the smallest client
+it — note the bound is a TEARDOWN TIMER: on expiry the container closes and
+any still-attached clients are dropped, so keep it generous). When pi
+itself exits, the session dies, the hold ends, and the container is torn
+down as usual. Consequence to know: **the creating `bin/tui.sh` process is
+the container's lifeline** — quitting it (or killing the hold) ends the
+session for every client; the phone's pane lives inside the Mac's run, not
+beside it. And after you detach from the creating terminal, that terminal
+sits silent in the foreground while the hold runs — that is the feature, not
+a hang: leave it be and the session lives; ctrl+c THERE tears the session
+down for everyone; to get the pane back on the Mac, just re-run
+`bin/tui.sh` (it attaches). Window geometry follows the smallest client
 (tmux default) so phone and Mac agree on one layout.
 
 Tools: the image bakes fd, ripgrep and uv (static musl binaries, pinned: fd
