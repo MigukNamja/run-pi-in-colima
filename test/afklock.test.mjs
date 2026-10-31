@@ -327,7 +327,9 @@ test("startupGuard: clean repo — preflight passes, lock acquired, held while t
     const child = spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
     const done = awaitExit(child);
     assert.ok(until(() => existsSync(lockPath(h.dir))), "the guard never acquired the lock");
-    assert.ok(existsSync(join(lockPath(h.dir), "holder.json")), "the holder line is on disk while held");
+    // The guard writes holder.json after creating the lock dir; under CI load
+    // the two steps are observably apart (#229), so poll, don't assert cold.
+    assert.ok(until(() => existsSync(join(lockPath(h.dir), "holder.json"))), "the holder line is on disk while held");
     const r = await done;
     assert.equal(r.code, 0, `stderr: ${r.stderr}`);
     assert.equal(existsSync(lockPath(h.dir)), false, "the exit trap released the lock");

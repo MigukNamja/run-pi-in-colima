@@ -67,7 +67,7 @@ function fakeUpstream(sockPath) {
 
 // Wait until pred(frames) holds or the deadline passes; returns the matching
 // frames (findall) so tests assert on content after the await.
-async function awaitFrames(seen, pred, { timeoutMs = 3000 } = {}) {
+async function awaitFrames(seen, pred, { timeoutMs = 10000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const hits = seen.filter(pred);
@@ -114,17 +114,19 @@ const report = (over = {}) => {
 const isSessionFrame = (f) => f.method === "pane.report_agent_session";
 
 // Drive the fork's transport: hello + one accepted state report over a real
-// loopback connection; resolves once the state ack lands.
+// loopback connection; resolves once both lines are written. Resuming on the
+// fixed timer alone was a flake (#229): under a loaded runner the timer could
+// fire before "connect", skipping the writes entirely — the caller's
+// awaitFrames poll is what waits for the broker's reaction, not this.
 async function connectAndReport(ctx) {
   const sock = net.createConnection({ host: "127.0.0.1", port: ctx.broker.port });
-  await new Promise((res) => {
+  await new Promise((res, rej) => {
     sock.on("connect", () => {
       sock.write(`${JSON.stringify(hello(ctx.broker.token))}\n`);
       sock.write(`${JSON.stringify(report({ state: "working", seq: Date.now() * 1000 }))}\n`);
+      res();
     });
-    sock.on("data", () => res());
-    sock.on("error", () => res());
-    setTimeout(res, 1500);
+    sock.on("error", rej);
   });
   return sock;
 }
