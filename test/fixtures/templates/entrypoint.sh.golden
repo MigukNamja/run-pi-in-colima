@@ -53,7 +53,7 @@ fi
 #   - window-size largest: Mac-first sizing (README's multi-client section
 #     documents the trade-off: a phone client crops a Mac-sized pane).
 #   - terminal-features RGB (kept): truecolor passthrough.
-#   - terminal-features ",xterm-256color:extkeys" (#243): grant the CLIENT
+#   - terminal-features ",xterm*:extkeys" (#243): grant the CLIENT
 #     terminal the extkeys feature so tmux sends Eneks (CSI > 4;2m, xterm
 #     modifyOtherKeys mode 2 — tmux 3.8 has no kitty protocol) to it. Without
 #     this, tmux never asks the client to report modified keys, so Shift+Enter
@@ -116,7 +116,7 @@ if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
     'set -g status off' \
     'setw -g window-size largest' \
     'set -as terminal-features ",*:RGB"' \
-    'set -as terminal-features ",xterm-256color:extkeys"' \
+    'set -as terminal-features ",xterm*:extkeys"' \
     'set -g set-titles on' \
     'set -g set-titles-string "#T"' \
     'set -s set-clipboard on' \
