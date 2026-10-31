@@ -15,8 +15,9 @@
 # Missing sources are tolerated: no models.json mount → pi starts with no
 # provider config (both launchers pre-check the staged file and explain the
 # fix); no advisor.json → pi-advisor-flow uses its built-in defaults.
-# The exec must always happen: sandcastle runs the container with no command
-# override, so "$@" is the image CMD (sleep infinity).
+# exec must always happen: sandcastle runs the container with no command
+# override, so "$@" is the image CMD — sandcastle-hold.sh, the #225 PID-1
+# holder whose TERM trap runs the bounded ts-trial teardown (ADR-0013).
 set -eu
 
 mkdir -p /home/agent/.pi/agent
@@ -32,8 +33,10 @@ fi
 # TAILSCALE_AUTHKEY and the image-baked binaries, start tailscaled
 # (userspace networking — unprivileged, pidfile-guarded via ts-trial) and
 # join the tailnet as pi-tui-<container hostname> (D2; ephemeral node — the
-# D1 key is ephemeral-TYPE, so the node auto-removes ~30-60 min after the
-# container stops; ts-trial teardown logs out for immediate removal). The
+# D1 key is ephemeral-TYPE. The CMD holder (sandcastle-hold.sh, #225 /
+# ADR-0013) runs ts-trial teardown at container stop, so a SIGTERM stop
+# logs the node out immediately; the ~30-60 min passive window now only
+# catches deaths no signal reaches — docker kill, OOM, VM poweroff). The
 # outcome lands on the shared mount for the host launcher to surface (D6):
 # pending, then ok, or
 # degraded + reason. EVERY failure is non-fatal — pi must never be blocked by

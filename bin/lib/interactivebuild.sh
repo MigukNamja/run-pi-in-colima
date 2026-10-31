@@ -25,7 +25,8 @@
 # build-if-needed (hash + pi-state freshness, #60/#153; matching hash skips
 # everything; pi-state drift forces the cache-defeating path) → probes in
 # the documented order (wrapper/permissions → pi --version → writability →
-# extensions+tools → tailscale binaries + double-start guard → pi list) →
+# extensions+tools → tailscale binaries + double-start guard → stop-path
+# teardown (#225) → pi list) →
 # egress note → hash write → state write.
 # Reorder the probes there first, never here alone.
 #
@@ -41,6 +42,39 @@ source "$IBUILD_DIR/secretgate.sh" || return 1   # secret_literal_gate (spec §8
 # from bin/init-repo.sh (#152 phase C4). See the module header for the
 # contract, globals and probe order; the sequence is suite-pinned
 # (test/interactivebuild.test.mjs).
+# Stop-path smoke (issue #225, ADR-0013): the image CMD is the PID-1 holder
+# (sandcastle-hold.sh) — a real docker stop must trap TERM, run the (keyless
+# no-op: no daemon, the pidfile/socket guard skips logout) teardown, and
+# exit 0 well inside the runner's bare docker stop (10s grace). A broken
+# trap would ride the grace and die 137 (SIGKILL) — both assertions catch
+# it. No authkey here: the entrypoint's tailscale block is inert; the TRAP
+# is what's under test, not the control plane (a real key never exists at
+# build time). The 1s settle is not a guess against unknown work: the
+# entrypoint's tailscale block is key-guarded FIRST (no TAILSCALE_AUTHKEY →
+# block skipped), the probe container mounts nothing, so the pre-exec window
+# — before `exec "$@"` makes the holder PID 1 — is mkdir + two [ -f ] tests,
+# single-digit ms; sleep 1 is ~100x margin. A stop landing in that window
+# would default-die 143 and red the assertions LOUDLY (never silently pass).
+# Exec-polling for readiness was rejected: it would make the docker-call
+# sequence nondeterministic, and this battery's value is its exact pin.
+smoke_stop_path() {
+  HOLD_PROBE_CT="sandcastle-hold-probe-$$"
+  HOLD_PROBE_T0=$(date +%s)
+  if docker run -d --name "$HOLD_PROBE_CT" "$IMAGE" >/dev/null 2>&1 \
+      && sleep 1 \
+      && docker stop "$HOLD_PROBE_CT" >/dev/null 2>&1 \
+      && [ "$(docker inspect --format='{{.State.ExitCode}}' "$HOLD_PROBE_CT" 2>/dev/null)" = "0" ] \
+      && [ $(( $(date +%s) - HOLD_PROBE_T0 )) -lt 8 ]; then
+    info "stop-path teardown verified in image (CMD holder traps SIGTERM, exits clean)."
+  else
+    docker rm -f "$HOLD_PROBE_CT" >/dev/null 2>&1 || true
+    die "Stop-path smoke test failed — inspect with: cid=\$(docker run -d $IMAGE); sleep 1; time docker stop \$cid; docker inspect \$cid
+  Steps: 1) read the probe's exit code (grep -A3 State) and elapsed time (0 + fast = the trap works; 137 or ~10s = the sandcastle-hold.sh TERM trap is broken); 2) fix the sandcastle-hold.sh block in the Dockerfile; 3) re-run bin/init-repo.sh.
+  Evidence: the failing probe's output is printed above."
+  fi
+  docker rm "$HOLD_PROBE_CT" >/dev/null 2>&1 || true
+}
+
 phase_interactive_build() {
   local HASH_FILE HASH_INPUTS IMAGE_HASH PISTATE PI_MANIFEST PI_DRIFTED FORCE
   local pi_list_out NPM_IMG_LIST LOOSE_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES item
@@ -89,7 +123,7 @@ else
   image_build_maybe_forced "$IMAGE" "$FORCE"
 
   # Smoke test: pi + the entrypoint wrapper inside ${IMAGE}… (the image sets
-  # ENTRYPOINT [sandcastle-entrypoint.sh, sleep infinity] — override it for
+  # ENTRYPOINT [sandcastle-entrypoint.sh, sandcastle-hold.sh] — override it for
   # the probes below.)
   info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
   # Config is NOT baked (ADR-0007) — the container gets it from the run-time
@@ -197,6 +231,7 @@ else
   Steps: 1) read the smoke-test output above; 2) fix the tailscale block it names in the Dockerfile; 3) re-run bin/init-repo.sh.
   Evidence: the smoke test's output is printed above."
   fi
+  smoke_stop_path
   # pi must actually LOAD the mounted config: list packages from settings.json.
   pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image. Check TMPDIR and disk space, then re-run bin/init-repo.sh."
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >"$pi_list_out" 2>&1; then

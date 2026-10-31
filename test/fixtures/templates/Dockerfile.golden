@@ -103,7 +103,13 @@ RUN set -e; \
       '  [ -f "$PIDF" ] || return 1' \
       '  p="$(cat "$PIDF" 2>/dev/null)" || return 1' \
       '  kill -0 "$p" 2>/dev/null || return 1' \
-      '  [ "$(cat "/proc/$p/comm" 2>/dev/null)" = "tailscaled" ]' \
+      '  [ "$(cat "/proc/$p/comm" 2>/dev/null)" = "tailscaled" ] || return 1' \
+      '  # A zombie is DEAD (#225): on a PID 1 that never reaps (the pre-#225 CMD' \
+      '  # was sleep) a killed daemon lingers as a Z entry that kill -0 accepts -' \
+      '  # every graceful wait burned its full loop (measured 5.2s vs 0.2s live)' \
+      '  # and a start after a daemon crash false-positived "already running".' \
+      '  # Cutting at the first ")" is safe: the comm check above pinned the name.' \
+      '  [ "$(sed -n "s/^[^)]*) \\([A-Za-z]\\).*/\\1/p" "/proc/$p/stat" 2>/dev/null)" != "Z" ]' \
       '}' \
       '' \
       'wait_socket() {' \
@@ -182,6 +188,43 @@ RUN set -e; \
       > /usr/local/bin/ts-trial; \
     chmod 0755 /usr/local/bin/ts-trial; \
     cd /tmp && rm -rf "$TS_TARBALL" "$TS_TARBALL.sha256" "${TS_TARBALL%.tgz}"
+
+# sandcastle-hold.sh (issue #225, ADR-0013): the image CMD - PID 1 that holds
+# the container open and, on SIGTERM (docker stop), logs the tailnet node out
+# BEFORE the container dies - immediate ephemeral-node removal instead of the
+# coordination server's ~30-60 min passive window. Best effort and
+# time-bounded (D6: tailnet trouble must never slow the sandbox): the 6s
+# bound sits under the runner's bare docker stop (no -t => 10s grace, the
+# backstop SIGKILL), and a timeout or a missing ts-trial degrades to the
+# passive window, never to a hung stop. Deaths no signal reaches (docker
+# kill, OOM, VM poweroff) still ride the passive window - accepted residual.
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      '# sandcastle-hold.sh - the sandbox image CMD (issue #225, ADR-0013): PID 1' \
+      '# that holds the container open and, on SIGTERM (docker stop), logs the' \
+      '# tailnet node out BEFORE the container dies - immediate ephemeral-node' \
+      '# removal instead of the ~30-60 min passive window. Best effort and' \
+      '# time-bounded (D6): the 6s bound sits under docker stop (the runner' \
+      '# passes no -t: 10s default grace, the backstop SIGKILL). A timeout or' \
+      '# a missing ts-trial degrades to the passive window, never to a hung' \
+      '# stop. Deaths no signal reaches (docker kill, OOM, VM poweroff) also' \
+      '# ride the passive window.' \
+      'term() {' \
+      '  trap - TERM INT' \
+      '  if command -v ts-trial >/dev/null 2>&1; then' \
+      '    timeout 6 ts-trial teardown >/dev/null 2>&1 || true' \
+      '  fi' \
+      '  exit 0' \
+      '}' \
+      'trap term TERM INT' \
+      '# The hold must be interruptible: wait returns the moment a trapped' \
+      '# signal arrives, while a foreground sleep would defer the trap until' \
+      '# it exits. As PID 1 this shell also reaps adopted orphans (e.g. a' \
+      '# killed tailscaled), keeping the ts-trial pidfile guard honest (#225).' \
+      'sleep infinity &' \
+      'wait "$!"' \
+      > /usr/local/bin/sandcastle-hold.sh; \
+    chmod 0755 /usr/local/bin/sandcastle-hold.sh
 
 # tmux (#220 phase B): the pi-work live-attach backend. One shared tmux
 # session carries the SSH TUI: a second login lands on the same live screen,
@@ -319,7 +362,10 @@ WORKDIR /home/agent
 # Structure your Dockerfile so that /home/agent/workspace can serve as the project root.
 # ENTRYPOINT wrapper (ADR-0007): copies the mounted config into pi's dir, then
 # execs the CMD — sandcastle starts containers with no command override, so
-# the wrapper always runs and the CMD is the sleep the sandbox expects.
+# the wrapper always runs and the CMD is the sandbox's PID-1 holder.
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
-CMD ["sleep", "infinity"]
-# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:56fc616f667520f554a5d6383e4e28375eff66d35c0f05399d107a6de8fd80ac — template changed? run bin/init-repo.sh
+# The CMD is the #225 stop-path holder (sandcastle-hold.sh, baked above):
+# traps TERM to run the bounded ts-trial teardown (immediate ephemeral-node
+# removal), then exits — ADR-0013. The entrypoint's exec makes it PID 1.
+CMD ["/usr/local/bin/sandcastle-hold.sh"]
+# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:9e6bea1adb25f7b078a51774588a40f22b732df17f76943a162f4507e7e85da3 — template changed? run bin/init-repo.sh
