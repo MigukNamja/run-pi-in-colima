@@ -34,9 +34,15 @@ fi
 # creates it (the launcher's docker exec or a Tailscale SSH pi-work login).
 # tmux is a SESSION HOLDER only — zero tmux TUI features (#240; human
 # decision 2026-10-31: Mac-first fidelity, phone fidelity not a priority):
-#   - extended-keys on (kept): the tmux 3.2–3.4 form (no
-#     extended-keys-format csi-u line; pi docs tmux.md) so pi sees the
-#     modified Enter/arrow keys.
+#   - extended-keys on + extended-keys-format csi-u: pi docs tmux.md —
+#     for tmux 3.5+ both lines so pi can distinguish Shift+Enter /
+#     Ctrl+Enter from plain Enter (3.8's default format is the xterm
+#     modifyOtherKeys form; csi-u is pi's prescribed, "most reliable"
+#     format; the csi-u option does not exist on tmux 3.2–3.4, so with a
+#     3.3a server this line is rejected at startup — harmless, the older
+#     single line still applies). Measured: tmux 3.8 decodes both input
+#     forms unconditionally (tty-keys.c); the format governs what the
+#     pane app receives.
 #   - mouse off: tmux must not hijack mouse events in the client chain
 #     (herdr's pane; pi's wheel scroll and mouse regions).
 #   - escape-time 0: no half-second Escape disambiguation delay.
@@ -84,6 +90,7 @@ if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
   printf '%s\n' \
     '# pi sandbox tmux config (#234, #240, #241) — written by the image entrypoint; safe to edit in-container' \
     'set -g extended-keys on' \
+    'set -g extended-keys-format csi-u' \
     'set -g mouse off' \
     'set -sg escape-time 0' \
     'set -g focus-events on' \
