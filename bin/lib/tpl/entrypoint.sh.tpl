@@ -47,10 +47,12 @@ fi
 #   - window-size largest: Mac-first sizing (README's multi-client section
 #     documents the trade-off: a phone client crops a Mac-sized pane).
 #   - terminal-features RGB (kept): truecolor passthrough.
-# Color QUERIES are a different channel (#240): this tmux (3.3a) neither
-# relays nor answers OSC 10/11/4 — measured (raw-mode probe, attached and
-# detached client) — which is why tui.mts pins pi's theme instead of relying
-# on the query-dependent system theme.
+# Color QUERIES are a different channel (#240, #241): tmux 3.8 (built from
+# source in the image, #241) queries the attached client's terminal at attach
+# and answers pane OSC 10/11/4 from the cached reply (forged-terminal probe:
+# forged rgb echoed back to the pane; the 3.3a control stayed silent) — so
+# pi's query-derived `system` theme works inside the wrap and tui.mts ships
+# no theme pin.
 # Idempotent: written only when absent, so an in-container edit survives for
 # the container's life — the file is container-local and a new container
 # regenerates it. The tmux server reads the file only at server start: a
