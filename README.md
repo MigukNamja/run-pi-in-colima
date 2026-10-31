@@ -166,7 +166,9 @@ sits silent in the foreground while the hold runs — that is the feature, not
 a hang: leave it be and the session lives; ctrl+c THERE tears the session
 down for everyone; to get the pane back on the Mac, just re-run
 `bin/tui.sh` (it attaches). Window geometry follows the smallest client
-(tmux default) so phone and Mac agree on one layout.
+(tmux default) so phone and Mac agree on one layout — the alternative,
+`set -g window-size largest`, would crop the phone's view of a Mac-sized
+pane instead.
 
 **Modified Enter keys through the container:** `Shift+Enter` (newline) needs
 an extended-key-capable terminal on the CLIENT side — iTerm2, VS Code
