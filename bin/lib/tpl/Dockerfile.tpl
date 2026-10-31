@@ -229,8 +229,50 @@ RUN printf '%s\n' \
 # tmux (#220 phase B): the pi-work live-attach backend. One shared tmux
 # session carries the SSH TUI: a second login lands on the same live screen,
 # and a closed terminal detaches instead of killing the running TUI.
-RUN apt-get update && apt-get install -y --no-install-recommends tmux \
+# Built from source (#241): Debian bookworm pins tmux 3.3a, which neither
+# relays nor answers pane OSC 10/11/4 colour queries (measured, #240) — pi's
+# query-derived `system` theme always times out inside the wrap, forcing the
+# --use-theme dark pin in tui.mts. tmux 3.8 queries the attached client's
+# terminal upstream at attach and answers pane queries from the cached reply
+# (forged-terminal probe, #241: forged rgb echoed back to the pane; 3.3a
+# control stayed silent), so pi's auto theme works end to end again.
+# Pinned upstream tarball, checksum-verified (the tailscale layer's pattern);
+# installs to /usr/local so PATH resolves it ahead of the distro binary.
+# Build deps are build-time only; byacc satisfies configure's yacc check
+# (Debian bookworm's bison does not ship a /usr/bin/yacc). libevent-core is
+# named EXPLICITLY (manual → survives the purge's --auto-remove): it is the
+# runtime lib the binary links (libevent_core-2.1.so.7) and otherwise only
+# arrives as an auto-installed libevent-dev dependency that the purge would
+# strip — "image builds, tmux dies at exec" (#241 review). Adds ~1-2 min to
+# image builds; the apt tmux package is gone — /usr/local/bin/tmux is the
+# one tmux.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+       build-essential libevent-dev libevent-core-2.1-7 libncurses-dev pkg-config byacc \
+  && TMUX_VER=3.8 \
+  && TMUX_SHA256=e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e \
+  && curl -fsSL -o "/tmp/tmux-$TMUX_VER.tar.gz" \
+       "https://github.com/tmux/tmux/releases/download/$TMUX_VER/tmux-$TMUX_VER.tar.gz" \
+  && printf "%s  /tmp/tmux-%s.tar.gz\n" "$TMUX_SHA256" "$TMUX_VER" | sha256sum -c - \
+  && tar -xzf "/tmp/tmux-$TMUX_VER.tar.gz" -C /tmp \
+  && cd "/tmp/tmux-$TMUX_VER" \
+  && ./configure --prefix=/usr/local \
+  && make -j"$(nproc)" \
+  && make install \
+  && tmux -V \
+  && cd /tmp \
+  && rm -rf "/tmp/tmux-$TMUX_VER" "/tmp/tmux-$TMUX_VER.tar.gz" \
+  && apt-get purge -y --auto-remove build-essential libevent-dev libncurses-dev pkg-config byacc \
   && rm -rf /var/lib/apt/lists/*
+
+# Build-time assertion (#241 review): a purge that strips a runtime lib
+# (libevent-core, libtinfo, libc) must fail the BUILD, not the human's
+# relaunch. tmux must report 3.8, link cleanly, and the base toolchain the
+# purge could over-reach into must still answer.
+RUN tmux -V | grep -qx "tmux 3.8" \
+  && ! ldd "$(command -v tmux)" | grep -q "not found" \
+  && git --version \
+  && node --version
 
 # pi-work (issue #220): SSH-spawned shells (phone via Tailscale SSH) never see
 # the container-level provider keys - tailscaled sanitizes SSH-session env - so
