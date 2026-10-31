@@ -255,7 +255,7 @@ function tracePopulation() {
 
 test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 76, "population frozen at 70 + 2 + 1 + 1 + 1 + 1 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die, #219 re-freeze adds the interactivebuild tailscale-smoke die, #225 re-freeze adds the interactivebuild stop-path die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 77, "population frozen at 70 + 2 + 1 + 1 + 1 + 1 + 1 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die, #219 re-freeze adds the interactivebuild tailscale-smoke die, #225 re-freeze adds the interactivebuild stop-path die, #233 re-freeze adds the afklogrotate.sh source-guard die) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -268,11 +268,11 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
-    "bin/afk.sh": 2, "bin/init-repo.sh": 51, "bin/lib/afklog.awk": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
+    "bin/afk.sh": 2, "bin/init-repo.sh": 52, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
     "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2,
     "bin/lib/pimirror.sh": 2, "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "15 distinct repo-relative paths, 71 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh; #219 re-freeze: the tailscale-smoke die names init-repo.sh; #225 re-freeze: the stop-path die names init-repo.sh) — all exist on disk (existence-only rule)");
+  }, "16 distinct repo-relative paths, 73 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh; #219 re-freeze: the tailscale-smoke die names init-repo.sh; #225 re-freeze: the stop-path die names init-repo.sh; #233 re-freeze: the afklogrotate.sh source-guard die names init-repo.sh and bin/lib/afklogrotate.sh) — all exist on disk (existence-only rule)");
   assert.deepEqual(flat("flag"), { "--afk": 1, "--clean": 2, "--help": 3, "--model": 3, "--preflight": 1, "--thinking": 2, "--yes": 1 },
     "7 distinct repo flags (incl. removed-of-record --afk and the #189 module-CLI --preflight), each grounded against accepted ∪ removed (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
   assert.deepEqual(flat("var"), { "$DF": 7, "$ENV_FILE": 1, "$EPI": 2, "$MAIN": 2, "$MODELS": 2, "$MODELS_SRC": 4, "$TUI": 2 },

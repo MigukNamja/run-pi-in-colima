@@ -45,7 +45,7 @@ const TABLE = R("bin/lib/sentences.sh");
 const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
 
 const CENSUS = {
-  SENT_REINIT_SHIPS_LIBS: { tui: 5, afk: 7 }, // afk: 7 — #181 adds the bin/lib/afkreport.sh source guard to afk.sh (conscious census bump)
+  SENT_REINIT_SHIPS_LIBS: { tui: 5, afk: 8 }, // afk: 8 — #181 adds the bin/lib/afkreport.sh source guard to afk.sh, #233 adds the bin/lib/afklogrotate.sh source guard (conscious census bumps)
   SENT_RUN_TO_PROVISION: { tui: 2, afk: 2 },
   SENT_RUN_TO_PROVISION_MODELS: { tui: 1, afk: 1 },
   SENT_REINIT_TAG_BUILDER: { tui: 1, afk: 1 },

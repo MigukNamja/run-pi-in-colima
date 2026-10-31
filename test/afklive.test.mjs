@@ -33,7 +33,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -42,6 +42,7 @@ const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const AFKSYNC = resolve(ROOT, "bin", "lib", "afksync.sh");
 const AFKREPORT = resolve(ROOT, "bin", "lib", "afkreport.sh");
 const AWKLOG = resolve(ROOT, "bin", "lib", "afklog.awk");
+const AFKLOGROTATE = resolve(ROOT, "bin", "lib", "afklogrotate.sh");   // #233: the launcher tail includes the success-path rotation
 
 const RULE = "━".repeat(55);
 
@@ -101,6 +102,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
+  copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
   chmodSync(join(dir, "stub", "npx"), 0o755);
@@ -149,6 +151,14 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
         },
       }),
     afklog: () => readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8"),
+    // #233: a successful run rotates afk.log to a timestamped archive and
+    // leaves the pointer — the run's transcript lives in the archive now.
+    archive: () => {
+      const logs = join(dir, ".sandcastle", "logs");
+      const archives = readdirSync(logs).filter((f) => /^afk-\d{8}-\d{6}(-\d+)?\.log$/.test(f)).sort();
+      assert.ok(archives.length > 0, "the success path must leave a timestamped archive of the finished log");
+      return readFileSync(join(logs, archives[archives.length - 1]), "utf8");
+    },
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
@@ -178,7 +188,10 @@ test("#186 e2e: the watcher turns the per-run log's markers into live banners in
   try {
     const r = h.run();
     assert.equal(r.status, 0, `launcher must exit with the child's code; stderr: ${r.stderr}`);
-    const log = h.afklog();
+    // #233: the success path rotates — afk.log holds only the pointer, the
+    // transcript moved to the timestamped archive.
+    assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "the successful run must rotate the log to the pointer line");
+    const log = h.archive();
     // R1: the five shapes land — pick, heartbeat, close, drained — plus the
     // pointer line the child-stream chain still owns.
     assert.ok(log.includes(`▶ ISSUE #186 : live banners reach the human log (tracker)`), `pick banner missing or title not the tracker's:\n${log}`);
@@ -214,6 +227,7 @@ test("#186 e2e: sync-failure wall — the kept capture still carries the startup
     const log = h.afklog();
     assert.ok(log.includes("▶ ISSUE #186"), `the tail still decorated the run:\n${log}`);
     assert.ok(log.includes("sync failed"), "the run-end line must state the failed sync (#181)");
+    assert.equal(readdirSync(join(h.dir, ".sandcastle", "logs")).filter((f) => /^afk-\d/.test(f)).length, 0, "a failed-sync run rotates nothing (#233 R4 — evidence stays in the log)");
   } finally {
     h.cleanup();
   }
@@ -224,7 +238,7 @@ test("#186 e2e: a drifted runner (no startup pair) degrades to the pre-#186 beha
   try {
     const r = h.run();
     assert.equal(r.status, 0, `the launcher must not hang or fail without the pair; stderr: ${r.stderr}`);
-    const log = h.afklog();
+    const log = h.archive();   // #233: exit 0 rotates — the report lives in the archive
     assert.ok(!log.includes("▶ ITERATION"), "no tail was started — no banners may appear");
     assert.ok(!log.includes("raw run log:"), "no pair → no pointer line");
     assert.ok(log.includes("■ RUN END"), "the deterministic floor (run-end report) still appends");
@@ -243,6 +257,7 @@ test("#186 e2e: child failure without a wall — banners land, pointer names the
     assert.ok(log.includes("✓ ISSUE #186 : live banners reach the human log (tracker)"), `banners land even on a failed run:\n${log}`);
     assert.ok(log.includes(`raw run log: tail -F ${LOGPATH}`));
     assert.ok(r.stderr.includes("AFK run exited 1"), "the short pointer line still guides the human");
+    assert.equal(readdirSync(join(h.dir, ".sandcastle", "logs")).filter((f) => /^afk-\d/.test(f)).length, 0, "a failed run rotates nothing (#233 R4 — evidence stays in the log)");
     assertNoOrphanTail(h.dir);
   } finally {
     h.cleanup();
@@ -266,7 +281,7 @@ test("#193 e2e: the launcher writes the title map at launch and the banners carr
     assert.ok(existsSync(mapPath), "the launch-scoped map file must exist after the fetch");
     assert.equal(readFileSync(mapPath, "utf8"), "186\tlive banners reach the human log (tracker)\n",
       "the map is the gh queue's number\\ttitle lines");
-    const log = h.afklog();
+    const log = h.archive();   // #233: exit 0 rotates — banners live in the archive
     assert.ok(log.includes("▶ ISSUE #186 : live banners reach the human log (tracker)"), `map hit renders the tracker title:\n${log}`);
   } finally {
     h.cleanup();
@@ -279,7 +294,7 @@ test("#193 e2e: a failing gh never blocks or fails the launch — fallback banne
     const r = h.run();
     assert.equal(r.status, 0, "a failed fetch must not fail the launch");
     assert.equal(existsSync(join(h.dir, ".sandcastle", "logs", "titles.tsv")), false, "a failed fetch leaves no map behind");
-    const log = h.afklog();
+    const log = h.archive();   // #233: exit 0 rotates — banners live in the archive
     assert.ok(log.includes("▶ ISSUE #186 : live banners reach the human log [title unresolved]"),
       `fallback: the model title, truncated, with the note:\n${log}`);
     assert.ok(log.includes("✓ ISSUE #186 : [title unresolved]"), `fallback close banner carries the note alone:\n${log}`);
