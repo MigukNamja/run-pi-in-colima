@@ -13,7 +13,7 @@
       "errtrap": 0,
       "herdrrelease": 0,
       "humantmp": 0,
-      "imagebuild": 0,
+      "imagebuild": 1,
       "init-repo": 16,
       "interactivebuild": 3,
       "interactiveslice": 3,
@@ -65,7 +65,7 @@
         "loc_per_fn": 83
       },
       "imagebuild": {
-        "loc_per_fn": 17
+        "loc_per_fn": 18
       },
       "init-repo": {
         "loc_per_fn": 226
@@ -169,6 +169,10 @@
       [
         "clean",
         "shipmanifest"
+      ],
+      [
+        "imagebuild",
+        "pimirror"
       ],
       [
         "init-repo",

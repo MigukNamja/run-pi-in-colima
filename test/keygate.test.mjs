@@ -164,7 +164,7 @@ function sandbox(envContent) {
         'pi_state_write .sandcastle/.pi-state-afk "$(pi_state_manifest .sandcastle/Dockerfile.afk)"',
       "fixture-pi-state",
     ],
-    { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}` } },
+    { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
   // #219: every fixture .env carries a real-shaped TAILSCALE_AUTHKEY by
   // default — bin/tui.sh requires it (the launcher-scoped gate), so the

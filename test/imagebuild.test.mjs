@@ -539,6 +539,66 @@ test("pi_state_manifest degrades, never fails: no pi on PATH → pi-core absent;
   }
 });
 
+const DF_WITH_PINNED_PKGS = (list) => `FROM x\nRUN cd /home/agent && for p in ${list} ; do pi install "npm:\$p" --no-approve || exit 1; done\n`;
+
+test("pi_state_manifest resolves the PINNED tokens (the rendered norm) — version stripped before the host lookup, bare name recorded (#232)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  const home = join(dir, "home");
+  try {
+    writePkg(home, "@a/scope", '{"name":"@a/scope","version":"1.0.4"}');
+    writePkg(home, "pi-two", '{\n  "name": "pi-two",\n  "version": "2.0.1",\n  "description": "pretty (npm-written) shape"\n}\n');
+    writePkg(home, "pi-web-access", '{"name":"pi-web-access","version":"1.4.2"}');
+    // The REAL pinned path: the bare list is re-pinned by the pin module
+    // (the same decorate call the launchers' re-render uses) and rendered
+    // into the install loop — the bytes every provisioned repo actually
+    // carries (ADR-0010). The pre-#232 lookup appended the whole pinned
+    // token into the node_modules path (node_modules/<name@version>) and
+    // every package recorded `absent` forever.
+    const listArg = `'"@a/scope" "pi-two" "pi-web-access" '`; // shell-quoted arg: '"@a/scope" "pi-two" "pi-web-access" '
+    const list = run(dir, `pimirror_decorate_list ${listArg}`, { extraEnv: { HOME: home } });
+    assert.equal(list.status, 0, list.stderr);
+    const pinned = list.stdout.replace(/\n$/, ""); // real renderers embed it via command substitution — newline consumed, trailing space kept
+    assert.equal(pinned, '"@a/scope@1.0.4" "pi-two@2.0.1" "pi-web-access@1.4.2" ', "the decorate path pins all three from the host installs (scope's leading @ survives)");
+    writeFileSync(join(dir, "Dockerfile"), DF_WITH_PINNED_PKGS(pinned));
+    const r = run(dir, 'pi_state_manifest Dockerfile', { extraEnv: { HOME: home, PI_VERSION: "1.2.3" } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(
+      r.stdout.trim().split("\n"),
+      [
+        "pi-core 1.2.3",
+        "pkg @a/scope 1.0.4",
+        "pkg pi-two 2.0.1",
+        "pkg pi-web-access 1.4.2",
+      ],
+      "pinned tokens must resolve to the host's installed versions under their BARE names — node_modules/<name@version> never exists, so the manifest recorded `absent` forever (#232)",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pi_state_manifest's version column is the HOST's install keyed by the bare name — never the pin text, never 'absent' while an install exists (#232)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  const home = join(dir, "home");
+  try {
+    // Stale pin bytes (a pre-re-pin Dockerfile, or a render raced by a host
+    // update): the manifest still reports the host's CURRENT version — that
+    // mismatch is exactly the second-layer drift signal coming alive.
+    writeFileSync(join(dir, "Dockerfile"), DF_WITH_PINNED_PKGS('"pi-two@2.0.1" "pi-gone@9.9.9" '));
+    writePkg(home, "pi-two", '{"name":"pi-two","version":"2.0.9"}');
+    // pi-gone: pinned in the Dockerfile but NOT installed on the host → the
+    // stable `absent` degrade (the same policy as before, now reachable).
+    const r = run(dir, 'pi_state_manifest Dockerfile', { extraEnv: { HOME: home, PI_VERSION: "1.2.3" } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(
+      r.stdout.trim().split("\n"),
+      ["pi-core 1.2.3", "pkg pi-two 2.0.9", "pkg pi-gone absent"],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("pi_state_fresh / pi_state_write round-trip; a missing state file is NEVER fresh; set -e-safe in conditions", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {

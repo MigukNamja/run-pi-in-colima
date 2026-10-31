@@ -27,6 +27,13 @@
 # set -euo pipefail note: image_up_to_date RETURNS a status — call it only in a
 # condition context (if / elif / && / ||), never as a bare statement.
 
+# The pinned-name parse has ONE owner (#59 pattern): the rendered tokens are
+# version-pinned (ADR-0010), and pi_state_manifest strips them through
+# pimirror_strip_version — the same parse the re-pin itself uses — never a
+# second copy that could disagree about what a "name" is (#232).
+IMAGEBUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$IMAGEBUILD_DIR/pimirror.sh" || return 1
+
 # image_tag_from_runner RUNNER_FILE — prints the sandbox imageName pinned in
 #   a generated runner file (main.mts / tui.mts); the launcher must build
 #   exactly the tag the runner uses. Prints nothing (caller dies on empty)
@@ -144,23 +151,30 @@ pi_state_packages() {
 
 # pi_state_manifest DOCKERFILE — prints the host pi-state manifest: one
 #   `pi-core <version>` line plus one `pkg <name> <version>` line per baked
-#   package, in Dockerfile order. Versions come from the host's pi package
-#   root (~/.pi/agent/npm/node_modules — pi's user scope, mirrored in the
-#   image); anything unresolvable records `absent` — never fatal: a host
-#   without pi on PATH, or without a package installed, yields a stable
-#   manifest that simply differs when that changes. This manifest is the
-#   drift SIGNAL, not the image's content — the image floats to the registry
-#   at build time; the recorded host state is what the rebuild trigger keys
-#   on (host changed since last build → re-float).
+#   package, in Dockerfile order. The rendered tokens are version-pinned
+#   (ADR-0010); the version is stripped through pimirror_strip_version (the
+#   pin module's own parse — #232) before the lookup, because the host's
+#   install lives under the BARE name (node_modules/<name@version> never
+#   exists) and the manifest records the bare name with its host-installed
+#   version — so the drift diff compares versions, not pin text. Versions
+#   come from the host's pi package root (~/.pi/agent/npm/node_modules —
+#   pi's user scope, mirrored in the image); anything unresolvable records
+#   `absent` — never fatal: a host without pi on PATH, or without a package
+#   installed, yields a stable manifest that simply differs when that
+#   changes. This manifest is the drift SIGNAL, not the image's content —
+#   the image floats to the registry at build time; the recorded host state
+#   is what the rebuild trigger keys on (host changed since last build →
+#   re-float).
 pi_state_manifest() {
-  local df="$1" p pkgjson vline ver
+  local df="$1" p name pkgjson vline ver
   local pi_ver="absent"
   pi_ver="$(pi --version 2>/dev/null)" || pi_ver="absent"
   printf 'pi-core %s\n' "$pi_ver"
   while IFS= read -r p; do
     [[ -n "$p" ]] || continue
+    name="$(pimirror_strip_version "$p")"  # scope-safe: @scope/pkg survives, name@1.2.3 → name
     ver="absent"
-    pkgjson="$HOME/.pi/agent/npm/node_modules/$p/package.json"
+    pkgjson="$HOME/.pi/agent/npm/node_modules/$name/package.json"
     if [[ -f "$pkgjson" ]]; then
       # First "version" key in the file = the package's own (npm-written
       # package.json shapes: pretty-printed or compact — anchor-free match
@@ -171,7 +185,7 @@ pi_state_manifest() {
         [[ -n "$ver" ]] || ver="absent"
       fi
     fi
-    printf 'pkg %s %s\n' "$p" "$ver"
+    printf 'pkg %s %s\n' "$name" "$ver"
   done < <(pi_state_packages "$df")
 }
 
