@@ -183,6 +183,25 @@ RUN set -e; \
     chmod 0755 /usr/local/bin/ts-trial; \
     cd /tmp && rm -rf "$TS_TARBALL" "$TS_TARBALL.sha256" "${TS_TARBALL%.tgz}"
 
+# pi-work (issue #220): SSH-spawned shells (phone via Tailscale SSH) never see
+# the container-level provider keys - tailscaled sanitizes SSH-session env - so
+# a bare `pi` there shows only the keyless provider. This wrapper sources the
+# repo's .sandcastle/.env (the framework's canonical key source: keys arrive
+# only from the file, never from a host env), exports the shared session dir,
+# and cds to the workspace. No model baked: repos differ; pick via /model.
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      '# pi-work - SSH-shell entry to pi with the TUI launcher environment (#220).' \
+      '[ -f /home/agent/workspace/.sandcastle/.env ] || { echo "pi-work: no .sandcastle/.env in the workspace repo" >&2; exit 1; }' \
+      'set -a' \
+      '. /home/agent/workspace/.sandcastle/.env' \
+      'set +a' \
+      'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
+      'cd /home/agent/workspace || exit 1' \
+      'exec pi "$@"' \
+      > /usr/local/bin/pi-work; \
+    chmod 0755 /usr/local/bin/pi-work
+
 # TODO: install your issue tracker's CLI here. See .sandcastle/SETUP_ISSUE_TRACKER.md
 
 # Build-args for UID/GID alignment: sandcastle docker build-image
