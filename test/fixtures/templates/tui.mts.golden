@@ -172,6 +172,16 @@ const passthroughEnv: Record<string, string> = {
   // Persist TUI sessions inside the repo (gitignored) so -c / -r work across
   // container runs — the container itself is ephemeral.
   PI_CODING_AGENT_SESSION_DIR: "/home/agent/workspace/.sandcastle/pi-sessions",
+  // Clipboard (#241): pi emits OSC 52 only when isRemoteSession(env) —
+  // SSH_*/MOSH markers or this flag — and the docker-exec entry sets none of
+  // them, so "copy" inside pi was a silent no-op. The flag forces the emit;
+  // the receive side is proven live: tmux 3.8 set-clipboard on forwards the
+  // set byte-level (scratch-harness + injected pane-tty test, payload landed
+  // on the Mac clipboard intact through herdr). Maintenance: after a pi
+  // upgrade re-grep the gate (isRemoteSession, utils/clipboard.js in pi's
+  // dist) before trusting that copies still emit — failure mode is a silent
+  // no-op, never garbage.
+  PI_CLIPBOARD_OSC52: "1",
 };
 if (process.env.TERM) passthroughEnv.TERM = process.env.TERM;
 if (process.env.COLORTERM) passthroughEnv.COLORTERM = process.env.COLORTERM;
