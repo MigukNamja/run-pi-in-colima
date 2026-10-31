@@ -183,22 +183,44 @@ RUN set -e; \
     chmod 0755 /usr/local/bin/ts-trial; \
     cd /tmp && rm -rf "$TS_TARBALL" "$TS_TARBALL.sha256" "${TS_TARBALL%.tgz}"
 
+# tmux (#220 phase B): the pi-work live-attach backend. One shared tmux
+# session carries the SSH TUI: a second login lands on the same live screen,
+# and a closed terminal detaches instead of killing the running TUI.
+RUN apt-get update && apt-get install -y --no-install-recommends tmux \
+  && rm -rf /var/lib/apt/lists/*
+
 # pi-work (issue #220): SSH-spawned shells (phone via Tailscale SSH) never see
 # the container-level provider keys - tailscaled sanitizes SSH-session env - so
 # a bare `pi` there shows only the keyless provider. This wrapper sources the
 # repo's .sandcastle/.env (the framework's canonical key source: keys arrive
 # only from the file, never from a host env), exports the shared session dir,
 # and cds to the workspace. No model baked: repos differ; pick via /model.
+# Phase B: tmux live-attach - attach-or-create on ONE shared session, so a
+# second SSH login (phone + desktop) lands on the same live screen and a
+# closed terminal detaches instead of killing the running TUI. Args (pi-work
+# -r etc.) apply only at session CREATE; on attach the running TUI wins. The
+# tmux server inherits the wrapper's env at session creation and exits with
+# the last session, so a fresh pi-work always re-sources .env - EXCEPT while
+# a session lives: after a provider-key rotation run
+#   tmux kill-session -t pi-work
+# so the next pi-work re-sources. Inside tmux the wrapper execs pi directly
+# (nesting guard); the guard does not stop a stray second pi typed in another
+# pane - that one is on the user.
 RUN printf '%s\n' \
       '#!/bin/sh' \
       '# pi-work - SSH-shell entry to pi with the TUI launcher environment (#220).' \
+      '# Phase B: tmux live-attach - one shared session; detach does not kill the TUI.' \
       '[ -f /home/agent/workspace/.sandcastle/.env ] || { echo "pi-work: no .sandcastle/.env in the workspace repo" >&2; exit 1; }' \
       'set -a' \
       '. /home/agent/workspace/.sandcastle/.env' \
       'set +a' \
       'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
+      'export TERM="${TERM:-xterm-256color}"' \
       'cd /home/agent/workspace || exit 1' \
-      'exec pi "$@"' \
+      'if [ -n "${TMUX:-}" ]; then' \
+      '  exec pi "$@"' \
+      'fi' \
+      'exec tmux new-session -A -s pi-work pi "$@"' \
       > /usr/local/bin/pi-work; \
     chmod 0755 /usr/local/bin/pi-work
 
