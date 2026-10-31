@@ -202,14 +202,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends tmux \
 # tmux server inherits the wrapper's env at session creation and exits with
 # the last session, so a fresh pi-work always re-sources .env - EXCEPT while
 # a session lives: after a provider-key rotation run
-#   tmux kill-session -t pi-work
-# so the next pi-work re-sources. Inside tmux the wrapper execs pi directly
+#   tmux -L pi-work kill-session -t pi-work
+# so the next pi-work re-sources. The dedicated -L socket (issue #223) is
+# what keeps that remedy honest: a server can exist on it only if pi-work
+# itself created one (after sourcing .env), so a stray default-socket server
+# from someone's own bare `tmux` use can never silently hand the new session
+# ITS env - the keyless-provider symptom with keys demonstrably present in
+# .env - and the kill-session remedy can never no-op behind other sessions
+# keeping that server alive. Inside tmux the wrapper execs pi directly
 # (nesting guard); the guard does not stop a stray second pi typed in another
 # pane - that one is on the user.
 RUN printf '%s\n' \
       '#!/bin/sh' \
       '# pi-work - SSH-shell entry to pi with the TUI launcher environment (#220).' \
       '# Phase B: tmux live-attach - one shared session; detach does not kill the TUI.' \
+      '# Dedicated -L socket (#223): servers on it are created only by pi-work' \
+      '# (after the .env source), so a stray default-socket server can never' \
+      '# shadow this session or defeat the key-rotation remedy:' \
+      '#   tmux -L pi-work kill-session -t pi-work' \
       '[ -f /home/agent/workspace/.sandcastle/.env ] || { echo "pi-work: no .sandcastle/.env in the workspace repo" >&2; exit 1; }' \
       'set -a' \
       '. /home/agent/workspace/.sandcastle/.env' \
@@ -220,7 +230,7 @@ RUN printf '%s\n' \
       'if [ -n "${TMUX:-}" ]; then' \
       '  exec pi "$@"' \
       'fi' \
-      'exec tmux new-session -A -s pi-work pi "$@"' \
+      'exec tmux -L pi-work new-session -A -s pi-work pi "$@"' \
       > /usr/local/bin/pi-work; \
     chmod 0755 /usr/local/bin/pi-work
 
@@ -312,4 +322,4 @@ WORKDIR /home/agent
 # the wrapper always runs and the CMD is the sleep the sandbox expects.
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:72c84b4f1efd8a106682044427fd0f8e5b2b7d7c2036215be08fce027286e24d — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:56fc616f667520f554a5d6383e4e28375eff66d35c0f05399d107a6de8fd80ac — template changed? run bin/init-repo.sh
