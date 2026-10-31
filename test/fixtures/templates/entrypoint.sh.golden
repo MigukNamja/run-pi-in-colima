@@ -53,6 +53,28 @@ fi
 # forged rgb echoed back to the pane; the 3.3a control stayed silent) — so
 # pi's query-derived `system` theme works inside the wrap and tui.mts ships
 # no theme pin.
+# Title + clipboard forwarding (#241 item 2, human decision: enable at
+# relaunch): pi emits OSC 0 (terminal title, TUI setTitle) and OSC 52
+# (system clipboard, utils/clipboard.js) — both die at tmux unless tmux
+# forwards them itself. allow-passthrough stays OFF (#240 policy), and pi
+# does no DCS-wrapping anyway, so the native tmux paths are the only route:
+#   - set-titles on + string #T: tmux re-emits the pane's captured title to
+#     the client — verified: attached client receives ESC]0;<pi title>.
+#   - set -s set-clipboard on: tmux parses pane OSC 52 and forwards the set
+#     to the client — verified byte-level on a 3.8 scratch server (forged
+#     b64 payload reached the client). The default `external` NEVER parses
+#     pane OSC 52: input_osc_52 gates on state == 2 (on), same in 3.3a and
+#     3.8 source. Window-scoped until tmux 3.4 — the live 3.3a server keeps
+#     dropping clipboard sets until the relaunch brings 3.8 (measured:
+#     on + Ms override + clipboard feature all fail on 3.3a).
+#   - get-clipboard defaults to `buffer`: pane clipboard QUERIES are
+#     answered from tmux's own buffers, never the Mac clipboard — the read
+#     direction stays closed.
+# Whether the Mac clipboard actually receives the forward is herdr's
+# renderer call (OSC 52 support unknown from in here); the garbage-in-pane
+# risk at copy time is accepted — rollback is deleting the set-clipboard
+# line. The emission itself is pi-gated (SSH markers or PI_CLIPBOARD_OSC52,
+# pi's own documented lever for multiplexer attaches — exported below).
 # Idempotent: written only when absent, so an in-container edit survives for
 # the container's life — the file is container-local and a new container
 # regenerates it. The tmux server reads the file only at server start: a
@@ -60,7 +82,7 @@ fi
 # pre-existing server does not (#236).
 if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
   printf '%s\n' \
-    '# pi sandbox tmux config (#234, #240) — written by the image entrypoint; safe to edit in-container' \
+    '# pi sandbox tmux config (#234, #240, #241) — written by the image entrypoint; safe to edit in-container' \
     'set -g extended-keys on' \
     'set -g mouse off' \
     'set -sg escape-time 0' \
@@ -68,8 +90,17 @@ if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
     'set -g status off' \
     'setw -g window-size largest' \
     'set -as terminal-features ",*:RGB"' \
+    'set -g set-titles on' \
+    'set -g set-titles-string "#T"' \
+    'set -s set-clipboard on' \
     > /home/agent/.tmux.conf
 fi
+
+# pi's OSC 52 emission gate (#241): pi only emits clipboard sets when it
+# sees SSH markers; PI_CLIPBOARD_OSC52=1 is pi's documented lever for
+# multiplexer attaches that leave none (docker exec direct). Inert until a
+# copy happens; the forward that carries it lands with the tmux 3.8 image.
+export PI_CLIPBOARD_OSC52=1
 
 # Tailscale sandbox networking (issue #219, D4+D6). With a real
 # TAILSCALE_AUTHKEY and the image-baked binaries, start tailscaled
