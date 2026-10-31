@@ -239,19 +239,21 @@ const HERDR_PANE_ID = process.env.HERDR_PANE_ID || "";
 const herdrActive =
   process.env.HERDR_ENV === "1" && !!HERDR_PANE_ID && spawnSync("herdr", ["--version"], { encoding: "utf8" }).status === 0;
 
-// --- Live-session attach (#234) ---------------------------------------------
-// A rerun of bin/tui.sh must not mint a second container: interactive()
-// always creates one. When a live sandbox already carries the shared
-// pi-work tmux session, THIS run becomes a pure attach client: docker exec
-// into the recorded container, attach, exit with the client's code. The
-// probe never boots anything — a stale sandbox-id (container gone) or a
-// dead session falls through to the normal fresh-launch path. TTY-only:
-// tmux attach is meaningless without a terminal, and a piped stdin fails
-// the same way today. It runs after bin/tui.sh's preflight/build phases
-// (it lives in this runner) — attaching is the last thing a rerun does.
+// --- Live-session attach (#234; OPT-IN since #236) --------------------------
+// Attaching must not mint a second container: interactive() always creates
+// one. Since #236 the DEFAULT is a fresh session — this probe runs only when
+// the launcher exported TUI_ATTACH=1 (bin/tui.sh --attach). When a live
+// sandbox already carries the shared pi-work tmux session, an --attach run
+// becomes a pure attach client: docker exec into the recorded container,
+// attach, exit with the client's code. The probe never boots anything — a
+// stale sandbox-id (container gone) or a dead session falls through to the
+// normal fresh-launch path. TTY-only: tmux attach is meaningless without a
+// terminal, and a piped stdin fails the same way today. It runs after
+// bin/tui.sh's preflight/build phases (it lives in this runner) — attaching
+// is the last thing an --attach run does.
 const TMUX_SOCKET_ARGS = ["tmux", "-L", "pi-work"]; // shared with pi-work (#220/#223)
 let attachTarget = "";
-if (process.stdin.isTTY) {
+if (process.stdin.isTTY && process.env.TUI_ATTACH === "1") {
   try {
     const id = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "sandbox-id"), "utf8").trim();
     if (id) {
@@ -265,6 +267,16 @@ if (process.stdin.isTTY) {
     /* no sandbox-id — nothing to attach to */
   }
 }
+// #236: --attach asked for the live pane but nothing is attachable — say so
+// once, on stderr, then take the normal fresh-launch path.
+if (process.env.TUI_ATTACH === "1" && !attachTarget) {
+  console.error("==> --attach: nothing live to attach to (no live session, or stdin is not a TTY) — starting a fresh session.");
+}
+// #236: TUI_ATTACH is a HOST-side gate for the probe above and must never
+// reach the sandbox — the SDK composes the container env from the ambient
+// process.env (#91's guard-deletes exist for the same reason). The attach
+// decision is made, so scrub it before interactive() boots the container.
+delete process.env.TUI_ATTACH;
 
 // --- Broker tier (secure-herdr-channel spec §2–§3, build ticket #65) ---------
 // The authoritative container→host report path: the repo-owned forked extension
