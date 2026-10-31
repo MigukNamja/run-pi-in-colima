@@ -168,6 +168,19 @@ down for everyone; to get the pane back on the Mac, just re-run
 `bin/tui.sh` (it attaches). Window geometry follows the smallest client
 (tmux default) so phone and Mac agree on one layout.
 
+**Modified Enter keys through the container:** `Shift+Enter` (newline) needs
+an extended-key-capable terminal on the CLIENT side — iTerm2, VS Code
+(≥ 1.109.5), Ghostty, WezTerm, kitty and Alacritty send one; **Terminal.app
+does not**, and pi's macOS-only modifier fallback cannot run in a Linux
+container — so there `Shift+Enter` submits like plain Enter and `Ctrl+J` is
+the newline key (bound in pi as the universal alternative). The image's
+tmux 3.3a + `extended-keys on` translates both extended formats (kitty
+CSI-u and xterm modifyOtherKeys) into the `CSI 13;2u` sequence pi expects —
+verified end-to-end — so the client terminal is the only variable. Probe
+yours outside the container with `cat -v`: `Shift+Enter` printing
+`^[[13;2u` or `^[[27;2;13~` means it will work; a bare `^M` means it won't.
+Per-terminal settings: pi docs terminal-setup.md.
+
 Tools: the image bakes fd, ripgrep and uv (static musl binaries, pinned: fd
 10.5.0, ripgrep 15.2.0, uv 0.13.1) into pi's own tool dir
 (/home/agent/.pi/agent/bin, plus /usr/local/bin symlinks) — sessions start
