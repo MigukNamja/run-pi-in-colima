@@ -92,18 +92,18 @@ const base = pi(MODEL_REF);
 const agent: AgentProvider = {
   ...base,
   buildInteractiveArgs: ({ prompt }: { prompt: string }) => {
-    // Theme pin (#240): pi's default `system` theme derives every color from
-    // an OSC 10/11/4 terminal query that dies inside the #234 tmux wrap —
-    // measured: tmux 3.3a never relays color queries to the client and never
-    // answers them (raw-mode probe, attached and detached client), so the TUI
-    // is stuck in the 100 ms no-reply fallback — crude 256-color palette
-    // indices, colorless advisor bar, invisible separators. Pin the built-in
-    // dark theme — truecolor with no query needed (verified in-container
-    // through the same tmux layer: 38;2 everywhere, zero 38;5). Trade-off
-    // (#240): no auto light/dark — acceptable in a fixed-dark container.
-    // --use-theme is per-run: it overrides any settings.json theme without
-    // writing it (rollback: drop the two argv words).
-    const args = ["pi", "--model", MODEL_REF, "--thinking", THINKING, "--use-theme", "dark"];
+    // No theme pin (#241): pi's `system` theme derives every color from an
+    // OSC 10/11/4 terminal query. tmux 3.3a (#240) dropped those queries, so
+    // the TUI was stuck in the 100 ms no-reply fallback and the argv pinned
+    // --use-theme dark. The image now builds tmux 3.8 (#241): it queries the
+    // attached client's terminal at attach and answers pane queries from the
+    // cached reply (forged-terminal probe — forged rgb echoed back to the
+    // pane; 3.3a control silent), so the auto theme works end to end:
+    // truecolor on a real light/dark-aware terminal, and the advisor bar and
+    // separators colorize again. Rollback if the live chain ever regresses:
+    // re-add ["--use-theme", "dark"] below (per-run flag, overrides
+    // settings.json without writing it) and re-bless tui.mts.golden.
+    const args = ["pi", "--model", MODEL_REF, "--thinking", THINKING];
     for (const flag of ["-c", "--continue", "-r", "--resume"]) {
       if (process.argv.slice(2).includes(flag)) args.push(flag);
     }
