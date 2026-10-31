@@ -53,6 +53,25 @@ fi
 #   - window-size largest: Mac-first sizing (README's multi-client section
 #     documents the trade-off: a phone client crops a Mac-sized pane).
 #   - terminal-features RGB (kept): truecolor passthrough.
+#   - terminal-features ",xterm-256color:extkeys" (#243): grant the CLIENT
+#     terminal the extkeys feature so tmux sends Eneks (CSI > 4;2m, xterm
+#     modifyOtherKeys mode 2 — tmux 3.8 has no kitty protocol) to it. Without
+#     this, tmux never asks the client to report modified keys, so Shift+Enter
+#     / Ctrl+Enter reach tmux as plain Enter and SUBMIT (#243; the csi-u
+#     pane-side format alone cannot help — the modifier never arrives). Why
+#     the grant is needed at all: tmux 3.8 identifies the terminal by its
+#     XTVERSION reply and matches built-in feature sets by prefix
+#     (tty-keys.c strncmp "ghostty ") — Ghostty 1.2+ replies "libghostty ...",
+#     which no longer matches (measured live: client_termtype=libghostty,
+#     client_termfeatures lacked extkeys). The pattern fnmatch's the client's
+#     TERM, xterm-256color on both entry paths (docker exec inherits the Mac
+#     shell's TERM; the pi-work SSH wrapper exports the same default).
+#     Verified on a scratch 3.8 server with a libghostty-identifying client:
+#     without the line Eneks is never sent (bug reproduced); with it Eneks is
+#     sent and client CSI 27;2;13~ reaches an Ext-2 pane as CSI 13;2u —
+#     pi's NATIVE_SHIFT_ENTER_SEQUENCE. Key-reporting-incapable terminals
+#     ignore Eneks (no-op): Terminal.app's Shift+Enter still submits, Ctrl+J
+#     stays its newline key (README §Modified Enter keys).
 # Color QUERIES are a different channel (#240, #241): tmux 3.8 (built from
 # source in the image, #241) queries the attached client's terminal at attach
 # and answers pane OSC 10/11/4 from the cached reply (forged-terminal probe:
@@ -88,7 +107,7 @@ fi
 # pre-existing server does not (#236).
 if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
   printf '%s\n' \
-    '# pi sandbox tmux config (#234, #240, #241) — written by the image entrypoint; safe to edit in-container' \
+    '# pi sandbox tmux config (#234, #240, #241, #243) — written by the image entrypoint; safe to edit in-container' \
     'set -g extended-keys on' \
     'set -g extended-keys-format csi-u' \
     'set -g mouse off' \
@@ -97,6 +116,7 @@ if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
     'set -g status off' \
     'setw -g window-size largest' \
     'set -as terminal-features ",*:RGB"' \
+    'set -as terminal-features ",xterm-256color:extkeys"' \
     'set -g set-titles on' \
     'set -g set-titles-string "#T"' \
     'set -s set-clipboard on' \
