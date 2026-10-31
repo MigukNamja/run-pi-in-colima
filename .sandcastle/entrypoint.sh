@@ -29,6 +29,25 @@ if [ -f /home/agent/.sandcastle-config/advisor.json ]; then
   cp -f /home/agent/.sandcastle-config/advisor.json /home/agent/.pi/agent/advisor.json
 fi
 
+# tmux server config (#234): the shared pi-work session's tmux server reads
+# this at FIRST start — whichever side creates it (the launcher's docker exec
+# or a Tailscale SSH pi-work login). extended-keys in the tmux 3.2–3.4 form
+# (no extended-keys-format csi-u line; pi docs tmux.md) so pi sees the
+# modified Enter/arrow keys; mouse for scroll/select; truecolor passthrough.
+# Window sizing stays tmux's default (smallest client wins — the phone and
+# the Mac see the same pane geometry; see README, multi-client section).
+# Idempotent: written only when absent, so an in-container edit survives for
+# the container's life — the file is container-local and a new container
+# regenerates it.
+if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
+  printf '%s\n' \
+    '# pi sandbox tmux config (#234) — written by the image entrypoint; safe to edit in-container' \
+    'set -g extended-keys on' \
+    'set -g mouse on' \
+    'set -as terminal-features ",*:RGB"' \
+    > /home/agent/.tmux.conf
+fi
+
 # Tailscale sandbox networking (issue #219, D4+D6). With a real
 # TAILSCALE_AUTHKEY and the image-baked binaries, start tailscaled
 # (userspace networking — unprivileged, pidfile-guarded via ts-trial) and
