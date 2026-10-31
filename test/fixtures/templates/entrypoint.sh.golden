@@ -53,9 +53,14 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
     if ts-trial start; then
       up_ok=""
       i=0
+      # --ssh (#220): the Tailscale SSH server runs for the node's whole
+      # lifetime - phone/remote shells work with no per-container manual
+      # `tailscale set --ssh`, which resets on every recreation. Access is
+      # still governed by the tailnet policy's "ssh" rules (accept rule for
+      # the sandbox tag), not by this flag.
       while [ "$i" -lt 5 ]; do
         i=$((i + 1))
-        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="pi-tui-$(hostname)" --accept-dns=false >"$TS_DIR/up.log" 2>&1; then
+        if timeout 15 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="pi-tui-$(hostname)" --accept-dns=false --ssh >"$TS_DIR/up.log" 2>&1; then
           up_ok=1
           break
         fi
