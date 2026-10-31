@@ -72,6 +72,19 @@ fi
 #     pi's NATIVE_SHIFT_ENTER_SEQUENCE. Key-reporting-incapable terminals
 #     ignore Eneks (no-op): Terminal.app's Shift+Enter still submits, Ctrl+J
 #     stays its newline key (README §Modified Enter keys).
+#   - terminal-features ",*:utf8" (#244): tmux 3.8 sets CLIENT_UTF8 only from
+#     the -u flag, the TMUX env var, a UTF-8 locale, or this option. The
+#     docker-exec'd client has none of the first three (herdr panes carry no
+#     LANG/LC_* and the nested-tmux heuristic needs $TMUX), so
+#     tty_check_codeset() (tty.c) replaced every non-ACS, non-ASCII cell with
+#     literal underscores at paint time, SGR intact — pi's logo half-blocks
+#     and braille spinner rendered as "_" in the correct colors, while U+00B7
+#     survived via tmux's ACS reverse map (B7 -> '~'). The utf8 feature is
+#     {"utf8", NULL, 0}: it only flips CLIENT_UTF8, inert otherwise — exact
+#     for herdr's libghostty-vt, which parses UTF-8 natively. Verified on a
+#     scratch 3.8 server with a locale-less client: without the line the logo
+#     row is 4x '_' and the middot goes out as ACS \x1b(0~; with it ▀▀█,
+#     braille, and raw UTF-8 middot all pass through byte-perfect.
 # Color QUERIES are a different channel (#240, #241): tmux 3.8 (built from
 # source in the image, #241) queries the attached client's terminal at attach
 # and answers pane OSC 10/11/4 from the cached reply (forged-terminal probe:
@@ -117,6 +130,7 @@ if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
     'setw -g window-size largest' \
     'set -as terminal-features ",*:RGB"' \
     'set -as terminal-features ",xterm*:extkeys"' \
+    'set -as terminal-features ",*:utf8"' \
     'set -g set-titles on' \
     'set -g set-titles-string "#T"' \
     'set -s set-clipboard on' \

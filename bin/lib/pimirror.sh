@@ -48,7 +48,7 @@
 # The constants are CI-enforced (test/pimirror.test.mjs: freshness of the
 # stamp constants) — a template edit fails the suite until they are
 # re-derived deliberately, in the same commit as the template change.
-PIMIRROR_TPL_SHA_DOCKERFILE="096846307caa14252a8f55f66ef2ea874249adeaedc25915b194a9d6f9445b2f"
+PIMIRROR_TPL_SHA_DOCKERFILE="da4db1c7b2205de0352b1d8c6bf747e946cb816413800b986ad825732f8b084d"
 PIMIRROR_TPL_SHA_DOCKERFILE_AFK="679d644e60f3363c973da6ca54a96912e12925dbe83bb59eebfa3894bd3e1c98"
 
 # pimirror_stamp_line TPLNAME SHA

@@ -315,7 +315,7 @@ RUN printf '%s\n' \
       'if [ -n "${TMUX:-}" ]; then' \
       '  exec pi "$@"' \
       'fi' \
-      'exec tmux -L pi-work new-session -A -s pi-work pi "$@"' \
+      'exec tmux -L pi-work -u new-session -A -s pi-work pi "$@"' \
       > /usr/local/bin/pi-work; \
     chmod 0755 /usr/local/bin/pi-work
 
@@ -410,4 +410,4 @@ ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 # traps TERM to run the bounded ts-trial teardown (immediate ephemeral-node
 # removal), then exits — ADR-0013. The entrypoint's exec makes it PID 1.
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:096846307caa14252a8f55f66ef2ea874249adeaedc25915b194a9d6f9445b2f — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:da4db1c7b2205de0352b1d8c6bf747e946cb816413800b986ad825732f8b084d — template changed? run bin/init-repo.sh

@@ -67,7 +67,13 @@ const harness = (t) => {
       'LOG="${TMUX_SHIM_LOG}"',
       'STATE="${TMUX_SHIM_STATE}"',
       'printf "tmux %s\\n" "$*" >> "$LOG"',
-      "shift 2 # -L pi-work (the subcommand must land in $1 for the case below)",
+      "  # skip flags (any order: -L pi-work [-u] ...) so the subcommand lands in $1",
+      'while [ $# -gt 0 ]; do',
+      '  case "$1" in',
+      '    has-session|new-session|attach) break ;;',
+      '  esac',
+      '  shift',
+      'done',
       'case "$1" in',
       "  has-session)",
       '    if [ -f "$STATE" ]; then exit 0; fi',
@@ -142,7 +148,7 @@ test("fresh create quotes the payload into one command string that survives sh -
   const r = run(h, ["pi", "--model", "m", "--thinking", "t", "-c", nasty], { TMUX_SHIM_NEW_KILLS: "1" });
   assert.equal(r.status, 0, `script failed: ${r.stderr}`);
   const log = readFileSync(join(h.dir, "tmux.log"), "utf8");
-  assert.match(log, /tmux -L pi-work new-session -A -s pi-work/);
+  assert.match(log, /tmux -L pi-work -u new-session -A -s pi-work/);
   const cmd = readFileSync(join(h.dir, "cmd.txt"), "utf8");
   assert.ok(!cmd.startsWith("pi-work"), "shim shift bug: subcommand residue leaked into the recorded command");
   // Roundtrip: the recorded command string, run under sh, must reach pi
@@ -166,7 +172,7 @@ test("attach-when-exists: attaches, never creates", () => {
   const r = run(h, ["pi", "--model", "m"], { TMUX_SHIM_ATTACH_KILLS: "1", TMUX_SHIM_KILL_AFTER: "1" });
   assert.equal(r.status, 0, `script failed: ${r.stderr}`);
   const log = readFileSync(join(h.dir, "tmux.log"), "utf8");
-  assert.match(log, /tmux -L pi-work attach -t pi-work/);
+  assert.match(log, /tmux -L pi-work -u attach -t pi-work/);
   assert.doesNotMatch(log, /new-session/);
 });
 

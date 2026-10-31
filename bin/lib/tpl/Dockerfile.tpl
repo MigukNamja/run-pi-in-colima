@@ -315,7 +315,7 @@ RUN printf '%s\n' \
       'if [ -n "${TMUX:-}" ]; then' \
       '  exec pi "$@"' \
       'fi' \
-      'exec tmux -L pi-work new-session -A -s pi-work pi "$@"' \
+      'exec tmux -L pi-work -u new-session -A -s pi-work pi "$@"' \
       > /usr/local/bin/pi-work; \
     chmod 0755 /usr/local/bin/pi-work
 
