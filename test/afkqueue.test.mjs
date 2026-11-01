@@ -30,6 +30,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   buildAbsorbPrompt,
+  buildRepairPrompt,
   buildTicketPrompt,
   landedIssueNumbers,
   pickNext,
@@ -84,6 +85,33 @@ function fixture() {
     commitStaging: (subject) => commitOn(BRANCH, subject),
     // one commit on main (main moved under the run / after a stranded branch)
     commitMain: (subject) => commitOn("main", subject),
+    // commits a FIXED filename with given content — two sides touching the
+    // same file are how a fixture produces a true merge-tree conflict
+    commitFixed: (ref, subject, content) => {
+      if (spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" }).status === 0) {
+        git(["checkout", "-q", ref]);
+      } else {
+        git(["checkout", "-q", "-b", ref]);
+      }
+      writeFileSync(join(dir, "shared.txt"), content);
+      git(["add", "-A"]);
+      git(["commit", "-q", "-m", subject]);
+      const tip = git(["rev-parse", "HEAD"]);
+      git(["checkout", "-q", "main"]);
+      return tip;
+    },
+    // the absorb session's job, done properly: merge main INTO staging and
+    // resolve shared.txt by hand (a plain `git merge` would conflict and
+    // leave MERGE_HEAD dangling)
+    absorbResolved: () => {
+      git(["checkout", "-q", BRANCH]);
+      const r = spawnSync("git", ["-C", dir, "merge", "main", "-m", "absorb: merge main into staging"], { encoding: "utf8" });
+      assert.notEqual(r.status, 0, "the fixture's conflict actually conflicts");
+      writeFileSync(join(dir, "shared.txt"), "resolved\n");
+      git(["add", "-A"]);
+      git(["commit", "-q", "-m", "absorb: merge main into staging"]);
+      git(["checkout", "-q", "main"]);
+    },
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
@@ -93,17 +121,24 @@ function collector() {
   return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
 }
 
-// A fake gh recording every call. issues: the open ready-for-agent queue;
+// A fake gh recording every call. issues: the open ready-for-agent queue
+// (a created merge-blocked bug is appended here so later list calls see it);
 // blocked: number → blocked_by; states: number → "OPEN"/"CLOSED" (default
-// OPEN); failView/failClose: numbers whose view/close calls throw.
-function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [] } = {}) {
+// OPEN); failView/failClose/failCreate: numbers (or the flag) whose calls
+// throw. Creates/comments/edits are recorded on the returned function.
+function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [], failCreate = false } = {}) {
   const calls = [];
   const closes = [];
+  const creates = [];
+  const comments = [];
+  const edits = [];
   const gh = async (args) => {
     calls.push(args);
     const num = (s) => Number(String(s).match(/(\d+)$/)?.[1]);
     if (args[0] === "issue" && args[1] === "list") {
-      return JSON.stringify(issues.map((i) => ({ number: i.number, title: i.title })));
+      return JSON.stringify(
+        issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
+      );
     }
     if (args[0] === "api") {
       const n = num(args[1]);
@@ -113,6 +148,36 @@ function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClo
       const n = num(args[2]);
       if (failView.includes(n)) throw new Error("gh: simulated view failure");
       return JSON.stringify({ state: states[n] ?? "OPEN" });
+    }
+    if (args[0] === "issue" && args[1] === "create") {
+      const ti = args.indexOf("--title");
+      const bi = args.indexOf("--body");
+      const li = args.indexOf("--label");
+      if (failCreate) throw new Error("gh: simulated create failure");
+      const n = 400 + creates.length;
+      const issue = { number: n, title: args[ti + 1], body: args[bi + 1], labels: li >= 0 ? [args[li + 1]] : [] };
+      creates.push(issue);
+      issues.push(issue);
+      return `https://github.com/t/t/issues/${n}`;
+    }
+    if (args[0] === "issue" && args[1] === "comment") {
+      const bi = args.indexOf("--body");
+      comments.push({ number: num(args[2]), body: args[bi + 1] });
+      return "";
+    }
+    if (args[0] === "issue" && args[1] === "edit") {
+      const n = num(args[2]);
+      const bi = args.indexOf("--body");
+      const ai = args.indexOf("--add-label");
+      const ri = args.indexOf("--remove-label");
+      edits.push({ number: n, body: bi >= 0 ? args[bi + 1] : null, addLabel: ai >= 0 ? args[ai + 1] : null, removeLabel: ri >= 0 ? args[ri + 1] : null });
+      const iss = issues.find((i) => i.number === n);
+      if (iss) {
+        if (bi >= 0) iss.body = args[bi + 1];
+        if (ai >= 0) iss.labels = [...(iss.labels ?? []), args[ai + 1]];
+        if (ri >= 0) iss.labels = (iss.labels ?? []).filter((l) => l !== args[ri + 1]);
+      }
+      return "";
     }
     if (args[0] === "issue" && args[1] === "close") {
       const n = num(args[2]);
@@ -126,6 +191,9 @@ function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClo
   };
   gh.calls = calls;
   gh.closes = closes;
+  gh.creates = creates;
+  gh.comments = comments;
+  gh.edits = edits;
   return gh;
 }
 
@@ -147,7 +215,7 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, run, agent, maxTickets, outC = collector(), errC = collector(), env } = {}) {
+async function runQ(h, { gh, run, agent, maxTickets, suiteGate, outC = collector(), errC = collector(), env } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
   try {
@@ -157,6 +225,7 @@ async function runQ(h, { gh, run, agent, maxTickets, outC = collector(), errC = 
       agent: agent ?? agentSession(HEALTHY_SESSION),
       gh,
       ...(maxTickets !== undefined ? { maxTickets } : {}),
+      ...(suiteGate !== undefined ? { suiteGate } : {}),
       out: outC.stream,
       errOut: errC.stream,
     });
@@ -166,6 +235,12 @@ async function runQ(h, { gh, run, agent, maxTickets, outC = collector(), errC = 
     else process.env.AFK_MAX_TICKETS = prevEnv;
   }
 }
+
+// Suite-gate fakes for the #267 gated reconcile merge tests. The gate runs
+// in a throwaway worktree of the fixture clone; `true`/`false` are the
+// real binaries — no package.json needed.
+const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+const redGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["false"], timeoutSecs: 5 };
 
 // --- the pick rule ---------------------------------------------------------------
 
@@ -249,9 +324,40 @@ test("#260 skip invariant: a session that lands nothing skips — no sync, no cl
   }
 });
 
-// --- the absorb protocol ----------------------------------------------------------
+// --- the gated reconcile merge (the #267 boundary) and the absorb protocol ------
 
-test("#260 absorb: a non-ff refusal makes the NEXT session merge main into staging; that boundary closes the ticket via staging absorb", async () => {
+test("#267 boundary: a clean non-ff reconcile-merges at the boundary itself — no agent session spent, the ticket closes via the reconcile", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        h.commitStaging("#260: the ticket work");
+        h.commitMain("main moved under the run");
+      },
+    ], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+    assert.equal(prompts.length, 1, "only the ticket session ran — the boundary landed the clean non-ff itself");
+    assert.match(err, /gated non-ff reconcile merge/);
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the reconcile landing still closes the ticket");
+    assert.match(gh.closes[0].comment, /gated non-ff reconcile merge/);
+    assert.match(gh.closes[0].comment, /no agent session was spent/);
+    assert.equal(h.rev(BRANCH), null, "the staging branch is deleted after the reconcile lands");
+    const subj = h.git(["log", "-1", "--format=%s", "main"]);
+    assert.match(subj, /^Reconcile afk\/staging into main: #260 the ticket work$/, "the human reconcile's subject shape");
+    assert.equal(h.git(["rev-list", "--parents", "-1", "main"]).trim().split(/\s+/).length, 3, "a true merge commit (two parents)");
+    const files = h.git(["ls-tree", "--name-only", "main"]);
+    assert.match(files, /f-1\.txt/, "the staging side's file landed");
+    assert.match(files, /f-2\.txt/, "main's own move survived");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#260 absorb: a non-ff the boundary cannot reconcile (a true conflict) makes the NEXT session merge main into staging; that boundary closes the ticket via staging absorb", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
@@ -260,24 +366,20 @@ test("#260 absorb: a non-ff refusal makes the NEXT session merge main into stagi
       h,
       [
         () => {
-          h.commitStaging("#260: the ticket work");
-          h.commitMain("main moved under the run");
+          h.commitFixed(BRANCH, "#260: the ticket work", "staging\n");
+          h.commitFixed("main", "main moved under the run", "main\n");
         },
-        () => {
-          h.git(["checkout", "-q", BRANCH]);
-          h.git(["merge", "main", "-m", "absorb: merge main into staging"]);
-          h.git(["checkout", "-q", "main"]);
-        },
+        () => h.absorbResolved(),
       ],
       prompts,
     );
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 0 }, "the landing counts as absorbed, not landed");
     assert.match(out, /landed 0 · skipped 0 · absorbed 1 · failed 0 · stop: no unblocked, untried ticket/);
     assert.match(prompts[1], /absorb session/, "the second prompt is the absorb session");
     assert.match(prompts[1], /no ticket is assigned/);
-    assert.match(err, /the boundary refused \(main moved under the run\)/);
+    assert.match(err, /the gated reconcile found a conflict/);
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the absorbed boundary still closes the landed ticket");
     assert.match(gh.closes[0].comment, /landed via staging absorb/);
   } finally {
@@ -285,22 +387,28 @@ test("#260 absorb: a non-ff refusal makes the NEXT session merge main into stagi
   }
 });
 
-test("#260 absorb: one attempt — an absorb session that still refuses stops the invocation non-zero, commits safe on staging", async () => {
+test("#260 absorb: one attempt — an absorb session that still refuses stops the invocation non-zero, commits safe on staging, the merge-blocked bug is filed", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
     const run = fakeRun(h, [
       () => {
-        h.commitStaging("#260: the ticket work");
-        h.commitMain("main moved under the run");
+        h.commitFixed(BRANCH, "#260: the ticket work", "staging\n");
+        h.commitFixed("main", "main moved under the run", "main\n");
       },
-      () => {}, // the absorb session does nothing → the boundary refuses again
+      () => {}, // the absorb session does nothing → the conflict persists
     ]);
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(out, /stop: sync refused \(non-ff\)/, "the absorb that still refuses stops the invocation");
-    assert.match(err, /commits are safe on the staging branch/);
+    assert.match(out, /stop: absorb failed/, "the absorb that still refuses stops the invocation");
+    assert.match(out, /stranded 1 · bug #400 filed/, "the exit hook files the merge-blocked bug — never a silent strand");
+    assert.match(err, /the gated reconcile found a conflict/);
+    assert.equal(gh.creates.length, 1, "exactly one merge-blocked bug");
+    assert.match(gh.creates[0].title, /AFK cannot merge afk\/staging to main — non-ff/);
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a conflict is agent-actionable");
+    assert.match(gh.creates[0].body, /afk:merge-blocked tip=/);
+    assert.match(gh.creates[0].body, /classified reason: non-ff/);
     assert.equal(gh.closes.length, 0, "nothing reached main → nothing is closed");
     assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
   } finally {
@@ -308,27 +416,76 @@ test("#260 absorb: one attempt — an absorb session that still refuses stops th
   }
 });
 
-// --- stranded startup --------------------------------------------------------------
+test("#267 repair: a suite-gate refusal gets exactly one repair session, then stops non-zero and files the merge-blocked bug", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        h.commitStaging("#260: the ticket work");
+        h.commitMain("main moved under the run");
+      },
+      () => {}, // the repair session does nothing → the boundary refuses again (budget spent)
+    ], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session");
+    assert.match(prompts[1], /repair session/);
+    assert.match(prompts[1], /one repair attempt this invocation/);
+    assert.match(out, /stop: sync refused \(suite\)/);
+    assert.match(out, /stranded 1 · bug #400 filed/);
+    assert.equal(gh.creates.length, 1);
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a suite red is agent-actionable");
+    assert.match(gh.creates[0].body, /classified reason: suite/);
+    assert.match(gh.creates[0].body, /repair attempts failed: 1/, "the repair attempt is counted in the bug body");
+  } finally {
+    h.cleanup();
+  }
+});
 
-test("#260 stranded startup: a staging branch that is not an ancestor of main absorbs BEFORE any pick; its ticket closes at that boundary", async () => {
+test("#267 sweep: a merge-blocked bug whose recorded tip has landed closes at the exit sweep, with the landing sha", async () => {
   const h = fixture();
   try {
     h.commitStaging("#300: last invocation's refused work");
     h.commitMain("main moved after the refusal");
+    const tip = h.rev(BRANCH);
+    const gh = fakeGh({
+      issues: [{ number: 420, title: "AFK cannot merge afk/staging to main — non-ff", body: `<!-- afk:merge-blocked tip=${tip} -->\nrefs: #300\nrepair attempts failed: 1`, labels: ["ready-for-agent"] }],
+    });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work")], prompts);
+    const { r, err } = await runQ(h, { gh, run, suiteGate: greenGate });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "the startup reconcile landing and the fresh ticket's landing");
+    assert.equal(prompts.length, 1, "no repair session — the startup reconcile landed the strand itself");
+    assert.deepEqual(gh.closes.map((c) => c.number), [300, 260, 420], "the strand's ticket closes at the startup landing, the fresh one at its boundary; the bug closes at the exit sweep");
+    assert.match(gh.closes[2].comment, /recorded stranded tip/);
+    assert.match(gh.closes[2].comment, new RegExp(`Landed on main in ${h.rev("main").slice(0, 7)}`));
+    assert.equal(gh.creates.length, 0, "nothing is stranded at the exit — no new bug");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- stranded startup --------------------------------------------------------------
+
+test("#260 stranded startup: a strand the boundary cannot reconcile (a true conflict) absorbs BEFORE any pick; its ticket closes at that boundary", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\n");
+    h.commitFixed("main", "main moved after the refusal", "main\n");
     const gh = fakeGh({ issues: [{ number: 260, title: "fresh work" }] });
     const prompts = [];
     const run = fakeRun(h, [
-      () => {
-        h.git(["checkout", "-q", BRANCH]);
-        h.git(["merge", "main", "-m", "absorb: merge main into staging"]);
-        h.git(["checkout", "-q", "main"]);
-      },
+      () => h.absorbResolved(),
       () => h.commitStaging("#260: the ticket work"),
     ], prompts);
-    const { r, out, err } = await runQ(h, { gh, run });
+    const { r, err } = await runQ(h, { gh, run, suiteGate: greenGate });
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 1, failed: 0 });
-    assert.match(err, /stranded .*The first session absorbs main into the staging branch before any pick/);
+    assert.match(err, /stranded .*the first session absorbs main into the staging branch \(merge or rebase\) before any pick/);
     assert.match(prompts[0], /absorb session/, "the first session is the absorb, before any pick");
     assert.deepEqual(gh.closes.map((c) => c.number), [300, 260], "the stranded ticket closes at the absorb boundary, the fresh one at its own");
   } finally {
@@ -552,12 +709,25 @@ test("#260 prompts: the ticket prompt leads with the generated context, forbids 
   assert.match(p, /commit on the staging branch with the subject `#<n>: <what changed>`/);
 });
 
-test("#260 prompts: the absorb prompt assigns no ticket and carries the merge recipe", () => {
+test("#260 prompts: the absorb prompt assigns no ticket and carries the merge-or-rebase recipe (#267)", () => {
   const p = buildAbsorbPrompt({ hostBranch: "main", recentCommits: [{ short: "abc1234", subject: "#260: stranded" }] });
   assert.match(p, /## AFK absorb session \(generated by the launcher — no ticket is assigned\)/);
-  assert.match(p, /git merge main/);
+  assert.match(p, /`git merge main`/, "the merge tool");
+  assert.match(p, /`git rebase main`/, "or the rebase tool — the staging branch is host-local");
+  assert.match(p, /npm test/, "the suite must be green either way");
   assert.match(p, /- abc1234 #260: stranded/);
-  assert.match(p, /print no AFK▶\/AFK⏸\/AFK✘ markers and do not touch any issue/);
+  assert.match(p, /print no AFK▶\/AFK⏸\/AFK✘ markers/);
+  assert.match(p, /never rewrite or force anything on the host branch/);
+});
+
+test("#267 prompts: the repair prompt carries the absorb recipe aimed at the refusal (or the tracked bug) and pins the one-attempt budget", () => {
+  const p = buildRepairPrompt({ refusalKind: "suite", recentCommits: [] });
+  assert.match(p, /repairs the previous boundary's sync refusal \(classified reason: suite\)/);
+  assert.match(p, /one repair attempt this invocation/);
+  assert.match(p, /`git merge main`/);
+  const q = buildRepairPrompt({ bugNumber: 420, recentCommits: [] });
+  assert.match(q, /repairs merge-blocked bug #420/);
+  assert.match(q, /never comment on or close it yourself/);
 });
 
 // --- subject parsing ---------------------------------------------------------------------

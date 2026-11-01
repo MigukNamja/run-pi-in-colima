@@ -205,38 +205,13 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
   }
 });
 
-test("non-ff (main moved during the run): classified from the captured merge stderr, git's real output shown, branch survives", async () => {
-  const h = fixture();
-  try {
-    const base = h.rev("main");
-    const tip = h.commitOn(); // forked from base
-    // main moves during the "run"
-    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
-    h.git(["add", "moved.txt"]);
-    h.git(["commit", "-q", "-m", "human commit mid-run"]);
-    const { r, stderr } = await runSync(h);
-    assert.equal(r.outcome, "refused");
-    assert.equal(r.kind, "non-ff", `stderr: ${stderr}`);
-    assert.equal(r.deleted, false);
-    assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
-    assert.match(stderr, /Not possible to fast-forward/, "git's real captured stderr must reach the guide");
-    assert.match(stderr, /main moved during the run/);
-    assert.match(stderr, new RegExp(`git log --oneline main\\.\\.${BRANCH.replace("/", "\\/")}`));
-    assert.match(stderr, new RegExp(`git log --oneline ${BRANCH.replace("/", "\\/")}\\.\\.\\.?`));
-    assert.match(stderr, /merge by hand/);
-    assert.match(stderr, /never rebases or force-merges/);
-  } finally {
-    h.cleanup();
-  }
-});
-
 // --- #263 RC-1: the parent's stderr carries the refusal ONCE, never the raw
 // child-stream dup; the captures stay populated -------------------------------
 
-function runSyncInChild(h) {
+function runSyncInChild(h, extraOpts = "") {
   const f = join(h.dir, "sync-child.mjs");
   writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(ROOT, ".sandcastle", "afksync.mjs"))};
-const r = await endOfRunSync({ repoRoot: process.argv[2] });
+const r = await endOfRunSync({ repoRoot: process.argv[2]${extraOpts ? `, ${extraOpts}` : ""} });
 process.stdout.write(JSON.stringify(r));
 `);
   const r = spawnSync(process.execPath, [f, h.dir], { cwd: h.dir, encoding: "utf8" });
@@ -267,19 +242,199 @@ test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr 
   }
 });
 
-test("#263 RC-1 non-ff refusal: git's real output reaches the parent's stderr exactly once (indented), never raw; the classification still works", async () => {
+test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff, git's real output shown, branch survives, no MERGE_HEAD", async () => {
   const h = fixture();
   try {
-    h.commitOn(); // forked from base
+    // the staging branch forks from the base and touches moved.txt; then
+    // main moves the SAME file — a true conflict, the one cell the gated
+    // reconcile must refuse on
+    const tip = h.commitOn("moved.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
-    const { result, stderr } = runSyncInChild(h);
+    const mainTip = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 } });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "non-ff", `stderr: ${stderr}`);
+    assert.equal(r.deleted, false);
+    assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
+    assert.equal(h.rev("main"), mainTip, "main is untouched — the conflict refused before any merge");
+    const mid = h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+    assert.notEqual(mid.status, 0, "no merge is left in progress after the refusal");
+    assert.match(stderr, /conflict/, "the conflict reaches the guide");
+    assert.match(stderr, /main moved during the run|merge by hand/);
+    assert.match(stderr, /never rebases or force-merges/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- the gated non-ff reconcile merge (#267) -----------------------------------
+
+const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+
+test("non-ff with a refusing gate (default npm ci in a fixture without a lockfile): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn(); // forked from base
+    // main moves during the "run"
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h); // the DEFAULT gate: npm ci fails fast in a lockfile-less fixture
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.equal(r.deleted, false);
+    assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
+    assert.equal(h.rev("main"), mainBefore, "main untouched — no untested tree ever lands");
+    assert.match(stderr, /dependency install for the merged-tree suite gate failed/);
+    assert.match(stderr, /npm error/, "npm's real output reaches the guide");
+    assert.match(stderr, /fail closed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#267 gated reconcile (clean non-ff, suite green): the merged tree lands as a merge commit, the branch is deleted, the throwaway worktree is gone", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn(); // forked from base, disjoint from main's move
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.kind, null);
+    assert.equal(r.via, "reconcile", "the landing is reported as the reconcile path, never a fast-forward");
+    assert.equal(r.deleted, true);
+    assert.equal(h.rev(BRANCH), null, "the branch is deleted after the reconcile lands (#162's ordering)");
+    const head = h.rev("main");
+    assert.notEqual(head, tip, "main is NOT fast-forwarded to the staging tip — a merge commit was created");
+    assert.notEqual(head, mainBefore, "main moved past its old tip");
+    const parents = h.git(["rev-list", "--parents", "-1", "main"]).stdout.trim().split(/\s+/);
+    assert.equal(parents.length, 3, "a true merge commit with two parents");
+    const subj = h.git(["log", "-1", "--format=%s", "main"]).stdout.trim();
+    assert.match(subj, /^Reconcile afk\/staging into main/, "the human reconcile's subject shape (d4a9549/e31812e)");
+    const tree = h.git(["ls-tree", "--name-only", "main"]).stdout;
+    assert.match(tree, /f-\d/, "the staging side's file is in the merged tree");
+    assert.match(tree, /moved\.txt/, "main's own move is in the merged tree");
+    assert.match(stderr, /gated non-ff reconcile merge/);
+    assert.doesNotMatch(stderr, /fast-forwarded/);
+    const wt = h.git(["worktree", "list"]).stdout;
+    assert.equal(wt.trim().split("\n").length, 1, `only the main worktree remains: ${wt}`);
+    const tmp = h.sh("ls -A tmp 2>/dev/null | wc -l");
+    assert.equal(tmp.stdout.trim(), "0", "the throwaway worktree and its log are removed");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#267 gated reconcile (suite red): refuses without landing; the captured suite output reaches the guide", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sh", "-c", "echo suite-explosion >&2; exit 3"], timeoutSecs: 10 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "no untested tree ever lands — main is untouched");
+    assert.ok(h.rev(BRANCH), "the staging branch survives");
+    assert.match(stderr, /the merged tree's suite run failed/);
+    assert.match(stderr, /no untested tree ever lands/);
+    assert.match(stderr, /suite-explosion/, "the captured suite output reaches the guide");
+    assert.match(stderr, /repair session/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#267 gated reconcile (hard bound): a wedged suite is killed at the timeout — a refusal, never a silent skip", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sleep", "30"], timeoutSecs: 2 };
+    const t0 = Date.now();
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    const took = Date.now() - t0;
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.ok(took < 20000, `the bound must actually fire (took ${took}ms)`);
+    assert.match(stderr, /exceeded the hard 2s bound/);
+    assert.match(stderr, /AFK_TEST_TIMEOUT_SECS/);
+    assert.ok(h.rev(BRANCH), "the staging branch survives the timeout refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#267 gated reconcile (capability): an old git degrades to the plain refusal, naming the missing capability", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.30.1", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "capability", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore);
+    assert.match(stderr, /git 2\.38\+ \(merge-tree --write-tree\)/);
+    assert.match(stderr, /2\.30\.1/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook aborts the merge — no MERGE_HEAD, the gate is never bypassed", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    // a failing pre-merge-commit hook (the gitleaks gate's shape)
+    h.sh("mkdir -p .githooks && printf '#!/bin/sh\necho gitleaks: simulated secret finding >&2\nexit 1\n' > .githooks/pre-merge-commit && chmod +x .githooks/pre-merge-commit");
+    h.git(["config", "core.hooksPath", ".githooks"]);
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "hook", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "the merge was aborted — main is untouched");
+    assert.ok(h.rev(BRANCH), "the staging branch survives");
+    const mid = h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+    assert.notEqual(mid.status, 0, "the abort removed MERGE_HEAD");
+    assert.match(stderr, /refused after it started/);
+    assert.match(stderr, /gitleaks: simulated secret finding/, "the hook's own output reaches the guide");
+    assert.match(stderr, /Never bypass the gate \(--no-verify\)/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#263 RC-1 non-ff refusal (conflict cell, child process): the refusal reaches the parent's stderr exactly once (indented), never raw; the classification still works", async () => {
+  const h = fixture();
+  try {
+    h.commitOn("moved.txt"); // the staging side forks from the base, touching moved.txt
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]); // main moves the same file → a true conflict
+    const { result, stderr } = runSyncInChild(h, `suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 }`);
     assert.equal(result.outcome, "refused");
-    assert.equal(result.kind, "non-ff", "the classification proves merge stderr stayed captured");
-    assert.equal(countOf(stderr, /fatal: Not possible to fast-forward/g), 1, `git's real output once, whole stderr:\n${stderr}`);
-    assert.match(stderr, /^ {4}fatal: Not possible to fast-forward/m, "the one occurrence is the guide's indented relay");
-    assert.doesNotMatch(stderr, /^fatal: /m, "the raw child-stream dup at column 0 is the #263 leak — gone");
+    assert.equal(result.kind, "non-ff", "the classification proves the merge-tree pre-check stayed captured");
+    assert.equal(countOf(stderr, /merge-tree reported a conflict/g), 1, `the refusal once, whole stderr:\n${stderr}`);
+    assert.match(stderr, /^ {4}merge-tree reported a conflict/m, "the one occurrence is the guide's indented relay");
+    assert.doesNotMatch(stderr, /^merge-tree reported/m, "the raw child-stream dup at column 0 is the #263 leak — gone");
   } finally {
     h.cleanup();
   }
@@ -390,7 +545,7 @@ test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the s
   const src = readFileSync(QUEUE_MTS, "utf8");
   const guardAt = src.indexOf("async function finalTurnError(");
   const turnErrAt = src.indexOf("if (turnError) {");
-  const syncAt = src.indexOf("await endOfRunSync({ repoRoot: root, deleteOnSuccess: false, onLanded, out: errOut });", turnErrAt);
+  const syncAt = src.indexOf("await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });", turnErrAt);
   assert.ok(guardAt > -1 && turnErrAt > -1 && syncAt > -1, "the #18 detection, the errored-turn branch and its sync must all exist");
   assert.ok(turnErrAt < syncAt, "the sync must run in every resolve path — an errored turn must not skip it (its commits may still have landed)");
   assert.doesNotMatch(src, /stopReason === "error"\)\s*\{\s*\n\s*console\.error[^\n]+\n\s*process\.exit/, "the guard must not exit inside the detection loop anymore");

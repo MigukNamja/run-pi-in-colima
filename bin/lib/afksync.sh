@@ -57,13 +57,14 @@
 # silent exit 0, which would read as "launch-safe".
 #
 # Since #188 the runner calls a SECOND time: main.mts owns the end-of-run
-# sync (branchStrategy afk/staging + its own `git merge --ff-only`), so the
-# preflight re-runs right before the merge — a tree dirtied DURING the run is
-# the incident's exact shape, and this module's named repair is the
-# classification the runner relays verbatim. The launcher's scan/guide below
-# stays as the backstop for upstream-internal failures (the worktree merge
-# onto the staging branch), whose signature can never be produced by the
-# runner's own sync.
+# sync (branchStrategy afk/staging; since #267 a clean non-ff reconcile-
+# merges itself behind gates — ADR-0014 — everything else still ff-only),
+# so the preflight re-runs right before the merge — a tree dirtied DURING
+# the run is the incident's exact shape, and this module's named repair is
+# the classification the runner relays verbatim. The launcher's scan/guide
+# below stays as the backstop for upstream-internal failures (the worktree
+# merge onto the staging branch), whose signature can never be produced by
+# the runner's own sync.
 
 # afksync_preflight
 #   Launch-time gate (#158 root cause: uncommitted changes in the host

@@ -629,9 +629,10 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     }
   }
   // The afksync lockstep: afkqueue.mjs imports endOfRunSync + STAGING_BRANCH
-  // from ./afksync.mjs (the boundary moved inside the loop, but the sync
-  // module is still the ONE implementation point).
+  // (plus #267's mergeBlockedLabel for the bug labeling) from ./afksync.mjs
+  // (the boundary moved inside the loop, but the sync module is still the
+  // ONE implementation point).
   const queueSrc = readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8");
-  assert.match(queueSrc, /import \{ endOfRunSync, STAGING_BRANCH \} from "\.\/afksync\.mjs";/,
-    'afkqueue.mjs must import { endOfRunSync, STAGING_BRANCH } from ./afksync.mjs');
+  assert.match(queueSrc, /import \{ endOfRunSync, mergeBlockedLabel, STAGING_BRANCH \} from "\.\/afksync\.mjs";/,
+    'afkqueue.mjs must import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from ./afksync.mjs');
 });
