@@ -49,6 +49,7 @@ const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const AFKSYNC = resolve(ROOT, "bin", "lib", "afksync.sh");
 const AFKREPORT = resolve(ROOT, "bin", "lib", "afkreport.sh");
 const AWKLOG = resolve(ROOT, "bin", "lib", "afklog.awk");
+const AFKMARK = resolve(ROOT, "bin", "lib", "afkmark.mjs");   // #266: the file-tail re-chunker ships with the launcher
 const AFKLOGROTATE = resolve(ROOT, "bin", "lib", "afklogrotate.sh");   // #233: the launcher tail includes the success-path rotation
 
 const RULE = "━".repeat(55);
@@ -103,6 +104,24 @@ const STUB_NPX = [
   '    printf \'%s\\n\' "Agent signaled completion after 2 iteration(s)."',
   '  } >> "' + LOGPATH + '"',
   "fi",
+  "# #266: the fused-record shape — the pick and its close land WITHOUT any",
+  "# terminating newline, growing one unterminated line for the whole working",
+  "# phase (the runner's file logger appends streamed prose raw). The pick is",
+  "# written after the pair, mid-flight; the close is fused into the pick's",
+  "# line after another sleep. A tail that waits for the newline shows nothing",
+  "# until end of turn — the stall this pins.",
+  'if [[ -n "${AFKLIVE_FUSED:-}" ]]; then',
+  "  {",
+  "    printf '%s' \"AFK▶ #188 fused-marker banner lands live without any newline\"",
+  '    sleep "${AFKLIVE_FUSED_DELAY:-3}"',
+  "    printf '%s' \" — prose continues and then AFK✔ #188 closed\"",
+  "    sleep 1",
+  "    printf '%s\\n' \"\"",
+  '    printf \'%s\\n\' "Iteration 2/3"',
+  '    printf \'%s\\n\' "Agent signaled completion after 2 iteration(s)."',
+  "  } >> \"" + LOGPATH + "\"",
+  "  sleep 1.5   # a real run keeps working after its completion line — the tail gets a read window before the R4 kill",
+  "fi",
   'if [[ -n "${AFKLIVE_WALL:-}" ]]; then printf \'%s\' "$AFKLIVE_WALL" >&2; fi',
   'exit "${AFKLIVE_EXIT:-0}"',
   "",
@@ -115,7 +134,7 @@ function launcherTail() {
   return src.slice(at);
 }
 
-function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "", late = false } = {}) {
+function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "", late = false, fused = false, fusedDelay = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
@@ -124,6 +143,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
+  copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));   // #266: AFKMARK_ON requires the script beside afklog.awk
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
   chmodSync(join(dir, "stub", "npx"), 0o755);
@@ -137,7 +157,8 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
     'case "${AFKLIVE_GH_MODE:-' + GH_MODE_DEFAULT + '}" in',
     "  fail) exit 1 ;;",
     "  hang) sleep 30 ;;",
-    "  *) printf '%s\\n' $'186\\tlive banners reach the human log (tracker)' ; printf '%s\\n' $'187\\tlate banners still arrive live' ;;",
+    "  *) printf '%s\\n' $'186\\tlive banners reach the human log (tracker)' ; printf '%s\\n' $'187\\tlate banners still arrive live' ;",
+    "     if [[ -n \"${AFKLIVE_FUSED:-}\" ]]; then printf \'%s\\n\' $'188\\tfused-marker banner lands live (tracker)'; fi ;;",
     "esac",
     "",
   ].join("\n"));
@@ -163,6 +184,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
       ...(ghMode ? { AFKLIVE_GH_MODE: ghMode } : {}),
       ...(ghTimeout ? { AFKLOG_TITLEMAP_TIMEOUT: ghTimeout } : {}),
       ...(late ? { AFKLIVE_LATE: "1" } : {}),
+      ...(fused ? { AFKLIVE_FUSED: "1", ...(fusedDelay ? { AFKLIVE_FUSED_DELAY: fusedDelay } : {}) } : {}),
       AFKLOG_RUNLOG_POLL: "0.05",
       PATH: `${join(dir, "stub")}:${process.env.PATH}`,
       TMPDIR: join(dir, "tmp"),
@@ -509,6 +531,78 @@ test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flig
       assert.ok(!stdout.includes(logOnly), `log-only firehose reached the console: ${logOnly}`);
     assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "the fresh log holds the pointer (log-only, #263)");
     assert.ok(!log.includes("[title unresolved]"), "no fallback noise in the log");
+    assertNoOrphanTail(h.dir);
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- #266: the fused-record stall -------------------------------------------
+// The #253 case used newline-terminated stub writes, so the record boundary
+// awk actually waits on was invisible: the runner's file logger appends the
+// model's streamed prose raw, the markers land as the head of one giant
+// UNTERMINATED line, and POSIX awk in a PIPE cannot emit a record until its
+// terminating newline — the ▶ ISSUE banner stalled until end of turn while
+// the log (and console) showed only the meaningless signal. The launcher's
+// file tail now carries the #266 byte-window re-chunker, so the pin is:
+//   - the pick banner crosses WHILE the run is in flight (the stub writes
+//     the fused pick after the pair and stays in flight for fusedDelay
+//     more seconds — an arrival past 80% of that window would be post-run
+//     flush, the exact reporter-confirmed stall);
+//   - the close marker, FUSED into the pick's line mid-record, follows live;
+//   - exactly one banner per marker in every sink (the record's late
+//     newline must not double-render), tracker title carried, fused
+//     remainder dropped, and the tail still live afterwards (the fused
+//     section's heartbeat decorates).
+test("#266 e2e: a fused (unterminated) marker renders its banner WHILE the run is in flight, exactly once (async spawn)", async () => {
+  const h = harness({ pairDelay: "0.5", exit: "0", fused: true, fusedDelay: "3" });
+  try {
+    const proc = h.runAsync();
+    let stdout = "";
+    let stderr = "";
+    const seen = new Map(); // needle → first-arrival epoch ms
+    const LAUNCH = "AFK run starting (image sandcastle:fixture-afk)";
+    const PICK = "▶ ISSUE #188 : fused-marker banner lands live (tracker)";
+    const CLOSE = "✓ ISSUE #188 : fused-marker banner lands live (tracker)";
+    const MARKERS = [LAUNCH, PICK, CLOSE];
+    const mark = () => {
+      for (const n of MARKERS) if (!seen.has(n) && stdout.includes(n)) seen.set(n, Date.now());
+    };
+    proc.stdout.setEncoding("utf8");
+    proc.stderr.setEncoding("utf8");
+    proc.stdout.on("data", (d) => { stdout += d; mark(); });
+    proc.stderr.on("data", (d) => { stderr += d; });
+    const exitCode = await new Promise((resolve2, reject) => {
+      proc.on("error", reject);
+      proc.on("close", (c) => resolve2(c));
+    });
+    assert.equal(exitCode, 0, `launcher must exit with the child's code; stderr: ${stderr}`);
+    for (const n of [LAUNCH, PICK, CLOSE])
+      assert.ok(seen.has(n), `console never carried ${n}; stdout:\n${stdout}\nstderr:\n${stderr}`);
+    // In-flight pick: the stub writes the fused pick ~pairDelay after the
+    // launch line, then sleeps fusedDelay more seconds — it cannot exit
+    // before pairDelay+fusedDelay. An arrival past 80% of that window would
+    // mean the banner was fed post-run: the stall class.
+    const pickMs = seen.get(PICK) - seen.get(LAUNCH);
+    assert.ok(pickMs >= 0 && pickMs < (0.5 + 3) * 1000 * 0.8,
+      `fused pick observed ${pickMs}ms after the launch line — the stub stays in flight, so this looks like post-run flush, not live arrival`);
+    // The fused close: written mid-record after the pick's sleep, while the
+    // stub is still running — it must follow the pick (and not queue behind
+    // the run's end).
+    const closeMs = seen.get(CLOSE) - seen.get(LAUNCH);
+    assert.ok(closeMs > pickMs, "the fused close must follow the pick");
+    assert.ok(closeMs < (0.5 + 3 + 1) * 1000, `fused close observed ${closeMs}ms after launch — past the stub's earliest exit, looks like end-of-turn flush`);
+    // Final state: the archive is the log's transcript. Exactly one banner
+    // per marker (the record's late newline must not double-render), the
+    // tracker title carried, the fused prose dropped.
+    const log = h.archive();
+    assert.equal(count(log, "▶ ISSUE #188"), 1, "exactly one pick banner in the log");
+    assert.equal(count(log, "✓ ISSUE #188"), 1, "exactly one close banner in the log — no double render");
+    assert.equal(count(stdout, PICK), 1, "exactly one pick signal on the console");
+    assert.equal(count(stdout, CLOSE), 1, "exactly one close signal on the console");
+    assert.ok(!log.includes("[title unresolved]"), "the tracker title is carried, no fallback noise");
+    assert.ok(!log.includes("prose continues and then"), "the fused remainder stays dropped — select admits banners only");
+    assert.ok(log.includes("▶ ITERATION 2/3"), "the tail stays live after the cut — the fused section's heartbeat decorates");
     assertNoOrphanTail(h.dir);
   } finally {
     h.cleanup();

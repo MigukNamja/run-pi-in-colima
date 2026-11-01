@@ -46,6 +46,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/tsname.sh",      // #242: tailnet-name label sanitizer
   "bin/lib/afksync.sh",     // #162: failed-sync recovery guide
   "bin/lib/afklog.awk",     // #179: AFK run-log decorator (awk, host-side)
+  "bin/lib/afkmark.mjs",    // #266: byte-window marker re-chunker (node, file-tail-only)
   "bin/lib/afkreport.sh",   // #181: deterministic run-end issue report
   "bin/lib/afklogrotate.sh", // #233: rotate the finished AFK log at successful run end
 ];

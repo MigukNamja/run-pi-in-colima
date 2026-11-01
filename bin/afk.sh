@@ -35,8 +35,12 @@
 # background watcher (#186) follows the runner's own per-run log through the
 # decorator's select mode once the startup pair names it: file logging routes
 # the banners into that file (the child's stdout carries only the pair), the
-# tail admits the five banner shapes only and drops the firehose, and the
-# launcher stops the tail before any post-run sink appends. The tail resumes
+# tail admits the five banner shapes only and drops the firehose, a
+# byte-window re-chunker (#266, bin/lib/afkmark.mjs) cuts each complete
+# marker occurrence free of the newline-less fused record the model's prose
+# streams into — a pipe-bound awk cannot emit an unterminated record, so
+# without the cut the ▶ banner stalls until end of turn —, and the launcher
+# stops the tail before any post-run sink appends. The tail resumes
 # at THIS launch's pre-spawn snapshot edge, never byte 0 (#253 replay guard:
 # the per-run log is branch-stable and append-mode, so a byte-0 tail replayed
 # every prior run's banner shapes through today's title map — the
@@ -261,6 +265,35 @@ AFKLOG_AWK_W=""
 if awk -W interactive 'BEGIN{exit 0}' </dev/null 2>/dev/null; then
   AFKLOG_AWK_W="-W interactive"
 fi
+# #266: the byte-window marker stage, the select tail's re-chunker. The
+# model's streamed prose carries no \n for whole stretches, so its AFK▶/AFK✔/
+# AFK⏸/AFK✘ markers land in the per-run log as the head of one giant
+# UNTERMINATED line — and POSIX awk in a PIPE cannot emit a record until its
+# terminating newline: the ▶ ISSUE banner stalled for the whole working phase
+# (the #253 liveness residual; the committed select tests used
+# newline-terminated stubs and could not see it). The stage re-chunks the
+# tail's byte stream: a complete marker occurrence (glyph + ' #' + digits +
+# terminator) is cut free and newline-terminated ON ARRIVAL, so the select
+# awk renders its banner immediately; the fused remainder keeps flowing and
+# stays dropped (a later record never re-matches — exactly one banner per
+# marker). afklog.awk's grammar is untouched — banner shapes, resolved()
+# fallback and titlemap rendering stay its; this stage only moves WHEN a
+# render may fire, never what. Raw capture and child-stream pass-through are
+# untouched (a file-tail-only stage; the child's stdout never carries the
+# shapes). Fail-open: without node or the script the stage degrades to plain
+# cat — today's behavior, never a failed launch; a reader that dies mid-run
+# ends its stage (|| true keeps pipefail quiet) and the chain drains.
+AFKMARK_ON=""
+if command -v node >/dev/null 2>&1 && [[ -f bin/lib/afkmark.mjs ]]; then
+  AFKMARK_ON=1
+fi
+_afkmark_stage() {   # one pipeline shape for both postures — an empty expansion would leave `| |`
+  if [[ -n "${AFKMARK_ON:-}" ]]; then
+    node bin/lib/afkmark.mjs || true
+  else
+    cat
+  fi
+}
 # #193: the only trusted payload in an agent marker is the issue number —
 # the live run fused a marker into the next sentence (no trailing newline),
 # and the prefix-anchored matcher once rendered five sentences of model prose
@@ -423,6 +456,7 @@ _afklog_echo_since() { # $1 = log path, $2 = byte size sampled before the sink r
     _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$AFKLOG_PRESZ" 2>/dev/null)" || _pre=0
     [[ -n "$_pre" ]] || _pre=0
     sh -c 'echo $$ >"$1"; exec tail -c +"$3" -F -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" "$((_pre + 1))" 2>/dev/null \
+      | _afkmark_stage \
       | awk $AFKLOG_AWK_W -v mode=select -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" \
       | tee -a "$AFKLOG" \
       | { awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK"; touch "$RUNLOG_DRAINED"; }
