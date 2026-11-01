@@ -17,5 +17,10 @@ afk.lock.stale-note.json
 # and README that cite them are written for this checkout, not for a clone.
 docs/research/
 
+# Generated md2html twins of tracked specs follow the same host-only posture
+# (#247 audit → phase 2, #268): the .md source is tracked, the .html twin is
+# regenerated on demand and never committed.
+docs/specs/*.html
+
 # bashcov coverage output (npm run coverage; #194) — machine-local.
 /coverage/
