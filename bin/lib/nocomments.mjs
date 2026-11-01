@@ -370,7 +370,7 @@ function scanSh(text) {
     }
     if (fr.type === "code") {
       if (c === " " || c === "\t" || c === "\r") { fr.atWordStart = true; i++; continue; }
-      if (c === "<" && text[i + 1] === "<" && text[i + 2] !== "<" && (fr.paren === 0 || fr.fromDollar)) {
+      if (c === "<" && text[i + 1] === "<" && text[i + 2] !== "<" && text[i - 1] !== "<" && (fr.paren === 0 || fr.fromDollar)) {
         /** BEFORE the metachar handler — `<` is itself a metachar and would eat it */
         let j = i + 2;
         let tabbed = false;
@@ -393,7 +393,10 @@ function scanSh(text) {
       if ("|&;()<>".includes(c)) {
         if (c === "(" && text[i + 1] === "(") { stack.push({ type: "arith", depth: 2 }); i += 2; continue; }
         if (c === "(") fr.paren++;
-        if (c === ")") fr.paren = Math.max(0, fr.paren - 1);
+        if (c === ")") {
+          fr.paren = Math.max(0, fr.paren - 1);
+          if (fr.subshell && fr.paren === 0 && stack.length > 1) stack.pop();
+        }
         fr.atWordStart = true;
         i++;
         continue;
@@ -417,7 +420,7 @@ function scanSh(text) {
       if (c === "$" && text[i + 1] === "'") { stack.push({ type: "ansi" }); i += 2; fr.atWordStart = false; continue; }
       if (c === "$" && text[i + 1] === '"') { stack.push({ type: "dq" }); i += 2; fr.atWordStart = false; continue; }
       if (c === "$" && text[i + 1] === "(" && text[i + 2] === "(") { stack.push({ type: "arith", depth: 2 }); i += 3; fr.atWordStart = false; continue; }
-      if (c === "$" && text[i + 1] === "(") { stack.push({ type: "code", atWordStart: true, paren: 0, fromDollar: true }); i += 2; fr.atWordStart = false; continue; }
+      if (c === "$" && text[i + 1] === "(") { stack.push({ type: "code", atWordStart: true, paren: 1, fromDollar: true, subshell: true }); i += 2; fr.atWordStart = false; continue; }
       if (c === "$" && text[i + 1] === "{") { stack.push({ type: "param", depth: 1 }); i += 2; fr.atWordStart = false; continue; }
       if (c === "$") { fr.atWordStart = false; i++; continue; }
       if (c === "`") { stack.push({ type: "backtick", atWordStart: true }); i++; fr.atWordStart = false; continue; }
@@ -432,7 +435,7 @@ function scanSh(text) {
         continue;
       }
       if (c === '"') { stack.pop(); i++; continue; }
-      if (c === "$" && text[i + 1] === "(") { stack.push({ type: "code", atWordStart: true, paren: 0 }); i += 2; continue; }
+      if (c === "$" && text[i + 1] === "(") { stack.push({ type: "code", atWordStart: true, paren: 1, subshell: true }); i += 2; continue; }
       if (c === "$" && text[i + 1] === "{") { stack.push({ type: "param", depth: 1 }); i += 2; continue; }
       if (c === "`") { stack.push({ type: "backtick", atWordStart: true }); i++; continue; }
       if (c === "\n") { line++; i++; continue; }
