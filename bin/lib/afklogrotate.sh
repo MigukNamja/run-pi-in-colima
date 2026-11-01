@@ -1,7 +1,7 @@
 # afklogrotate.sh — rotate the decorated AFK log at successful run end (#233).
 #
 # Owner: the AFK launcher's post-run moment (bin/afk.sh, right after the
-# "run-end report appended" info line, gated on the child's exit 0). The
+# run-end report appends — console view: the filtered echo, #263; RC-gated). The
 # finished run's transcript must never present itself as current: at success
 # the log moves to a timestamped archive and a fresh one-line pointer takes
 # its place, so a `tail -F` held between runs sees the pointer appear (the

@@ -249,6 +249,12 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.match(tpl, /> >\(tee -a "\$ERRCAP"/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
   assert.match(tpl, /awk \$AFKLOG_AWK_W -v titlemap="\$AFKLOG_TITLEMAP" -f "\$AFKLOG_AWK"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last; the -W resolution keeps the chains live on mawk (#253)");
   assert.match(tpl, /awk \$AFKLOG_AWK_W -v mode=select -v titlemap="\$AFKLOG_TITLEMAP" -f "\$AFKLOG_AWK"/, "the select-mode tail loads the map too (#193) — same flush resolution (#253)");
+  // #263: the mode=console stage closes every console-feeding stream — both
+  // child chains, the per-run-log tail, and the post-run sink echo — always
+  // with the same AFKLOG_AWK_W flush resolution (code-inspection pin of the
+  // mawk-buffering guard; every placement carries it).
+  assert.match(tpl, /awk \$AFKLOG_AWK_W -v mode=console -f "\$AFKLOG_AWK"/, "the console filter stage (#263) is wired with the same flush resolution");
+  assert.equal((tpl.match(/-v mode=console/g) ?? []).length, 4, "exactly four console stages: stdout chain, stderr chain, per-run-log tail, sink echo");
   assert.match(tpl, /AFKLOG_AWK_W=""\nif awk -W interactive 'BEGIN\{exit 0\}' <\/dev\/null 2>\/dev\/null; then/, "the launch resolves the awk flush behavior before anything streams — mawk holds pipe output until EOF even with fflush() (#253)");
   assert.match(tpl, /afklog_fetch_titles "\$AFKLOG_TITLEMAP"/, "the map is fetched at launch (best-effort, watchdog-bounded) — the decorator's BEGIN reads it");
   assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
@@ -258,9 +264,9 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   // and exiting 0 would otherwise be a silent-dead-feature mode.
   assert.match(tpl, /SYNC_BRANCH="\$\(afksync_scan "\$ERRCAP"\)"/);
   assert.doesNotMatch(tpl, /-ne 0 \; then\s*\n\s*if SYNC_BRANCH/, "the scan must not sit inside a non-zero-exit gate");
-  assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID"/, "a match prints the guide");
+  assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID" "\$AFKLOG"/, "a match prints the guide — the full text appends to the human log, the console keeps the 1-line header (#263)");
   assert.match(tpl, /git rev-parse -q --verify MERGE_HEAD/, "the mid-merge bit is computed live by the launcher");
-  assert.match(tpl, /log tail is under \.sandcastle\/logs/, "non-sync failures get the short pointer line");
+  assert.match(tpl, /AFK run finished — exit \$RC \(details: \$AFKLOG\)/, "a non-sync failure gets the one-line finish signal (#263 — the only catch-all console line, printed only when RC≠0)");
   assert.match(tpl, /captured run output kept at \$ERRCAP/, "a match KEEPS the capture and names it — evidence, not litter");
   assert.match(tpl, /rm -rf "\$AFKSYNC_WORK"/, "the capture dir is cleaned up when nothing matched");
   // Ordering: interrupt passthrough BEFORE the scan; cleanup BEFORE the pointer line.
@@ -394,14 +400,20 @@ function keptCaptures(dir) {
   return readdirSync(tmp).filter((n) => n.startsWith("afksync."));
 }
 
-test("e2e: wall + exit 1 → guide on stderr, capture kept and named, rc preserved", () => {
+test("e2e: wall + exit 1 → the guide appends to the human log, the console keeps the 1-line header, capture kept and named, rc preserved", () => {
   const h = failureHarness({ wall: true, code: 1 });
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
-    assert.match(r.stderr, /git merge sandcastle\/20261021-120510-f63f43/);
-    assert.match(r.stderr, /once the merge has landed/);
+    // #263: the console keeps only the guide's header (plus the filtered
+    // sync-failed banner echo); the full guide appends to the human log.
+    assert.match(r.stderr, /The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch/);
+    assert.match(r.stdout, /■ RUN END — sync failed/, "the sink echo's console view stays signal-shaped (#263) — the launcher-side echo prints on stdout");
+    assert.doesNotMatch(r.stderr, /Preserved branch:/, "the guide BODY is log-only now (#263) — the console shows the header 1-liner");
+    const log = readFileSync(join(h.dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.match(log, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+    assert.match(log, /git merge sandcastle\/20261021-120510-f63f43/);
+    assert.match(log, /once the merge has landed/);
     assert.match(r.stderr, /captured run output kept at .+\/capture/);
     assert.ok(keptCaptures(h.dir).length === 1, "exactly one capture dir is kept");
     assert.ok(existsSync(join(h.dir, "tmp", keptCaptures(h.dir)[0], "capture")), "the capture file itself survives");
@@ -411,12 +423,15 @@ test("e2e: wall + exit 1 → guide on stderr, capture kept and named, rc preserv
   }
 });
 
-test("e2e: wall + exit 0 → guide still printed (the scan is not gated on failure — no silent-dead mode)", () => {
+test("e2e: wall + exit 0 → the guide still lands (the scan is not gated on failure — no silent-dead mode; header on console, body in the log)", () => {
   const h = failureHarness({ wall: true, code: 0 });
   try {
     const r = h.run();
     assert.equal(r.status, 0);
-    assert.match(r.stderr, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+    assert.match(r.stderr, /The AFK run's automatic sync back onto main failed/);
+    assert.doesNotMatch(r.stderr, /Preserved branch:/, "the guide body is log-only (#263)");
+    const log = readFileSync(join(h.dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.match(log, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
   } finally {
     h.cleanup();
   }
@@ -439,7 +454,9 @@ test("e2e: no wall + exit 1 → the single pointer line, no invented guide, rc 1
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /AFK run exited 1 — human log: \.sandcastle\/logs\/afk\.log; the run's raw log tail is under \.sandcastle\/logs/);
+    // #263: the old short pointer line became the one-line finish signal on
+    // STDOUT (info, not warn) — the only catch-all console line, RC≠0 only.
+    assert.match(r.stdout, /AFK run finished — exit 1 \(details: \.sandcastle\/logs\/afk\.log\)/);
     assert.ok(!r.stderr.includes("Preserved branch"), "no guide for a non-sync failure");
     assert.ok(keptCaptures(h.dir).length === 0, "the capture dir is cleaned up when nothing matched");
   } finally {
@@ -478,12 +495,15 @@ test("e2e: dirty clone at launch → the preflight refuses BEFORE the run (the #
   }
 });
 
-test("e2e: wall on STDOUT (fd uncertainty belt) → scan still catches it", () => {
+test("e2e: wall on STDOUT (fd uncertainty belt) → scan still catches it (guide: header on console, body in the log)", () => {
   const h = failureHarness({ wall: true, code: 1, fd: 1 });
   try {
     const r = h.run();
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
+    assert.match(r.stderr, /The AFK run's automatic sync back onto main failed/);
+    assert.doesNotMatch(r.stderr, /Preserved branch:/, "the guide body is log-only (#263)");
+    const log = readFileSync(join(h.dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.match(log, /Preserved branch: sandcastle\/20261021-120510-f63f43/);
   } finally {
     h.cleanup();
   }

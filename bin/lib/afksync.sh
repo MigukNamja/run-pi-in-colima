@@ -27,8 +27,10 @@
 #     signature AND yields the preserved branch name on stdout. Anything
 #     else is rc 1 (not our shape — the launcher prints one short pointer
 #     line instead of inventing a diagnosis).
-#   - afksync_guide prints to STDERR only (the wall already went to stderr;
-#     the guide must be the last thing on screen next to it). The mid-merge
+#   - afksync_guide dispatches the recovery guide (#263): with a LOG arg the
+#     full text appends to the human log and the console keeps only the
+#     1-line header; without one it falls back to printing the full text to
+#     STDERR (the pre-#263 behavior — verbose, never silent). The mid-merge
 #     bit is computed by the caller (`git rev-parse -q --verify MERGE_HEAD`)
 #     so tests don't need a git repo.
 #   - The diagnostic gold is step 1: the HUMAN runs `git merge <branch>` and
@@ -115,44 +117,66 @@ afksync_scan() {
   return 0
 }
 
-# afksync_guide BRANCH MID_MERGE
-#   Prints the recovery guide to stderr. BRANCH is the preserved temp branch
-#   (from afksync_scan); MID_MERGE is 1 when the caller found MERGE_HEAD set
-#   in the host clone (the failed merge left the clone mid-merge — the state
-#   the upstream message's own retry instructions silently break on), 0 when
-#   clean. Step 0 tailors its verdict to the bit; steps 1–3 are the humane
-#   version of the upstream wall's runbook, with the ordering pinned: the
-#   branch is deleted ONLY after the merge has landed, and the #158 pointer
-#   tells the human what evidence the root-cause diagnosis still needs.
-afksync_guide() {
+# afksync_guide_text BRANCH MID_MERGE
+#   The recovery guide's full text on STDOUT — the ONE definition of the
+#   content, byte-identical to the pre-#263 stderr stream. BRANCH is the
+#   preserved temp branch (from afksync_scan); MID_MERGE is 1 when the caller
+#   found MERGE_HEAD set in the host clone (the failed merge left the clone
+#   mid-merge — the state the upstream message's own retry instructions
+#   silently break on), 0 when clean. Step 0 tailors its verdict to the bit;
+#   steps 1–3 are the humane version of the upstream wall's runbook, with the
+#   ordering pinned: the branch is deleted ONLY after the merge has landed,
+#   and the #158 pointer tells the human what evidence the root-cause
+#   diagnosis still needs.
+afksync_guide_text() {
   local branch="$1" mid="$2"
-  printf '%s\n' "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch." >&2
-  printf '%s\n' "    The upstream runner swallows git's real error; these steps recover it. Nothing has been deleted." >&2
-  printf '%s\n' "" >&2
-  printf '%s\n' "    Preserved branch: ${branch}" >&2
-  printf '%s\n' "" >&2
-  printf '%s\n' "    Step 0 — check whether the failed merge left your clone mid-merge:" >&2
-  printf '%s\n' "        git rev-parse -q --verify MERGE_HEAD" >&2
+  printf '%s\n' "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch."
+  printf '%s\n' "    The upstream runner swallows git's real error; these steps recover it. Nothing has been deleted."
+  printf '%s\n' ""
+  printf '%s\n' "    Preserved branch: ${branch}"
+  printf '%s\n' ""
+  printf '%s\n' "    Step 0 — check whether the failed merge left your clone mid-merge:"
+  printf '%s\n' "        git rev-parse -q --verify MERGE_HEAD"
   if [[ "$mid" == 1 ]]; then
-    printf '%s\n' "      It IS mid-merge — finish it (resolve, git add, git commit) or undo it (git merge --abort) FIRST:" >&2
+    printf '%s\n' "      It IS mid-merge — finish it (resolve, git add, git commit) or undo it (git merge --abort) FIRST:"
   else
-    printf '%s\n' "      (Clean — no half-done merge. Continue.)" >&2
+    printf '%s\n' "      (Clean — no half-done merge. Continue.)"
   fi
-  printf '%s\n' "" >&2
-  printf '%s\n' "    Step 1 — run the merge yourself; this time git prints WHY it failed:" >&2
-  printf '%s\n' "        git merge ${branch}" >&2
-  printf '%s\n' "" >&2
-  printf '%s\n' "    Step 2 — react to what git said:" >&2
-  printf '%s\n' "        conflict           → resolve the marked files, git add them, git commit" >&2
-  printf '%s\n' "        uncommitted/dirty  → commit or stash your local changes first, then retry the merge" >&2
-  printf '%s\n' "        index.lock exists  → make sure no git process is running, then remove .git/index.lock and retry" >&2
-  printf '%s\n' "" >&2
-  printf '%s\n' "    Step 3 — once the merge has landed, remove the preserved branch:" >&2
-  printf '%s\n' "        git branch -D ${branch}" >&2
-  printf '%s\n' "" >&2
-  printf '%s\n' "    Then re-run ./bin/afk.sh when convenient. If the merge keeps failing, paste" >&2
-  printf '%s\n' "    git log --oneline -3 ${branch} on issue #158 — that is the evidence the" >&2
-  printf '%s\n' "    root-cause diagnosis (the needs-info runbook there) still needs." >&2
+  printf '%s\n' ""
+  printf '%s\n' "    Step 1 — run the merge yourself; this time git prints WHY it failed:"
+  printf '%s\n' "        git merge ${branch}"
+  printf '%s\n' ""
+  printf '%s\n' "    Step 2 — react to what git said:"
+  printf '%s\n' "        conflict           → resolve the marked files, git add them, git commit"
+  printf '%s\n' "        uncommitted/dirty  → commit or stash your local changes first, then retry the merge"
+  printf '%s\n' "        index.lock exists  → make sure no git process is running, then remove .git/index.lock and retry"
+  printf '%s\n' ""
+  printf '%s\n' "    Step 3 — once the merge has landed, remove the preserved branch:"
+  printf '%s\n' "        git branch -D ${branch}"
+  printf '%s\n' ""
+  printf '%s\n' "    Then re-run ./bin/afk.sh when convenient. If the merge keeps failing, paste"
+  printf '%s\n' "    git log --oneline -3 ${branch} on issue #158 — that is the evidence the"
+  printf '%s\n' "    root-cause diagnosis (the needs-info runbook there) still needs."
+  return 0
+}
+
+# afksync_guide BRANCH MID_MERGE [LOG]
+#   Dispatches the guide (#263): with LOG set — the launcher's call — the
+#   full text appends to the human log (best-effort, never fails the
+#   launcher) and the console keeps ONLY the 1-line header; the same header
+#   shape is what the console filter admits from the runner's chains, so the
+#   console view is identical either way. Without LOG the pre-#263 behavior
+#   stands — the full text to stderr — as the no-log-sink fallback (fail
+#   open: verbose, never silent; never the production path).
+afksync_guide() {
+  local branch="$1" mid="$2" log="${3:-}" text
+  text="$(afksync_guide_text "$branch" "$mid")" || text=""
+  if [[ -n "$log" ]]; then
+    printf '%s\n' "$text" >>"$log" 2>/dev/null || true   # the log keeps the full guide
+    printf '%s\n' "${text%%$'\n'*}" >&2                    # the console keeps only the header
+  else
+    printf '%s\n' "$text" >&2
+  fi
   return 0
 }
 

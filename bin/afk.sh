@@ -41,9 +41,11 @@
 # the per-run log is branch-stable and append-mode, so a byte-0 tail replayed
 # every prior run's banner shapes through today's title map — the
 # "[title unresolved]"/replayed-banners divergence this launcher fixes). And
-# the console mirrors the human log at the end too (#253): every post-run
-# sink (run-end report, sync-failed banner, rotation pointer) prints the
-# exact lines it appended, once per sink. A SUCCESSFUL run
+# the console is a FILTERED view of the human log (#263): a fourth afklog.awk
+# stage (mode=console) closes every terminal-feeding stream — both child
+# chains, the per-run-log tail, the post-run sink echoes — admitting only the
+# four signals (issue picked, issue closed, one line per error, run finished);
+# the log keeps every byte. A SUCCESSFUL run
 # then rotates the finished human log to a timestamped archive
 # (bin/lib/afklogrotate.sh, #233: keep-last-10) and leaves a one-line pointer,
 # so no launch starts against a previous run's transcript; failure paths
@@ -168,7 +170,7 @@ pi_state_fresh "$PISTATE" "$MANIFEST" || PI_DRIFTED=1
 # --- state written only after a fully verified build, so a failed build
 # --- retries next time) ----------------------------------------------
 if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H" && pi_state_fresh "$PISTATE" "$MANIFEST"; then
-  info "AFK image $IMG is up to date — skipping build. (Force: ./bin/afk.sh --rebuild)"
+  : # #263: the up-to-date launch prints ONE console line (below); this note is collapsed into it.
 else
   FORCE="$REBUILD"
   if [[ "$PI_DRIFTED" -eq 1 ]]; then
@@ -207,7 +209,8 @@ else
 fi
 
 # --- AFK: works the ticket queue headlessly --------------------------------------
-info "AFK run starting (image: $IMG): npx tsx .sandcastle/main.mts"
+# #263: no console line here — the launch's ONE line prints below, after the
+# preflight has had its say (a refused launch must not announce a start).
 source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/afkreport.sh \
@@ -239,7 +242,7 @@ export AFKREPORT_BASE
 # logs stay the authoritative per-run record). The decorator (afklog.awk,
 # test-pinned) only ever ADDS banner lines: the tee FIRST in each chain fills
 # the raw capture the sync scan greps (#158/#162) — signatures can never be
-# mangled — and the LAST tee is the sole thing that prints to the terminal.
+# mangled — the LAST tee fills the human log; a #263 FOURTH stage (mode=console) filters the terminal.
 AFKLOG=.sandcastle/logs/afk.log
 AFKLOG_AWK=bin/lib/afklog.awk
 [[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
@@ -295,7 +298,9 @@ RULE55=$(printf '━%.0s' {1..55})
   printf '%s\n' "$RULE55"
   printf '%s\n' ""
 } > "$AFKLOG"
-info "human-readable run log: tail -F $AFKLOG"
+# #263: the ONE steady-state launch line — the skip-build note, the old
+# run-starting banner and the log pointer collapse into it.
+info "AFK run starting (image $IMG) — human log: $AFKLOG"
 # #162: the runner's sync merge onto main fails upstream with git's real
 # error swallowed — a (FiberFailure) SyncError wall whose embedded retry
 # runbook breaks on a mid-merge state. So: no exec (there must be a post-run
@@ -371,18 +376,20 @@ for _lg in .sandcastle/logs/*.log; do
   _lgsz="$(wc -c <"$_lg" 2>/dev/null)" || _lgsz=0
   printf '%s\t%s\n' "$_lg" "$_lgsz" >> "$AFKLOG_PRESZ"
 done
-# R2 (#253) post-run sink echo: the sinks that append the human log after the
-# child exits (run-end report, sync-failed banner, rotation pointer) print
-# their lines to the log ONLY — the reporter's verbatim ask is a console that
-# mirrors the log, so the launcher re-prints the exact bytes each sink
-# appended (tail from a size sampled immediately before the sink ran; the
-# same 1-based -c +K edge as R1). Reads only — the log receives every line
-# exactly once.
+# R2 (#253) post-run sink echo, filtered (#263): the sinks that append the
+# human log after the child exits (run-end report, sync-failed banner) are
+# re-printed (tail from a size sampled immediately before the sink ran; the
+# same 1-based -c +K edge as R1) THROUGH the mode=console filter. Fail-open
+# (#263): a failing filter — or one that legitimately admits nothing —
+# degrades to the unfiltered tail (verbose, never silent). Reads only — the
+# log receives every line exactly once; (command substitution eats trailing
+# blank lines — a console-view nicety only, the log's bytes are untouched).
 _afklog_echo_since() { # $1 = log path, $2 = byte size sampled before the sink ran
-  local now
+  local now out
   now="$(wc -c <"$1" 2>/dev/null)" || now=0
   if (( now > $2 )); then
-    tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null || true   # best-effort mirror: the log keeps its copy regardless
+    out="$(tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null | awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK" 2>/dev/null)" || out=""
+    if [[ -n "$out" ]]; then printf '%s\n' "$out"; else tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null || true; fi
   fi
   return 0
 }
@@ -408,16 +415,19 @@ _afklog_echo_since() { # $1 = log path, $2 = byte size sampled before the sink r
     [[ -n "$_pre" ]] || _pre=0
     sh -c 'echo $$ >"$1"; exec tail -c +"$3" -F -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" "$((_pre + 1))" 2>/dev/null \
       | awk $AFKLOG_AWK_W -v mode=select -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" \
-      | { tee -a "$AFKLOG"; touch "$RUNLOG_DRAINED"; }
+      | tee -a "$AFKLOG" \
+      | { awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK"; touch "$RUNLOG_DRAINED"; }
   fi
-) &
+# #263 RC-2: the watcher subshell's own stderr lands in the human log, not
+# on the console — bash job notices ("Terminated"/"Done") are plumbing.
+) 2>>"$AFKLOG" &
 TAILWATCH_PID=$!
 # The procsubs are forked BEFORE their fd is redirected, so the tee inside
 # sees the ORIGINAL stdout/stderr — live streaming is preserved, not looped.
 # tee -a on both: two appends never truncate each other regardless of open
 # order; line interleaving between the streams is approximate — irrelevant
 # to a signature grep.
-npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
+npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" | awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" | awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK" >&2; touch "$DONEF") || RC=$?
 # bash does not wait for process substitutions — give BOTH tees a moment to
 # finish draining before the run-end report appends (#181: a report racing
 # the stdout chain would interleave with the log's tail) and before scanning
@@ -438,7 +448,7 @@ if [[ -e "$RUNLOG_TAILPID" ]]; then
 fi
 kill "$TAILWATCH_PID" 2>/dev/null || true
 [[ -e "$RUNLOG_TAILPID" ]] && kill "$(cat "$RUNLOG_TAILPID" 2>/dev/null)" 2>/dev/null || true
-wait "$TAILWATCH_PID" 2>/dev/null || true
+( wait "$TAILWATCH_PID" 2>/dev/null ) || true   # #263 RC-2: the reaping notice is silenced too (belt-and-braces for a still-polling watcher)
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
   rm -rf "$AFKSYNC_WORK"
   exit "$RC"   # Ctrl-C / TERM — the child already reported; not a failure to explain
@@ -447,40 +457,29 @@ if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
   if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then MID=1; else MID=0; fi
   _rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
   afkreport_sync_failed "$SYNC_BRANCH" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"   # #181: the human log states the failed sync deterministically
-  _afklog_echo_since "$AFKLOG" "$_rsz"   # R2 (#253): the console mirrors the banner — the log keeps the only append
-  afksync_guide "$SYNC_BRANCH" "$MID"
+  _afklog_echo_since "$AFKLOG" "$_rsz"   # R2 (#253), filtered (#263): the console mirrors the banner's signals — the log keeps the only append
+  afksync_guide "$SYNC_BRANCH" "$MID" "$AFKLOG"   # #263: the full guide appends to the log; the console keeps the 1-line header
   warn "captured run output kept at $ERRCAP — paste it on the issue if you report the failure."
   exit "$RC"   # capture deliberately NOT deleted: it is the evidence (#158's steps 0–6 need it)
 fi
 # #181: the deterministic run-end report — per-issue close banners + summary
 # derived from the synced commit subjects, tracker state best-effort via gh.
-# Never fails the launcher: the module guards every fallible step. R2 (#253):
-# the report also reaches the console — the same bytes, echoed from the log,
-# once per sink.
+# Never fails the launcher: the module guards every fallible step. R2 (#253),
+# filtered (#263): the report echoes through the console filter — signals only.
 _rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
 afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
-_afklog_echo_since "$AFKLOG" "$_rsz"   # R2 (#253): the console mirrors the report — the log keeps the only append
-info "run-end report appended to $AFKLOG"
+_afklog_echo_since "$AFKLOG" "$_rsz"   # R2 (#253), filtered (#263): the console mirrors the report's signals only — the log keeps every byte
 # #233: a successful run's finished transcript must not present itself as
 # current — rotate it to a timestamped archive (keep-last-10) and leave the
 # one-line pointer a held `tail -F` sees appear. Success path ONLY: Ctrl-C/TERM
 # and the failed-sync path exited above with the log untouched (evidence, R4);
 # a non-zero-but-synced run keeps its content too. Never fails the launcher.
 if [[ "$RC" -eq 0 ]]; then
-  afklogrotate_run "$AFKLOG"
-  # R2 (#253): the fresh log's sole line is the pointer the module appended —
-  # echo it so the console mirrors the rotation too. A failed rotate (already
-  # warned by the module) leaves the finished content in place, whose first
-  # line is the ━ header — never pointer-shaped, never echoed.
-  if [[ -f $AFKLOG ]]; then
-    _ptr="$(head -n 1 "$AFKLOG" 2>/dev/null)" || _ptr=""
-    case $_ptr in
-      ◀\ previous\ run\ archived\ to\ afk-*.log\ at\ *) printf '%s\n' "$_ptr" ;;
-    esac
-  fi
+  afklogrotate_run "$AFKLOG"   # #263: the rotation pointer stays log-only — the console's run-finished signal is the RUN END echo
 fi
 rm -rf "$AFKSYNC_WORK"
 if [[ "$RC" -ne 0 ]]; then
-  warn "AFK run exited $RC — human log: $AFKLOG; the run's raw log tail is under .sandcastle/logs/ (path printed above at start)."
+  # #263 signal 4: a non-zero exit (a banner-less crash included) is never silent.
+  info "AFK run finished — exit $RC (details: $AFKLOG)"
 fi
 exit "$RC"

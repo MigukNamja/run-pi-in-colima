@@ -19,6 +19,14 @@
 // relayed verbatim and compared byte-for-byte against a direct CLI run in
 // the same tree); catch-reconcile with the branch surviving; the
 // merge-then-delete ordering; and the main.mts/launcher wiring pins.
+// #263 RC-1: execFileSync without an explicit stdio tees a child's stderr to
+// the parent's stderr while ALSO capturing it — a failed git/preflight used
+// to print its raw error once directly on the console and a second
+// (indented) copy inside the refusal. The RC-1 cases below run the module in
+// a CHILD node process so the parent's stderr is observable: the console
+// must carry only what the module itself prints (raw duplicates at column 0
+// are the leak), and the captures (e.stderr) must stay fully populated — the
+// refusal embeds git's real output and the non-ff classification depends on it.
 //
 // Misses: the real runner (the module is tested directly, bare node); a
 // mid-merge race between the preflight and the merge (single-threaded
@@ -217,6 +225,61 @@ test("non-ff (main moved during the run): classified from the captured merge std
     assert.match(stderr, new RegExp(`git log --oneline ${BRANCH.replace("/", "\\/")}\\.\\.\\.?`));
     assert.match(stderr, /merge by hand/);
     assert.match(stderr, /never rebases or force-merges/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- #263 RC-1: the parent's stderr carries the refusal ONCE, never the raw
+// child-stream dup; the captures stay populated -------------------------------
+
+function runSyncInChild(h) {
+  const f = join(h.dir, "sync-child.mjs");
+  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(ROOT, ".sandcastle", "afksync.mjs"))};
+const r = await endOfRunSync({ repoRoot: process.argv[2] });
+process.stdout.write(JSON.stringify(r));
+`);
+  const r = spawnSync(process.execPath, [f, h.dir], { cwd: h.dir, encoding: "utf8" });
+  rmSync(f, { force: true });
+  assert.equal(r.status, 0, `child failed: ${r.stderr}`);
+  return { result: JSON.parse(r.stdout), stderr: r.stderr };
+}
+
+const countOf = (s, re) => (s.match(re) ?? []).length;
+
+test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr exactly once (indented), never raw; e.stderr stays populated", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
+    const { result, stderr } = runSyncInChild(h);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "preflight");
+    // the capture stays populated: the module's refusal relay carries the
+    // preflight's named repair verbatim (indented), exactly once
+    assert.ok(result.detail.includes("uncommitted changes in this clone"), `detail: ${result.detail}`);
+    assert.equal(countOf(stderr, /end-of-run sync refused/g), 1, `refusal header once, whole stderr:\n${stderr}`);
+    assert.equal(countOf(stderr, /uncommitted changes in this clone/g), 1, `the repair appears once, whole stderr:\n${stderr}`);
+    assert.match(stderr, /^ {4}uncommitted changes in this clone/m, "the one occurrence is the guide's indented relay");
+    assert.doesNotMatch(stderr, /^uncommitted changes in this clone/m, "the raw child-stream dup at column 0 is the #263 leak — gone");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#263 RC-1 non-ff refusal: git's real output reaches the parent's stderr exactly once (indented), never raw; the classification still works", async () => {
+  const h = fixture();
+  try {
+    h.commitOn(); // forked from base
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const { result, stderr } = runSyncInChild(h);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "non-ff", "the classification proves merge stderr stayed captured");
+    assert.equal(countOf(stderr, /fatal: Not possible to fast-forward/g), 1, `git's real output once, whole stderr:\n${stderr}`);
+    assert.match(stderr, /^ {4}fatal: Not possible to fast-forward/m, "the one occurrence is the guide's indented relay");
+    assert.doesNotMatch(stderr, /^fatal: /m, "the raw child-stream dup at column 0 is the #263 leak — gone");
   } finally {
     h.cleanup();
   }

@@ -56,7 +56,12 @@ export const STAGING_BRANCH = "afk/staging";
 // Never throws: { status, stdout, stderr } for any git exit.
 function git(args, cwd) {
   try {
-    const r = execFileSync("git", args, { cwd, encoding: "utf8" });
+    // #263 RC-1: without an explicit stdio, node TEES a child's stderr to the
+    // parent's stderr while ALSO capturing it — a failed git printed its raw
+    // error once directly to the console and a second (indented) copy inside
+    // the refusal. Piping all three streams keeps the console to what the
+    // module itself prints; the capture (e.stderr) stays fully populated.
+    const r = execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { status: 0, stdout: r, stderr: "" };
   } catch (e) {
     return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? String(e?.message ?? e) };
@@ -67,7 +72,9 @@ function git(args, cwd) {
 // on refusal stderr is the module's named repair, relayed verbatim.
 function preflight(syncPath, root) {
   try {
-    execFileSync("bash", [syncPath, "--preflight"], { cwd: root, encoding: "utf8" });
+    // #263 RC-1: same stdio discipline as git() — a preflight refusal must
+    // reach the console only through the refusal text, never as a raw dup.
+    execFileSync("bash", [syncPath, "--preflight"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: true, stderr: "" };
   } catch (e) {
     return { ok: false, stderr: (e?.stderr ?? "").trim() || String(e?.message ?? e) };

@@ -22,6 +22,28 @@
 # child-stream contract and stays untouched for the capture/tee chains; the
 # startup-pair rewrite is likewise child-stream-only and never fires here.
 #
+# mode=console (#263) — the CONSOLE filter, the launcher's fourth stage. The
+# human log keeps every byte (its decorators run upstream of this stage); this
+# mode decides what the TERMINAL shows, and the #263 contract is four signals:
+#   1. issue picked        ▶ ISSUE #N : title
+#   2. issue closed        ✓/✔/⏸/✘ ISSUE #N …   (both check glyphs — the
+#      decorated close banner uses ✓ (U+2713, #193) and the run-end report's
+#      synced-issue line uses ✔ (U+2714, afkreport.sh); #261 unifies glyphs)
+#   3. one line per error  the guard/rejection 1-liners and the refusal/guide
+#                          headers (bounded prefix `==> The AFK run` — NEVER a
+#                          bare `^==> `, which is ordinary launcher info)
+#   4. run finished        ■ RUN END …
+# Everything else is dropped — rules, blanks, ▶ ITERATION, ■ QUEUE DRAINED,
+# the `agent branch:` pointer, the `iteration i/N` companion line (dropped by
+# design — it is decoration the console never shows), indented guide bodies,
+# hint:/fatal: lines, the ◀ rotation pointer. Admission is PREFIX-matched on
+# the producers' exact renders above — stateless: no variable is read or
+# written, so the same input yields the same output on every invocation. A
+# stage wired with this mode but missing -v titlemap is correct: titles never
+# enter here (the banner payload lines already carry them upstream). Fail-open
+# posture (the launcher's job, #263): a missing or failing stage degrades to
+# an unfiltered console — verbose, never silent.
+#
 # Known shapes → banner (blank line, ━×55 rule, payload line(s), rule, blank):
 #   ^Iteration i/N$                                      (runner heartbeat —
 #     → "▶ ITERATION i/N"  deterministic, present even when the agent
@@ -103,6 +125,17 @@ BEGIN {
     }
     close(titlemap)
   }
+}
+
+# mode=console (#263): admit the four signals by prefix, drop everything
+# else. Placed FIRST after BEGIN so no other rule can fire in this mode.
+mode == "console" {
+  if (index($0, "▶ ISSUE ") == 1 || index($0, "✓ ISSUE ") == 1 || \
+      index($0, "✔ ISSUE ") == 1 || index($0, "⏸ ISSUE ") == 1 || \
+      index($0, "✘ ISSUE ") == 1 || index($0, "■ RUN END ") == 1 || \
+      index($0, "==> The AFK run") == 1 || index($0, "AFK guard: ") == 1 || \
+      index($0, "AFK run rejected: ") == 1) { print; fflush() }
+  next
 }
 
 # Runner heartbeat — the deterministic boundary. toupper keeps the source's

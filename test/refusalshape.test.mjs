@@ -35,8 +35,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { buildCtxFromRepo, glossaryHas, README_HEADING, TEETH, traceAll, traceSite } from "./lib/doctrace.mjs";
 
 const R = (p) => resolve(import.meta.dirname, "..", p);
@@ -209,11 +210,16 @@ test("#166 tier data guard: overrides narrow to Tier 1, never widen a one-liner 
   }
 });
 
-test("#166 exemplar control: afksync_guide's live output carries all four Tier-2 parts", () => {
+test("#166 exemplar control: afksync_guide's live output carries all four Tier-2 parts (#263: in the LOG — the console keeps the 1-line header)", () => {
   const lib = R("bin/lib/afksync.sh");
-  const r = spawnSync("bash", ["-c", 'die() { exit 9; }; source "$1"; afksync_guide "sandcastle/20261021-120510-f63f43" 0', "bash", lib], { encoding: "utf8" });
+  const logf = join(mkdtempSync(join(tmpdir(), "refusalshape-")), "afk.log");
+  const r = spawnSync("bash", ["-c", 'die() { exit 9; }; source "$1"; afksync_guide "sandcastle/20261021-120510-f63f43" 0 "$2"', "bash", lib, logf], { encoding: "utf8" });
   assert.equal(r.status, 0);
-  const out = r.stderr;
+  // the console keeps only the header 1-liner (#263); the full guide — the
+  // Tier-2 parts' home — appends to the human log
+  assert.match(r.stderr, /The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch/);
+  assert.ok(!r.stderr.includes("Preserved branch:"), "the guide body is log-only under #263");
+  const out = readFileSync(logf, "utf8");
   assert.ok(hasSteps(out), `no steps in:\n${out}`);
   assert.ok(hasEvidence(out), `no evidence in:\n${out}`);
   assert.ok(hasAction(out), `no next action in:\n${out}`);
