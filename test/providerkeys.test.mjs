@@ -472,8 +472,10 @@ test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () 
   // #129: the launchers phase module renders BOTH launchers now (the afk.sh
   // render left the AFK phase module).
   const src = readFileSync(LAUNCHERS, "utf8");
-  const afk = src.match(/render_template bin\/afk\.sh[^;]*?;/s)?.[0] ?? "";
-  const tui = src.match(/render_template bin\/tui\.sh[^;]*?;/s)?.[0] ?? "";
+  const renderCall = (launcher) =>
+    src.match(new RegExp(`render_template bin/${launcher}\\.sh[\\s\\S]*?\\|\\| die`))?.[0] ?? "";
+  const afk = renderCall("afk");
+  const tui = renderCall("tui");
   assert.match(afk, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "afk.sh render must bake the derived names");
   assert.match(tui, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "tui.sh render must bake the derived names");
   for (const [name, tpl] of [["afk.sh.tpl", readFileSync(TPL_AFK, "utf8")], ["tui.sh.tpl", readFileSync(TPL_TUI, "utf8")]]) {
