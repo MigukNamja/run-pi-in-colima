@@ -215,6 +215,70 @@ test("chief.sh start: the tailnet key is gate-required fail-closed (ADR-0015) �
   runVerb(sb, "stop");
 });
 
+test("chief.sh start with HERDR_SOCKET_PATH absent everywhere refuses loudly (regression #281: set -e × command-substitution status)", (t) => {
+  const sb = makeSandbox(t);
+  writeFileSync(join(sb.sc, ".env"), 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\n');
+  const env = { ...sb.env };
+  delete env.HERDR_SOCKET_PATH;
+  delete env.CHIEF_SOCKET_PATH;
+  const r = spawnSync("bash", [CHIEF_SH, "start"], { env, encoding: "utf8", timeout: 30000 });
+  assert.notEqual(r.status, 0, "the start must refuse — an unresolved socket path is fatal");
+  assert.match(r.stderr, /herdr socket path unresolved/, "the refusal is the named one at the end of the fallback chain, never a silent set -e exit");
+  assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
+});
+
+test("chief_env_get contract: absent key and vanished .env both yield empty output + status 0 (#281)", (t) => {
+  const sb = makeSandbox(t);
+  const env = { ...sb.env };
+  delete env.HERDR_SOCKET_PATH;
+  const script = [
+    `source '${CHIEF_SH}' >/dev/null 2>&1`,
+    "out=$(chief_env_get ABSENT_KEY); s1=$?",
+    `rm -f '${join(sb.sc, ".env")}'`,
+    "out2=$(chief_env_get GREENPT_API_KEY); s2=$?",
+    'printf "s1=%s out=[%s] s2=%s out2=[%s]" "$s1" "$out" "$s2" "$out2"',
+  ].join("\n");
+  const r = spawnSync("bash", ["-c", script], { env, encoding: "utf8", timeout: 15000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "s1=0 out=[] s2=0 out2=[]", "absent key ⇒ 0/empty; vanished file ⇒ 0/empty — a bare assignment under set -e survives");
+});
+
+test("chief_docker_run_args: a post-preflight provider-key walk failure dies named, never silently (#281 sweep)", (t) => {
+  const sb = makeSandbox(t);
+  const script = [
+    `source '${CHIEF_SH}' >/dev/null 2>&1`,
+    `printf '{broken' > '${join(sb.sc, "models.json")}'`,
+    `mkdir -p '${sb.chiefDir}'`,
+    `printf '1234' > '${join(sb.chiefDir, "proxy.port")}'`,
+    `chief_token_env=deadbeef`,
+    `chief_docker_run_args >/dev/null`,
+  ].join("\n");
+  const r = spawnSync("bash", ["-c", script], { env: sb.env, encoding: "utf8", timeout: 15000 });
+  assert.notEqual(r.status, 0, "the walk failure must be fatal");
+  assert.match(r.stderr, /provider key-name walk failed/, "the refusal names itself instead of a silent set -e exit");
+});
+
+test("chief_build_if_needed: an unreadable Dockerfile.chief dies named at hash time, never silently (#281 sweep)", (t) => {
+  const sb = makeSandbox(t);
+  const script = [
+    `source '${CHIEF_SH}' >/dev/null 2>&1`,
+    `rm -f '${join(sb.root, "Dockerfile.chief")}'`,
+    `chief_build_if_needed >/dev/null`,
+  ].join("\n");
+  const r = spawnSync("bash", ["-c", script], { env: sb.env, encoding: "utf8", timeout: 15000 });
+  assert.notEqual(r.status, 0, "the hash failure must be fatal");
+  assert.match(r.stderr, /image hash compute failed/, "the refusal names itself instead of a silent set -e exit");
+});
+
+test("chief.sh start with an unparseable models.json refuses loudly and names it (no docker run)", (t) => {
+  const sb = makeSandbox(t);
+  writeFileSync(join(sb.sc, "models.json"), "{not json");
+  const r = runVerb(sb, "start");
+  assert.notEqual(r.status, 0, "a broken models.json is fatal at preflight");
+  assert.match(r.stderr, /models\.json unreadable as JSON/, "the preflight refusal names the file");
+  assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
+});
+
 test("chief.sh: the gate is scoped to start-like paths — stop/status/logs work with NO tailnet key (a rotated key never strands a running chief, ADR-0015)", (t) => {
   const sb = makeSandbox(t);
   runVerb(sb, "start");

@@ -51,8 +51,10 @@ chief_audit() { # chief_audit ACTION_CLASS TARGET DECISION [ORIGIN]
 # ─── The .env value loader (ADR-0002: values come ONLY from the gate file)
 chief_env_get() { # chief_env_get KEY — normalized value (quotes stripped once)
   local key="$1" line value
-  [[ -f $CHIEF_ENVF ]] || return 1
-  line="$(grep -E "^${key}=" "$CHIEF_ENVF" | head -n 1)" || return 1
+  if [[ -e $CHIEF_ENVF && ! -r $CHIEF_ENVF ]]; then
+    chief_die "$CHIEF_ENVF is not readable — fix its permissions (0600, gitignored), then re-run."
+  fi
+  line="$(grep -E "^${key}=" "$CHIEF_ENVF" 2>/dev/null | head -n 1 || true)"
   value="${line#*=}"
   # one matching quote pair stripped — the envcheck normalization in bash form
   if [[ ${#value} -ge 2 && ( "${value:0:1}" == '"' && "${value: -1}" == '"' || "${value:0:1}" == "'" && "${value: -1}" == "'" ) ]]; then
@@ -113,7 +115,8 @@ chief_preflight() {
 chief_build_if_needed() {
   source "$CHIEF_ROOT/bin/lib/imagebuild.sh" || chief_die "bin/lib/imagebuild.sh missing — run bin/init-repo.sh to provision, then re-run."
   local h
-  h="$(image_hash_compute "$CHIEF_DOCKERFILE")"
+  h="$(image_hash_compute "$CHIEF_DOCKERFILE")" \
+    || chief_die "image hash compute failed on $CHIEF_DOCKERFILE — cannot decide rebuild freshness; check the file and hashing tools, then re-run."
   if image_up_to_date "$CHIEF_IMAGE" "$CHIEF_HASH_FILE" "$h"; then
     chief_info "image $CHIEF_IMAGE up to date (hash matches $CHIEF_HASH_FILE) — skipping build"
     return 0
@@ -139,7 +142,8 @@ chief_run_token() {
 
 chief_proxy_start() {
   mkdir -p "$CHIEF_STATE_DIR" "$CHIEF_LOGS_DIR"
-  chief_token_env="$(chief_run_token)"
+  chief_token_env="$(chief_run_token)" \
+    || chief_die "chief token mint failed — node produced no token; check node, then re-run."
   : >"$CHIEF_PROXY_LOG"
   ( export CHIEF_SOCKET_PATH="$CHIEF_SOCKET_PATH" CHIEF_AUDIT_PATH="$CHIEF_AUDIT" \
       CHIEF_TOKEN="$chief_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
@@ -200,7 +204,8 @@ chief_docker_run_args() {
     -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
   )
   local k key_names
-  key_names="$(chief_provider_key_names)"
+  key_names="$(chief_provider_key_names)" \
+    || chief_die "provider key-name walk failed — check node and $CHIEF_MODELS, then re-run."
   if [[ -n $key_names ]]; then
     while IFS= read -r k; do
       [[ -n $k ]] || continue
