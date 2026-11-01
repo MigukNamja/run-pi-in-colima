@@ -245,19 +245,27 @@ const redGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: [
 // --- the pick rule ---------------------------------------------------------------
 
 test("#260 pick: lowest-numbered open ready-for-agent issue wins; blocked and tried tickets are skipped; an empty queue drains", async () => {
-  const gh = fakeGh({ issues: [{ number: 261, title: "b" }, { number: 260, title: "a" }, { number: 262, title: "c" }], blocked: { 261: 2 } });
-  const first = await pickNext(gh);
-  assert.equal(first.picked, true);
-  assert.equal(first.issue.number, 260, "lowest number with no open blocker");
-  const second = await pickNext(gh, { tried: new Set([260]) });
-  assert.equal(second.picked, true);
-  assert.equal(second.issue.number, 262, "the tried ticket is not re-picked");
-  const third = await pickNext(gh, { tried: new Set([260, 262]) });
-  assert.equal(third.picked, false);
-  assert.equal(third.reason, "no unblocked, untried ticket", "all remaining tickets blocked/tried → a distinguishable end");
-  const drained = await pickNext(fakeGh({ issues: [] }));
-  assert.equal(drained.picked, false);
-  assert.equal(drained.reason, "queue drained");
+  // The landed-subjects scan must see a fixture root, never the host's real
+  // history — once "#260:" reached main, a bare pickNext filtered #260 as
+  // already-landed and this test failed wherever it ran (the #264 disclosure).
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 261, title: "b" }, { number: 260, title: "a" }, { number: 262, title: "c" }], blocked: { 261: 2 } });
+    const first = await pickNext(gh, { repoRoot: h.dir });
+    assert.equal(first.picked, true);
+    assert.equal(first.issue.number, 260, "lowest number with no open blocker");
+    const second = await pickNext(gh, { repoRoot: h.dir, tried: new Set([260]) });
+    assert.equal(second.picked, true);
+    assert.equal(second.issue.number, 262, "the tried ticket is not re-picked");
+    const third = await pickNext(gh, { repoRoot: h.dir, tried: new Set([260, 262]) });
+    assert.equal(third.picked, false);
+    assert.equal(third.reason, "no unblocked, untried ticket", "all remaining tickets blocked/tried → a distinguishable end");
+    const drained = await pickNext(fakeGh({ issues: [] }));
+    assert.equal(drained.picked, false);
+    assert.equal(drained.reason, "queue drained");
+  } finally {
+    h.cleanup();
+  }
 });
 
 test("#260 pick: an issue whose `#N:` subject already reached main is never re-picked (the straggler check's job)", async () => {
