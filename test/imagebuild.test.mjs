@@ -383,10 +383,14 @@ test("image_build_maybe_forced forwards the Dockerfile argument on both paths", 
 });
 
 test("launchers delegate the hash write to image_ensure — no-op rebuilds never count fresh (ADR-0007)", () => {
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
+  assert.ok(lib.includes("image_ensure "), "launcherlib.sh must delegate the decision to image_ensure");
+  assert.equal(lib.split("image_ensure ").length - 1, 2, "launcherlib.sh: exactly one decision call per image kind");
+  assert.ok(!lib.includes("image_hash_write "), "launcherlib.sh: the hash write lives inside image_ensure, after the verified build (ADR-0007)");
   for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
     const src = readFileSync(tpl, "utf8");
-    assert.ok(src.includes("image_ensure "), `${tpl} must delegate the decision to image_ensure`);
-    assert.equal(src.split("image_ensure ").length - 1, 1, `${tpl}: exactly one decision call`);
+    assert.ok(src.includes("launcher_ensure_image "), `${tpl} must delegate via launcher_ensure_image`);
+    assert.equal(src.split("launcher_ensure_image ").length - 1, 1, `${tpl}: exactly one decision call`);
     assert.ok(!src.includes("image_hash_write "), `${tpl}: the hash write lives inside image_ensure, after the verified build (ADR-0007)`);
   }
 });
@@ -600,12 +604,17 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
 
 test("#283: the five call sites delegate the decision to image_ensure with their own image shape", () => {
   const read = (p) => readFileSync(resolve(import.meta.dirname, "..", p), "utf8");
-  assert.match(read("bin/lib/tpl/tui.sh.tpl"),
-    /image_ensure "\$IMG" "\$DF" "\$EPI" "\$HASHF" \.sandcastle\/\.pi-state "\$REBUILD"/,
-    "the interactive launcher must delegate verbatim");
-  assert.match(read("bin/lib/tpl/afk.sh.tpl"),
-    /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMG" "\$DF" "\$EPI" "\$HASHF" \.sandcastle\/\.pi-state-afk "\$REBUILD"/,
-    "the AFK launcher must delegate and pick the shared credential-matrix smoke battery");
+  assert.match(read("bin/lib/launcherlib.sh"),
+    /image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD"/,
+    "the interactive preflight must delegate verbatim");
+  assert.match(read("bin/lib/launcherlib.sh"),
+    /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD"/,
+    "the AFK preflight must delegate and pick the shared credential-matrix smoke battery");
+  for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
+    const src = read(tpl);
+    assert.equal((src.match(/launcher_ensure_image /g) || []).length, 1, `${tpl} delegates the image decision exactly once`);
+    assert.ok(!src.includes("image_hash_write"), `${tpl} must not write the hash itself (ADR-0007)`);
+  }
   assert.match(read("bin/lib/interactivebuild.sh"),
     /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0/,
     "the installer must delegate (its probe battery rides IMAGE_SMOKE)");

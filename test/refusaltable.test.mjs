@@ -10,16 +10,8 @@ const TABLE = R("bin/lib/sentences.sh");
 const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
 
 const CENSUS = {
-  SENT_REINIT_SHIPS_LIBS: { tui: 6, afk: 9 },
-  SENT_RUN_TO_PROVISION: { tui: 2, afk: 2 },
-  SENT_RUN_TO_PROVISION_MODELS: { tui: 1, afk: 1 },
-  SENT_REINIT_TAG_BUILDER: { tui: 1, afk: 1 },
-  SENT_DOCKER_CLI: { tui: 1, afk: 1 },
-  SENT_DOCKER_DAEMON: { tui: 1, afk: 1 },
-  SENT_STALE_TEMPLATE: { tui: 1, afk: 1 },
-  SENT_PIMIRROR_REFRESH: { tui: 1, afk: 1 },
-  SENT_NAME_VALUE: { tui: 1, afk: 1 },
-  SENT_NAME_EMPTY: { tui: 1, afk: 1 },
+  SENT_REINIT_SHIPS_LIBS: { tui: 2, afk: 5 },
+  SENT_RUN_TO_PROVISION: { tui: 0, afk: 1 },
 };
 
 function tableEntries() {
@@ -52,7 +44,7 @@ test("#170 the table exists and carries exactly the frozen census entries", () =
   assert.deepEqual(
     [...names].sort(),
     Object.keys(CENSUS).sort(),
-    "bin/lib/sentences.sh must carry exactly the 8 census entries — a missing entry is unfinished #170 migration; an extra entry is a new shared sentence that needs a conscious census bump",
+    "bin/lib/sentences.sh must carry exactly the 2 census entries — a missing entry is unfinished #170 migration; an extra entry is a new shared sentence that needs a conscious census bump (#285: the launcher-premium sentences moved into bin/lib/launcherlib.sh, which is shipped-static and never rendered)",
   );
 });
 

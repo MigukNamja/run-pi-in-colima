@@ -339,21 +339,23 @@ test("#126: env_assert_key_agreement refuses explicitly when node is absent (fai
   });
 });
 
-test("#126: both launcher templates call the same module checks in the same order — and no hand-copied blocks", () => {
+test("#126: both launcher templates call the shared preflight, which owns the module-check order — no hand-copied blocks", () => {
   const seq = [
     /env_check_permissions "\$ENVF"/,
-    /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/,
+    /env_require_provider_keys "\$ENVF" "\$@"/,
     /env_require_key "\$ENVF" GH_TOKEN/,
-    /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/,
+    /env_assert_key_agreement "\$MODELS" "\$@"/,
   ];
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
+  let last = -1;
+  for (const re of seq) {
+    const i = lib.search(re);
+    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → env_require_provider_keys → env_require_key GH_TOKEN → env_assert_key_agreement, in that order (missing: ${re})`);
+    last = i;
+  }
   for (const tpl of [TPL_AFK, TPL_TUI]) {
     const src = readFileSync(tpl, "utf8");
-    let last = -1;
-    for (const re of seq) {
-      const i = src.search(re);
-      assert.ok(i > last, `${tpl} must call env_check_permissions → env_require_provider_keys → env_require_key GH_TOKEN → env_assert_key_agreement, in that order (missing: ${re})`);
-      last = i;
-    }
+    assert.ok(/launcher_preflight __PROVIDER_KEY_NAMES__/.test(src), `${tpl} must delegate the preflight to launcherlib (launcher_preflight __PROVIDER_KEY_NAMES__)`);
     for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED"]) {
       assert.ok(!src.includes(gone), `${tpl} must not keep the hand-copied ${gone} block — the module owns the check (#126)`);
     }
@@ -581,29 +583,33 @@ test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launc
 });
 
 test("AFK launcher preflight gates via the module — the four module-owned checks, no hand-copied blocks (#126)", () => {
-  const src = readFileSync(AFK, "utf8");
-  assert.match(src, /source bin\/lib\/envcheck\.sh/, "afk.sh must source the shipped lib");
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
+  assert.match(lib, /source bin\/lib\/envcheck\.sh/, "launcherlib.sh must source the shipped lib");
   let last = -1;
   for (const re of [
     /env_check_permissions "\$ENVF"/,
-    /env_require_provider_keys "\$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/,
+    /env_require_provider_keys "\$ENVF" "\$@"/,
     /env_require_key "\$ENVF" GH_TOKEN/,
-    /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/,
+    /env_assert_key_agreement "\$MODELS" "\$@"/,
   ]) {
-    const i = src.search(re);
-    assert.ok(i > last, `afk.sh must call the module checks in order (missing: ${re})`);
+    const i = lib.search(re);
+    assert.ok(i > last, `launcherlib.sh must call the module checks in order (missing: ${re})`);
     last = i;
   }
-  for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", 'env_require_key "$ENVF" "$k"']) {
-    assert.ok(!src.includes(gone), `afk.sh must not keep the hand-copied ${gone} block (#126)`);
+  for (const launcher of [AFK, resolve(import.meta.dirname, "..", "bin", "tui.sh")]) {
+    const src = readFileSync(launcher, "utf8");
+    assert.match(src, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, `${launcher} must pass the provider keys to the shared preflight`);
   }
-  assert.ok(!src.includes("env_secret_problem"), "no inline classification remains in the launcher");
-  assert.ok(!src.includes("placeholder $k in $ENVF"), "the old inline per-classification die messages must be gone");
-  assert.ok(!src.includes("!= PASTE_*"), "the old quote-blind placeholder check must be gone");
-  assert.ok(!src.includes('"$REF_NAME" == "GREENPT_API_KEY"'), "the hardcoded M9 re-check must be gone");
-  assert.ok(!src.includes('cmp -s - "$MODELS"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
-  assert.ok(!src.includes("neither an env-var reference nor the keyless sentinel"), "the shape refusal must not be restated launcher-side (#126)");
-  assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the launcher");
+  for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", 'env_require_key "$ENVF" "$k"']) {
+    assert.ok(!lib.includes(gone), `launcherlib.sh must not keep the hand-copied ${gone} block (#126)`);
+  }
+  assert.ok(!lib.includes("env_secret_problem"), "no inline classification remains in the shared preflight");
+  assert.ok(!lib.includes("placeholder $k in $ENVF"), "the old inline per-classification die messages must be gone");
+  assert.ok(!lib.includes("!= PASTE_*"), "the old quote-blind placeholder check must be gone");
+  assert.ok(!lib.includes('"$REF_NAME" == "GREENPT_API_KEY"'), "the hardcoded M9 re-check must be gone");
+  assert.ok(!lib.includes('cmp -s - "$MODELS"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
+  assert.ok(!lib.includes("neither an env-var reference nor the keyless sentinel"), "the shape refusal must not be restated preflight-side (#126)");
+  assert.ok(!lib.includes("providers.greenpt"), "no provider-name probe may remain in the shared preflight");
   assert.match(readFileSync(LIB, "utf8"), /neither an env-var reference nor the keyless sentinel/, "the shape refusal's wording lives ONLY in the module (#126)");
 });
 

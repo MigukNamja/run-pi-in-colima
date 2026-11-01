@@ -425,10 +425,10 @@ test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () 
   assert.match(afk, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "afk.sh render must bake the derived names");
   assert.match(tui, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "tui.sh render must bake the derived names");
   for (const [name, tpl] of [["afk.sh.tpl", readFileSync(TPL_AFK, "utf8")], ["tui.sh.tpl", readFileSync(TPL_TUI, "utf8")]]) {
-    assert.match(tpl, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, `${name} must take the names from the render value`);
-    assert.match(tpl, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, `${name} must bake the names into the module-owned agreement call (#126)`);
-    assert.ok(!tpl.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), `${name} must not hardcode the credential-name list`);
+    assert.match(tpl, /launcher_preflight __PROVIDER_KEY_NAMES__/, `${name} must take the names from the render value`);
+    assert.ok(!tpl.includes("launcher_preflight GREENPT_API_KEY"), `${name} must not hardcode the credential-name list`);
   }
+  assert.match(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8"), /env_require_provider_keys "\$ENVF" "\$@"/, "launcherlib.sh must forward the caller's names to the gate module");
 });
 
 const pkRefusal = (fixtureJson, ...scope) => {

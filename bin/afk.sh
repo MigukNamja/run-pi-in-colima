@@ -63,70 +63,23 @@ G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; O=$'\033[0m'
 info() { printf '%s\n' "${G}==>${O} $*"; }
 warn() { printf '%s\n' "${Y}WARNING:${O} $*" >&2; }
 die()  { printf '%s\n' "${R}ERROR:${O} $*" >&2; exit 1; }
-usage() { awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; }
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-REBUILD=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --rebuild) REBUILD=1 ;;
-    --name)
-      NAME_GIVEN=1
-      if [[ $# -lt 2 || "$2" == --* ]]; then
-        die "--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>."
-      fi
-      NAME_RAW="$2"; shift ;;
-    --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
-    -h|--help) usage; exit 0 ;;
-    *) ARGS+=("$1") ;;
-  esac; shift
-done
+source bin/lib/launcherlib.sh 2>/dev/null \
+  || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
-source bin/lib/tsname.sh 2>/dev/null \
-  || die "bin/lib/tsname.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-if [[ $NAME_GIVEN -eq 1 ]]; then
-  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" \
-    || die "ERROR: --name \"$NAME_RAW\" sanitizes to an empty tailnet label — pass 1-4 letters/digits (separators map to hyphens), e.g. work or orch."
-  info "Tailnet name label: $TS_LABEL (inert: the AFK image ships no tailscale binaries)"
-  export TUI_NAME="$TS_LABEL"
-fi
+launcher_parse_args "help" "$@"
+launcher_stage_name inert
 
-command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
-docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
-
-source bin/lib/nodedeps.sh \
-  || die "bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/afk.sh"
-
-ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
-source bin/lib/envcheck.sh \
-  || die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-env_check_permissions "$ENVF"
-env_require_provider_keys "$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
-env_require_key "$ENVF" GH_TOKEN
-env_assert_key_agreement "$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
+launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
-MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
-[[ -f $MAIN ]] || die "$MAIN missing — run bin/init-repo.sh to provision."
-[[ -f $DF && -f $EPI ]] || die "AFK image inputs missing ($DF / $EPI) — run bin/init-repo.sh."
+MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
 [[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — run bin/init-repo.sh to provision."
-[[ -f $MODELS ]] || die "$MODELS missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)."
-source bin/lib/imagebuild.sh \
-  || die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-source bin/lib/pimirror.sh \
-  || die "bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
-pimirror_stamp_ok "$DF" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" \
-  || die "$DF was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch."
-PM_ST="$(pimirror_refresh "$DF" cli)" || die "pimirror_refresh failed on $DF (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render."
-if [[ "$PM_ST" == changed ]]; then
-  info "Host pi CLI drifted from $DF — re-pinned; image rebuilds this launch."
-fi
-IMG="$(image_tag_from_runner "$MAIN")"
-[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
-IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$DF" "$EPI" "$HASHF" .sandcastle/.pi-state-afk "$REBUILD"
+
+launcher_ensure_image "$MAIN" "$DF" afk
 
 source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."

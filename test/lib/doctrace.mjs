@@ -173,11 +173,9 @@ export function buildCtxFromRepo(repoRoot, files) {
     assignmentSources: files.map((file) => ({ file, src: rd(file) })),
     extraFlagSources: ["bin/lib/afksync.sh"].map((file) => ({ file, src: rd(file) })),
   });
-  for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
-    const parsed = parseFlagSets(rd(tpl));
-    for (const f of parsed.accepted) ctx.flagSets.accepted.add(f);
-    for (const f of parsed.removed) ctx.flagSets.removed.add(f);
-  }
+  const parsed = parseFlagSets(rd("bin/lib/launcherlib.sh"));
+  for (const f of parsed.accepted) ctx.flagSets.accepted.add(f);
+  for (const f of parsed.removed) ctx.flagSets.removed.add(f);
   return ctx;
 }
 

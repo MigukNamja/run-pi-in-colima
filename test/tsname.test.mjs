@@ -146,7 +146,7 @@ test("bin/tui.sh --name: refusal paths fire BEFORE docker checks, with the share
     const r = spawnSync(TUI, args, { cwd: ROOT, encoding: "utf8", env });
     assert.equal(r.status, 1, `args ${JSON.stringify(args)}: expected refusal, got status ${r.status}`);
     assert.ok(r.stderr.includes(needle), `args ${JSON.stringify(args)}: stderr misses the refusal\nstderr: ${r.stderr}`);
-    assert.ok(!r.stderr.includes(S.SENT_DOCKER_DAEMON), `args ${JSON.stringify(args)}: refused too late (docker checks ran)`);
+    assert.ok(!r.stderr.includes("docker daemon unreachable"), `args ${JSON.stringify(args)}: refused too late (docker checks ran)`);
   };
   refuse(["--name"], S.SENT_NAME_VALUE);
   refuse(["--name", "--attach"], S.SENT_NAME_VALUE);
@@ -168,7 +168,8 @@ test("bin/tui.sh --name: repeated --name is last-wins (parsed, never folded into
 });
 
 test("bin/tui.sh --name: acceptance path sanitizes, echoes the label, exports, and never leaks the flag", () => {
-  const S = readSentences(["SENT_DOCKER_DAEMON"]);
+  const S = readSentences([]);
+  const DOCKER_DAEMON_REFUSAL = "docker daemon unreachable — is colima running? (colima start)";
   const { env } = stubEnv();
   const accept = (args, label) => {
     const r = spawnSync(TUI, args, { cwd: ROOT, encoding: "utf8", env });
@@ -177,7 +178,7 @@ test("bin/tui.sh --name: acceptance path sanitizes, echoes the label, exports, a
       r.stdout.includes(`==> Tailnet name label: ${label} (node joins as pi-tui-${label}-<container id>)`),
       `args ${JSON.stringify(args)}: label echo missing/wrong\nstdout: ${r.stdout}`,
     );
-    assert.ok(r.stderr.includes(S.SENT_DOCKER_DAEMON), `args ${JSON.stringify(args)}: did not proceed to docker checks`);
+    assert.ok(r.stderr.includes(DOCKER_DAEMON_REFUSAL), `args ${JSON.stringify(args)}: did not proceed to docker checks`);
     assert.ok(!r.stderr.includes("sanitizes to an empty"), `args ${JSON.stringify(args)}: refused a good label`);
   };
   accept(["--name", "work"], "work");
@@ -196,13 +197,14 @@ test("bin/tui.sh: -- after the boundary is prompt text — --name there is never
 });
 
 test("bin/afk.sh --name: same contract, inert echo, stripped from main.mts argv", () => {
-  const S = readSentences(["SENT_NAME_VALUE", "SENT_DOCKER_DAEMON"]);
+  const S = readSentences(["SENT_NAME_VALUE"]);
+  const DOCKER_DAEMON_REFUSAL = "docker daemon unreachable — is colima running? (colima start)";
   const { env } = stubEnv();
   const refuse = (args, needle) => {
     const r = spawnSync(AFK, args, { cwd: ROOT, encoding: "utf8", env });
     assert.equal(r.status, 1, `args ${JSON.stringify(args)}: expected refusal`);
     assert.ok(r.stderr.includes(needle), `args ${JSON.stringify(args)}: stderr misses the refusal\nstderr: ${r.stderr}`);
-    assert.ok(!r.stderr.includes(S.SENT_DOCKER_DAEMON), `args ${JSON.stringify(args)}: refused too late (docker checks ran)`);
+    assert.ok(!r.stderr.includes(DOCKER_DAEMON_REFUSAL), `args ${JSON.stringify(args)}: refused too late (docker checks ran)`);
   };
   refuse(["--name"], S.SENT_NAME_VALUE);
   refuse(["--name", "!!!"], "sanitizes to an empty tailnet label");
@@ -214,7 +216,7 @@ test("bin/afk.sh --name: same contract, inert echo, stripped from main.mts argv"
       r.stdout.includes(`Tailnet name label: ${label} (inert: the AFK image ships no tailscale binaries)`),
       `args ${JSON.stringify(args)}: inert label echo missing\nstdout: ${r.stdout}`,
     );
-    assert.ok(r.stderr.includes(S.SENT_DOCKER_DAEMON), `args ${JSON.stringify(args)}: did not proceed to docker checks`);
+    assert.ok(r.stderr.includes(DOCKER_DAEMON_REFUSAL), `args ${JSON.stringify(args)}: did not proceed to docker checks`);
   };
   accept(["--name", "work"], "work");
   accept(["--name", "ORCH"], "orch");
@@ -230,17 +232,12 @@ test("seam bytes: the three layers carry the #242 plumbing (templates AND render
   assert.ok(readFileSync(TUI_MTS_TPL, "utf8").includes(runnerNeedle), "tui.mts.tpl lost the TUI_NAME mirror");
   assert.ok(readFileSync(TUI_MTS, "utf8").includes(runnerNeedle), "live tui.mts lost the TUI_NAME mirror");
 
-  for (const [name, path] of [["tui.sh.tpl", TUI_TPL], ["bin/tui.sh", TUI]]) {
-    const t = readFileSync(path, "utf8");
-    assert.ok(t.includes('export TUI_NAME="$TS_LABEL"'), `${name} lost the TUI_NAME export`);
-    assert.ok(t.includes("--name=*)"), `${name} lost the = form`);
-    assert.ok(t.includes("--name cannot combine with --attach"), `${name} lost the attach refusal`);
+  const lib = readFileSync(resolve(ROOT, "bin", "lib", "launcherlib.sh"), "utf8");
+  for (const needle of ['export TUI_NAME="$TS_LABEL"', "--name=*)", "--name cannot combine with --attach", "inert: the AFK image ships no tailscale binaries"]) {
+    assert.ok(lib.includes(needle), `launcherlib.sh lost the #242 plumbing: ${needle}`);
   }
-  for (const [name, path] of [["afk.sh.tpl", AFK_TPL], ["bin/afk.sh", AFK]]) {
-    const t = readFileSync(path, "utf8");
-    assert.ok(t.includes('export TUI_NAME="$TS_LABEL"'), `${name} lost the TUI_NAME export`);
-    assert.ok(t.includes("inert: the AFK image ships no tailscale binaries"), `${name} lost the inert note`);
-  }
+  assert.ok(TUI_TPL && readFileSync(TUI_TPL, "utf8").includes('launcher_stage_name join'), "tui.sh.tpl lost the stage call");
+  assert.ok(readFileSync(AFK_TPL, "utf8").includes('launcher_stage_name inert'), "afk.sh.tpl lost the stage call");
 
   const epiTpl = readFileSync(EPI_TPL, "utf8");
   const epi = readFileSync(EPI, "utf8");

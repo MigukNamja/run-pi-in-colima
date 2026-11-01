@@ -152,13 +152,16 @@ test("#178 nd_repair: its die stays silent under the installer's armed ERR trap"
   } finally { bad.cleanup(); }
 });
 
-test("both launchers run the guard before they exec a runner", () => {
+test("the shared preflight runs the guard before any launcher execs a runner", () => {
+  const lib = readFileSync(resolve(ROOT, "bin", "lib", "launcherlib.sh"), "utf8");
+  const guard = lib.indexOf("nd_require_host_platform node_modules");
+  assert.ok(guard > 0, "launcherlib.sh must call the guard");
   for (const tpl of ["tui.sh.tpl", "afk.sh.tpl"]) {
     const src = readFileSync(resolve(ROOT, "bin", "lib", "tpl", tpl), "utf8");
-    const guard = src.indexOf("nd_require_host_platform node_modules");
-    assert.ok(guard > 0, `${tpl} must call the guard`);
+    const pre = src.indexOf("launcher_preflight ");
+    assert.ok(pre > 0, `${tpl} must call the shared preflight`);
     const exec = src.indexOf("npx @ai-hero/sandcastle");
-    if (exec > 0) assert.ok(guard < exec, `${tpl}: guard must precede the runner exec`);
+    if (exec > 0) assert.ok(pre < exec, `${tpl}: preflight must precede the runner exec`);
   }
   const installer = readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8");
   assert.match(installer, /nd_repair node_modules/);

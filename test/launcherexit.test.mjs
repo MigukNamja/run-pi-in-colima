@@ -42,7 +42,7 @@ function sandbox(envContent) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));
-  for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "afksync"]) {
+  for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   }
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
@@ -217,7 +217,9 @@ test("#167 structural probe→code pin: gh→2, perms→3, entrypoint→4, git c
     assert.match(l, /exit 5\b/, `every git-credential probe must refuse with 5: ${l.trim()}`);
   }
   const launcher = stripComments(readFileSync(AFK_SH, "utf8"));
-  assert.match(launcher, /IMAGE_SMOKE=image_smoke_afk image_ensure/, "the AFK launcher must wire the shared matrix battery");
+  assert.match(launcher, /launcher_ensure_image/, "the AFK launcher must delegate to the shared ensure");
+  const ll = stripComments(readFileSync(resolve(ROOT, "bin", "lib", "launcherlib.sh"), "utf8"));
+  assert.match(ll, /IMAGE_SMOKE=image_smoke_afk image_ensure/, "the shared preflight must wire the shared matrix battery");
 });
 
 test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never does (even with a stale ambient export)", () => {

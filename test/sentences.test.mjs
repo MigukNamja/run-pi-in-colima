@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, mkdtempSync, rmSync } from "node:fs";
+import { readdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -56,18 +56,17 @@ test("#194 sourcing the table is inert: no stdout, no files, exit 0", () => {
 
 test("#194 no value contains a single quote (the render-args invariant)", () => {
   const vars = sentVars();
-  assert.ok(Object.keys(vars).length >= 8, "the module's SENT_* assignments must be enumerable");
+  assert.ok(Object.keys(vars).length >= 2, "the module's SENT_* assignments must be enumerable (#285: the launcher-premium sentences moved into bin/lib/launcherlib.sh)");
   for (const [name, value] of Object.entries(vars)) {
     assert.ok(!value.includes("'"), `${name} contains a single quote — the NAME=$VALUE render expansion would break`);
     assert.ok(!value.includes("\n"), `${name} contains a newline — args are one-per-line`);
   }
 });
 
-test("#194 the template-text values keep the literal $DF (no render-time interpolation)", () => {
-  const vars = sentVars();
-  for (const name of ["SENT_STALE_TEMPLATE", "SENT_PIMIRROR_REFRESH"]) {
-    assert.ok(vars[name].includes("$DF"), `${name} must carry the literal $DF (single-quoted template text)`);
-  }
+test("#194 the moved stamp/refresh refusals keep the literal $df in launcherlib.sh (no interpolation)", () => {
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
+  assert.ok(lib.includes('$df was rendered from an older template'), "the stamp refusal must carry the literal $df (single-quoted text moved from SENT_STALE_TEMPLATE)");
+  assert.ok(lib.includes('pimirror_refresh failed on $df'), "the refresh refusal must carry the literal $df (single-quoted text moved from SENT_PIMIRROR_REFRESH)");
 });
 
 test("#194 SENTENCE_ARGS reconstructs the assignments byte-exactly, in order, no duplicates", () => {

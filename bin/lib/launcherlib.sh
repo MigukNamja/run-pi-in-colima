@@ -1,0 +1,100 @@
+
+launcher_die() { printf '%s\n' "ERROR: $*" >&2; exit 1; }
+
+source bin/lib/envcheck.sh 2>/dev/null \
+  || launcher_die "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/nodedeps.sh 2>/dev/null \
+  || launcher_die "bin/lib/nodedeps.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/tsname.sh 2>/dev/null \
+  || launcher_die "bin/lib/tsname.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/imagebuild.sh 2>/dev/null \
+  || launcher_die "bin/lib/imagebuild.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/pimirror.sh 2>/dev/null \
+  || launcher_die "bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+
+launcher_parse_args() {
+  local spec="$1"
+  shift
+  local tok
+  for tok in $spec; do
+    case "$tok" in
+      attach|sep|help) ;;
+      *) launcher_die "launcher_parse_args: unknown SPEC token '$tok' — fix the launcher (bin/lib/launcherlib.sh knows attach, sep, help)." ;;
+    esac
+  done
+  REBUILD=0; ATTACH=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --rebuild) REBUILD=1 ;;
+      --attach)
+        if [[ " $spec " == *" attach "* ]]; then ATTACH=1; else ARGS+=("$1"); fi ;;
+      --name)
+        NAME_GIVEN=1
+        if [[ $# -lt 2 || "$2" == --* ]]; then
+          launcher_die "--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>."
+        fi
+        NAME_RAW="$2"; shift ;;
+      --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
+      --)
+        if [[ " $spec " == *" sep "* ]]; then shift; ARGS+=("$@"); break; else ARGS+=("$1"); fi ;;
+      -h|--help)
+        if [[ " $spec " == *" help "* ]]; then awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; exit 0; else ARGS+=("$1"); fi ;;
+      *) ARGS+=("$1") ;;
+    esac; shift
+  done
+}
+
+launcher_stage_name() {
+  local mode="$1"
+  [[ $NAME_GIVEN -eq 1 ]] || return 0
+  if [[ $ATTACH -eq 1 ]]; then
+    launcher_die "--name cannot combine with --attach — the tailnet name is minted at container creation. Re-run without --name to attach to the live sandbox as-is, or without --attach to launch a fresh sandbox under the name."
+  fi
+  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" \
+    || launcher_die "--name \"$NAME_RAW\" sanitizes to an empty tailnet label — pass 1-4 letters/digits (separators map to hyphens), e.g. work or orch."
+  case "$mode" in
+    join)  printf '%s\n' "==> Tailnet name label: $TS_LABEL (node joins as pi-tui-$TS_LABEL-<container id>)" ;;
+    inert) printf '%s\n' "==> Tailnet name label: $TS_LABEL (inert: the AFK image ships no tailscale binaries)" ;;
+    *) launcher_die "launcher_stage_name: unknown label mode '$mode' — fix the launcher (bin/lib/launcherlib.sh knows join, inert)." ;;
+  esac
+  export TUI_NAME="$TS_LABEL"
+}
+
+launcher_preflight() {
+  ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
+  command -v docker >/dev/null 2>&1 || launcher_die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
+  docker info >/dev/null 2>&1 || launcher_die "docker daemon unreachable — is colima running? (colima start)"
+  nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/${BASH_SOURCE[1]##*/}"
+  env_check_permissions "$ENVF"
+  env_require_provider_keys "$ENVF" "$@"
+  env_require_key "$ENVF" GH_TOKEN
+  env_assert_key_agreement "$MODELS" "$@"
+}
+
+launcher_ensure_image() {
+  local runner="$1" df="$2" kind="$3"
+  local epi=.sandcastle/entrypoint.sh models=.sandcastle/models.json
+  local hashf pistate stamp refresh label note
+  case "$kind" in
+    tui) hashf=.sandcastle/.image-build-hash     pistate=.sandcastle/.pi-state     stamp="$PIMIRROR_TPL_SHA_DOCKERFILE"     refresh=full label=interactive note="Host pi versions drifted from $df — re-pinned; image rebuilds this launch." ;;
+    afk) hashf=.sandcastle/.image-build-hash-afk pistate=.sandcastle/.pi-state-afk stamp="$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" refresh=cli  label=AFK         note="Host pi CLI drifted from $df — re-pinned; image rebuilds this launch." ;;
+    *) launcher_die "launcher_ensure_image: unknown image kind '$kind' — fix the launcher (bin/lib/launcherlib.sh knows tui, afk)." ;;
+  esac
+  [[ -f $runner ]] || launcher_die "$runner missing — run bin/init-repo.sh to provision."
+  [[ -f $df && -f $epi ]] || launcher_die "$label image inputs missing ($df / $epi) — run bin/init-repo.sh to provision."
+  [[ -f $models ]] || launcher_die "$models missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)."
+  pimirror_stamp_ok "$df" "$stamp" \
+    || launcher_die "$df was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch."
+  local pm_st
+  pm_st="$(pimirror_refresh "$df" "$refresh")" || launcher_die "pimirror_refresh failed on $df (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render."
+  if [[ "$pm_st" == changed ]]; then
+    printf '%s\n' "==> $note"
+  fi
+  IMG="$(image_tag_from_runner "$runner")"
+  [[ -n $IMG ]] || launcher_die "no sandbox imageName in $runner — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
+  if [[ "$kind" == afk ]]; then
+    IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
+  else
+    image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
+  fi
+}

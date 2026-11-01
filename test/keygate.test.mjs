@@ -11,6 +11,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_TUI_SH = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
+const LAUNCHERLIB = resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh");
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 const PIMIRROR = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
@@ -55,6 +56,7 @@ function sandbox(envContent) {
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "pi"), 0o755);
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
+  copyFileSync(LAUNCHERLIB, join(dir, "bin", "lib", "launcherlib.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
   chmodSync(join(dir, "bin", "afk.sh"), 0o755);
@@ -485,19 +487,20 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
   }
 });
 
-test("template + committed launcher: gate module sourced, every copied key required, naive grep gone", () => {
+test("template + committed launcher: gate module sourced via the shared preflight, every copied key required, naive grep gone", () => {
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
-  assert.match(body, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, "the template must bake the names from PROVIDER_KEY_NAMES");
-  assert.match(body, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, "the template must call the module-owned agreement check (#126)");
-  assert.ok(!body.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(live, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
-  assert.match(live, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must call the module-owned agreement check (#126)");
-  for (const [name, src] of [["template", body], ["committed tui.sh", live]]) {
-    assert.match(src, /source bin\/lib\/envcheck\.sh/, `${name} must source the gate module`);
-    assert.match(src, /env_check_permissions "\$ENVF"/, `${name} must gate permissions via the module (#126)`);
-    assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/, `${name} must keep GH_TOKEN's separate byte-identical refusal`);
-    assert.match(src, /env_require_launcher_keys "\$ENVF" TAILSCALE_AUTHKEY/, `${name} must declare the launcher-scoped TAILSCALE_AUTHKEY gate (#219, D3)`);
+  const lib = readFileSync(LAUNCHERLIB, "utf8");
+  assert.match(body, /launcher_preflight __PROVIDER_KEY_NAMES__/, "the template must hand the rendered names to the shared preflight");
+  assert.ok(!body.includes("launcher_preflight GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
+  assert.match(lib, /env_require_provider_keys "\$ENVF" "\$@"/, "the shared preflight requires every caller-named key");
+  assert.match(lib, /env_assert_key_agreement "\$MODELS" "\$@"/, "the shared preflight calls the module-owned agreement check (#126)");
+  assert.match(live, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
+  assert.match(live, /env_require_launcher_keys "\$ENVF" TAILSCALE_AUTHKEY/, "the committed launcher must declare the launcher-scoped TAILSCALE_AUTHKEY gate (#219, D3)");
+  assert.match(lib, /source bin\/lib\/envcheck\.sh/, "the shared preflight must source the gate module");
+  assert.match(lib, /env_check_permissions "\$ENVF"/, "the shared preflight must gate permissions via the module (#126)");
+  assert.match(lib, /env_require_key "\$ENVF" GH_TOKEN/, "the shared preflight must keep GH_TOKEN's separate byte-identical refusal");
+  for (const [name, src] of [["template", body], ["committed tui.sh", live], ["launcherlib.sh", lib]]) {
     assert.ok(!src.includes("for k in"), `${name} must not keep the die-on-first key loop (#126: collect-all + separate GH_TOKEN)`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);
@@ -506,9 +509,8 @@ test("template + committed launcher: gate module sourced, every copied key requi
 
 test("committed bin/afk.sh (the other adapter) also requires every copied key via the module", () => {
   const src = readFileSync(AFK_SH, "utf8");
-  assert.match(src, /env_require_provider_keys "\$ENVF" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/);
-  assert.match(src, /env_require_key "\$ENVF" GH_TOKEN/);
-  assert.match(src, /env_assert_key_agreement "\$MODELS" GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/);
+  assert.match(src, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/);
+  assert.match(readFileSync(LAUNCHERLIB, "utf8"), /env_require_key "\$ENVF" GH_TOKEN/);
   assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });
 

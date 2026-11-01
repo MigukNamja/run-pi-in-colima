@@ -63,70 +63,23 @@ G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; O=$'\033[0m'
 info() { printf '%s\n' "${G}==>${O} $*"; }
 warn() { printf '%s\n' "${Y}WARNING:${O} $*" >&2; }
 die()  { printf '%s\n' "${R}ERROR:${O} $*" >&2; exit 1; }
-usage() { awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; }
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-REBUILD=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --rebuild) REBUILD=1 ;;
-    --name)
-      NAME_GIVEN=1
-      if [[ $# -lt 2 || "$2" == --* ]]; then
-        die "__SENT_NAME_VALUE__"
-      fi
-      NAME_RAW="$2"; shift ;;
-    --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
-    -h|--help) usage; exit 0 ;;
-    *) ARGS+=("$1") ;;
-  esac; shift
-done
+source bin/lib/launcherlib.sh 2>/dev/null \
+  || die "bin/lib/launcherlib.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 
-source bin/lib/tsname.sh 2>/dev/null \
-  || die "bin/lib/tsname.sh missing — __SENT_REINIT_SHIPS_LIBS__"
-if [[ $NAME_GIVEN -eq 1 ]]; then
-  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" \
-    || die "ERROR: --name \"$NAME_RAW\" sanitizes to an empty tailnet label — __SENT_NAME_EMPTY__"
-  info "Tailnet name label: $TS_LABEL (inert: the AFK image ships no tailscale binaries)"
-  export TUI_NAME="$TS_LABEL"
-fi
+launcher_parse_args "help" "$@"
+launcher_stage_name inert
 
-command -v docker >/dev/null 2>&1 || die "__SENT_DOCKER_CLI__"
-docker info >/dev/null 2>&1 || die "__SENT_DOCKER_DAEMON__"
-
-source bin/lib/nodedeps.sh \
-  || die "bin/lib/nodedeps.sh missing — __SENT_REINIT_SHIPS_LIBS__"
-nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/afk.sh"
-
-ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
-source bin/lib/envcheck.sh \
-  || die "bin/lib/envcheck.sh missing — __SENT_REINIT_SHIPS_LIBS__"
-env_check_permissions "$ENVF"
-env_require_provider_keys "$ENVF" __PROVIDER_KEY_NAMES__
-env_require_key "$ENVF" GH_TOKEN
-env_assert_key_agreement "$MODELS" __PROVIDER_KEY_NAMES__
+launcher_preflight __PROVIDER_KEY_NAMES__
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
-MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash-afk
-[[ -f $MAIN ]] || die "$MAIN missing — __SENT_RUN_TO_PROVISION__"
-[[ -f $DF && -f $EPI ]] || die "AFK image inputs missing ($DF / $EPI) — run bin/init-repo.sh."
+MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
 [[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — __SENT_RUN_TO_PROVISION__"
-[[ -f $MODELS ]] || die "$MODELS missing — __SENT_RUN_TO_PROVISION_MODELS__"
-source bin/lib/imagebuild.sh \
-  || die "bin/lib/imagebuild.sh missing — __SENT_REINIT_SHIPS_LIBS__"
-source bin/lib/pimirror.sh \
-  || die "bin/lib/pimirror.sh missing — __SENT_REINIT_SHIPS_LIBS__"
-pimirror_stamp_ok "$DF" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" \
-  || die "__SENT_STALE_TEMPLATE__"
-PM_ST="$(pimirror_refresh "$DF" cli)" || die "__SENT_PIMIRROR_REFRESH__"
-if [[ "$PM_ST" == changed ]]; then
-  info "Host pi CLI drifted from $DF — re-pinned; image rebuilds this launch."
-fi
-IMG="$(image_tag_from_runner "$MAIN")"
-[[ -n $IMG ]] || die "no sandbox imageName in $MAIN — __SENT_REINIT_TAG_BUILDER__"
-IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$DF" "$EPI" "$HASHF" .sandcastle/.pi-state-afk "$REBUILD"
+
+launcher_ensure_image "$MAIN" "$DF" afk
 
 source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — __SENT_REINIT_SHIPS_LIBS__"

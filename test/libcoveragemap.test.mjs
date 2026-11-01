@@ -27,6 +27,7 @@ const MAP = {
   "bin/lib/interactivebuild.sh": { mode: "direct", owner: "interactivebuild", note: "executes the build+smoke battery with faked docker (spawns real bash — bashcov shows 0%)" },
   "bin/lib/interactiveslice.sh": { mode: "direct", owner: "interactiveslice", note: "executes phase_interactive_scaffold with fixture host config" },
   "bin/lib/keygate.sh": { mode: "direct", owner: "keygatephase", note: "executes phase_key_gate with a fake HOME (keygatescope pins scoping)" },
+  "bin/lib/launcherlib.sh": { mode: "direct", owner: "launcherlib", note: "#285: executes the shared launcher preamble (parse/stage/preflight/ensure) with a faked docker; the tpls' deltas stay pinned in the per-launcher suites" },
   "bin/lib/launchers.sh": { mode: "direct", owner: "launchersphase", note: "executes phase_launchers render+verify on fixture repos" },
   "bin/lib/modelsfile.sh": { mode: "direct", owner: "modelsfile", note: "executes phase_models_file write-or-discard on fixture models.json" },
   "bin/lib/nodedeps.sh": { mode: "direct", owner: "nodedeps", note: "executes nd_repair platform detection/repair" },

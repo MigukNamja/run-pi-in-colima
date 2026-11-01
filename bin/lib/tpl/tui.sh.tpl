@@ -7,71 +7,16 @@ cd "$REPO_ROOT"
 source bin/lib/herdrrelease.sh 2>/dev/null \
   || { echo "ERROR: bin/lib/herdrrelease.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 
-source bin/lib/tsname.sh 2>/dev/null \
-  || { echo "ERROR: bin/lib/tsname.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
+source bin/lib/launcherlib.sh 2>/dev/null \
+  || { echo "ERROR: bin/lib/launcherlib.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 
-REBUILD=0; ATTACH=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --rebuild) REBUILD=1 ;;
-    --attach) ATTACH=1 ;;
-    --name)
-      NAME_GIVEN=1
-      if [[ $# -lt 2 || "$2" == --* ]]; then
-        echo "ERROR: __SENT_NAME_VALUE__" >&2; exit 1
-      fi
-      NAME_RAW="$2"; shift ;;
-    --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
-    --) shift; ARGS+=("$@"); break ;;
-    *) ARGS+=("$1") ;;
-  esac; shift
-done
+launcher_parse_args "attach sep" "$@"
+launcher_stage_name join
 
-if [[ $NAME_GIVEN -eq 1 ]]; then
-  if [[ $ATTACH -eq 1 ]]; then
-    echo "ERROR: --name cannot combine with --attach — the tailnet name is minted at container creation. Re-run without --name to attach to the live sandbox as-is, or without --attach to launch a fresh sandbox under the name." >&2
-    exit 1
-  fi
-  TS_LABEL="$(tsname_sanitize "$NAME_RAW")" || {
-    echo "ERROR: --name \"$NAME_RAW\" sanitizes to an empty tailnet label — __SENT_NAME_EMPTY__" >&2
-    exit 1
-  }
-  echo "==> Tailnet name label: $TS_LABEL (node joins as pi-tui-$TS_LABEL-<container id>)"
-  export TUI_NAME="$TS_LABEL"
-fi
-
-have() { command -v "$1" >/dev/null 2>&1; }
-have docker || { echo "ERROR: __SENT_DOCKER_CLI__" >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo "ERROR: __SENT_DOCKER_DAEMON__" >&2; exit 1; }
-
-source bin/lib/nodedeps.sh \
-  || { echo "ERROR: bin/lib/nodedeps.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
-nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/tui.sh"
-
-ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
-source bin/lib/envcheck.sh \
-  || { echo "ERROR: bin/lib/envcheck.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
-env_check_permissions "$ENVF"
-env_require_provider_keys "$ENVF" __PROVIDER_KEY_NAMES__
-env_require_key "$ENVF" GH_TOKEN
+launcher_preflight __PROVIDER_KEY_NAMES__
 env_require_launcher_keys "$ENVF" TAILSCALE_AUTHKEY
-env_assert_key_agreement "$MODELS" __PROVIDER_KEY_NAMES__
 
-
-TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile EPI=.sandcastle/entrypoint.sh MODELS=.sandcastle/models.json HASHF=.sandcastle/.image-build-hash
-[[ -f $TUI ]] || { echo "ERROR: $TUI missing — __SENT_RUN_TO_PROVISION__" >&2; exit 1; }
-[[ -f $DF && -f $EPI ]] || { echo "ERROR: interactive image inputs missing ($DF / $EPI) — __SENT_RUN_TO_PROVISION__" >&2; exit 1; }
-[[ -f $MODELS ]] || { echo "ERROR: $MODELS missing — __SENT_RUN_TO_PROVISION_MODELS__" >&2; exit 1; }
-source bin/lib/imagebuild.sh \
-  || { echo "ERROR: bin/lib/imagebuild.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
-source bin/lib/pimirror.sh \
-  || { echo "ERROR: bin/lib/pimirror.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
-pimirror_stamp_ok "$DF" "$PIMIRROR_TPL_SHA_DOCKERFILE" \
-  || { echo "ERROR: __SENT_STALE_TEMPLATE__" >&2; exit 1; }
-PM_ST="$(pimirror_refresh "$DF" full)" || { echo "ERROR: __SENT_PIMIRROR_REFRESH__" >&2; exit 1; }
-if [[ "$PM_ST" == changed ]]; then
-  echo "==> Host pi versions drifted from $DF — re-pinned; image rebuilds this launch."
-fi
+TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
 # #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages
 # already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS
 # in bin/init-repo.sh), so a host-side pi install/remove between provisions
@@ -85,9 +30,8 @@ DRIFT_ST="$(pimirror_drift "$DF")" || { echo "ERROR: pimirror_drift failed on $D
 if [[ "$DRIFT_ST" == drift ]]; then
   echo "==> Package-list drift between your host and $DF — see the pimirror note above."
 fi
-IMG="$(image_tag_from_runner "$TUI")"
-[[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — __SENT_REINIT_TAG_BUILDER__" >&2; exit 1; }
-image_ensure "$IMG" "$DF" "$EPI" "$HASHF" .sandcastle/.pi-state "$REBUILD"
+
+launcher_ensure_image "$TUI" "$DF" tui
 
 if [[ $ATTACH -eq 1 ]]; then
   export TUI_ATTACH=1

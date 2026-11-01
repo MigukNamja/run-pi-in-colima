@@ -12,11 +12,13 @@ const CTX = buildCtxFromRepo(resolve(import.meta.dirname, ".."), [
   "bin/lib/tpl/tui.sh.tpl",
   "bin/lib/tpl/afk.sh.tpl",
   "bin/lib/keygate.sh",
+  "bin/lib/launcherlib.sh",
 ]);
 
 const FAMILIES = [
-  { name: "bin/tui.sh preflight ERROR", file: "bin/tui.sh", idioms: ["error"], tier: 1, min: 10 },
-  { name: "bin/afk.sh preflight die", file: "bin/afk.sh", idioms: ["die"], tier: 1, min: 13 },
+  { name: "bin/tui.sh preflight ERROR", file: "bin/tui.sh", idioms: ["error"], tier: 1, min: 3 },
+  { name: "bin/afk.sh preflight die", file: "bin/afk.sh", idioms: ["die"], tier: 1, min: 6 },
+  { name: "launcherlib.sh launcher_die", file: "bin/lib/launcherlib.sh", idioms: ["launcherdie"], tier: 1, min: 19 },
   { name: "keygate.sh die", file: "bin/lib/keygate.sh", idioms: ["die"], tier: 2, min: 7 },
   { name: "interactivebuild.sh die", file: "bin/lib/interactivebuild.sh", idioms: ["die"], tier: 2, min: 4 },
   { name: "clean.sh die", file: "bin/lib/clean.sh", idioms: ["die"], tier: 2, min: 2 },
@@ -61,6 +63,12 @@ function extractSites(src, idioms) {
   if (idioms.includes("error")) {
     for (const m of src.matchAll(/"ERROR:\s?/g)) {
       sites.push({ line: src.slice(0, m.index).split("\n").length, text: src.slice(m.index + 1, closeQuote(src, m.index)) });
+    }
+  }
+  if (idioms.includes("launcherdie")) {
+    for (const m of src.matchAll(/\blauncher_die\s+"/g)) {
+      const q = m.index + m[0].length - 1;
+      sites.push({ line: src.slice(0, m.index).split("\n").length, text: src.slice(q + 1, closeQuote(src, q)) });
     }
   }
   return sites.sort((a, b) => a.line - b.line);
@@ -170,9 +178,9 @@ function tracePopulation() {
   return [...refusal, ...anchorInfoSites()];
 }
 
-test("#168 trace population: 80 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
+test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 82, "population frozen at 70 + 2 + 1 + 1 + 1 + 1 + 1 + 7 (work order; #181 re-freeze adds the afkreport.sh preflight die, #189 re-freeze adds the afksync.sh CLI usage die, #218 re-freeze adds the afk.sh runtime-module die, #219 re-freeze adds the interactivebuild tailscale-smoke die, #225 re-freeze adds the interactivebuild stop-path die, #233 re-freeze adds the afklogrotate.sh source-guard die; #242 re-freeze adds the --name contract: the value refusal and the tsname.sh source guard at BOTH launchers, the empty-label refusal at BOTH launchers, and the tui-only --attach-vs---name refusal; #283 re-freeze: the afk smoke die and the interactivebuild hash die moved into imagebuild.sh's image_ensure/image_smoke_afk — off this scanner's family list, pinned by test/imagebuild.test.mjs instead) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 72, "population frozen at #285 re-freeze: 3 (tui) + 6 (afk) + 19 (launcherlib) + 8 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 6 (afksync) refusal sites + 2 README-anchor info lines (the #285 launcher-preamble dedup moved the docker/env/name/stamp/refresh refusal sites from both launchers into bin/lib/launcherlib.sh; the moved texts kept their tier shapes, with $df/$runner lowercase locals) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -185,19 +193,19 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
-    "bin/afk.sh": 2, "bin/init-repo.sh": 53, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 2,
-    "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 2, "bin/lib/nodedeps.sh": 2, "bin/lib/tsname.sh": 2,
-    "bin/lib/pimirror.sh": 2, "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
+    "bin/afk.sh": 2, "bin/init-repo.sh": 44, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 1,
+    "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 1, "bin/lib/launcherlib.sh": 5, "bin/lib/nodedeps.sh": 1, "bin/lib/pimirror.sh": 1, "bin/lib/tsname.sh": 1,
+    "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "17 distinct repo-relative paths, 76 mentions (#181 re-freeze: the #181 afkreport.sh die names init-repo.sh and bin/lib/afkreport.sh; #189 re-freeze: the afksync.sh CLI usage die names bin/lib/afksync.sh; #218 re-freeze: the afk.sh runtime-module die names init-repo.sh; #219 re-freeze: the tailscale-smoke die names init-repo.sh; #225 re-freeze: the stop-path die names init-repo.sh; #242 re-freeze: the tsname.sh source guards name bin/lib/tsname.sh and bin/init-repo.sh; #233 re-freeze: the afklogrotate.sh source-guard die names init-repo.sh and bin/lib/afklogrotate.sh; #283 re-freeze: the interactivebuild hash die that named init-repo.sh moved into image_ensure, which says 'then re-run.' without the installer path) — all exist on disk (existence-only rule)");
-  assert.deepEqual(flat("flag"), { "--afk": 1, "--attach": 2, "--clean": 2, "--help": 3, "--model": 3, "--name": 10, "--preflight": 1, "--thinking": 2, "--yes": 1 },
-    "9 distinct repo flags (incl. removed-of-record --afk, the #189 module-CLI --preflight, and the #242 launcher-only --name/--attach — grounded mechanically from the launcher parse arms) (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
-  assert.deepEqual(flat("var"), { "$DF": 7, "$ENV_FILE": 1, "$EPI": 2, "$MAIN": 2, "$MODELS": 2, "$MODELS_SRC": 4, "$TUI": 2 },
-    "7 resolvable vars via the assignment map (launcher input lines + keygate chain)");
-  assert.deepEqual(flat("host-path"), { "~/.pi/agent/models.json": 3 },
+  }, "18 distinct repo-relative paths, 66 mentions (#285 re-freeze: the launcher preamble refusals moved into bin/lib/launcherlib.sh — its source guards name the five shipped deps, its missing-module dies name bin/lib/launcherlib.sh, and its ensure-refusal ladder names bin/init-repo.sh; the launchers name launcherlib.sh in their own source guards) — all exist on disk (existence-only rule)");
+  assert.deepEqual(flat("flag"), { "--afk": 1, "--attach": 2, "--clean": 2, "--help": 3, "--model": 3, "--name": 6, "--preflight": 1, "--thinking": 2, "--yes": 1 },
+    "9 distinct repo flags (incl. removed-of-record --afk, the #189 module-CLI --preflight, and the #242 launcher --name/--attach, now grounded from launcherlib.sh's parse arms) (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
+  assert.deepEqual(flat("var"), { "$DF": 1, "$ENV_FILE": 1, "$MODELS_SRC": 4 },
+    "3 resolvable vars via the assignment map (#285 re-freeze: the launcher input-line vars $TUI/$MAIN/$EPI died with the moved preflight; the tui drift refusal keeps $DF via the tui's assignment line; the moved ensure-refusals quote lowercase locals instead)");
+  assert.deepEqual(flat("host-path"), { "~/.pi/agent/models.json": 2 },
     "host paths ground via the README Host prerequisites mention — never disk-checked (CI has no such file)");
-  assert.deepEqual(flat("tool"), { brew: 5, colima: 6, docker: 6, git: 8, jq: 1, node: 1 },
-    "6 distinct tools, every mention documented in the whitelist section (#219 re-freeze: the tailscale-smoke die's docker inspect-with head; #225 re-freeze: the stop-path die's docker inspect-with head; #283 re-freeze: the afk smoke die's docker run inspect recipe moved into imagebuild.sh)");
+  assert.deepEqual(flat("tool"), { brew: 4, colima: 4, docker: 6, git: 8, jq: 1, node: 1 },
+    "6 distinct tools, every mention documented in the whitelist section (#285 re-freeze: the docker gate died in the launchers and now lives in launcherlib.sh — brew/colima/docker mentions re-tallied there)");
   assert.deepEqual(flat("readme-anchor"), { "Host prerequisites": 2 }, "both anchors name the pinned section");
 });
 
@@ -207,11 +215,11 @@ test("#168 skip tallies are exact equalities — a new silent skip must red", ()
   assert.deepEqual(flat("flag-external"), { "--abort": 1, "--entrypoint": 3, "--rm": 3, "-A3": 1, "-c": 3, "-d": 1, "-la": 2, "-n": 1, "-r": 1 },
     "external tool surface (docker/git probes; -r is keygate's embedded jq -r; -n is the #219 tailscale-smoke die's tail -n 40; -A3 and -d are the #225 stop-path die's grep -A3 and docker run -d; #283 re-freeze: the afk smoke die's --entrypoint/--rm recipe moved into imagebuild.sh)");
   assert.deepEqual(flat("var-skip"), {
-    "$IMAGE": 4, "$NAME_RAW": 2, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
+    "$IMAGE": 4, "$NAME_RAW": 1, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
     "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$REPO": 4, "$SCRIPT_DIR": 2,
     "$SETUP_DOC": 1, "$THINKING": 1,
-  }, "11 named vars quote runtime state, not targets (work-order list + #242's $NAME_RAW — the raw --name value the user passed, echoed verbatim in the refusal; #283 re-freeze: $HASH_INPUTS died with the inline HASH_INPUTS array and the tpls' $IMG census entries moved into image_ensure's params)");
-  assert.deepEqual(flat("var-shell"), { "$1": 3, "$cid": 2, "$f": 1, "$lock": 1 }, "positionals/lowercase locals quote state ($cid ×2 is the #225 stop-path die's inspect-with recipe)");
+  }, "11 named vars quote runtime state, not targets (work-order list + #242's $NAME_RAW — the raw --name value the user passed, echoed verbatim in the launcherlib refusal; #283 re-freeze: $HASH_INPUTS died with the inline HASH_INPUTS array; #285 re-freeze: $IMG's census entries moved into image_ensure's params and the lib's empty-label die quotes $NAME_RAW once)");
+  assert.deepEqual(flat("var-shell"), { "$1": 3, "$cid": 2, "$df": 3, "$epi": 1, "$f": 1, "$kind": 1, "$label": 1, "$lock": 1, "$mode": 1, "$models": 1, "$runner": 2, "$tok": 1 }, "positionals/lowercase locals quote state ($cid ×2 is the #225 stop-path die's inspect-with recipe; $df/$runner/$models/… are launcherlib's ensure-refusal locals, #285 re-freeze)");
   assert.deepEqual(flat("path-absolute"), {
     "/home/agent/.pi": 1, "/home/agent/.pi/agent": 1, "/home/agent/.pi/agent/extensions": 1,
     "/home/agent/.pi/agent/npm/node_modules": 1, "/usr/local/bin/sandcastle-entrypoint.sh": 1,

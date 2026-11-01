@@ -15,6 +15,7 @@ const README = resolve(import.meta.dirname, "..", "README.md");
 const EXPECTED_SHIPPED = [
   "bin/afk.sh",
   "bin/tui.sh",
+  "bin/lib/launcherlib.sh",
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
   "bin/lib/imagebuild.sh",
