@@ -192,12 +192,18 @@ residue; string/template contents are structurally unreachable.
   together in one push, or a human terminal commit accepts one red CI
   run with an immediate forward fix.
 - `.sandcastle/main.mts` is a regeneration-parity artifact (#270): the
-  stock-init pipeline still emits comments, so the file is excluded from
-  gate scope and its pre-strip bytes restored. The skip is silent today
-  (the gate does not announce it); the hole is temporary and documented
-  — exit condition is #279 (generator emits comment-free output;
-  exclusion drops). A differential test pins the exclusion narrow:
-  sibling scaffold files stay in scope.
+  stock-init pipeline still emits comments, so during the phase-2 strip
+  (#278) the file was excluded from gate scope and its pre-strip bytes
+  restored. Closed by #279: `phase_afk_slice` now runs the gate's own
+  `fix` as a post-pass of the wiring program, so the emitted artifact is
+  born comment-free (rationale stays in the generator's print
+  statements; the strip is parser-verified with refuse-on-doubt
+  semantics), the exclusion is dropped, the tracked bytes are the
+  comment-free regeneration output (parity guard #270 pins them), and
+  main.mts is back in gate scope — a differential test asserts that.
+  The fixture repos in the phase's suites git-init because the real
+  path requires one (init-repo.sh refuses a non-git directory) and the
+  post-pass rides `repoRoot()`.
 - Two-week evaluation (2026-11-01 → 2026-11-15, #278): friction signals
   are wrong-mechanism substitutions, failed rationale hunts, gate noise,
   and restore-set misses; record on #280 (the close-out review). #278

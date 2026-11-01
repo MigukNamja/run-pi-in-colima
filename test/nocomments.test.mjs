@@ -246,7 +246,7 @@ function checkIn(dir, args) {
   return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "" };
 }
 
-test("scoping: the .sandcastle/main.mts carve-out is narrow — sibling scaffold files stay in scope", () => {
+test("scoping: .sandcastle/main.mts is back IN gate scope (#279) — sibling scaffold files stay in scope too", () => {
   withTempRepo((dir, g) => {
     mkdirSync(join(dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(dir, ".sandcastle", "main.mts"), "import { run } from \"@earendil-works/pi-coding-agent\";\n// comment the stock-init pipeline emits\nrun();\n");
@@ -254,11 +254,12 @@ test("scoping: the .sandcastle/main.mts carve-out is narrow — sibling scaffold
     g("add", "-A");
     g("commit", "-q", "-m", "scaffold");
     const r = checkIn(dir, ["--all", "--json"]);
-    assert.equal(r.status, 1, "the sibling scaffold file must stay in scope");
+    assert.equal(r.status, 1, "the scaffold files must stay in scope");
     const findings = JSON.parse(r.stdout);
     const flagged = findings.map((f) => f.file);
     assert.ok(flagged.includes(".sandcastle/afklock.mjs"), "the sibling scaffold file must stay in scope");
-    assert.ok(!flagged.includes(".sandcastle/main.mts"), "the main.mts carve-out must hold");
+    assert.ok(flagged.includes(".sandcastle/main.mts"),
+      "main.mts must be IN scope since #279 — the generator's comment-strip post-pass emits it comment-free, so a comment there is a real finding");
   });
 });
 

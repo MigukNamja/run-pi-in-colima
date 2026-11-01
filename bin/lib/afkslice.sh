@@ -165,6 +165,12 @@ afkslice_verify_main_imports() {
            | grep -oE "['\"]\.\.?/[^'\"]*['\"]" | tr -d "\"'" | sort -u)
 }
 
+afkslice_strip_comments() {
+  local main="$1"
+  node "$SCRIPT_DIR/lib/nocomments.mjs" fix "$main" \
+    || { rm -rf "$AFK_TMP"; die "comment-strip post-pass (#279, ADR-0016) refused $main — the generated artifact must be comment-free (rationale lives in afkslice.sh, not in the emission); resolve the refusal above, then re-run bin/init-repo.sh."; }
+}
+
 phase_afk_slice() {
   local STOCK_SC="$1" AFK_TMP="$2"
   AFK_DF=".sandcastle/Dockerfile.afk"
@@ -187,6 +193,8 @@ phase_afk_slice() {
   awk -f "$AFK_TMP/wiring.awk" "$AFK_MAIN" > "$AFK_MAIN.new" \
     || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "wiring pass (#260/#189) failed — post-parameterization main.mts shape unexpected. Check the stock template's shape, then re-run bin/init-repo.sh."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
+
+  afkslice_strip_comments "$AFK_MAIN"
 
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }

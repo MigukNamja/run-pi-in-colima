@@ -95,7 +95,6 @@ const LANG_BY_EXT = new Map([
 const EXCLUDED_PREFIXES = [
   "test/golden/",
   "test/fixtures/",
-  ".sandcastle/main.mts",
   "coverage/",
   "node_modules/",
   ".sandcastle/pi-sessions/",
