@@ -36,7 +36,14 @@
 # decorator's select mode once the startup pair names it: file logging routes
 # the banners into that file (the child's stdout carries only the pair), the
 # tail admits the five banner shapes only and drops the firehose, and the
-# launcher stops the tail before any post-run sink appends. A SUCCESSFUL run
+# launcher stops the tail before any post-run sink appends. The tail resumes
+# at THIS launch's pre-spawn snapshot edge, never byte 0 (#253 replay guard:
+# the per-run log is branch-stable and append-mode, so a byte-0 tail replayed
+# every prior run's banner shapes through today's title map — the
+# "[title unresolved]"/replayed-banners divergence this launcher fixes). And
+# the console mirrors the human log at the end too (#253): every post-run
+# sink (run-end report, sync-failed banner, rotation pointer) prints the
+# exact lines it appended, once per sink. A SUCCESSFUL run
 # then rotates the finished human log to a timestamped archive
 # (bin/lib/afklogrotate.sh, #233: keep-last-10) and leaves a one-line pointer,
 # so no launch starts against a previous run's transcript; failure paths
@@ -236,6 +243,21 @@ export AFKREPORT_BASE
 AFKLOG=.sandcastle/logs/afk.log
 AFKLOG_AWK=bin/lib/afklog.awk
 [[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — __SENT_REINIT_SHIPS_LIBS__"
+# #253: EVERY decorated line in this launcher crosses an awk in a pipe, and
+# mawk — the Debian/Ubuntu default — holds pipe-buffered output until EOF
+# even when the program calls fflush() after every print (verified live:
+# a fed line crosses `cat` and `tee` in ~2ms but sits in mawk until close).
+# The #179/#186 liveness design depends on per-line flush, so on a mawk host
+# the launch resolves `awk -W interactive` before anything streams: the -W
+# word forces line-buffered output on mawk, gawk tolerates the unknown word
+# (warns, already flushes per print), and a strict POSIX awk (BSD) errors on
+# it — the probe falls back to plain awk, whose fflush() that awk family
+# honors. Neither delay was the old #181 noise: this is why the console and
+# the human log both fell silent mid-run while the child ran on.
+AFKLOG_AWK_W=""
+if awk -W interactive 'BEGIN{exit 0}' </dev/null 2>/dev/null; then
+  AFKLOG_AWK_W="-W interactive"
+fi
 # #193: the only trusted payload in an agent marker is the issue number —
 # the live run fused a marker into the next sentence (no trailing newline),
 # and the prefix-anchored matcher once rendered five sentences of model prose
@@ -268,8 +290,8 @@ RULE55=$(printf '━%.0s' {1..55})
   printf '%s\n' "$RULE55"
   printf '%s\n' "▶ AFK RUN — image $IMG"
   printf '%s\n' "  started $(date '+%Y-%m-%dT%H:%M:%S%z') · human log: tail -F $AFKLOG (this file)"
-  printf '%s\n' "  queue: open \"Sandcastle\"-labeled issues, picked by the agent in-image — iteration + issue banners land here live as the run works (#186), close banners + summary at run end (#181)"
-  printf '%s\n' "  per-run raw log: .sandcastle/logs/main-<agent-branch>.log — exact path printed below when the run starts"
+  printf '%s\n' "  queue: open ready-for-agent-labeled issues, picked by the agent in-image — iteration + issue banners land here live as the run works (#186), close banners + summary at run end (#181)"
+  printf '%s\n' "  per-run raw log: .sandcastle/logs/<agent-branch>.log (branch-stable name, appended across runs) — exact path printed below when the run starts"
   printf '%s\n' "$RULE55"
   printf '%s\n' ""
 } > "$AFKLOG"
@@ -295,23 +317,75 @@ AFKOUT_DONE="$AFKSYNC_WORK/stdout-drained"   # #181: the report must append AFTE
 RC=0
 # #186 live banners: file logging (the run() default) routes the Iteration
 # heartbeats, the completion line and the agent's AFK▶/AFK✔/AFK⏸ markers into
-# the runner's per-run main-sandcastle-*.log — the child's stdout carries only
-# the startup pair, so the #179 decorator on the stream chains never fires
-# between the header and the run-end report. A background watcher polls the
-# capture (tee-first: the tail only READS the pair, the capture stays the
-# child's bytes) for that pair — printFileDisplayStartup names the per-run
-# log — and tails the file through the decorator's SELECT mode: same five
-# banner shapes, unknown lines DROPPED (the per-run log is the full prose
-# firehose; the pass-through contract is a child-stream contract and stays on
-# the chains above). Bounded poll (AFKLOG_RUNLOG_POLL × AFKLOG_RUNLOG_POLLS,
-# overridable for tests): a drifted runner degrades to today's behavior,
-# never a hang. The launcher stops the tail below, before any post-run sink
-# appends; a real Ctrl-C kills the process group — launcher, watcher, tail —
-# so nothing orphans and no report runs at all.
+# the runner's per-run log — branch-stable by construction
+# (sanitizeBranchForFilename: afk/staging → afk-staging.log) and written
+# append-only ({ flag: "a" } — #253 triage, quoted from the runner package),
+# so the file accumulates every past run's sections. The child's stdout
+# carries only the startup pair, so the #179 decorator on the stream chains
+# never fires between the header and the run-end report. A background watcher
+# polls the capture (tee-first: the tail only READS the pair, the capture
+# stays the child's bytes) for that pair — printFileDisplayStartup names the
+# per-run log — and tails the file through the decorator's SELECT mode: same
+# five banner shapes, unknown lines DROPPED (the per-run log is the full
+# prose firehose; the pass-through contract is a child-stream contract and
+# stays on the chains above).
+#
+# #253 R1 replay guard: the tail starts at THIS launch's pre-spawn snapshot
+# edge, never byte 0 — the old -n +1 catch-up predated the branch-stable log
+# (it was designed against #186's fresh per-launch file, where byte 0 meant
+# "this run so far") and against append-mode history it decorated every
+# prior run's banners through today's title map: historical issues closed by
+# then miss the map, so every old pick rendered truncated model text +
+# "[title unresolved]". The snapshot below records each existing
+# .sandcastle/logs/*.log's byte size BEFORE the child spawns; at pair
+# discovery the watcher resumes the named file at snapshot+1 (tail -c +K is
+# 1-based: K = snapshot+1 skips exactly the K-1 bytes written before this
+# launch). A path absent at snapshot resolves to 0 → -c +1 → the whole file
+# (a first run's case, and a fresh per-run log is all this launch's bytes
+# anyway). Every byte the current launch appends — the poll-delayed early
+# banners included — lands after the offset, so the catch-up property is
+# kept without the replay. If the named file is recreated mid-watch, tail's
+# own -F convergence applies (it announces the truncation on stderr —
+# discarded by the redirect below — dumps the new content from byte 1, and
+# keeps following); in practice only the runner appends here (append-mode
+# writes) and #233 rotates afk.log, never a per-run log. Bounded poll
+# (AFKLOG_RUNLOG_POLL × AFKLOG_RUNLOG_POLLS, overridable for tests): a
+# drifted runner degrades to today's behavior, never a hang. The launcher
+# stops the tail below, before any post-run sink appends; a real Ctrl-C
+# kills the process group — launcher, watcher, tail — so nothing orphans and
+# no report runs at all.
 AFKLOG_RUNLOG_POLL="${AFKLOG_RUNLOG_POLL:-0.5}"
 AFKLOG_RUNLOG_POLLS="${AFKLOG_RUNLOG_POLLS:-1200}"
 RUNLOG_TAILPID="$AFKSYNC_WORK/runlog-tail.pid"
 RUNLOG_DRAINED="$AFKSYNC_WORK/runlog-tail.drained"
+# R1 sample, BEFORE the child spawns (this loop runs in the parent, between
+# the watcher definitions and the spawn): name ⇒ byte size for every log the
+# staging area holds right now. Concurrent runs already share afk.log by the
+# accepted #179 mode, and the single-flight lock (.sandcastle/afk.lock)
+# blocks a second AFK launch, so a same-path collision inside the
+# snapshot→discovery window is not a reachable shape.
+AFKLOG_PRESZ="$AFKSYNC_WORK/prespawn-log-sizes.tsv"
+: > "$AFKLOG_PRESZ"
+for _lg in .sandcastle/logs/*.log; do
+  [[ -f $_lg ]] || continue   # no matches yet — the literal glob
+  _lgsz="$(wc -c <"$_lg" 2>/dev/null)" || _lgsz=0
+  printf '%s\t%s\n' "$_lg" "$_lgsz" >> "$AFKLOG_PRESZ"
+done
+# R2 (#253) post-run sink echo: the sinks that append the human log after the
+# child exits (run-end report, sync-failed banner, rotation pointer) print
+# their lines to the log ONLY — the reporter's verbatim ask is a console that
+# mirrors the log, so the launcher re-prints the exact bytes each sink
+# appended (tail from a size sampled immediately before the sink ran; the
+# same 1-based -c +K edge as R1). Reads only — the log receives every line
+# exactly once.
+_afklog_echo_since() { # $1 = log path, $2 = byte size sampled before the sink ran
+  local now
+  now="$(wc -c <"$1" 2>/dev/null)" || now=0
+  if (( now > $2 )); then
+    tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null || true   # best-effort mirror: the log keeps its copy regardless
+  fi
+  return 0
+}
 (
   _rl=""
   _p=0
@@ -322,18 +396,18 @@ RUNLOG_DRAINED="$AFKSYNC_WORK/runlog-tail.drained"
     sleep "$AFKLOG_RUNLOG_POLL"
   done
   if [[ -n $_rl ]]; then
-    # -n +1 catches up banners the poll missed: the runner prints the pair
-    # about a log file it has already created, so by the time the tail starts
-    # the existing lines are re-read from the first one (select mode drops the
-    # firehose, so this is cheap); -F survives the file being recreated
-    # mid-run, and a file that appears only later is followed from its
-    # then-current end. The drained-touch is owned by the pipeline's last
-    # stage, so it still fires if this watcher subshell is killed while the
-    # tail drains. The PID file records the tail's own PID: bash's $$ would
-    # name the launcher, so the writer is a POSIX sh that echoes its own $$
-    # and execs into tail.
-    sh -c 'echo $$ >"$1"; exec tail -F -n +1 -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" 2>/dev/null \
-      | awk -v mode=select -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" \
+    # R1: resume at this launch's pre-spawn snapshot edge — prior runs'
+    # sections (everything before the snapshot) stay out of afk.log and the
+    # console; every byte this launch appends is admitted, banners the poll
+    # missed included. Missing row → 0 → -c +1 → the whole file. The
+    # drained-touch is owned by the pipeline's last stage, so it still fires
+    # if this watcher subshell is killed while the tail drains. The PID file
+    # records the tail's own PID: bash's $$ would name the launcher, so the
+    # writer is a POSIX sh that echoes its own $$ and execs into tail.
+    _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$AFKLOG_PRESZ" 2>/dev/null)" || _pre=0
+    [[ -n "$_pre" ]] || _pre=0
+    sh -c 'echo $$ >"$1"; exec tail -c +"$3" -F -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" "$((_pre + 1))" 2>/dev/null \
+      | awk $AFKLOG_AWK_W -v mode=select -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" \
       | { tee -a "$AFKLOG"; touch "$RUNLOG_DRAINED"; }
   fi
 ) &
@@ -343,7 +417,7 @@ TAILWATCH_PID=$!
 # tee -a on both: two appends never truncate each other regardless of open
 # order; line interleaving between the streams is approximate — irrelevant
 # to a signature grep.
-npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
+npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" >&2; touch "$DONEF") || RC=$?
 # bash does not wait for process substitutions — give BOTH tees a moment to
 # finish draining before the run-end report appends (#181: a report racing
 # the stdout chain would interleave with the log's tail) and before scanning
@@ -371,15 +445,21 @@ if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
 fi
 if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
   if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then MID=1; else MID=0; fi
+  _rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
   afkreport_sync_failed "$SYNC_BRANCH" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"   # #181: the human log states the failed sync deterministically
+  _afklog_echo_since "$AFKLOG" "$_rsz"   # R2 (#253): the console mirrors the banner — the log keeps the only append
   afksync_guide "$SYNC_BRANCH" "$MID"
   warn "captured run output kept at $ERRCAP — paste it on the issue if you report the failure."
   exit "$RC"   # capture deliberately NOT deleted: it is the evidence (#158's steps 0–6 need it)
 fi
 # #181: the deterministic run-end report — per-issue close banners + summary
 # derived from the synced commit subjects, tracker state best-effort via gh.
-# Never fails the launcher: the module guards every fallible step.
+# Never fails the launcher: the module guards every fallible step. R2 (#253):
+# the report also reaches the console — the same bytes, echoed from the log,
+# once per sink.
+_rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
 afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
+_afklog_echo_since "$AFKLOG" "$_rsz"   # R2 (#253): the console mirrors the report — the log keeps the only append
 info "run-end report appended to $AFKLOG"
 # #233: a successful run's finished transcript must not present itself as
 # current — rotate it to a timestamped archive (keep-last-10) and leave the
@@ -388,6 +468,16 @@ info "run-end report appended to $AFKLOG"
 # a non-zero-but-synced run keeps its content too. Never fails the launcher.
 if [[ "$RC" -eq 0 ]]; then
   afklogrotate_run "$AFKLOG"
+  # R2 (#253): the fresh log's sole line is the pointer the module appended —
+  # echo it so the console mirrors the rotation too. A failed rotate (already
+  # warned by the module) leaves the finished content in place, whose first
+  # line is the ━ header — never pointer-shaped, never echoed.
+  if [[ -f $AFKLOG ]]; then
+    _ptr="$(head -n 1 "$AFKLOG" 2>/dev/null)" || _ptr=""
+    case $_ptr in
+      ◀\ previous\ run\ archived\ to\ afk-*.log\ at\ *) printf '%s\n' "$_ptr" ;;
+    esac
+  fi
 fi
 rm -rf "$AFKSYNC_WORK"
 if [[ "$RC" -ne 0 ]]; then

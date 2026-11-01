@@ -34,7 +34,7 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 396
+        "loc_per_fn": 486
       },
       "afklogrotate": {
         "loc_per_fn": 35
