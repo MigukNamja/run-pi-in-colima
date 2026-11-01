@@ -298,6 +298,15 @@ RULE55=$(printf '━%.0s' {1..55})
   printf '%s\n' "$RULE55"
   printf '%s\n' ""
 } > "$AFKLOG"
+# #262: the prior run's refusal record, resolved at launch — after the base
+# pin (the host branch is known) and the header write (the log exists). The
+# reconciled/deleted notes land in the log as a banner AND on the console
+# via the launcher's info voice — a launcher-side event, outside the #263
+# child-stream filter (the R2/#253 visibility precedent). Still-stranded
+# stays silent (the next refused banner reports the work). Best-effort:
+# never a failed launch, a corrupt record degrades to silence.
+_recnote="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" "$AFKLOG")" || true
+if [[ -n "$_recnote" ]]; then info "$_recnote"; fi
 # #263: the ONE steady-state launch line — the skip-build note, the old
 # run-starting banner and the log pointer collapse into it.
 info "AFK run starting (image $IMG) — human log: $AFKLOG"

@@ -31,6 +31,10 @@ _afkreport_rule_init() {
   return 0
 }
 _afkreport_rule_init
+# #262: the refusal record — written at refusal-report time (the refused
+# boundary), read at the NEXT launch (afkreport_reconcile). Machine-local
+# like the logs (gitignored via .sandcastle/.gitignore), never committed.
+AFKREPORT_MARKER=.sandcastle/last-sync-refused
 
 afkreport_banner() { # $1 = event line, $2 = log file
   printf '\n%s\n%s\n%s\n\n' "$AFKREPORT_RULE" "$1" "$AFKREPORT_RULE" >> "$2"
@@ -198,6 +202,101 @@ $num"
   return 0
 }
 
+# #262: write the refusal record — the staged tip + host branch + commit
+# count + timestamp. Best-effort everywhere: a failed write degrades to
+# silence next launch (the refused banner still reported the truth), never
+# a failed launcher.
+afkreport_refusal_record() { # $1 = staging branch, $2 = host branch
+  local tip count
+  tip="$(git rev-parse "$1" 2>/dev/null)" || return 0
+  count="$(git rev-list --count "$2..$1" 2>/dev/null)" || return 0
+  mkdir -p "$(dirname "$AFKREPORT_MARKER")" 2>/dev/null || true
+  printf 'branch %s\nhost %s\ntip %s\ncount %s\nat %s\n' \
+    "$1" "$2" "$tip" "$count" "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" \
+    > "$AFKREPORT_MARKER" 2>/dev/null || true
+  return 0
+}
+
+# #262: emit the reconciliation note — the banner appends to the human log
+# and the same text prints on stdout for the launcher's `info` voice (the
+# note is a launcher-side event: outside the #263 child-stream console
+# filter, whose four signals it does not touch — the R2/#253 visibility
+# precedent). Never fatal.
+afkreport_reconcile_note() { # $1 = note text, $2 = log file
+  afkreport_banner "$1" "$2"
+  printf '%s\n' "$1"
+  return 0
+}
+
+# #262: the reconciliation note — at the NEXT launch (after the base pin;
+# the caller also guarantees the log exists), resolve the refusal record:
+#   - staged tip reachable from the host branch → banner + note; record
+#     cleared. Mechanism-neutral wording ("reachable … reconciled"): the
+#     work can have landed via a manual merge OR the queue loop's own
+#     absorb boundary, and git topology cannot tell them apart — the #261
+#     doctrine is never a false claim.
+#   - staging branch still holds the tip, unreachable → still stranded:
+#     keep the record, stay silent (the next refused banner reports it).
+#   - branch gone, tip's patches present in the host branch (squash /
+#     cherry-pick reconcile) → same reconciled note; patches absent or the
+#     tip gc'd → "branch deleted, not merged" + clear (the human chose it).
+#   - unreadable or corrupt record → silence + clear (a broken record must
+#     not linger forever).
+# Crash-safe by construction: every probe guarded, best-effort everywhere,
+# never a failed launch. Note text on stdout ONLY when a note is due.
+afkreport_reconcile() { # $1 = current host branch, $2 = log file; prints the note when one is due
+  local curhost="$1" log="$2" key value branch="" host="" tip="" count="" ref note sha7 cherry_out
+  [[ -f $AFKREPORT_MARKER ]] || return 0
+  while read -r key value; do
+    case "$key" in
+      branch) branch="$value" ;;
+      host)   host="$value" ;;
+      tip)    tip="$value" ;;
+      count)  count="$value" ;;
+    esac
+  done < "$AFKREPORT_MARKER" 2>/dev/null || true
+  if [[ ! "$tip" =~ ^[0-9a-f]{40}$ || -z "$branch" || -z "$host" || ! "$count" =~ ^[0-9]+$ ]]; then
+    rm -f "$AFKREPORT_MARKER" 2>/dev/null || true   # corrupt: clear + silence
+    return 0
+  fi
+  # Reachability ref: the recorded host branch, falling back to the current
+  # one (a rename must not strand the note); neither resolves → keep, silence.
+  ref="$host"
+  if ! git rev-parse -q --verify "$ref" >/dev/null 2>&1; then
+    ref="$curhost"
+    if [[ -z "$ref" ]] || ! git rev-parse -q --verify "$ref" >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+  if git merge-base --is-ancestor "$tip" "$ref" >/dev/null 2>&1; then
+    sha7="$(git rev-parse --short "$tip" 2>/dev/null)" || sha7="${tip:0:7}"
+    note="prior run's staged commits (tip $sha7, $count commit(s)) are reachable from $ref — refusal record reconciled."
+    afkreport_reconcile_note "$note" "$log"
+    rm -f "$AFKREPORT_MARKER" 2>/dev/null || true
+    return 0
+  fi
+  if git rev-parse -q --verify "$branch" >/dev/null 2>&1; then
+    return 0   # still stranded: keep the record, stay silent
+  fi
+  # Branch gone. The tip's patches present in the host branch (a squash or
+  # cherry-pick reconcile) still count as landed; a cherry that itself fails
+  # or lists nothing proves nothing — it falls through to the deleted case.
+  if git rev-parse -q --verify "$tip^{commit}" >/dev/null 2>&1; then
+    cherry_out="$(git cherry "$ref" "$tip" 2>/dev/null)" || cherry_out=""
+    if [[ -n "$cherry_out" && "$(printf '%s\n' "$cherry_out" | grep -c '^+' || true)" -eq 0 ]]; then
+      sha7="$(git rev-parse --short "$tip" 2>/dev/null)" || sha7="${tip:0:7}"
+      note="prior run's staged commits (tip $sha7, $count commit(s)) are reachable from $ref — refusal record reconciled."
+      afkreport_reconcile_note "$note" "$log"
+      rm -f "$AFKREPORT_MARKER" 2>/dev/null || true
+      return 0
+    fi
+  fi
+  note="prior run's staged work is gone — branch deleted, not merged."
+  afkreport_reconcile_note "$note" "$log"
+  rm -f "$AFKREPORT_MARKER" 2>/dev/null || true
+  return 0
+}
+
 # #261 helper: does the staging branch hold commits the host branch lacks?
 afkreport_has_staged() { # $1 = host branch
   local branch="afk/staging" c
@@ -214,6 +313,9 @@ afkreport_emit_staged() { # $1 = host branch, $2 = log file
   local hostbranch="${1:-HEAD}" log="$2" branch="afk/staging"
   local sha sha7 subj num recs="" nums="" n k word word2 clist state
   local count=0 items_n
+  # #262: record the refusal for the next launch's reconciliation note —
+  # best-effort (a failed write is silence next launch, never a failure).
+  afkreport_refusal_record "$branch" "$hostbranch"
   while IFS= read -r sha; do
     [[ -n "$sha" ]] || continue
     count=$((count + 1))

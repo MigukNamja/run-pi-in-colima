@@ -267,6 +267,12 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID" "\$AFKLOG"/, "a match prints the guide — the full text appends to the human log, the console keeps the 1-line header (#263)");
   assert.match(tpl, /git rev-parse -q --verify MERGE_HEAD/, "the mid-merge bit is computed live by the launcher");
   assert.match(tpl, /AFK run finished — exit \$RC \(details: \$AFKLOG\)/, "a non-sync failure gets the one-line finish signal (#263 — the only catch-all console line, printed only when RC≠0)");
+  // #262: the prior run's refusal record resolves at launch — after the base
+  // pin (the host branch is known) and the header write (the log exists),
+  // before the start line (the note is about the PRIOR run). Fail-open.
+  assert.match(tpl, /_recnote="\$\(afkreport_reconcile "\$AFKREPORT_HOSTBRANCH" "\$AFKLOG"\)" \|\| true/, "the reconciliation note is wired, best-effort (#262)");
+  assert.ok(tpl.indexOf("afkreport_reconcile") > tpl.indexOf("afkreport_pin_base"), "the reconciliation runs after the base pin (#262)");
+  assert.ok(tpl.indexOf("afkreport_reconcile") < tpl.indexOf("AFK run starting"), "the note precedes the start line — it is about the prior run (#262)");
   assert.match(tpl, /captured run output kept at \$ERRCAP/, "a match KEEPS the capture and names it — evidence, not litter");
   assert.match(tpl, /rm -rf "\$AFKSYNC_WORK"/, "the capture dir is cleaned up when nothing matched");
   // Ordering: interrupt passthrough BEFORE the scan; cleanup BEFORE the pointer line.
