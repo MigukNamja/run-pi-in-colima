@@ -25,7 +25,7 @@ GitHub Issues on `MigukNamja/run-pi-in-colima`, managed with the `gh` CLI. See `
 
 ### Triage labels
 
-Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), plus supplementary lifecycle labels for states no triage skill produces (owned by the same doc). See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

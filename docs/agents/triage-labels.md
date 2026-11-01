@@ -13,3 +13,15 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+
+## Supplementary lifecycle labels
+
+The five rows above are a translation table: each exists because a triage skill says "apply the <role> label." Repo-specific states that no skill produces or consumes live outside that table, in this section. Same precedent as the `wayfinder:*` family (`docs/agents/issue-tracker.md`) and `Sandcastle`. A triage round never applies these labels as an outcome — it inherits or honors them.
+
+### `waiting-on-upstream` — parked: no local work; outcome gated by another repo's response
+
+For tickets whose deliverable is complete and whose next event belongs to an external repo (typically `earendil-works/pi`, which this repo consumes). Deliberately not a canonical role: `ready-for-human` would ping the human for work that doesn't exist, and `wontfix` would resolve the ticket on upstream silence, which is not a decline. Genuine human work stays `ready-for-human` — this label never sweeps those.
+
+- **Agent rules.** A triage round may read the watched upstream issue and may change labels **only along the routing below**, citing the upstream comment/URL that justifies the change; otherwise leave the label alone. The AFK queue (`--label ready-for-agent` filter) never sees these tickets by construction.
+- **Routing on upstream engagement.** Maintainer reply, PR invitation, or extension-hook pointer → relabel `ready-for-agent` or `ready-for-human` per who picks the work up. Explicit upstream decline → `wontfix`.
+- **Exit ramp** (the label must not become a black hole): each triage round re-checks the watched upstream issue. Still silent ~2 weeks after the upstream filing → post one ping comment on the upstream issue. Still silent ~6 weeks after filing → close the ticket as `wontfix`, stating explicitly that upstream went silent (not declined) and that it reopens on engagement. Every ticket carrying this label must name its watched upstream issue (URL + re-check dates) in its own body or comments, so the parked state is readable without this doc.
