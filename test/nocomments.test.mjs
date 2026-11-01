@@ -138,6 +138,26 @@ test("js differential: node parses the JSDoc-kept file and rejects real comments
   assert.equal(spawnSync(process.execPath, ["--check", kept]).status, 0);
 });
 
+const DQ = '"';
+const BS = "\\";
+const BRACE_BANNED = [
+  { name: "division inside interpolation stays division", code: "const q = `${a / b}px`;\n// nope\n", lines: [2] },
+  { name: "division-by-regex inside interpolation", code: "const q = `${s / /re/.test(x)} u`;\n// nope\n", lines: [2] },
+  { name: "regex with raw quotes inside interpolation", code: "const q = `render ${out.replace(/" + DQ + "/g, '" + BS + BS + BS + DQ + "')} done`;\n// nope\n", lines: [2] },
+  { name: "slashes inside an interpolation regex stay literal", code: "const q = `${p.replace(/\\/\\//g, '-')}`;\n// nope\n", lines: [2] },
+  { name: "nested template inside interpolation", code: "const t = `a ${`inner ${x}`} b`;\n// nope\n", lines: [2] },
+];
+
+for (const f of BRACE_BANNED) {
+  test(`js banned (template interpolation): ${f.name}`, () => {
+    const file = scratch("probe.mjs", f.code);
+    assert.equal(spawnSync(process.execPath, ["--check", file]).status, 0, `fixture itself must be valid JS`);
+    const r = check("probe.mjs", f.code);
+    assert.equal(r.status, 1, `tool said:\n${r.stdout}`);
+    assert.deepEqual(flaggedLines(r), f.lines, `only the trailing comment may be flagged:\n${r.stdout}`);
+  });
+}
+
 /** ----- python ----- */
 test("py differential: strings and f-strings never flagged, comments flagged", () => {
   const code = [
@@ -225,6 +245,22 @@ function checkIn(dir, args) {
   const r = spawnSync(process.execPath, [TOOL, "check", ...args], { encoding: "utf8", cwd: dir });
   return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "" };
 }
+
+test("scoping: the .sandcastle/main.mts carve-out is narrow — sibling scaffold files stay in scope", () => {
+  withTempRepo((dir, g) => {
+    mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(dir, ".sandcastle", "main.mts"), "import { run } from \"@earendil-works/pi-coding-agent\";\n// comment the stock-init pipeline emits\nrun();\n");
+    writeFileSync(join(dir, ".sandcastle", "afklock.mjs"), "export const LOCK = 1; // nope\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "scaffold");
+    const r = checkIn(dir, ["--all", "--json"]);
+    assert.equal(r.status, 1, "the sibling scaffold file must stay in scope");
+    const findings = JSON.parse(r.stdout);
+    const flagged = findings.map((f) => f.file);
+    assert.ok(flagged.includes(".sandcastle/afklock.mjs"), "the sibling scaffold file must stay in scope");
+    assert.ok(!flagged.includes(".sandcastle/main.mts"), "the main.mts carve-out must hold");
+  });
+});
 
 test("scoping: --staged flags only added lines and reads the INDEX, not the worktree", () => {
   withTempRepo((dir, g) => {
@@ -510,29 +546,21 @@ test("allowlist: text rules still match a line in their file (staleness pin)", (
 test("allowlist: the filter drops exactly the listed spans, never whole files", () => {
   const rules = readAllowlist();
   const r = spawnSync(process.execPath, [TOOL, "check", "--all", "--json"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(r.status, 1, "check --all on main must find banned lines (pre-strip tree)");
-  const findings = JSON.parse(r.stdout);
-  for (const f of findings) {
-    for (const rule of rules) {
-      if (rule.kind === "text") {
-        const expected = rule.text.length <= 80 ? rule.text : `${rule.text.slice(0, 79)}…`;
-        assert.ok(!(f.file === rule.file && f.text === expected && f.normLen === rule.text.length), `allowlisted span leaked: ${f.file}:${f.line}`);
-      }
-      if (rule.kind === "leading-header" && f.file === rule.file && f.line <= rule.lines) {
-        assert.fail(`finding inside a sha-pinned header block: ${f.file}:${f.line} (pin broken?)`);
-      }
-    }
-  }
-  const initRepo = findings.filter((f) => f.file === "bin/init-repo.sh");
-  assert.ok(initRepo.length > 0, "the filter must not suppress whole files");
+  assert.equal(r.status, 0, "check --all on the stripped tree must be clean — any finding is residue the strip missed or an allowlist leak");
+  const findings = JSON.parse(r.stdout || "[]");
+  assert.equal(findings.length, 0, "zero findings outside the allowlist on the stripped tree");
+  assert.ok(rules.length >= 90, "the allowlist data must survive the strip (it is the restore record)");
 });
 
-test("allowlist: fix never removes a sha-pinned header line or a text-rule span", () => {
+test("allowlist: fix offers zero removals on the stripped tree, pinned content intact", () => {
   const r = spawnSync(process.execPath, [TOOL, "fix", "--dry-run", "--all"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(r.status, 0, `dry-run must succeed on the pre-strip tree:\n${r.stderr.slice(0, 400)}`);
+  assert.equal(r.status, 0, `dry-run must succeed on the stripped tree:\n${r.stderr.slice(0, 400)}`);
   const lines = r.stdout.split("\n").filter((l) => l.startsWith("would remove "));
-  assert.equal(lines.length, 10801, "the removal target must be exactly the non-allowlisted span set");
-  assert.ok(lines.every((l) => !l.includes("REPO-OWNED SKILL-TOOL SHIM")), "the skill-tool contract line must survive");
-  assert.ok(!lines.some((l) => l.startsWith("would remove bin/init-repo.sh:") && Number(l.split(":")[1]) <= 131), "no init-repo header line may be removed");
-  assert.ok(!lines.some((l) => l.startsWith("would remove .sandcastle/.pi/extensions/herdr-agent-state.ts:6:")), "the @ts-nocheck directive itself is allowlisted, never offered for removal");
+  assert.equal(lines.length, 0, "the stripped tree must offer zero removals — allowlisted spans survive in place");
+  const skill = readFileSync(join(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts"), "utf8");
+  assert.ok(skill.includes("REPO-OWNED SKILL-TOOL SHIM"), "the skill-tool contract line must survive the strip");
+  const herdr = readFileSync(join(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"), "utf8").split("\n");
+  assert.equal(herdr[5], "// @ts-nocheck", "the @ts-nocheck directive must survive the strip");
+  const initRepo = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8").split("\n");
+  assert.ok(initRepo.slice(0, 131).some((l) => l.trim().startsWith("#")), "the init-repo pinned header must survive the strip");
 });

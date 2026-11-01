@@ -95,6 +95,7 @@ const LANG_BY_EXT = new Map([
 const EXCLUDED_PREFIXES = [
   "test/golden/",
   "test/fixtures/",
+  ".sandcastle/main.mts",
   "coverage/",
   "node_modules/",
   ".sandcastle/pi-sessions/",
@@ -160,14 +161,16 @@ function scanJs(text) {
   let prevSig = "";
   let prevWord = "";
 
-  const regexAllowed = () => {
-    if (prevSig === "") return true;
-    if (prevSig === "word") return JS_REGEX_KEYWORDS.has(prevWord);
-    if (prevSig === "regex") return false;
-    if (/[0-9)\]'"`}.]/.test(prevSig)) return false;
-    if (prevSig === ".") return false;
+  const regexAllowedIn = (sig, word) => {
+    if (sig === "") return true;
+    if (sig === "word") return JS_REGEX_KEYWORDS.has(word);
+    if (sig === "regex") return false;
+    if (/[0-9)\]'"`}.]/.test(sig)) return false;
+    if (sig === ".") return false;
     return true;
   };
+
+  const regexAllowed = () => regexAllowedIn(prevSig, prevWord);
 
   function scanString(from, quote) {
     let i = from + 1;
@@ -230,6 +233,8 @@ function scanJs(text) {
 
   function scanBraces(from, depth) {
     let i = from;
+    let brSig = "";
+    let brWord = "";
     while (i < n && depth > 0) {
       const c = text[i];
       if (c === "\n") { line++; i++; continue; }
@@ -251,10 +256,28 @@ function scanJs(text) {
         i = j;
         continue;
       }
-      if (c === '"' || c === "'") { i = scanString(i, c); continue; }
-      if (c === "`") { i = scanTemplate(i); continue; }
-      if (c === "{") { depth++; i++; continue; }
-      if (c === "}") { depth--; i++; continue; }
+      if (c === '"' || c === "'") { i = scanString(i, c); brSig = c; brWord = ""; continue; }
+      if (c === "`") { i = scanTemplate(i); brSig = "`"; brWord = ""; continue; }
+      if (c === "/" && regexAllowedIn(brSig, brWord)) {
+        const j = scanRegex(i);
+        if (j < 0) { brSig = "/"; brWord = ""; i++; continue; }
+        i = j;
+        brSig = "regex";
+        brWord = "";
+        continue;
+      }
+      if (/[A-Za-z0-9_$]/.test(c)) {
+        let j = i;
+        while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
+        brWord = text.slice(i, j);
+        brSig = "word";
+        i = j;
+        continue;
+      }
+      if (c === "{") { depth++; i++; brSig = "{"; brWord = ""; continue; }
+      if (c === "}") { depth--; i++; brSig = "}"; brWord = ""; continue; }
+      brWord = "";
+      brSig = c;
       i++;
     }
     return i;
@@ -970,7 +993,6 @@ const ALLOWLIST = [
   { file: "bin/tui.sh", kind: "text", text: "# ADR-0010's hash gate stays the single freshness decider. The AFK launcher" },
   { file: "bin/tui.sh", kind: "text", text: "# skips this by design (ADR-0003: the AFK image bakes no extensions — no list" },
   { file: "bin/tui.sh", kind: "text", text: "# to drift)." },
-  { file: "test/afklog.test.mjs", kind: "text", text: "//g, \"-\")}.log`;" },
   { file: "test/e2e/smoke.sh", kind: "leading-header", lines: 30, sha256: "8f3c64c2adeece21808fd938c8a872de061e4463c945005defd0d67afd4e9ad3" },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# tag from a crashed run would be silently REUSED by docker, not rebuilt —" },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# the freshness check keys on the hash file inside the fixture, which dies" },
@@ -1214,7 +1236,7 @@ function buildFixed(text, spans) {
 }
 
 async function verifyStripped(original, fixed, lang, path) {
-  const rescan = bannedSpans(fixed, lang);
+  const rescan = bannedSpans(fixed, lang).filter((sp) => !spanAllowlisted(path, fixed, sp));
   if (rescan.length > 0) {
     return `re-scan still finds ${rescan.length} banned comment(s) — not writing`;
   }
