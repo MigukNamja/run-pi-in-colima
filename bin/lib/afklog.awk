@@ -65,6 +65,14 @@
 # read with tail -F, less, and editors alike. POSIX/BSD awk only (the host is
 # macOS): no gawk-isms, and fflush() after every print so tail -F is live —
 # an awk in a pipe is block-buffered by default and would trickle.
+# BUT (#253): fflush() only mid-stream-flushes on awk families that implement
+# it — the one-true/BSD awk and gawk do; mawk (Debian/Ubuntu default) does
+# NOT: it holds pipe-buffered output until EOF even with explicit fflush(),
+# which silently de-livened every chain this program decorates. The launcher
+# resolves this at launch (AFKLOG_AWK_W): on a mawk host it invokes this
+# program as `awk -W interactive …` (mawk's line-buffering -W word), else
+# plain `awk`. This program stays invocation-agnostic; keep the fflush() —
+# it is what the non-mawk awk families honor.
 function emit(s)  { print s; fflush() }
 function banner(t){ emit(""); emit(RULE); emit(t); emit(RULE); emit("") }
 function flushp() { # a stashed branch pointer the tail-f line never joined —

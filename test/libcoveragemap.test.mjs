@@ -41,6 +41,7 @@ const MAP = {
   "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", note: "executes the run-end report against fixture runs" },
   "bin/lib/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" },
   "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
+  "bin/lib/chief-proxy.mjs": { mode: "direct", owner: "chiefproxy", note: "#254: loops the real proxy against a faked herdr.sock — forwarding, DENY classes, feed caps, audit rotation, fail-closed, chiefProbe; the launcher cycle in chiefsh keeps both writers' audit continuity" },
   "bin/lib/clean.sh": { mode: "direct", owner: "clean", note: "executes phase_clean against fixture repos; removal order pinned" },
   "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
   "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },

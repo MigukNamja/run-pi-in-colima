@@ -42,6 +42,7 @@ These are anchors a filter turns into banners — print them verbatim; all visua
 - **Blocked** (missing context, failing checks you cannot fix, external dependency)? Leave a comment on the issue explaining why and move on — do NOT close it.
 - Never close an issue until its work is committed.
 - Do not leave commented-out code or TODO comments in committed code.
+- **Bound every probe.** Commands that follow, watch, or wait forever when run non-interactively — `tail -f`/`tail -F`, `watch`, long-running servers or dev daemons, anything reading a pipe that never closes — must run as `timeout N cmd …` or with capped output (`| head -c 200`). A bare follower hangs your shell tool with no default timeout, and the runner's idle watchdog rejects the whole run after ~10 minutes of silence. For experiments prefer fixed snapshots (`tail -n k`, `head -c n`, or a `timeout`-bounded follower writing to a temp file); reserve followers for genuinely interactive use.
 
 # Done
 
