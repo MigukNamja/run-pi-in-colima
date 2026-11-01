@@ -1266,11 +1266,12 @@ print("identical" if ast.dump(a) == ast.dump(b) else "divergent")
       esbuild.transformSync(fixed, { loader: ext === "tsx" ? "tsx" : "ts", sourcefile: path });
       return null;
     } catch (err) {
-      if (String(err).includes("Cannot find") || String(err).includes("ERR_MODULE_NOT_FOUND")) {
+      const s = String(err);
+      if (s.includes("Cannot find") || s.includes("ERR_MODULE_NOT_FOUND") || s.includes("another platform")) {
         process.stderr.write(`nocomments: note: esbuild unavailable — ${path} verified by re-scan only\n`);
         return null;
       }
-      return `esbuild rejected the stripped file: ${String(err).split("\n")[0]} — not writing`;
+      return `esbuild rejected the stripped file: ${s.split("\n")[0]} — not writing`;
     }
   }
   return null;
