@@ -47,6 +47,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/afksync.sh",     // #162: failed-sync recovery guide
   "bin/lib/afklog.awk",     // #179: AFK run-log decorator (awk, host-side)
   "bin/lib/afkreport.sh",   // #181: deterministic run-end issue report
+  "bin/lib/afklogrotate.sh", // #233: rotate the finished AFK log at successful run end
 ];
 
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {

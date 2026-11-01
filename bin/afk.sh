@@ -36,7 +36,11 @@
 # decorator's select mode once the startup pair names it: file logging routes
 # the banners into that file (the child's stdout carries only the pair), the
 # tail admits the five banner shapes only and drops the firehose, and the
-# launcher stops the tail before any post-run sink appends. run() never builds (spec §4) and main.mts pins the image
+# launcher stops the tail before any post-run sink appends. A SUCCESSFUL run
+# then rotates the finished human log to a timestamped archive
+# (bin/lib/afklogrotate.sh, #233: keep-last-10) and leaves a one-line pointer,
+# so no launch starts against a previous run's transcript; failure paths
+# rotate nothing (evidence). run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
 # runner won't use. Keys come only from .sandcastle/.env; host env is never
 # inherited (main.mts deletes the leak paths itself).
@@ -201,6 +205,8 @@ source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 source bin/lib/afkreport.sh \
   || die "bin/lib/afkreport.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
+source bin/lib/afklogrotate.sh \
+  || die "bin/lib/afklogrotate.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 # #158 sync preflight: the run's output sync-merges into THIS clone at end
 # of run; a detached/mid-merge/locked/dirty clone makes that merge refuse
 # blind — git's real error is swallowed upstream (the SyncError wall).
@@ -375,6 +381,14 @@ fi
 # Never fails the launcher: the module guards every fallible step.
 afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
 info "run-end report appended to $AFKLOG"
+# #233: a successful run's finished transcript must not present itself as
+# current — rotate it to a timestamped archive (keep-last-10) and leave the
+# one-line pointer a held `tail -F` sees appear. Success path ONLY: Ctrl-C/TERM
+# and the failed-sync path exited above with the log untouched (evidence, R4);
+# a non-zero-but-synced run keeps its content too. Never fails the launcher.
+if [[ "$RC" -eq 0 ]]; then
+  afklogrotate_run "$AFKLOG"
+fi
 rm -rf "$AFKSYNC_WORK"
 if [[ "$RC" -ne 0 ]]; then
   warn "AFK run exited $RC — human log: $AFKLOG; the run's raw log tail is under .sandcastle/logs/ (path printed above at start)."

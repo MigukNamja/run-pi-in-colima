@@ -47,6 +47,7 @@ const TSNAME = resolve(import.meta.dirname, "..", "bin", "lib", "tsname.sh");
 const AFKSYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");   // #179: the launcher tail pipes through it
 const AFKREPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh"); // #181: the launcher sources the run-end report
+const AFKLOGROTATE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh"); // #233: the launcher sources the success-path rotation
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -114,6 +115,7 @@ function sandbox(envContent) {
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));   // #162: the launcher sources it before the run
   copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));     // #179: the launcher tail pipes through it
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); // #181: the launcher sources the run-end report
+  copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh")); // #233: the launcher sources the success-path rotation
   // Stubs: docker (preflight + image inspect always succeed) and npx (records
   // every invocation — build or runner — and succeeds).
   const dockerStub = join(dir, "stub", "docker");

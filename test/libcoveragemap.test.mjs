@@ -37,6 +37,7 @@ const LIB = resolve(ROOT, "bin", "lib");
 
 const MAP = {
   "bin/lib/afklog.awk": { mode: "direct", owner: "afklog", note: "executes the awk parser over synthetic AFK logs" },
+  "bin/lib/afklogrotate.sh": { mode: "direct", owner: "afklogrotate", note: "executes rotate/prune/run over fixture log dirs (stubbed date/mv/rm; a real tail -F for the held-tail check)" },
   "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", note: "executes the run-end report against fixture runs" },
   "bin/lib/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" },
   "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },

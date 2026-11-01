@@ -2,7 +2,8 @@
   "rules": {
     "A1_cycles": [],
     "A2_fanout": {
-      "afk": 7,
+      "afk": 8,
+      "afklogrotate": 0,
       "afkreport": 0,
       "afkslice": 6,
       "afksync": 0,
@@ -33,7 +34,10 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 382
+        "loc_per_fn": 396
+      },
+      "afklogrotate": {
+        "loc_per_fn": 35
       },
       "afkreport": {
         "loc_per_fn": 31
@@ -118,6 +122,10 @@
       }
     },
     "A4_edges": [
+      [
+        "afk",
+        "afklogrotate"
+      ],
       [
         "afk",
         "afkreport"
