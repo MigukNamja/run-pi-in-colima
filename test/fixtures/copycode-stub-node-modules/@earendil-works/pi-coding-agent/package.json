@@ -1,0 +1,8 @@
+{
+	"name": "@earendil-works/pi-coding-agent",
+	"version": "0.0.0-test-stub",
+	"private": true,
+	"type": "commonjs",
+	"main": "index.cjs",
+	"description": "Test stub for test/copycode.test.mjs: stands in for pi's public export surface the way pi's own jiti loader aliases it in the real runtime. Loaded via NODE_PATH, never installed."
+}

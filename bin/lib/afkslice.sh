@@ -63,15 +63,40 @@ source "$AFKSLICE_DIR/shipmanifest.sh" || return 1  # shipmanifest_ship — the 
 # rather than an inline heredoc so the phase's loc/function ratio survives
 # the ~90-line program (the A3 split remedy) — $AFK_TMP is visible via bash
 # dynamic scoping.
+# The wiring pass's awk program, split in two (#260: the queue-loop rewrite
+# outgrew the one-function heredoc — the complexity gate's vocabulary is
+# "split the phase or shrink the functions", so the program is composed:
+# prologue = imports + GH_TOKEN capture + startupGuard; queue-loop = the
+# stock run() block rewritten into runQueue + the anchor verification).
 afkslice_write_wiring_awk() {
   mkdir -p "$AFK_TMP"
-  cat > "$AFK_TMP/wiring.awk" <<'AFK_WIRING_AWK_EOF'
+  afkslice_write_wiring_awk_prologue
+  afkslice_write_wiring_awk_queue_loop
+}
+
+# Part 1 — the prologue anchors: the afklock/afkqueue imports, the GH_TOKEN
+# capture BEFORE the ADR-0002 delete (#260), and the startupGuard insertion
+# on the stock "Blank template" comment block (the #198 anchor).
+afkslice_write_wiring_awk_prologue() {
+  cat > "$AFK_TMP/wiring.awk" <<'AFK_WIRING_PROLOGUE_EOF'
 /^import \{ existsSync \} from "node:fs";$/ && !imports_done {
   print
   print "import { resolve } from \"node:path\";"
   print "import { startupGuard } from \"./afklock.mjs\";"
-  print "import { endOfRunSync, STAGING_BRANCH } from \"./afksync.mjs\";"
+  print "import { runQueue } from \"./afkqueue.mjs\";"
   imports_done=1
+  next
+}
+/^delete process\.env\.GH_TOKEN;$/ && !token_done {
+  print "// #260: capture the tracker token BEFORE the ADR-0002 delete — the queue"
+  print "// loop's own gh calls (the pick and the boundary closures) re-inject it"
+  print "// per invocation, on the spawned process's env object only. process.env"
+  print "// stays token-free (the container leak path above stays dead), the token"
+  print "// never enters a prompt or the sandbox, and a missing host token still"
+  print "// authenticates via the keyring."
+  print "const AFK_GH_TOKEN = process.env.GH_TOKEN ?? \"\";"
+  token_done=1
+  print
   next
 }
 /^\/\/ Blank template: customize this to build your own orchestration\.$/ && !guard_done {
@@ -95,115 +120,70 @@ afkslice_write_wiring_awk() {
   print
   next
 }
+AFK_WIRING_PROLOGUE_EOF
+}
+
+# Part 2 — the queue-loop rewrite: the stock run() block becomes the
+# runQueue invocation (branchStrategy/promptFile/maxIterations absorbed
+# into afkqueue.mjs), then the pass-through and the END-block anchor
+# verification (exit 3 on drift, like the parameterization pass).
+afkslice_write_wiring_awk_queue_loop() {
+  cat >> "$AFK_TMP/wiring.awk" <<'AFK_WIRING_LOOP_EOF'
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
-  print "// #188 branch strategy: sandcastle commits onto afk/staging INSIDE its"
-  print "// worktree and never touches the host tree — the host-side merge is ours"
-  print "// (endOfRunSync below), so upstream's bare-catch SyncError (stderr"
-  print "// swallowed, mattpocock/sandcastle#1053) is never reached."
-  print "let runResult;"
-  print "try {"
-  print "  runResult = await run({"
+  print "// #260 queue loop: one invocation = a sequence of one-ticket sessions, each"
+  print "// followed by its boundary sync (afkqueue.mjs). The loop picks the lowest"
+  print "// open ready-for-agent ticket host-side (gh), generates the per-session"
+  print "// prompt, runs the agent on afk/staging in the sandbox, then boundary-syncs:"
+  print "// a landed boundary derives closure from the `#N:` commit subjects that"
+  print "// reached main and closes those issues with the merge sha (the agent never"
+  print "// closes anything — a close must imply merged). A non-ff refusal schedules"
+  print "// an absorb session (main merged INTO afk/staging) instead of stranding the"
+  print "// run; every exit path prints the landed/skipped/absorbed/failed summary."
+  print "// Boundary + closure details live in afkqueue.mjs/afksync.mjs; the run-end"
+  print "// report stays launcher-side (#181)."
+  print "const queueResult = await runQueue({"
+  print "  repoRoot: resolve(import.meta.dirname, \"..\"),"
+  print "  run,"
   inrun=1
   next
 }
 inrun && /^  branchStrategy: \{ type: "merge-to-head" \},$/ {
-  print "    branchStrategy: { type: \"branch\", branch: STAGING_BRANCH },"
   branch_done=1
   next
 }
-inrun && /^\}\);$/ {
-  print "  });"
-  print "} catch (err) {"
-  print "  // Catch path (#188): run() wraps Effect.runPromise and rethrows, so a"
-  print "  // release failure AFTER a successful run rejects and discards the result"
-  print "  // (upstream mattpocock/sandcastle#1048). Reconcile from the staging"
-  print "  // branch instead: commits ahead of the launcher's pinned base"
-  print "  // (AFKREPORT_BASE, exported by the launcher since #188) sync by the same"
-  print "  // path — and this path NEVER deletes the branch, success or not: the run"
-  print "  // still failed, and the human inspects what survived."
-  print "  console.error(`AFK run rejected: ${err?.message ?? err}`);"
-  print "  endOfRunSync({ repoRoot: resolve(import.meta.dirname, \"..\"), deleteOnSuccess: false });"
-  print "  process.exit(1);"
-  print "}"
-  inrun=0
-  catch_done=1
+inrun && /^  promptFile: "\.\/\.sandcastle\/prompt\.md",$/ {
+  promptfile_done=1
   next
 }
-inrun { print "  " $0; next }
+inrun && /^\}\);$/ {
+  print "  maxIterations: 20,"
+  print "  ghToken: AFK_GH_TOKEN,"
+  print "});"
+  print "process.exit(queueResult.exitCode);"
+  inrun=0
+  close_done=1
+  next
+}
+inrun && /^  maxIterations: 20,$/ { next }
+inrun { print; next }
 { print }
 END {
   missing = ""
   if (!imports_done) missing = missing " imports"
+  if (!token_done) missing = missing " GH_TOKEN-capture"
   if (!guard_done) missing = missing " startupGuard"
   if (!run_done) missing = missing " run-line"
   if (!branch_done) missing = missing " branchStrategy"
-  if (!catch_done) missing = missing " run-close/catch"
+  if (!promptfile_done) missing = missing " promptFile"
+  if (!close_done) missing = missing " run-close"
   if (missing != "") {
     print "wiring pass incomplete — post-parameterization main.mts shape drifted; anchors missing:" missing > "/dev/stderr"
     exit 3
   }
 }
 AFK_WIRING_AWK_EOF
-}
-
-# The sync tail appended after the wiring pass: the #18 errored-turn guard,
-# DEFERRED — the flag is set in the detection loop, the EXIT waits until
-# after the end-of-run sync (an errored turn must still land its commits) —
-# plus the end-of-run sync itself: preflight AGAIN, ff-only merge of the
-# staging branch, delete only after the merge landed; refusal exits 1.
-afkslice_append_sync_tail() {
-  cat >> "$AFK_MAIN" <<'AFK_GUARD_EOF'
-
-// Errored-turn guard (#18, local mitigation for upstream #17): pi exits 0
-// even when the final model turn errored (e.g. 401 from a present-but-invalid
-// key), so run() would report success for a run that did nothing. Inspect the
-// LAST assistant message of the captured session; an errored turn sets the
-// flag — the EXIT is deferred until after the end-of-run sync (#188: pre-#188
-// the merge happened inside run(), so an errored-turn exit still had its
-// commits on main; now the sync is ours and must run in every resolve path).
-// Removable once pi fixes print-mode exit semantics.
-let erroredTurn = false;
-try {
-  const lastIteration = runResult.iterations[runResult.iterations.length - 1];
-  const rawSession = lastIteration?.sessionId
-    ? await AFK_AGENT.sessionStorage?.readHostSession?.(process.cwd(), lastIteration.sessionId)
-    : undefined;
-  if (rawSession) {
-    const sessionLines = rawSession.trimEnd().split("\n");
-    for (let i = sessionLines.length - 1; i >= 0; i--) {
-      let entry;
-      try { entry = JSON.parse(sessionLines[i]); } catch { continue; }
-      if (entry?.type === "message" && entry.message?.role === "assistant") {
-        if (entry.message.stopReason === "error") {
-          console.error(`AFK guard: final model turn errored (${entry.message.errorMessage ?? "unknown"}) — exiting 1 after the sync (see #17/#18).`);
-          erroredTurn = true;
-        }
-        break;
-      }
-    }
-  }
-} catch {
-  // The guard must never break a healthy run; diagnostics live in the session log.
-}
-
-// End-of-run sync (#188): the shared preflight AGAIN (a tree dirtied during
-// the run is the incident's exact shape), then `git merge --ff-only
-// afk/staging` with stderr captured — never upstream's swallowed SyncError.
-// On success the staging branch is deleted, only after the merge landed
-// (the #162 ordering); on refusal the failure is classified (dirty /
-// mid-merge / locked / detached via the module's own named repair, non-ff
-// from the merge's captured stderr) and printed as a compact guide — the
-// runner never stashes, resets, or aborts on its own. The run-end report
-// itself stays launcher-side (#181: it appends after both tee chains drain,
-// which only the launcher can order), reading base..HEAD — it never reads
-// the staging branch, so the branch delete here cannot starve it. Evidence
-// keys on the REAL ref (afk/staging via rev-parse), never run()'s header
-// string (the incident's two-temp-names mismatch).
-const syncResult = endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: true });
-if (syncResult.outcome === "refused") process.exit(1);
-if (erroredTurn) process.exit(1);
-AFK_GUARD_EOF
+AFK_WIRING_LOOP_EOF
 }
 
 # afkslice_ensure_sandcastle_label TRACKER
@@ -243,8 +223,9 @@ afkslice_ensure_sandcastle_label() {
 # on purpose (see shipmanifest.sh's cross-note); this list + the import-
 # resolution gate below are its enforcement.
 AFK_MODULES_SHIPPED=(
-  "afklock.mjs"  # the #189 single-flight lock (startupGuard)
-  "afksync.mjs"  # the #188 end-of-run sync (endOfRunSync, STAGING_BRANCH)
+  "afklock.mjs"   # the #189 single-flight lock (startupGuard)
+  "afksync.mjs"   # the #188 end-of-run sync (endOfRunSync, STAGING_BRANCH)
+  "afkqueue.mjs"  # the #260 host-side ticket-queue loop (runQueue)
 )
 
 # afkslice_ship_modules — copy the AFK runtime modules from the installer
@@ -338,24 +319,20 @@ phase_afk_slice() {
     -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–6) failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
-  # --- the #188/#189 post-render wiring (afkslice_write_wiring_awk above):
-  # restructures run() into the try/catch reconcile shape (branchStrategy
-  # afk/staging — merge-to-head is gone), inserts the startupGuard launch
-  # guard before run(), and swaps the old item-7 immediate errored-turn exit
-  # for the deferred version (the EXIT moves after the end-of-run sync — an
-  # errored turn must still land its commits). Post-render surgery on the
-  # pass output, NOT part of parameterize.awk (#34's verbatim extraction
-  # stays untouched): the pass keeps emitting the stock-adjacent run() block
-  # and this pass rewrites its anchor lines, re-indenting the parameterized
-  # interior verbatim. Anchors are verified (exit 3 on drift) exactly like
-  # the parameterization pass.
+  # --- the #260 post-render wiring (afkslice_write_wiring_awk above):
+  # restructures the stock run() call into the runQueue invocation (the
+  # queue loop lives in afkqueue.mjs — one ticket per session, boundary
+  # sync + closure derivation per session), inserts the startupGuard launch
+  # guard before it, and captures GH_TOKEN before the ADR-0002 delete.
+  # Post-render surgery on the pass output, NOT part of parameterize.awk
+  # (#34's verbatim extraction stays untouched): the pass keeps emitting
+  # the stock-adjacent run() block and this pass rewrites its anchor lines,
+  # keeping the parameterized interior verbatim. Anchors are verified
+  # (exit 3 on drift) exactly like the parameterization pass.
   afkslice_write_wiring_awk
   awk -f "$AFK_TMP/wiring.awk" "$AFK_MAIN" > "$AFK_MAIN.new" \
-    || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "wiring pass (#188/#189) failed — post-parameterization main.mts shape unexpected. Check the stock template's shape, then re-run bin/init-repo.sh."; }
+    || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "wiring pass (#260/#189) failed — post-parameterization main.mts shape unexpected. Check the stock template's shape, then re-run bin/init-repo.sh."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
-
-  # --- the sync tail (afkslice_append_sync_tail above): see the function.
-  afkslice_append_sync_tail
 
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
@@ -363,10 +340,13 @@ phase_afk_slice() {
   # from the same parse output the pass itself consumes — never hardcoded.
   AFK_GUARD_PATS=()
   for GK in $PK_REQUIRED_LIST GH_TOKEN; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
-  for PAT in "runResult = await run({" "const AFK_AGENT = pi(" \
-             'entry.message.stopReason === "error"' "maxIterations: 20" \
-             'branchStrategy: { type: "branch", branch: STAGING_BRANCH }' \
-             "await startupGuard(" "let erroredTurn = false;" "endOfRunSync(" \
+  for PAT in "const queueResult = await runQueue({" "const AFK_AGENT = pi(" \
+             "maxIterations: 20" \
+             "await startupGuard(" \
+             "ghToken: AFK_GH_TOKEN," \
+             'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
+             'import { runQueue } from "./afkqueue.mjs";' \
+             "process.exit(queueResult.exitCode);" \
              "imageName: \"$IMAGE_AFK\", mounts: configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
              'if (!existsSync(".sandcastle/models.json"))' \
              'import { existsSync } from "node:fs";' \
@@ -404,7 +384,7 @@ phase_afk_slice() {
   # --- secret-literal gate over the AFK-generated files (spec §8); the #218
   # --- shipped modules join the scan (generic per-file scanner, cheap
   # --- defense-in-depth over the shipped bytes).
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/prompt.md
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/prompt.md
 
   # --- prompt.md: copy ONLY if absent — it is the user's task description.
   [[ -f .sandcastle/prompt.md ]] || cp "$STOCK_SC/prompt.md" .sandcastle/prompt.md

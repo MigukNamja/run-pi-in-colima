@@ -35,19 +35,19 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 486
+        "loc_per_fn": 494
       },
       "afklogrotate": {
         "loc_per_fn": 35
       },
       "afkreport": {
-        "loc_per_fn": 31
+        "loc_per_fn": 33
       },
       "afkslice": {
-        "loc_per_fn": 89
+        "loc_per_fn": 73
       },
       "afksync": {
-        "loc_per_fn": 44
+        "loc_per_fn": 40
       },
       "chief": {
         "loc_per_fn": 20

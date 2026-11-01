@@ -3,7 +3,7 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
-import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
+import { runQueue } from "./afkqueue.mjs";
 
 // Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
 // values must NEVER reach the container — keys come only from
@@ -14,6 +14,13 @@ import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
 delete process.env.GREENPT_API_KEY;
 delete process.env.KAPITSA_API_KEY;
 delete process.env.TENSORX_API_KEY;
+// #260: capture the tracker token BEFORE the ADR-0002 delete — the queue
+// loop's own gh calls (the pick and the boundary closures) re-inject it
+// per invocation, on the spawned process's env object only. process.env
+// stays token-free (the container leak path above stays dead), the token
+// never enters a prompt or the sandbox, and a missing host token still
+// authenticates via the keyring.
+const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
 delete process.env.GH_TOKEN;
 
 // Config staging (ADR-0007): the provisioned config is mounted read-only
@@ -55,79 +62,27 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 // Run this with: npx tsx .sandcastle/main.mts
 // Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
 
+export const template = true;
+
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
-// #188 branch strategy: sandcastle commits onto afk/staging INSIDE its
-// worktree and never touches the host tree — the host-side merge is ours
-// (endOfRunSync below), so upstream's bare-catch SyncError (stderr
-// swallowed, mattpocock/sandcastle#1053) is never reached.
-let runResult;
-try {
-  runResult = await run({
-    agent: AFK_AGENT,
-    maxIterations: 20,
-    branchStrategy: { type: "branch", branch: STAGING_BRANCH },
-    sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: configMounts }),
-    promptFile: "./.sandcastle/prompt.md",
-  });
-} catch (err) {
-  // Catch path (#188): run() wraps Effect.runPromise and rethrows, so a
-  // release failure AFTER a successful run rejects and discards the result
-  // (upstream mattpocock/sandcastle#1048). Reconcile from the staging
-  // branch instead: commits ahead of the launcher's pinned base
-  // (AFKREPORT_BASE, exported by the launcher since #188) sync by the same
-  // path — and this path NEVER deletes the branch, success or not: the run
-  // still failed, and the human inspects what survived.
-  console.error(`AFK run rejected: ${err?.message ?? err}`);
-  endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: false });
-  process.exit(1);
-}
-
-// Errored-turn guard (#18, local mitigation for upstream #17): pi exits 0
-// even when the final model turn errored (e.g. 401 from a present-but-invalid
-// key), so run() would report success for a run that did nothing. Inspect the
-// LAST assistant message of the captured session; an errored turn sets the
-// flag — the EXIT is deferred until after the end-of-run sync (#188: pre-#188
-// the merge happened inside run(), so an errored-turn exit still had its
-// commits on main; now the sync is ours and must run in every resolve path).
-// Removable once pi fixes print-mode exit semantics.
-let erroredTurn = false;
-try {
-  const lastIteration = runResult.iterations[runResult.iterations.length - 1];
-  const rawSession = lastIteration?.sessionId
-    ? await AFK_AGENT.sessionStorage?.readHostSession?.(process.cwd(), lastIteration.sessionId)
-    : undefined;
-  if (rawSession) {
-    const sessionLines = rawSession.trimEnd().split("\n");
-    for (let i = sessionLines.length - 1; i >= 0; i--) {
-      let entry;
-      try { entry = JSON.parse(sessionLines[i]); } catch { continue; }
-      if (entry?.type === "message" && entry.message?.role === "assistant") {
-        if (entry.message.stopReason === "error") {
-          console.error(`AFK guard: final model turn errored (${entry.message.errorMessage ?? "unknown"}) — exiting 1 after the sync (see #17/#18).`);
-          erroredTurn = true;
-        }
-        break;
-      }
-    }
-  }
-} catch {
-  // The guard must never break a healthy run; diagnostics live in the session log.
-}
-
-// End-of-run sync (#188): the shared preflight AGAIN (a tree dirtied during
-// the run is the incident's exact shape), then `git merge --ff-only
-// afk/staging` with stderr captured — never upstream's swallowed SyncError.
-// On success the staging branch is deleted, only after the merge landed
-// (the #162 ordering); on refusal the failure is classified (dirty /
-// mid-merge / locked / detached via the module's own named repair, non-ff
-// from the merge's captured stderr) and printed as a compact guide — the
-// runner never stashes, resets, or aborts on its own. The run-end report
-// itself stays launcher-side (#181: it appends after both tee chains drain,
-// which only the launcher can order), reading base..HEAD — it never reads
-// the staging branch, so the branch delete here cannot starve it. Evidence
-// keys on the REAL ref (afk/staging via rev-parse), never run()'s header
-// string (the incident's two-temp-names mismatch).
-const syncResult = endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: true });
-if (syncResult.outcome === "refused") process.exit(1);
-if (erroredTurn) process.exit(1);
+// #260 queue loop: one invocation = a sequence of one-ticket sessions, each
+// followed by its boundary sync (afkqueue.mjs). The loop picks the lowest
+// open ready-for-agent ticket host-side (gh), generates the per-session
+// prompt, runs the agent on afk/staging in the sandbox, then boundary-syncs:
+// a landed boundary derives closure from the `#N:` commit subjects that
+// reached main and closes those issues with the merge sha (the agent never
+// closes anything — a close must imply merged). A non-ff refusal schedules
+// an absorb session (main merged INTO afk/staging) instead of stranding the
+// run; every exit path prints the landed/skipped/absorbed/failed summary.
+// Boundary + closure details live in afkqueue.mjs/afksync.mjs; the run-end
+// report stays launcher-side (#181).
+const queueResult = await runQueue({
+  repoRoot: resolve(import.meta.dirname, ".."),
+  run,
+  agent: AFK_AGENT,
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: configMounts }),
+  maxIterations: 20,
+  ghToken: AFK_GH_TOKEN,
+});
+process.exit(queueResult.exitCode);

@@ -514,15 +514,15 @@ test("the guard execs the shared preflight CLI — never a TypeScript reimplemen
   assert.doesNotMatch(src, /MERGE_HEAD/, "same — mid-merge classification is the launcher's module's job");
 });
 
-test("main.mts wiring: the import exists and the guard runs before run()", () => {
+test("main.mts wiring: the import exists and the guard runs before the queue loop", () => {
   const src = readFileSync(MAIN, "utf8");
   const guardAt = src.indexOf("await startupGuard(");
-  // #188 wrapped run() in try/catch (the rejection-reconcile path) — the
-  // anchor is the call inside the try, no longer a const initializer.
-  const runAt = src.indexOf("runResult = await run({");
+  // #260 made main.mts a thin launcher: run() is passed INTO runQueue (the
+  // queue loop owns the per-session boundary) — the anchor is the loop call.
+  const runAt = src.indexOf("const queueResult = await runQueue({");
   assert.ok(src.includes('from "./afklock.mjs"'), "main.mts must import the lock module");
   assert.ok(guardAt > -1, "main.mts must call startupGuard");
-  assert.ok(runAt > -1, "main.mts must still call run()");
-  assert.ok(guardAt < runAt, "the guard (shared preflight + single-flight lock) must run BEFORE run() — the incident hole was the skipped launcher preflight");
+  assert.ok(runAt > -1, "main.mts must still launch the queue loop");
+  assert.ok(guardAt < runAt, "the guard (shared preflight + single-flight lock) must run BEFORE the queue loop — the incident hole was the skipped launcher preflight");
   assert.match(src, /repoRoot: resolve\(import\.meta\.dirname, "\.\."\)/, "the guard is pinned to the repo root so the preflight's git calls land in the right tree");
 });

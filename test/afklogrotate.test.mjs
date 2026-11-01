@@ -1,6 +1,7 @@
 // Seam: the AFK human-log rotation (#233) — bin/lib/afklogrotate.sh, sourced
-// by bin/afk.sh and called right after the "run-end report appended" info
-// line, gated on the child's exit 0. A successful run moves the finished
+// by bin/afk.sh and called right after the run-end report appends (its
+// console view is the filtered echo, #263), gated on the child's exit 0. A
+// successful run moves the finished
 // decorated log to a timestamped archive (keep-last-10 pruning) and leaves a
 // one-line pointer, so no launch starts against a previous run's transcript;
 // failure paths rotate nothing (the launcher's RC gate owns that). Everything

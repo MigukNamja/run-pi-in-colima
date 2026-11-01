@@ -30,7 +30,7 @@ const AWK = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 
 // map: { "189": "tracker title", ... } → a launch-scoped titles.tsv the way
 // bin/afk.sh's afklog_fetch_titles writes it (number \t title lines).
-function decorate(input, { map, select = false } = {}) {
+function decorate(input, { map, select = false, console: consoleMode = false } = {}) {
   const args = [];
   let mapfile = null;
   if (map) {
@@ -39,6 +39,7 @@ function decorate(input, { map, select = false } = {}) {
     args.push("-v", `titlemap=${mapfile}`);
   }
   if (select) args.push("-v", "mode=select");
+  if (consoleMode) args.push("-v", "mode=console");
   args.push("-f", AWK);
   const r = spawnSync("awk", args, { input, encoding: "utf8" });
   if (mapfile) rmSync(mapfile, { force: true });
@@ -395,3 +396,118 @@ test("#186 default mode is untouched by the select-mode addition (byte-identical
 function decorateSelect(input, opts = {}) {
   return decorate(input, { ...opts, select: true });
 }
+
+// ---------------------------------------------------------------------------
+// #263 mode=console — the launcher's fourth stage. The human log keeps every
+// byte (its decorator ran upstream of this stage); this mode decides what the
+// TERMINAL shows, and the contract is four signals: issue picked, issue
+// closed, one line per error, run finished. Everything else drops. The
+// fixtures below feed the producers' LITERAL renders — the decorated banner
+// pentads (what the chains/tail actually deliver here) and afkreport.sh's
+// line shapes — not paraphrases. Both check glyphs are pinned: the decorated
+// close banner uses ✓ (U+2713, #193) and the run-end report's synced-issue
+// line uses ✔ (U+2714); #261 owns unifying them, this filter admits both.
+function decorateConsole(input, opts = {}) {
+  return decorate(input, { ...opts, console: true });
+}
+
+test("#263 console mode admits exactly the four signals' producer renders (both check glyphs)", () => {
+  const input =
+    banner("▶ ISSUE #186 : the console shows four signals") +
+    banner("✓ ISSUE #186 : the console shows four signals") +
+    banner("⏸ ISSUE #169 : [title unresolved] — commented, skipped") +
+    banner("✘ ISSUE #42 : [title unresolved]") +
+    // afkreport.sh's synced-issue line (✔, U+2714) and run-end summary:
+    "\n" + RULE + "\n✔ ISSUE #186 closed on merge — 1 commit synced to main · tracker state: closed · a1b2c3d #186: close the loop\n" + RULE + "\n\n" +
+    "\n" + RULE + "\n■ RUN END — 1 issue touched: #186 · 1 commit synced to main\n" + RULE + "\n\n" +
+    // the two refusal/guide headers (bounded prefix `==> The AFK run`):
+    "==> The AFK run's end-of-run sync refused — this run's commits are safe on the staging branch (afk/staging).\n" +
+    "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch.\n" +
+    // the error 1-liners (afkqueue.mjs's literals):
+    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
+    "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n";
+  assert.equal(decorateConsole(input),
+    "▶ ISSUE #186 : the console shows four signals\n" +
+    "✓ ISSUE #186 : the console shows four signals\n" +
+    "⏸ ISSUE #169 : [title unresolved] — commented, skipped\n" +
+    "✘ ISSUE #42 : [title unresolved]\n" +
+    "✔ ISSUE #186 closed on merge — 1 commit synced to main · tracker state: closed · a1b2c3d #186: close the loop\n" +
+    "■ RUN END — 1 issue touched: #186 · 1 commit synced to main\n" +
+    "==> The AFK run's end-of-run sync refused — this run's commits are safe on the staging branch (afk/staging).\n" +
+    "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch.\n" +
+    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
+    "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n",
+    "admission strips the banner rules/blanks — the pentad's payload line alone reaches the console");
+});
+
+test("#263 console mode drops the pinned firehose: the whole drop set, banner-wrapped or raw", () => {
+  const input =
+    banner("▶ ITERATION 1/3") +
+    banner("■ QUEUE DRAINED — agent signaled completion after 2 iteration(s).") +
+    banner("iteration 1/20\n▶ ISSUE #186 : dropped only because the companion rides along") + // the i/N companion line rides INSIDE the pick pentad
+    "iteration 2/20\n" + // the raw companion line, undecorated (defensive)
+    "\n" + RULE + "\n\n" +
+    "  agent branch: sandcastle/x · raw run log: tail -F .sandcastle/logs/main-sandcastle-x.log\n" +
+    "◀ previous run archived to afk-20261022-220000.log at 22:00:00\n" +
+    "==> AFK run starting (image sandcastle:afk) — human log: .sandcastle/logs/afk.log\n" + // the launcher's info line — printed directly, never through the chains, and NOT admitted (bare `==> ` is ordinary info)
+    "WARNING: AFK run exited 1 — human log: .sandcastle/logs/afk.log\n" +
+    "    Step 1 — run the merge yourself; this time git prints WHY it failed:\n" + // indented guide body
+    "    Preserved branch: afk/staging\n" +
+    "hint: try the repair above\n" +
+    "fatal: not possible to fast-forward, aborting.\n" +
+    "(FiberFailure) SyncError: Merge of 'afk/staging' onto main failed with exit code 128\n" +
+    "prose paragraph the firehose must never render on the console\n";
+  assert.equal(decorateConsole(input), "▶ ISSUE #186 : dropped only because the companion rides along\n",
+    "the drop set: iteration banners, QUEUE DRAINED, the i/N companion line (dropped even where it rides inside an admitted pick pentad — it is decoration the console never shows), rules, blanks, both pointers, the launcher's own info line, WARNING, indented guide bodies, hint:/fatal:, the sync wall, prose — while the pick itself survives");
+});
+
+test("#263 console mode is stateless: output is concatenative across invocations (no #193-style remembered state)", () => {
+  const a = banner("▶ ISSUE #186 : first");
+  const b = banner("▶ ITERATION 1/3") + banner("iteration 1/3\n✓ ISSUE #186 : second");
+  assert.equal(decorateConsole(a + b), decorateConsole(a) + decorateConsole(b),
+    "admission is prefix-matched per line; unlike the pass-through decorator no counter or pending pointer is ever read or written — the same input yields the same output on every invocation");
+  assert.equal(decorateConsole(b), "✓ ISSUE #186 : second\n",
+    "the iteration banner drops, its companion line drops with it, the admitted line is unaffected by what preceded it");
+});
+
+test("#263 golden transcript: a representative verbose run — the log keeps every byte, the console shows only the four signals", () => {
+  // The raw child-stream bytes (what the stdout chain feeds the decorator).
+  const raw = [
+    "==> AFK run starting (image sandcastle:afk) — human log: .sandcastle/logs/afk.log",
+    "[Agent] Started on branch sandcastle/20261022-220000-afe186",
+    "  tail -f .sandcastle/logs/main-sandcastle-20261022-220000-afe186.log",
+    "Iteration 1/20",
+    "The agent reads the issue and plans the change, in long prose the console must never show.",
+    "AFK▶ #186 the console shows four signals",
+    "More prose about the implementation.",
+    "Iteration 2/20",
+    "The agent edits files and tests, narrating everything.",
+    "AFK✔ #186 closed",
+    "Agent signaled completion after 2 iteration(s).",
+  ].join("\n") + "\n";
+  // The afk.log bytes: the pass-through decorator's output — UNCHANGED by
+  // #263 (the console stage sits strictly downstream; the log contract is
+  // the #179/#186/#193 grammar, pinned by the tests above).
+  const log = decorate(raw, { map: { 186: "collapse the console to four signals" } });
+  assert.equal(log,
+    "==> AFK run starting (image sandcastle:afk) — human log: .sandcastle/logs/afk.log\n" +
+    "  agent branch: sandcastle/20261022-220000-afe186 · raw run log: tail -F .sandcastle/logs/main-sandcastle-20261022-220000-afe186.log\n" +
+    banner("▶ ITERATION 1/20") +
+    "The agent reads the issue and plans the change, in long prose the console must never show.\n" +
+    banner("iteration 1/20\n▶ ISSUE #186 : collapse the console to four signals") +
+    "More prose about the implementation.\n" +
+    banner("▶ ITERATION 2/20") +
+    "The agent edits files and tests, narrating everything.\n" +
+    banner("✓ ISSUE #186 : collapse the console to four signals") +
+    banner("■ QUEUE DRAINED — agent signaled completion after 2 iteration(s)."),
+    "the decorated log bytes are unchanged by #263 — the console filter never feeds back into the log");
+  // The console view of exactly those log bytes (the fourth stage downstream
+  // of the log tee — the same bytes the tail-watch and echo placements see).
+  assert.equal(decorateConsole(log),
+    "▶ ISSUE #186 : collapse the console to four signals\n" +
+    "✓ ISSUE #186 : collapse the console to four signals\n",
+    "the two issue signals are the only lines a healthy run's log contributes to the console");
+  // And the run-finished signal, the report echo's shape:
+  assert.equal(decorateConsole(banner("■ RUN END — 1 issue touched: #186 · 1 commit synced to main")),
+    "■ RUN END — 1 issue touched: #186 · 1 commit synced to main\n");
+});

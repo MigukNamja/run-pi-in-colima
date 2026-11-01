@@ -247,6 +247,12 @@ test("test.yml grants issues:write to the default token — and no other workflo
   );
   for (const { name, text } of readWorkflows()) {
     if (name === "test.yml") continue;
+    // #260: the push-straggler check closes landed-but-open issues — the same
+    // default-token escalation as the tripwire, scoped to its own workflow.
+    if (name === "straggler-close.yml") {
+      assert.match(text, /issues:\s*write/, "the straggler workflow carries the same scoped escalation");
+      continue;
+    }
     assert.doesNotMatch(text, /issues:\s*write/, `${name} must stay read-only — the escalation is scoped to the tripwire's workflow alone`);
   }
 });

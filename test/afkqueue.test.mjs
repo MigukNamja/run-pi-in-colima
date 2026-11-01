@@ -1,0 +1,577 @@
+// #260 — the host-side ticket-queue loop (.sandcastle/afkqueue.mjs), tested
+// against real git in tmp clones (the afksyncrunner way) with a fake run()
+// and a fake gh.
+//
+// The queue loop is the launcher's core since #260: one invocation = a
+// sequence of one-ticket sessions, each followed by a boundary — the #18
+// errored-turn guard, the end-of-run sync, and the close-implies-merged
+// closure derived from the `#N:` subjects that reached the host branch.
+// Asserted here, against the REAL afksync.mjs boundary (the module is
+// exercised, not re-implemented): the pick rule (lowest open ready-for-agent,
+// blockers closed, not tried, `#N:` not already on main); the skip invariant
+// (a session that lands nothing skips — no sync, no close, the ticket stays
+// open, the invocation moves on); the absorb protocol (non-ff refusal → the
+// next session merges main into staging, one attempt, a still-refusing absorb
+// stops the invocation non-zero); stranded startup (a refused previous
+// boundary absorbs before any pick); AFK_MAX_TICKETS; the closure hook
+// (idempotent, fail-soft, merge sha in the comment); the per-session #18
+// guard (an errored final turn still syncs and closes, then exits 1); the
+// rejected-run reconcile path; GH_TOKEN hygiene (the token rides only the
+// spawned gh's env object and never the prompt); and the summary line.
+//
+// Misses: the real runner package (run() is injected); the real gh binary
+// (faked per call shape — the wiring pins in afksyncrunner.test.mjs and the
+// straggler tests cover the real CLI's end).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  buildAbsorbPrompt,
+  buildTicketPrompt,
+  landedIssueNumbers,
+  pickNext,
+  runQueue,
+  stagingStranded,
+} from "../.sandcastle/afkqueue.mjs";
+import { STAGING_BRANCH } from "../.sandcastle/afksync.mjs";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const BRANCH = STAGING_BRANCH;
+
+// A tmp clone with the committed sync module in place (endOfRunSync execs
+// <root>/bin/lib/afksync.sh), one base commit, and staging helpers.
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), "afkqueue-"));
+  const git = (args) => {
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  spawnSync("bash", ["-c", `mkdir -p "${join(dir, "bin", "lib")}" "${join(dir, ".sandcastle")}"`]);
+  writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
+  copyFileSync(join(ROOT, "bin", "lib", "afksync.sh"), join(dir, "bin", "lib", "afksync.sh"));
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "t"]);
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  git(["add", "base.txt"]);
+  git(["commit", "-q", "-m", "base"]);
+  let n = 0;
+  const commitOn = (ref, subject) => {
+    if (spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" }).status === 0) {
+      git(["checkout", "-q", ref]);
+    } else {
+      git(["checkout", "-q", "-b", ref]);
+    }
+    writeFileSync(join(dir, `f-${++n}.txt`), "work\n");
+    git(["add", "-A"]);
+    git(["commit", "-q", "-m", subject]);
+    const tip = git(["rev-parse", "HEAD"]);
+    git(["checkout", "-q", "main"]);
+    return tip;
+  };
+  return {
+    dir,
+    git,
+    rev: (ref) => {
+      const r = spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" });
+      return r.status === 0 ? r.stdout.trim() : null;
+    },
+    // one commit on the staging branch (created from main's tip when absent)
+    commitStaging: (subject) => commitOn(BRANCH, subject),
+    // one commit on main (main moved under the run / after a stranded branch)
+    commitMain: (subject) => commitOn("main", subject),
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+function collector() {
+  const chunks = [];
+  return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
+}
+
+// A fake gh recording every call. issues: the open ready-for-agent queue;
+// blocked: number → blocked_by; states: number → "OPEN"/"CLOSED" (default
+// OPEN); failView/failClose: numbers whose view/close calls throw.
+function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [] } = {}) {
+  const calls = [];
+  const closes = [];
+  const gh = async (args) => {
+    calls.push(args);
+    const num = (s) => Number(String(s).match(/(\d+)$/)?.[1]);
+    if (args[0] === "issue" && args[1] === "list") {
+      return JSON.stringify(issues.map((i) => ({ number: i.number, title: i.title })));
+    }
+    if (args[0] === "api") {
+      const n = num(args[1]);
+      return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: blocked[n] ?? 0 } });
+    }
+    if (args[0] === "issue" && args[1] === "view") {
+      const n = num(args[2]);
+      if (failView.includes(n)) throw new Error("gh: simulated view failure");
+      return JSON.stringify({ state: states[n] ?? "OPEN" });
+    }
+    if (args[0] === "issue" && args[1] === "close") {
+      const n = num(args[2]);
+      const ci = args.indexOf("--comment");
+      closes.push({ number: n, comment: ci >= 0 ? args[ci + 1] : "" });
+      if (failClose.includes(n)) throw new Error("gh: simulated close failure");
+      states[n] = "CLOSED";
+      return "";
+    }
+    throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
+  };
+  gh.calls = calls;
+  gh.closes = closes;
+  return gh;
+}
+
+// A fake run(): one handler per session (last repeats). Handlers get the
+// prompt; by default a session does nothing (lands nothing → the skip
+// invariant). prompts[] records every prompt the launcher generated.
+function fakeRun(h, handlers = [], prompts = [], result = null) {
+  let i = 0;
+  return async ({ prompt }) => {
+    prompts.push(prompt);
+    const handler = handlers[Math.min(i, handlers.length - 1)];
+    i++;
+    if (handler) handler(prompt);
+    return result ?? { iterations: [{ sessionId: "s1" }] };
+  };
+}
+
+const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () => jsonl } });
+const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
+const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
+
+async function runQ(h, { gh, run, agent, maxTickets, outC = collector(), errC = collector(), env } = {}) {
+  const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
+  if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
+  try {
+    const r = await runQueue({
+      repoRoot: h.dir,
+      run,
+      agent: agent ?? agentSession(HEALTHY_SESSION),
+      gh,
+      ...(maxTickets !== undefined ? { maxTickets } : {}),
+      out: outC.stream,
+      errOut: errC.stream,
+    });
+    return { r, out: outC.text(), err: errC.text() };
+  } finally {
+    if (prevEnv === undefined) delete process.env.AFK_MAX_TICKETS;
+    else process.env.AFK_MAX_TICKETS = prevEnv;
+  }
+}
+
+// --- the pick rule ---------------------------------------------------------------
+
+test("#260 pick: lowest-numbered open ready-for-agent issue wins; blocked and tried tickets are skipped; an empty queue drains", async () => {
+  const gh = fakeGh({ issues: [{ number: 261, title: "b" }, { number: 260, title: "a" }, { number: 262, title: "c" }], blocked: { 261: 2 } });
+  const first = await pickNext(gh);
+  assert.equal(first.picked, true);
+  assert.equal(first.issue.number, 260, "lowest number with no open blocker");
+  const second = await pickNext(gh, { tried: new Set([260]) });
+  assert.equal(second.picked, true);
+  assert.equal(second.issue.number, 262, "the tried ticket is not re-picked");
+  const third = await pickNext(gh, { tried: new Set([260, 262]) });
+  assert.equal(third.picked, false);
+  assert.equal(third.reason, "no unblocked, untried ticket", "all remaining tickets blocked/tried → a distinguishable end");
+  const drained = await pickNext(fakeGh({ issues: [] }));
+  assert.equal(drained.picked, false);
+  assert.equal(drained.reason, "queue drained");
+});
+
+test("#260 pick: an issue whose `#N:` subject already reached main is never re-picked (the straggler check's job)", async () => {
+  const h = fixture();
+  try {
+    h.commitMain("#7: already landed work");
+    const gh = fakeGh({ issues: [{ number: 7, title: "landed earlier" }, { number: 8, title: "fresh" }] });
+    const pick = await pickNext(gh, { repoRoot: h.dir });
+    assert.equal(pick.picked, true);
+    assert.equal(pick.issue.number, 8, "the landed issue is excluded by its commit subject");
+    assert.ok(!gh.calls.some((c) => c[1] === "view" && c[2] === "7"), "no lookups for the landed issue");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- one landed session, end to end ---------------------------------------------
+
+test("#260 queue: a landed session closes its issue with the merge sha and drains; the summary line pins the vocabulary", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "make close imply merged", body: "the body" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work")], prompts);
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+    assert.equal(r.stopReason, "no unblocked, untried ticket", "the second pick sees only the tried ticket");
+    assert.match(out, /AFK queue summary — landed 1 · skipped 0 · absorbed 0 · failed 0 · stop: no unblocked, untried ticket\n$/);
+    assert.equal(h.rev("main"), h.rev("HEAD"), "main fast-forwarded");
+    assert.equal(h.rev(BRANCH), null, "the landed boundary deletes the staging branch");
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the launcher closed exactly the landed issue");
+    const comment = gh.closes[0].comment;
+    const mainSha = h.rev("main");
+    assert.match(comment, new RegExp(`Landed on main in ${mainSha}`), "the comment carries the merge evidence");
+    assert.match(comment, /#260: the ticket work/, "and the synced commit subjects");
+    assert.match(comment, /the run itself never closes tickets/);
+    assert.match(out, new RegExp(`AFK✔ #260 closed on merge \\(${mainSha.slice(0, 7)}\\)`));
+    assert.ok(!gh.calls.some((c) => c[0] === "issue" && c[1] === "close" && c[2] !== "260"));
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- the skip invariant ----------------------------------------------------------
+
+test("#260 skip invariant: a session that lands nothing skips — no sync, no close, the ticket stays open, the loop moves on", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 300, title: "needs a human decision", body: "unlandable" }] });
+    const prompts = [];
+    const run = fakeRun(h, [], prompts); // the agent blocks: no commits at all
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 });
+    assert.match(out, /landed 0 · skipped 1 · absorbed 0 · failed 0 · stop: no unblocked, untried ticket/);
+    assert.equal(gh.closes.length, 0, "a skipped ticket is never closed");
+    assert.equal(h.rev("main"), h.rev("HEAD"), "main never moved");
+    assert.equal(err.includes("AFK sync"), false, "endOfRunSync is not even called for an empty session");
+    assert.match(prompts[0], /print `AFK⏸ #<n> blocked`/, "the prompt carries the blocked-ticket protocol");
+    assert.match(prompts[0], /# AFK run/, "the template body (fallback here) follows the context block");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- the absorb protocol ----------------------------------------------------------
+
+test("#260 absorb: a non-ff refusal makes the NEXT session merge main into staging; that boundary closes the ticket via staging absorb", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const run = fakeRun(
+      h,
+      [
+        () => {
+          h.commitStaging("#260: the ticket work");
+          h.commitMain("main moved under the run");
+        },
+        () => {
+          h.git(["checkout", "-q", BRANCH]);
+          h.git(["merge", "main", "-m", "absorb: merge main into staging"]);
+          h.git(["checkout", "-q", "main"]);
+        },
+      ],
+      prompts,
+    );
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 0 }, "the landing counts as absorbed, not landed");
+    assert.match(out, /landed 0 · skipped 0 · absorbed 1 · failed 0 · stop: no unblocked, untried ticket/);
+    assert.match(prompts[1], /absorb session/, "the second prompt is the absorb session");
+    assert.match(prompts[1], /no ticket is assigned/);
+    assert.match(err, /the boundary refused \(main moved under the run\)/);
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the absorbed boundary still closes the landed ticket");
+    assert.match(gh.closes[0].comment, /landed via staging absorb/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#260 absorb: one attempt — an absorb session that still refuses stops the invocation non-zero, commits safe on staging", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const run = fakeRun(h, [
+      () => {
+        h.commitStaging("#260: the ticket work");
+        h.commitMain("main moved under the run");
+      },
+      () => {}, // the absorb session does nothing → the boundary refuses again
+    ]);
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /stop: sync refused \(non-ff\)/, "the absorb that still refuses stops the invocation");
+    assert.match(err, /commits are safe on the staging branch/);
+    assert.equal(gh.closes.length, 0, "nothing reached main → nothing is closed");
+    assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- stranded startup --------------------------------------------------------------
+
+test("#260 stranded startup: a staging branch that is not an ancestor of main absorbs BEFORE any pick; its ticket closes at that boundary", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#300: last invocation's refused work");
+    h.commitMain("main moved after the refusal");
+    const gh = fakeGh({ issues: [{ number: 260, title: "fresh work" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        h.git(["checkout", "-q", BRANCH]);
+        h.git(["merge", "main", "-m", "absorb: merge main into staging"]);
+        h.git(["checkout", "-q", "main"]);
+      },
+      () => h.commitStaging("#260: the ticket work"),
+    ], prompts);
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 1, failed: 0 });
+    assert.match(err, /stranded .*The first session absorbs main into the staging branch before any pick/);
+    assert.match(prompts[0], /absorb session/, "the first session is the absorb, before any pick");
+    assert.deepEqual(gh.closes.map((c) => c.number), [300, 260], "the stranded ticket closes at the absorb boundary, the fresh one at its own");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#260 stale staging branch: an already-merged tip is best-effort deleted and the pick proceeds normally", () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#260: synced long ago");
+    h.git(["merge", "--ff-only", BRANCH]); // the boundary that landed the tip: main fast-forwards onto it
+    h.commitMain("main moved on past the synced tip"); // staging's tip is now an ancestor of main
+    const before = stagingStranded(h.dir);
+    assert.equal(before.stranded, false);
+    assert.equal(before.stale, true);
+    assert.equal(before.cleaned, true, "`branch -d` refuses unmerged branches, so the cleanup is safe");
+    assert.equal(stagingStranded(h.dir).stale, false, "the second call sees no branch at all");
+    assert.equal(stagingStranded(join(h.dir, "nope")).stranded, false, "a missing repo degrades to not-stranded");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- AFK_MAX_TICKETS ---------------------------------------------------------------
+
+test("#260 AFK_MAX_TICKETS: the cap bounds ticket sessions per invocation; natural end, exit 0", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }, { number: 262, title: "c" }] });
+    const prompts = [];
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)], prompts);
+    const { r, out } = await runQ(h, { gh, run, maxTickets: 2 });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 });
+    assert.match(out, /stop: AFK_MAX_TICKETS reached \(2 sessions this invocation\)/);
+    assert.equal(prompts.length, 2, "no session is spawned past the cap");
+    assert.deepEqual(gh.closes.map((c) => c.number), [260, 261]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#260 AFK_MAX_TICKETS: the env var feeds the default (0 = unlimited), a junk value falls back", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r, out } = await runQ(h, { gh, run, env: "1" });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "the env cap stopped the second ticket");
+    assert.match(out, /AFK_MAX_TICKETS reached \(1 session this invocation\)/);
+    const gh2 = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const run2 = fakeRun(h, [() => {}]);
+    const { r: r2 } = await runQ(h, { gh: gh2, run: run2, env: "garbage" });
+    assert.equal(r2.exitCode, 0, "a junk value falls back to the built-in default and the loop still works");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- the closure hook ---------------------------------------------------------------
+
+test("#260 closure: fail-soft per issue — one close failing leaves it open, warns, and never fails the invocation", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }], failClose: [261] });
+    const run = fakeRun(h, [() => {
+      h.commitStaging("#260: first");
+      h.commitStaging("#261: second");
+    }]);
+    const { r, out, err } = await runQ(h, { gh, run, maxTickets: 1 });
+    assert.equal(r.exitCode, 0, "closure failures are fail-soft — the commits already reached the host branch");
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+    assert.match(out, /AFK✔ #260 closed on merge/);
+    assert.match(err, /closing #261 failed — it stays open; the push straggler check closes it after the next landing/);
+    assert.deepEqual(gh.closes.map((c) => c.number), [260, 261], "both were attempted");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#260 closure: a tracker state query that fails leaves the issue open with the straggler deferral", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }], failView: [260] });
+    const run = fakeRun(h, [() => h.commitStaging("#260: work")]);
+    const { r, err } = await runQ(h, { gh, run, maxTickets: 1 });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(gh.closes.length, 0, "never close blind");
+    assert.match(err, /tracker state for #260 unavailable — leaving it open for the push straggler check/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- the per-session #18 guard -------------------------------------------------------
+
+test("#260 guard: an errored final turn still syncs and closes what landed, then exits 1 with the branch preserved", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const run = fakeRun(h, [() => h.commitStaging("#260: work done before the model died")], [],
+      { iterations: [{ sessionId: "s1" }] });
+    const { r, err } = await runQ(h, { gh, run, agent: agentSession(ERRORED_SESSION) });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(err, /final model turn errored \(model exploded\)/);
+    assert.equal(h.rev("main"), h.rev("HEAD"), "the landed work still syncs (the guard is deferred until after the sync)");
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "close-implies-merged holds even for an errored turn");
+    assert.notEqual(h.rev(BRANCH), null, "deleteOnSuccess is false on the guard path — the branch survives for diagnosis");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#260 guard: a healthy session is never flagged (the guard must not break a good run)", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const run = fakeRun(h, [() => h.commitStaging("#260: work")]);
+    const { r } = await runQ(h, { gh, run, maxTickets: 1, agent: agentSession(HEALTHY_SESSION) });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- the rejected-run reconcile path ---------------------------------------------------
+
+test("#260 rejected run: run() rejecting after a successful run reconciles the commits and closes the landed ticket, then exits 1", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    // run() rejects even after a successful run (upstream #1048) — the session
+    // commits first, THEN the rejection fires.
+    const run = async () => {
+      h.commitStaging("#260: the work");
+      throw new Error("release failed after a successful run (upstream #1048)");
+    };
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(err, /AFK run rejected: release failed/);
+    assert.equal(h.rev("main"), h.rev("HEAD"), "the staging branch's commits were reconciled onto main");
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the landed work is closed — close-implies-merged");
+    assert.notEqual(h.rev(BRANCH), null, "the reconcile path never deletes the branch");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- a pick failure is fatal ------------------------------------------------------------
+
+test("#260 pick failure: queue state is unknowable → the invocation stops non-zero with the diagnosis", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [] });
+    gh.calls; // touch to keep the shape stable
+    const breaking = async (args) => {
+      if (args[0] === "issue" && args[1] === "list") throw new Error("gh: api flake");
+      return fakeGh({})(args);
+    };
+    const run = fakeRun(h, []);
+    const { r, err, out } = await runQ(h, { gh: breaking, run });
+    assert.equal(r.exitCode, 1);
+    assert.match(err, /the pick failed — gh: api flake/);
+    assert.match(out, /stop: queue query failed/, "the summary line is a run-end output");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- GH_TOKEN hygiene (ADR-0002) ---------------------------------------------------------
+
+test("#260 token hygiene: the gh token rides only the spawned gh's env — never the prompts, never process.env", async () => {
+  const h = fixture();
+  const TOKEN = "sekret-afk-token";
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("#260: work")], prompts);
+    const savedToken = process.env.GH_TOKEN;
+    delete process.env.GH_TOKEN; // ADR-0002: the container leak path stays dead
+    try {
+      const { r, err } = await runQ(h, { gh, run, maxTickets: 1 });
+      assert.equal(r.exitCode, 0, err);
+      assert.ok(prompts.length > 0, "sessions were spawned");
+      assert.ok(prompts.every((p) => !p.includes(TOKEN)), "the token never appears in a prompt");
+      assert.equal(process.env.GH_TOKEN, undefined, "the loop never writes the token back to process.env");
+    } finally {
+      if (savedToken !== undefined) process.env.GH_TOKEN = savedToken;
+    }
+    const src = readFileSync(join(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8");
+    assert.match(src, /if \(ghToken\) env\.GH_TOKEN = ghToken;/, "makeGh injects the token into the spawned env object only");
+    assert.doesNotMatch(src, /process\.env\.GH_TOKEN =/, "the module must never write the token into process.env");
+    const main = readFileSync(join(ROOT, ".sandcastle", "main.mts"), "utf8");
+    assert.ok(main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";') < main.indexOf("delete process.env.GH_TOKEN;"),
+      "main.mts captures the token BEFORE the ADR-0002 delete");
+  } finally {
+    h.cleanup();
+  }
+});
+
+// --- prompt pins ---------------------------------------------------------------------
+
+test("#260 prompts: the ticket prompt leads with the generated context, forbids closing, and appends the template body", () => {
+  const p = buildTicketPrompt({
+    issue: { number: 260, title: "make close imply merged", body: "the spec body", comments: [{ author: "triage", body: "do it small" }] },
+    recentCommits: [{ short: "abc1234", subject: "#259: earlier" }],
+  });
+  assert.match(p, /^## AFK session context \(generated by the launcher — one ticket per session\)/);
+  assert.match(p, /\*\*Ticket #260: make close imply merged\*\*/);
+  assert.match(p, /the spec body/);
+  assert.match(p, /- triage: do it small/);
+  assert.match(p, /- abc1234 #259: earlier/);
+  assert.match(p, /You NEVER close the ticket/);
+  assert.match(p, /`gh issue close` is forbidden/);
+  assert.match(p, /print `AFK✔` NEVER — closure is the launcher's/);
+  assert.match(p, /commit on the staging branch with the subject `#<n>: <what changed>`/);
+});
+
+test("#260 prompts: the absorb prompt assigns no ticket and carries the merge recipe", () => {
+  const p = buildAbsorbPrompt({ hostBranch: "main", recentCommits: [{ short: "abc1234", subject: "#260: stranded" }] });
+  assert.match(p, /## AFK absorb session \(generated by the launcher — no ticket is assigned\)/);
+  assert.match(p, /git merge main/);
+  assert.match(p, /- abc1234 #260: stranded/);
+  assert.match(p, /print no AFK▶\/AFK⏸\/AFK✘ markers and do not touch any issue/);
+});
+
+// --- subject parsing ---------------------------------------------------------------------
+
+test("#260 landedIssueNumbers: whole-number subjects only (#182's class), capped, missing-log safe", () => {
+  const h = fixture();
+  try {
+    h.commitMain("#12: real");
+    h.commitMain("#12x: not a number");
+    h.commitMain("plain");
+    h.commitMain("#34: also real");
+    assert.deepEqual([...landedIssueNumbers(h.dir)].sort((a, b) => a - b), [12, 34]);
+    assert.deepEqual([...landedIssueNumbers(join(h.dir, "nope"))], [], "an unreadable repo yields an empty set, never a throw");
+  } finally {
+    h.cleanup();
+  }
+});

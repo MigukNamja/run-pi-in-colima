@@ -99,6 +99,7 @@ const STUB_NPX = [
   'if [[ -n "${AFKLIVE_LATE:-}" ]]; then',
   "  {",
   '    printf \'%s\\n\' "Iteration 2/3"',
+  '    printf \'%s\\n\' "AFK▶ #187 late banners still arrive live"',
   '    printf \'%s\\n\' "Agent signaled completion after 2 iteration(s)."',
   '  } >> "' + LOGPATH + '"',
   "fi",
@@ -136,7 +137,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
     'case "${AFKLIVE_GH_MODE:-' + GH_MODE_DEFAULT + '}" in',
     "  fail) exit 1 ;;",
     "  hang) sleep 30 ;;",
-    "  *) printf '%s\\n' $'186\\tlive banners reach the human log (tracker)' ;;",
+    "  *) printf '%s\\n' $'186\\tlive banners reach the human log (tracker)' ; printf '%s\\n' $'187\\tlate banners still arrive live' ;;",
     "esac",
     "",
   ].join("\n"));
@@ -304,13 +305,16 @@ test("#186+#253 e2e: live banners decorate only THIS run — prior-run history n
     assert.equal(count(log, "■ RUN END"), 1, "exactly one run-end summary");
     assert.equal(count(log, "✔ ISSUE #186 CLOSED"), 0, "no attribution banner here — the stub commits nothing, so the report degrades to its no-commits wording");
     assert.ok(log.indexOf("▶ ISSUE #186") < log.indexOf("■ RUN END"), "banners must precede the run-end report");
-    // R2 (#253): the console mirrors the human log — every banner of this
-    // run plus the post-run sinks, each exactly once, and none of the
-    // replayed history.
-    for (const banner of ["▶ ISSUE #186 : live banners reach the human log (tracker)", "▶ ITERATION 1/3", "✓ ISSUE #186 : live banners reach the human log (tracker)", "■ QUEUE DRAINED — agent signaled completion after 1 iteration(s).", "■ RUN END"])
-      assert.ok(r.stdout.includes(banner), `console is missing a line the log has: ${banner}`);
-    assert.equal(count(r.stdout, "■ RUN END"), 1, "the report is echoed to the console exactly once");
-    assert.equal(count(r.stdout, "◀ previous run archived to"), 1, "the rotation pointer is echoed to the console exactly once");
+    // R2 (#253), filtered (#263): the console carries the run's issue
+    // signals plus the report echo — each exactly once — and NONE of the
+    // log-only firehose (iteration/drained banners, both pointer lines,
+    // the stub's in-flight marker, the launch line's companions).
+    assert.ok(r.stdout.includes("AFK run starting (image sandcastle:fixture-afk) — human log: .sandcastle/logs/afk.log"), "the ONE steady-state launch line (#263: the skip-build note, the old run-starting banner and the log pointer collapse into it)");
+    for (const signal of ["▶ ISSUE #186 : live banners reach the human log (tracker)", "✓ ISSUE #186 : live banners reach the human log (tracker)", "■ RUN END"])
+      assert.ok(r.stdout.includes(signal), `console is missing a signal: ${signal}`);
+    assert.equal(count(r.stdout, "■ RUN END"), 1, "the report echoes to the console exactly once");
+    for (const logOnly of ["▶ ITERATION 1/3", "■ QUEUE DRAINED", "raw run log: tail -F", "agent branch:", "STUB-SLEEPING", "◀ previous run archived to", "prose paragraph"])
+      assert.ok(!r.stdout.includes(logOnly), `log-only firehose reached the console: ${logOnly}`);
     for (const ghost of ["#200", "#233", "▶ ITERATION 7/20", "after 9 iteration(s)", "[title unresolved]"])
       assert.ok(!r.stdout.includes(ghost), `replayed/fallback artifact on the console: ${ghost}`);
     assertNoOrphanTail(h.dir);
@@ -331,8 +335,9 @@ test("#186 e2e: sync-failure wall — the kept capture still carries the startup
     const log = h.afklog();
     assert.ok(log.includes("▶ ISSUE #186"), `the tail still decorated the run:\n${log}`);
     assert.ok(log.includes("sync failed"), "the run-end line must state the failed sync (#181)");
-    // R2 (#253): the sync-failed banner also reaches the console — same line,
-    // once per sink; no rotation happened on this path.
+    // R2 (#253), filtered (#263): the sync-failed banner also reaches the
+    // console (echoed through the console filter), the guide keeps its
+    // 1-line header there; no rotation happened on this path.
     assert.ok(r.stdout.includes("■ RUN END — sync failed"), "the sync-failed banner must echo to the console");
     assert.equal(count(log, "■ RUN END — sync failed"), 1, "the sync-failed banner appends to the log exactly once");
     assert.equal(readdirSync(join(h.dir, ".sandcastle", "logs")).filter((f) => /^afk-\d/.test(f)).length, 0, "a failed-sync run rotates nothing (#233 R4 — evidence stays in the log)");
@@ -350,11 +355,12 @@ test("#186 e2e: a drifted runner (no startup pair) degrades to the pre-#186 beha
     assert.ok(!log.includes("▶ ITERATION"), "no tail was started — no banners may appear");
     assert.ok(!log.includes("raw run log:"), "no pair → no pointer line");
     assert.ok(log.includes("■ RUN END"), "the deterministic floor (run-end report) still appends");
-    // R2 (#253): with no tail to stop, the sinks echo all the same — report
-    // and rotation pointer each once on the console.
+    // R2 (#253), filtered (#263): with no tail to stop, the sinks echo all
+    // the same — the report's signal lands once; the rotation pointer is
+    // log-only now (its console echo was dropped with the R2 byte-parity).
     assert.ok(r.stdout.includes("■ RUN END"), "the report echoes to the console even without a tail");
     assert.equal(count(r.stdout, "■ RUN END"), 1, "the report echoes exactly once");
-    assert.equal(count(r.stdout, "◀ previous run archived to"), 1, "the pointer echoes to the console once");
+    assert.ok(!r.stdout.includes("◀ previous run archived to"), "the rotation pointer is log-only (#263)");
     assertNoOrphanTail(h.dir);
   } finally {
     h.cleanup();
@@ -369,13 +375,14 @@ test("#186 e2e: child failure without a wall — banners land, pointer names the
     const log = h.afklog();
     assert.ok(log.includes("✓ ISSUE #186 : live banners reach the human log (tracker)"), `banners land even on a failed run:\n${log}`);
     assert.ok(log.includes(`raw run log: tail -F ${LOGPATH}`));
-    // R2 (#253): the console still mirrors the log on a failed-but-synced run
-    // (banners from the tail, the report echoed at run end; failed runs
-    // rotate nothing, so no pointer on either sink).
+    // R2 (#253), filtered (#263): the console still carries the failed-but-
+    // synced run's signals (banners from the tail, the report echoed at run
+    // end; failed runs rotate nothing, so no pointer on either sink). The
+    // catch-all finish line (#263 signal 4) closes the run on stdout.
     assert.ok(r.stdout.includes("▶ ISSUE #186 : live banners reach the human log (tracker)"));
     assert.equal(count(r.stdout, "■ RUN END"), 1, "the report echoes exactly once on the failed path");
     assert.ok(!r.stdout.includes("◀ previous run archived to"), "a failed run rotates nothing — no pointer anywhere");
-    assert.ok(r.stderr.includes("AFK run exited 1"), "the short pointer line still guides the human");
+    assert.ok(r.stdout.includes("AFK run finished — exit 1 (details: .sandcastle/logs/afk.log)"), "the one-line finish signal closes a failed run (#263 — the old warn line's replacement)");
     assert.equal(readdirSync(join(h.dir, ".sandcastle", "logs")).filter((f) => /^afk-\d/.test(f)).length, 0, "a failed run rotates nothing (#233 R4 — evidence stays in the log)");
     assertNoOrphanTail(h.dir);
   } finally {
@@ -398,7 +405,7 @@ test("#193 e2e: the launcher writes the title map at launch and the banners carr
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
     const mapPath = join(h.dir, ".sandcastle", "logs", "titles.tsv");
     assert.ok(existsSync(mapPath), "the launch-scoped map file must exist after the fetch");
-    assert.equal(readFileSync(mapPath, "utf8"), "186\tlive banners reach the human log (tracker)\n",
+    assert.equal(readFileSync(mapPath, "utf8"), "186\tlive banners reach the human log (tracker)\n187\tlate banners still arrive live\n",
       "the map is the gh queue's number\\ttitle lines");
     const log = h.archive();   // #233: exit 0 rotates — banners live in the archive
     assert.ok(log.includes("▶ ISSUE #186 : live banners reach the human log (tracker)"), `map hit renders the tracker title:\n${log}`);
@@ -434,29 +441,34 @@ test("#193 e2e: a HUNG gh cannot wedge the launch — the watchdog kills it, the
   }
 });
 
-// --- #253 R3: console↔log parity and LIVE arrival ---------------------------
+// --- #253 R3 + #263: live arrival on the FILTERED console -------------------
 // The reporter-confirmed stall ("the console truly went quiet while the run
 // continued in the log") gets an async-spawn case: the stub prints the
 // startup pair, then SLEEPS (the run is in flight), then writes a late
-// section. What is pinned, exactly:
-//   - console arrival DURING the run: the first pick banner is observed on
-//     the launcher's stdout <80% of the stub's post-pair sleep after the pair
-//     line itself was observed — the stub cannot have exited before pair +
-//     sleep, so the banner provably arrived while the run was still going;
-//   - parity: every banner shape on the console is in the log and vice versa,
-//     and the report + pointer land once per sink.
+// section. Under #263 the console admits only the signals, so what is
+// pinned, exactly:
+//   - console arrival DURING the run: the pick signal is observed on the
+//     launcher's stdout <80% of the stub's post-launch sleep after the ONE
+//     launch line (printed before the child spawns — the stub cannot have
+//     exited before launch+sleep, so the signal provably arrived while the
+//     run was still going);
+//   - the late section's pick (#187) followed live through the tail chain —
+//     after the first pick, and only a genuinely following tail can surface
+//     it (the file is the tail's sole source);
+//   - signal parity: every admitted signal on the console is in the log and
+//     the report lands once per sink; the log-only firehose never appears.
 // Not pinned (timing that cannot be asserted portably): sub-line ordering of
 // tee/awk stages and the exact flush latency of the pipe chain — the 80%-of-
 // sleep bound is the portable, deterministic form of "the console was live".
-test("#253 e2e: banners reach the console WHILE the run is in flight, console↔log parity holds (async spawn)", async () => {
+test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flight, log keeps every byte (async spawn)", async () => {
   const h = harness({ pairDelay: "5", exit: "0", late: true });
   try {
     const proc = h.runAsync();
     let stdout = "";
     let stderr = "";
     const seen = new Map(); // needle → first-arrival epoch ms
-    const PAIR = `  agent branch: ${BRANCH} · raw run log: tail -F ${LOGPATH}`;   // the pair line as the decorator delivers it to the console (pass mode rewrites it — the RAW pair stays byte-identical in the capture only, R3)
-    const MARKERS = [PAIR, "STUB-SLEEPING", "▶ ISSUE #186", "▶ ITERATION 1/3", "✓ ISSUE #186", "▶ ITERATION 2/3", "■ QUEUE DRAINED — agent signaled completion after 2 iteration(s)."];
+    const LAUNCH = "AFK run starting (image sandcastle:fixture-afk)";   // the ONE launch line — printed before the child spawns, the in-flight reference
+    const MARKERS = [LAUNCH, "▶ ISSUE #186", "✓ ISSUE #186", "▶ ISSUE #187"];
     const mark = () => {
       for (const n of MARKERS) if (!seen.has(n) && stdout.includes(n)) seen.set(n, Date.now());
     };
@@ -469,29 +481,33 @@ test("#253 e2e: banners reach the console WHILE the run is in flight, console↔
       proc.on("close", (c) => resolve2(c));
     });
     assert.equal(exitCode, 0, `launcher must exit with the child's code; stderr: ${stderr}`);
-    // The pair and the in-flight marker were observed, and the pick banner
-    // arrived while the stub was still inside its post-pair sleep (the stub
-    // prints STUB-SLEEPING, sleeps 5s, then writes the late section and
-    // exits — it cannot exit before pair+5s). An arrival ≥ the full sleep
-    // would mean the console was fed post-run, the exact stall this pins.
-    for (const n of [PAIR, "▶ ISSUE #186"])
+    // The launch line and the pick signal were observed, and the pick
+    // arrived while the stub was still inside its post-launch sleep (the
+    // stub sleeps 5s before writing the late section and exiting — it
+    // cannot exit before launch+5s). An arrival ≥ the full sleep would mean
+    // the console was fed post-run, the exact stall this pins.
+    for (const n of [LAUNCH, "▶ ISSUE #186"])
       assert.ok(seen.has(n), `console never carried ${n}; stdout:\n${stdout}\nstderr:\n${stderr}`);
-    const inFlightMs = seen.get("▶ ISSUE #186") - seen.get(PAIR);
+    const inFlightMs = seen.get("▶ ISSUE #186") - seen.get(LAUNCH);
     assert.ok(inFlightMs >= 0 && inFlightMs < 5000 * 0.8,
-      `pick banner observed ${inFlightMs}ms after the pair — the stub stays in flight for 5000ms, so this looks like post-run flush, not live arrival`);
-    // The late section — written only after the sleep — followed live too.
-    for (const n of ["▶ ITERATION 2/3", "■ QUEUE DRAINED — agent signaled completion after 2 iteration(s)."])
-      assert.ok(seen.has(n), `console never carried the late-section banner ${n}; stdout:\n${stdout}`);
-    // Parity, final state: the archive is the log's transcript. Every banner
-    // on the console is in the archive; the report and the pointer are once
-    // per sink; no fallback noise anywhere.
+      `pick signal observed ${inFlightMs}ms after the launch line — the stub stays in flight for 5000ms, so this looks like post-run flush, not live arrival`);
+    // The late section — written only after the sleep — followed live too:
+    // the second pick can only come through the tail chain, and it came
+    // after the first (ordering is also the proof it was not replayed
+    // history).
+    assert.ok(seen.has("▶ ISSUE #187"), `console never carried the late pick; stdout:\n${stdout}`);
+    assert.ok(seen.get("▶ ISSUE #187") > seen.get("▶ ISSUE #186"), "the late pick must follow the first");
+    // Signal parity, final state: the archive is the log's transcript. The
+    // console carries the four signals only; the log keeps every banner,
+    // the report once; no fallback noise anywhere.
     const log = h.archive();
-    for (const banner of ["▶ ISSUE #186 : live banners reach the human log (tracker)", "▶ ITERATION 1/3", "✓ ISSUE #186 : live banners reach the human log (tracker)", "▶ ITERATION 2/3", "■ QUEUE DRAINED — agent signaled completion after 1 iteration(s).", "■ QUEUE DRAINED — agent signaled completion after 2 iteration(s).", "■ RUN END"])
-      assert.ok(log.includes(banner) && stdout.includes(banner), `banner must land in BOTH sinks: ${banner}`);
+    for (const signal of ["▶ ISSUE #186 : live banners reach the human log (tracker)", "✓ ISSUE #186 : live banners reach the human log (tracker)", "▶ ISSUE #187 : late banners still arrive live", "■ RUN END"])
+      assert.ok(log.includes(signal) && stdout.includes(signal), `signal must land in BOTH sinks: ${signal}`);
     assert.equal(count(log, "■ RUN END"), 1, "report once in the log (stub commits nothing — the attribution-unavailable wording, fine)");
     assert.equal(count(stdout, "■ RUN END"), 1, "report once on the console");
-    assert.equal(count(stdout, "◀ previous run archived to"), 1, "pointer once on the console");
-    assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "the fresh log holds the pointer");
+    for (const logOnly of ["▶ ITERATION", "■ QUEUE DRAINED", "raw run log: tail -F", "agent branch:", "STUB-SLEEPING", "◀ previous run archived to"])
+      assert.ok(!stdout.includes(logOnly), `log-only firehose reached the console: ${logOnly}`);
+    assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "the fresh log holds the pointer (log-only, #263)");
     assert.ok(!log.includes("[title unresolved]"), "no fallback noise in the log");
     assertNoOrphanTail(h.dir);
   } finally {

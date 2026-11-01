@@ -17,3 +17,7 @@ sandbox-id
 fork-debug.log
 Dockerfile
 Dockerfile.afk
+
+# #262: the sync-refusal record — written at refusal-report time, read at
+# the next launch for the reconciliation note. Machine-local, never committed.
+last-sync-refused

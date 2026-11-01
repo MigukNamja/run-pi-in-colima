@@ -56,7 +56,12 @@ export const STAGING_BRANCH = "afk/staging";
 // Never throws: { status, stdout, stderr } for any git exit.
 function git(args, cwd) {
   try {
-    const r = execFileSync("git", args, { cwd, encoding: "utf8" });
+    // #263 RC-1: without an explicit stdio, node TEES a child's stderr to the
+    // parent's stderr while ALSO capturing it — a failed git printed its raw
+    // error once directly to the console and a second (indented) copy inside
+    // the refusal. Piping all three streams keeps the console to what the
+    // module itself prints; the capture (e.stderr) stays fully populated.
+    const r = execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { status: 0, stdout: r, stderr: "" };
   } catch (e) {
     return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? String(e?.message ?? e) };
@@ -67,7 +72,9 @@ function git(args, cwd) {
 // on refusal stderr is the module's named repair, relayed verbatim.
 function preflight(syncPath, root) {
   try {
-    execFileSync("bash", [syncPath, "--preflight"], { cwd: root, encoding: "utf8" });
+    // #263 RC-1: same stdio discipline as git() — a preflight refusal must
+    // reach the console only through the refusal text, never as a raw dup.
+    execFileSync("bash", [syncPath, "--preflight"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { ok: true, stderr: "" };
   } catch (e) {
     return { ok: false, stderr: (e?.stderr ?? "").trim() || String(e?.message ?? e) };
@@ -119,24 +126,34 @@ export function nonFfRepair(hostBranch, branch = STAGING_BRANCH) {
   );
 }
 
-// endOfRunSync — the one entry point. Returns a structured result; main.mts
-// decides exit codes (refusal → 1; the catch path exits non-zero regardless
-// because the run itself rejected).
+// endOfRunSync — the one entry point. Returns a structured result; the
+// caller decides exit codes (refusal → 1; the catch path exits non-zero
+// regardless because the run itself rejected).
 //
 //   outcome "synced":           the merge landed (or was already up to date);
 //                               `deleted` says whether the branch was removed
-//                               (never on the catch path).
+//                               (never on the catch path); `head` and
+//                               `preMergeHead` carry the boundary's before/after
+//                               shas for the closure derivation (#260).
 //   outcome "nothing-to-sync":  no staging branch, or nothing ahead of the
 //                               pinned base (catch path: the run rejected
 //                               before committing). The branch is left alone.
 //   outcome "refused":          preflight or merge refused; `kind` + `detail`
 //                               carry the classification, the guide is on
 //                               stderr, the branch survives in every case.
-export function endOfRunSync({
+//
+// onLanded (#260): the boundary closure hook. It fires ONLY on success paths
+// (the merge landed — the one place the merge result is known, so issue
+// closes can name the merge sha), never on refusals. It is awaited; a throw
+// is downgraded to a warning — the sync outcome is already final and a
+// closure failure must never fail a landed sync (the tracker still-open
+// state is surfaced by the run-end report and the push straggler check).
+export async function endOfRunSync({
   repoRoot = resolve(import.meta.dirname, ".."),
   branch = STAGING_BRANCH,
   base = process.env.AFKREPORT_BASE ?? "",
   deleteOnSuccess = true,
+  onLanded = null,
   out = process.stderr,
 } = {}) {
   const root = resolve(repoRoot);
@@ -168,6 +185,10 @@ export function endOfRunSync({
     }
   }
   const commits = parseInt((git(["rev-list", "--count", `HEAD..${branch}`], root).stdout || "0").trim(), 10) || 0;
+  // The boundary's landed base (#260): main's tip immediately before the
+  // merge — the derivation's rev-list anchor, captured here where the merge
+  // result is known rather than reconstructed by the caller afterwards.
+  const preMergeHead = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
 
   // 2. The merge, stderr captured (the upstream bug was the swallow).
   const merge = git(["merge", "--ff-only", branch], root);
@@ -202,5 +223,13 @@ export function endOfRunSync({
       ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"}); staging branch deleted.\n`
       : `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"}); staging branch KEPT (catch path — inspect before deleting).\n`,
   );
-  return { outcome: "synced", kind: null, deleted, commits, detail: null };
+  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
+  if (typeof onLanded === "function") {
+    try {
+      await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, out });
+    } catch (e) {
+      out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
+    }
+  }
+  return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead };
 }
