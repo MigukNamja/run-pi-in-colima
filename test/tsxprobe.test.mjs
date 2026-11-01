@@ -3,7 +3,7 @@
 // The probe answers one question, once per process: can this environment
 // load real TS modules through tsx? When it cannot (esbuild platform binary
 // missing — a darwin-installed node_modules bound into a linux-arm64
-// container; or a worktree with no node_modules at all), the three
+// container; or a worktree with no node_modules at all), the five
 // tsx-spawning suites must SKIP their affected tests with a named reason —
 // a standing "N fail — environmental" baseline is where real regressions
 // hide. Asserted here: the probe's caching (one child spawn per process,
@@ -78,8 +78,11 @@ test("the probe actually exercises tsx on a real TS file, not just node", () => 
 
 // --- consumer wiring: narrow skip, exactly where children need tsx ------------
 
-test("all three tsx-spawning suites consult the shared probe", () => {
-  for (const f of ["commitgate", "herdrbroker", "skilltool"]) {
+test("all five tsx-spawning suites consult the shared probe", () => {
+  // Enumerated, and each entry's tagging is additionally pinned below.
+  // copycode once adopted the probe without entering this list (#272 lesson):
+  // keep the list and the per-suite guards in lockstep.
+  for (const f of ["attachgate", "commitgate", "copycode", "herdrbroker", "skilltool"]) {
     const src = readFileSync(resolve(ROOT, "test", `${f}.test.mjs`), "utf8");
     assert.match(src, /from "\.\/lib\/tsx-runtime\.mjs"/, `${f}.test.mjs must import the shared probe`);
     assert.match(src, /tsxSkipOption\(\)/, `${f}.test.mjs must compute the skip option through the probe`);
@@ -117,4 +120,44 @@ test("herdrbroker: exactly the two #115 tests are tagged — everything else is 
   assert.equal(tagged.length, 2, "two tagged");
   for (const line of tagged) assert.match(line, /#115:/, "only the driveFork tests import the real fork bytes via tsx");
   assert.match(src, /const tsxSkip = tsxSkipOption\(\);/, "the skip option is computed once per process");
+});
+
+test("attachgate: tagged ⟺ the test drives the tsx spawn path — the byte-identity test runs regardless", () => {
+  // Bidirectional (#272): the only tsx path in the file is run() (.bin/tsx),
+  // so a test is tagged exactly when its body calls run(h, …). A count-only
+  // pin is one-directional — it cannot catch an untagged spawner, which is
+  // the exact bug #272 fixed.
+  const src = readFileSync(resolve(ROOT, "test", "attachgate.test.mjs"), "utf8");
+  const blocks = src.split(/\n(?=test\(")/).slice(1); // chunk 0 is header + helpers
+  assert.ok(blocks.length >= 8, "parsed the test blocks");
+  let taggedCount = 0;
+  for (const b of blocks) {
+    const name = b.match(/^test\("([^"]+)"/)[1];
+    const tagged = /\{ skip: tsxSkip \}/.test(b.split("\n")[0]);
+    const drives = /run\(h,/.test(b);
+    assert.equal(tagged, drives, `tagging must match tsx use for "${name}"`);
+    if (tagged) taggedCount += 1;
+  }
+  // The count is deliberate, not decoration: the per-test equality above
+  // guards tagged⟺drives, while this pins the file's tsx-driving surface at
+  // seven. If this fails because you added or removed an attachgate test,
+  // update the pin intentionally — a silently drifting count is how the
+  // copycode omission happened.
+  assert.equal(taggedCount, 7, "the seven tsx-driving tests are tagged — added/removed one? update this pin deliberately");
+  const byteIdentity = blocks.find((b) => b.startsWith('test("template and rendered tui.mts'));
+  assert.ok(byteIdentity, "the byte-identity test exists");
+  assert.doesNotMatch(byteIdentity.split("\n")[0], /skip: tsxSkip/, "the byte-identity test runs without tsx");
+});
+
+test("CI: the probe must report the runtime available — skips would mask a broken canonical env (#272)", { skip: process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true" ? undefined : "skip: CI-only — a local environment may legitimately skip" }, () => {
+  // The cost of #191's skip-not-fail trade is that a permanently broken
+  // canonical environment reads as green-with-skips forever. CI is where that
+  // must never happen: the canonical image (ubuntu, npm ci from the committed
+  // lockfile) is exactly the platform the lockfile must cover.
+  resetTsxProbeForTests();
+  assert.equal(
+    tsxRuntimeAvailable(),
+    true,
+    "the canonical CI image must run tsx — if this fails, @esbuild/<linux-x64> is missing from the lockfile or the install",
+  );
 });

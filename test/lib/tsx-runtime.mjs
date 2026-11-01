@@ -1,12 +1,18 @@
 // tsx-runtime.mjs — the shared #191 probe: can THIS environment load real TS
 // modules through tsx?
 //
-// Three suites spawn child processes that import real TS via tsx (tsx →
+// Five suites spawn child processes that import real TS via tsx (tsx →
 // esbuild → a platform binary):
 //
+//   test/attachgate.test.mjs  (7 tests)  .bin/tsx CLI driving the #236 probe block
 //   test/commitgate.test.mjs  (6 tests)  spawnSync(node, ["--import", "tsx", …])
+//   test/copycode.test.mjs    (1 test)   --import tsx against real extension bytes
 //   test/herdrbroker.test.mjs (2 tests)  subprocess importing the real fork bytes
 //   test/skilltool.test.mjs   (6 tests)  shim harness via tsx
+//
+// attachgate drives tsx through the .bin/tsx CLI rather than `node --import
+// tsx`; the gate still targets the shared dependency — both mechanisms die in
+// esbuild's generateBinPath when the platform binary is missing.
 //
 // When esbuild cannot run there, every one of those children exits 1 and the
 // suites fail as assertion noise (1 !== 0) — verified 2026-10-22: this dev

@@ -13,14 +13,27 @@
 // `process.stdin.isTTY` check in the EXTRACTED COPY. If the gate expression
 // changes shape, the surgery throws — the test fails loudly, never silently
 // passes around a changed contract.
+//
+// #272: every test below except the byte-identity one drives run(), which
+// spawns node_modules/.bin/tsx (tsx → esbuild → a platform binary). When the
+// runtime cannot run in this environment (platform binary missing — a
+// darwin-installed node_modules bound into a linux container), those tests
+// SKIP with a named reason via the shared #191 probe instead of failing as
+// raw child-stderr noise. The gate targets the shared esbuild platform
+// binary — both the .bin/tsx CLI and `node --import tsx` die in esbuild's
+// generateBinPath. Tagging is pinned bidirectionally in tsxprobe.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
+// #272: computed once per process by the shared #191 probe — every test that
+// drives run() (the only tsx path in this file) carries this skip option.
+const tsxSkip = tsxSkipOption();
 const TPL = join(ROOT, "bin", "lib", "tpl", "tui.mts.tpl");
 const RENDERED = join(ROOT, ".sandcastle", "tui.mts");
 const TSX = join(ROOT, "node_modules", ".bin", "tsx");
@@ -115,7 +128,7 @@ test("template and rendered tui.mts carry the byte-identical #236 probe block", 
   assert.equal(extract(readFileSync(RENDERED, "utf8")), extract(readFileSync(TPL, "utf8")));
 });
 
-test("#236 contract: live session + plain run (no TUI_ATTACH) NEVER attaches — not even a docker probe", () => {
+test("#236 contract: live session + plain run (no TUI_ATTACH) NEVER attaches — not even a docker probe", { skip: tsxSkip }, () => {
   const h = harness(test);
   const r = run(h, true); // TTY simulated; TUI_ATTACH unset — the plain-run shape
   assert.equal(r.status, 0, r.stderr);
@@ -124,7 +137,7 @@ test("#236 contract: live session + plain run (no TUI_ATTACH) NEVER attaches —
   assert.doesNotMatch(r.stderr, /nothing live to attach to/);
 });
 
-test("#236 contract: TUI_ATTACH=0 (ambient, not from --attach) must not opt in — strict ===1", () => {
+test("#236 contract: TUI_ATTACH=0 (ambient, not from --attach) must not opt in — strict ===1", { skip: tsxSkip }, () => {
   const h = harness(test);
   const r = run(h, true, { TUI_ATTACH: "0" });
   assert.equal(r.status, 0, r.stderr);
@@ -133,7 +146,7 @@ test("#236 contract: TUI_ATTACH=0 (ambient, not from --attach) must not opt in �
   assert.doesNotMatch(r.stderr, /nothing live to attach to/);
 });
 
-test("#234 preserved: --attach + running container + live session attaches", () => {
+test("#234 preserved: --attach + running container + live session attaches", { skip: tsxSkip }, () => {
   const h = harness(test);
   const r = run(h, true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "1", DOCKER_SHIM_SESSION: "1" });
   assert.equal(r.status, 0, r.stderr);
@@ -145,7 +158,7 @@ test("#234 preserved: --attach + running container + live session attaches", () 
   assert.match(r.stdout, /^SCRUBBED=true$/m, "TUI_ATTACH must be scrubbed after the decision");
 });
 
-test("--attach + container gone (stale record) → fresh-launch fallthrough, note on stderr", () => {
+test("--attach + container gone (stale record) → fresh-launch fallthrough, note on stderr", { skip: tsxSkip }, () => {
   const h = harness(test);
   const r = run(h, true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "0" });
   assert.equal(r.status, 0, r.stderr);
@@ -154,7 +167,7 @@ test("--attach + container gone (stale record) → fresh-launch fallthrough, not
   assert.match(r.stdout, /^SCRUBBED=true$/m);
 });
 
-test("--attach + dead pi-work session → fresh-launch fallthrough, note on stderr", () => {
+test("--attach + dead pi-work session → fresh-launch fallthrough, note on stderr", { skip: tsxSkip }, () => {
   const h = harness(test);
   const r = run(h, true, { TUI_ATTACH: "1", DOCKER_SHIM_RUNNING: "1", DOCKER_SHIM_SESSION: "0" });
   assert.equal(r.status, 0, r.stderr);
@@ -162,7 +175,7 @@ test("--attach + dead pi-work session → fresh-launch fallthrough, note on stde
   assert.match(r.stderr, /nothing live to attach to/);
 });
 
-test("--attach + stale (missing) sandbox-id → fresh-launch fallthrough, note on stderr, no docker call", () => {
+test("--attach + stale (missing) sandbox-id → fresh-launch fallthrough, note on stderr, no docker call", { skip: tsxSkip }, () => {
   const h = harness(test);
   rmSync(join(h.dir, "sandbox-id"));
   const r = run(h, true, { TUI_ATTACH: "1" });
@@ -172,7 +185,7 @@ test("--attach + stale (missing) sandbox-id → fresh-launch fallthrough, note o
   assert.equal(dockerLog(h.dir), "");
 });
 
-test("TTY gate holds: TUI_ATTACH=1 without a TTY never probes (note still fires, truthfully)", () => {
+test("TTY gate holds: TUI_ATTACH=1 without a TTY never probes (note still fires, truthfully)", { skip: tsxSkip }, () => {
   const h = harness(test);
   const r = run(h, false, { TUI_ATTACH: "1" });
   assert.equal(r.status, 0, r.stderr);
