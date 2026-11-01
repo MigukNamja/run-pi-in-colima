@@ -272,7 +272,7 @@ afklog_fetch_titles() { # $1 = map path; best-effort, never fails the launch
   rm -f "$1"            # a stale map from a previous launch must not survive
   command -v gh >/dev/null 2>&1 || return 0
   local gpid kpid rc=0
-  gh issue list --state open --label ready-for-agent --json number,title \
+  gh issue list --state open --label ready-for-agent --limit 100 --json number,title \
     --jq '.[] | "\(.number)\t\(.title)"' >"$1" 2>/dev/null &
   gpid=$!
   ( sleep "${AFKLOG_TITLEMAP_TIMEOUT:-10}" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &

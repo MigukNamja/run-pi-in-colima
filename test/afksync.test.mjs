@@ -224,6 +224,22 @@ test("module's own actions: no git invocation, no delete, no retry — guide, no
   assert.doesNotMatch(src, /rm -[rf]/, "the module never deletes");
 });
 
+test("#255: the launch-time title fetch requests the same superset the pick query sees (--limit 100; gh's silent default is 30)", () => {
+  for (const [name, path] of [["the committed launcher", COMMITTED_LAUNCHER], ["the launcher template", TPL]]) {
+    const src = readFileSync(path, "utf8");
+    assert.match(
+      src,
+      /gh issue list --state open --label ready-for-agent --limit 100 --json number,title/,
+      `${name}: afklog_fetch_titles caps explicitly at 100 — without --limit gh silently caps at 30, and beyond that every banner outside the truncated map degrades to [title unresolved] even though the mechanism works`,
+    );
+    assert.doesNotMatch(
+      src,
+      /gh issue list --state open --label ready-for-agent --json number,title/,
+      `${name}: no bare uncapped fetch remains`,
+    );
+  }
+});
+
 test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit code, passes interrupts through", () => {
   const tpl = readFileSync(TPL, "utf8");
   assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
