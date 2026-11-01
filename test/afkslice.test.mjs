@@ -73,62 +73,6 @@ await run({
 });
 `;
 
-// The sync tail the phase appends after the wiring pass: the #18 errored-turn
-// guard, DEFERRED (the flag is set in the detection loop, the EXIT waits for
-// the sync), plus the end-of-run sync itself. Byte pin keeps the tail from
-// drifting out of the phase (#198: the wiring must survive regeneration —
-// the pre-#198 shape lived only in git and 6d55f9e's re-render stripped it).
-const WIRING_TAIL = `
-// Errored-turn guard (#18, local mitigation for upstream #17): pi exits 0
-// even when the final model turn errored (e.g. 401 from a present-but-invalid
-// key), so run() would report success for a run that did nothing. Inspect the
-// LAST assistant message of the captured session; an errored turn sets the
-// flag — the EXIT is deferred until after the end-of-run sync (#188: pre-#188
-// the merge happened inside run(), so an errored-turn exit still had its
-// commits on main; now the sync is ours and must run in every resolve path).
-// Removable once pi fixes print-mode exit semantics.
-let erroredTurn = false;
-try {
-  const lastIteration = runResult.iterations[runResult.iterations.length - 1];
-  const rawSession = lastIteration?.sessionId
-    ? await AFK_AGENT.sessionStorage?.readHostSession?.(process.cwd(), lastIteration.sessionId)
-    : undefined;
-  if (rawSession) {
-    const sessionLines = rawSession.trimEnd().split("\\n");
-    for (let i = sessionLines.length - 1; i >= 0; i--) {
-      let entry;
-      try { entry = JSON.parse(sessionLines[i]); } catch { continue; }
-      if (entry?.type === "message" && entry.message?.role === "assistant") {
-        if (entry.message.stopReason === "error") {
-          console.error(\`AFK guard: final model turn errored (\${entry.message.errorMessage ?? "unknown"}) — exiting 1 after the sync (see #17/#18).\`);
-          erroredTurn = true;
-        }
-        break;
-      }
-    }
-  }
-} catch {
-  // The guard must never break a healthy run; diagnostics live in the session log.
-}
-
-// End-of-run sync (#188): the shared preflight AGAIN (a tree dirtied during
-// the run is the incident's exact shape), then \`git merge --ff-only
-// afk/staging\` with stderr captured — never upstream's swallowed SyncError.
-// On success the staging branch is deleted, only after the merge landed
-// (the #162 ordering); on refusal the failure is classified (dirty /
-// mid-merge / locked / detached via the module's own named repair, non-ff
-// from the merge's captured stderr) and printed as a compact guide — the
-// runner never stashes, resets, or aborts on its own. The run-end report
-// itself stays launcher-side (#181: it appends after both tee chains drain,
-// which only the launcher can order), reading base..HEAD — it never reads
-// the staging branch, so the branch delete here cannot starve it. Evidence
-// keys on the REAL ref (afk/staging via rev-parse), never run()'s header
-// string (the incident's two-temp-names mismatch).
-const syncResult = endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: true });
-if (syncResult.outcome === "refused") process.exit(1);
-if (erroredTurn) process.exit(1);
-`;
-
 // The expected main.mts: the pass's items 1–6 output (hand-derived in
 // parameterize.test.mjs, same fixture values) + the #198 post-render wiring
 // (imports, the #189 startupGuard before run(), the #188 staging-branch
@@ -142,7 +86,7 @@ import { z } from "zod";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
-import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
+import { runQueue } from "./afkqueue.mjs";
 
 // Security guard (docs/specs/install-refactor.md §6, ADR-0002): host env
 // values must NEVER reach the container — keys come only from
@@ -152,6 +96,13 @@ import { endOfRunSync, STAGING_BRANCH } from "./afksync.mjs";
 // derived from the same parse the installer gates with — plus GH_TOKEN.
 delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
+// #260: capture the tracker token BEFORE the ADR-0002 delete — the queue
+// loop's own gh calls (the pick and the boundary closures) re-inject it
+// per invocation, on the spawned process's env object only. process.env
+// stays token-free (the container leak path above stays dead), the token
+// never enters a prompt or the sandbox, and a missing host token still
+// authenticates via the keyring.
+const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
 delete process.env.GH_TOKEN;
 
 // Config staging (ADR-0007): the provisioned config is mounted read-only
@@ -195,34 +146,29 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 
 export const template = true;
 
-const AFK_AGENT = pi("${MODEL_REF}:${THINKING}");
+const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
-// #188 branch strategy: sandcastle commits onto afk/staging INSIDE its
-// worktree and never touches the host tree — the host-side merge is ours
-// (endOfRunSync below), so upstream's bare-catch SyncError (stderr
-// swallowed, mattpocock/sandcastle#1053) is never reached.
-let runResult;
-try {
-  runResult = await run({
-    agent: AFK_AGENT,
-    maxIterations: 20,
-    branchStrategy: { type: "branch", branch: STAGING_BRANCH },
-    sandbox: docker({ imageName: "${IMAGE}", mounts: configMounts }),
-    promptFile: "./.sandcastle/prompt.md",
-  });
-} catch (err) {
-  // Catch path (#188): run() wraps Effect.runPromise and rethrows, so a
-  // release failure AFTER a successful run rejects and discards the result
-  // (upstream mattpocock/sandcastle#1048). Reconcile from the staging
-  // branch instead: commits ahead of the launcher's pinned base
-  // (AFKREPORT_BASE, exported by the launcher since #188) sync by the same
-  // path — and this path NEVER deletes the branch, success or not: the run
-  // still failed, and the human inspects what survived.
-  console.error(\`AFK run rejected: \${err?.message ?? err}\`);
-  endOfRunSync({ repoRoot: resolve(import.meta.dirname, ".."), deleteOnSuccess: false });
-  process.exit(1);
-}
-` + WIRING_TAIL;
+// #260 queue loop: one invocation = a sequence of one-ticket sessions, each
+// followed by its boundary sync (afkqueue.mjs). The loop picks the lowest
+// open ready-for-agent ticket host-side (gh), generates the per-session
+// prompt, runs the agent on afk/staging in the sandbox, then boundary-syncs:
+// a landed boundary derives closure from the \`#N:\` commit subjects that
+// reached main and closes those issues with the merge sha (the agent never
+// closes anything — a close must imply merged). A non-ff refusal schedules
+// an absorb session (main merged INTO afk/staging) instead of stranding the
+// run; every exit path prints the landed/skipped/absorbed/failed summary.
+// Boundary + closure details live in afkqueue.mjs/afksync.mjs; the run-end
+// report stays launcher-side (#181).
+const queueResult = await runQueue({
+  repoRoot: resolve(import.meta.dirname, ".."),
+  run,
+  agent: AFK_AGENT,
+  sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts }),
+  maxIterations: 20,
+  ghToken: AFK_GH_TOKEN,
+});
+process.exit(queueResult.exitCode);
+`;
 
 // The phase is driven in a fixture repo dir: package.json (npm-scripts
 // target), a stock dir (init output stand-in), models.json, and a PATH stub
@@ -406,29 +352,28 @@ test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not
   }
 });
 
-test("#198: main.mts is the deterministic stock+pass+wiring shape — the #188/#189 wiring survives regeneration", () => {
+test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#189 wiring survives regeneration", () => {
   const repo = fixtureRepo();
   try {
     const { r } = runPhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
-    assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #188/#189 wiring");
-    // The deferred-exit shape, asserted explicitly (byte equality alone would
-    // not say WHY the shape is load-bearing): try/catch around run(), the
-    // erroredTurn flag, the final deleteOnSuccess:true sync and the deferred
-    // exit AFTER it — an errored turn must not skip the sync.
+    assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #260/#189 wiring");
+    // The queue-loop shape, asserted explicitly (byte equality alone would
+    // not say WHY the shape is load-bearing): the #189 guard before the
+    // loop, GH_TOKEN captured before the ADR-0002 delete, and the loop's
+    // exit code taken from runQueue's result — the per-session boundary
+    // logic (errored-turn guard, sync, closure) lives in afkqueue.mjs.
     const guardAt = main.indexOf("await startupGuard(");
-    const runAt = main.indexOf("runResult = await run({");
-    const flagAt = main.indexOf("let erroredTurn = false;");
-    const syncAt = main.indexOf("const syncResult = endOfRunSync(");
-    const exitAt = main.indexOf("if (erroredTurn) process.exit(1);");
-    assert.ok(guardAt > -1 && guardAt < runAt, "the #189 guard must be wired BEFORE run()");
-    assert.ok(flagAt > -1 && syncAt > -1 && exitAt > -1, "the #18 flag, the sync and the deferred exit must all exist");
-    assert.ok(flagAt < syncAt && syncAt < exitAt, "the sync must run in every resolve path — the errored-turn exit is deferred until after it");
-    assert.match(main, /endOfRunSync\(\{ repoRoot: resolve\(import\.meta\.dirname, "\.\."\), deleteOnSuccess: true \}\)/,
-      "the resolve-path sync deletes the branch after the merge");
-    assert.match(main, /endOfRunSync\(\{ repoRoot: resolve\(import\.meta\.dirname, "\.\."\), deleteOnSuccess: false \}\)/,
-      "the catch path reconciles and never deletes");
+    const loopAt = main.indexOf("const queueResult = await runQueue({");
+    const tokenAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
+    const delAt = main.indexOf("delete process.env.GH_TOKEN;");
+    const exitAt = main.indexOf("process.exit(queueResult.exitCode);");
+    assert.ok(guardAt > -1 && guardAt < loopAt, "the #189 guard must be wired BEFORE the queue loop");
+    assert.ok(tokenAt > -1 && delAt > -1 && tokenAt < delAt, "GH_TOKEN must be captured BEFORE the ADR-0002 delete (#260)");
+    assert.ok(loopAt > -1 && exitAt > -1, "the queue loop and its exit must exist");
+    assert.ok(!/runResult|erroredTurn|endOfRunSync\(/.test(main),
+      "per-session boundary logic lives in afkqueue.mjs — main.mts stays a thin launcher of runQueue");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -447,7 +392,7 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
     // executed proof that they hold is the byte-exact main.mts above — spot-
     // check two of them on the artifact.
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
-    assert.ok(main.includes('entry.message.stopReason === "error"'), "the #18 guard anchor must be in main.mts");
+    assert.ok(main.includes("ghToken: AFK_GH_TOKEN,"), "the #260 token-capture anchor must be in main.mts");
     assert.ok(main.includes(`imageName: "${IMAGE}"`), "the imageName anchor must be in main.mts");
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -471,7 +416,7 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     // #218: the runtime modules the wiring imports ship with the phase (raw
     // cp from the installer clone — the destination closure), and the secret
     // gate covers them (cheap defense-in-depth over the shipped bytes).
-    for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
       assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
@@ -480,6 +425,7 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     }
     assert.match(gate, /\.sandcastle\/afklock\.mjs/, "the secret gate must cover the shipped afklock.mjs");
     assert.match(gate, /\.sandcastle\/afksync\.mjs/, "the secret gate must cover the shipped afksync.mjs");
+    assert.match(gate, /\.sandcastle\/afkqueue\.mjs/, "the secret gate must cover the shipped afkqueue.mjs");
     // #129: the launcher render check moved to test/launchersphase.test.mjs.
     const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, "bin/afk.sh", "npm script afk must be ensured");
@@ -605,7 +551,7 @@ function moduleShipHarness(repoDir, ...tail) {
     'info() { :; }',
     `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
     `source ${JSON.stringify(MODULE)}`,
-    "printf '%s\\n' 'import { startupGuard } from \"./afklock.mjs\";' 'import { endOfRunSync, STAGING_BRANCH } from \"./afksync.mjs\";' > .sandcastle/main.mts",
+    "printf '%s\\n' 'import { startupGuard } from \"./afklock.mjs\";' 'import { runQueue } from \"./afkqueue.mjs\";' > .sandcastle/main.mts",
     ...tail,
   ].join("\n");
   return spawnSync("bash", ["-c", script], { encoding: "utf8" });
@@ -617,7 +563,7 @@ test("#218 T1: destination closure — the ship step lands both modules and the 
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
         `the ship step must land .sandcastle/${mod} as the installer clone's bytes`,
@@ -625,11 +571,14 @@ test("#218 T1: destination closure — the ship step lands both modules and the 
     }
     // The net (T3): with one module gone from the DESTINATION, the verify
     // alone must die naming the file and the repair — ship is deliberately
-    // not re-run (the gate runs after it, never instead of it).
-    rmSync(join(repo, ".sandcastle", "afksync.mjs"));
+    // not re-run (the gate runs after it, never instead of it). The
+    // synthetic main imports afklock + afkqueue (the #260 wiring), so the
+    // dropped module must be one of those — afksync is reached through
+    // afkqueue, not imported by main.mts directly.
+    rmSync(join(repo, ".sandcastle", "afkqueue.mjs"));
     const r2 = moduleShipHarness(repo, "afkslice_verify_main_imports");
     assert.equal(r2.status, 9, "the verify must die on an unresolvable import");
-    assert.match(r2.stderr, /\.sandcastle\/afksync\.mjs is missing/, "the refusal names the missing file");
+    assert.match(r2.stderr, /\.sandcastle\/afkqueue\.mjs is missing/, "the refusal names the missing file");
     assert.match(r2.stderr, /re-run bin\/init-repo\.sh/, "the refusal names the repair");
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -659,18 +608,30 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
   const slice = readFileSync(MODULE, "utf8");
   const cases = [
     { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
-    { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"] },
+    { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },
+    // afksync is no longer wired into main.mts directly (#260 moved the
+    // boundary into afkqueue) — its lockstep is pinned through afkqueue's
+    // own import below.
+    { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
   ];
-  for (const { mod, src, symbols } of cases) {
+  for (const { mod, src, symbols, wiredThrough } of cases) {
     // The wiring's emitted import (afkslice_write_wiring_awk's print line —
     // the quotes are awk-escaped in the heredoc).
-    assert.match(
-      slice,
-      new RegExp(`print "import \\{ ${symbols.join(", ")} \\} from \\\\"\\.\\/${mod}\\\\";"`),
-      `the wiring must emit: import { ${symbols.join(", ")} } from ./${mod}`,
-    );
+    if (!wiredThrough) {
+      assert.match(
+        slice,
+        new RegExp(`print "import \\{ ${symbols.join(", ")} \\} from \\\\"\\.\\/${mod}\\\\";`),
+        `the wiring must emit: import { ${symbols.join(", ")} } from ./${mod}`,
+      );
+    }
     for (const sym of symbols) {
       assert.match(src, new RegExp(`export (?:async )?(?:function|const) ${sym}\\b`), `./${mod} must export ${sym} — the wiring imports it`);
     }
   }
+  // The afksync lockstep: afkqueue.mjs imports endOfRunSync + STAGING_BRANCH
+  // from ./afksync.mjs (the boundary moved inside the loop, but the sync
+  // module is still the ONE implementation point).
+  const queueSrc = readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8");
+  assert.match(queueSrc, /import \{ endOfRunSync, STAGING_BRANCH \} from "\.\/afksync\.mjs";/,
+    'afkqueue.mjs must import { endOfRunSync, STAGING_BRANCH } from ./afksync.mjs');
 });

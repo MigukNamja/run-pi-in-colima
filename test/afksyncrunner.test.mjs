@@ -1,13 +1,14 @@
 // #188 — the runner's end-of-run sync (.sandcastle/afksync.mjs), tmp-clone
 // based the afklive/afklock way.
 //
-// main.mts owns the sync merge now: branchStrategy is { type: "branch",
-// branch: "afk/staging" } (sandcastle never touches the host tree), and
-// after run() resolves the runner re-runs the shared preflight, merges
-// --ff-only with stderr captured, and deletes the staging branch only after
-// the merge has landed (#162's ordering). A rejected run() reconciles from
-// the staging branch against the launcher's pinned base (#181's
-// AFKREPORT_BASE, exported by bin/afk.sh) and NEVER deletes the branch.
+// Since #260 the boundary lives inside the queue loop (.sandcastle/
+// afkqueue.mjs): main.mts is a thin launcher that hands run() to runQueue,
+// and afkqueue commits each session onto afk/staging (branchStrategy
+// { type: "branch", branch: STAGING_BRANCH } — sandcastle never touches the
+// host tree), then after run() resolves it re-runs the shared preflight,
+// merges --ff-only with stderr captured, and deletes the staging branch
+// only after the merge has landed (#162's ordering). A rejected run()
+// reconciles from the staging branch and NEVER deletes the branch.
 //
 // Asserted here, against real git in tmp clones (the module execs the
 // COMMITTED bin/lib/afksync.sh copied into each fixture — one definition of
@@ -35,6 +36,7 @@ import { classifyMergeFailure, endOfRunSync, nonFfRepair, printRefusal, STAGING_
 const ROOT = resolve(import.meta.dirname, "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
 const MAIN_MTS = resolve(ROOT, ".sandcastle", "main.mts");
+const QUEUE_MTS = resolve(ROOT, ".sandcastle", "afkqueue.mjs");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const BRANCH = STAGING_BRANCH;
@@ -89,21 +91,21 @@ function collector() {
   return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
 }
 
-function runSync(h, opts = {}) {
+async function runSync(h, opts = {}) {
   const c = collector();
-  const r = endOfRunSync({ repoRoot: h.dir, out: c.stream, ...opts });
+  const r = await endOfRunSync({ repoRoot: h.dir, out: c.stream, ...opts });  // #260: the sync (and its onLanded closure hook) is async
   return { r, stderr: c.text() };
 }
 
 // --- the merge itself -----------------------------------------------------------
 
-test("ff-only happy path: the staging branch lands on main and is deleted, only after the merge", () => {
+test("ff-only happy path: the staging branch lands on main and is deleted, only after the merge", async () => {
   const h = fixture();
   try {
     const base = h.rev("main");
     const tip = h.commitOn();
     assert.notEqual(tip, base);
-    const { r, stderr } = runSync(h);
+    const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(r.deleted, true, "the resolve path deletes the staging branch after the merge landed");
     assert.equal(r.kind, null);
@@ -117,12 +119,12 @@ test("ff-only happy path: the staging branch lands on main and is deleted, only 
   }
 });
 
-test("already up to date: a staging branch at main syncs as a no-op and is deleted", () => {
+test("already up to date: a staging branch at main syncs as a no-op and is deleted", async () => {
   const h = fixture();
   try {
     const base = h.rev("main");
     h.git(["branch", BRANCH, base]); // exists, holds nothing new
-    const { r } = runSync(h);
+    const { r } = await runSync(h);
     assert.equal(r.outcome, "synced");
     assert.equal(r.commits, 0);
     assert.equal(r.deleted, true, "'Already up to date' is a successful merge — the branch dies after it");
@@ -132,10 +134,10 @@ test("already up to date: a staging branch at main syncs as a no-op and is delet
   }
 });
 
-test("no staging branch: nothing to sync, nothing deleted, no guide", () => {
+test("no staging branch: nothing to sync, nothing deleted, no guide", async () => {
   const h = fixture();
   try {
-    const { r, stderr } = runSync(h);
+    const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "nothing-to-sync");
     assert.equal(r.deleted, false);
     assert.equal(stderr, "", "a silent no-op must not print a refusal guide");
@@ -146,12 +148,12 @@ test("no staging branch: nothing to sync, nothing deleted, no guide", () => {
 
 // --- the refusal classification matrix ------------------------------------------
 
-test("dirty tree (dirtied during the run): the module's named repair relayed VERBATIM, branch survives", () => {
+test("dirty tree (dirtied during the run): the module's named repair relayed VERBATIM, branch survives", async () => {
   const h = fixture();
   try {
     h.commitOn();
     writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n"); // tracked, uncommitted
-    const { r, stderr } = runSync(h);
+    const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "preflight");
     assert.equal(r.deleted, false);
@@ -171,7 +173,7 @@ test("dirty tree (dirtied during the run): the module's named repair relayed VER
   }
 });
 
-test("mid-merge (MERGE_HEAD left by an interactive session): classified via the shared preflight, branch survives", () => {
+test("mid-merge (MERGE_HEAD left by an interactive session): classified via the shared preflight, branch survives", async () => {
   const h = fixture();
   try {
     h.commitOn();
@@ -185,7 +187,7 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
     const m = h.git(["merge", "--no-commit", "--no-ff", "side"]);
     assert.ok(m.status !== 0 || h.rev("MERGE_HEAD"), "fixture must be mid-merge");
     assert.ok(h.rev("MERGE_HEAD"), "MERGE_HEAD must be set");
-    const { r, stderr } = runSync(h);
+    const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "preflight");
     assert.match(stderr, /a merge is already in progress/);
@@ -195,7 +197,7 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
   }
 });
 
-test("non-ff (main moved during the run): classified from the captured merge stderr, git's real output shown, branch survives", () => {
+test("non-ff (main moved during the run): classified from the captured merge stderr, git's real output shown, branch survives", async () => {
   const h = fixture();
   try {
     const base = h.rev("main");
@@ -204,7 +206,7 @@ test("non-ff (main moved during the run): classified from the captured merge std
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
-    const { r, stderr } = runSync(h);
+    const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "non-ff", `stderr: ${stderr}`);
     assert.equal(r.deleted, false);
@@ -222,12 +224,12 @@ test("non-ff (main moved during the run): classified from the captured merge std
 
 // --- the catch path -------------------------------------------------------------
 
-test("catch-reconcile: a rejected run's commits sync by the same path and the branch is NEVER deleted", () => {
+test("catch-reconcile: a rejected run's commits sync by the same path and the branch is NEVER deleted", async () => {
   const h = fixture();
   try {
     const base = h.rev("main"); // == AFKREPORT_BASE the launcher pinned
     const tip = h.commitOn();
-    const { r, stderr } = runSync(h, { deleteOnSuccess: false, base });
+    const { r, stderr } = await runSync(h, { deleteOnSuccess: false, base });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(r.deleted, false, "the catch path must never delete the branch — even on success");
     assert.equal(h.rev("main"), tip, "the commits landed on main");
@@ -238,12 +240,12 @@ test("catch-reconcile: a rejected run's commits sync by the same path and the br
   }
 });
 
-test("catch path with nothing ahead of the pinned base: nothing to reconcile, branch untouched", () => {
+test("catch path with nothing ahead of the pinned base: nothing to reconcile, branch untouched", async () => {
   const h = fixture();
   try {
     const base = h.rev("main");
     h.git(["branch", BRANCH, base]); // exists, but base..branch is empty
-    const { r } = runSync(h, { deleteOnSuccess: false, base });
+    const { r } = await runSync(h, { deleteOnSuccess: false, base });
     assert.equal(r.outcome, "nothing-to-sync", "the run rejected before committing — nothing to reconcile");
     assert.ok(h.rev(BRANCH), "the branch survives");
   } finally {
@@ -251,21 +253,21 @@ test("catch path with nothing ahead of the pinned base: nothing to reconcile, br
   }
 });
 
-test("catch path with no branch at all (run rejected before any commit): nothing to reconcile", () => {
+test("catch path with no branch at all (run rejected before any commit): nothing to reconcile", async () => {
   const h = fixture();
   try {
-    const { r } = runSync(h, { deleteOnSuccess: false, base: h.rev("main") });
+    const { r } = await runSync(h, { deleteOnSuccess: false, base: h.rev("main") });
     assert.equal(r.outcome, "nothing-to-sync");
   } finally {
     h.cleanup();
   }
 });
 
-test("catch path without a pinned base (direct main.mts invocation): falls back to HEAD", () => {
+test("catch path without a pinned base (direct main.mts invocation): falls back to HEAD", async () => {
   const h = fixture();
   try {
     const tip = h.commitOn();
-    const { r } = runSync(h, { deleteOnSuccess: false, base: "" });
+    const { r } = await runSync(h, { deleteOnSuccess: false, base: "" });
     assert.equal(r.outcome, "synced", `stderr: ${stderrOf(r)}`);
     assert.equal(r.deleted, false);
     assert.equal(h.rev("main"), tip);
@@ -308,31 +310,34 @@ test("printRefusal: a merge failure carries git's real captured output — never
 
 // --- wiring pins ----------------------------------------------------------------
 
-test("main.mts wiring: branch strategy is the staging branch, merge-to-head is gone, the sync is ours", () => {
+test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync live in afkqueue", () => {
   const src = readFileSync(MAIN_MTS, "utf8");
-  assert.match(src, /branchStrategy: \{ type: "branch", branch: STAGING_BRANCH \}/, "sandcastle must commit onto afk/staging in its worktree, never merge-to-head");
-  assert.doesNotMatch(src, /merge-to-head/, "the upstream merge-to-head strategy must be gone (#1053's SyncError wall)");
-  assert.match(src, /from "\.\/afksync\.mjs"/, "main.mts must import the runner sync module");
-  assert.match(src, /endOfRunSync\(\{ repoRoot: resolve\(import\.meta\.dirname, "\.\."\), deleteOnSuccess: true \}\)/, "the resolve-path sync deletes the branch after the merge");
-  assert.match(src, /endOfRunSync\(\{ repoRoot: resolve\(import\.meta\.dirname, "\.\."\), deleteOnSuccess: false \}\)/, "the catch path reconciles and never deletes");
-  assert.match(src, /AFK run rejected/, "run() rejections must be caught and surfaced (upstream #1048)");
+  const queueSrc = readFileSync(QUEUE_MTS, "utf8");
+  assert.match(src, /const queueResult = await runQueue\(\{/, "main.mts must hand the loop over to afkqueue.mjs");
+  assert.match(src, /process\.exit\(queueResult\.exitCode\);/, "main.mts must exit with runQueue's exit code");
+  assert.match(queueSrc, /branchStrategy: \{ type: "branch", branch: STAGING_BRANCH \}/, "sandcastle must commit onto afk/staging in its worktree, never merge-to-head");
+  assert.doesNotMatch(src + "\n" + queueSrc, /merge-to-head/, "the upstream merge-to-head strategy must be gone (#1053's SyncError wall)");
+  assert.match(queueSrc, /from "\.\/afksync\.mjs"/, "afkqueue.mjs must import the runner sync module (the boundary moved inside the loop)");
+  assert.match(queueSrc, /deleteOnSuccess: true/, "the landed-boundary sync deletes the branch after the merge");
+  assert.match(queueSrc, /deleteOnSuccess: false/, "the reconcile paths (rejected run / errored turn) never delete");
+  assert.match(queueSrc, /AFK run rejected/, "run() rejections must be caught and surfaced (upstream #1048)");
 });
 
-test("main.mts wiring: the errored-turn exit (#18) is deferred until after the sync", () => {
-  const src = readFileSync(MAIN_MTS, "utf8");
-  const guardAt = src.indexOf("let erroredTurn = false;");
-  const syncAt = src.indexOf("const syncResult = endOfRunSync(");
-  const exitAt = src.indexOf("if (erroredTurn) process.exit(1);");
-  assert.ok(guardAt > -1 && syncAt > -1 && exitAt > -1, "the #18 flag, the sync and the deferred exit must all exist");
-  assert.ok(guardAt < syncAt && syncAt < exitAt, "the sync must run in every resolve path — an errored turn must not skip it (pre-#188 the merge was inside run())");
+test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the sync", () => {
+  const src = readFileSync(QUEUE_MTS, "utf8");
+  const guardAt = src.indexOf("async function finalTurnError(");
+  const turnErrAt = src.indexOf("if (turnError) {");
+  const syncAt = src.indexOf("await endOfRunSync({ repoRoot: root, deleteOnSuccess: false, onLanded, out: errOut });", turnErrAt);
+  assert.ok(guardAt > -1 && turnErrAt > -1 && syncAt > -1, "the #18 detection, the errored-turn branch and its sync must all exist");
+  assert.ok(turnErrAt < syncAt, "the sync must run in every resolve path — an errored turn must not skip it (its commits may still have landed)");
   assert.doesNotMatch(src, /stopReason === "error"\)\s*\{\s*\n\s*console\.error[^\n]+\n\s*process\.exit/, "the guard must not exit inside the detection loop anymore");
 });
 
-test("main.mts wiring: the launch guard (#189) still runs before run()", () => {
+test("main.mts wiring: the launch guard (#189) still runs before the queue loop", () => {
   const src = readFileSync(MAIN_MTS, "utf8");
   const guardAt = src.indexOf("await startupGuard(");
-  const runAt = src.indexOf("runResult = await run({");
-  assert.ok(guardAt > -1 && runAt > -1 && guardAt < runAt, "the #189 guard (shared preflight + single-flight lock) must run BEFORE run()");
+  const runAt = src.indexOf("const queueResult = await runQueue({");
+  assert.ok(guardAt > -1 && runAt > -1 && guardAt < runAt, "the #189 guard (shared preflight + single-flight lock) must run BEFORE the queue loop");
 });
 
 test("launcher wiring: the pinned base is exported to the child (tpl and committed launcher in lockstep)", () => {

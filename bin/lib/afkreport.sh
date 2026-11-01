@@ -135,6 +135,16 @@ $num"
   fi
 
   if [[ "$count" -eq 0 ]]; then
+    # #261: a refused boundary leaves this run's commits on afk/staging —
+    # the report says so (never the false "nothing to sync", which
+    # contradicted the repair block and went stale after a manual
+    # reconcile) and attributes the staged work from its subjects. The
+    # true-zero wording fires only when the staging branch holds nothing
+    # ahead of the host branch either.
+    if afkreport_has_staged "$hostbranch"; then
+      afkreport_emit_staged "$hostbranch" "$log"
+      return 0
+    fi
     afkreport_banner "■ RUN END — issue attribution unavailable · sync outcome: nothing to sync (no agent commits reached $hostbranch)" "$log"
     return 0
   fi
@@ -148,9 +158,19 @@ $num"
     states="${states}${n}	${state}
 "
     clist="$(printf '%s' "$recs" | awk -F'	' -v n="$n" '$1 == n { if (out != "") out = out ", "; out = out $2 " \"" $3 "\"" } END { print out }')"
-    k="$(printf '%s' "$recs" | awk -F'	' -v n="$n" '$1 == n' | grep -c . || true)"
+    k="$(printf '%s' "$recs" | awk -F'\t' -v n="$n" '$1 == n' | grep -c . || true)"
     [[ "$k" -eq 1 ]] && word="commit" || word="commits"
-    afkreport_banner "✔ ISSUE #$n CLOSED — $k $word synced to $hostbranch · tracker state: $state · $clist" "$log"
+    # #260 re-key: the launcher closes issues at the landed boundary, so the
+    # banner speaks "closed on merge"; a tracker that still shows the issue
+    # open after its commits landed is a WARN (the push-straggler check
+    # closes it), never a claim.
+    if [[ "$state" == "closed" ]]; then
+      afkreport_banner "✔ ISSUE #$n closed on merge — $k $word synced to $hostbranch · tracker state: closed · $clist" "$log"
+    elif [[ "$state" == "still open" ]]; then
+      afkreport_banner "⚠ ISSUE #$n NOT CLOSED — $k $word synced to $hostbranch but the tracker still shows it open; the push-straggler check closes it after the next landing · $clist" "$log"
+    else
+      afkreport_banner "✔ ISSUE #$n synced to $hostbranch — $k $word · tracker state: $state (closure rides the push-straggler check) · $clist" "$log"
+    fi
   done <<<"$nums"
 
   # Run-end summary. The deterministic source wins over the agent's markers
@@ -174,6 +194,61 @@ $num"
   else
     [[ "$count" -eq 1 ]] && cword="commit" || cword="commits"
     afkreport_banner "■ RUN END — issue attribution unavailable (no \"#<n>:\" commit subjects in the synced work) · $count $cword synced to $hostbranch" "$log"
+  fi
+  return 0
+}
+
+# #261 helper: does the staging branch hold commits the host branch lacks?
+afkreport_has_staged() { # $1 = host branch
+  local branch="afk/staging" c
+  git rev-parse -q --verify "$branch" >/dev/null 2>&1 || return 1
+  c="$(git rev-list --count "${1:-HEAD}..$branch" 2>/dev/null)" || return 1
+  [[ "$c" -gt 0 ]]
+}
+
+# The refused-boundary report (#260/#261): attribute the STAGED work (the
+# commits the sync could not land) from its `#<n>:` subjects — the same
+# exact parser as the landed path — and say "sync refused", never
+# "nothing to sync". Tracker states stay best-effort enrichment.
+afkreport_emit_staged() { # $1 = host branch, $2 = log file
+  local hostbranch="${1:-HEAD}" log="$2" branch="afk/staging"
+  local sha sha7 subj num recs="" nums="" n k word word2 clist state
+  local count=0 items_n
+  while IFS= read -r sha; do
+    [[ -n "$sha" ]] || continue
+    count=$((count + 1))
+    subj="$(git show -s --format=%s "$sha" 2>/dev/null)" || subj=""
+    sha7="$(git rev-parse --short "$sha" 2>/dev/null)" || sha7="${sha:0:7}"
+    case "$subj" in
+      "#"[0-9]*": "*|"#"[0-9]*":")
+        num="${subj%%:*}"; num="${num#\#}"
+        case "$num" in *[!0-9]*|"") continue ;; esac
+        recs="${recs}${num}	${sha7}	${subj}
+"
+        if ! printf '%s
+' "$nums" | grep -Fxq -- "$num"; then
+          nums="$nums
+$num"
+        fi
+        ;;
+    esac
+  done < <(git rev-list --reverse "$hostbranch..$branch" 2>/dev/null)
+  while IFS= read -r n; do
+    [[ -n "$n" ]] || continue
+    state="$(afkreport_tracker_state "$n")"
+    clist="$(printf '%s' "$recs" | awk -F'	' -v n="$n" '$1 == n { if (out != "") out = out ", "; out = out $2 " \"" $3 "\"" } END { print out }')"
+    k="$(printf '%s' "$recs" | awk -F'	' -v n="$n" '$1 == n' | grep -c . || true)"
+    [[ "$k" -eq 1 ]] && word="commit" || word="commits"
+    afkreport_banner "◆ ISSUE #$n staged — $k $word on $branch, not yet merged into $hostbranch · tracker state: $state · $clist" "$log"
+  done <<<"$nums"
+  if [[ -n "$nums" ]]; then
+    items_n="$(printf '%s' "$nums" | grep -c . || true)"
+    [[ "$items_n" -eq 1 ]] && word="issue" || word="issues"
+    [[ "$count" -eq 1 ]] && word2="commit" || word2="commits"
+    afkreport_banner "■ RUN END — sync refused: $items_n $word staged on $branch ($count $word2, recovery guide above) — nothing reached $hostbranch yet" "$log"
+  else
+    [[ "$count" -eq 1 ]] && word2="commit" || word2="commits"
+    afkreport_banner "■ RUN END — sync refused: $count $word2 staged on $branch (no \"#<n>:\" subjects; recovery guide above) — nothing reached $hostbranch yet" "$log"
   fi
   return 0
 }

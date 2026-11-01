@@ -41,10 +41,10 @@
         "loc_per_fn": 35
       },
       "afkreport": {
-        "loc_per_fn": 31
+        "loc_per_fn": 33
       },
       "afkslice": {
-        "loc_per_fn": 89
+        "loc_per_fn": 73
       },
       "afksync": {
         "loc_per_fn": 44

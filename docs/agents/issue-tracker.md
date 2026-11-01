@@ -12,6 +12,13 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
+### Close-implies-merged (trunk-based dev, #260)
+
+An issue is closed only when its work is reachable from `main`. The AFK launcher owns closure: at each ticket's landed boundary it parses the `#<n>:` commit subjects that reached the host branch and closes those issues with the merge evidence; the agent never closes (`gh issue close` is forbidden in session prompts — `gh` is for reading and commenting only). A closure that fails (tracker unavailable, gh error) is fail-soft: the issue stays open, and the **push-straggler check** (`.github/workflows/straggler-close.yml`, on every push to `main`) closes landed-but-open issues by rescanning the landed range — one push later at worst. Two consequences for humans and agents:
+
+- **Commit subjects are the ticket link**: land work with `git commit -m "#<n>: <what changed>"` — closure, attribution, and the straggler check all derive from these subjects. An issue landed without a `#<n>:` subject is invisible to all three.
+- **Don't close by hand what isn't merged** — and conversely, an open issue whose `#<n>:` commits are already on `main` is a straggler: leave it (the check closes it) or close it with the merge sha in the comment.
+
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
 ## Pull requests as a triage surface
