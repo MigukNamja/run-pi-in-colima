@@ -62,8 +62,6 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 // Run this with: npx tsx .sandcastle/main.mts
 // Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
 
-export const template = true;
-
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
 // #260 queue loop: one invocation = a sequence of one-ticket sessions, each
