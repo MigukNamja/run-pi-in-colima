@@ -262,6 +262,26 @@ test("scoping: the .sandcastle/main.mts carve-out is narrow — sibling scaffold
   });
 });
 
+test("scoping: --base flags comment lines re-added after the merge-base; ancestor tips pass degenerately", () => {
+  withTempRepo((dir, g) => {
+    const shaA = g("rev-parse", "HEAD").trim();
+    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho clean\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "strip");
+    const shaB = g("rev-parse", "HEAD").trim();
+    writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho clean\n# re-added comment\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "re-add");
+    const shaC = g("rev-parse", "HEAD").trim();
+    const r = checkIn(dir, ["--base", shaA]);
+    assert.equal(r.status, 1, "a comment re-added after the merge-base must be flagged");
+    assert.match(r.stdout, /app\.sh/);
+    g("checkout", "-q", shaB);
+    const deg = checkIn(dir, ["--base", shaC]);
+    assert.equal(deg.status, 0, "an ancestor tip diffs empty against its own merge-base and passes degenerately");
+  });
+});
+
 test("scoping: --staged flags only added lines and reads the INDEX, not the worktree", () => {
   withTempRepo((dir, g) => {
     /** staged change adds ONE clean line to app.sh — but the worktree copy is */
