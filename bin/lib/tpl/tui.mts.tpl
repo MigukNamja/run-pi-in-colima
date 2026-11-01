@@ -118,6 +118,10 @@ const piSyncHooks = {
           "cp -a /home/agent/workspace/.sandcastle/.pi/extensions /home/agent/.pi/agent/extensions; fi; " +
           "for f in /home/agent/workspace/.sandcastle/.pi/agent/*.md; do " +
           '[ -f "$f" ] && cp -f "$f" /home/agent/.pi/agent/ 2>/dev/null; done; ' +
+          "if [ -f /home/agent/workspace/.sandcastle/.pi/agent/settings.json ]; then " +
+          "mkdir -p /home/agent/.pi/agent && " +
+          "cp -f /home/agent/workspace/.sandcastle/.pi/agent/settings.json /home/agent/.pi/agent/settings.json || " +
+          'echo "WARNING: settings.json stage copy failed; container pi runs with default settings" >&2; fi; ' +
           "hostname > /home/agent/workspace/.sandcastle/sandbox-id 2>/dev/null; " +
           "true",
         timeoutMs: 30_000,
