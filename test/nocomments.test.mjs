@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -464,4 +465,65 @@ test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (order
     assert.match(r.stderr, /gitleaks is not installed/, "the gitleaks missing-binary branch must fire first");
     assert.ok(!(r.stdout + r.stderr).includes("nocomments:"), "the comment gate must not surface findings in this state");
   });
+});
+
+/** ----- allowlist (issue #278): the phase-2 strip's restored load-bearing set ----- */
+
+function readAllowlist() {
+  const src = readFileSync(TOOL, "utf8");
+  const start = src.indexOf("const ALLOWLIST = [");
+  assert.ok(start >= 0, "the module must own an ALLOWLIST");
+  const end = src.indexOf("\n];", start);
+  assert.ok(end > start, "the ALLOWLIST literal must close");
+  const rules = new Function(`return ${src.slice(src.indexOf("[", start), end + 2)}`)();
+  assert.ok(rules.length >= 90, `allowlist data looks truncated: ${rules.length}`);
+  return rules;
+}
+
+test("allowlist: header pins match the live leading blocks (sha256-pinned, drift = failure)", () => {
+  for (const r of readAllowlist().filter((x) => x.kind === "leading-header")) {
+    const lines = readFileSync(join(ROOT, r.file), "utf8").split("\n");
+    let lead = 0;
+    for (const line of lines) {
+      const t = line.trim();
+      if (t === "" || /^(#|\/\/|\*|\/\*)/.test(t)) lead++;
+      else break;
+    }
+    assert.equal(lead, r.lines, `${r.file}: leading block is ${lead} lines, pin says ${r.lines} — re-pin consciously or restore the block`);
+    const sha = createHash("sha256").update(lines.slice(0, lead).join("\n"), "utf8").digest("hex");
+    assert.equal(sha, r.sha256, `${r.file}: header pin drifted — restore the pinned block or re-pin deliberately`);
+  }
+});
+
+test("allowlist: text rules still match a line in their file (staleness pin)", () => {
+  for (const r of readAllowlist().filter((x) => x.kind === "text")) {
+    const hit = readFileSync(join(ROOT, r.file), "utf8")
+      .split("\n")
+      .some((l) => {
+        const n = l.replace(/\s+/g, " ").trim();
+        if (n === r.match) return true;
+        if (!r.match.endsWith("…")) return n.startsWith(r.match) || n.endsWith(r.match);
+        const stem = r.match.slice(0, -1);
+        return n.startsWith(stem) || n.includes(stem);
+      });
+    assert.ok(hit, `stale allowlist text rule for ${r.file}: ${r.match.slice(0, 60)}`);
+  }
+});
+
+test("allowlist: the filter drops exactly the listed spans, never whole files", () => {
+  const rules = readAllowlist();
+  const r = spawnSync(process.execPath, [TOOL, "check", "--all", "--json"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(r.status, 1, "check --all on main must find banned lines (pre-strip tree)");
+  const findings = JSON.parse(r.stdout);
+  const norm = (s) => s.replace(/\s+/g, " ").trim();
+  for (const f of findings) {
+    for (const rule of rules) {
+      if (rule.kind === "text") assert.notEqual(`${f.file}|${norm(f.text)}`, `${rule.file}|${rule.match}`, `allowlisted span leaked: ${f.file}:${f.line}`);
+      if (rule.kind === "leading-header" && f.file === rule.file && f.line <= rule.lines) {
+        assert.fail(`finding inside a sha-pinned header block: ${f.file}:${f.line} (pin broken?)`);
+      }
+    }
+  }
+  const initRepo = findings.filter((f) => f.file === "bin/init-repo.sh");
+  assert.ok(initRepo.length > 0, "the filter must not suppress whole files");
 });

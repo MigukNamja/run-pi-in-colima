@@ -69,7 +69,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 
@@ -873,12 +874,159 @@ function stagedContent(root, path) {
   }
 }
 
+/** --- allowlist ---------------------------------------------------------------- */
+
+/**
+ * Load-bearing comments the phase-2 strip restores (issue #278): usage
+ * headers consumed via awk $0, the herdr repo-owned-fork contract header,
+ * the e2e smoke header, and single markers the pilot verified as pinned by
+ * tests or parity. leading-header rules tolerate the block ONLY while its
+ * sha256 matches the pin — any edit (growth included) re-flags the lines
+ * and forces a conscious re-pin. text rules tolerate one exact normalized
+ * comment span. Both kinds apply in every check mode; the owner test pins
+ * the data against the live tree (test/nocomments.test.mjs).
+ */
+const ALLOWLIST = [
+  { file: ".sandcastle/.pi/extensions/herdr-agent-state.ts", kind: "leading-header", lines: 64, sha256: "f480c39c2b57dd807a52a04230b5561b3c2da6ddf2216c7b0c9cfc7c97b17a05" },
+  { file: ".sandcastle/.pi/extensions/skill-tool.ts", kind: "text", match: "// REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are p…" },
+  { file: "bin/afk.sh", kind: "leading-header", lines: 59, sha256: "5a38acf8de395eee140666fd4b60ef15b9b708c83f2927b8f9a5fc5be10d2b2a" },
+  { file: "bin/afk.sh", kind: "text", match: "# #242: = form — same contract" },
+  { file: "bin/afk.sh", kind: "text", match: "#" },
+  { file: "bin/chief.sh", kind: "text", match: "# (#59 pattern): the container's -e set derives from the same references the" },
+  { file: "bin/chief.sh", kind: "text", match: "# chief_audit ACTION_CLASS TARGET DECISION [ORIGIN]" },
+  { file: "bin/chief.sh", kind: "text", match: "# chief_env_get KEY — normalized value (quotes stripped once)" },
+  { file: "bin/chief.sh", kind: "text", match: "# chief_provider_key_names — the key names models.json references. ONE owner" },
+  { file: "bin/chief.sh", kind: "text", match: "# one matching quote pair stripped — the envcheck normalization in bash form" },
+  { file: "bin/chief.sh", kind: "text", match: "# shellcheck disable=SC2086 — CHIEF_BUILD_ARGS is an opt-in shlex list" },
+  { file: "bin/chief.sh", kind: "text", match: "# shellcheck disable=SC2086" },
+  { file: "bin/chief.sh", kind: "text", match: "# ─── The .env value loader (ADR-0002: values come ONLY from the gate file)" },
+  { file: "bin/init-repo.sh", kind: "leading-header", lines: 131, sha256: "52d15d8f9632e79d7cbfe771cb58bfc1d8205325df16b5e8781fa829a1b2b736" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# #184 pattern): it is repo-owned and provisioned from the installer's own" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# (bin/lib/interactiveslice.sh §2c-bis) — still never host-mirrored, an" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# .sandcastle/.pi/extensions/ from its own checkout when the repo has none" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# AFK slice default: stock tracker + gh snippet" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# checkout when the repo has none (bin/lib/interactiveslice.sh §2c-ter) —" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# existing fork never clobbered, a stock copy still refused, a drift from" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# fork-less (#184): the installer now PROVISIONS the fork into" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# overwrite repo edits. Severity is softer than the fork's: a missing shim" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# skill-tool.ts is DELIBERATELY ABSENT for the same reason class (#185, the" },
+  { file: "bin/init-repo.sh", kind: "text", match: "# the installer's copy warned." },
+  { file: "bin/init-repo.sh", kind: "text", match: "# the repo copy is the source of truth, so a host mirror would silently" },
+  { file: "bin/init-repo.sh", kind: "text", match: "#" },
+  { file: "bin/lib/afksync.sh", kind: "text", match: "# The recovery guide's full text on STDOUT — the ONE definition of the" },
+  { file: "bin/lib/afksync.sh", kind: "text", match: "# afksync_guide_text BRANCH MID_MERGE" },
+  { file: "bin/lib/afksync.sh", kind: "text", match: "# the console keeps only the header" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# literal key — never baked, never copied" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# ltrim" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# non-string — the empty_credential class (parse-owner parity)" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# rtrim" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# the #113 class — pi rejects the whole file" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# trim what the quotes were hiding" },
+  { file: "bin/lib/envcheck.sh", kind: "text", match: "# would run per request inside the sandbox" },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# baked state → forced rebuild (this is how pre-#153 images, the frozen" },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# context only — same contract as image_up_to_date." },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# exactly this host state). A missing state file is NEVER fresh: unknown" },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# iff the state file exists AND still holds MANIFEST (the last build saw" },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# ones the issue is about, get refreshed on first launch). Condition" },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# pi_state_fresh STATEFILE MANIFEST — pi-state freshness predicate: exits 0" },
+  { file: "bin/lib/imagebuild.sh", kind: "text", match: "# pi_state_write STATEFILE MANIFEST — commits the manifest; the caller's" },
+  { file: "bin/lib/interactiveslice.sh", kind: "text", match: "# --- 2c-ter) the repo-owned skill-tool shim: provision, then guard -----------…" },
+  { file: "bin/lib/keygate.sh", kind: "text", match: "# (best-effort read: an odd one simply reports nothing)." },
+  { file: "bin/lib/keygate.sh", kind: "text", match: "# (user-pasted) and is never written to; the canonical .env.example rewrite" },
+  { file: "bin/lib/keygate.sh", kind: "text", match: "# Stale provider keys (#93): a key the previous models.json required but the" },
+  { file: "bin/lib/keygate.sh", kind: "text", match: "# already drops a removed provider's block. The baseline is the models.json" },
+  { file: "bin/lib/keygate.sh", kind: "text", match: "# current copied set no longer does. Reported and LEFT — .env is write-once" },
+  { file: "bin/lib/keygate.sh", kind: "text", match: "# the previous run left on disk; a hand-copied file is a valid baseline" },
+  { file: "bin/lib/launchers.sh", kind: "text", match: "# Secret-literal gate over the generated launchers (spec §8): generated" },
+  { file: "bin/lib/launchers.sh", kind: "text", match: "# committed artifacts. bin/afk.sh was gated at its old render site; the" },
+  { file: "bin/lib/launchers.sh", kind: "text", match: "# coverage growth)." },
+  { file: "bin/lib/launchers.sh", kind: "text", match: "# render moved here, and the gate follows it (bin/tui.sh joins — strict" },
+  { file: "bin/lib/launchers.sh", kind: "text", match: "# runner files must never carry key material — they are re-buildable," },
+  { file: "bin/lib/providerkeys.sh", kind: "text", match: "# shellcheck source=envcheck.sh" },
+  { file: "bin/lib/providerkeys.sh", kind: "text", match: "#91): flag a — soft, reported not refused" },
+  { file: "bin/lib/providerkeys.sh", kind: "text", match: "#92): raw (provider, id) pairs," },
+  { file: "bin/lib/tpl/afk.sh.tpl", kind: "leading-header", lines: 59, sha256: "5a38acf8de395eee140666fd4b60ef15b9b708c83f2927b8f9a5fc5be10d2b2a" },
+  { file: "bin/lib/tpl/afk.sh.tpl", kind: "text", match: "# #242: = form — same contract" },
+  { file: "bin/lib/tpl/afk.sh.tpl", kind: "text", match: "#" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# #242: = form — same contract" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# ADR-0010's hash gate stays the single freshness decider. The AFK launcher" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# against the rendered list and note the delta + the true remedy (edit the" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# array, re-run the installer). A note, not a build trigger: no byte moves," },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# in bin/init-repo.sh), so a host-side pi install/remove between provisions" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# never reaches the image through the refresh. Diff the host settings.json" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# skips this by design (ADR-0003: the AFK image bakes no extensions — no list" },
+  { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", match: "# to drift)." },
+  { file: "bin/tui.sh", kind: "text", match: "# #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages" },
+  { file: "bin/tui.sh", kind: "text", match: "# #242: = form — same contract" },
+  { file: "bin/tui.sh", kind: "text", match: "# ADR-0010's hash gate stays the single freshness decider. The AFK launcher" },
+  { file: "bin/tui.sh", kind: "text", match: "# against the rendered list and note the delta + the true remedy (edit the" },
+  { file: "bin/tui.sh", kind: "text", match: "# already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS" },
+  { file: "bin/tui.sh", kind: "text", match: "# array, re-run the installer). A note, not a build trigger: no byte moves," },
+  { file: "bin/tui.sh", kind: "text", match: "# in bin/init-repo.sh), so a host-side pi install/remove between provisions" },
+  { file: "bin/tui.sh", kind: "text", match: "# never reaches the image through the refresh. Diff the host settings.json" },
+  { file: "bin/tui.sh", kind: "text", match: "# skips this by design (ADR-0003: the AFK image bakes no extensions — no list" },
+  { file: "bin/tui.sh", kind: "text", match: "# to drift)." },
+  { file: "test/afklog.test.mjs", kind: "text", match: "//g, \"-\")}.log`;" },
+  { file: "test/e2e/smoke.sh", kind: "leading-header", lines: 30, sha256: "8f3c64c2adeece21808fd938c8a872de061e4463c945005defd0d67afd4e9ad3" },
+  { file: "test/e2e/smoke.sh", kind: "text", match: "# shellcheck disable=SC1091" },
+  { file: "test/e2e/smoke.sh", kind: "text", match: "# tag from a crashed run would be silently REUSED by docker, not rebuilt —" },
+  { file: "test/e2e/smoke.sh", kind: "text", match: "# the freshness check keys on the hash file inside the fixture, which dies" },
+  { file: "test/e2e/smoke.sh", kind: "text", match: "# with it, so a leftover image must not survive the run)." },
+  { file: "test/e2esmoke.test.mjs", kind: "text", match: "// actionlint's expression lint (no binary in the suite — the same policy as" },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# Every bin/ bash file is measured, including zero-hit ones (0% is signal)." },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# candidates but cannot trace, so per-file percentages are a LOWER BOUND on" },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# covered at total so the percentage can never exceed 100" },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# executed candidate lines." },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# executed-line sets, for diffing/debugging (artifact alongside the table)" },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# heredoc-opening lines execute but are not counted as candidates — cap" },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# not a continuation line (a logical command traces once, at its start line —" },
+  { file: "test/lib/bashcov.sh", kind: "text", match: "# which IS counted there). Multi-line quoted strings still count as" },
+];
+
+
+function normText(s) {
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function textRuleMatches(findingText, rule) {
+  const t = normText(findingText);
+  if (t === rule) return true;
+  return rule.endsWith("…") && t.startsWith(rule.slice(0, -1));
+}
+
+function sha256Hex(s) {
+  return createHash("sha256").update(s, "utf8").digest("hex");
+}
+
+function allowlistFilter(findings, contentByFile) {
+  const byFile = new Map();
+  for (const r of ALLOWLIST) {
+    if (!byFile.has(r.file)) byFile.set(r.file, []);
+    byFile.get(r.file).push(r);
+  }
+  return findings.filter((f) => {
+    const rules = byFile.get(f.file);
+    if (!rules) return true;
+    const content = contentByFile.get(f.file);
+    if (content === undefined) return true;
+    for (const r of rules) {
+      if (r.kind === "text" && textRuleMatches(f.text, r.match)) return false;
+      if (r.kind === "leading-header" && f.line <= r.lines && sha256Hex(content.split("\n").slice(0, r.lines).join("\n")) === r.sha256) return false;
+    }
+    return true;
+  });
+}
+
 /** --- check --------------------------------------------------------------------- */
 
 function collectFindings(entries) {
   const findings = [];
+  const contentByFile = new Map();
   for (const entry of entries) {
     const { path, content, ranges } = entry;
+    contentByFile.set(path, content);
     const lang = resolveLang(path);
     if (!lang) continue;
     let spans;
@@ -892,7 +1040,7 @@ function collectFindings(entries) {
       findings.push({ file: path, line: span.line, text: clip(content.slice(span.start, span.end)) });
     }
   }
-  return findings;
+  return allowlistFilter(findings, contentByFile);
 }
 
 function trackedInScope(root) {
@@ -974,9 +1122,9 @@ function cmdCheck(args) {
     return fail(err.message);
   }
   if (jsonOut) {
-    process.stdout.write(`${JSON.stringify(findings, null, 2)}\n`);
+    writeSync(1, `${JSON.stringify(findings, null, 2)}\n`);
   } else {
-    for (const f of findings) process.stdout.write(`${f.file}:${f.line}: ${f.text}\n`);
+    for (const f of findings) writeSync(1, `${f.file}:${f.line}: ${f.text}\n`);
   }
   if (findings.length > 0) {
     process.stderr.write(`nocomments: ${findings.length} comment(s) on checked lines across ${new Set(findings.map((f) => f.file)).size} file(s)\n`);

@@ -3,7 +3,7 @@
 Date: 2026-11-01
 Status: accepted
 Supersedes: none
-Related: #277 (this ADR), #275 (experiment tooling defects), #273 (token-pruning experiment), #152 (single-list lesson), ADR-0015 (numbering)
+Related: #277 (this ADR), #278 (phase-2 strip + allowlist), #275 (experiment tooling defects), #273 (token-pruning experiment), #152 (single-list lesson), ADR-0015 (numbering)
 
 ## Context
 
@@ -64,6 +64,11 @@ against the real interpreter (bash `-n` verdicts, awk syntax errors, node
   shell metachar) and outside quotes/heredocs — `foo=bar#baz`, `$#`,
   `${v#p}`, `${v/#p/r}`, `$((16#ff))` are literal (all verified against the
   real interpreters; awk `print 1#2` is a syntax error, exactly like bash).
+  Command-substitution frames pop on their closing paren (quote state
+  survives `x="$(f "$n")"` end to end) and `<<<` here-strings never arm a
+  heredoc — both pinned differentially after the phase-2 pre-strip
+  differential caught the old scanner over- and under-reporting around them
+  (26 false-positive spans, 1,091 missed comments across 23 files).
 - js/ts: strings, template literals (with `${}` recursion), and regex
   literals tracked; `/**` kept, other `/*` banned.
 - py: python3's own `tokenize` emits COMMENT tokens; docstrings are strings
@@ -71,6 +76,24 @@ against the real interpreter (bash `-n` verdicts, awk syntax errors, node
 - yaml: `#` after whitespace outside quotes; block scalars (`|`, `>`) are
   data — their contents are never findings.
 - Dockerfile: line-initial `#` only (trailing `#` is instruction text).
+
+**The allowlist.** The phase-2 strip (#278) restores a small, pilot-verified
+set of load-bearing comments — usage headers consumed via `awk` `$0`, the
+herdr repo-owned-fork contract header, the e2e smoke header, and single
+markers pinned by tests or render-parity. Those lines would otherwise be
+permanent gate findings, so the module owns an `ALLOWLIST` applied in every
+check mode (`--staged`, `--base`, `--all`, file checks) inside
+`collectFindings` — one owner, no hook/CI-side copies (#152). Two rule
+kinds, both content-pinned: `leading-header` tolerates a file's leading
+comment block only while its sha256 matches the recorded pin — any edit,
+growth included, re-flags the lines and forces a conscious re-pin — and
+`text` tolerates one exact normalized comment span. The list is data
+derived from the pilot's verified arm (intersection of the fixed scanner's
+findings on main with the pruned arm's surviving comments), never hand-
+waved: a rule that stops matching the tree is a test failure
+(`test/nocomments.test.mjs` pins both the data and the filter's exactness).
+It is an analogue of the gitleaks `[[allowlists]]` doctrine: a scoped,
+documented exception — never a bypass.
 
 **The gate.** `.githooks/pre-commit` runs `check --staged` for agentic
 commits (behind the same `PI_CODING_AGENT` marker early-exit as the
