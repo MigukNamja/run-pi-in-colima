@@ -1,0 +1,206 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+/**
+ * Seam: #287 moved the decorated-log run pipeline (run header, capture, both
+ * tee chains, select-tail watcher, echo-since, cleanup) out of the launcher
+ * into bin/lib/afkrunlog.sh. These pins are composition-level (module
+ * distance): child rc passthrough, all-sinks-drained-before-return ordering,
+ * the watcher's lifecycle, the env-overridable tunables, and cleanup
+ * idempotence. The end-to-end launcher contract stays in test/afklive.test.mjs.
+ */
+const ROOT = resolve(import.meta.dirname, "..");
+const MODULE = join(ROOT, "bin", "lib", "afkrunlog.sh");
+const AWKLOG = join(ROOT, "bin", "lib", "afklog.awk");
+const AFKMARK = join(ROOT, "bin", "lib", "afkmark.mjs");
+
+const CHILD = [
+  "#!/usr/bin/env bash",
+  "set -euo pipefail",
+  'rlog="$1"',
+  "printf '%s\\n' \"[Agent] Started on branch sandcastle/20260101-120000-abcdef\"",
+  "printf '%s\\n' \"  tail -f $rlog\"",
+  "printf '%s\\n' \"child-stdout-line\"",
+  "printf '%s\\n' \"child-stderr-line\" >&2",
+  "printf '%s\\n' \"AFK✔ #9 closed it\" >> \"$rlog\"",
+  "printf '%s\\n' \"firehose-one\" >> \"$rlog\"",
+  "printf '%s\\n' \"firehose-two\" >> \"$rlog\"",
+  'sleep "${AFKRUNLOG_TEST_CHILD_SLEEP:-0.4}"',
+  "",
+].join("\n");
+
+function makeSandbox() {
+  const dir = mkdtempSync(join(tmpdir(), "afkrunlog-"));
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(join(dir, "tmp"), { recursive: true });
+  copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
+  copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));
+  writeFileSync(join(dir, "child.sh"), CHILD, { mode: 0o755 });
+  return dir;
+}
+
+function run(dir, script, extraEnv = {}) {
+  const env = {
+    ...process.env,
+    ...extraEnv,
+    TMPDIR: join(dir, "tmp"),
+    AFKRUNLOG_POLL: "0.05",
+  };
+  return spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail\nsource ${JSON.stringify(MODULE)}\n${script}`],
+    { cwd: dir, encoding: "utf8", env, timeout: 30000 },
+  );
+}
+
+const FULL_SCRIPT = [
+  "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+  "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log",
+  'rc=$?',
+  'printf \'rc=%s\\n\' "$rc"',
+  'printf \'work=%s\\n\' "$AFKRUNLOG_WORK"',
+  "printf 'capture-begin\\n'",
+  'cat "$AFKRUNLOG_ERRCAP"',
+  "printf 'capture-end\\n'",
+  "afkrunlog_cleanup",
+  'test ! -e "$AFKRUNLOG_WORK"',
+  "",
+].join("\n");
+
+const PAIR_DECORATED = "  agent branch: sandcastle/20260101-120000-abcdef · raw run log: tail -F .sandcastle/logs/sandcastle-20260101-120000-abcdef.log";
+
+test("#287 afk_run_logged: child rc, both tee chains drained into log + capture, select-tail banners live, firehose dropped, no orphan tail, cleanup empties the work dir", () => {
+  const dir = makeSandbox();
+  try {
+    const r = run(dir, FULL_SCRIPT);
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
+    const work = r.stdout.match(/^work=(.*)$/m)?.[1] ?? "";
+    assert.ok(work.length > 0, "afk_run_logged must export the scratch work dir");
+    const capBlob = r.stdout.match(/^capture-begin\n([\s\S]*)\ncapture-end$/m)?.[1] ?? "";
+    const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.match(log, /^▶ AFK RUN — image sandcastle:fixture$/m, "the run header must be in the log");
+    assert.match(log, /^  agent branch: .+ · raw run log: tail -F .+$/m, "the startup pair must reach the log through the stdout chain's decorator");
+    assert.match(log, /^child-stdout-line$/m, "the stdout chain must drain into the log before return");
+    assert.match(log, /^child-stderr-line$/m, "the stderr chain must drain into the log before return");
+    assert.match(log, /^✓ ISSUE #9 : \[title unresolved\]$/m, "the select tail must decorate the per-run marker into the log live");
+    assert.ok(!log.includes("firehose-one") && !log.includes("firehose-two"), "the select tail must drop the per-run firehose");
+    assert.ok(!log.includes("[Agent] Started on branch"), "the select tail must not leak the raw pair");
+    assert.match(capBlob, /^child-stdout-line$/m);
+    assert.match(capBlob, /^child-stderr-line$/m);
+    assert.match(capBlob, /^\[Agent\] Started on branch sandcastle\/20260101-120000-abcdef$/m, "the capture must hold the raw child bytes (teed before the decorator)");
+    const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
+    const orphans = ps.status === 0
+      ? ps.stdout.split("\n").filter((l) => l.includes("sandcastle-20260101-120000-abcdef") && /tail |sh -c /.test(l))
+      : [];
+    if (orphans.length > 0) {
+      spawnSync("sleep", ["0.5"]);
+    }
+    const ps2 = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
+    const orphans2 = ps2.status === 0
+      ? ps2.stdout.split("\n").filter((l) => l.includes("sandcastle-20260101-120000-abcdef") && /tail |sh -c /.test(l))
+      : [];
+    assert.deepEqual(orphans2, [], "no tail may outlive afk_run_logged's return (a brief unreaped zombie gets one reap window)");
+    assert.equal(existsSync(work), false, "afkrunlog_cleanup must remove the work dir (the 130/143 path calls it, not rm -rf)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#287 afk_run_logged passes the child's exit code through untouched", () => {
+  const dir = makeSandbox();
+  try {
+    for (const [child, want] of [
+      ["exit 0", 0],
+      ["exit 7", 7],
+      ["exit 130", 130],
+    ]) {
+      const script = `rc=0; afk_run_logged out.log bin/lib/afklog.awk titles.tsv bash -c ${JSON.stringify(child)} || rc=$?; printf 'rc=%s\\n' "$rc"`;
+      const r = run(dir, script);
+      assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+      assert.match(r.stdout, new RegExp(`^rc=${want}$`, "m"), `stdout:\n${r.stdout}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and silence at zero growth", () => {
+  const dir = makeSandbox();
+  try {
+    const script = [
+      ": > l",
+      "afk_run_logged l bin/lib/afklog.awk t true",
+      'rsz="$(wc -c <l)"',
+      "printf '%s\\n' '✓ ISSUE #4 closed on merge' >> l",
+      "printf '%s\\n' 'iteration noise' >> l",
+      'out="$(afkrunlog_echo_since l "$rsz")"',
+      'printf \'admitted=%s\\n\' "$out"',
+      'rsz2="$(wc -c <l)"',
+      "printf '%s\\n' 'raw-unknown' >> l",
+      'out2="$(afkrunlog_echo_since l "$rsz2")"',
+      'printf \'fallback=%s\\n\' "$out2"',
+      'out3="$(afkrunlog_echo_since l "$(wc -c <l)")"',
+      'printf \'silent=%s\\n\' "$out3"',
+      "",
+    ].join("\n");
+    const r = run(dir, script);
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^admitted=✓ ISSUE #4 closed on merge$/m, `stdout:\n${r.stdout}`);
+    assert.ok(!r.stdout.includes("admitted=✓ ISSUE #4 closed on merge\niteration"), "the console filter must drop non-signal lines");
+    assert.match(r.stdout, /^fallback=raw-unknown$/m, "with no admitted shape the raw chunk must print instead");
+    assert.match(r.stdout, /^silent=$/m, "zero growth must print nothing");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#287 AFKRUNLOG_POLLS=0 keeps the watcher from ever starting the select tail", () => {
+  const dir = makeSandbox();
+  try {
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log",
+      "afkrunlog_cleanup",
+      "",
+    ].join("\n");
+    const r = run(dir, script, { AFKRUNLOG_POLLS: "0" });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.ok(!log.includes("✓ ISSUE #9"), "no polls means no tail means no banner");
+    assert.match(log, new RegExp(`^${PAIR_DECORATED.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}$`, "m"), "the stdout chain still decorates the pair");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#287 afkrunlog_header truncates and writes the deterministic run header; afkrunlog_cleanup is idempotent", () => {
+  const dir = makeSandbox();
+  try {
+    const script = [
+      "printf 'stale\\n' > l",
+      "afkrunlog_header l sandcastle:fixture",
+      'lines="$(wc -l <l)"',
+      'printf \'lines=%s\\n\' "$lines"',
+      "afkrunlog_cleanup",
+      "afkrunlog_cleanup",
+      'printf \'cleanup-ok=%s\\n\' "$?"',
+      "",
+    ].join("\n");
+    const r = run(dir, script);
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.equal(r.stdout.match(/^lines=(\d+)$/m)?.[1], "7", "the header is exactly seven lines");
+    const log = readFileSync(join(dir, "l"), "utf8");
+    assert.ok(!log.includes("stale"), "the header must truncate the log");
+    assert.match(log, /^▶ AFK RUN — image sandcastle:fixture$/m);
+    assert.match(log, /^  started \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4} · human log: tail -F l \(this file\)$/m);
+    assert.match(r.stdout, /^cleanup-ok=0$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -9,6 +9,7 @@ const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 const AWKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 const REPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh");
 const AFKLOGROTATE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh");
+const RUNLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afkrunlog.sh");
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
@@ -191,20 +192,24 @@ test("#255: the launch-time title fetch requests the same superset the pick quer
 
 test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit code, passes interrupts through", () => {
   const tpl = readFileSync(TPL, "utf8");
+  const runlog = readFileSync(RUNLOG, "utf8");
   assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
+  assert.match(tpl, /source bin\/lib\/afkrunlog\.sh/, "the launcher must source the run-capture module (#287)");
   assert.doesNotMatch(tpl, /^exec npx /m, "the exec must be gone — there must be a post-run moment (#162)");
   assert.match(tpl, /npx --yes tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
-  assert.match(tpl, /2> >\(tee -a "\$ERRCAP"/, "stderr is teed to the capture file (the decorator may follow in the chain — #179)");
-  assert.match(tpl, /> >\(tee -a "\$ERRCAP"/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
-  assert.match(tpl, /awk \$AFKLOG_AWK_W -v titlemap="\$AFKLOG_TITLEMAP" -f "\$AFKLOG_AWK"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last; the -W resolution keeps the chains live on mawk (#253)");
-  assert.match(tpl, /awk \$AFKLOG_AWK_W -v mode=select -v titlemap="\$AFKLOG_TITLEMAP" -f "\$AFKLOG_AWK"/, "the select-mode tail loads the map too (#193) — same flush resolution (#253)");
-  assert.match(tpl, /awk \$AFKLOG_AWK_W -v mode=console -f "\$AFKLOG_AWK"/, "the console filter stage (#263) is wired with the same flush resolution");
-  assert.equal((tpl.match(/-v mode=console/g) ?? []).length, 4, "exactly four console stages: stdout chain, stderr chain, per-run-log tail, sink echo");
-  assert.match(tpl, /AFKLOG_AWK_W=""\nif awk -W interactive 'BEGIN\{exit 0\}' <\/dev\/null 2>\/dev\/null; then/, "the launch resolves the awk flush behavior before anything streams — mawk holds pipe output until EOF even with fflush() (#253)");
+  assert.match(tpl, /afk_run_logged "\$AFKLOG" "\$AFKLOG_AWK" "\$AFKLOG_TITLEMAP"/, "the launcher delegates the decorated run to the module (#287) — policy (titles, reconcile, exit short-circuit) stays launch-side");
+  assert.match(runlog, /2> >\(tee -a "\$AFKRUNLOG_ERRCAP"/, "stderr is teed to the capture file (the decorator may follow in the chain — #179)");
+  assert.match(runlog, /> >\(tee -a "\$AFKRUNLOG_ERRCAP"/, "stdout is captured too — the incident transcript never established which fd the wall lands on");
+  assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v titlemap="\$titlemap" -f "\$awkawk"/, "both chains run the run-log decorator with the tracker title map (#179, #193) — raw capture first, decorated terminal/log last; the -W resolution keeps the chains live on mawk (#253)");
+  assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v mode=select -v titlemap="\$titlemap" -f "\$awkawk"/, "the select-mode tail loads the map too (#193) — same flush resolution (#253)");
+  assert.match(runlog, /awk \$AFKRUNLOG_AWK_W -v mode=console -f "\$awkawk"/, "the console filter stage (#263) is wired with the same flush resolution");
+  assert.equal((runlog.match(/-v mode=console/g) ?? []).length, 4, "exactly four console stages: stdout chain, stderr chain, per-run-log tail, sink echo");
+  assert.match(runlog, /AFKRUNLOG_AWK_W="\$\{AFKRUNLOG_AWK_W-\}"\nif \[\[ -z "\$AFKRUNLOG_AWK_W" \]\] && awk -W interactive 'BEGIN\{exit 0\}' <\/dev\/null 2>\/dev\/null; then/, "the module resolves the awk flush behavior at source (env-overridable) — mawk holds pipe output until EOF even with fflush() (#253)");
   assert.match(tpl, /afklog_fetch_titles "\$AFKLOG_TITLEMAP"/, "the map is fetched at launch (best-effort, watchdog-bounded) — the decorator's BEGIN reads it");
   assert.match(tpl, /RC=\$\?/, "the child's exit code is captured");
   assert.match(tpl, /exit "\$RC"/, "the child's exit code is preserved exactly");
   assert.match(tpl, /"\$RC" -eq 130 \|\| "\$RC" -eq 143/, "interrupts pass through quietly");
+  assert.match(tpl, /afkrunlog_cleanup/, "the signal path calls the module's cleanup (#287) — the launcher no longer rm -rf's a scratch dir it does not own");
   assert.match(tpl, /SYNC_BRANCH="\$\(afksync_scan "\$ERRCAP"\)"/);
   assert.doesNotMatch(tpl, /-ne 0 \; then\s*\n\s*if SYNC_BRANCH/, "the scan must not sit inside a non-zero-exit gate");
   assert.match(tpl, /afksync_guide "\$SYNC_BRANCH" "\$MID" "\$AFKLOG"/, "a match prints the guide — the full text appends to the human log, the console keeps the 1-line header (#263)");
@@ -214,7 +219,7 @@ test("launcher wiring: tpl sources the lib, dropped the exec, preserves the exit
   assert.ok(tpl.indexOf("afkreport_reconcile") > tpl.indexOf("afkreport_pin_base"), "the reconciliation runs after the base pin (#262)");
   assert.ok(tpl.indexOf("afkreport_reconcile") < tpl.indexOf("AFK run starting"), "the note precedes the start line — it is about the prior run (#262)");
   assert.match(tpl, /captured run output kept at \$ERRCAP/, "a match KEEPS the capture and names it — evidence, not litter");
-  assert.match(tpl, /rm -rf "\$AFKSYNC_WORK"/, "the capture dir is cleaned up when nothing matched");
+  assert.match(runlog, /rm -rf "\$AFKRUNLOG_WORK"/, "the capture dir is cleaned up when nothing matched (#287: the module owns the scratch dir)");
   assert.ok(tpl.indexOf("-eq 130") < tpl.indexOf("afksync_scan"), "interrupts must skip the scan");
   assert.match(
     tpl,
@@ -264,6 +269,7 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(REPORT, join(dir, "bin", "lib", "afkreport.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
+  copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   if (midMerge) {
     execSync("git rev-parse HEAD > \"$(git rev-parse --git-path MERGE_HEAD)\"", { cwd: dir, stdio: "ignore" });
@@ -307,7 +313,7 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
 function keptCaptures(dir) {
   const tmp = join(dir, "tmp");
   if (!existsSync(tmp)) return [];
-  return readdirSync(tmp).filter((n) => n.startsWith("afksync."));
+  return readdirSync(tmp).filter((n) => n.startsWith("afkrunlog."));
 }
 
 test("e2e: wall + exit 1 → the guide appends to the human log, the console keeps the 1-line header, capture kept and named, rc preserved", () => {

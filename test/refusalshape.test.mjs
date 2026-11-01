@@ -180,7 +180,7 @@ function tracePopulation() {
 
 test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 72, "population frozen at #285 re-freeze: 3 (tui) + 6 (afk) + 19 (launcherlib) + 8 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 6 (afksync) refusal sites + 2 README-anchor info lines (the #285 launcher-preamble dedup moved the docker/env/name/stamp/refresh refusal sites from both launchers into bin/lib/launcherlib.sh; the moved texts kept their tier shapes, with $df/$runner lowercase locals) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 73, "population frozen at #287 re-freeze: 3 (tui) + 7 (afk) + 19 (launcherlib) + 8 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 6 (afksync) refusal sites + 2 README-anchor info lines (the #287 run-pipeline extraction moved the decorated-log mechanics into bin/lib/afkrunlog.sh; the launcher's source guard for it adds one die site — same shape as its five siblings) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -193,11 +193,11 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
   assert.deepEqual(flat("repo-path"), {
-    "bin/afk.sh": 2, "bin/init-repo.sh": 44, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 1,
+    "bin/afk.sh": 2, "bin/init-repo.sh": 45, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afkrunlog.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 1,
     "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 1, "bin/lib/launcherlib.sh": 5, "bin/lib/nodedeps.sh": 1, "bin/lib/pimirror.sh": 1, "bin/lib/tsname.sh": 1,
     "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
     "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "18 distinct repo-relative paths, 66 mentions (#285 re-freeze: the launcher preamble refusals moved into bin/lib/launcherlib.sh — its source guards name the five shipped deps, its missing-module dies name bin/lib/launcherlib.sh, and its ensure-refusal ladder names bin/init-repo.sh; the launchers name launcherlib.sh in their own source guards) — all exist on disk (existence-only rule)");
+  }, "19 distinct repo-relative paths, 68 mentions (#287 re-freeze: the new afkrunlog.sh source guard's die names bin/lib/afkrunlog.sh and its re-run sentence names bin/init-repo.sh, both on disk) — all exist on disk (existence-only rule)");
   assert.deepEqual(flat("flag"), { "--afk": 1, "--attach": 2, "--clean": 2, "--help": 3, "--model": 3, "--name": 6, "--preflight": 1, "--thinking": 2, "--yes": 1 },
     "9 distinct repo flags (incl. removed-of-record --afk, the #189 module-CLI --preflight, and the #242 launcher --name/--attach, now grounded from launcherlib.sh's parse arms) (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
   assert.deepEqual(flat("var"), { "$DF": 1, "$ENV_FILE": 1, "$MODELS_SRC": 4 },

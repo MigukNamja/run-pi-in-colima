@@ -90,6 +90,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
+  copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "afkrunlog.sh"), join(dir, "bin", "lib", "afkrunlog.sh"));
   copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
@@ -128,7 +129,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
       ...(ghTimeout ? { AFKLOG_TITLEMAP_TIMEOUT: ghTimeout } : {}),
       ...(late ? { AFKLIVE_LATE: "1" } : {}),
       ...(fused ? { AFKLIVE_FUSED: "1", ...(fusedDelay ? { AFKLIVE_FUSED_DELAY: fusedDelay } : {}) } : {}),
-      AFKLOG_RUNLOG_POLL: "0.05",
+      AFKRUNLOG_POLL: "0.05",
       PATH: `${join(dir, "stub")}:${process.env.PATH}`,
       TMPDIR: join(dir, "tmp"),
     }),

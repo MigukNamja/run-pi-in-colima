@@ -21,6 +21,7 @@ const AFKSYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 const AFKREPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh");
 const AFKLOGROTATE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh");
+const RUNLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afkrunlog.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -70,6 +71,7 @@ function sandbox(envContent) {
   copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
+  copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   const dockerStub = join(dir, "stub", "docker");
   const npxStub = join(dir, "stub", "npx");
   writeFileSync(dockerStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nexit 0\n');

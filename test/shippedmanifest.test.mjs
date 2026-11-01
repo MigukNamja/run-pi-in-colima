@@ -27,6 +27,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/afkmark.mjs",
   "bin/lib/afkreport.sh",
   "bin/lib/afklogrotate.sh",
+  "bin/lib/afkrunlog.sh",
 ];
 
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {

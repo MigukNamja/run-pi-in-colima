@@ -14,6 +14,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/afkmark.mjs"
   "bin/lib/afkreport.sh"
   "bin/lib/afklogrotate.sh"
+  "bin/lib/afkrunlog.sh"
 )
 
 shipmanifest_entries() {

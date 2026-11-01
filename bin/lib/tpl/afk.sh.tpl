@@ -87,27 +87,14 @@ source bin/lib/afkreport.sh \
   || die "bin/lib/afkreport.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 source bin/lib/afklogrotate.sh \
   || die "bin/lib/afklogrotate.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+source bin/lib/afkrunlog.sh \
+  || die "bin/lib/afkrunlog.sh missing — __SENT_REINIT_SHIPS_LIBS__"
 afksync_preflight
 afkreport_pin_base
 export AFKREPORT_BASE
 AFKLOG=.sandcastle/logs/afk.log
 AFKLOG_AWK=bin/lib/afklog.awk
 [[ -f $AFKLOG_AWK ]] || die "bin/lib/afklog.awk missing — __SENT_REINIT_SHIPS_LIBS__"
-AFKLOG_AWK_W=""
-if awk -W interactive 'BEGIN{exit 0}' </dev/null 2>/dev/null; then
-  AFKLOG_AWK_W="-W interactive"
-fi
-AFKMARK_ON=""
-if command -v node >/dev/null 2>&1 && [[ -f bin/lib/afkmark.mjs ]]; then
-  AFKMARK_ON=1
-fi
-_afkmark_stage() {
-  if [[ -n "${AFKMARK_ON:-}" ]]; then
-    node bin/lib/afkmark.mjs || true
-  else
-    cat
-  fi
-}
 AFKLOG_TITLEMAP=.sandcastle/logs/titles.tsv
 afklog_fetch_titles() {
   rm -f "$1"
@@ -121,94 +108,34 @@ afklog_fetch_titles() {
 }
 mkdir -p .sandcastle/logs
 afklog_fetch_titles "$AFKLOG_TITLEMAP"
-RULE55=$(printf '━%.0s' {1..55})
-{
-  printf '%s\n' "$RULE55"
-  printf '%s\n' "▶ AFK RUN — image $IMG"
-  printf '%s\n' "  started $(date '+%Y-%m-%dT%H:%M:%S%z') · human log: tail -F $AFKLOG (this file)"
-  printf '%s\n' "  queue: open ready-for-agent-labeled issues, picked by the agent in-image — iteration + issue banners land here live as the run works (#186), close banners + summary at run end (#181)"
-  printf '%s\n' "  per-run raw log: .sandcastle/logs/<agent-branch>.log (branch-stable name, appended across runs) — exact path printed below when the run starts"
-  printf '%s\n' "$RULE55"
-  printf '%s\n' ""
-} > "$AFKLOG"
+afkrunlog_header "$AFKLOG" "$IMG"
 _recnote="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" "$AFKLOG")" || true
 if [[ -n "$_recnote" ]]; then info "$_recnote"; fi
 info "AFK run starting (image $IMG) — human log: $AFKLOG"
-AFKSYNC_WORK="$(mktemp -d "${TMPDIR:-/tmp}/afksync.XXXXXX")"
-ERRCAP="$AFKSYNC_WORK/capture"
-DONEF="$AFKSYNC_WORK/stderr-drained"
-AFKOUT_DONE="$AFKSYNC_WORK/stdout-drained"
 RC=0
-#
-AFKLOG_RUNLOG_POLL="${AFKLOG_RUNLOG_POLL:-0.5}"
-AFKLOG_RUNLOG_POLLS="${AFKLOG_RUNLOG_POLLS:-1200}"
-RUNLOG_TAILPID="$AFKSYNC_WORK/runlog-tail.pid"
-RUNLOG_DRAINED="$AFKSYNC_WORK/runlog-tail.drained"
-AFKLOG_PRESZ="$AFKSYNC_WORK/prespawn-log-sizes.tsv"
-: > "$AFKLOG_PRESZ"
-for _lg in .sandcastle/logs/*.log; do
-  [[ -f $_lg ]] || continue
-  _lgsz="$(wc -c <"$_lg" 2>/dev/null)" || _lgsz=0
-  printf '%s\t%s\n' "$_lg" "$_lgsz" >> "$AFKLOG_PRESZ"
-done
-_afklog_echo_since() {
-  local now out
-  now="$(wc -c <"$1" 2>/dev/null)" || now=0
-  if (( now > $2 )); then
-    out="$(tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null | awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK" 2>/dev/null)" || out=""
-    if [[ -n "$out" ]]; then printf '%s\n' "$out"; else tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null || true; fi
-  fi
-  return 0
-}
-(
-  _rl=""
-  _p=0
-  while [[ "$_p" -lt "$AFKLOG_RUNLOG_POLLS" ]]; do
-    _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$ERRCAP" 2>/dev/null || true)"
-    if [[ -n $_rl ]]; then break; fi
-    _p=$((_p + 1))
-    sleep "$AFKLOG_RUNLOG_POLL"
-  done
-  if [[ -n $_rl ]]; then
-    _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$AFKLOG_PRESZ" 2>/dev/null)" || _pre=0
-    [[ -n "$_pre" ]] || _pre=0
-    sh -c 'echo $$ >"$1"; exec tail -c +"$3" -F -- "$2"' sh "$RUNLOG_TAILPID" "$_rl" "$((_pre + 1))" 2>/dev/null \
-      | _afkmark_stage \
-      | awk $AFKLOG_AWK_W -v mode=select -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" \
-      | tee -a "$AFKLOG" \
-      | { awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK"; touch "$RUNLOG_DRAINED"; }
-  fi
-) 2>>"$AFKLOG" &
-TAILWATCH_PID=$!
-npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" > >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" | awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK"; touch "$AFKOUT_DONE") 2> >(tee -a "$ERRCAP" | awk $AFKLOG_AWK_W -v titlemap="$AFKLOG_TITLEMAP" -f "$AFKLOG_AWK" | tee -a "$AFKLOG" | awk $AFKLOG_AWK_W -v mode=console -f "$AFKLOG_AWK" >&2; touch "$DONEF") || RC=$?
-for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$DONEF" && -e "$AFKOUT_DONE" ]] && break; sleep 0.1; done
-if [[ -e "$RUNLOG_TAILPID" ]]; then
-  kill "$(cat "$RUNLOG_TAILPID" 2>/dev/null)" 2>/dev/null || true
-  for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -e "$RUNLOG_DRAINED" ]] && break; sleep 0.1; done
-fi
-kill "$TAILWATCH_PID" 2>/dev/null || true
-[[ -e "$RUNLOG_TAILPID" ]] && kill "$(cat "$RUNLOG_TAILPID" 2>/dev/null)" 2>/dev/null || true
-( wait "$TAILWATCH_PID" 2>/dev/null ) || true
+afk_run_logged "$AFKLOG" "$AFKLOG_AWK" "$AFKLOG_TITLEMAP" \
+  npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" || RC=$?
+ERRCAP=$AFKRUNLOG_ERRCAP
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
-  rm -rf "$AFKSYNC_WORK"
+  afkrunlog_cleanup
   exit "$RC"
 fi
 if SYNC_BRANCH="$(afksync_scan "$ERRCAP")"; then
   if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then MID=1; else MID=0; fi
   _rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
   afkreport_sync_failed "$SYNC_BRANCH" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
-  _afklog_echo_since "$AFKLOG" "$_rsz"
+  afkrunlog_echo_since "$AFKLOG" "$_rsz"
   afksync_guide "$SYNC_BRANCH" "$MID" "$AFKLOG"
   warn "captured run output kept at $ERRCAP — paste it on the issue if you report the failure."
   exit "$RC"
 fi
 _rsz="$(wc -c <"$AFKLOG" 2>/dev/null)" || _rsz=0
 afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" "$AFKLOG"
-_afklog_echo_since "$AFKLOG" "$_rsz"
+afkrunlog_echo_since "$AFKLOG" "$_rsz"
 if [[ "$RC" -eq 0 ]]; then
   afklogrotate_run "$AFKLOG"
 fi
-rm -rf "$AFKSYNC_WORK"
+afkrunlog_cleanup
 if [[ "$RC" -ne 0 ]]; then
   info "AFK run finished — exit $RC (details: $AFKLOG)"
 fi
