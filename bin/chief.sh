@@ -1,65 +1,7 @@
 #!/usr/bin/env bash
-# chief.sh — the Chief launcher (chief-bridge spec §2 D1/D2/§5–§6, build
-# ticket #254). `bin/chief.sh start` is the only way the Chief appears: after
-# a crash or colima reboot it stays down until started (manual-start
-# lifecycle, D1; the auto-restart rungs are named upgrade paths, deferred).
-# Verbs (D2): start|stop|status|restart|logs|exec|update.
-#
-# What start does, in order:
-#   1. preflight — docker CLI + daemon, the .sandcastle/.env key gate
-#      (envcheck, ADR-0002: keys come only from the gate; host env is never
-#      inherited into the container), the herdr socket path resolution, and
-#      the herdr census tool (the proxy's census read shells the HOST's
-#      read-only `herdr agent list`);
-#   2. build-if-needed — the Dockerfile.chief image (hash = its bytes; the
-#      pinned firstmate ref lives IN the Dockerfile so the hash sees every
-#      re-pin);
-#   3. a 256-bit chief-scoped token (node:crypto randomBytes, per chief.sh
-#      start — the ratified Plan B: the proxy synthesizes the Appendix-A
-#      report-only credential; nothing persists);
-#   4. the chief proxy as a host subprocess — localhost-only, ephemeral
-#      port, report-class allowlist, the audit log's single writer for
-#      herdr-surface actions; its chosen port lands in the audit log at
-#      startup (§10) and the addr rides HERDR_* env into the container;
-#   5. the chief container itself — `--name chief` (single instance by
-#      docker fixed name, spec §2), FM_HOME on the chief-home volume,
-#      .sandcastle/pi-sessions mounted READ-ONLY, provider keys + models.json
-#      from the key gate, and NO push-capable credential anywhere (§6: no
-#      GH_TOKEN, no git credential — a real question can never become an
-#      in-container prompt, it is structurally unreachable).
-#
-# `status` is a heartbeat, not an is_running (§5): it probes (a) the
-# container, (b) the proxy process, (c) the report-class census channel end
-# to end within the SLA, and (d) the audit log (shape, seq continuity,
-# freshness) — process-alive ≠ channel-alive, and any partial failure reads
-# DEGRADED with the failed probe named, never a bare "up". Exit codes: 0 UP,
-# 1 DEGRADED, 2 DOWN.
-#
-# `restart` re-keys the scoped token (stop+start). `update [NEWREF]` re-pins
-# the firstmate ref in Dockerfile.chief, rebuilds and restarts — the pin is
-# tracked, diffable content (D3's reviewed allowlist ethos), so the re-pin
-# lands as a commit the human owns. `logs` follows the container (+ the
-# proxy log); `exec` gets a shell inside for debugging only.
-#
-# Tailnet identity (ADR-0015): the chief ALWAYS joins the owner's tailnet as
-# pi-tui-capt-<container id> — the label is fixed, there is no --name flag.
-# The credential is the gate's TAILSCALE_AUTHKEY (ADR-0002), required
-# fail-closed like bin/tui.sh (#219 D3+D5); a FAILED runtime join is never
-# fatal (the tailnet must never block the chief) and is named by the status
-# heartbeat's fifth probe. `stop` is graceful (docker stop --time, the
-# ADR-0013 teardown posture) so the ephemeral node leaves the tailnet
-# immediately instead of riding the ~30-60 min passive window.
-#
-# Runtime state lives in .sandcastle/chief/ (pidfile, port file); the audit
-# log per spec §6 at .sandcastle/logs/chief-audit.log (+ the kept-previous
-# segment). CHIEF_ROOT relocates everything for tests; CHIEF_CENSUS_CMD
-# overrides the census read for the same reason (default: =3Dherdr agent list).
-# The script is source-safe: tests source the functions; execution happens
-# only when run as main.
 
 set -euo pipefail
 
-# ─── Layout (CHIEF_ROOT relocates the whole tree — tests use sandboxes) ────
 CHIEF_ROOT="${CHIEF_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 CHIEF_STATE_DIR="${CHIEF_STATE_DIR:-$CHIEF_ROOT/.sandcastle/chief}"
 CHIEF_LOGS_DIR="${CHIEF_LOGS_DIR:-$CHIEF_ROOT/.sandcastle/logs}"
@@ -72,29 +14,25 @@ CHIEF_MODELS="${CHIEF_ROOT}/.sandcastle/models.json"
 CHIEF_IMAGE="${CHIEF_IMAGE:-sandcastle-chief:v1}"
 CHIEF_HASH_FILE="$CHIEF_STATE_DIR/image-hash"
 
-CHIEF_CONTAINER="chief"      # D2: the named single instance (no lock file)
-CHIEF_VOLUME="chief-home"    # D2: FM_HOME as the named volume
+CHIEF_CONTAINER="chief"
+CHIEF_VOLUME="chief-home"
 CHIEF_FM_HOME="/home/chief"
 CHIEF_SESSIONS_TARGET="/sandcastle/pi-sessions"
-CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"  # colima's user-v2 gateway; gvproxy NATs to host loopback
-CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}" # §10: the SLA number, set here in the build
-CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}" # graceful stop: chief-hold's ≤6s teardown + ≤5s pi kill sit under it (ADR-0013/0015)
-CHIEF_AUDIT_FRESHNESS_MS="${CHIEF_AUDIT_FRESHNESS_MS:-86400000}" # generous idle window (§5d)
+CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"
+CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}"
+CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}"
+CHIEF_AUDIT_FRESHNESS_MS="${CHIEF_AUDIT_FRESHNESS_MS:-86400000}"
 
 chief_info()  { printf '%s\n' "[chief] $*"; }
 chief_warn()  { printf '%s\n' "[chief] WARNING: $*" >&2; }
 chief_die()   { printf '%s\n' "ERROR: $*" >&2; exit 1; }
 
-# ─── Audit (spec §6; the proxy module owns the same format for its actions).
-# Lifecycle lines are the one chief.sh writes itself: {ts, seq, actor,
-# action_class, target, decision, origin=self}. The seq stays continuous
-# across BOTH writers within a segment (chiefAuditLast-style read, then +1).
 chief_audit_last_seq() {
   [[ -f $CHIEF_AUDIT ]] || { printf '0'; return 0; }
   tac "$CHIEF_AUDIT" 2>/dev/null || tail -r "$CHIEF_AUDIT" 2>/dev/null || tail -n 100 "$CHIEF_AUDIT" | sed '1!G;h;$!d'
 }
 
-chief_audit_seq() { # prints the next seq for the current segment
+chief_audit_seq() {
   local last line seq=""
   last="$(chief_audit_last_seq | head -n 20)"
   while IFS= read -r line; do
@@ -213,7 +151,7 @@ chief_build_if_needed() {
 chief_proxy_pidfile="$CHIEF_STATE_DIR/proxy.pid"
 chief_proxy_portfile="$CHIEF_STATE_DIR/proxy.port"
 chief_token_env="" # in-memory for THIS shell's start only, never written
-chief_run_token() { # mints the 256-bit token (spec §3 Plan B: node:crypto)
+chief_run_token() {
   command -v node >/dev/null 2>&1 || chief_die "node not found — cannot mint the chief token; install node, then re-run."
   node -e 'const c=require("node:crypto");process.stdout.write(c.randomBytes(32).toString("hex"))'
 }
@@ -265,15 +203,14 @@ chief_proxy_stop() {
   rm -f "$chief_proxy_portfile"
 }
 
-# ─── Container lifecycle (D1/D2) ───────────────────────────────────────────
 chief_container_exists() {
   docker container inspect "$CHIEF_CONTAINER" >/dev/null 2>&1
 }
 
-chief_docker_run_args() { # the assembled docker run argv (also under test)
+chief_docker_run_args() {
   local args=(
     -d --name "$CHIEF_CONTAINER"
-    --restart no    # D1: manual start only; crashes stay down until started
+    --restart no
     -v "$CHIEF_VOLUME:$CHIEF_FM_HOME"
     -v "$CHIEF_ROOT/.sandcastle/pi-sessions:$CHIEF_SESSIONS_TARGET:ro"
     -e "FM_BACKEND=herdr"
@@ -521,7 +458,6 @@ chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
   return 0
 }
 
-# ─── Verb dispatch (D2) ────────────────────────────────────────────────────
 chief_main() {
   local verb="${1:-}"
   [[ -n $verb ]] || { chief_usage; exit 1; }
