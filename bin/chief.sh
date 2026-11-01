@@ -19,6 +19,7 @@ CHIEF_VOLUME="chief-home"
 CHIEF_FM_HOME="/home/chief"
 CHIEF_SESSIONS_TARGET="/sandcastle/pi-sessions"
 CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"
+CHIEF_BIND_HOST="${CHIEF_BIND_HOST:-$CHIEF_DIAL_HOST}"
 CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}"
 CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}"
 CHIEF_AUDIT_FRESHNESS_MS="${CHIEF_AUDIT_FRESHNESS_MS:-86400000}"
@@ -147,6 +148,7 @@ chief_proxy_start() {
   : >"$CHIEF_PROXY_LOG"
   ( export CHIEF_SOCKET_PATH="$CHIEF_SOCKET_PATH" CHIEF_AUDIT_PATH="$CHIEF_AUDIT" \
       CHIEF_TOKEN="$chief_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
+      CHIEF_BIND_HOST="$CHIEF_BIND_HOST" \
       CHIEF_SESSIONS_DIR="$CHIEF_ROOT/.sandcastle/pi-sessions" \
       CHIEF_CENSUS_CMD="${CHIEF_CENSUS_CMD:-}" CHIEF_CENSUS_DEFAULT="" \
       CHIEF_LOGS_DIR="$CHIEF_LOGS_DIR";
@@ -159,13 +161,13 @@ chief_proxy_start() {
       rm -f "$chief_proxy_pidfile"
       chief_die "chief proxy exited during startup — see $CHIEF_PROXY_LOG (nothing was started)."
     fi
-    port="$(sed -nE 's/^listening on 127\.0\.0\.1:([0-9]+) .*/\1/p' "$CHIEF_PROXY_LOG" | tail -n 1)"
+    port="$(sed -nE 's/^listening on [0-9.]*:([0-9]+) .*/\1/p' "$CHIEF_PROXY_LOG" | tail -n 1)"
     [[ -n $port ]] && break
     sleep 0.1
   done
   [[ -n $port ]] || { kill "$pid" 2>/dev/null || true; rm -f "$chief_proxy_pidfile"; chief_die "chief proxy never bound a port — see $CHIEF_PROXY_LOG (nothing was started)."; }
   printf '%s\n' "$port" >"$chief_proxy_portfile"
-  chief_info "chief proxy up: pid $pid, listening 127.0.0.1:$port (container dials $CHIEF_DIAL_HOST:$port)"
+  chief_info "chief proxy up: pid $pid, listening $CHIEF_BIND_HOST:$port (container dials $CHIEF_DIAL_HOST:$port)"
 }
 
 chief_proxy_stop() {
@@ -190,7 +192,7 @@ chief_container_exists() {
 
 chief_docker_run_args() {
   local args=(
-    -d --name "$CHIEF_CONTAINER"
+    -d -i -t --name "$CHIEF_CONTAINER"
     --restart no
     -v "$CHIEF_VOLUME:$CHIEF_FM_HOME"
     -v "$CHIEF_ROOT/.sandcastle/pi-sessions:$CHIEF_SESSIONS_TARGET:ro"
@@ -352,9 +354,10 @@ chief_status() {
   local port="" probe_json=""
   if [[ $proxy_ok -eq 1 && -f $chief_proxy_portfile ]] && port="$(cat "$chief_proxy_portfile")" && command -v node >/dev/null 2>&1; then
     probe_json="$(CHIEF_PROXY_MODULE="$CHIEF_PROXY_MODULE" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
+      CHIEF_BIND_HOST="$CHIEF_BIND_HOST" \
       node --input-type=module -e '
         const { chiefProbe } = await import("file://" + process.env.CHIEF_PROXY_MODULE);
-        const r = await chiefProbe({ port: Number(process.argv[1]), token: "", slaMs: Number(process.env.CHIEF_STATUS_SLA_MS) || 3000 });
+        const r = await chiefProbe({ port: Number(process.argv[1]), token: "", slaMs: Number(process.env.CHIEF_STATUS_SLA_MS) || 3000, host: process.env.CHIEF_BIND_HOST || "127.0.0.1" });
         process.stdout.write(JSON.stringify(r));
       ' "$port" 2>/dev/null || true)"
     if [[ $probe_json == *'"error":"unauthorized"'* ]]; then
