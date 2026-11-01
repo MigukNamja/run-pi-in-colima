@@ -188,4 +188,4 @@ residue; string/template contents are structurally unreachable.
   narrow: sibling scaffold files stay in scope.
 - Two-week evaluation (2026-11-01 → 2026-11-15, #278): friction signals
   are wrong-mechanism substitutions, failed rationale hunts, gate noise,
-  and restore-set misses; record on #278, close-out review in #281.
+  and restore-set misses; record on #278, close-out review in #280.
