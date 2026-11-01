@@ -8,11 +8,13 @@
 #
 # Baked (spec §4): firstmate at the pinned ref (the clone is the distro —
 # README.md:39, #245 gate Q1), the herdr CLI (the #245 gate's P0 gap: the
-# gate containers measured it absent), pi. NOT baked: any credential, any
-# key, any token — the key gate (ADR-0002) injects provider keys and the
-# models.json at `docker run` (bin/chief.sh), and the chief-scoped report
-# token is minted per start and lives in memory only (§6: no persistent
-# secrets). Raw herdr.sock is structurally absent from this image: no
+# gate containers measured it absent), pi, and the Tailscale binaries +
+# ts-trial + the chief-hold.sh CMD wrapper (the tailnet identity, ADR-0015:
+# the chief always joins the owner's tailnet as pi-tui-capt-<container id>).
+# NOT baked: any credential, any key, any token — the key gate (ADR-0002)
+# injects provider keys, models.json AND TAILSCALE_AUTHKEY at `docker run`
+# (bin/chief.sh), and the chief-scoped report token is minted per start and
+# lives in memory only (§6: no persistent secrets). Raw herdr.sock is structurally absent from this image: no
 # HERDR_SOCKET_PATH is ever set container-side (§5) — firstmate's fork
 # extension dials HERDR_BROKER_ADDR (the chief proxy on the host loopback,
 # endpoint substitution per the secure-herdr-channel spec).
@@ -51,6 +53,206 @@ RUN curl -fsSL https://herdr.dev/install.sh | sh \
   && command -v herdr >/dev/null 2>&1 \
   || { echo "herdr CLI did not install — the #245 gate's P0 gap reopens"; exit 1; }
 
+# Tailscale (ADR-0015, the #219 sandbox posture at chief paths): static
+# binaries sha256-verified against pkgs.tailscale.com's published sidecar,
+# running UNPRIVILEGED in userspace networking mode as the chief user (no
+# /dev/net/tun, no NET_ADMIN, no root). ts-trial is the pidfile-guarded
+# control script — a second start never forks a second daemon (the wrapper
+# relies on this). TS_DIR defaults to /home/chief/.tailscale: on the
+# chief-home volume, so the node identity survives container re-creates
+# (§5's disk-record reconciliation).
+RUN set -e; \
+    case "$(uname -m)" in \
+      x86_64) TS_ARCH=amd64 ;; \
+      aarch64|arm64) TS_ARCH=arm64 ;; \
+      *) echo "unsupported architecture for Tailscale: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    TS_TARBALL="$(curl -fsSL "https://pkgs.tailscale.com/stable/?mode=json" | jq -r ".Tarballs.$TS_ARCH")"; \
+    [ -n "$TS_TARBALL" ] || { echo "could not resolve the stable Tailscale tarball for $TS_ARCH" >&2; exit 1; }; \
+    echo "==> Tailscale ${TS_TARBALL} (latest stable, sha256-verified)"; \
+    curl -fsSL -o "/tmp/$TS_TARBALL" "https://pkgs.tailscale.com/stable/$TS_TARBALL"; \
+    curl -fsSL -o "/tmp/$TS_TARBALL.sha256" "https://pkgs.tailscale.com/stable/$TS_TARBALL.sha256"; \
+    cd /tmp && printf "%s  %s\n" "$(cat "$TS_TARBALL.sha256")" "$TS_TARBALL" | sha256sum -c -; \
+    tar xzf "/tmp/$TS_TARBALL"; \
+    install -m 0755 "${TS_TARBALL%.tgz}/tailscale" "${TS_TARBALL%.tgz}/tailscaled" /usr/local/bin/; \
+    printf '%s\n' \
+      '#!/bin/sh' \
+      '# ts-trial - Tailscale control for the chief container (ADR-0015).' \
+      '# The daemon runs UNPRIVILEGED in userspace networking mode: no /dev/net/tun,' \
+      '# no root, no kernel TUN device. SOCKS5 and HTTP proxy both listen on' \
+      '# localhost:1055 - point clients at them for tailnet access:' \
+      '#   curl -x socks5h://127.0.0.1:1055 https://<peer>  (MagicDNS resolves)' \
+      '#   HTTPS_PROXY=http://127.0.0.1:1055                (proxy-aware tools)' \
+      '# There is no 100.x interface in the container; from the HOST use your own' \
+      '# machine-wide Tailscale.' \
+      '# start is pidfile-guarded: a second ts-trial start never forks a second' \
+      '# tailscaled - the chief-hold.sh wrapper relies on this.' \
+      'TS_DIR="${TS_DIR:-/home/chief/.tailscale}"' \
+      'PIDF="$TS_DIR/tailscaled.pid"' \
+      'SOCK="$TS_DIR/tailscaled.sock"' \
+      'LOG="$TS_DIR/tailscaled.log"' \
+      'UPLOG="$TS_DIR/up.log"' \
+      '' \
+      'alive() {' \
+      '  [ -f "$PIDF" ] || return 1' \
+      '  p="$(cat "$PIDF" 2>/dev/null)" || return 1' \
+      '  kill -0 "$p" 2>/dev/null || return 1' \
+      '  [ "$(cat "/proc/$p/comm" 2>/dev/null)" = "tailscaled" ] || return 1' \
+      '  # A zombie is DEAD (#225): on a PID 1 that never reaps a killed daemon' \
+      '  # lingers as a Z entry that kill -0 accepts - every graceful wait burned' \
+      '  # its full loop and a start after a daemon crash false-positived' \
+      '  # "already running". Cutting at the first ")" is safe: the comm check' \
+      '  # above pinned the name.' \
+      '  [ "$(sed -n "s/^[^)]*) \\([A-Za-z]\\).*/\\1/p" "/proc/$p/stat" 2>/dev/null)" != "Z" ]' \
+      '}' \
+      '' \
+      'wait_socket() {' \
+      '  i=0' \
+      '  while [ "$i" -lt 50 ]; do' \
+      '    [ -S "$SOCK" ] && return 0' \
+      '    i=$((i + 1)); sleep 0.2' \
+      '  done' \
+      '  return 1' \
+      '}' \
+      '' \
+      'start() {' \
+      '  if alive; then' \
+      '    echo "tailscaled already running (pid $(cat "$PIDF"), socket $SOCK)"' \
+      '    return 0' \
+      '  fi' \
+      '  mkdir -p "$TS_DIR" || return 1' \
+      '  chmod 700 "$TS_DIR" 2>/dev/null || true' \
+      '  rm -f "$PIDF"' \
+      '  tailscaled --tun=userspace-networking \' \
+      '    --socks5-server=localhost:1055 \' \
+      '    --outbound-http-proxy-listen=localhost:1055 \' \
+      '    --statedir="$TS_DIR" --socket="$SOCK" >>"$LOG" 2>&1 &' \
+      '  echo $! > "$PIDF"' \
+      '  if wait_socket; then' \
+      '    echo "tailscaled up (pid $(cat "$PIDF"), socket $SOCK)"' \
+      '    return 0' \
+      '  fi' \
+      '  echo "tailscaled failed to start - see $LOG" >&2' \
+      '  return 1' \
+      '}' \
+      '' \
+      'stop() {' \
+      '  if alive; then' \
+      '    kill "$(cat "$PIDF")" 2>/dev/null || true' \
+      '    i=0' \
+      '    while alive && [ "$i" -lt 25 ]; do' \
+      '      i=$((i + 1)); sleep 0.2' \
+      '    done' \
+      '  fi' \
+      '  rm -f "$PIDF" "$SOCK"' \
+      '  echo "tailscaled stopped"' \
+      '}' \
+      '' \
+      'status() {' \
+      '  if ! alive; then' \
+      '    echo "tailscaled: not running (no live pidfile at $PIDF)"' \
+      '    return 1' \
+      '  fi' \
+      '  echo "tailscaled: running (pid $(cat "$PIDF"))"' \
+      '  tailscale --socket "$SOCK" status || true' \
+      '}' \
+      '' \
+      'socks() {' \
+      '  echo "export HTTPS_PROXY=http://127.0.0.1:1055"' \
+      '  echo "export HTTP_PROXY=http://127.0.0.1:1055"' \
+      '  echo "export ALL_PROXY=socks5h://127.0.0.1:1055"' \
+      '}' \
+      '' \
+      'teardown() {' \
+      '  if alive || [ -S "$SOCK" ]; then' \
+      '    tailscale --socket "$SOCK" logout >/dev/null 2>&1 || true' \
+      '  fi' \
+      '  stop' \
+      '}' \
+      '' \
+      'case "${1:-}" in' \
+      '  start) start ;;' \
+      '  stop) stop ;;' \
+      '  status) status ;;' \
+      '  ip) exec tailscale --socket "$SOCK" ip -4 ;;' \
+      '  joincheck) tailscale --socket "$SOCK" status --json 2>/dev/null | jq -r "[.BackendState, (.Self.Online // false)] | @tsv" 2>/dev/null || printf "unknown\\tfalse\\n" ;;' \
+      '  socks) socks ;;' \
+      '  teardown) teardown ;;' \
+      '  *) echo "usage: ts-trial {start|stop|status|ip|joincheck|socks|teardown}" >&2; exit 2 ;;' \
+      'esac' \
+      > /usr/local/bin/ts-trial; \
+    chmod 0755 /usr/local/bin/ts-trial; \
+    cd /tmp && rm -rf "$TS_TARBALL" "$TS_TARBALL.sha256" "${TS_TARBALL%.tgz}"
+
+# chief-hold.sh (ADR-0015, the #225/ADR-0013 posture adapted to the chief):
+# the image CMD - PID 1 that (a) joins the tailnet in a BACKGROUND guarded
+# subshell (pi starts immediately; the tailnet must never block the chief;
+# a failed join is named by `bin/chief.sh status` probe (e), never fatal);
+# (b) runs pi as a child and preserves its exit status; (c) on SIGTERM/SIGINT
+# (docker stop) and on pi's own exit, logs the ephemeral tailnet node out
+# BEFORE the container dies - immediate node removal instead of the ~30-60
+# min passive window. Time-bounded: teardown ≤6s + pi kill ≤5s sit under
+# bin/chief.sh's `docker stop --time=15`; a timeout or a missing ts-trial
+# degrades to the passive window, never to a hung stop. Deaths no signal
+# reaches (docker kill, OOM, VM poweroff) still ride the passive window.
+# As PID 1 this shell also reaps adopted orphans (the #225 lesson).
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      '# chief-hold.sh - the chief image CMD (ADR-0015; #225/ADR-0013 posture).' \
+      'TS_DIR="${TS_DIR:-/home/chief/.tailscale}"' \
+      'ts_status() {' \
+      '  mkdir -p "$TS_DIR" 2>/dev/null || return 0' \
+      '  printf "%s\\n" "$1" > "$TS_DIR/tailscale-status" 2>/dev/null || return 0' \
+      '}' \
+      'ts_join() {' \
+      '  case "${TAILSCALE_AUTHKEY:-}" in' \
+      '    "") ts_status "degraded: TAILSCALE_AUTHKEY absent (injected env lost?) - chief is off-tailnet"; return 0 ;;' \
+      '    PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder - paste a real key into .sandcastle/.env and re-run bin/chief.sh start"; return 0 ;;' \
+      '  esac' \
+      '  ts_status pending' \
+      '  TS_HOSTNAME="pi-tui-capt-$(hostname)"' \
+      '  if ts-trial start; then' \
+      '    if timeout 30 tailscale --socket "$TS_DIR/tailscaled.sock" up --authkey="$TAILSCALE_AUTHKEY" --hostname="$TS_HOSTNAME" --accept-dns=false --ssh >>"$TS_DIR/up.log" 2>&1; then' \
+      '      ts_status "ok: joined the tailnet as $TS_HOSTNAME"' \
+      '    else' \
+      '      ts_status "degraded: tailscale up failed - see $TS_DIR/up.log (expired key? control plane unreachable?)"' \
+      '    fi' \
+      '  else' \
+      '    ts_status "degraded: tailscaled failed to start - see $TS_DIR/tailscaled.log"' \
+      '  fi' \
+      '}' \
+      'teardown() {' \
+      '  if command -v ts-trial >/dev/null 2>&1; then' \
+      '    timeout 6 ts-trial teardown >/dev/null 2>&1 || true' \
+      '  fi' \
+      '}' \
+      'term() {' \
+      '  trap - TERM INT' \
+      '  if [ -n "$pid" ]; then' \
+      '    kill -TERM "$pid" 2>/dev/null || true' \
+      '    i=0' \
+      '    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 50 ]; do i=$((i + 1)); sleep 0.1; done' \
+      '    kill -KILL "$pid" 2>/dev/null || true' \
+      '    wait "$pid" 2>/dev/null' \
+      '    st=$?' \
+      '  else' \
+      '    st=0' \
+      '  fi' \
+      '  teardown' \
+      '  exit "$st"' \
+      '}' \
+      'trap term TERM INT' \
+      'pid=""' \
+      'ts_join >/dev/null 2>&1 &' \
+      'FM_BACKEND=herdr pi &' \
+      'pid=$!' \
+      'wait "$pid"' \
+      'st=$?' \
+      'teardown' \
+      'exit "$st"' \
+      > /usr/local/bin/chief-hold.sh; \
+    chmod 0755 /usr/local/bin/chief-hold.sh
+
 # firstmate at the pinned ref (the clone is the distro). Shallow-fetch the
 # exact commit — no pull at start ever re-resolves it; a new ref is a NEW
 # build (chief.sh update → re-pin → rebuild), never a runtime surprise.
@@ -68,9 +270,9 @@ RUN mkdir -p /home/chief/.pi/agent /home/chief/pi-sessions \
 USER ${CHIEF_UID}:${CHIEF_GID}
 WORKDIR /home/chief/firstmate
 
-# The Chief process: a pi session inside the firstmate clone (the #245 gate
-# posture: FM_BACKEND=herdr pins the backend; HERDR_ENV + HERDR_BROKER_ADDR
-# + HERDR_BROKER_TOKEN arrive as `docker run` env from bin/chief.sh — the
-# scoped, per-start report credential; §6). Manual start only (D1): the
-# container dying is a status heartbeat event, never an auto-restart.
-CMD ["/bin/sh", "-c", "FM_BACKEND=herdr exec pi"]
+# The Chief process: chief-hold.sh (above) as PID 1 — it pins FM_BACKEND=herdr
+# on the pi child it runs (the #245 gate posture; HERDR_ENV + HERDR_BROKER_ADDR
+# + HERDR_BROKER_TOKEN + TAILSCALE_AUTHKEY arrive as `docker run` env from
+# bin/chief.sh). Manual start only (D1): the container dying is a status
+# heartbeat event, never an auto-restart.
+CMD ["/usr/local/bin/chief-hold.sh"]

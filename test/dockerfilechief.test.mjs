@@ -73,7 +73,8 @@ test("Dockerfile.chief: runtime posture — non-root chief user, chief-owned pi 
   assert.match(code, /chown -R "\$CHIEF_UID:\$CHIEF_GID"/, "the dirs are chief-owned");
   assert.match(text, /WORKDIR \/home\/chief\/firstmate/, "the primary session launches inside the firstmate clone (#245 gate Q1)");
   assert.ok(cmdIdx >= 0, "a CMD exists");
-  assert.match(lines[cmdIdx], /FM_BACKEND=herdr/, "the CMD pins the herdr backend — not an env-var hope");
+  assert.match(lines[cmdIdx], /CMD \["\/usr\/local\/bin\/chief-hold\.sh"\]/, "the CMD is the chief-hold.sh wrapper (ADR-0015: PID-1 tailnet join + pi child + stop-path teardown)");
+  assert.match(code, /FM_BACKEND=herdr pi/, "the wrapper pins the herdr backend on the pi child — not an env-var hope");
   assert.ok(!/restart/i.test(text.replace(/^#.*$/gm, "")), "no auto-restart rung in the image — restart policy is the launcher's D1 call");
 });
 
@@ -81,4 +82,31 @@ test("Dockerfile.chief: UID/GID build args exist so volume files never end up ro
   assert.match(text, /ARG CHIEF_UID=1000/);
   assert.match(text, /ARG CHIEF_GID=1000/);
   assert.match(code, /groupmod -o -g \$CHIEF_GID node && usermod -o -u \$CHIEF_UID/, "the base user is renamed, not added (stock-recipe parity)");
+});
+
+test("Dockerfile.chief: tailscale binaries + ts-trial baked, userspace posture, chief paths (ADR-0015, the #219 posture)", () => {
+  assert.match(code, /pkgs\.tailscale\.com\/stable/, "the official static tarball");
+  assert.match(code, /sha256sum -c/, "sha256-verified against the published sidecar");
+  assert.match(code, /userspace-networking/, "unprivileged userspace networking — no /dev/net/tun, no NET_ADMIN, no root");
+  assert.match(code, /\/home\/chief\/\.tailscale/, "TS_DIR on the chief-home volume — node identity survives re-creates (§5)");
+  assert.match(code, /pidfile-guarded|PIDF=|tailscaled\.pid/, "the ts-trial pidfile guard — a second start never forks a second daemon");
+  assert.match(code, /install -m 0755 .*tailscale/, "binaries installed at the fixed path before USER chief");
+});
+
+test("Dockerfile.chief: the CMD wrapper joins as pi-tui-capt-<container id>, SSH on, background + non-fatal (ADR-0015)", () => {
+  assert.match(code, /pi-tui-capt-\$\(hostname\)/, "the fixed label — always pi-tui-capt-<container id>, no flag, no drift");
+  assert.match(code, /--ssh/, "Tailscale SSH always-on (owner decision; the tailnet ACL governs access)");
+  assert.match(code, /--accept-dns=false/, "consistent with the socks5h remote-resolution posture");
+  assert.match(code, /ts_join/, "the guarded join function");
+  assert.match(code, /ts_join >\/dev\/null 2>&1 &/, "the join runs in BACKGROUND — pi starts immediately, the tailnet never blocks the chief");
+  assert.match(code, /degraded:/, "a failed join is NAMED in the status file (probe (e) reads it), never a crash");
+  assert.match(code, /joincheck/, "ts-trial exposes machine-readable join state for probe (e) — BackendState + Self.Online, address-presence alone is weak evidence");
+  assert.match(code, /timeout 6 ts-trial teardown/, "stop-path teardown is bounded (≤6s, under the launcher's 15s docker-stop backstop)");
+  assert.match(code, /wait "\$pid"/, "pi runs as a CHILD and its exit status is preserved (not exec'd away)");
+});
+
+test("Dockerfile.chief: the wrapper never bakes or echoes the tailnet key (ADR-0002: it arrives as docker run env)", () => {
+  assert.ok(!/^ENV TAILSCALE_AUTHKEY/m.test(text), "no key baked at build");
+  assert.ok(!/^COPY .*\.env/m.test(text), "the gate file is never baked");
+  assert.ok(!/set -x/.test(text), "the wrapper never traces — the injected key must not scroll into logs");
 });

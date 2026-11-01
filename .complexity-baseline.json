@@ -50,7 +50,7 @@
         "loc_per_fn": 40
       },
       "chief": {
-        "loc_per_fn": 20
+        "loc_per_fn": 21
       },
       "clean": {
         "loc_per_fn": 57

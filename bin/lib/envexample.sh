@@ -44,13 +44,13 @@ canonical_env_template() {
 ${name}=
 "
   done
-  printf '%s' "${out}# Tailscale auth key (bin/tui.sh interactive sandbox) — REQUIRED: bin/tui.sh
-# refuses to launch until this holds a real key. Create a REUSABLE, EPHEMERAL
+  printf '%s' "${out}# Tailscale auth key (bin/tui.sh sandbox + bin/chief.sh chief) — REQUIRED:
+# both launchers refuse to start until this holds a real key. Create a REUSABLE, EPHEMERAL
 # key tagged tag:sandbox-agent-tag in the Tailscale admin console:
 #   https://login.tailscale.com/admin/settings/keys
-# The node is ephemeral: it leaves the tailnet when the sandbox container
+# The node is ephemeral: it leaves the tailnet when the container
 # stops. Keep the tag:sandbox-agent-tag ACL scoped to only the peers a sandbox should
-# reach. Rotation: paste a fresh key here, then relaunch bin/tui.sh.
+# reach. Rotation: paste a fresh key here, then relaunch bin/tui.sh or bin/chief.sh.
 TAILSCALE_AUTHKEY=
 # The sandbox's ONE GitHub credential (ADR-0012) — required: every provisioning
 # ships the AFK slice (github-issues tracker + bin/afk.sh), and git inside the

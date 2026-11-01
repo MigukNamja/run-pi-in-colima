@@ -49,7 +49,7 @@ function makeSandbox(t) {
   cpSync(resolve(ROOT, "bin", "lib", "pimirror.sh"), join(lib, "pimirror.sh")); // imagebuild's own dependency
   cpSync(resolve(ROOT, "bin", "lib", "chief-proxy.mjs"), join(lib, "chief-proxy.mjs"));
   cpSync(resolve(ROOT, "Dockerfile.chief"), join(root, "Dockerfile.chief"));
-  writeFileSync(join(sc, ".env"), 'GREENPT_API_KEY="sk-fixture-greenpt"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  writeFileSync(join(sc, ".env"), 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
   chmodSync(join(sc, ".env"), 0o600); // the key gate's own precondition
   writeFileSync(join(sc, "models.json"), JSON.stringify({
     providers: { greenpt: { apiKey: "${GREENPT_API_KEY}" } },
@@ -86,7 +86,16 @@ case "$1" in
     exit 0 ;;
   image) exit 0 ;;
   logs) echo "container-logs-stub" ;;
-  exec) echo "exec-stub $*" ;;
+  stop) exit 0 ;;
+  exec)
+    case "$*" in
+      *"ts-trial joincheck"*)
+        # probe (e): joined unless the test marks the sandbox off-tailnet
+        if [ -f "$STATE/ts-off" ]; then printf 'NeedsLogin\tfalse\n'
+        elif [ -f "$STATE/ts-offline" ]; then printf 'Running\tfalse\n'
+        else printf 'Running\ttrue\n'; fi ;;
+      *) echo "exec-stub $*" ;;
+    esac ;;
 esac
 exit 0
 `);
@@ -171,6 +180,14 @@ test("chief.sh start: key gate first, then token + proxy + docker run assembly (
   assert.match(args, /-e HERDR_ENV=1/, "HERDR_ENV set for the fork extension");
   assert.match(args, /-e HERDR_BROKER_ADDR=192\.168\.5\.2:\d+/, "the container dials the proxy at the colima gateway, never herdr.sock");
   assert.ok(!args.includes("HERDR_SOCKET_PATH"), "raw herdr.sock path never reaches the container (§5)");
+
+  // the tailnet key (ADR-0015): gate-delivered via -e, never host env
+  assert.match(args, /-e TAILSCALE_AUTHKEY=tskey-fixture-reusable-ephemeral/, "the tailnet key rides the gate into the container (ADR-0015)");
+
+  // the tailnet node name's <id> is the docker-default container hostname —
+  // a fixed --hostname would make every chief claim the same tailnet name,
+  // and a reusable key lets the second start DISPLACE the first (ADR-0015)
+  assert.ok(!args.includes("--hostname"), "no --hostname: pi-tui-capt-<id> stays per-container unique");
   const port = proxyPort(sb);
   assert.match(args, new RegExp(`-e HERDR_BROKER_ADDR=192\\.168\\.5\\.2:${port}\\b`), "the baked addr is the live proxy port");
 
@@ -231,6 +248,80 @@ test("chief.sh status: DEGRADED on a broken audit log (seq discontinuity) — th
   const r = runVerb(sb, "status");
   assert.equal(r.status, 1);
   assert.match(r.stdout, /audit-log/, "the broken audit names its probe");
+  runVerb(sb, "stop");
+});
+
+test("chief.sh start: the tailnet key is gate-required fail-closed (ADR-0015) — absent/placeholder refuses before any build", (t) => {
+  const sb = makeSandbox(t);
+  const envf = join(sb.sc, ".env");
+
+  // absent key: refused, nothing built, nothing started
+  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  const absent = runVerb(sb, "start");
+  assert.notEqual(absent.status, 0, "a keyless start must refuse — 'always joins' is only honest if keyless cannot happen");
+  assert.match(absent.stderr, /TAILSCALE_AUTHKEY/, "the refusal names the key (module-owned wording, launcher-scoped requirement)");
+  assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
+
+  // placeholder key: same refusal (envcheck's canonical classification)
+  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="PASTE_real_key_here"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  const placeholder = runVerb(sb, "start");
+  assert.notEqual(placeholder.status, 0, "a placeholder is not a key");
+  assert.match(placeholder.stderr, /TAILSCALE_AUTHKEY/);
+
+  // a real value starts (the full-suite start tests cover the happy path)
+  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  const ok = runVerb(sb, "start");
+  assert.equal(ok.status, 0, `start with a real key should pass: ${ok.stderr}`);
+  runVerb(sb, "stop");
+});
+
+test("chief.sh: the gate is scoped to start-like paths — stop/status/logs work with NO tailnet key (a rotated key never strands a running chief, ADR-0015)", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  const envf = join(sb.sc, ".env");
+  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n'); // key removed behind a running chief's back
+
+  const status = runVerb(sb, "status");
+  assert.ok(!/TAILSCALE_AUTHKEY/.test(status.stderr), "status never demands the key");
+  assert.equal(status.status, 0, `the fixture is healthy — status reads UP, not the gate: ${status.stdout} ${status.stderr}`);
+
+  const stopped = runVerb(sb, "stop");
+  assert.equal(stopped.status, 0, `stop must work keyless: ${stopped.stderr}`);
+  assert.match(readFileSync(join(sb.state, "calls.log"), "utf8"), /^rm /m, "the container was removed — cleanup never gated");
+});
+
+test("chief.sh stop is graceful: docker stop --time precedes the rm (ADR-0013/0015 teardown posture)", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  const stopped = runVerb(sb, "stop");
+  assert.equal(stopped.status, 0, `stop failed: ${stopped.stderr}`);
+  const calls = readFileSync(join(sb.state, "calls.log"), "utf8").trim().split("\n");
+  const stopIdx = calls.findIndex((c) => /^stop /.test(c));
+  const rmIdx = calls.findIndex((c) => /^rm /.test(c));
+  assert.ok(stopIdx >= 0, "docker stop ran (SIGTERM → chief-hold.sh logs the tailnet node out)");
+  assert.match(calls[stopIdx], /--time=15 chief/, "the 15s backstop (≤6s teardown + ≤5s pi kill sit under it)");
+  assert.ok(rmIdx > stopIdx, "the rm follows the graceful stop — never a bare rm -f first");
+});
+
+test("chief.sh status: probe (e) — an UP-but-off-tailnet container reads DEGRADED with the tailnet probe named (ADR-0015)", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  writeFileSync(join(sb.state, "ts-off"), ""); // joincheck: NeedsLogin\tfalse — expired/missing key, join never completed
+  const degraded = runVerb(sb, "status");
+  assert.equal(degraded.status, 1, "process-alive ≠ channel-alive: joined-ness is probed, not assumed");
+  assert.match(degraded.stdout, /chief status: DEGRADED/);
+  assert.match(degraded.stdout, / tailnet/, "the failed probe names itself");
+
+  writeFileSync(join(sb.state, "ts-offline"), ""); // joincheck: Running\tfalse — backend up, node not online (control plane unreachable)
+  rmSync(join(sb.state, "ts-off"));
+  const offline = runVerb(sb, "status");
+  assert.equal(offline.status, 1, "backend Running but Self.Online false is still off-tailnet in practice");
+  assert.match(offline.stdout, / tailnet/);
+
+  rmSync(join(sb.state, "ts-offline")); // joincheck: Running\ttrue
+  const up = runVerb(sb, "status");
+  assert.equal(up.status, 0, `back to UP once joined: ${up.stdout} ${up.stderr}`);
+  assert.match(up.stdout, /tailnet joined/);
   runVerb(sb, "stop");
 });
 

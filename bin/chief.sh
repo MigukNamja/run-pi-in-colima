@@ -41,6 +41,15 @@
 # lands as a commit the human owns. `logs` follows the container (+ the
 # proxy log); `exec` gets a shell inside for debugging only.
 #
+# Tailnet identity (ADR-0015): the chief ALWAYS joins the owner's tailnet as
+# pi-tui-capt-<container id> — the label is fixed, there is no --name flag.
+# The credential is the gate's TAILSCALE_AUTHKEY (ADR-0002), required
+# fail-closed like bin/tui.sh (#219 D3+D5); a FAILED runtime join is never
+# fatal (the tailnet must never block the chief) and is named by the status
+# heartbeat's fifth probe. `stop` is graceful (docker stop --time, the
+# ADR-0013 teardown posture) so the ephemeral node leaves the tailnet
+# immediately instead of riding the ~30-60 min passive window.
+#
 # Runtime state lives in .sandcastle/chief/ (pidfile, port file); the audit
 # log per spec §6 at .sandcastle/logs/chief-audit.log (+ the kept-previous
 # segment). CHIEF_ROOT relocates everything for tests; CHIEF_CENSUS_CMD
@@ -69,6 +78,7 @@ CHIEF_FM_HOME="/home/chief"
 CHIEF_SESSIONS_TARGET="/sandcastle/pi-sessions"
 CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"  # colima's user-v2 gateway; gvproxy NATs to host loopback
 CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}" # §10: the SLA number, set here in the build
+CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}" # graceful stop: chief-hold's ≤6s teardown + ≤5s pi kill sit under it (ADR-0013/0015)
 CHIEF_AUDIT_FRESHNESS_MS="${CHIEF_AUDIT_FRESHNESS_MS:-86400000}" # generous idle window (§5d)
 
 chief_info()  { printf '%s\n' "[chief] $*"; }
@@ -159,6 +169,13 @@ chief_preflight() {
     env_require_provider_keys "$CHIEF_ENVF" $keys
     env_assert_key_agreement "$CHIEF_MODELS" $keys
   fi
+
+  # The tailnet key (ADR-0015): the chief ALWAYS joins the tailnet
+  # (pi-tui-capt-<container id>), so the gate must hold a real key —
+  # launcher-scoped, fail-closed, module-owned classification (the #219
+  # D3+D5 posture, identical to bin/tui.sh). Absent/placeholder refuses
+  # BEFORE any build; values are never echoed.
+  env_require_launcher_keys "$CHIEF_ENVF" TAILSCALE_AUTHKEY
 
   # The herdr socket path (host plumbing, like HERDR_PANE_ID for the tui):
   # CHIEF_SOCKET_PATH env → .env HERDR_SOCKET_PATH → HERDR_SOCKET_PATH. The
@@ -265,6 +282,7 @@ chief_docker_run_args() { # the assembled docker run argv (also under test)
     -e "HERDR_ENV=1"
     -e "HERDR_BROKER_ADDR=$CHIEF_DIAL_HOST:$(cat "$chief_proxy_portfile")"
     -e "HERDR_BROKER_TOKEN=$chief_token_env"
+    -e "TAILSCALE_AUTHKEY=$(chief_env_get TAILSCALE_AUTHKEY)"   # ADR-0015: gate-delivered; NOT push-capable; exposure class = the -e-injected provider keys (accepted residual)
     -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
   )
   local k key_names
@@ -302,7 +320,18 @@ chief_start() {
 }
 
 chief_stop() {
-  chief_container_exists && { docker rm -f "$CHIEF_CONTAINER" >/dev/null; chief_info "container '$CHIEF_CONTAINER' removed."; }
+  if chief_container_exists; then
+    if [[ "$(docker container inspect -f '{{.State.Running}}' "$CHIEF_CONTAINER" 2>/dev/null)" == "true" ]]; then
+      # Graceful stop (ADR-0013/0015): SIGTERM lets chief-hold.sh log the
+      # tailnet node out (≤6s teardown + ≤5s pi kill, both bounded) BEFORE
+      # the container dies; a bare SIGKILL would strand the ephemeral node
+      # in the ~30-60 min passive window. --time is the backstop; the rm
+      # below still lands even if the stop times out.
+      docker stop --time="$CHIEF_STOP_TIMEOUT_SECS" "$CHIEF_CONTAINER" >/dev/null || true
+    fi
+    docker rm -f "$CHIEF_CONTAINER" >/dev/null
+    chief_info "container '$CHIEF_CONTAINER' removed."
+  fi
   chief_proxy_stop
   chief_audit "lifecycle.stop" "container:$CHIEF_CONTAINER" "ALLOW"
   chief_info "chief stopped."
@@ -361,8 +390,35 @@ chief_pin_firstmate_ref() {
 #     speaks — CHANNEL ALIVE (census content is checked inside the
 #     authenticated container; host-side we prove reachability, not content)
 #   any other reply/timeout → channel dead, named as failed
+# Probe (e) — tailnet membership (ADR-0015): a bounded `ts-trial joincheck`
+# exec inside the container — BackendState == "Running" AND Self.Online (an
+# address alone is weak evidence: local daemon state can answer while the
+# node is logged out or unreachable). Prints the classification JSON on
+# stdout: not-joined/offline/timeout = failed with the reason named (the
+# chief may be UP-but-off-tailnet after an expired key or a control-plane
+# outage — never silently).
+chief_tailnet_probe() {
+  CHIEF_CONTAINER="$CHIEF_CONTAINER" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
+    node --input-type=module -e '
+      const { execFileSync } = await import("node:child_process");
+      try {
+        const out = execFileSync("docker", ["exec", process.env.CHIEF_CONTAINER, "ts-trial", "joincheck"], { timeout: Number(process.env.CHIEF_STATUS_SLA_MS) || 3000, encoding: "utf8" });
+        const [state, online] = out.trim().split("\t");
+        if (state === "Running" && online === "true") process.stdout.write(JSON.stringify({ ok: true, reason: "" }));
+        else if (state === "Running") process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet: backend running but node not online (control plane / DERP unreachable?)" }));
+        else if (state === "unknown") process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet: ts-trial could not read tailscale state (daemon down? unsupervised — restart via bin/chief.sh restart)" }));
+        else process.stdout.write(JSON.stringify({ ok: false, reason: `tailnet: not joined (BackendState=${state}) — see /home/chief/.tailscale/up.log in the container` }));
+      } catch (e) {
+        const msg = String(e?.stdout || e?.stderr || e?.message || e);
+        if (/not found|unknown command|no such file/i.test(msg)) process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet: ts-trial missing in image — re-pin/rebuild via bin/chief.sh restart" }));
+        else if (/timed out|ETIMEDOUT/i.test(msg)) process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet probe timed out (container wedged?)" }));
+        else process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet probe failed: " + msg.slice(0, 120) }));
+      }
+    ' 2>/dev/null || true
+}
+
 chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
-  local container_state="" down_reason="" proxy_ok=1 channel_ok=1 audit_ok=1
+  local container_state="" down_reason="" proxy_ok=1 channel_ok=1 audit_ok=1 tailnet_ok=1
 
   if chief_container_exists; then
     if [[ "$(docker container inspect -f '{{.State.Running}}' "$CHIEF_CONTAINER" 2>/dev/null)" == "true" ]]; then
@@ -439,6 +495,15 @@ chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
     audit_ok=0
   fi
 
+  # Probe (e): tailnet membership (ADR-0015) — the dedicated phase above;
+  # N/A (not failed) when the container is down: the DOWN verdict takes
+  # precedence before the failures list is ever read.
+  if [[ $container_state == "running" ]] && [[ $(chief_tailnet_probe) == *'"ok":true'* ]]; then
+    tailnet_ok=1
+  else
+    tailnet_ok=0
+  fi
+
   if [[ $container_state != "running" ]]; then
     printf '%s\n' "chief status: DOWN ($down_reason)"
     return 2
@@ -447,11 +512,12 @@ chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
   [[ $proxy_ok -eq 1 ]] || failures+=" proxy-process"
   [[ $channel_ok -eq 1 ]] || failures+=" report-channel"
   [[ $audit_ok -eq 1 ]] || failures+=" audit-log"
+  [[ $tailnet_ok -eq 1 ]] || failures+=" tailnet"
   if [[ -n $failures ]]; then
     printf '%s\n' "chief status: DEGRADED (failed probes:$failures — process-alive ≠ channel-alive)"
     return 1
   fi
-  printf '%s\n' "chief status: UP (container running, proxy alive, channel within ${CHIEF_STATUS_SLA_MS}ms SLA, audit continuous)"
+  printf '%s\n' "chief status: UP (container running, proxy alive, channel within ${CHIEF_STATUS_SLA_MS}ms SLA, audit continuous, tailnet joined)"
   return 0
 }
 
