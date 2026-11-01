@@ -212,6 +212,7 @@ export function startChiefProxy({
   auditPath,
   token = generateToken(),
   dialHost = "192.168.5.2",
+  bindHost = "127.0.0.1",
   source = CHIEF_SOURCE,
   sessionsDir,
   census,
@@ -401,12 +402,13 @@ export function startChiefProxy({
     server.on("listening", () => {
       const addr = server.address();
       const port = addr && typeof addr === "object" ? addr.port : 0;
-      log(`listening on 127.0.0.1:${port} (upstream ${socketPath}, feed dir ${sessionsDir ?? "-"})`);
+      const boundHost = addr && typeof addr === "object" ? addr.address : String(addr ?? bindHost);
+      log(`listening on ${boundHost}:${port} (upstream ${socketPath}, feed dir ${sessionsDir ?? "-"})`);
       try {
         audit({
           actor: "chief-proxy",
           action_class: "lifecycle.proxy-start",
-          target: `127.0.0.1:${port}`,
+          target: `${boundHost}:${port}`,
           decision: "ALLOW",
           origin: "self",
         });
@@ -449,7 +451,7 @@ export function startChiefProxy({
       } catch {
       }
       if (!resolved) {
-        log(`FAIL CLOSED: bind 127.0.0.1 failed: ${e.code || e.message} — proxy not started`);
+        log(`FAIL CLOSED: bind ${bindHost} failed: ${e.code || e.message} — proxy not started`);
         resolved = true;
         resolve(undefined);
       }
@@ -470,7 +472,7 @@ export function startChiefProxy({
         }
       }
     }
-    server.listen(0, "127.0.0.1");
+    server.listen(0, bindHost);
   });
 }
 
@@ -550,6 +552,7 @@ async function chiefProxyMain() {
     auditPath,
     token: env.CHIEF_TOKEN,
     dialHost: env.CHIEF_DIAL_HOST || "192.168.5.2",
+    bindHost: env.CHIEF_BIND_HOST || env.CHIEF_DIAL_HOST || "127.0.0.1",
     source: env.CHIEF_SOURCE || CHIEF_SOURCE,
     sessionsDir: env.CHIEF_SESSIONS_DIR || "",
     log,

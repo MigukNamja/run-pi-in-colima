@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y git curl jq \
 
 RUN groupmod -o -g $CHIEF_GID node && usermod -o -u $CHIEF_UID -g $CHIEF_GID -d /home/chief -m -l chief node
 
-RUN npm install -g @earendil-works/pi-coding-agent
+RUN npm install -g @earendil-works/pi-coding-agent@1.4.0
 
 RUN curl -fsSL https://herdr.dev/install.sh | sh \
   ; for d in /root/.local/bin "$HOME/.local/bin" /usr/local/bin; do \
@@ -191,7 +191,9 @@ RUN printf '%s\n' \
       'trap term TERM INT' \
       'pid=""' \
       'ts_join >/dev/null 2>&1 &' \
-      'FM_BACKEND=herdr pi &' \
+      'if [ -r /proc/self/fd/0 ]; then exec 3<&0; else exec 3</dev/null; fi' \
+      'if [ -t 0 ]; then stty rows 40 cols 100 2>/dev/null || true; fi' \
+      'FM_BACKEND=herdr pi <&3 &' \
       'pid=$!' \
       'wait "$pid"' \
       'st=$?' \
