@@ -226,8 +226,8 @@ chief_start() {
   chief_preflight
   chief_build_if_needed
   chief_proxy_start
-  local args
-  readarray -t args <<<"$(chief_docker_run_args)"
+  local args=() line
+  while IFS= read -r line; do args+=("$line"); done <<<"$(chief_docker_run_args)"
   if docker run "${args[@]}"; then
     chief_audit "lifecycle.start" "container:$CHIEF_CONTAINER proxy:$(cat "$chief_proxy_portfile")" "ALLOW"
     chief_info "chief started — container '$CHIEF_CONTAINER' + proxy alive; 'bin/chief.sh status' is the heartbeat, not 'docker ps'."

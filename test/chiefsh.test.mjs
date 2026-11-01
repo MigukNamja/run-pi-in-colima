@@ -391,6 +391,23 @@ test("chief.sh update: re-pins the firstmate ref in Dockerfile.chief (tracked, d
   assert.match(bad.stderr, /does not look like a git ref/, "a shell-shaped ref is refused, never interpolated");
 });
 
+test("chief.sh start under a bash-3.2-like interpreter (readarray builtin absent) still assembles docker run (regression #289: stock macOS bash)", (t) => {
+  const sb = makeSandbox(t);
+  const noreadarray = join(sb.sc, "no-readarray.bash");
+  writeFileSync(noreadarray, "enable -n readarray 2>/dev/null || true\nenable -n mapfile 2>/dev/null || true\n");
+  const env = { ...sb.env, BASH_ENV: noreadarray };
+  const probe = spawnSync("bash", ["-c", "type -t readarray"], { env, encoding: "utf8" });
+  assert.equal(probe.stdout.trim(), "", "the emulation must actually disable the readarray builtin, or this test is vacuous");
+  const r = spawnSync("bash", [CHIEF_SH, "start"], { env, encoding: "utf8", timeout: 30000 });
+  try {
+    assert.ok(!/readarray: command not found/.test(r.stderr), "no bash-4-only builtin may be load-bearing: stock macOS bash is 3.2");
+    assert.equal(r.status, 0, `start failed without the readarray builtin: ${r.stderr}`);
+    assert.match(runArgs(sb), /--name chief/, "docker run was assembled without readarray");
+  } finally {
+    runVerb(sb, "stop");
+  }
+});
+
 test("chief.sh: the full cycle keeps the audit continuous across BOTH writers (proxy + lifecycle) — chiefAuditVerify still passes", async (t) => {
   const sb = makeSandbox(t);
   runVerb(sb, "start");
