@@ -200,4 +200,8 @@ residue; string/template contents are structurally unreachable.
   sibling scaffold files stay in scope.
 - Two-week evaluation (2026-11-01 → 2026-11-15, #278): friction signals
   are wrong-mechanism substitutions, failed rationale hunts, gate noise,
-  and restore-set misses; record on #278, close-out review in #280.
+  and restore-set misses; record on #280 (the close-out review). #278
+  was closed-on-merge by the straggler rule via 4498c86's `#278:`
+  subject — that closure means the implementation landed, not that the
+  evaluation is over; closed issues stay commentable, but the durable
+  friction sink is #280.
