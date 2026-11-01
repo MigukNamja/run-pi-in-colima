@@ -74,11 +74,27 @@ function calls(dir, log) {
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean) : [];
 }
 
+const dockerCalls = (dir) => calls(dir, "docker.log");
+const npxCalls = (dir) => calls(dir, "npx.log");
+
+
+function ensureFixture(dir) {
+  writeFileSync(join(dir, "df"), "FROM scratch\nCOPY . /app\n");
+  writeFileSync(join(dir, "epi"), "#!/bin/sh\nexec \"$@\"\n");
+}
+
+function ensureHash(dir) {
+  return createHash("sha256").update(readFileSync(join(dir, "df"))).update(readFileSync(join(dir, "epi"))).digest("hex");
+}
+
+function seedHash(dir) {
+  writeFileSync(join(dir, "hashf"), ensureHash(dir) + "\n");
+}
 
 test("module exists with the policy functions", () => {
   assert.ok(existsSync(LIB), "bin/lib/imagebuild.sh must exist");
   const src = readFileSync(LIB, "utf8");
-  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()"]) {
+  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()"]) {
     assert.ok(src.includes(fn), `the module must define ${fn}`);
   }
   assert.match(src, /shasum -a 256/, "hash path must use shasum -a 256");
@@ -197,6 +213,20 @@ test("image_build passes --dockerfile + explicit --image-name for repo-root-cont
     assert.match(npx[0], /--dockerfile \.sandcastle\/Dockerfile\.afk/);
     assert.match(npx[0], /--image-name sandcastle:foo/);
     assert.equal(calls(dir, "docker.log").length, 1, "exactly one post-build existence check");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("image_build appends the IMAGE_BUILD_ARGS passthrough list verbatim (#283)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    const r = run(dir, 'IMAGE_BUILD_ARGS="--build-arg X=1 --build-arg Y=hello world" image_build sandcastle:foo df');
+    assert.equal(r.status, 0, r.stderr);
+    const npx = calls(dir, "npx.log");
+    assert.equal(npx.length, 1);
+    assert.match(npx[0], /--dockerfile df --image-name sandcastle:foo --build-arg X=1 --build-arg Y=hello world$/,
+      "CHIEF_BUILD_ARGS and any future caller must reach npx as an unquoted shlex list");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -352,15 +382,12 @@ test("image_build_maybe_forced forwards the Dockerfile argument on both paths", 
   }
 });
 
-test("launchers write the hash only AFTER the (possibly forced) build call — no-op rebuilds never count fresh", () => {
+test("launchers delegate the hash write to image_ensure — no-op rebuilds never count fresh (ADR-0007)", () => {
   for (const tpl of ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"]) {
     const src = readFileSync(tpl, "utf8");
-    const build = src.indexOf("image_build_maybe_forced ");
-    const write = src.indexOf("image_hash_write ");
-    assert.ok(build !== -1, `${tpl} must call image_build_maybe_forced`);
-    assert.ok(write !== -1, `${tpl} must call image_hash_write`);
-    assert.ok(write > build, `${tpl}: image_hash_write must come after the build (ADR-0007: hash only after a verified build)`);
-    assert.equal(src.split("image_hash_write ").length - 1, 1, `${tpl}: exactly one hash write`);
+    assert.ok(src.includes("image_ensure "), `${tpl} must delegate the decision to image_ensure`);
+    assert.equal(src.split("image_ensure ").length - 1, 1, `${tpl}: exactly one decision call`);
+    assert.ok(!src.includes("image_hash_write "), `${tpl}: the hash write lives inside image_ensure, after the verified build (ADR-0007)`);
   }
 });
 
@@ -555,39 +582,209 @@ test("pi_state_diff renders the drift and never fails (diff's differences-exit i
   }
 });
 
-test("#153: both launcher templates gate the build on hash-fresh AND pi-state-fresh, force on drift, and write the state only after the build", () => {
-  for (const [tpl, state] of [["bin/lib/tpl/tui.sh.tpl", ".pi-state"], ["bin/lib/tpl/afk.sh.tpl", ".pi-state-afk"]]) {
-    const src = readFileSync(tpl, "utf8");
-    assert.ok(src.includes(`PISTATE=.sandcastle/${state}`), `${tpl} must pin its state file (${state})`);
-    assert.match(
-      src,
-      /pi_state_fresh "\$PISTATE" "\$MANIFEST" \|\| PI_DRIFTED=1/,
-      `${tpl} must flag drift before the gate (set -e-safe idiom)`,
-    );
-    assert.match(
-      src,
-      /if \[\[ \$REBUILD -eq 0 \]\] && image_up_to_date "\$IMG" "\$HASHF" "\$H" && pi_state_fresh "\$PISTATE" "\$MANIFEST"; then/,
-      `${tpl}: freshness = hash AND pi-state`,
-    );
-    const drift = src.indexOf('[[ "$PI_DRIFTED" -eq 1 ]]');
-    const force1 = src.indexOf("FORCE=1");
-    assert.ok(drift !== -1 && force1 !== -1 && force1 > drift, `${tpl}: pi-state drift must force the cache-defeating path (a cached replay would keep the frozen install layer)`);
-    assert.match(src, /FORCE="\$REBUILD"/, `${tpl} must default FORCE to the human's --rebuild`);
-    assert.ok(src.includes('pi_state_diff "$PISTATE"'), `${tpl} must show what drifted`);
-    const build = src.indexOf("image_build_maybe_forced ");
-    const stateWrite = src.indexOf("pi_state_write ");
-    assert.ok(build !== -1 && stateWrite > build, `${tpl}: pi_state_write must come after the build (a failed build never counts the state fresh)`);
+test("#283: image_ensure owns the build-if-needed decision — hash gate, pi drift, build, smoke, then state writes", () => {
+  const lib = readFileSync(LIB, "utf8");
+  assert.ok(/image_hash_compute "\$df".*\n.*cannot decide rebuild freshness/.test(lib), "a hash-compute failure must die loudly");
+  const body = lib.slice(lib.indexOf("image_ensure() {"), lib.indexOf("pi_state_packages() {", lib.indexOf("image_ensure() {")));
+  assert.ok(body.includes('image_up_to_date "$img" "$hashf" "$h"'), "the hash gate must compare against the caller's hash file");
+  assert.ok(/pi_state_fresh "\$pistate" "\$manifest" \|\| drifted=1/.test(body), "pi drift must be detected beside the hash gate (ADR-0011), never folded into it");
+  assert.ok(body.includes('image_build_maybe_forced "$img" "$force" "$df"'), "the build must go through the forced/plain dispatcher with the dockerfile passed through");
+  const buildAt = body.indexOf("image_build_maybe_forced");
+  const hashWriteAt = body.indexOf('image_hash_write "$hashf"');
+  const stateWriteAt = body.indexOf('pi_state_write "$pistate"');
+  assert.ok(buildAt < hashWriteAt && hashWriteAt < stateWriteAt,
+    "ADR-0007: the hash must be written after a verified build, and the pi-state manifest written last");
+  assert.ok(body.includes('declare -F "$IMAGE_SMOKE"'), "an unknown IMAGE_SMOKE battery must be refused, not silently skipped");
+  assert.ok(/force=1/.test(body), "pi-state drift must force the cache-defeating path (a cached replay would keep the frozen install layer)");
+});
+
+test("#283: the five call sites delegate the decision to image_ensure with their own image shape", () => {
+  const read = (p) => readFileSync(resolve(import.meta.dirname, "..", p), "utf8");
+  assert.match(read("bin/lib/tpl/tui.sh.tpl"),
+    /image_ensure "\$IMG" "\$DF" "\$EPI" "\$HASHF" \.sandcastle\/\.pi-state "\$REBUILD"/,
+    "the interactive launcher must delegate verbatim");
+  assert.match(read("bin/lib/tpl/afk.sh.tpl"),
+    /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMG" "\$DF" "\$EPI" "\$HASHF" \.sandcastle\/\.pi-state-afk "\$REBUILD"/,
+    "the AFK launcher must delegate and pick the shared credential-matrix smoke battery");
+  assert.match(read("bin/lib/interactivebuild.sh"),
+    /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0/,
+    "the installer must delegate (its probe battery rides IMAGE_SMOKE)");
+  assert.match(read("bin/lib/afkslice.sh"),
+    /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMAGE_AFK" "\$AFK_DF" \.sandcastle\/entrypoint\.sh "\$HASH_FILE_AFK" "\$PISTATE_AFK" 0/,
+    "the AFK slice must delegate with the same state files as the launcher");
+  assert.match(read("bin/chief.sh"),
+    /IMAGE_BUILD_ARGS="\$\{CHIEF_BUILD_ARGS:-\}" image_ensure "\$CHIEF_IMAGE" "\$CHIEF_DOCKERFILE" "" "\$CHIEF_HASH_FILE" "" 0/,
+    "chief must delegate with no entrypoint, no pi-state gate, and its opt-in args passthrough");
+  assert.ok(!read("bin/lib/tpl/afk.sh.tpl").includes("image_build_maybe_forced"),
+    "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
+  assert.ok(!read("bin/lib/afkslice.sh").includes("image_build_maybe_forced"),
+    "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
+});
+
+test("#283 image_ensure: a fresh image with a matching hash and manifest skips the build and runs nothing but the freshness probe", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    seedHash(dir);
+    writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
+    const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /is up to date — skipping build/);
+    assert.deepEqual(npxCalls(dir), [], "a fresh image must not rebuild");
+    assert.deepEqual(dockerCalls(dir), ["docker image inspect img"], "exactly one freshness probe");
+    assert.equal(readFileSync(join(dir, "hashf"), "utf8"), ensureHash(dir) + "\n");
+    assert.equal(readFileSync(join(dir, "pistate"), "utf8"), "pi-core 1.2.3\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("#153: the install-time gates share the same rule — record state only after hash", () => {
-  for (const [file, state] of [["bin/lib/interactivebuild.sh", ".pi-state"], ["bin/lib/afkslice.sh", ".pi-state-afk"]]) {
-    const src = readFileSync(file, "utf8");
-    assert.ok(src.includes(`.sandcastle/${state}`), `${file} must record the ${state} state file`);
-    assert.ok(src.includes("pi_state_fresh "), `${file} must gate on pi-state freshness`);
-    const hashWrite = src.indexOf("image_hash_write ");
-    const stateWrite = src.indexOf("pi_state_write ");
-    assert.ok(hashWrite !== -1 && stateWrite > hashWrite, `${file}: pi_state_write must come after the hash write`);
+test("#283 image_ensure: a stale hash builds, runs the smoke battery, then writes hash + pi-state", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    writeFileSync(join(dir, "hashf"), "stale\n");
+    writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
+    const r = run(dir, [
+      'SMOKE_LOG="$PWD/smoke.log"',
+      'smoke_probe() { printf \'%s\\n\' "$1" >> "$SMOKE_LOG"; }',
+      'IMAGE_SMOKE=smoke_probe image_ensure img df epi hashf pistate 0',
+    ].join("\n"));
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Building image img \(dockerfile: df\)…/);
+    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"],
+      "the stale path must rebuild with the caller's dockerfile");
+    assert.deepEqual(dockerCalls(dir), ["docker image inspect img", "docker image inspect img"],
+      "freshness probe, then the build's existence check — no rmi/prune on the plain path");
+    assert.equal(readFileSync(join(dir, "smoke.log"), "utf8"), "img\n", "the smoke battery must run against the built image, before the state writes");
+    assert.equal(readFileSync(join(dir, "hashf"), "utf8"), ensureHash(dir) + "\n", "the hash must be committed after the verified build");
+    assert.equal(readFileSync(join(dir, "pistate"), "utf8"), "pi-core 1.2.3\n", "the pi-state manifest must be committed after the build");
+    assert.match(r.stdout, /wrote hashf \+ pistate \(next run skips the build\)\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: a drifted pi manifest forces the cache-defeating rebuild beside an unchanged hash", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    seedHash(dir);
+    writeFileSync(join(dir, "pistate"), "pi-core 0.0.0\n");
+    const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\):/);
+    assert.match(r.stdout, /< pi-core 0\.0\.0/, "the drift render must show the old state");
+    assert.match(r.stdout, /> pi-core 1\.2\.3/, "the drift render must show the new state");
+    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "drift must rebuild despite the matching hash");
+    const dc = dockerCalls(dir);
+    assert.ok(dc.length >= 4, "freshness probe + old-ID check + existence check + new-ID check = forced path");
+    assert.ok(dc[1].includes("--format"), "the forced path must compare image IDs");
+    assert.ok(dc.some((c) => c.includes("rmi -f")), "the forced path must cache-defeat");
+    assert.ok(dc.some((c) => c.includes("builder prune")), "the forced path must prune the builder cache");
+    assert.equal(readFileSync(join(dir, "hashf"), "utf8"), ensureHash(dir) + "\n");
+    assert.equal(readFileSync(join(dir, "pistate"), "utf8"), "pi-core 1.2.3\n", "the manifest must be re-committed post-rebuild");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: REBUILD=1 forces the cache-defeating rebuild even when everything is fresh", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    seedHash(dir);
+    writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
+    const idfile = join(dir, "ids");
+    writeFileSync(idfile, "sha256:old\nsha256:seed\nsha256:new\n");
+    const r = run(dir, 'image_ensure img df epi hashf pistate 1', { extraEnv: { DOCKER_INSPECT_IDFILE: idfile } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(npxCalls(dir).length, 1, "must rebuild");
+    const dc = dockerCalls(dir);
+    assert.ok(dc[0].includes("--format"), "the forced path must compare image IDs (old vs new) — no freshness probe precedes it on REBUILD=1");
+    assert.ok(dc.some((c) => c.includes("rmi -f")) && dc.some((c) => c.includes("builder prune")), "must cache-defeat");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: the forced rebuild dies when the image ID is unchanged (cached-layer replay)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    writeFileSync(join(dir, "hashf"), "stale\n");
+    writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
+    const idfile = join(dir, "ids");
+    writeFileSync(idfile, "sha256:same\nsha256:seed\nsha256:same\n");
+    const r = run(dir, 'image_ensure img df epi hashf pistate 1', { extraEnv: { DOCKER_INSPECT_IDFILE: idfile } });
+    assert.equal(r.status, 1, "the cache-defeat failure must be the exit");
+    assert.match(r.stderr, /--rebuild replays cached layers/);
+    assert.equal(readFileSync(join(dir, "hashf"), "utf8"), "stale\n", "no state may be committed on a failed forced rebuild");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: a failed smoke battery blocks the hash/state commit — the next run retries", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    const r = run(dir, [
+      'smoke_fail() { printf \'battery failed for %s\\n\' "$1" >&2; return 1; }',
+      'IMAGE_SMOKE=smoke_fail image_ensure img df epi hashf pistate 0',
+    ].join("\n"));
+    assert.equal(r.status, 1, "the battery's failure must be the exit");
+    assert.match(r.stderr, /battery failed for img/);
+    assert.equal(npxCalls(dir).length, 1, "the build itself happened");
+    assert.ok(!existsSync(join(dir, "hashf")), "no hash may be written past a failed smoke battery");
+    assert.ok(!existsSync(join(dir, "pistate")), "no pi-state may be written past a failed smoke battery");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: an unknown IMAGE_SMOKE battery is an error, not a silent skip", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    const r = run(dir, 'IMAGE_SMOKE=smoke_missing image_ensure img df epi hashf pistate 0');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /IMAGE_SMOKE names no smoke battery: smoke_missing/);
+    assert.ok(!existsSync(join(dir, "hashf")), "no state may be committed past a refused battery");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: no IMAGE_SMOKE runs no battery; empty pi-state skips the manifest machinery (chief shape)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    const r = run(dir, 'image_ensure img df "" hashf "" 0');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "no hash file yet -> build");
+    assert.match(r.stdout, /wrote hashf \(next run skips the build\)\./, "no pi-state mention on the chief shape");
+    assert.ok(!existsSync(join(dir, "pistate")), "an empty pi-state must write no manifest file");
+    const r2 = run(dir, 'image_ensure img df "" hashf "" 0');
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.match(r2.stdout, /is up to date — skipping build/);
+    assert.equal(npxCalls(dir).length, 1, "the second run must skip on the committed hash alone");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: a hash-compute failure dies loudly before touching docker", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    const r = run(dir, 'image_ensure img missing-df "" hashf "" 0');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /image hash compute failed/);
+    assert.deepEqual(dockerCalls(dir), [], "no docker call may precede the hash");
+    assert.deepEqual(npxCalls(dir), [], "no build may precede the hash");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

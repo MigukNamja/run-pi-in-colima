@@ -22,36 +22,8 @@ smoke_stop_path() {
   docker rm "$HOLD_PROBE_CT" >/dev/null 2>&1 || true
 }
 
-phase_interactive_build() {
-  local HASH_FILE HASH_INPUTS IMAGE_HASH PISTATE PI_MANIFEST PI_DRIFTED FORCE
-  local pi_list_out NPM_IMG_LIST LOOSE_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES item
-
-  secret_literal_gate "$DF" .sandcastle/tui.mts
-
-HASH_FILE=".sandcastle/.image-build-hash"
-HASH_INPUTS=("$DF" .sandcastle/entrypoint.sh)
-IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")" \
-  || die "image hash compute failed on ${HASH_INPUTS[*]} — cannot decide rebuild freshness; re-run bin/init-repo.sh"
-PISTATE=.sandcastle/.pi-state
-PI_MANIFEST="$(pi_state_manifest "$DF")"
-PI_DRIFTED=0
-pi_state_fresh "$PISTATE" "$PI_MANIFEST" || PI_DRIFTED=1
-if [[ "$SKIP_BUILD" -eq 1 ]]; then
-  info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
-  info "  npx @ai-hero/sandcastle docker build-image"
-elif image_up_to_date "$IMAGE" "$HASH_FILE" "$IMAGE_HASH" && pi_state_fresh "$PISTATE" "$PI_MANIFEST"; then
-  info "Sandbox image ${IMAGE} is up to date — skipping build + smoke tests."
-  info "(Force a rebuild: rm $HASH_FILE && npx @ai-hero/sandcastle docker build-image)"
-else
-  FORCE=0
-  if [[ "$PI_DRIFTED" -eq 1 ]]; then
-    FORCE=1
-    info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
-    pi_state_diff "$PISTATE" "$PI_MANIFEST"
-  fi
-  info "Building sandbox image ${IMAGE} (context: .sandcastle/)…"
-  image_build_maybe_forced "$IMAGE" "$FORCE"
-
+smoke_interactive() {
+  local pi_list_out item NPM_IMG_LIST LOOSE_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES
   info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json'; then
@@ -154,7 +126,14 @@ else
   fi
 
   info "Egress note: the image reaches the copied providers' endpoints at run time using the env keys in $ENV_FILE (loopback addresses were translated to host.docker.internal — see the README's Host prerequisites)."
-  image_hash_write "$HASH_FILE" "$IMAGE_HASH"
-  pi_state_write "$PISTATE" "$PI_MANIFEST"
-fi
+}
+
+phase_interactive_build() {
+  secret_literal_gate "$DF" .sandcastle/tui.mts
+  if [[ "$SKIP_BUILD" -eq 1 ]]; then
+    info "--skip-build: skipping the interactive image build — bin/tui.sh builds it on first launch if missing or stale (build-if-needed), or build now with:"
+    info "  npx @ai-hero/sandcastle docker build-image"
+    return 0
+  fi
+  IMAGE_SMOKE=smoke_interactive image_ensure "$IMAGE" "$DF" .sandcastle/entrypoint.sh .sandcastle/.image-build-hash .sandcastle/.pi-state 0
 }

@@ -22,10 +22,13 @@ image_up_to_date() {
 
 image_build() {
   local img="$1" df="${2:-}"
+  local -a extra=()
+  local IFS=$' \t\n'
+  read -r -a extra <<<"${IMAGE_BUILD_ARGS:-}" || true
   if [[ -n "$df" ]]; then
-    npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$df" --image-name "$img"
+    npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$df" --image-name "$img" ${extra[@]+"${extra[@]}"}
   else
-    npx --yes @ai-hero/sandcastle docker build-image --image-name "$img"
+    npx --yes @ai-hero/sandcastle docker build-image --image-name "$img" ${extra[@]+"${extra[@]}"}
   fi
   docker image inspect "$img" >/dev/null 2>&1 \
     || { printf 'ERROR: built image %s not found — see the build output above.\n' "$img" >&2; exit 1; }
@@ -54,6 +57,55 @@ image_build_forced() {
 
 image_build_maybe_forced() {
   if [[ "${2:-0}" -eq 1 ]]; then image_build_forced "$1" "${3:-}"; else image_build "$1" "${3:-}"; fi
+}
+
+image_smoke_afk() {
+  local img="$1"
+  printf '==> Smoke test: gh + perms + entrypoint + git credential inside %s ...\n' "$img"
+  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$img" -c '
+    gh --version >/dev/null 2>&1 || exit 2
+    test -x /usr/local/bin/sandcastle-entrypoint.sh || exit 4
+    test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json && test -w /home/agent/.sandcastle-config || exit 3
+    pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
+    printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -qx "password=smoke-dummy" || exit 5
+    printf "protocol=https\nhost=evil.example\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -q . && exit 5
+    git config --system --get credential.helper | grep -qx sandcastle || exit 5
+    git config --system --get-regexp "^url\\..*insteadof$" | grep -q "https://github.com/" || exit 5
+  ' || { printf 'ERROR: smoke test failed in %s (gh=2, perms=3, entrypoint=4, git credential=5) — inspect: docker run --rm --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
+  printf '==> smoke test passed (gh present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired).\n'
+}
+
+image_ensure() {
+  local img="$1" df="$2" epi="${3:-}" hashf="$4" pistate="${5:-}" rebuild="${6:-0}"
+  local h manifest="" drifted=0 force
+  h="$(image_hash_compute "$df" ${epi:+"$epi"})" \
+    || { printf 'ERROR: image hash compute failed on %s — cannot decide rebuild freshness; check the file and hashing tools, then re-run.\n' "$df" >&2; exit 1; }
+  if [[ -n "$pistate" ]]; then
+    manifest="$(pi_state_manifest "$df")"
+    pi_state_fresh "$pistate" "$manifest" || drifted=1
+  fi
+  if [[ "$rebuild" -eq 0 ]] && image_up_to_date "$img" "$hashf" "$h"; then
+    if [[ -z "$pistate" ]] || pi_state_fresh "$pistate" "$manifest"; then
+      printf '==> image %s is up to date — skipping build. (Force a rebuild: rm %s)\n' "$img" "$hashf"
+      return 0
+    fi
+  fi
+  force="$rebuild"
+  if [[ "$drifted" -eq 1 ]]; then
+    force=1
+    printf '==> Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):\n'
+    pi_state_diff "$pistate" "$manifest"
+  fi
+  printf '==> Building image %s (dockerfile: %s)…\n' "$img" "$df"
+  image_build_maybe_forced "$img" "$force" "$df"
+  if [[ -n "${IMAGE_SMOKE:-}" ]]; then
+    declare -F "$IMAGE_SMOKE" >/dev/null 2>&1 \
+      || { printf 'ERROR: IMAGE_SMOKE names no smoke battery: %s\n' "$IMAGE_SMOKE" >&2; exit 1; }
+    "$IMAGE_SMOKE" "$img"
+  fi
+  image_hash_write "$hashf" "$h"
+  [[ -z "$pistate" ]] || pi_state_write "$pistate" "$manifest"
+  printf '==> wrote %s%s (next run skips the build).\n' "$hashf" "${pistate:+ + $pistate}"
 }
 
 pi_state_packages() {

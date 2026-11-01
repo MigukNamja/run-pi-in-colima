@@ -384,9 +384,10 @@ test("models.json is never an image input (ADR-0007): the build hashes cover the
   const src = readFileSync(INSTALLER, "utf8");
   const afkPhase = readFileSync(AFKSLICE, "utf8");
   const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
+  const lib = readFileSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
   assert.match(afkPhase, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");
-  assert.match(ibuild, /HASH_INPUTS=\("\$DF" \.sandcastle\/entrypoint\.sh\)/, "interactive hash: Dockerfile + entrypoint.sh");
-  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase + ibuild), "no hash input may name models.json");
+  assert.match(lib, /image_hash_compute "\$df" \$\{epi:\+"\$epi"\}/, "the delegated hash covers the caller's dockerfile + entrypoint (image_ensure, empty epi skipped)");
+  assert.ok(!/image_hash_compute [^\n]*models\.json/.test(src + afkPhase + ibuild + lib), "no hash input may name models.json");
   for (const tpl of ["bin/lib/tpl/afk.sh.tpl", "bin/lib/tpl/tui.sh.tpl"]) {
     const lsrc = readFileSync(resolve(import.meta.dirname, "..", tpl), "utf8");
     assert.ok(!/image_hash_compute[^\n]*models\.json/.test(lsrc) && !/H_INPUTS=\([^\n]*MODELS/.test(lsrc), `${tpl}: config must not be a launcher hash input`);

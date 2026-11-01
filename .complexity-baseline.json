@@ -35,7 +35,7 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 303
+        "loc_per_fn": 267
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -44,7 +44,7 @@
         "loc_per_fn": 24
       },
       "afkslice": {
-        "loc_per_fn": 39
+        "loc_per_fn": 35
       },
       "afksync": {
         "loc_per_fn": 18
@@ -74,13 +74,13 @@
         "loc_per_fn": 22
       },
       "imagebuild": {
-        "loc_per_fn": 9
+        "loc_per_fn": 11
       },
       "init-repo": {
         "loc_per_fn": 145
       },
       "interactivebuild": {
-        "loc_per_fn": 80
+        "loc_per_fn": 47
       },
       "interactiveslice": {
         "loc_per_fn": 56
@@ -122,7 +122,7 @@
         "loc_per_fn": 10
       },
       "tui": {
-        "loc": 123
+        "loc": 102
       }
     },
     "A4_edges": [

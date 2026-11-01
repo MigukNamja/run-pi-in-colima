@@ -923,7 +923,6 @@ const ALLOWLIST = [
   { file: "bin/chief.sh", kind: "text", text: "# chief_provider_key_names — the key names models.json references. ONE owner" },
   { file: "bin/chief.sh", kind: "text", text: "# (#59 pattern): the container's -e set derives from the same references the" },
   { file: "bin/chief.sh", kind: "text", text: "# shellcheck disable=SC2086" },
-  { file: "bin/chief.sh", kind: "text", text: "# shellcheck disable=SC2086 — CHIEF_BUILD_ARGS is an opt-in shlex list" },
   { file: "bin/init-repo.sh", kind: "leading-header", lines: 131, sha256: "52d15d8f9632e79d7cbfe771cb58bfc1d8205325df16b5e8781fa829a1b2b736" },
   { file: "bin/init-repo.sh", kind: "text", text: "#" },
   { file: "bin/init-repo.sh", kind: "text", text: "# fork-less (#184): the installer now PROVISIONS the fork into" },

@@ -261,9 +261,6 @@ phase_afk_slice() {
   IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" .sandcastle/entrypoint.sh)" \
     || die "AFK image hash compute failed on $AFK_DF + .sandcastle/entrypoint.sh — cannot decide rebuild freshness; re-run bin/init-repo.sh"
   PISTATE_AFK=".sandcastle/.pi-state-afk"
-  PI_MANIFEST="$(pi_state_manifest "$AFK_DF")"
-  PI_DRIFTED=0
-  pi_state_fresh "$PISTATE_AFK" "$PI_MANIFEST" || PI_DRIFTED=1
   AFK_INPUTS_CHANGED=0
   [[ -f "$HASH_FILE_AFK" && "$(cat "$HASH_FILE_AFK" 2>/dev/null)" != "$IMAGE_HASH_AFK" ]] && AFK_INPUTS_CHANGED=1
   if [[ "$SKIP_BUILD" -eq 1 ]]; then
@@ -276,32 +273,7 @@ phase_afk_slice() {
       warn "--skip-build is set and the AFK image $IMAGE_AFK does not exist yet — bin/afk.sh builds it on first launch (build-if-needed), or build now with:
   npx @ai-hero/sandcastle docker build-image --dockerfile .sandcastle/Dockerfile.afk --image-name $IMAGE_AFK"
     fi
-  elif image_up_to_date "$IMAGE_AFK" "$HASH_FILE_AFK" "$IMAGE_HASH_AFK" && pi_state_fresh "$PISTATE_AFK" "$PI_MANIFEST"; then
-    info "AFK image $IMAGE_AFK is up to date — skipping build."
-    info "(Force a rebuild: ./bin/afk.sh --rebuild)"
   else
-    FORCE=0
-    if [[ "$PI_DRIFTED" -eq 1 ]]; then
-      FORCE=1
-      info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
-      pi_state_diff "$PISTATE_AFK" "$PI_MANIFEST"
-    fi
-    info "Building AFK image $IMAGE_AFK (dockerfile: .sandcastle/Dockerfile.afk, context: repo root)…"
-    image_build_maybe_forced "$IMAGE_AFK" "$FORCE" .sandcastle/Dockerfile.afk
-
-    info "Smoke test: pi + entrypoint + gh inside $IMAGE_AFK ..."
-    docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" \
-      -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json' \
-      || die "AFK image check failed (entrypoint wrapper missing, or pi config dir ownership/permissions bug) — inspect:
-  docker run --rm --entrypoint sh $IMAGE_AFK -c 'ls -la /usr/local/bin/sandcastle-entrypoint.sh /home/agent/.pi/agent'"
-    docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version \
-      || warn "pi --version failed inside the AFK image — inspect manually before the first run."
-    docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" \
-      -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.sandcastle-config' \
-      || die "pi config dir NOT writable in the AFK image (ownership bug) — rebuild."
-    docker run --rm --entrypoint gh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE_AFK" --version >/dev/null \
-      || die "gh missing in the AFK image — github-issues cannot work. (Stock ISSUE_TRACKER_TOOLS recipe should bake it.)"
-    image_hash_write "$HASH_FILE_AFK" "$IMAGE_HASH_AFK"
-    pi_state_write "$PISTATE_AFK" "$PI_MANIFEST"
+    IMAGE_SMOKE=image_smoke_afk image_ensure "$IMAGE_AFK" "$AFK_DF" .sandcastle/entrypoint.sh "$HASH_FILE_AFK" "$PISTATE_AFK" 0
   fi
 }

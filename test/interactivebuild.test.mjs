@@ -159,7 +159,7 @@ test("matching hash + fresh pi-state skips the build and every probe (exactly on
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     assert.deepEqual(dockerCalls(repo), [`docker image inspect ${IMAGE}`], "only the freshness inspect may run");
     assert.deepEqual(npxCalls(repo), [], "a fresh image must not rebuild");
-    assert.match(r.stdout, /is up to date — skipping build \+ smoke tests\./);
+    assert.match(r.stdout, /is up to date — skipping build\./);
     assert.match(r.stdout, /Force a rebuild: rm/);
     assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n", "hash untouched");
     assert.equal(readIf(join(repo, ".sandcastle", ".pi-state")), EXPECTED_MANIFEST + "\n", "pi-state untouched");
@@ -190,10 +190,10 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
     assert.match(dc[10], /^docker rm sandcastle-hold-probe/, "11. stop-path probe: cleanup");
     assert.match(dc[11], /^docker run --rm --entrypoint pi .* list/, "12. pi list probe");
     assert.equal(npxCalls(repo).length, 1, "exactly one build");
-    assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/);
+    assert.match(npxCalls(repo)[0], /docker build-image --dockerfile \.sandcastle\/Dockerfile --image-name sandcastle:c4fixture/, "the dockerfile must be explicit through image_ensure");
     assert.ok(!dc.some((l) => /docker rmi|builder prune/.test(l)), "fresh pi-state must take the PLAIN build path (no cache defeat, #153)");
     const seq = [
-      "Building sandbox image",
+      "Building image sandcastle:c4fixture",
       "Smoke test:",
       "entrypoint wrapper present, pi config dir writable, config not baked.",
       "pi runs inside the image as your UID.",

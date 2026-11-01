@@ -87,28 +87,7 @@ if [[ "$DRIFT_ST" == drift ]]; then
 fi
 IMG="$(image_tag_from_runner "$TUI")"
 [[ -n $IMG ]] || { echo "ERROR: no sandbox imageName in $TUI — __SENT_REINIT_TAG_BUILDER__" >&2; exit 1; }
-H_INPUTS=("$DF" "$EPI")
-H="$(image_hash_compute "${H_INPUTS[@]}")"
-PISTATE=.sandcastle/.pi-state
-MANIFEST="$(pi_state_manifest "$DF")"
-PI_DRIFTED=0
-pi_state_fresh "$PISTATE" "$MANIFEST" || PI_DRIFTED=1
-
-if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H" && pi_state_fresh "$PISTATE" "$MANIFEST"; then
-  echo "==> Interactive image $IMG is up to date — skipping build. (Force: bin/tui.sh --rebuild)"
-else
-  FORCE="$REBUILD"
-  if [[ "$PI_DRIFTED" -eq 1 ]]; then
-    FORCE=1
-    echo "==> Host pi state changed since the last build — forcing a cache-defeating rebuild so the sandbox re-floats pi + packages (#153):"
-    pi_state_diff "$PISTATE" "$MANIFEST"
-  fi
-  echo "==> Building interactive image $IMG (dockerfile: $DF, context: .sandcastle/)…"
-  image_build_maybe_forced "$IMG" "$FORCE"
-  image_hash_write "$HASHF" "$H"
-  pi_state_write "$PISTATE" "$MANIFEST"
-  echo "==> wrote $HASHF + $PISTATE (next launch skips the build)."
-fi
+image_ensure "$IMG" "$DF" "$EPI" "$HASHF" .sandcastle/.pi-state "$REBUILD"
 
 if [[ $ATTACH -eq 1 ]]; then
   export TUI_ATTACH=1

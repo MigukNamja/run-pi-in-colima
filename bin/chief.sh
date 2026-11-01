@@ -114,22 +114,8 @@ chief_preflight() {
 
 chief_build_if_needed() {
   source "$CHIEF_ROOT/bin/lib/imagebuild.sh" || chief_die "bin/lib/imagebuild.sh missing — run bin/init-repo.sh to provision, then re-run."
-  local h
-  h="$(image_hash_compute "$CHIEF_DOCKERFILE")" \
-    || chief_die "image hash compute failed on $CHIEF_DOCKERFILE — cannot decide rebuild freshness; check the file and hashing tools, then re-run."
-  if image_up_to_date "$CHIEF_IMAGE" "$CHIEF_HASH_FILE" "$h"; then
-    chief_info "image $CHIEF_IMAGE up to date (hash matches $CHIEF_HASH_FILE) — skipping build"
-    return 0
-  fi
-  chief_info "building $CHIEF_IMAGE from Dockerfile.chief (hash $(printf '%s' "$h" | head -c 12)…)"
   mkdir -p "$CHIEF_STATE_DIR"
-  # shellcheck disable=SC2086 — CHIEF_BUILD_ARGS is an opt-in shlex list
-  if npx --yes @ai-hero/sandcastle docker build-image --dockerfile "$CHIEF_DOCKERFILE" --image-name "$CHIEF_IMAGE" ${CHIEF_BUILD_ARGS:-}; then
-    docker image inspect "$CHIEF_IMAGE" >/dev/null 2>&1 || chief_die "build claimed success but the image is missing — check sandcastle's build target, then re-run."
-    printf '%s\n' "$h" >"$CHIEF_HASH_FILE"
-  else
-    chief_die "image build failed — fix Dockerfile.chief and re-run (nothing was started)."
-  fi
+  IMAGE_BUILD_ARGS="${CHIEF_BUILD_ARGS:-}" image_ensure "$CHIEF_IMAGE" "$CHIEF_DOCKERFILE" "" "$CHIEF_HASH_FILE" "" 0
 }
 
 chief_proxy_pidfile="$CHIEF_STATE_DIR/proxy.pid"

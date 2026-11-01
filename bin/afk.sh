@@ -126,43 +126,7 @@ if [[ "$PM_ST" == changed ]]; then
 fi
 IMG="$(image_tag_from_runner "$MAIN")"
 [[ -n $IMG ]] || die "no sandbox imageName in $MAIN — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
-H="$(image_hash_compute "$DF" "$EPI")"
-PISTATE=.sandcastle/.pi-state-afk
-MANIFEST="$(pi_state_manifest "$DF")"
-PI_DRIFTED=0
-pi_state_fresh "$PISTATE" "$MANIFEST" || PI_DRIFTED=1
-
-if [[ $REBUILD -eq 0 ]] && image_up_to_date "$IMG" "$HASHF" "$H" && pi_state_fresh "$PISTATE" "$MANIFEST"; then
-  :
-else
-  FORCE="$REBUILD"
-  if [[ "$PI_DRIFTED" -eq 1 ]]; then
-    FORCE=1
-    info "Host pi state changed since the last build — forcing a cache-defeating rebuild (#153):"
-    pi_state_diff "$PISTATE" "$MANIFEST"
-  fi
-  info "Building AFK image $IMG (dockerfile: $DF, context: repo root)…"
-  image_build_maybe_forced "$IMG" "$FORCE" "$DF"
-
-  info "Smoke test: gh + perms + entrypoint + git credential inside $IMG ..."
-  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMG" -c '
-    gh --version >/dev/null 2>&1 || exit 2
-    test -x /usr/local/bin/sandcastle-entrypoint.sh || exit 4
-    test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json || exit 3
-    pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
-    # ADR-0012: the baked git credential must actually WORK, not merely exist —
-    # run the helper matrix (github.com answers, other hosts stay silent) and
-    # assert the SSH→HTTPS rewrites are in the system gitconfig.
-    printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -qx "password=smoke-dummy" || exit 5
-    printf "protocol=https\nhost=evil.example\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -q . && exit 5
-    git config --system --get credential.helper | grep -qx sandcastle || exit 5
-    git config --system --get-regexp "^url\\..*insteadof$" | grep -q "https://github.com/" || exit 5
-  ' || die "smoke test failed in $IMG (gh=2, perms=3, entrypoint=4, git credential=5) — inspect: docker run --rm --entrypoint sh $IMG"
-  info "smoke test passed (gh present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired)."
-  image_hash_write "$HASHF" "$H"
-  pi_state_write "$PISTATE" "$MANIFEST"
-  info "wrote $HASHF + $PISTATE (next run skips the build)."
-fi
+IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$DF" "$EPI" "$HASHF" .sandcastle/.pi-state-afk "$REBUILD"
 
 source bin/lib/afksync.sh \
   || die "bin/lib/afksync.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."

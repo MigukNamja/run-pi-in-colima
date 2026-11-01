@@ -205,15 +205,19 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
 const stripComments = (src) => src.replace(/^[ \t]*#.*$/gm, "");
 
 test("#167 structural probe→code pin: gh→2, perms→3, entrypoint→4, git credential→5 (mapping only, order-free)", () => {
-  const src = stripComments(readFileSync(AFK_SH, "utf8"));
-  assert.match(src, /gh --version[^\n]*\|\| exit 2\b/, "the gh probe must refuse with 2");
-  assert.match(src, /test -x \/usr\/local\/bin\/sandcastle-entrypoint\.sh[^\n]*\|\| exit 4\b/, "the entrypoint probe must refuse with 4");
-  assert.match(src, /test -w \/home\/agent\/\.pi\/agent[^\n]*\|\| exit 3\b/, "the perms probe must refuse with 3");
-  const credProbes = src.split("\n").filter((l) => /git-credential-sandcastle|credential\.helper|insteadof/.test(l));
+  const lib = stripComments(readFileSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), "utf8"));
+  const matrix = lib.slice(lib.indexOf("image_smoke_afk() {"), lib.indexOf("image_ensure() {"));
+  assert.ok(matrix.length > 0, "the shared credential-matrix battery must live in imagebuild.sh (#283)");
+  assert.match(matrix, /gh --version[^\n]*\|\| exit 2\b/, "the gh probe must refuse with 2");
+  assert.match(matrix, /test -x \/usr\/local\/bin\/sandcastle-entrypoint\.sh[^\n]*\|\| exit 4\b/, "the entrypoint probe must refuse with 4");
+  assert.match(matrix, /test -w \/home\/agent\/\.pi\/agent[^\n]*\|\| exit 3\b/, "the perms probe must refuse with 3");
+  const credProbes = matrix.split("\n").filter((l) => /git-credential-sandcastle|credential\.helper|insteadof/.test(l));
   assert.ok(credProbes.length >= 4, `the git-credential probe matrix must be present (${credProbes.length} lines)`);
   for (const l of credProbes) {
     assert.match(l, /exit 5\b/, `every git-credential probe must refuse with 5: ${l.trim()}`);
   }
+  const launcher = stripComments(readFileSync(AFK_SH, "utf8"));
+  assert.match(launcher, /IMAGE_SMOKE=image_smoke_afk image_ensure/, "the AFK launcher must wire the shared matrix battery");
 });
 
 test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never does (even with a stale ambient export)", () => {

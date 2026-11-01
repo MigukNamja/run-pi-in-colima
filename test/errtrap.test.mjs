@@ -129,11 +129,13 @@ test("#160 wiring: init-repo.sh arms the trap before phase work; info() records;
   }
 });
 
-test("#160 wiring: both image_hash_compute call sites are explicitly || die-guarded (the known-fragile substitutions)", () => {
+test("#160 wiring: the surviving hash substitution is || die-guarded, and the delegated one dies inside image_ensure (#283)", () => {
   const ibuild = readFileSync(join(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
-  assert.match(ibuild, /IMAGE_HASH="\$\(image_hash_compute "\$\{HASH_INPUTS\[@\]\}"\)" \\\n\s*\|\| die "image hash compute failed/, "the interactive-side hash substitution names the remedy");
+  assert.ok(!ibuild.includes("image_hash_compute"), "the installer no longer computes its own hash — image_ensure owns the decision");
   const afk = readFileSync(join(ROOT, "bin", "lib", "afkslice.sh"), "utf8");
-  assert.match(afk, /IMAGE_HASH_AFK="\$\(image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh\)" \\\n\s*\|\| die "AFK image hash compute failed/, "the AFK-side hash substitution names the remedy");
+  assert.match(afk, /IMAGE_HASH_AFK="\$\(image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh\)" \\\n\s*\|\| die "AFK image hash compute failed/, "the AFK-side hash substitution names the remedy (it feeds the --skip-build drift warning)");
+  const lib = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  assert.match(lib, /image_hash_compute "\$df"[\s\S]{0,120}cannot decide rebuild freshness/, "the delegated hash substitution dies loudly");
 });
 
 test("#160 errtrap.sh is installer-private: NOT in the shipped-files manifest", () => {
