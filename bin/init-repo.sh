@@ -287,32 +287,28 @@ else
 fi
 nd_repair node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)"
 
-provision_afk_slice() {
-  info "AFK slice: stock init → Dockerfile.afk → 6-item pass + #198 wiring → image $IMAGE_AFK."
-  SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
-  [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
+info "AFK slice: stock init → Dockerfile.afk → 6-item pass + #198 wiring → image $IMAGE_AFK."
+SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
+[[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
 
-  AFK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/afk-init.XXXXXX")"
-  if ! ( cd "$AFK_TMP" && node "$SC_CLI" init \
-          --agent pi --sandbox docker --template "$TEMPLATE" \
-          --issue-tracker "$TRACKER" --model "$MODEL" \
-          --create-label true --build-image false --install-template-deps true ); then
-    rm -rf "$AFK_TMP"
-    die "stock init failed — see output above. (Every choice flag is passed; if this persists it is an installer bug.) Re-run bin/init-repo.sh; if it persists, report it with the output above."
-  fi
-  INIT_SC="$AFK_TMP/.sandcastle"
-  [[ -f "$INIT_SC/Dockerfile" && -f "$INIT_SC/main.mts" && -f "$INIT_SC/prompt.md" ]] \
-    || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing. Re-run bin/init-repo.sh; if it repeats, report it with the stock-init output."; }
-  mkdir -p .sandcastle
+AFK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/afk-init.XXXXXX")"
+if ! ( cd "$AFK_TMP" && node "$SC_CLI" init \
+        --agent pi --sandbox docker --template "$TEMPLATE" \
+        --issue-tracker "$TRACKER" --model "$MODEL" \
+        --create-label true --build-image false --install-template-deps true ); then
+  rm -rf "$AFK_TMP"
+  die "stock init failed — see output above. (Every choice flag is passed; if this persists it is an installer bug.) Re-run bin/init-repo.sh; if it persists, report it with the output above."
+fi
+INIT_SC="$AFK_TMP/.sandcastle"
+[[ -f "$INIT_SC/Dockerfile" && -f "$INIT_SC/main.mts" && -f "$INIT_SC/prompt.md" ]] \
+  || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing. Re-run bin/init-repo.sh; if it repeats, report it with the stock-init output."; }
+mkdir -p .sandcastle
 
-  errtrap_phase "models file (slice ④)"
-  phase_models_file
+errtrap_phase "models file (slice ④)"
+phase_models_file
 
-  errtrap_phase "AFK slice (slice ①)"
-  phase_afk_slice "$INIT_SC" "$AFK_TMP"
-
-}
-provision_afk_slice
+errtrap_phase "AFK slice (slice ①)"
+phase_afk_slice "$INIT_SC" "$AFK_TMP"
 
 DF=".sandcastle/Dockerfile"
 mkdir -p .sandcastle

@@ -82,7 +82,7 @@
         "loc_per_fn": 11
       },
       "init-repo": {
-        "loc_per_fn": 145
+        "loc_per_fn": 215
       },
       "interactivebuild": {
         "loc_per_fn": 47

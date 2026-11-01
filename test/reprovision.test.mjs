@@ -354,6 +354,12 @@ test("installer wiring: --model is marked explicit; the removed-provider guard s
   const provAt = src.indexOf("phase_models_file");
   assert.ok(gateAt > -1 && provAt > gateAt, "the key gate must stop before provisioning");
 });
+test("installer wiring: the models-file phase precedes the AFK-slice phase in the provisioning order", () => {
+  const src = readFileSync(INSTALLER, "utf8");
+  const modelsAt = src.indexOf("phase_models_file");
+  const afkAt = src.indexOf("phase_afk_slice");
+  assert.ok(modelsAt > -1 && afkAt > modelsAt, "slice ④ (models file) must run before slice ① (AFK slice)");
+});
 test("installer wiring: stale keys are warned and left; the env file is never written to on that path", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(KEYGATE, "utf8");
