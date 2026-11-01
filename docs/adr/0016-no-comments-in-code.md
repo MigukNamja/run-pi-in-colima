@@ -165,3 +165,27 @@ residue; string/template contents are structurally unreachable.
   the new module carries its own owner test via the coverage map.
 - Renderer templates keep the policy at render time: templates are in
   scope, so generated repos inherit comment-free shipped code.
+- Phase 2 executed the full strip (2026-11-01, #278): 12,249 lines removed
+  across 157 files, with a content-pinned restore allowlist living inside
+  the gate module itself — sha256-pinned leading headers and exact-span
+  text rules derived from the pilot's pruned arm. Restoring a comment
+  means adding an allowlist rule, never editing files past the gate. The
+  strip and its re-bless landed as one commit so the tree is never red
+  for bisect.
+- Rollback semantics: a pure strip-revert re-adds ~11k comment lines and
+  is refused by `check --staged` locally and flagged by CI's `check
+  --base` (merge-base of a revert on main is pre-revert main). The
+  coherent rollback reverts strip and policy together in one push, or a
+  human terminal commit accepts one red CI run with an immediate forward
+  fix. Pushing an ancestor SHA as a branch tip passes CI degenerately
+  (merge-base = the tip) but cannot corrupt main; merging it into main is
+  flagged.
+- `.sandcastle/main.mts` is a regeneration-parity artifact (#270): the
+  stock-init pipeline still emits comments, so the file is excluded from
+  gate scope and its pre-strip bytes restored. This is a temporary,
+  documented hole — exit condition is #279 (generator emits comment-free
+  output; exclusion drops). A differential test pins the exclusion
+  narrow: sibling scaffold files stay in scope.
+- Two-week evaluation (2026-11-01 → 2026-11-15, #278): friction signals
+  are wrong-mechanism substitutions, failed rationale hunts, gate noise,
+  and restore-set misses; record on #278, close-out review in #281.
