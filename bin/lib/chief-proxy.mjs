@@ -552,7 +552,7 @@ async function chiefProxyMain() {
     auditPath,
     token: env.CHIEF_TOKEN,
     dialHost: env.CHIEF_DIAL_HOST || "192.168.5.2",
-    bindHost: env.CHIEF_BIND_HOST || env.CHIEF_DIAL_HOST || "127.0.0.1",
+    bindHost: env.CHIEF_BIND_HOST || "127.0.0.1",
     source: env.CHIEF_SOURCE || CHIEF_SOURCE,
     sessionsDir: env.CHIEF_SESSIONS_DIR || "",
     log,
