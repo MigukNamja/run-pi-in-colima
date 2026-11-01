@@ -25,22 +25,6 @@ if [ "${PI_CODING_AGENT+x}" != x ]; then
   #       # a Pi shell and gets gated.
 fi
 
-# nocomments gate (ADR-0016): banned comment syntax on lines this commit adds.
-# Same marker discipline as the gitleaks gate — manual terminal commits are
-# exempt; .github/workflows/comment-gate.yml is the CI floor. Runs before the
-# gitleaks exec below (that line replaces this process). Fail-closed: a
-# missing node or script blocks the commit rather than passing it.
-NO_SCRIPT="$(git rev-parse --show-toplevel)/bin/lib/nocomments.mjs"
-NO_NODE="$(command -v node || true)"
-if [ -z "$NO_NODE" ] || [ ! -f "$NO_SCRIPT" ]; then
-  echo "nocomments-gate: agentic commit blocked — node or bin/lib/nocomments.mjs is missing." >&2
-  echo "  Install node (>=20) and retry; do not bypass this gate." >&2
-  exit 1
-fi
-if ! "$NO_NODE" "$NO_SCRIPT" check --staged; then
-  exit 1 # findings + guidance already printed
-fi
-
 GITLEAKS_BIN="$(command -v gitleaks || true)"
 if [ -z "$GITLEAKS_BIN" ] && [ -x "$HOME/.local/bin/gitleaks" ]; then
   GITLEAKS_BIN="$HOME/.local/bin/gitleaks"
@@ -83,6 +67,25 @@ if [ -z "$GITLEAKS_BIN" ]; then
     echo "  scoped [[allowlists]] entry to .gitleaks.toml instead."
   } >&2
   exit 1
+fi
+
+# nocomments gate (ADR-0016): banned comment syntax on lines this commit adds.
+# Same marker discipline as the gitleaks gate — manual terminal commits are
+# exempt; .github/workflows/comment-gate.yml is the CI floor. Runs after the
+# gitleaks missing-binary branch above (environment errors surface first;
+# a machine without gitleaks gets comment enforcement from CI, not this
+# hook) and before the exec below (that line replaces this process).
+# Fail-closed: a missing node or script blocks the commit rather than
+# passing it.
+NO_SCRIPT="$(git rev-parse --show-toplevel)/bin/lib/nocomments.mjs"
+NO_NODE="$(command -v node || true)"
+if [ -z "$NO_NODE" ] || [ ! -f "$NO_SCRIPT" ]; then
+  echo "nocomments-gate: agentic commit blocked — node or bin/lib/nocomments.mjs is missing." >&2
+  echo "  Install node (>=20) and retry; do not bypass this gate." >&2
+  exit 1
+fi
+if ! "$NO_NODE" "$NO_SCRIPT" check --staged; then
+  exit 1 # findings + guidance already printed
 fi
 
 echo "gitleaks-gate: scanning staged changes (agentic commit)..." >&2

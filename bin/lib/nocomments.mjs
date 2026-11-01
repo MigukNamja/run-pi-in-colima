@@ -364,11 +364,32 @@ function scanSh(text) {
     if (fr.type === "code" && c === "\n") {
       line++;
       i++;
+      fr.atWordStart = true; /** line start is a word start — do not carry state across lines */
       armHeredoc();
       continue;
     }
     if (fr.type === "code") {
       if (c === " " || c === "\t" || c === "\r") { fr.atWordStart = true; i++; continue; }
+      if (c === "<" && text[i + 1] === "<" && text[i + 2] !== "<" && (fr.paren === 0 || fr.fromDollar)) {
+        /** BEFORE the metachar handler — `<` is itself a metachar and would eat it */
+        let j = i + 2;
+        let tabbed = false;
+        if (text[j] === "-") { tabbed = true; j++; }
+        while (j < n && (text[j] === " " || text[j] === "\t")) j++;
+        let delim = "";
+        if (text[j] === "'" || text[j] === '"') {
+          const q = text[j];
+          j++;
+          while (j < n && text[j] !== q) { delim += text[j]; j++; }
+          j++;
+        } else {
+          while (j < n && !/[\s|&;()<>\n]/.test(text[j])) { delim += text[j]; j++; }
+        }
+        if (delim) heredocQueue.push({ delim, tabbed });
+        fr.atWordStart = false;
+        i = Math.max(j, i + 2);
+        continue;
+      }
       if ("|&;()<>".includes(c)) {
         if (c === "(" && text[i + 1] === "(") { stack.push({ type: "arith", depth: 2 }); i += 2; continue; }
         if (c === "(") fr.paren++;
@@ -400,25 +421,6 @@ function scanSh(text) {
       if (c === "$" && text[i + 1] === "{") { stack.push({ type: "param", depth: 1 }); i += 2; fr.atWordStart = false; continue; }
       if (c === "$") { fr.atWordStart = false; i++; continue; }
       if (c === "`") { stack.push({ type: "backtick", atWordStart: true }); i++; fr.atWordStart = false; continue; }
-      if (c === "<" && text[i + 1] === "<" && text[i + 2] !== "<" && (fr.paren === 0 || fr.fromDollar)) {
-        let j = i + 2;
-        let tabbed = false;
-        if (text[j] === "-") { tabbed = true; j++; }
-        while (j < n && (text[j] === " " || text[j] === "\t")) j++;
-        let delim = "";
-        if (text[j] === "'" || text[j] === '"') {
-          const q = text[j];
-          j++;
-          while (j < n && text[j] !== q) { delim += text[j]; j++; }
-          j++;
-        } else {
-          while (j < n && !/[\s|&;()<>\n]/.test(text[j])) { delim += text[j]; j++; }
-        }
-        if (delim) heredocQueue.push({ delim, tabbed });
-        fr.atWordStart = false;
-        i = Math.max(j, i + 2);
-        continue;
-      }
       fr.atWordStart = false;
       i++;
       continue;
@@ -451,7 +453,7 @@ function scanSh(text) {
     if (fr.type === "backtick") {
       if (c === "\\") { i += 2; continue; }
       if (c === "`") { stack.pop(); i++; continue; }
-      if (c === "\n") { line++; i++; continue; }
+      if (c === "\n") { line++; i++; fr.atWordStart = true; continue; }
       if (c === " " || c === "\t") { fr.atWordStart = true; i++; continue; }
       if ("|&;()<>".includes(c)) { fr.atWordStart = true; i++; continue; }
       if (c === "#" && fr.atWordStart) {
@@ -557,6 +559,7 @@ function scanAwk(text) {
   let i = 0;
   let prevSig = "";
   let prevWord = "";
+  let atWordStart = true; /** per-character tracking: `#` comments only after word boundaries */
 
   const regexAllowed = () => {
     if (prevSig === "") return true;
@@ -569,8 +572,8 @@ function scanAwk(text) {
 
   while (i < n) {
     const c = text[i];
-    if (c === "\n") { line++; i++; prevSig = ""; prevWord = ""; continue; }
-    if (c === " " || c === "\t" || c === "\r") { i++; continue; }
+    if (c === "\n") { line++; i++; prevSig = ""; prevWord = ""; atWordStart = true; continue; }
+    if (c === " " || c === "\t" || c === "\r") { atWordStart = true; i++; continue; }
     if (i === 0 && c === "#" && text[1] === "!") {
       let j = text.indexOf("\n", i);
       if (j < 0) j = n;
@@ -579,14 +582,14 @@ function scanAwk(text) {
       continue;
     }
     if (c === "#") {
-      const wordStart = prevSig === "" || /[ \t;,{(\n]/.test(prevSig) || prevSig === "\n";
-      if (wordStart) {
+      if (atWordStart) {
         let j = text.indexOf("\n", i);
         if (j < 0) j = n;
         spans.push({ start: i, end: j, line, kind: "comment" });
         i = j;
         continue;
       }
+      atWordStart = false;
       prevSig = "#";
       i++;
       continue;
@@ -599,6 +602,7 @@ function scanAwk(text) {
         j++;
       }
       i = j < n ? j + 1 : n;
+      atWordStart = false;
       prevSig = '"';
       prevWord = "";
       continue;
@@ -616,10 +620,12 @@ function scanAwk(text) {
       if (closed) {
         while (j < n && /[a-zA-Z]/.test(text[j])) j++;
         i = j;
+        atWordStart = false;
         prevSig = "regex";
         prevWord = "";
         continue;
       }
+      atWordStart = false;
       prevSig = "/";
       i++;
       continue;
@@ -629,9 +635,11 @@ function scanAwk(text) {
       while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
       prevWord = text.slice(i, j);
       prevSig = "word";
+      atWordStart = false;
       i = j;
       continue;
     }
+    atWordStart = /[;,{(]/.test(c); /** metachars reopen word-start; `}` and operators do not */
     prevWord = "";
     prevSig = c;
     i++;
@@ -699,7 +707,18 @@ function scanYaml(text) {
     if (inDq) carriedQuote = '"';
 
     if (commentAt >= 0) {
-      spans.push({ start: lineStart + commentAt, end: lineStart + raw.length, line: lineNo, kind: "comment" });
+      /** Kept directive: the house-pinned `uses:` version annotation
+       *  (`uses: actions/x@<sha> # v1.2.3`) is machine-meaningful metadata,
+       *  not prose — same class as Dockerfile's `# syntax=`. */
+      const before = raw.slice(0, commentAt);
+      const commentText = raw.slice(commentAt).trim();
+      const isVersionPin = /^[\s-]*uses:\s*\S+@[0-9a-f]{40}\s*$/.test(before) && /^#\s*v\d+(\.\d+)*\s*$/.test(commentText);
+      spans.push({
+        start: lineStart + commentAt,
+        end: lineStart + raw.length,
+        line: lineNo,
+        kind: isVersionPin ? "directive" : "comment",
+      });
     }
 
     if (!carriedQuote) {

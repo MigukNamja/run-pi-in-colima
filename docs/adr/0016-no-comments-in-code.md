@@ -1,0 +1,136 @@
+# ADR-0016: No comments in code
+
+Date: 2026-11-01
+Status: accepted
+Supersedes: none
+Related: #277 (this ADR), #275 (experiment tooling defects), #273 (token-pruning experiment), #152 (single-list lesson), ADR-0015 (numbering)
+
+## Context
+
+Code comments in this repo are written for the model that reads the diff, not
+for the human who maintains the file: they restate commit messages, they rot
+out of sync with the code they annotate, and they consume tokens on every
+read. The #273/#275 experiment measured the cost and found the tooling class
+workable — but also found that a stripper that rewrites files is where the
+real risk lives (phantom lines, string-content rewrites, semantic breakage
+from stripped directives).
+
+The durable fix is not cleanup; it is **not creating comments**. That needs
+two mechanisms, because agents don't always listen:
+
+1. **Soft**: instructions to the agent (AGENTS.md), so well-behaved sessions
+   simply never write comments.
+2. **Hard**: a deterministic, local, token-free gate that blocks banned
+   comments at commit time regardless of what the agent believes.
+
+## Decision
+
+**The policy.** Code files carry no comments. Kept forms:
+
+- JSDoc `/** ... */` blocks — API documentation, including the test files'
+  `Seam:` headers (which migrate from `// Seam:` to `/** Seam: */` as files
+  are touched).
+- Shebangs (`#!` on line 1 of sh/js/py/awk).
+- Dockerfile parser directives (`# syntax=`, `# escape=`) in the leading
+  region.
+- YAML version pins on `uses:` lines (`uses: owner/action@<sha> # v1.2.3`) —
+  machine-meaningful pin metadata required by house convention, not prose.
+
+Banned: everything else — `//`, non-doc `/* ... */`, `#` in any in-scope
+language. Rationale moves to commit messages, `GLOSSARY.md`, and
+`docs/adr/`.
+
+**Scope.** In scope: `js` (js/mjs/cjs/jsx/ts/mts/cts/tsx), `sh`, `py`, `awk`,
+`yaml`, `Dockerfile*`, including `*.tpl` templates (rendered output inherits
+the policy). Out of scope (single-owner list in `bin/lib/nocomments.mjs`):
+`.md`, `.json`, `.golden`, `test/golden/`, `test/fixtures/`, dotignore files,
+`.env*`, `*.toml`, lockfiles, coverage, logs, and binaries. Extensionless
+files (e.g. `.githooks/pre-commit` itself) are out of scope by the same
+extension rule — gate scripts must explain their own fail-closed behavior to
+humans, and the hook cannot gate its own host.
+
+**Scoping by added lines.** The gate judges only the lines a commit ADDS
+(staged diff for the hook; `merge-base` diff for CI). The ~10k existing
+comment lines are legacy: they fade as files are touched, and re-adding a
+moved comment line IS flagged (it is a new line). Whole-file modes exist for
+audits (`check [--all | files]`, `fix --dry-run`), not for the gate.
+
+**The tool.** `bin/lib/nocomments.mjs` — node stdlib only, offline, no
+tokens. Per-language lexers, each rule pinned by differential fixtures
+against the real interpreter (bash `-n` verdicts, awk syntax errors, node
+`--check`, python3 `tokenize`/`ast`) in `test/nocomments.test.mjs`:
+
+- sh/awk: `#` starts a comment only at word start (after whitespace or a
+  shell metachar) and outside quotes/heredocs — `foo=bar#baz`, `$#`,
+  `${v#p}`, `${v/#p/r}`, `$((16#ff))` are literal (all verified against the
+  real interpreters; awk `print 1#2` is a syntax error, exactly like bash).
+- js/ts: strings, template literals (with `${}` recursion), and regex
+  literals tracked; `/**` kept, other `/*` banned.
+- py: python3's own `tokenize` emits COMMENT tokens; docstrings are strings
+  and never touched.
+- yaml: `#` after whitespace outside quotes; block scalars (`|`, `>`) are
+  data — their contents are never findings.
+- Dockerfile: line-initial `#` only (trailing `#` is instruction text).
+
+**The gate.** `.githooks/pre-commit` runs `check --staged` for agentic
+commits (behind the same `PI_CODING_AGENT` marker early-exit as the
+gitleaks gate; manual terminal commits are exempt by the same doctrine;
+`pre-merge-commit` exec's pre-commit so merges inherit it), inserted BEFORE
+the gitleaks `exec` line (which replaces the process). Fail-closed: a
+missing node or script blocks the commit. CI backstop:
+`.github/workflows/comment-gate.yml` runs `check --base` on every PR and
+push — CI is the floor, exactly like the secret-scan workflow.
+
+**The fix mode.** `fix [--dry-run]` strips banned comments in place, but it
+is a reviewed convenience, never the enforcement: every rewritten file must
+re-scan clean AND pass the strongest available parser check — python: the
+`ast.dump` of original and stripped must be identical; sh: `bash -n`; js:
+`node --check`; ts: esbuild transformSync when the devDependency imports
+(skipped with a note otherwise). Any failure restores the original bytes.
+Two refusals carry the #275 lessons: stripping is refused for `// @ts-*`
+directives (silently re-enabling a suppressed diagnostic is a semantic
+change parser checks cannot catch) and full-line removal removes exactly the
+comment lines, newline included — no phantom blanks, no trailing-space
+residue; string/template contents are structurally unreachable.
+
+## Considered options
+
+- **Strip on commit automatically** — rejected: the gate must never rewrite
+  files it gates; a `--fix` the human runs and reviews keeps the failure
+  modes visible (#275's defects were all fix-mode defects).
+- **Ban whole files at once** (fail on any legacy comment) — rejected: it
+  would freeze ~10k lines of work behind a big-bang migration for zero
+  policy value; added-lines scoping fades the legacy naturally.
+- **Lint the working tree instead of the index** — rejected: partial staging
+  (`git add -p`) would report lines the commit does not contain; the gate
+  reads the index (fallback to worktree only for intent-to-add entries).
+- **A grep-based checker** — rejected: every rule that matters (`#` in
+  arithmetic, hash-in-strings, heredoc bodies, regex literals, block
+  scalars) is context-sensitive; the differential-fixture lexer is the
+  smallest honest implementation. Its known conservative misses (shell
+  heredocs inside `$()` are handled, but `${x:-"}"}`-style quoting inside
+  parameter expansion, YAML flow collections spanning lines around quotes,
+  and JS regex-literal corner cases like regex-after-`}` read as division)
+  all fail toward NOT reporting.
+- **Exempt `.tpl` templates** — rejected: rendered output is shipped code;
+  comments there would violate the policy in every provisioned repo.
+
+## Consequences
+
+- New agentic commits cannot add banned comments; the commit either drops
+  them into the commit message / GLOSSARY.md / docs/adr/ or the human lands
+  them manually (exempt flow, CI still catches).
+- Existing comments (~10k lines) remain until each file is touched; the
+  audit surface is `check --all` / `fix --dry-run --all`.
+- `@ts-` directives cannot be auto-stripped; the rare file that has one needs
+  a human decision. The coherent path: TS honors directives in JSDoc form
+  (`/** @ts-expect-error */`), which is a kept form — a file reaching for the
+  banned `// @ts-ignore` should convert to the JSDoc form or restructure.
+  `check` flags the `//` form (commit blocked); `fix` refuses the rewrite.
+- The gate's exclusion list and language map live in exactly one place
+  (`bin/lib/nocomments.mjs`); the hook and workflow call the tool and never
+  re-derive them (#152).
+- The complexity baseline (`graphscan.py`, `*.sh` universe) is unaffected;
+  the new module carries its own owner test via the coverage map.
+- Renderer templates keep the policy at render time: templates are in
+  scope, so generated repos inherit comment-free shipped code.
