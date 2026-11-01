@@ -1,32 +1,3 @@
-// Seam: nothing lints .github/workflows/*.yml (#143) — the guard is the
-// dedicated `workflow-lint` workflow (all-branches trigger, no node) plus the
-// same lint step in test.yml right after checkout.
-//
-// The incident this closes (#139, run 39490070314): both workflow files were
-// broken in one commit with YAML mistakes invisible in review (a bare
-// `skip: the` reading as a mapping; a quoted scalar followed by more words),
-// and the run came back conclusion `failure`, ZERO JOBS, no log at all. The
-// #139 guard could not report it — that guard reads the suite's TAP log, and
-// a run with no jobs never produces one. Neither npm test nor secret-scan
-// parses these files.
-//
-// The subtlety that decides the placement: a lint step that lives ONLY in
-// test.yml cannot report a broken test.yml — GitHub never starts the run, so
-// the step never executes. The property that must hold instead: for every
-// workflow file, some OTHER workflow still starts and lints the directory.
-// Coverage table (asserted as closure below, not as a hardcoded count):
-//
-//   broken file       | run that reports it, with a readable log
-//   ------------------+------------------------------------------
-//   test.yml          | workflow-lint
-//   workflow-lint.yml | test.yml
-//   secret-scan.yml   | test.yml and workflow-lint
-//
-// Misses: the runner's behaviour (the pinned asset fetching, actionlint
-// actually parsing the files) — that is what the CI runs show; the negative
-// control on a throwaway branch (#143 AC) is the proof. No network, no
-// binary, no YAML parser here: package.json gains no dependency, the suite
-// stays offline, and expression-level mistakes stay actionlint's job.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -41,8 +12,6 @@ const TEST_YML = join(WORKFLOWS, "test.yml");
 const readWorkflows = () =>
   readdirSync(WORKFLOWS).sort().map((name) => ({ name, text: readFileSync(join(WORKFLOWS, name), "utf8") }));
 
-// A workflow "lints the directory" when it both installs the shared pin and
-// runs the binary — the run is what produces the readable log.
 const lintsWorkflows = ({ name, text }) =>
   text.includes("./.github/actions/install-actionlint") && text.includes("$ACTIONLINT_BIN");
 
@@ -55,8 +24,6 @@ test("the actionlint pin lives once under .github/ — version, asset, sha256, a
   assert.equal(assets.length, 1, "exactly one pinned asset filename — note amd64, unlike gitleaks' x64");
   assert.equal(shas.length, 1, "exactly one 64-hex sha256");
   assert.match(action, /ACTIONLINT_BIN/, "the action must export ACTIONLINT_BIN for the later steps");
-  // Every workflow goes through the shared action, so none carries a copy of
-  // any of the three pin facts — a split ruleset would be silent.
   for (const { name, text } of readWorkflows()) {
     assert.ok(!/1\.7\.7|actionlint_.*\.tar\.gz|\b[0-9a-f]{64}\b/.test(text), `${name} must not carry its own copy of the actionlint pin — use ./.github/actions/install-actionlint`);
   }
@@ -101,9 +68,6 @@ test("triggers: every linting workflow fires on every branch push (the #139 shap
   const linters = readWorkflows().filter(lintsWorkflows);
   assert.ok(linters.length > 0, "no workflow lints the workflows — see the closure test's message");
   for (const { name, text } of linters) {
-    // Both YAML spellings: the flow list (branches: ["**"]) and the block
-    // list (branches:\n- "**"). test.yml carries comments between the
-    // pull_request and push keys, so only the push/branches pair is anchored.
     assert.match(
       text,
       /push:\s*\n\s*branches:(?:\s*\n\s*-\s*["']?\*\*["']?|\s*\[["']?\*\*["']?\])/,

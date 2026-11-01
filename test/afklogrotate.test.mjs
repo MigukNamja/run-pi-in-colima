@@ -1,20 +1,3 @@
-// Seam: the AFK human-log rotation (#233) — bin/lib/afklogrotate.sh, sourced
-// by bin/afk.sh and called right after the run-end report appends (its
-// console view is the filtered echo, #263), gated on the child's exit 0. A
-// successful run moves the finished
-// decorated log to a timestamped archive (keep-last-10 pruning) and leaves a
-// one-line pointer, so no launch starts against a previous run's transcript;
-// failure paths rotate nothing (the launcher's RC gate owns that). Everything
-// here is exercisable offline: fixture log dirs under tmp, PATH stubs for the
-// failure injection (a failing mv/rm, a frozen date — the same stub-shadows-
-// the-host pattern test/afkreport.test.mjs uses for gh), and a real `tail -F`
-// for the held-tail acceptance check.
-//
-// Contract pinned hardest: rotation is evidence-safe. The archive is
-// byte-identical to the finished log, the pointer line is the log's entire
-// remaining content, the prune never touches anything outside afk-*.log, and
-// every failure degrades to a warning — afklogrotate_run returns 0 no matter
-// what, because the launcher's exit code must keep reflecting the run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,8 +7,6 @@ import { join, resolve } from "node:path";
 
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh");
 
-// The fixture transcript mirrors the real log's shape: launcher header, a
-// decorated banner line, the run-end report.
 const RUN_CONTENT = [
   "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
   "▶ AFK RUN — image sandcastle:fixture",
@@ -42,9 +23,6 @@ function makeDir() {
   return { dir, logs };
 }
 
-// Run a snippet with the module sourced. `stub` is an optional dir prepended
-// to PATH (shadowing the host's date/mv/rm for deterministic failure and
-// collision injection).
 function run(dir, script, { stub = null } = {}) {
   const env = { ...process.env };
   if (stub) env.PATH = `${stub}:${process.env.PATH}`;
@@ -55,8 +33,6 @@ function run(dir, script, { stub = null } = {}) {
   );
 }
 
-// A `date` stub frozen at one second: the archive timestamp is deterministic
-// (collision tests), while the pointer's date keeps the real format.
 function makeDateStub() {
   const dir = mkdtempSync(join(tmpdir(), "afklogrotate-date-"));
   writeFileSync(
@@ -122,8 +98,6 @@ test("#233 rotate: a same-second collision suffixes rather than clobbers (afk-<t
   const { dir, logs } = makeDir();
   const stub = makeDateStub();
   try {
-    // Two rotations inside the stub's frozen second — the accepted concurrent-
-    // runs mode. The first takes the base name, the second must not clobber it.
     writeFileSync(join(logs, "afk.log"), "first run\n");
     const r1 = run(dir, "afklogrotate_rotate logs/afk.log", { stub });
     assert.equal(r1.status, 0, r1.stderr);
@@ -134,7 +108,6 @@ test("#233 rotate: a same-second collision suffixes rather than clobbers (afk-<t
     assert.equal(r2.stdout.trim(), "logs/afk-20260101-120000-2.log", "the collision must be suffixed, never clobbered");
     assert.equal(readFileSync(join(logs, "afk-20260101-120000.log"), "utf8"), "first run\n", "the first archive survives");
     assert.equal(readFileSync(join(logs, "afk-20260101-120000-2.log"), "utf8"), "second run\n");
-    // A pre-existing target collides the same way.
     writeFileSync(join(logs, "afk.log"), "third run\n");
     const r3 = run(dir, "afklogrotate_rotate logs/afk.log", { stub });
     assert.equal(r3.status, 0, r3.stderr);
@@ -173,7 +146,6 @@ test("#233 prune: the 10 most recent afk-*.log archives survive; an 11th rotatio
     assert.equal(left.length, 10, "exactly 10 archives remain");
     assert.equal(left[0], "afk-20260101-120002.log", "the oldest archive is gone (name order = age order)");
     assert.equal(left[9], "afk-20260101-120011.log", "the newest archive survives");
-    // Fewer than keep → a no-op that must not delete anything.
     const r2 = run(dir, "afklogrotate_prune logs");
     assert.equal(r2.status, 0, r2.stderr);
     assert.equal(readdirSync(logs).length, 10, "a second prune at the boundary deletes nothing");
@@ -246,8 +218,6 @@ test("#233 run: the launcher entry never fails — rotate/prune failures degrade
   const { dir, logs } = makeDir();
   const stub = makeFailStub("rm");
   try {
-    // A log to rotate (rotate succeeds) + enough archives to force a failing
-    // prune: run() must still return 0 — the run's exit code reflects the run.
     for (let i = 1; i <= 11; i++) {
       writeFileSync(join(logs, `afk-20260101-1200${String(i).padStart(2, "0")}.log`), `archive ${i}\n`);
     }
@@ -266,9 +236,6 @@ test("#233 run: the launcher entry never fails — rotate/prune failures degrade
 test("#233 acceptance: a tail -F held across a rotation shows the pointer line appear, without re-pointing", () => {
   const { dir, logs } = makeDir();
   try {
-    // The human's habit (#179): tail -F afk.log, held from mid-run past the
-    // rotation. -F follows by name, so the rename+recreate must surface the
-    // pointer line in the held tail's output (POSIX rename semantics).
     writeFileSync(join(logs, "afk.log"), RUN_CONTENT);
     const script = [
       "set -u",

@@ -1,26 +1,3 @@
-// Seam: the shipped-files manifest's single owner, bin/lib/shipmanifest.sh
-// (#59, #152 phase C1) — one list of every file the installer installs into
-// the target repo OUTSIDE .sandcastle/ (that directory is removed wholesale
-// by --clean, so scaffold contents never appear in the manifest). Three
-// consumers, one list, all calling the module:
-//   1. the provisioning writer — afkslice.sh's ship step calls shipmanifest_
-//      ship (adding to the list IS adding the writer — the #161 class is
-//      structurally dead); the post-provision verify loop (launchers phase)
-//      calls shipmanifest_verify and dies if any entry is missing;
-//   2. the --clean uninstaller — removal calls shipmanifest_remove, so
-//      uninstall removes exactly the manifest entries (the hand-copied
-//      predecessor missed bin/lib/herdrrelease.sh, so the file survived
-//      uninstall and the empty bin/lib lingered);
-//   3. the --clean dirty-install confirm — the gate calls shipmanifest_
-//      present; any present entry triggers the prompt.
-//
-// Catches: manifest drift (a shipped file known to the writer but not the
-// manifest or vice versa), the herdrrelease.sh-survives-clean regression,
-// a --clean that leaves shipped files or the bin/lib dir behind, a confirm
-// gate that ignores shipped files, a second definition of the shipped set,
-// docs that enumerate a stale subset of it.
-// Misses: runtime provisioning behavior (needs docker) — covered by the
-// installer's own post-provision verify loop.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -41,14 +18,14 @@ const EXPECTED_SHIPPED = [
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
   "bin/lib/imagebuild.sh",
-  "bin/lib/pimirror.sh",   // ADR-0010, #153: host-version pins for both images
-  "bin/lib/nodedeps.sh",    // #138: shared-node_modules platform guard
-  "bin/lib/tsname.sh",      // #242: tailnet-name label sanitizer
-  "bin/lib/afksync.sh",     // #162: failed-sync recovery guide
-  "bin/lib/afklog.awk",     // #179: AFK run-log decorator (awk, host-side)
-  "bin/lib/afkmark.mjs",    // #266: byte-window marker re-chunker (node, file-tail-only)
-  "bin/lib/afkreport.sh",   // #181: deterministic run-end issue report
-  "bin/lib/afklogrotate.sh", // #233: rotate the finished AFK log at successful run end
+  "bin/lib/pimirror.sh",
+  "bin/lib/nodedeps.sh",
+  "bin/lib/tsname.sh",
+  "bin/lib/afksync.sh",
+  "bin/lib/afklog.awk",
+  "bin/lib/afkmark.mjs",
+  "bin/lib/afkreport.sh",
+  "bin/lib/afklogrotate.sh",
 ];
 
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {
@@ -66,12 +43,6 @@ test("manifest is defined exactly once and matches the shipped set (#59, #152 C1
 });
 
 test("#152 C1 the writer IS the manifest — the launchers stay rendered, not copied", () => {
-  // The #161 pin scanned four modules for literal cp lines; the ship step is
-  // now one module iterating the one list, so that scan would be a tautology.
-  // The lib-entry writer half is behavioral: "shipmanifest_ship copies every
-  // lib entry" below. What stays static here: the launcher entries must keep
-  // their render_template writers in the launchers phase (they are rendered,
-  // never copied).
   const src = readFileSync(PHASE, "utf8");
   for (const f of EXPECTED_SHIPPED) {
     if (f.startsWith("bin/lib/")) continue;
@@ -82,7 +53,6 @@ test("#152 C1 the writer IS the manifest — the launchers stay rendered, not co
   }
 });
 
-// --- the module, driven offline (die/info are the host helpers, stubbed) ----
 
 function runModule({ cwd, call }) {
   return spawnSync(
@@ -128,8 +98,6 @@ test("shipmanifest_ship copies every lib entry byte-identical, skips the rendere
     for (const f of ["bin/afk.sh", "bin/tui.sh"]) {
       assert.ok(!existsSync(join(dir, f)), `${f} is rendered by the launchers phase — the ship step must not copy it`);
     }
-    // Re-run with SRC_DIR pointing at the target's own bin: the same-file
-    // guard must make every cp a no-op (set -e would abort an unguarded run).
     const r2 = runModule({ cwd: dir, call: `shipmanifest_ship "${join(dir, "bin")}"` });
     assert.equal(r2.status, 0, `re-run must be a same-file no-op: ${r2.stderr}`);
   } finally {
@@ -140,7 +108,6 @@ test("shipmanifest_ship copies every lib entry byte-identical, skips the rendere
 test("shipmanifest_ship dies hard when a manifest entry has no source file", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-missing-"));
   try {
-    // SRC_DIR with no lib/ at all: the first lib entry has no source.
     const r = runModule({ cwd: dir, call: `shipmanifest_ship "${dir}"` });
     assert.notEqual(r.status, 0, "a manifest entry with no source must fail the run, not silently skip");
   } finally {
@@ -194,7 +161,6 @@ test("shipmanifest_remove: removes every present entry with pinned reporting, em
     assert.ok(!existsSync(join(dir, "bin", "lib")), "emptied bin/lib must not linger");
     assert.match(r.stdout, /removed bin\/afk\.sh \(launcher — bin\/init-repo\.sh itself is kept\)/);
     assert.match(r.stdout, /removed bin\/lib\/nodedeps\.sh \(launcher helper shipped by the installer\)/);
-    // Absent entries are skipped silently — the removal leg is idempotent.
     const r2 = runModule({ cwd: dir, call: "shipmanifest_remove" });
     assert.equal(r2.status, 0, r2.stderr);
     assert.equal(r2.stdout, "", "second removal must be a silent no-op");
@@ -203,7 +169,6 @@ test("shipmanifest_remove: removes every present entry with pinned reporting, em
   }
 });
 
-// --- the wiring: one owner, three consumers, no second definition ----------
 
 test("the shipped set has one definition; the clean leg consumes the module (#152 C1)", () => {
   const src = readFileSync(INSTALLER, "utf8");
@@ -212,8 +177,6 @@ test("the shipped set has one definition; the clean leg consumes the module (#15
     /^source "\$SCRIPT_DIR\/lib\/shipmanifest\.sh" \|\| \{ printf '%s\\n' "ERROR: missing/m.test(src),
     "init-repo must source shipmanifest.sh with the hard-exit guard (the clean leg's safety depends on it)",
   );
-  // The clean leg lives in bin/lib/clean.sh since #152 phase C2 — the
-  // consumption pins follow the call sites, not the old inline location.
   const csrc = readFileSync(CLEAN, "utf8");
   assert.ok(csrc.includes("shipmanifest_present"), "the --clean confirm gate must consume the module");
   assert.ok(csrc.includes("shipmanifest_remove"), "the --clean removal leg must consume the module");
@@ -229,8 +192,6 @@ test("all three consumers read the one owner, not hand-copied lists (#59, #152 C
     csrc.includes("shipmanifest_present") && csrc.includes("shipmanifest_remove"),
     "the clean leg (gate + removal) must consume the module — no hand-copied shipped list",
   );
-  // Scan every file that could grow a hand-copied list, including the
-  // installer that used to hold the inline leg.
   const loops = lsrc + asrc + csrc + readFileSync(INSTALLER, "utf8");
   assert.ok(
     !/for f in \$\{SHIPPED_FILES\[@\]/.test(loops),
@@ -255,7 +216,6 @@ test("the docs defer to the module as the single owner — stale enumerations go
   );
 });
 
-// --- behavioral: the real --clean path against a staged fixture ---------------
 
 function makeFixture({ withHerdrrelease = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "shipped-fixture-"));

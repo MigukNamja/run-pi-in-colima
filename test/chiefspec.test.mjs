@@ -1,12 +1,3 @@
-// Seam: the Chief bridge spike spec (docs/specs/chief-bridge.md, build ticket
-// #248, map #252). The spec is the contract the implementation ticket builds
-// against, so its non-negotiables are locked here before anything builds:
-// the v1 scope sentence (command own crew / observe others / never relay),
-// the step-0 verification of the installed herdr's scoped report credential
-// with the Appendix-A-shaped synthesis fallback, the D1–D3 decisions (manual
-// start, chief nouns, static allowlist + audit-log precondition), the
-// read-only pull-based universe feed (herdr census + pi-session tails), and
-// the timeboxed go/no-go with the owner's kill criterion.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

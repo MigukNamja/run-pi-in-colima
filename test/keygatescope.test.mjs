@@ -1,16 +1,3 @@
-// Seam: GH_TOKEN's SCOPE class (bin/lib/keygate.sh) — ADR-0012 §4 (§5 classifies).
-//
-// The fine-grained PAT is the sandbox's ONLY credential: it pushes this repo
-// and calls its API, and nothing else. The token sitting in .sandcastle/.env
-// is what determines the sandbox's real blast radius,
-// and the widest kind is the one you get by accident: `gh auth login` leaves a
-// gho_ OAuth token that acts as you across every repo you can reach. Nothing in
-// the pipeline used to look at the token's shape at all, so a sandbox built
-// around a repo-scoped key could still rename every repository you own.
-//
-// Spec: classify by prefix only (never the value), report fine-grained as fine,
-// warn by name on each account-wide class, and never refuse — a working token
-// must not block provisioning.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,9 +16,6 @@ function bash(script, args = []) {
   });
 }
 
-// Token-shaped literals are assembled at runtime ON PURPOSE: the commit gate's
-// github-pat/oauth/app rules fire on the shape, and an allowlist entry here
-// would exempt the exact patterns this file exists to classify.
 const P = {
   fine: "github" + "_pat_",
   personal: "gh" + "p_",
@@ -74,9 +58,6 @@ test("fine-grained names the KIND, and never asserts the repository selection (#
   assert.equal(r.status, 0);
   assert.match(r.out, /fine-grained/, "names the kind it found");
   assert.ok(!/ACCOUNT-WIDE/.test(r.out), "no warning for the right kind");
-  // The prefix proves the kind, not the width: a fine-grained PAT can be issued
-  // for all repositories. The old text claimed "repo-scoped API access", which
-  // the classifier cannot know — the ticket's whole finding.
   assert.ok(
     !/repo-scoped API access/.test(r.out),
     "must not claim the selection was verified — the prefix cannot show which repositories the token is scoped to",

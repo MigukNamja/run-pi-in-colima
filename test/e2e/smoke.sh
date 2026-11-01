@@ -56,7 +56,6 @@ IMG_TUI=""
 IMG_AFK=""
 cleanup() {
   local rc=$?
-  # Best-effort image removal (the builds are the expensive part; a leftover
   # tag from a crashed run would be silently REUSED by docker, not rebuilt —
   # the freshness check keys on the hash file inside the fixture, which dies
   # with it, so a leftover image must not survive the run).
@@ -70,13 +69,10 @@ trap cleanup EXIT INT TERM
 step() { printf '[e2e] %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-# --- fixture: throwaway git repo + throwaway HOME (fake pi config + git identity) ---
 step "1/5 fixture + throwaway HOME (fake pi provider config, generated key material)"
 mkdir -p "$FIXTURE" "$SMOKE_HOME/.pi/agent"
 git -C "$FIXTURE" init -q -b main
 
-# The host config the §6 gate reads: same shape the offline suites fixture
-# (keygatephase), one provider whose key is an env reference.
 cat > "$SMOKE_HOME/.pi/agent/models.json" <<'JSON'
 {
   "providers": {
@@ -88,13 +84,9 @@ cat > "$SMOKE_HOME/.pi/agent/models.json" <<'JSON'
   }
 }
 JSON
-# Git identity lives in the throwaway HOME (never the host's global config).
 git config --file "$SMOKE_HOME/.gitconfig" user.email e2e-smoke@example.invalid
 git config --file "$SMOKE_HOME/.gitconfig" user.name "E2E Smoke"
 
-# Key material generated at RUNTIME — no secret-shaped literal ships in this
-# file, nothing to leak, nothing to rotate. Random hex satisfies the gate's
-# non-placeholder rule; the probes never use the values.
 E2E_KEY="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 E2E_TOKEN="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 mkdir -p "$FIXTURE/.sandcastle"
@@ -102,7 +94,6 @@ umask 077
 printf 'GREENPT_API_KEY=%s\nGH_TOKEN=%s\n' "$E2E_KEY" "$E2E_TOKEN" > "$FIXTURE/.sandcastle/.env"
 umask 022
 
-# --- provisioning: the REAL installer, both slices, both image builds ---
 step "2/5 bin/init-repo.sh full provisioning (both image builds — minutes on first run)"
 PROVISION_LOG="$WORK/provision.log"
 if ! HOME="$SMOKE_HOME" bash "$INSTALLER" "$FIXTURE" >"$PROVISION_LOG" 2>&1; then
@@ -119,7 +110,6 @@ done
 [[ -f "$FIXTURE/.sandcastle/.env" ]] || fail ".env missing after provisioning (create-once must keep it)"
 step "    artifacts present (launchers, both Dockerfiles, runner files, staged models.json)"
 
-# --- launcher preflight: the rendered launchers' gate, run exactly as they run it ---
 step "3/5 launcher preflight matrix (envcheck + nodedeps, module-owned — same calls bin/tui.sh makes)"
 (
   cd "$FIXTURE" || exit 1
@@ -136,10 +126,7 @@ step "3/5 launcher preflight matrix (envcheck + nodedeps, module-owned — same 
 ) || fail "launcher preflight matrix failed on the provisioned fixture"
 step "    preflight passes (0600 .env, provider keys, GH_TOKEN, agreement, node_modules platform)"
 
-# --- entrypoint probes into BOTH built images ---
 step "4/5 entrypoint probes (interactive + AFK images, runtime UID, no secrets mounted)"
-# The tags the runner files pin — the single source of truth, parsed exactly
-# the way the launchers parse it (image_tag_from_runner).
 # shellcheck disable=SC1091
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui" || fail "cannot parse the interactive image tag from .sandcastle/tui.mts"
 # shellcheck disable=SC1091
@@ -151,7 +138,7 @@ docker image inspect "$IMG_TUI" >/dev/null 2>&1 || fail "interactive image $IMG_
 docker image inspect "$IMG_AFK" >/dev/null 2>&1 || fail "AFK image $IMG_AFK not in the daemon after provisioning"
 
 UID_GID="$(id -u):$(id -g)"
-probe() { # probe IMAGE SCRIPT LABEL
+probe() {
   docker run --rm --entrypoint sh --user "$UID_GID" -e HOME=/home/agent "$1" -c "$2" >/dev/null 2>&1 \
     || fail "$3 probe failed — inspect with: docker run --rm --entrypoint sh $1 -c '$2'"
 }
@@ -162,8 +149,6 @@ done
 probe "$IMG_TUI" 'pi --version' "interactive ($IMG_TUI): pi runs as the runtime user"
 probe "$IMG_AFK" 'gh --version && [ "$(git config --system --get credential.helper)" = sandcastle ]' \
   "AFK ($IMG_AFK): gh CLI + ADR-0012 credential helper configured"
-# The helper answers ONLY for github.com (offline probes: git credential fill
-# never touches the network — it consults the configured helper).
 probe "$IMG_AFK" 'printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=e2e-probe git credential fill | grep -q "password=e2e-probe"' \
   "AFK ($IMG_AFK): credential helper answers github.com from GH_TOKEN"
 probe "$IMG_AFK" 'printf "protocol=https\nhost=example.com\n\n" | GH_TOKEN=e2e-probe git credential fill | grep -q . && exit 1 || exit 0' \

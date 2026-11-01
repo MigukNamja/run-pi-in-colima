@@ -1,15 +1,3 @@
-// The push-straggler check (#260) — .github/scripts/straggler-close.sh run by
-// .github/workflows/straggler-close.yml on every push to main.
-//
-// Why it exists: #260 made closure launcher-owned — a close must imply
-// merged — and deliberately fail-soft: a failed or hung gh call at a landed
-// boundary leaves the issue open even though its commits reached main. The
-// report says so ("the push straggler check closes it after the next
-// landing"); this script is that check. The tests pin its behavior offline
-// against a fake `gh` over a scratch git repo: the exact close vocabulary,
-// idempotence on re-push, the state-unavailable degradation, the subject
-// parser's whole-number guard, and the workflow's wiring (trigger,
-// permissions, token, never-fails-the-run).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -37,9 +25,6 @@ function makeRepo() {
   return { dir, git };
 }
 
-// A fake gh that records every invocation (one JSON argv array per line) and
-// answers `issue view` from a {number: state} fixture; `issue close` records
-// and succeeds unless GH_FAIL_NUMBERS names the issue.
 function makeGhStub(dir, states, { failClose = [] } = {}) {
   const record = join(dir, "gh-calls.jsonl");
   writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
@@ -72,7 +57,6 @@ process.exit(2);
 }
 
 function runScript(repo, before, after, ghEnv) {
-  // The stub gh sits in the scratch repo dir — PATH must shadow the host's.
   const env = { ...process.env, PATH: `${repo}:${process.env.PATH}`, ...ghEnv };
   return spawnSync("bash", [SCRIPT, before, after], { cwd: repo, encoding: "utf8", env });
 }
@@ -93,7 +77,7 @@ test("#260 straggler: a landed `#<n>:` subject on an OPEN issue is closed, with 
     const head = git("rev-parse", "HEAD");
     const gh = makeGhStub(dir, { 260: "OPEN" });
     const r = runScript(dir, base, head, gh.env);
-    assert.equal(r.status, 0, r.stderr); // never fails the workflow
+    assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(closeTargets(gh.record), ["260"], "exactly the landed issue is closed");
     const [comment] = commentsOf(gh.record);
     assert.match(comment, /Closed on merge: 1 commit with `#260:` subjects reached main at /);
@@ -132,9 +116,7 @@ test("#260 straggler: tracker state unavailable → the issue stays open, the ru
     const base = git("rev-parse", "HEAD");
     git("commit", "-q", "--allow-empty", "-m", "#260: landed but the tracker lied");
     const head = git("rev-parse", "HEAD");
-    const gh = makeGhStub(dir, {}); // no state entry → the stub prints OPEN... use a failing view instead
-    // A view that fails (the hung/broken-gh degradation): stub exits 2 on view
-    // — the script treats any non-OPEN answer as unavailable and moves on.
+    const gh = makeGhStub(dir, {});
     writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
 const fs = require("fs");
 fs.appendFileSync(process.env.STRAGGLER_RECORD, JSON.stringify(process.argv.slice(2)) + "\\n");
@@ -200,8 +182,6 @@ test("#260 straggler: an all-zeros before (new branch) degrades to the single pu
   }
 });
 
-// ---------------------------------------------------------------------------
-// Wiring: the workflow that runs the script.
 
 test("#260 straggler workflow: push-to-main trigger, issues:write on the default token, never fails the run", () => {
   const names = readdirSync(WORKFLOWS).sort();

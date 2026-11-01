@@ -1,26 +1,3 @@
-// Seam: the installer's models-file phase (slice ④ of the installer split,
-// #130 — the shape slices ①–③ proved in bin/lib/afkslice.sh,
-// bin/lib/interactiveslice.sh and bin/lib/launchers.sh). The shared baked
-// models.json work moves from bin/init-repo.sh into bin/lib/modelsfile.sh
-// (installer-private: never shipped, never in the manifest), behind ONE
-// entry function:
-//
-//   phase_models_file
-//
-// Explicit args in: none — the phase's inputs are the config globals
-// (MODELS_SRC for the host config), documented in the module header. The
-// orchestration is verbatim: pk_translate → the clean-classification re-parse
-// of the copy (the #125 settled interface: PK_REFUSAL_TEXT) → pk_report →
-// write-or-discard per PK_REPORT_WRITE → atomic replace (mv, never cp).
-// Globals OUT are pinned by #96/#109: MODELS_FILE must survive the phase's
-// return — the launchers' key-gate preflight names the staged file and the
-// re-provisioning report reads it. There is NO build verdict (ADR-0007): the
-// staged config is mounted at container start, not baked, so a provider or
-// advisor edit never invalidates an image build — MODELS_BUILD_INVALIDATED
-// and its --skip-build warning are gone.
-//
-// Offline proof: pure string work on fixture JSON (pk_translate is a node
-// one-shot; pk_report a cmp/comm) — no docker, no npm registry.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -60,9 +37,6 @@ function runPhase(repo, { host = "host-models.json" } = {}) {
     `MODELS_SRC=${JSON.stringify(join(repo, host))}`,
     `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "modelsfile.sh"))}`,
     "phase_models_file",
-    // The #96/#109 contract: MODELS_FILE must survive the phase's return —
-    // the launchers' key-gate preflight and the report read it after the
-    // phase returns. ADR-0007: no build verdict exists to read.
     'printf "MODELS_FILE=%s\\n" "$MODELS_FILE"',
     'if [[ -n "${MODELS_BUILD_INVALIDATED+x}" ]]; then echo "BUILD-VERDICT-PRESENT"; fi',
   ].join("\n");
@@ -82,8 +56,6 @@ test("#130: the translated copy's bytes — translate+pick pipeline, loopback sp
     assert.equal(doc.providers.loop.baseUrl, "http://host.docker.internal:8080/v1", "loopback host spliced; scheme/port/path preserved");
     assert.equal(doc.providers.ll.baseUrl, "http://169.254.1.5:9000", "link-local cannot be translated — verbatim");
     assert.equal(doc.providers.greenpt.apiKey, "${GREENPT_API_KEY}", "credentials pass verbatim (env-var references)");
-    // Byte determinism: the copy equals the translate+pick pipeline's own
-    // output for the same input (the module renders nothing bespoke).
     const again = spawnSync("bash", ["-c", [
       `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "providerkeys.sh"))}`,
       `pk_translate ${JSON.stringify(join(repo, "host-models.json"))} /tmp/mf-exp.json`,
@@ -117,16 +89,12 @@ test("#130: verdict buckets honoured — first writes, unchanged discards, conte
     const first = readFileSync(join(repo, ".sandcastle", "models.json"), "utf8");
     assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy may survive a write verdict");
 
-    // Re-run, same host set: PK_REPORT_WRITE=0 — the pending copy is
-    // discarded, the baseline stays byte-identical.
     ({ r } = runPhase(repo));
     assert.equal(r.status, 0, `unchanged re-run must succeed: ${r.stderr}`);
     assert.match(r.stdout, /unchanged — provider set still/, "the report collapses to one line when nothing changed");
     assert.equal(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8"), first, "a discard verdict must leave the baseline byte-identical");
     assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy may survive a discard verdict");
 
-    // Changed host set: the copy is written; ADR-0007 says the consequence is
-    // a next-launch effect, never an image rebuild.
     const changed = JSON.parse(JSON.stringify(HOST_CLEAN));
     changed.providers.extra = { baseUrl: "https://x.invalid", apiKey: "${EXTRA_API_KEY}", models: [{ id: "x-1" }] };
     writeFileSync(join(repo, "host-models.json"), JSON.stringify(changed, null, 2) + "\n");

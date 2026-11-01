@@ -1,27 +1,3 @@
-// Seam: bin/lib/interactivebuild.sh (#152 phase C4) — the installer's
-// interactive build + smoke battery (the last big inline block of the
-// installer split): the interactive secret-literal gate call site (spec §8)
-// plus everything from the build-if-needed decision (hash + pi-state
-// freshness, #60/#153) through the in-image smoke probes and the
-// hash/state commit, behind ONE entry function:
-//
-//   phase_interactive_build        (zero args, installer-private)
-//
-// Config globals in (pk_parse style, documented in the module header):
-// DF, IMAGE, SKIP_BUILD, NPM_EXTENSIONS, LOOSE_EXTENSIONS, PI_CONFIG_FILES,
-// ENV_FILE. Artifacts written: .sandcastle/.image-build-hash and
-// .sandcastle/.pi-state — ONLY after a fully verified build (a failed probe
-// must die before the hash write, so the next run retries). Host helpers
-// consumed, NOT defined here: die, info, warn (the caller provides them, as
-// everywhere in bin/lib).
-//
-// Offline proof: docker/npx/pi are stubbed on PATH (imagebuild.test.mjs
-// pattern) — the stubs prove call order and branch behavior, never docker
-// semantics; the hash formula and freshness predicates are already
-// interface-tested in test/imagebuild.test.mjs, so this suite pins the
-// BATTERY: skip decisions, probe order, forced-rebuild trigger, and the
-// write-after-verify discipline. The TDD arc: this suite was written FIRST
-// and was red until the phase landed (the shape test below is that proof).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -36,21 +12,13 @@ const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 
 const IMAGE = "sandcastle:c4fixture";
 
-// The rendered Dockerfile's pi-install loop line — the anchor pi_state_
-// packages parses (the real render comes from bin/lib/tpl/Dockerfile.tpl;
-// the parse itself is pinned there by test/imagebuild.test.mjs).
 const DF_LOOP = 'RUN cd /home/agent && for p in pkg-a pkg-b ; do pi install "npm:$p" --no-approve || exit 1; done';
 const DF_BYTES = Buffer.from(`FROM node:22-bookworm\n${DF_LOOP}\nCMD ["sleep", "infinity"]\n`);
 const EP_BYTES = Buffer.from("#!/bin/sh\nexec sleep infinity\n");
 
-// Deterministic expectations: the hash over HASH_INPUTS=("$DF"
-// .sandcastle/entrypoint.sh) in that order (cat f1 f2 | shasum -a 256), and
-// the manifest from the pi stub (1.2.3) + the fixture package.json (pkg-a
-// 9.9.9; pkg-b absent — no package.json).
 const EXPECTED_HASH = createHash("sha256").update(DF_BYTES).update(EP_BYTES).digest("hex");
 const EXPECTED_MANIFEST = "pi-core 1.2.3\npkg pkg-a 9.9.9\npkg pkg-b absent";
 
-// --- fixtures -----------------------------------------------------------------
 
 function fixtureRepo() {
   const dir = mkdtempSync(join(tmpdir(), "ibuild-"));
@@ -60,19 +28,12 @@ function fixtureRepo() {
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), "export const config = { model: 'x' };\n");
   mkdirSync(join(dir, "stub"), { recursive: true });
   mkdirSync(join(dir, ".tmp"), { recursive: true });
-  // docker stub: logs every call; image inspect exits 0 (the image "exists");
-  // run exits 1 only when an argument contains $DOCKER_RUN_FAIL (substring
-  // match — the -c probe scripts are single args), so a test can kill exactly
-  // one probe ("npm/node_modules" = the extensions probe, "list" = the pi-list
-  // probe; the -e env args use UPPERCASE _LIST names, so "list" is unambiguous).
   writeFileSync(
     join(dir, "stub", "docker"),
     [
       "#!/usr/bin/env bash",
       'line="docker $*"; printf \'%s\\n\' "${line//$\'\\n\'/ }" >> "$DOCKER_LOG"',
       'if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then exit 0; fi',
-      // #225: the stop-path probe's State.ExitCode read — the stub container
-      // "trapped cleanly" (exit 0); a real SIGKILL would report 137.
       'if [ "$1" = "inspect" ] && [ "$2" = "--format={{.State.ExitCode}}" ]; then printf "0\\n"; exit 0; fi',
       'if [ "$1" = "run" ] && [ -n "${DOCKER_RUN_FAIL:-}" ]; then',
       '  for a in "$@"; do case "$a" in *"$DOCKER_RUN_FAIL"*) exit 1 ;; esac; done',
@@ -80,10 +41,7 @@ function fixtureRepo() {
       "exit 0",
     ].join("\n"),
   );
-  // npx stub: the sandcastle build "happened"
   writeFileSync(join(dir, "stub", "npx"), '#!/usr/bin/env bash\nprintf \'%s\\n\' "npx $*" >> "$NPX_LOG"\nexit 0\n');
-  // pi stub: host-side pi_state_manifest probes `pi --version` only (the
-  // in-image probes go through the docker stub).
   writeFileSync(
     join(dir, "stub", "pi"),
     '#!/usr/bin/env bash\nif [ -n "${PI_FAIL:-}" ]; then exit 1; fi\nprintf \'%s\\n\' "${PI_VERSION:-1.2.3}"\n',
@@ -101,12 +59,6 @@ function fixtureHome() {
   return dir;
 }
 
-// Runs phase_interactive_build the way the installer does: set -euo pipefail,
-// host helpers from the caller, config globals set, the module sourced (it
-// self-sources imagebuild/secretgate/statsize — the harness deliberately does
-// NOT pre-source them). cwd = the fixture repo; HOME and TMPDIR are sandboxed.
-// globals: { skipBuild } overrides the SKIP_BUILD config global in the script
-// itself (an env var would be clobbered by the script's own assignment).
 function runPhase(repoDir, { env = {}, globals = {} } = {}) {
   const home = fixtureHome();
   const script = [
@@ -152,24 +104,18 @@ const readIf = (p) => (existsSync(p) ? readFileSync(p, "utf8") : null);
 const seedHash = (repoDir, content) => writeFileSync(join(repoDir, ".sandcastle", ".image-build-hash"), content);
 const seedState = (repoDir, content) => writeFileSync(join(repoDir, ".sandcastle", ".pi-state"), content);
 
-// --- shape (the TDD proof: RED until the phase lands) --------------------------
 
 test("#152 C4 shape: the battery lives in bin/lib/interactivebuild.sh behind phase_interactive_build", () => {
   const src = readFileSync(MODULE, "utf8");
   assert.match(src, /^phase_interactive_build\(\) \{/m, "the entry function must exist");
-  // The module carries its own dependencies (#142 convention — afkslice
-  // precedent): no edge back into the installer.
   assert.match(src, /source "\$IBUILD_DIR\/statsize\.sh" \|\| return 1/, "must self-source statsize.sh (stat_size for the pi-context probe)");
   assert.match(src, /source "\$IBUILD_DIR\/imagebuild\.sh" \|\| return 1/, "must self-source imagebuild.sh (hash/freshness/build/pi-state)");
   assert.match(src, /source "\$IBUILD_DIR\/secretgate\.sh" \|\| return 1/, "must self-source secretgate.sh (the gate a phase carries, #142)");
-  // Header documents the contract.
   for (const g of ["DF", "IMAGE", "SKIP_BUILD", "NPM_EXTENSIONS", "LOOSE_EXTENSIONS", "PI_CONFIG_FILES", "ENV_FILE"]) {
     assert.ok(src.includes(g), `the header must document the config global ${g}`);
   }
   assert.ok(src.includes(".sandcastle/.image-build-hash") && src.includes(".sandcastle/.pi-state"), "the header must document the artifacts written");
-  // The moved interactive gate call site (spec §8) — with its comment.
   assert.ok(src.includes('secret_literal_gate "$DF" .sandcastle/tui.mts'), "the interactive secret-literal gate call site moved with the battery");
-  // The battery body really moved: the in-image probes exist here.
   assert.ok(src.includes("docker run --rm --entrypoint sh"), "the smoke probes live in the module");
   assert.ok(src.includes("docker run --rm --entrypoint pi"), "the pi probes live in the module");
 });
@@ -187,7 +133,6 @@ test("#152 C4 shape: the installer dispatches and keeps only the banner", () => 
   );
 });
 
-// --- behavior: the battery contract --------------------------------------------
 
 test("SKIP_BUILD never invokes docker or builds — and commits no hash/state", () => {
   const repo = fixtureRepo();
@@ -247,7 +192,6 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
     assert.equal(npxCalls(repo).length, 1, "exactly one build");
     assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/);
     assert.ok(!dc.some((l) => /docker rmi|builder prune/.test(l)), "fresh pi-state must take the PLAIN build path (no cache defeat, #153)");
-    // Info order pins the documented battery sequence.
     const seq = [
       "Building sandbox image",
       "Smoke test:",
@@ -266,7 +210,6 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
       assert.ok(at > pos, `step out of order or missing: "${m}"`);
       pos = at;
     }
-    // Writes happen only after everything passed.
     assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n");
     assert.equal(readIf(join(repo, ".sandcastle", ".pi-state")), EXPECTED_MANIFEST + "\n");
   } finally {
@@ -278,17 +221,11 @@ test("pi-state drift forces the cache-defeating rebuild before the build (#153)"
   const repo = fixtureRepo();
   try {
     seedHash(repo, "stale-not-the-hash\n");
-    seedState(repo, "pi-core 0.0.0\n"); // a manifest the host no longer matches
+    seedState(repo, "pi-core 0.0.0\n");
     const r = runPhase(repo);
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     const dc = dockerCalls(repo);
     assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\)/);
-    // The forced path's exact docker sequence: freshness inspect (hash is
-    // stale) → old-ID inspect → rmi -f → builder prune → [the npx build] →
-    // existence inspect → new-ID inspect → the 7 probes + the 4 stop-path
-    // calls (#225). The stub prints no
-    // image ID, so the replay arbiter's old/new are both empty (first-build
-    // shape) — the ORDER is the pin.
     assert.equal(dc.length, 16, `forced path docker calls:\n${dc.join("\n")}`);
     assert.match(dc[0], /^docker image inspect sandcastle:c4fixture$/, "1. freshness inspect (hash stale)");
     assert.match(dc[1], /^docker image inspect --format/, "2. old image ID");
@@ -310,7 +247,6 @@ test("a failing probe dies BEFORE image_hash_write / pi_state_write — the next
     const r = runPhase(repo, { env: { DOCKER_RUN_FAIL: "npm/node_modules" } });
     assert.equal(r.status, 9, "the harness die must be the exit (fail-closed)");
     assert.match(r.stderr, /Extension smoke test failed/);
-    // Earlier probes ran and reported; the later steps never happened.
     assert.match(r.stdout, /entrypoint wrapper present/);
     assert.match(r.stdout, /pi runs inside the image as your UID\./);
     assert.match(r.stdout, /pi config dir is writable by the runtime user\./);
@@ -350,14 +286,10 @@ test("#150 shape carried over: the pi-list probe captures its path via mktemp wi
 test("the pi-list failure is a warning, not a die — and its temp file is cleaned up", () => {
   const repo = fixtureRepo();
   try {
-    // "list" (lowercase) appears only in the pi-list probe's argv — the -e
-    // env args use UPPERCASE _LIST names — so this kills exactly that probe.
     const r = runPhase(repo, { env: { DOCKER_RUN_FAIL: "list" } });
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     assert.match(r.stderr, /pi list failed inside the image/);
     assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n", "the soft probe must not block the hash commit");
-    // The mktemp scratch file must be gone (rm -f on both branches): the
-    // sandboxed TMPDIR must hold nothing afterwards.
     const tmpFiles = [];
     const walk = (d) => {
       for (const e of readdirSync(d, { withFileTypes: true })) {

@@ -1,32 +1,3 @@
-// #194 — behavioral tests for the bin/init-repo.sh ORCHESTRATOR. The module
-// batteries (afkslice, interactiveslice, keygate, launchersphase, clean, …)
-// own the phases; this file owns what only the ORCHESTRATOR wires:
-//
-//   1. flag parsing and the usage contract (argparse.test.mjs pins the #45
-//      trailing-value crash; this covers --help, no-args, removed flags,
-//      extra positionals);
-//   2. refusal ORDERING across the dispatch ladder, which the orchestrator's
-//      sequence (and only it) enforces: repo checks → image-tag derivation →
-//      --clean dispatch (exits BEFORE the key gate and any daemon probe — an
-//      uninstall works without docker or keys) → key gate → docker →
-//      --thinking validation;
-//   3. single-provisioning guarantees at orchestrator level: a key-gate
-//      refusal provisions NOTHING beyond the .env gate artifacts (the §6
-//      gate creates the template, then fails closed), and .env is
-//      create-once — a passing gate never rewrites it.
-//
-// Every run is OFFLINE and side-effect-free: the installer is spawned with a
-// scrubbed PATH (a symlink dir holding everything EXCEPT docker and — where
-// the test needs the proof — npm) and a fake HOME (the key gate reads
-// $HOME/.pi/agent/models.json; a fixture there makes the gate pass or fail
-// deterministically). The docker refusal is the LADDER TERMINUS here: on a
-// PATH without docker, any run that gets past the key gate dies exactly
-// there, which is what the ordering tests assert. The both-slices
-// provisioning itself is exercised (docker-faked) by the module batteries.
-//
-// The pinned order is the CURRENT contract, warts included: --thinking is
-// validated only after the daemon probes (test 8 pins that; moving it
-// earlier is a conscious reorder that must flip this test red-first).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,8 +11,6 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 
-// keygatephase's fixture shapes, reused verbatim (proven against pk_parse +
-// the credential matchers + the gitleaks gate).
 const HOST_MODELS = {
   providers: {
     greenpt: { baseUrl: "https://api.greenpt.invalid/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
@@ -66,10 +35,6 @@ function fixtureRepo({ git = true, env = null } = {}) {
   return dir;
 }
 
-// A PATH with every ordinary tool but docker (and, unless asked, npm): the
-// installer's ladder terminus becomes the docker refusal, deterministically,
-// on this host AND on CI (whose runners have a live daemon we must never
-// reach).
 const TOOLS = [
   "awk", "basename", "bash", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env",
   "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node", "npm",
@@ -159,8 +124,6 @@ test("#194 a fresh repo gets the §6 gate artifacts and NOTHING else (fail-close
     const { status, stderr } = runInstaller([repo], { home });
     assert.notEqual(status, 0, "empty keys must refuse");
     assert.match(stderr, /provider key\(s\) missing or placeholder/, "the refusal is the validation matrix's");
-    // the gate artifacts exist: template .env (0600, one line per derived key
-    // + GH_TOKEN), the canonical .env.example, the .gitignore lines
     const envPath = join(repo, ".sandcastle", ".env");
     assert.ok(existsSync(envPath), "the template .env must exist");
     assert.equal(statSync(envPath).mode & 0o777, 0o600, ".env must be 0600");
@@ -169,8 +132,6 @@ test("#194 a fresh repo gets the §6 gate artifacts and NOTHING else (fail-close
     assert.match(envBody, /^GH_TOKEN=$/m);
     assert.ok(existsSync(join(repo, ".sandcastle", ".env.example")), ".env.example written");
     assert.ok(existsSync(join(repo, ".sandcastle", ".gitignore")), "gate .gitignore written in ENV_DIR");
-    // …and nothing else was provisioned (the single-provisioning guarantee:
-    // a refusal never half-provisions)
     for (const absent of ["Dockerfile", "Dockerfile.afk", "tui.mts", "main.mts", "SETUP_ISSUE_TRACKER.md"]) {
       assert.ok(!existsSync(join(repo, ".sandcastle", absent)), `nothing else provisioned on refusal (${absent})`);
     }
@@ -189,7 +150,6 @@ test("#194 with valid keys the gate passes and the run dies at the docker probe 
     assert.notEqual(status, 0);
     assert.match(stderr, /docker CLI not found/, "docker is the ladder terminus on a scrubbed PATH");
     assert.ok(!stderr.includes("ERROR: Host pi config"), "the key gate must have PASSED (fixture HOME)");
-    // create-once: the gate never rewrites an existing .env (byte-identical)
     assert.equal(readFileSync(join(repo, ".sandcastle", ".env"), "utf8"), VALID_ENV, ".env is create-once");
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -213,9 +173,8 @@ test("#194 the same valid run refuses on --thinking only AFTER the daemon probes
 
 test("#194 --clean uninstalls and exits 0 WITHOUT keys or docker — dispatch before the ladder", () => {
   const repo = fixtureRepo();
-  const home = mkdtempSync(join(tmpdir(), "initbh-empty-")); // NO pi config at all
+  const home = mkdtempSync(join(tmpdir(), "initbh-empty-"));
   try {
-    // a provisioned-looking fixture: scaffold + launchers + npm scripts
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     mkdirSync(join(repo, "bin"), { recursive: true });
     for (const f of [".sandcastle/Dockerfile", ".sandcastle/main.mts", ".sandcastle/tui.mts", ".sandcastle/.env", "bin/afk.sh", "bin/tui.sh"]) {

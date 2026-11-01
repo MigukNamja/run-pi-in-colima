@@ -1,23 +1,3 @@
-// Seam: `bin/tui.sh` Herdr release-on-exit (issue #42, M2).
-// The launcher runs under `set -euo pipefail` and releases its Herdr agent
-// (herdr pane release-agent …) only on the line AFTER the TUI command: a TUI
-// that exits non-zero (crash, agent error) trips set -e and the release is
-// skipped — the pane stays classified busy until Herdr's backup cleanup.
-// The real ctrl+c path already survives (trap ':' INT + bash's INT
-// special-case) and must not regress.
-//
-// Spec, independent of the implementation:
-//   - the release call runs on EVERY exit path of the TUI command: clean
-//     exit 0, non-zero exit, and ctrl+c (SIGINT to the launcher's process
-//     group);
-//   - the release call is fail-open: its own failure never changes the
-//     launcher's outcome;
-//   - the launcher's exit status still reflects the TUI's outcome;
-//   - the release arguments stay exactly as issued by #20 (pane id, source
-//     custom:pi-colima, agent pi, shell seq > any bridge ms seq).
-//
-// Tests stub `herdr` on PATH (records invocations to HERDR_LOG) and stub the
-// TUI runner — offline, no docker, no live provisioning.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -34,7 +14,6 @@ const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), "herdrrelease-"));
   mkdirSync(join(dir, "bin-stub"));
-  // herdr stub: log full argv (one line per invocation), optionally fail.
   writeFileSync(
     join(dir, "bin-stub", "herdr"),
     [
@@ -48,9 +27,6 @@ function sandbox() {
   return dir;
 }
 
-// Runs the seam exactly like bin/tui.sh does: set -euo pipefail context,
-// herdr stub on PATH, the function call as the shell's last command so its
-// return value is the launcher's exit status.
 function runRelease(dir, { stub, args = [], extraEnv = {} }) {
   return spawnSync(
     "bash",
@@ -153,12 +129,9 @@ test("release seq stays in the shell seq space (> any bridge ms seq)", () => {
 test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130 propagates)", async () => {
   const dir = sandbox();
   try {
-    // Runner stub that behaves like the real TUI on ctrl+c: no INT trap, so
-    // the group-wide SIGINT kills it (130). It signals readiness first.
     const stub = join(dir, "tui-like.sh");
     writeFileSync(stub, '#!/usr/bin/env bash\n: "${READY:?}"\nprintf ready > "$READY"\nexec sleep 30\n');
     chmodSync(stub, 0o755);
-    // Driver = stand-in for bin/tui.sh: -e context, lib sourced, seam call last.
     const driver = [
       "set -euo pipefail",
       `source "${LIB}"`,
@@ -173,8 +146,6 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
     };
     const child = spawn("bash", ["-c", driver], { detached: true, env, stdio: "ignore" });
     try {
-      // Wait until the runner stub is actually running before INT — mirrors
-      // ctrl+c during a live TUI session (never during startup).
       for (let i = 0; i < 100 && !existsSync(ready); i++) await new Promise((r) => setTimeout(r, 50));
       assert.ok(existsSync(ready), "runner stub never became ready");
       process.kill(-child.pid, "SIGINT");
@@ -185,7 +156,7 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
       assert.equal(releaseCalls(dir).length, 1, "SIGINT ctrl+c teardown must still release the agent");
       assert.equal(code, 130, "the launcher's status must reflect the SIGINT-killed TUI (128+2)");
     } finally {
-      try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ }
+      try { process.kill(-child.pid, "SIGKILL"); } catch {  }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -195,11 +166,6 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
 test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path unchanged", () => {
   const live = readFileSync(TUI_SH, "utf8");
   const tpl = readFileSync(TPL_TUI, "utf8");
-  // #90: the template's required-key list is a render-time placeholder baked
-  // from the parse owner — live must equal the template RENDERED with the
-  // names bin/lib/providerkeys.sh derives from this repo's own models.json.
-  // #138: models.json is machine-local, so the committed fixture is the leg a
-  // fresh clone (and CI) runs; both are rendered where both exist.
   const root = resolve(import.meta.dirname, "..");
   const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
@@ -230,15 +196,10 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
   assert.match(live, /run_with_herdr_release "\$HERDR_PANE_ID" npx --yes tsx \.sandcastle\/tui\.mts/, "the Herdr branch must run the TUI through the seam");
   assert.match(live, /exec npx --yes tsx \.sandcastle\/tui\.mts/, "non-Herdr runs keep the plain exec");
 
-  // The old buggy shape is gone from both copies: release no longer sits on
-  // the line after an unguarded TUI command.
   assert.ok(!live.includes("herdr pane release-agent"), "tui.sh must not inline the release call anymore (it lives in the seam)");
   assert.ok(!tpl.includes("herdr pane release-agent"), "template must not inline the release call anymore");
 
   assert.match(
-    // #127: the ship step moved into the AFK phase module; #152 C1: it is
-    // shipmanifest_ship iterating the single-owner list (coverage pinned in
-    // test/shippedmanifest.test.mjs).
     readFileSync(PHASE, "utf8"),
     /shipmanifest_ship "\$SCRIPT_DIR"/,
     "the installer must ship the seam into provisioned repos (next to envcheck.sh, #39; by the AFK phase via the shipped-set module)",

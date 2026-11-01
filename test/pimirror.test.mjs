@@ -1,34 +1,3 @@
-// Seam: bin/lib/pimirror.sh (ADR-0010, issue #153 Barrier A) — the host
-// pi-state → image build pins module. The image installs exactly the host's
-// pi CLI version and npm-package versions; those versions are rendered into
-// the Dockerfiles at provision time and re-pinned at launch time by the
-// launchers, so a host-side `pi update` / `pi update --extensions` changes
-// the rendered bytes and the EXISTING image-input hash gate (ADR-0007)
-// rebuilds the image on the next launch. No second freshness mechanism.
-//
-// Catches: decoration regressions (scope-safe version stripping, missing /
-// non-semver host installs degrading to the bare floating form with a stderr
-// note instead of failing), refresh byte-fidelity (the re-pinned lines must
-// be byte-identical to what the installer's template render produces — the
-// list keeps its trailing space, so `in <list> ; do` reproduces the
-// template's two spaces), idempotence (a re-pin over a current file is a
-// byte-no-op reporting "unchanged"), atomicity (a hard failure leaves the
-// file untouched), shape guards (a missing install line — a Dockerfile
-// rendered by an older installer — dies with the re-provision remedy),
-// MODE=cli (AFK image: CLI line only) refusing to run in full mode against a
-// loop-less Dockerfile, and the hash-gate integration: a bumped host version
-// changes image_hash_compute's input bytes, an unchanged host does not.
-// #157 adds the list-MEMBERSHIP seam: host_pkgs parses the host
-// settings.json package set (data-availability rc semantics: an explicit
-// empty array is data, an absent file/key is not), rendered_names re-parses
-// the rendered list through the SAME version strip, and drift diffs the two
-// — a NOTE (byte-no-op on the Dockerfile) naming both delta directions and
-// the repo-owned-list remedy, silent on agreement and on nothing-to-compare.
-// The wiring is pinned statically: bin/tui.sh calls drift, bin/afk.sh must
-// NOT (ADR-0003: the AFK image bakes no extensions), and the provision
-// report states the rule. Misses: real npm/registry behavior and the actual
-// image build (stubs prove the byte contract, the host re-run is the
-// load-bearing validation).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -40,10 +9,6 @@ import { createHash } from "node:crypto";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 
-// Runs a bash snippet with the real module sourced. `home` becomes $HOME so
-// pimirror_pkg_version reads a fixture npm tree, never the developer's.
-// `noPi` builds a PATH without the sandbox's own `pi` (keeps coreutils) so
-// the absent-CLI fallback is exercisable.
 function run(script, { home = tmpdir(), env = {}, noPi = false } = {}) {
   const full = [
     "set -euo pipefail",
@@ -57,8 +22,6 @@ function run(script, { home = tmpdir(), env = {}, noPi = false } = {}) {
   });
 }
 
-// Builds a fake host agent-scope npm tree: HOME/.pi/agent/npm/node_modules/
-// <pkg>/package.json with {"version": "..."}.
 function fakeHome(dir, pkgs) {
   const home = join(dir, "home");
   for (const [pkg, ver] of Object.entries(pkgs)) {
@@ -69,9 +32,6 @@ function fakeHome(dir, pkgs) {
   return home;
 }
 
-// The exact rendered shapes the installer's templates produce (template
-// lines, byte-for-byte: the list renders with a trailing space, so the
-// template's own ` ; do` yields TWO spaces before `; do`).
 const cliLine = (spec) => `RUN npm install -g ${spec}`;
 const listLine = (list) =>
   `RUN cd /home/agent && for p in ${list} ; do pi install "npm:$p" --no-approve || exit 1; done`;
@@ -94,8 +54,6 @@ function makeDf(dir, name, content) {
   return p;
 }
 
-// Writes a fixture host settings.json into a fake HOME (#157: the drift
-// diff's host side reads $HOME/.pi/agent/settings.json).
 function hostSettings(home, content) {
   const d = join(home, ".pi", "agent");
   mkdirSync(d, { recursive: true });
@@ -103,7 +61,6 @@ function hostSettings(home, content) {
   return home;
 }
 
-// --- pimirror_semver_ok ------------------------------------------------------
 
 test("semver gate accepts X.Y.Z (+ optional prerelease/build) and refuses everything else", () => {
   const ok = ["1.3.0", "0.44.0", "10.20.30", "1.2.3-beta.1", "1.2.3+build.5", "1.2.3-rc.1+meta", "1.2.3-dev-local"];
@@ -118,7 +75,6 @@ test("semver gate accepts X.Y.Z (+ optional prerelease/build) and refuses everyt
   }
 });
 
-// --- pimirror_pkg_version ----------------------------------------------------
 
 test("pkg_version reads the host agent-scope manifest; absent install prints empty, rc 0", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -129,7 +85,6 @@ test("pkg_version reads the host agent-scope manifest; absent install prints emp
     assert.equal(r.stdout, "0.44.0\n");
     r = run(`pimirror_pkg_version "@shuhaowu/pi-tps-report"`, { home });
     assert.equal(r.stdout, "2.1.0\n");
-    // Missing install: empty stdout, rc 0 — the caller decides the fallback.
     r = run(`v="$(pimirror_pkg_version "pi-not-there")"; test -z "$v"`, { home });
     assert.equal(r.status, 0);
   } finally {
@@ -137,7 +92,6 @@ test("pkg_version reads the host agent-scope manifest; absent install prints emp
   }
 });
 
-// --- pimirror_cli_version / pimirror_cli_pkg ---------------------------------
 
 test("cli_version extracts the semver from `pi --version`; missing pi yields empty", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -151,7 +105,6 @@ test("cli_version extracts the semver from `pi --version`; missing pi yields emp
     assert.equal(r.stdout, "1.3.0\n");
     r = run(`v="$(pimirror_cli_version)"; test -z "$v"`, { noPi: true });
     assert.equal(r.status, 0, "absent pi must print empty and return 0");
-    // Output with a v-prefix and trailing build info still extracts.
     rmSync(join(stub, "pi"));
     writeFileSync(join(stub, "pi"), '#!/usr/bin/env bash\necho "v2.0.1 (abc123)"\n');
     chmodSync(join(stub, "pi"), 0o755);
@@ -182,7 +135,6 @@ test("cli_pkg pins when the host version is detectable, falls back bare with a s
   }
 });
 
-// --- pimirror_decorate_list --------------------------------------------------
 
 test("decorate pins every package from the host tree, preserving the quoted-token shape", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -220,8 +172,6 @@ test("decorate is idempotent and strips existing version suffixes scope-safely",
       { home },
     );
     assert.equal(once.status, 0, once.stderr);
-    // The @scope's leading @ is a name character — only a trailing @<digits>
-    // is a version; the scope name survives the strip.
     assert.equal(once.stdout, '"pi-web-access@0.44.0" "@shuhaowu/pi-tps-report@2.1.0" \n');
     const twice = run(`pimirror_decorate_list ${JSON.stringify(once.stdout.trimEnd())}`, { home });
     assert.equal(twice.status, 0, twice.stderr);
@@ -240,7 +190,6 @@ test("decorate degrades to bare (with a stderr note) for missing installs and no
     assert.equal(r.stdout, '"pi-web-access" "pi-ghost" \n');
     assert.match(r.stderr, /pi-web-access not pinned/, "non-semver host version noted");
     assert.match(r.stderr, /pi-ghost not pinned/, "missing host install noted");
-    // Malformed tokens (unquoted garbage) ARE a hard error: corrupt Dockerfile.
     const bad = run(`pimirror_decorate_list '"ok" rm -rf /'`);
     assert.notEqual(bad.status, 0, "unquoted tokens must be refused");
     assert.match(bad.stderr, /unexpected package token/);
@@ -250,13 +199,11 @@ test("decorate degrades to bare (with a stderr note) for missing installs and no
 });
 
 test("decorate passes the empty-list placeholder through unchanged", () => {
-  // NPM_EXTENSIONS=() renders the placeholder as "" — a token, not an error.
   const r = run(`pimirror_decorate_list '"" '`);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '"" \n');
 });
 
-// --- pimirror_refresh ---------------------------------------------------------
 
 test("refresh (full) re-pins both install lines byte-identically to the template render", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -275,14 +222,11 @@ test("refresh (full) re-pins both install lines byte-identically to the template
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "changed\n");
     const after = readFileSync(df, "utf8");
-    // Byte-exact against the shapes the installer's render produces: two
-    // spaces before `; do`, pinned CLI spec, pinned list tokens.
     assert.equal(
       after,
       dockerfile('"pi-web-access@0.44.0" "pi-agentsmd@1.2.3" ', "@earendil-works/pi-coding-agent@1.3.0"),
       "re-pinned bytes must equal a fresh template render",
     );
-    // Untracked-lines (everything else) untouched — check a marker line.
     assert.ok(after.includes('CMD ["sleep", "infinity"]'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -314,7 +258,7 @@ test("refresh is idempotent: second run over a current file reports unchanged", 
 test("refresh (cli mode) patches only the CLI line — the AFK image has no loop", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
   try {
-    const home = tmpdir(); // no packages needed
+    const home = tmpdir();
     const stub = join(dir, "stub");
     mkdirSync(stub, { recursive: true });
     writeFileSync(join(stub, "pi"), '#!/usr/bin/env bash\necho "2.0.0"\n');
@@ -335,8 +279,6 @@ test("refresh (cli mode) patches only the CLI line — the AFK image has no loop
       readFileSync(df, "utf8"),
       ["FROM node:22-bookworm", cliLine("@earendil-works/pi-coding-agent@2.0.0"), 'CMD ["sleep", "infinity"]', ""].join("\n"),
     );
-    // cli mode against the INTERACTIVE file (has a loop line): the loop line
-    // is deliberately left alone — only afk's `full` caller would need it.
     const interactive = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" '));
     const r2 = run(`pimirror_refresh ${JSON.stringify(interactive)} cli`, {
       env: { PATH: `${stub}:${process.env.PATH}` },
@@ -366,7 +308,6 @@ test("full mode against a loop-less Dockerfile dies loudly (wrong mode for the s
 test("refresh dies on a missing install line or missing file, leaving the tree untouched", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
   try {
-    // Corrupt interactive shape (CLI line stripped): hard error, no write.
     const corrupt = makeDf(dir, "corrupt", dockerfile('"pi-web-access@0.43.0" ').replace(/^RUN npm install -g .*\n/m, ""));
     const bytes = readFileSync(corrupt);
     let r = run(`pimirror_refresh ${JSON.stringify(corrupt)} full`);
@@ -378,7 +319,6 @@ test("refresh dies on a missing install line or missing file, leaving the tree u
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /missing — run bin\/init-repo\.sh/);
 
-    // Bad mode token refused before touching anything.
     const df = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" '));
     const b2 = readFileSync(df);
     r = run(`pimirror_refresh ${JSON.stringify(df)} wat`);
@@ -418,12 +358,6 @@ test("host version bump changes the hash-gate input bytes; unchanged host does n
   }
 });
 
-// --- ADR-0010 render stamps: the stale-template guard -----------------------
-// The rendered Dockerfiles are untracked and re-pinned in place (never
-// re-rendered at launch), so a pull that changes bin/lib/tpl/Dockerfile*.tpl
-// without a re-provision would otherwise build a stale-structure image
-// silently. The installer stamps each render with the template's sha256;
-// the launchers refuse a stamp that no longer matches the shipped constant.
 
 test("stamp constants match the actual templates (CI-enforced freshness)", () => {
   const lib = readFileSync(LIB, "utf8");
@@ -447,12 +381,10 @@ test("stamp_append is idempotent and stamp_ok matches / refuses / fails on a mis
     assert.equal(r.status, 0, r.stderr);
     const one = readFileSync(df, "utf8").match(/# ADR-0010 render stamp: tpl Dockerfile\.tpl sha256:a{64}/g);
     assert.equal(one?.length, 1, "exactly one stamp line after append");
-    // Idempotent: a second append never doubles the stamp.
     r = run(`pimirror_stamp_append ${JSON.stringify(df)} Dockerfile.tpl ${sha}`);
     assert.equal(r.status, 0, r.stderr);
     const two = readFileSync(df, "utf8").match(/# ADR-0010 render stamp:/g);
     assert.equal(two?.length, 1, "re-append strips before writing — never two stamp lines");
-    // Match, mismatch, and missing-stamp refusals.
     r = run(`pimirror_stamp_ok ${JSON.stringify(df)} ${sha}`);
     assert.equal(r.status, 0, r.stderr);
     r = run(`pimirror_stamp_ok ${JSON.stringify(df)} ${"b".repeat(64)}`);
@@ -489,12 +421,6 @@ test("the stamp survives a refresh (passthrough) and lands in the hash inputs", 
   }
 });
 
-// --- list-membership drift (#157) --------------------------------------------
-// The image's package LIST is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh);
-// only the versions mirror the host. A host-side pi install/remove between
-// provisions never reaches the image through the re-pin — drift() is the
-// launcher's note about it. A note, never a build trigger: the Dockerfile
-// bytes must not move.
 
 test("#157 host_pkgs parses the settings.json package set: scheme + version stripped, scope-safe, sibling keys ignored", () => {
   const dir = mkdtempSync(join(tmpdir(), "pimirror-"));
@@ -522,8 +448,6 @@ test("#157 host_pkgs parses the settings.json package set: scheme + version stri
       "pi-web-access",
       "@shuhaowu/pi-tps-report",
       "pi-agentsmd",
-      // non-npm specs pass through: they can never match the rendered list,
-      // which is exactly the drift the note reports
       "git+https://example.com/x.git",
     ]);
   } finally {

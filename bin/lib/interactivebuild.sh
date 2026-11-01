@@ -1,62 +1,9 @@
-# interactivebuild.sh — the installer's interactive build + smoke battery
-# (#152 phase C4; formerly the inline "6) build + smoke test" leg of
-# bin/init-repo.sh, relocated verbatim), extracted per the installer-split
-# phase-module shape (#127/#128/#129/#131): ONE entry function, zero args,
-# installer-private (never shipped, never in the shipped-files manifest).
-#
-#   phase_interactive_build
-#
-#   Config globals IN (the caller sets them, pk_parse style — documented,
-#   read-only here): DF (the rendered Dockerfile), IMAGE, SKIP_BUILD,
-#   NPM_EXTENSIONS, LOOSE_EXTENSIONS, PI_CONFIG_FILES (host config arrays),
-#   ENV_FILE (the §6 env path — named in the egress note).
-#   Host helpers consumed, NOT defined here (the caller provides them, as
-#   everywhere in bin/lib): die, info, warn. errtrap_phase is deliberately
-#   NOT called here — call sites name their phases (#160); the dispatch in
-#   bin/init-repo.sh carries `errtrap_phase "image build + smoke"`.
-#   Artifacts written: .sandcastle/.image-build-hash and
-#   .sandcastle/.pi-state — ONLY after a fully verified build (hash written
-#   last, so a failed build or probe retries next run; the afk-side twin of
-#   this discipline lives in bin/lib/afkslice.sh).
-#
-# The battery's ORDER is the contract, pinned by the characterization suite
-# (test/interactivebuild.test.mjs, written red before this module existed):
-# interactive secret-literal gate (spec §8) BEFORE any build or probe →
-# build-if-needed (hash + pi-state freshness, #60/#153; matching hash skips
-# everything; pi-state drift forces the cache-defeating path) → probes in
-# the documented order (wrapper/permissions → pi --version → writability →
-# extensions+tools → tailscale binaries + double-start guard → stop-path
-# teardown (#225) → pi list) →
-# egress note → hash write → state write.
-# Reorder the probes there first, never here alone.
-#
-# The module carries its own library dependencies (#142 convention — a phase
-# never reaches back into the installer that sources it):
 
 IBUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$IBUILD_DIR/statsize.sh" || return 1     # stat_size (host-side sizes for the pi-context probe)
-source "$IBUILD_DIR/imagebuild.sh" || return 1   # hash/freshness/build/pi-state functions (#60, #153)
-source "$IBUILD_DIR/secretgate.sh" || return 1   # secret_literal_gate (spec §8 — a phase carries the gate it calls, #142)
+source "$IBUILD_DIR/statsize.sh" || return 1
+source "$IBUILD_DIR/imagebuild.sh" || return 1
+source "$IBUILD_DIR/secretgate.sh" || return 1
 
-# phase_interactive_build — the interactive build + smoke battery, verbatim
-# from bin/init-repo.sh (#152 phase C4). See the module header for the
-# contract, globals and probe order; the sequence is suite-pinned
-# (test/interactivebuild.test.mjs).
-# Stop-path smoke (issue #225, ADR-0013): the image CMD is the PID-1 holder
-# (sandcastle-hold.sh) — a real docker stop must trap TERM, run the (keyless
-# no-op: no daemon, the pidfile/socket guard skips logout) teardown, and
-# exit 0 well inside the runner's bare docker stop (10s grace). A broken
-# trap would ride the grace and die 137 (SIGKILL) — both assertions catch
-# it. No authkey here: the entrypoint's tailscale block is inert; the TRAP
-# is what's under test, not the control plane (a real key never exists at
-# build time). The 1s settle is not a guess against unknown work: the
-# entrypoint's tailscale block is key-guarded FIRST (no TAILSCALE_AUTHKEY →
-# block skipped), the probe container mounts nothing, so the pre-exec window
-# — before `exec "$@"` makes the holder PID 1 — is mkdir + two [ -f ] tests,
-# single-digit ms; sleep 1 is ~100x margin. A stop landing in that window
-# would default-die 143 and red the assertions LOUDLY (never silently pass).
-# Exec-polling for readiness was rejected: it would make the docker-call
-# sequence nondeterministic, and this battery's value is its exact pin.
 smoke_stop_path() {
   HOLD_PROBE_CT="sandcastle-hold-probe-$$"
   HOLD_PROBE_T0=$(date +%s)
@@ -79,29 +26,12 @@ phase_interactive_build() {
   local HASH_FILE HASH_INPUTS IMAGE_HASH PISTATE PI_MANIFEST PI_DRIFTED FORCE
   local pi_list_out NPM_IMG_LIST LOOSE_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES item
 
-  # --- secret-literal gate over the interactive-generated files (spec §8)
   secret_literal_gate "$DF" .sandcastle/tui.mts
 
-  # --- 6) build + smoke test ------------------------------------------------------
-# IMAGE / IMAGE_AFK are defined right after flag parsing (single source).
 HASH_FILE=".sandcastle/.image-build-hash"
-# Image inputs are the Dockerfile + the entrypoint script (ADR-0007: config
-# is mounted at container start — never an image input, so a provider or
-# advisor edit never triggers a rebuild). If none changed since the last
-# SUCCESSFUL build, a re-run skips the build entirely — re-running this
-# script to change --model/--thinking (tui.mts-only) never needs a rebuild.
 HASH_INPUTS=("$DF" .sandcastle/entrypoint.sh)
-# #160: guarded explicitly — the known-fragile substitution: if the hash
-# compute dies, set -e alone would exit near-silent; die names the remedy.
 IMAGE_HASH="$(image_hash_compute "${HASH_INPUTS[@]}")" \
   || die "image hash compute failed on ${HASH_INPUTS[*]} — cannot decide rebuild freshness; re-run bin/init-repo.sh"
-# pi-state gate (#153): pi and the npm pi-packages float at BUILD time and
-# docker's layer cache keys on the command string — never the registry — so a
-# drift-triggered rebuild must DEFEAT the cache or it replays the frozen
-# `pi install` layer. The manifest (host pi version + the baked packages'
-# host-installed versions) is recorded after a verified build; a host
-# `pi update` / `pi update --extensions` forces the rebuild at the next
-# launcher launch (and this install-time gate keeps a re-run consistent).
 PISTATE=.sandcastle/.pi-state
 PI_MANIFEST="$(pi_state_manifest "$DF")"
 PI_DRIFTED=0
@@ -122,13 +52,7 @@ else
   info "Building sandbox image ${IMAGE} (context: .sandcastle/)…"
   image_build_maybe_forced "$IMAGE" "$FORCE"
 
-  # Smoke test: pi + the entrypoint wrapper inside ${IMAGE}… (the image sets
-  # ENTRYPOINT [sandcastle-entrypoint.sh, sandcastle-hold.sh] — override it for
-  # the probes below.)
   info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
-  # Config is NOT baked (ADR-0007) — the container gets it from the run-time
-  # mount via the entrypoint wrapper, so the image checks cover the wrapper
-  # and the empty config dir only. (No byte-compare: the mount is trusted.)
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json'; then
     info "entrypoint wrapper present, pi config dir writable, config not baked."
@@ -143,8 +67,6 @@ else
   else
     warn "pi --version failed inside the image — inspect manually before the first TUI run."
   fi
-  # Regression guard: a root-owned /home/agent/.pi/agent makes pi fail to load
-  # models.json at startup (auth.json write denied) — provider silently gone.
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.sandcastle-config'; then
     info "pi config dir is writable by the runtime user."
@@ -153,11 +75,6 @@ else
   Steps: 1) check the Dockerfile's chown lines for /home/agent/.pi; 2) fix them; 3) re-run bin/init-repo.sh to rebuild.
   Evidence: the write probe's output is printed above."
   fi
-  # Extensions: npm packages installed into pi's package root, loose files +
-  # agent-owned dirs (the runtime hook rm+cps into extensions/, which requires
-  # agent ownership of both the dir and its existing content). Also asserts
-  # the pi context files (APPEND_SYSTEM.md / AGENTS.md) that exist on the host
-  # landed at pi user scope.
   NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
   LOOSE_IMG_LIST=$(printf '%s ' ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"})
   PI_MD_IMG_LIST=""
@@ -203,12 +120,6 @@ else
   Steps: 1) read the smoke-test output above; 2) fix the packaging it names; 3) re-run bin/init-repo.sh.
   Evidence: the smoke test's output is printed above."
   fi
-  # Tailscale smoke (issue #219): the interactive image bakes the official
-  # binaries + the ts-trial control script, and the daemon start is
-  # pidfile-guarded — ts-trial start twice must leave EXACTLY ONE tailscaled
-  # (the entrypoint wrapper's double-start guard, D4). No authkey here: the
-  # daemon comes up logged out; the GUARD is what's under test, not the
-  # control plane (a real key never exists at build time).
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c '
         set -e
@@ -232,7 +143,6 @@ else
   Evidence: the smoke test's output is printed above."
   fi
   smoke_stop_path
-  # pi must actually LOAD the mounted config: list packages from settings.json.
   pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image. Check TMPDIR and disk space, then re-run bin/init-repo.sh."
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >"$pi_list_out" 2>&1; then
     info "pi list inside the image:"

@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# host-wizard.sh — the #195 runbook as a wizard, per AGENTS.md: the E2E
-# smoke's execution needs a real docker daemon (colima on the usual hosts),
-# which is a HUMAN host step. This wizard walks those steps one prompt at a
-# time, then runs the smoke and interprets the outcome. It never touches
-# anything beyond reading host state and, on explicit y, starting colima.
-#
-#   bash test/e2e/host-wizard.sh
-#
-# Non-interactive (piped) invocations print the runbook as plain text instead
-# of prompting, so pasting it into a ticket is equivalent to running it.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,13 +30,12 @@ runbook() {
   say "     fixture + throwaway HOME removed)."
 }
 
-# Non-interactive: runbook only, no prompts, exit 0 (informational).
 if [[ ! -t 0 ]]; then
   runbook
   exit 0
 fi
 
-ask() { # ask QUESTION -> answer in REPLY (default yes)
+ask() {
   REPLY=""
   read -r -p "$1 [Y/n] " REPLY </dev/tty 2>/dev/null || { runbook; exit 0; }
   [[ -z "$REPLY" || "$REPLY" = y || "$REPLY" = Y ]]

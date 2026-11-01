@@ -35,94 +35,94 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 528
+        "loc_per_fn": 303
       },
       "afklogrotate": {
-        "loc_per_fn": 35
+        "loc_per_fn": 15
       },
       "afkreport": {
-        "loc_per_fn": 33
-      },
-      "afkslice": {
-        "loc_per_fn": 73
-      },
-      "afksync": {
-        "loc_per_fn": 40
-      },
-      "chief": {
-        "loc_per_fn": 19
-      },
-      "clean": {
-        "loc_per_fn": 57
-      },
-      "dockerignore": {
-        "loc_per_fn": 41
-      },
-      "envcheck": {
-        "loc_per_fn": 32
-      },
-      "envexample": {
-        "loc_per_fn": 62
-      },
-      "errtrap": {
-        "loc_per_fn": 32
-      },
-      "herdrrelease": {
-        "loc_per_fn": 32
-      },
-      "humantmp": {
-        "loc_per_fn": 83
-      },
-      "imagebuild": {
-        "loc_per_fn": 18
-      },
-      "init-repo": {
-        "loc_per_fn": 226
-      },
-      "interactivebuild": {
-        "loc_per_fn": 125
-      },
-      "interactiveslice": {
-        "loc_per_fn": 121
-      },
-      "keygate": {
-        "loc_per_fn": 100
-      },
-      "launchers": {
-        "loc_per_fn": 102
-      },
-      "modelsfile": {
-        "loc_per_fn": 151
-      },
-      "nodedeps": {
         "loc_per_fn": 24
       },
-      "pimirror": {
-        "loc_per_fn": 32
+      "afkslice": {
+        "loc_per_fn": 43
       },
-      "providerkeys": {
-        "loc_per_fn": 75
+      "afksync": {
+        "loc_per_fn": 18
       },
-      "render": {
-        "loc_per_fn": 41
+      "chief": {
+        "loc_per_fn": 17
       },
-      "secretgate": {
-        "loc_per_fn": 25
+      "clean": {
+        "loc_per_fn": 39
       },
-      "sentences": {
-        "loc": 54
-      },
-      "shipmanifest": {
+      "dockerignore": {
         "loc_per_fn": 26
       },
+      "envcheck": {
+        "loc_per_fn": 18
+      },
+      "envexample": {
+        "loc_per_fn": 38
+      },
+      "errtrap": {
+        "loc_per_fn": 10
+      },
+      "herdrrelease": {
+        "loc_per_fn": 12
+      },
+      "humantmp": {
+        "loc_per_fn": 22
+      },
+      "imagebuild": {
+        "loc_per_fn": 9
+      },
+      "init-repo": {
+        "loc_per_fn": 145
+      },
+      "interactivebuild": {
+        "loc_per_fn": 80
+      },
+      "interactiveslice": {
+        "loc_per_fn": 56
+      },
+      "keygate": {
+        "loc_per_fn": 45
+      },
+      "launchers": {
+        "loc_per_fn": 42
+      },
+      "modelsfile": {
+        "loc_per_fn": 48
+      },
+      "nodedeps": {
+        "loc_per_fn": 13
+      },
+      "pimirror": {
+        "loc_per_fn": 19
+      },
+      "providerkeys": {
+        "loc_per_fn": 54
+      },
+      "render": {
+        "loc_per_fn": 19
+      },
+      "secretgate": {
+        "loc_per_fn": 7
+      },
+      "sentences": {
+        "loc": 24
+      },
+      "shipmanifest": {
+        "loc_per_fn": 13
+      },
       "statsize": {
-        "loc_per_fn": 25
+        "loc_per_fn": 7
       },
       "tsname": {
-        "loc_per_fn": 28
+        "loc_per_fn": 10
       },
       "tui": {
-        "loc": 239
+        "loc": 123
       }
     },
     "A4_edges": [

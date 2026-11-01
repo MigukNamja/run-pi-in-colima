@@ -1,131 +1,16 @@
-# providerkeys.sh — the single owner of what a models.json declares.
-# (issue #90: parse owner; issue #91: copy-all semantics + loopback
-# translation; issue #92: model-reference resolution + the reference
-# charset; issue #93: the re-provisioning report — baseline reading,
-# provider-set delta, stale-key classification). Sourced by
-# bin/init-repo.sh only — installer-side, never shipped into images or
-# launchers.
-#
-# Design (docs/specs/provider-generic-scaffold.md): the installer reads the
-# host's provider set VERBATIM — no allowlist, no greenpt precondition. One
-# module owns the credential vocabulary so the gate, the env template and
-# both launcher renders draw their names from one place.
-#
-# Pure: no installer state, no network, no refusals of its own — violations
-# are DATA the module itself renders (#125): pk_parse emits PK_REFUSAL_TEXT
-# (complete per-kind blocks, wording written beside the classification) and
-# PK_NOTES (soft lines). The caller prints — the header ("refusing to
-# continue") and the info channel stay the caller's policy statement.
-# The JSON walk is node (required everywhere the
-# installer runs; jq stays installer-only); classification stays in bash.
-#
-# Call order is interface (the verdict's consumers run it exactly this way):
-#   parse (host) → pk_model_ref → pk_translate → parse (the copy) → pk_report
-# Status convention: pk_parse/pk_translate/pk_model_ref return 0 when they
-# classified (violations travel as data), 3 when the input is unreadable or
-# has no providers object; pk_model_ref's return-1-on-refusal stands.
-#
-# Caller interface after #125 (pk_parse's contract):
-#   PK_REQUIRED_LIST  space-separated required env names (consumers:
-#                     canonical_env_template, env_require_provider_keys,
-#                     both launcher renders, pk_stale_env)
-#   PK_REFUSAL_TEXT   complete rendered violation blocks, one per violating
-#                     provider; empty ⇔ clean; never includes the die-header
-#   PK_NOTES          rendered soft lines, one per keyless provider, one per
-#                     no-credential provider; unstyled — the caller prints
-#                     each via its own info channel (pk_report precedent)
-#   (PK_REQUIRED, PK_KEYLESS, PK_NO_CREDENTIAL and the internal TSV
-#   PK_VIOLATIONS remain set for the module's own helpers; the renderer is
-#   the only consumer of the TSV.)
-#
-# Installer-side only (sourced by bin/init-repo.sh; not shipped to
-# provisioned repos — the launchers receive rendered bytes and assert the
-# three-way equality themselves, spec §4.3).
 
-# The ref shape has exactly one owner: envcheck.sh. Reuse it — double-
-# sourcing is harmless (idempotent definitions).
 PROVIDERKEYS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=envcheck.sh
 source "$PROVIDERKEYS_DIR/envcheck.sh"
 
-# The keyless sentinel and pi's documented dummy literal (#91). The sentinel
-# is copied verbatim and contributes nothing — no required key, no env
-# example line, no launcher guard. The dummy is refused (its own class).
-# The keyless sentinel constant's home is envcheck.sh (#126) — this alias
-# keeps the parse owner's PK_ namespace intact while the literal exists
-# exactly once (sourced above).
 PK_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL"
 PK_BLESSED_LITERAL="ollama"
 
-# Model-reference vocabulary (spec §4.4, #92). The reference charset keeps
-# ':' and '@' (a real model id '…GGUF:UD-Q4_K_M' is otherwise unnameable);
-# provider names are the same class MINUS '/' — a qualified reference
-# splits at a real provider name, so a slash-bearing name cannot prefix-
-# match unambiguously. A trailing level-shaped tail is matched against
-# pi's thinking levels only to choose the refusal message — the level
-# itself always comes from --thinking, never from the id.
 PK_REF_CHARSET='^[A-Za-z0-9._:@/-]+$'
 PK_PROVIDER_NAME_CHARSET='^[A-Za-z0-9._:@-]+$'
 PK_LEVEL_TAIL_RE='^(.*):(off|minimal|low|medium|high|xhigh|max)$'
 
-# pk_parse MODELS_JSON_FILE [PROVIDER...]
-#   Classifies every provider's apiKey and sets:
-#     PK_REQUIRED       newline-separated env-var names the providers declare
-#                       (canonical-validated, deduped, provider order)
-#     PK_REQUIRED_LIST  the same names, space-separated
-#     PK_REFUSAL_TEXT   the rendered verdict (#125): one block per violating
-#                       provider, per-kind wording owned HERE; empty ⇔ clean;
-#                       never includes the caller's die-header
-#     PK_NOTES          soft lines (#125): one per keyless provider ("copied
-#                       verbatim; no key asked for it"), one per
-#                       no-credential provider ("no credential declared");
-#                       unstyled, newline-separated — the caller prints each
-#                       via its own info channel
-#     PK_KEYLESS        providers whose apiKey is the keyless sentinel —
-#                       copied verbatim, contribute nothing to required
-#                       keys, env example or guards
-#     PK_NO_CREDENTIAL  providers with NO apiKey field at all — soft (#91):
-#                       copied verbatim, reported as "no credential declared"
-#     PK_VIOLATIONS     newline records "provider<TAB>kind[<TAB>detail]":
-#       empty_credential   apiKey: "" (or a non-string) — pi rejects the
-#                          entire file
-#       command_credential apiKey starts with "!" (would run per request
-#                          inside the container; 1Password/Keychain agents
-#                          and host paths do not exist there)
-#       blessed_literal    pi's documented dummy ("ollama") — not a
-#                          credential this scaffold can serve
-#       gh_token_key       reference names ${GH_TOKEN} — the AFK slice's
-#                          token, never a provider key
-#       noncanonical_name  reference stem is not the derived
-#                          <PROVIDER>_API_KEY family (detail = declared name)
-#       duplicate_name     second provider deriving an already-derived name
-#                          (detail = the derived name, field 4 = the FIRST
-#                          provider that established it, #116; provider→key
-#                          must stay injective)
-#       not_ref            anything else (a literal key; never echoed)
-#       provider_name      provider name contains '/' or is outside the
-#                          provider-name character set (detail = the name;
-#                          spec §4.4, #92)
-#       model_id           a copied model id outside the model-reference
-#                          character set (detail = the id; spec §4.4, #92)
-#       absent_provider    a selected provider the file does not define
-#   The canonical derivation is <UPPERCASE(provider)>_API_KEY; a declared
-#   reference belongs to the family when it differs only by case, '_', '-'
-#   or '.'. GH_TOKEN is deliberately NOT derivable — it is the AFK slice's
-#   own token (spec: the one name exempt from derivation).
-#   Returns 3 with a stderr note if the file is unreadable or has no
-#   providers object. Buckets are always reset. Optional PROVIDER args
-#   scope the walk (tests, self-host checks); with no args every provider
-#   is classified — the copy-all rule (#91).
-#   Node only emits raw (provider, flag, apiKey) triples, NUL-framed so any
-#   value passes through byte-exact; the ref-shape classification stays in
-#   bash, via env_var_ref_name — the shape rule keeps exactly one owner.
 pk_refusal_render() {
-  # Internal (#125): renders the PK_VIOLATIONS TSV into PK_REFUSAL_TEXT —
-  # the ONE home of the per-kind wording. Values are never echoed — the
-  # not_ref line says <redacted non-ref value>; the fix hints derive the
-  # canonical name (<PROVIDER>_API_KEY) per provider. The die-header is NOT
-  # part of the render: "refusing to continue" is the caller's policy.
   PK_REFUSAL_TEXT=""
   local VK_PROV VK_KIND VK_DETAIL VK_OWNER VK_FIX
   while IFS=$'\t' read -r VK_PROV VK_KIND VK_DETAIL VK_OWNER; do
@@ -179,8 +64,8 @@ pk_parse() {
   PK_REQUIRED=""; PK_REQUIRED_LIST=""
   PK_KEYLESS=""; PK_NO_CREDENTIAL=""
   PK_VIOLATIONS=""
-  PK_REFUSAL_TEXT=""; PK_NOTES="" # the rendered verdict + soft lines (#125)
-  PK_KEY_OWNERS="" # ref<TAB>first-owner records (#116): names a collision's both providers
+  PK_REFUSAL_TEXT=""; PK_NOTES=""
+  PK_KEY_OWNERS=""
   local tmp mwire prov flag value ref norm canon_norm mrec mid
   tmp="$(mktemp "${TMPDIR:-/tmp}/providerkeys.XXXXXX")" || return 3
   mwire="$(mktemp "${TMPDIR:-/tmp}/providerkeys-m.XXXXXX")" || { rm -f "$tmp"; return 3; }
@@ -388,26 +273,6 @@ pk_translate() {
 #   copied set — computed ONCE at install time (spec §4.4, #92); the
 #   launchers bake the result and never compute a prefix at run time. pi
 #   will not catch a bad reference (measured: it warns "Using custom model
-#   id" and sends the request anyway), so this validation is the only
-#   guard.
-#   Sets PK_MODEL_REF ("provider/id", exactly) on success and returns 0.
-#   On refusal sets PK_MODEL_ERR (one line, naming the copied providers
-#   and ids where relevant) and returns 1. Returns 3 with a stderr note
-#   when the file is unreadable or has no providers object. Buckets are
-#   always reset.
-#   Rules (spec §4.4):
-#     - the whole reference must match PK_REF_CHARSET (':' and '@' kept);
-#     - a prefix counts as a provider ONLY when a provider by that name
-#       exists, and the split happens at the FIRST slash — so a provider's
-#       own slash-bearing id survives (tensorx/deepseek/deepseek-v4.1-…);
-#     - the remainder must be an EXACT copied id of that provider (pi
-#       strips a trailing ":<level>" only when the id does not exist
-#       exactly, so a level-shaped tail is refused unless it is itself a
-#       copied id; the level always comes from --thinking);
-#     - a bare id resolves when exactly ONE copied provider declares it;
-#       ambiguous or missing references are refused, naming the set.
-#   Node emits raw records ("P<TAB>name" per provider, "M<TAB>name<TAB>id"
-#   per copied id, NUL-framed); every classification stays in bash.
 pk_model_ref() {
   PK_MODEL_REF=""; PK_MODEL_ERR=""
   local file="$1" model="$2"
@@ -447,8 +312,6 @@ pk_model_ref() {
     fi
   done < "$tmp"
   rm -f "$tmp"
-  # Direct-call defense: a slash-bearing provider name would make the
-  # prefix split ambiguous (the installer refuses it via pk_parse first).
   while IFS= read -r prov; do
     [[ -n "$prov" ]] || continue
     if ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
@@ -456,7 +319,6 @@ pk_model_ref() {
       return 1
     fi
   done <<< "$provs"
-  # 1. The whole reference is held to the model-reference character set.
   if ! [[ "$model" =~ $PK_REF_CHARSET ]]; then
     PK_MODEL_ERR="'$model' is not in the model-reference character set (allowed: A-Z a-z 0-9 . _ : @ / -)"
     return 1
@@ -469,8 +331,6 @@ pk_model_ref() {
       { printf "%s%s", (n++ ? ", " : ""), $2 }
       END { printf "\n" }'
   }
-  # 2. Qualified path: split at the FIRST slash, only where a real
-  # provider name matches; the remainder must be an exact copied id.
   if [[ "$model" == */* ]]; then
     local prefix="${model%%/*}" rest="${model#*/}"
     if printf '%s' "$provs" | grep -qxF "$prefix"; then
@@ -490,7 +350,6 @@ pk_model_ref() {
       return 1
     fi
   fi
-  # 3. Bare path: the id must be declared by exactly ONE copied provider.
   local matches count
   matches="$(providers_of "$model" || true)"
   count="$(printf '%s' "$matches" | grep -c . || true)"
@@ -502,8 +361,6 @@ pk_model_ref() {
     PK_MODEL_ERR="'$model' is declared by more than one copied provider ($(printf '%s' "$matches" | paste -sd ' ' -)) — qualify the reference as provider/id"
     return 1
   fi
-  # 4. A level-shaped tail on a bare reference is refused with the
-  # --thinking remedy (exact copied ids were already accepted above).
   if [[ "$model" =~ $PK_LEVEL_TAIL_RE ]]; then
     local stem="${BASH_REMATCH[1]}" lvl="${BASH_REMATCH[2]}"
     matches="$(providers_of "$stem" || true)"
@@ -521,10 +378,6 @@ pk_model_ref() {
   return 1
 }
 
-# pk_provider_names MODELS_JSON_FILE
-#   Print the provider names, one per line, file order. Returns 3 with a
-#   stderr note when the file is unreadable or has no providers object.
-#   (Read-only helper for the re-provisioning report, #93.)
 pk_provider_names() {
   PK_FILE="$1" node -e '
     const fs = require("fs");
@@ -537,38 +390,16 @@ pk_provider_names() {
   '
 }
 
-# pk_required_names MODELS_JSON_FILE
-#   The required env-var names a models.json declares — the same
-#   classification pk_parse performs, run in a SUBSHELL so the caller's
-#   own parse buckets are untouched (the installer parses the host file
-#   once; the baseline must not clobber it). Space-separated; empty when
-#   the file is unreadable, invalid or declares nothing (a hand-copied
-#   baseline is valid; an odd one is simply best-effort). (#93)
 pk_required_names() {
   ( pk_parse "$1" >/dev/null 2>&1 && printf '%s' "$PK_REQUIRED_LIST" ) 2>/dev/null || true
 }
 
-# pk_prev_model_ref TUI_MTS_FILE
-#   The qualified model reference a previous provisioning baked into the
-#   TUI launcher source (the `const MODEL_REF = "...";` line the template
-#   renders). Empty output when the file is absent or carries no such
-#   line (pre-#92 repos, hand-edited files) — callers treat that as "no
-#   previous binding". (#93: the removed-provider guard)
 pk_prev_model_ref() {
   [[ -f "$1" ]] || return 0
   sed -n 's/^const MODEL_REF = "\(.*\)";$/\1/p' "$1" | head -n 1
   return 0
 }
 
-# pk_stale_env ENV_FILE REQUIRED_LIST BASELINE_FILE
-#   Keys the BASELINE models.json required that REQUIRED_LIST (the
-#   current copied set) no longer does AND that are present in ENV_FILE —
-#   the stale-key report (#93). Sets PK_STALE_KEYS (newline-separated,
-#   empty when nothing is stale). Key NAMES only — the env file's values
-#   are never read and the file is never written to (write-once,
-#   user-pasted). Best-effort: an unreadable baseline or env file yields
-#   an empty result, never an error. GH_TOKEN can never be stale (the
-#   baseline never required it — spec-exempt from derivation).
 pk_stale_env() {
   PK_STALE_KEYS=""
   local envf="$1" req="$2" base="$3" bk base_req
@@ -577,7 +408,7 @@ pk_stale_env() {
   [[ -n "$base_req" ]] || return 0
   for bk in $base_req; do
     case " $req " in
-      *" $bk "*) ;; # still required — the env gate reports it if missing
+      *" $bk "*) ;;
       *)
         if grep -q "^$bk=" "$envf" 2>/dev/null; then
           PK_STALE_KEYS="${PK_STALE_KEYS}${bk}"$'\n'
@@ -612,21 +443,7 @@ pk_stale_env() {
 #                        to one and no to the other.
 #   Lines:
 #     first:           "models.json: first copy-all run — <names> copied
-#                       verbatim from the host set (no baseline on disk)"
-#     unchanged:       "models.json: unchanged — provider set still
-#                       <names> (collapsed; nothing to do)"
-#     content_changed: "models.json: provider set unchanged (<names>) but
-#                       content changed — takes effect on the next container
-#                       launch; no image rebuild needed (config is mounted +
-#                       copied at start, ADR-0007)"
-#     set_changed:     "models.json: provider set changed — added: <…>;
-#                       removed: <…> (now: <names>)" plus the consequence
-#                       line above.
-#   Returns 3 when NEW_FILE is missing (caller bug) — OLD_FILE may be
-#   absent (first run). Pure: both inputs are read, neither is written.
 pk_report() {
-  # PK_REPORT_WRITE defaults to 1: `unchanged` is the only kind whose
-  # pending copy carries nothing new (#96).
   PK_REPORT_KIND=""; PK_REPORT_TEXT=""; PK_REPORT_CHANGED=0; PK_REPORT_WRITE=1
   local old="$1" new="$2" old_names="" new_names="" oneline
   if [[ ! -f "$new" ]]; then

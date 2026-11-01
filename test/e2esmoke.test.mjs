@@ -1,28 +1,4 @@
-// #195 — the docker-gated E2E provisioning smoke, pinned by static shape
-// tests. The smoke itself (test/e2e/smoke.sh) is deliberately NOT part of
-// npm test: it pulls images and installs packages (networked by design), so
-// the offline contract must never pick it up. What CAN be pinned offline is
-// pinned here:
-//
-//   - the smoke's skip contract: docker-gated, named reason, exit 0 (the
-//     #191 pattern — a skip names itself; this file's own suite ran the
-//     skip path for real on the docker-less authoring host);
-//   - the provisioning contract it exercises: the REAL bin/init-repo.sh,
-//     never --skip-build, both runner files' tags parsed, BOTH images
-//     probed, the ADR-0012 credential helper proven github.com-only, full
-//     cleanup (rmi + fixture removal) on a trap;
-//   - no key material in the script: key literals would need a gitleaks
-//     allowlist and a rotation story; the smoke generates hex at runtime;
-//   - the workflow file: workflow_dispatch ONLY (a new trigger shape must
-//     never leak into push/PR — test.yml stays byte-for-byte the offline
-//     contract), no secrets, generous timeout, pinned checkout;
-//   - isolation: package.json's test glob stays top-level-only, so the
-//     opt-in path cannot ride along into the offline suite.
-//
-// Misses: the live provisioning run itself (docker-gated; the workflow
-// dispatch on a runner or the host wizard locally is the verification) and
 // actionlint's expression lint (no binary in the suite — the same policy as
-// workflowlint.test.mjs; the dedicated lint workflows cover it in CI).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -56,7 +32,6 @@ test("the smoke skips with the named reason and exit 0 when docker is unavailabl
     /skip: docker unavailable \(CLI or daemon\) — the E2E smoke needs a running docker \(colima\)/,
     "the named skip reason (#191 pattern: a skip names itself)",
   );
-  // The skip path must be the docker-gate's exit, before any provisioning.
   const gate = s.slice(s.indexOf("if ! have docker"), s.indexOf("for tool in node"));
   assert.match(gate, /exit 0/, "the docker-absent path exits 0 — never a failure, never a pass masquerade");
   assert.match(gate, /docker info/, "a dead daemon counts as unavailable, not just a missing CLI");
@@ -80,8 +55,6 @@ test("the smoke probes BOTH images, the credential helper's github.com-only rule
   assert.match(s, /docker rmi -f "\$IMG_TUI"/, "interactive image removed on exit");
   assert.match(s, /docker rmi -f "\$IMG_AFK"/, "AFK image removed on exit");
   assert.match(s, /rm -rf "\$WORK"/, "fixture + throwaway HOME removed on exit");
-  // A leftover tagged image would be silently REUSED by docker, not rebuilt —
-  // the cleanup is what keeps every run honest.
   assert.match(s, /a leftover image must not survive the run/, "the reuse hazard is documented where the rmi lives");
 });
 
@@ -106,8 +79,6 @@ test("the wizard walks the colima steps, states duration and output, and runs th
   assert.match(w, /host-wizard|smoke\.sh/, "hands off to the smoke");
   assert.match(w, /first run 5-15 min/, "expected duration stated (issue scope)");
   assert.match(w, /E2E SMOKE: PASS/, "expected output stated");
-  // Piped invocation = plain runbook, exit 0: pasting it into a ticket is
-  // equivalent to running it.
   assert.match(w, /! -t 0/, "the non-interactive branch exists");
   const nb = w.slice(w.indexOf("if [[ ! -t 0 ]]"), w.indexOf("ask() {"));
   assert.match(nb, /exit 0/, "the runbook branch is informational (exit 0)");
@@ -124,11 +95,9 @@ test("the workflow is workflow_dispatch-only and never leaks into the offline co
   assert.match(w, /permissions:\n  contents: read\n/, "read-only permissions");
   assert.match(w, /bash test\/e2e\/smoke\.sh/, "the job runs the smoke");
   assert.match(w, /timeout-minutes: 45/, "image builds get a generous but bounded timeout");
-  // The checkout pin must match test.yml's — one pinned revision repo-wide.
   const pin = t.match(/actions\/checkout@([0-9a-f]+)/)?.[1];
   assert.ok(pin, "test.yml's checkout pin is discoverable");
   assert.ok(w.includes(`actions/checkout@${pin}`), "the same pinned checkout sha as test.yml");
-  // The boundary is structural: the offline workflow never references the smoke.
   assert.ok(!t.includes("e2e"), "test.yml stays byte-for-byte the offline contract — no e2e references");
 });
 
@@ -141,18 +110,12 @@ test("isolation: the npm-test glob cannot pick up the e2e tree, and no .test.mjs
 });
 
 test("the docker-absent skip path is real: scrubbed PATH → named reason, exit 0 — on every host", () => {
-  // The skip path is exercised FOR REAL by scrubbing docker out of PATH: the
-  // smoke's gate then fails deterministically, offline, in milliseconds —
-  // on this docker-less host AND on CI's docker-equipped runners alike. It
-  // must be exactly this way: a live docker probe would either trigger the
-  // real provisioning inside the offline suite, or have to skip — and the
-  // CI verdict refuses any skip (#139's lesson: a skip is invisible).
   const empty = mkdtempSync(join(tmpdir(), "e2esmoke-nodocker-"));
   try {
     const r = spawnSync("/bin/bash", [SMOKE], {
       encoding: "utf8",
       timeout: 10_000,
-      env: { PATH: empty, HOME: tmpdir() }, // nothing on PATH: no docker, no provisioning possible
+      env: { PATH: empty, HOME: tmpdir() },
     });
     assert.equal(r.status, 0, `the skip path must exit 0; stderr: ${r.stderr}`);
     assert.match(r.stdout ?? "", /skip: docker unavailable \(CLI or daemon\)/, "the named reason, rendered");

@@ -1,22 +1,3 @@
-// Seam: the .env key gate (issue #39, M8 + M9) — extracted to
-// bin/lib/envcheck.sh, sourced by bin/init-repo.sh (installer gate) and
-// shipped to provisioned repos for bin/afk.sh (AFK launcher preflight), so
-// it is exercisable offline: pure text files in a temp dir, no keys.
-//
-// Spec, independent of the implementation:
-//   M8 — placeholder detection must apply AFTER quote stripping and
-//   whitespace trimming. `KEY="PASTE_…"` used to pass (value starts with a
-//   quote), the quote was stripped downstream, and the placeholder reached
-//   the API as a literal key — the exact failure the key-posture ADR
-//   exists to prevent. Same for single quotes, outer padding, quoted-empty
-//   and whitespace-only values: all must be rejected at the gate, not
-//   deferred to request time. Values are never echoed — only the key NAME.
-//   M9 — the installer accepts any env-var reference in models.json's
-//   greenpt.apiKey but the whole system (template, no-inheritance guards,
-//   launchers) is wired to exactly one supported name, GREENPT_API_KEY. A
-//   differently-named reference must fail the gate with a clear message —
-//   in the installer and in the AFK launcher's models.json re-check —
-//   instead of installing "successfully" and failing auth at first request.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -50,7 +31,6 @@ function withEnvFile(content, fn) {
   }
 }
 
-// --- normalize_env_value: quote stripping + trimming (M8 foundation) ---
 
 test("normalize: a plain value passes through unchanged", () => {
   const r = runLib('normalize_env_value "sk-abc123"');
@@ -94,7 +74,6 @@ test("normalize: interior spaces are preserved", () => {
   assert.equal(r.stdout, "a b c");
 });
 
-// --- env_secret_problem: gate classification (never echoes values) ----
 
 test("problem: absent key is 'missing'", () => {
   withEnvFile("GREENPT_API_KEY=real\n", (f) => {
@@ -188,11 +167,6 @@ test("problem: the last KEY= line wins for duplicate keys", () => {
   });
 });
 
-// --- unbalanced-quote placeholders survive stripping (A1, #112) ---------
-// normalize_env_value leaves an unbalanced quote alone by design (it cannot
-// know which side is stray) — so the gate's classification must refuse any
-// value that still carries a quote character after stripping: it reaches
-// the API as part of the key exactly like the M8 spellings did.
 
 test("A1: a leading unbalanced quote is refused (new 'quoted' token), not 'ok'", () => {
   withEnvFile('GREENPT_API_KEY="PASTE_DEDICATED_GREENPT_KEY_HERE\n', (f) => {
@@ -226,7 +200,7 @@ test("A1: balanced-quote and padded placeholder variants are still 'placeholder'
     const r = spawnSync("bash", ["-c", 'source "$LIB" && env_secret_problem "$1" GREENPT_API_KEY && env_secret_problem "$1" GH_TOKEN', "x", f], {
       encoding: "utf8", env: { ...process.env, LIB },
     });
-    assert.equal(r.stdout, "placeholderplaceholder"); // printf '%s' — no newline between the two calls
+    assert.equal(r.stdout, "placeholderplaceholder");
   });
 });
 
@@ -239,29 +213,7 @@ test("A1: a real unquoted value stays 'ok' — the new refusal must not over-blo
   });
 });
 
-// --- .env 0600 hygiene: one module-owned rule, launcher parity (#114) ------
-// Promoted to fail-closed in #126: the launchers REFUSE via the module's
-// env_check_permissions (interface tests above); the installer applies the
-// SAME rule by repair (chmod 600 every run). The warn-only env_warn_perms
-// adapter is gone — the #114-era module tests are superseded by the #126
-// interface tests (absent / non-0600 / 0600) and the executed launcher
-// parity in test/keygate.test.mjs.
 
-// --- #126: the key gate's remaining checks become module-owned -------------
-//
-// Two new interface functions, red first:
-//   env_check_permissions ENVFILE — the .env 0600 + existence rule goes
-//   fail-closed for the launchers (was warn-only parity, #114): absent and
-//   wrong-mode each get one canonical message; the fix is one chmod (the
-//   installer applies the SAME rule by repair — chmod 600 every run).
-//   env_assert_key_agreement MODELS_JSON BAKED_NAME... — the launcher-time
-//   guard that the sandbox models.json and the baked key names still agree:
-//   every provider's apiKey must be absent, the keyless sentinel, or an
-//   env-var reference naming a baked name (via env_var_ref_name — one
-//   owner); empty string, !command and literals refuse naming the provider
-//   and the reason-class; the declared-name set must equal the baked set.
-//   Subsumes #113/#124's launcher-side EMPTY_KEYED checks and the hand-
-//   copied three-way equality blocks (deleted from both templates).
 
 const TPL_TUI = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const AGREE_MODELS = JSON.stringify({
@@ -378,8 +330,6 @@ test("#126: env_assert_key_agreement refuses an unparseable models.json explicit
 
 test("#126: env_assert_key_agreement refuses explicitly when node is absent (fail-closed, no silent pass)", () => {
   withModels(AGREE_MODELS, (m) => {
-    // Absolute bash + a PATH with no node: the JSON walk must fail loudly,
-    // not "agree" silently.
     const r = spawnSync("/bin/bash", ["-c", 'source "$LIB" || exit 9\nenv_assert_key_agreement "$1" GREENPT_API_KEY', "run", "--", m], {
       encoding: "utf8",
       env: { ...process.env, PATH: "/nonexistent-envcheck-stub", LIB },
@@ -410,12 +360,6 @@ test("#126: both launcher templates call the same module checks in the same orde
   }
 });
 
-// --- env_require_key: the canonical refusal (#56) -----------------------
-//
-// The refusal wording lives ONLY in the module and must name the key, state
-// the reason and state the fix — never echo the value. These tests pin the
-// full canonical text (the launchers' equality is asserted on real bytes in
-// #57's spawn tests).
 
 function requireKey(file, key) {
   return spawnSync("bash", ["-c", 'source "$LIB" && env_require_key "$1" "$2"', "x", file, key], {
@@ -462,7 +406,6 @@ test("require: the module defines no die — a host die() is never overridden", 
   assert.equal(r.stdout, "ABSENT\n", "sourcing envcheck.sh must not clobber a host die() (env_die is the module's own renderer)");
 });
 
-// --- env_var_ref_name: the shared env-ref parse (#56, was #39 M9) --------
 
 function refName(value) {
   return spawnSync("bash", ["-c", 'source "$LIB" && env_var_ref_name "$1"', "x", value], {
@@ -483,8 +426,6 @@ test("ref: ${VAR} prints the variable name", () => {
 });
 
 test("ref: brace-dropped variants still yield the name (verdict-preserving, same shape as the old pair)", () => {
-  // "${VAR" and "$VAR}" passed the hand-copied regex+sed pair before #56 —
-  // every existing verdict must stay exactly as it was.
   for (const v of ["${GREENPT_API_KEY", "$GREENPT_API_KEY}"]) {
     const r = refName(v);
     assert.equal(r.status, 0, `"${v}" must still parse (${r.stderr})`);
@@ -493,7 +434,6 @@ test("ref: brace-dropped variants still yield the name (verdict-preserving, same
 });
 
 test("ref: non-refs fail with no output", () => {
-  // literal keys, bare names, sigil-less junk, trailing garbage
   for (const v of ["sk-literal-key", "GREENPT_API_KEY", "ghp_x", "${GREENPT_API_KEY}x", "$GREENPT_API_KEY x", "$$GREENPT_API_KEY"])
     {
       const r = refName(v);
@@ -510,15 +450,8 @@ test("ref: malformed ${} fails", () => {
   }
 });
 
-// --- M9 + wiring: installer gate and AFK launcher preflight ------------
 
-// The key gate's canonical refusal (#56): the exact wording lives only in
-// bin/lib/envcheck.sh; the two structural tests below assert the adapters
-// call it instead of carrying their own classify/die loops.
 test("the key-gate phase sources the lib; provider keys gate via env_require_provider_keys, GH_TOKEN stays separate", () => {
-  // #131: the validation matrix moved into the key-gate phase module; #154
-  // then removed the installer's vestigial source line (the installer calls
-  // nothing from this lib — the phase sources its own dependencies).
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(KEYGATE, "utf8");
   assert.match(phase, /^source "\$KEYGATE_DIR\/envcheck\.sh"/m, "the key-gate phase must source bin/lib/envcheck.sh");
@@ -548,7 +481,6 @@ test("A1: require an unbalanced-quoted placeholder dies canonically — key, rea
   });
 });
 
-// --- env_require_provider_keys: the copied-providers one-refusal gate (#91) ---
 
 const GATE = 'env_require_provider_keys "$1" $2';
 
@@ -615,8 +547,6 @@ test("GH_TOKEN keeps env_require_key's byte-identical refusal (not the combined 
 
  test("--yes never bypasses the key gate (provisioning stops before any provisioning step)", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  // The gate lines must sit OUTSIDE any YES conditional: scan for the gate
-  // call and confirm no "if [[ \"$YES\"" guards wrap it.
   const gate = src.indexOf('env_require_provider_keys "$ENV_FILE"');
   const before = src.slice(Math.max(0, gate - 400), gate);
   assert.ok(!/if \[\[ "\$YES/.test(before), "the provider key gate must run unconditionally");
@@ -625,13 +555,9 @@ test("GH_TOKEN keeps env_require_key's byte-identical refusal (not the combined 
 test("M9→#91: the parse owner renders the canonical-family refusals (#125: module-owned)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const owner = readFileSync(OWNER, "utf8");
-  // #91: the canonical-name rule lives in the parse owner (a non-family
-  // reference becomes a noncanonical_name violation); since #125 the RENDER
-  // lives there too — the installer dies on the module-rendered verdict.
   assert.match(owner, /noncanonical_name/, "the family rule must be owned by the parse module");
   assert.ok(!owner.includes("PK_SUPPORTED_NAME"), "the single-supported-name constant is gone (#91)");
   assert.match(owner, /derived from the provider name/, "the module's render explains the derivation");
-  // #131: the die (and its policy header) moved into the key-gate phase module.
   assert.match(readFileSync(KEYGATE, "utf8"), /:\$PK_REFUSAL_TEXT"/, "the key-gate phase dies on the module-rendered verdict (#125, #131)");
 });
 
@@ -639,10 +565,6 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
   const installer = readFileSync(INSTALLER, "utf8");
   const afk = readFileSync(AFK, "utf8");
   const owner = readFileSync(OWNER, "utf8");
-  // #90: the installer no longer parses refs at all — the parse owner does,
-  // through envcheck.sh's env_var_ref_name; #126 moved the launcher-side
-  // classification into the module too (env_assert_key_agreement), so NO
-  // adapter re-implements the ref shape any more.
   assert.match(owner, /env_var_ref_name/, "the parse owner must classify refs via env_var_ref_name");
   assert.ok(!afk.includes("env_var_ref_name"), "afk.sh must not classify refs itself (#126: the module's agreement check owns the shape)");
   for (const [name, src] of [["installer", installer], ["afk.sh", afk]]) {
@@ -654,10 +576,6 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
 });
 
 test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launcher", () => {
-  // #127: the ship step moved into the AFK phase module (one entry function);
-  // #152 C1: the ship step is shipmanifest_ship iterating the single-owner
-  // list (bin/lib/shipmanifest.sh) — coverage of every lib entry is pinned
-  // behaviorally in test/shippedmanifest.test.mjs.
   const phase = readFileSync(PHASE, "utf8");
   assert.match(phase, /shipmanifest_ship "\$SCRIPT_DIR"/, "the lib must be installed next to the generated launchers (by the AFK phase, via the shipped-set module)");
 });
@@ -665,10 +583,6 @@ test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launc
 test("AFK launcher preflight gates via the module — the four module-owned checks, no hand-copied blocks (#126)", () => {
   const src = readFileSync(AFK, "utf8");
   assert.match(src, /source bin\/lib\/envcheck\.sh/, "afk.sh must source the shipped lib");
-  // The collapse (#126): the launcher calls the module checks IN ORDER —
-  // permissions, collect-all provider keys, GH_TOKEN, agreement — and keeps
-  // NO hand-copied equivalents (they were the drift the module exists to
-  // prevent).
   let last = -1;
   for (const re of [
     /env_check_permissions "\$ENVF"/,
@@ -687,22 +601,13 @@ test("AFK launcher preflight gates via the module — the four module-owned chec
   assert.ok(!src.includes("placeholder $k in $ENVF"), "the old inline per-classification die messages must be gone");
   assert.ok(!src.includes("!= PASTE_*"), "the old quote-blind placeholder check must be gone");
   assert.ok(!src.includes('"$REF_NAME" == "GREENPT_API_KEY"'), "the hardcoded M9 re-check must be gone");
-  // ADR-0007: the byte-compare smoke is GONE — config is mounted, not baked.
   assert.ok(!src.includes('cmp -s - "$MODELS"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
-  // The shape refusal's wording moved module-side (#126), so no inline
-  // classification or DECLARED/EXPECTED block may survive in the launcher.
   assert.ok(!src.includes("neither an env-var reference nor the keyless sentinel"), "the shape refusal must not be restated launcher-side (#126)");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the launcher");
   assert.match(readFileSync(LIB, "utf8"), /neither an env-var reference nor the keyless sentinel/, "the shape refusal's wording lives ONLY in the module (#126)");
 });
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
-  // #90: the template's required-key list is a render-time placeholder baked
-  // from the parse owner (bin/lib/providerkeys.sh). Render with the names the
-  // owner derives from THIS repo's own models.json — the same value the
-  // installer passes — and require byte equality with the committed launcher.
-  // #138: models.json is machine-local, so the committed fixture is the leg a
-  // fresh clone (and CI) runs; both are rendered where both exist.
   const root = resolve(import.meta.dirname, "..");
   const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
@@ -729,15 +634,6 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
   }
 });
 
-// --- #219: env_require_launcher_keys — the launcher-scoped required-key gate
-//
-// The interactive sandbox needs a key the AFK slice deliberately does not:
-// TAILSCALE_AUTHKEY (the sandbox's tailnet join key). The launcher declares
-// the requirement at its own call site; the module owns the classification
-// and the canonical refusal (env_require_key's wording, unchanged). The
-// declaration is launcher-scoped by construction: a launcher that never
-// calls this never learns the key name — asserted statically below on the
-// committed AFK launcher and its template.
 
 test("#219: env_require_launcher_keys passes silently when every declared key is real", () => {
   withEnvFile("GH_TOKEN=ghp_valid\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-realvalue\n", (f) => {

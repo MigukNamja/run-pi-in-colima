@@ -63,9 +63,6 @@ chief_env_get() { # chief_env_get KEY — normalized value (quotes stripped once
 
 # chief_provider_key_names — the key names models.json references. ONE owner
 # (#59 pattern): the container's -e set derives from the same references the
-# key gate validated, so launcher and config can never disagree. Empty when
-# every provider entry is keyless (the #91 soft shape) — the chief still
-# starts; its agents just have no provider credential for channels needing one.
 chief_provider_key_names() {
   command -v node >/dev/null 2>&1 || chief_die "node not found — the chief launcher needs node (it runs the proxy and the models.json walk); install node (https://nodejs.org), then re-run."
   [[ -f $CHIEF_MODELS ]] || chief_die "$CHIEF_MODELS missing — run bin/init-repo.sh to provision, then re-run."
@@ -87,7 +84,6 @@ chief_provider_key_names() {
   ' "$CHIEF_MODELS"
 }
 
-# ─── Preflight ─────────────────────────────────────────────────────────────
 chief_preflight() {
   command -v docker >/dev/null 2>&1 || chief_die "docker CLI not found — the Chief runs container-side; install docker/colima and re-run."
   docker info >/dev/null 2>&1 || chief_die "docker daemon unreachable — start colima, then re-run."
@@ -95,8 +91,6 @@ chief_preflight() {
   [[ -f $CHIEF_PROXY_MODULE ]] || chief_die "bin/lib/chief-proxy.mjs missing — run bin/init-repo.sh to provision, then re-run."
   [[ -f $CHIEF_DOCKERFILE ]] || chief_die "Dockerfile.chief missing — run bin/init-repo.sh to provision, then re-run."
 
-  # The key gate (ADR-0002 posture, module-owned classification — same as the
-  # other launchers before anything runs).
   source "$CHIEF_ROOT/bin/lib/envcheck.sh" || chief_die "bin/lib/envcheck.sh missing — run bin/init-repo.sh to provision, then re-run."
   env_check_permissions "$CHIEF_ENVF"
   local key_names keys=""
@@ -108,26 +102,14 @@ chief_preflight() {
     env_assert_key_agreement "$CHIEF_MODELS" $keys
   fi
 
-  # The tailnet key (ADR-0015): the chief ALWAYS joins the tailnet
-  # (pi-tui-capt-<container id>), so the gate must hold a real key —
-  # launcher-scoped, fail-closed, module-owned classification (the #219
-  # D3+D5 posture, identical to bin/tui.sh). Absent/placeholder refuses
-  # BEFORE any build; values are never echoed.
   env_require_launcher_keys "$CHIEF_ENVF" TAILSCALE_AUTHKEY
 
-  # The herdr socket path (host plumbing, like HERDR_PANE_ID for the tui):
-  # CHIEF_SOCKET_PATH env → .env HERDR_SOCKET_PATH → HERDR_SOCKET_PATH. The
-  # container NEVER learns it — the proxy holds it; only the addr leaks to
-  # the container via HERDR_BROKER_ADDR.
   CHIEF_SOCKET_PATH="${CHIEF_SOCKET_PATH:-$(chief_env_get HERDR_SOCKET_PATH)}"
   CHIEF_SOCKET_PATH="${CHIEF_SOCKET_PATH:-${HERDR_SOCKET_PATH:-}}"
   [[ -n $CHIEF_SOCKET_PATH ]] || chief_die "herdr socket path unresolved — set HERDR_SOCKET_PATH in .sandcastle/.env (or the environment) to herdr.sock's absolute path, then re-run."
   [[ -S $CHIEF_SOCKET_PATH || "${CHIEF_DOCKER_INFO_SKIP:-0}" == 1 ]] || chief_warn "no socket at $CHIEF_SOCKET_PATH yet — the proxy starts fail-closed if it never appears."
 }
 
-# ─── Image build-if-needed (the imagebuild policy shape, single owner of the
-# hash formula is imagebuild.sh; the input list is ours: Dockerfile.chief's
-# bytes — the pinned firstmate ref and every baked guard live inside them).
 chief_build_if_needed() {
   source "$CHIEF_ROOT/bin/lib/imagebuild.sh" || chief_die "bin/lib/imagebuild.sh missing — run bin/init-repo.sh to provision, then re-run."
   local h
@@ -147,10 +129,9 @@ chief_build_if_needed() {
   fi
 }
 
-# ─── Proxy lifecycle ───────────────────────────────────────────────────────
 chief_proxy_pidfile="$CHIEF_STATE_DIR/proxy.pid"
 chief_proxy_portfile="$CHIEF_STATE_DIR/proxy.port"
-chief_token_env="" # in-memory for THIS shell's start only, never written
+chief_token_env=""
 chief_run_token() {
   command -v node >/dev/null 2>&1 || chief_die "node not found — cannot mint the chief token; install node, then re-run."
   node -e 'const c=require("node:crypto");process.stdout.write(c.randomBytes(32).toString("hex"))'
@@ -160,18 +141,14 @@ chief_proxy_start() {
   mkdir -p "$CHIEF_STATE_DIR" "$CHIEF_LOGS_DIR"
   chief_token_env="$(chief_run_token)"
   : >"$CHIEF_PROXY_LOG"
-  # The token rides CHIEF_* env into the proxy process (memory, not disk);
-  # nothing else knows it until the container env is assembled at docker run.
   ( export CHIEF_SOCKET_PATH="$CHIEF_SOCKET_PATH" CHIEF_AUDIT_PATH="$CHIEF_AUDIT" \
       CHIEF_TOKEN="$chief_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
       CHIEF_SESSIONS_DIR="$CHIEF_ROOT/.sandcastle/pi-sessions" \
       CHIEF_CENSUS_CMD="${CHIEF_CENSUS_CMD:-}" CHIEF_CENSUS_DEFAULT="" \
       CHIEF_LOGS_DIR="$CHIEF_LOGS_DIR";
-    # A silent exit-code guard: node missing is already a preflight death.
     exec node "$CHIEF_PROXY_MODULE" ) >>"$CHIEF_PROXY_LOG" 2>&1 &
   local pid=$!
   printf '%s\n' "$pid" >"$chief_proxy_pidfile"
-  # The proxy prints "listening on 127.0.0.1:PORT" once bound; poll for it.
   local i port=""
   for i in $(seq 1 50); do
     if ! kill -0 "$pid" 2>/dev/null; then
@@ -219,7 +196,7 @@ chief_docker_run_args() {
     -e "HERDR_ENV=1"
     -e "HERDR_BROKER_ADDR=$CHIEF_DIAL_HOST:$(cat "$chief_proxy_portfile")"
     -e "HERDR_BROKER_TOKEN=$chief_token_env"
-    -e "TAILSCALE_AUTHKEY=$(chief_env_get TAILSCALE_AUTHKEY)"   # ADR-0015: gate-delivered; NOT push-capable; exposure class = the -e-injected provider keys (accepted residual)
+    -e "TAILSCALE_AUTHKEY=$(chief_env_get TAILSCALE_AUTHKEY)"
     -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
   )
   local k key_names
@@ -259,11 +236,6 @@ chief_start() {
 chief_stop() {
   if chief_container_exists; then
     if [[ "$(docker container inspect -f '{{.State.Running}}' "$CHIEF_CONTAINER" 2>/dev/null)" == "true" ]]; then
-      # Graceful stop (ADR-0013/0015): SIGTERM lets chief-hold.sh log the
-      # tailnet node out (≤6s teardown + ≤5s pi kill, both bounded) BEFORE
-      # the container dies; a bare SIGKILL would strand the ephemeral node
-      # in the ~30-60 min passive window. --time is the backstop; the rm
-      # below still lands even if the stop times out.
       docker stop --time="$CHIEF_STOP_TIMEOUT_SECS" "$CHIEF_CONTAINER" >/dev/null || true
     fi
     docker rm -f "$CHIEF_CONTAINER" >/dev/null
@@ -276,7 +248,7 @@ chief_stop() {
 
 chief_restart() {
   chief_stop
-  chief_start   # a fresh start mints a FRESH token — restart re-keys (spec §5)
+  chief_start
 }
 
 chief_logs() {
@@ -299,7 +271,7 @@ chief_update() {
   if [[ -n $newref && $newref != "$cur" ]]; then
     chief_pin_firstmate_ref "$newref"
   fi
-  rm -f "$CHIEF_HASH_FILE"     # forced rebuild — the pin changed on purpose
+  rm -f "$CHIEF_HASH_FILE"
   chief_restart
   echo "-- Dockerfile.chief pin ($newref changed the tracked file; commit the re-pin)"
   echo "-- live again"
@@ -320,20 +292,6 @@ chief_pin_firstmate_ref() {
   echo "[chief] the pin is tracked, diffable content — commit it: git commit -m \"#254: pin firstmate at $newref\" Dockerfile.chief"
 }
 
-# ─── The heartbeat (§5): process-alive ≠ channel-alive ─────────────────────
-# chief.sh holds NO token copy (no persistent secrets) — the channel probe
-# therefore authenticates with an empty token and classifies the answer:
-#   error "unauthorized" → the proxy is bound, the port answers, the protocol
-#     speaks — CHANNEL ALIVE (census content is checked inside the
-#     authenticated container; host-side we prove reachability, not content)
-#   any other reply/timeout → channel dead, named as failed
-# Probe (e) — tailnet membership (ADR-0015): a bounded `ts-trial joincheck`
-# exec inside the container — BackendState == "Running" AND Self.Online (an
-# address alone is weak evidence: local daemon state can answer while the
-# node is logged out or unreachable). Prints the classification JSON on
-# stdout: not-joined/offline/timeout = failed with the reason named (the
-# chief may be UP-but-off-tailnet after an expired key or a control-plane
-# outage — never silently).
 chief_tailnet_probe() {
   CHIEF_CONTAINER="$CHIEF_CONTAINER" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
     node --input-type=module -e '
@@ -354,7 +312,7 @@ chief_tailnet_probe() {
     ' 2>/dev/null || true
 }
 
-chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
+chief_status() {
   local container_state="" down_reason="" proxy_ok=1 channel_ok=1 audit_ok=1 tailnet_ok=1
 
   if chief_container_exists; then
@@ -378,7 +336,7 @@ chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
     elif [[ -n $pstat ]]; then
       proxy_ok=0
     elif kill -0 "$ppid" 2>/dev/null; then
-      proxy_ok=1   # no ps available; kill -0 is the only evidence
+      proxy_ok=1
     else
       proxy_ok=0
     fi
@@ -432,9 +390,6 @@ chief_status() { # prints one verdict line; exit 0/1/2 = UP/DEGRADED/DOWN
     audit_ok=0
   fi
 
-  # Probe (e): tailnet membership (ADR-0015) — the dedicated phase above;
-  # N/A (not failed) when the container is down: the DOWN verdict takes
-  # precedence before the failures list is ever read.
   if [[ $container_state == "running" ]] && [[ $(chief_tailnet_probe) == *'"ok":true'* ]]; then
     tailnet_ok=1
   else

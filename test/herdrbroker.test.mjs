@@ -1,32 +1,3 @@
-// Seam: the narrow broker of the secure two-way Herdr channel (spec
-// docs/specs/secure-herdr-channel.md §3, build ticket #65). The broker ships
-// as .sandcastle/herdr-broker.mjs — written by bin/init-repo.sh as a sibling
-// of the generated tui.mts, which imports it — so this suite drives the REAL
-// shipped bytes: the template is extracted to a temp dir and dynamically
-// imported (plain .mjs, zero deps), and the live server is exercised over
-// real loopback sockets with a fake herdr.sock upstream.
-//
-// Spec bites asserted here (ticket #65 acceptance, offline half):
-//   - sanitizer: forced rewrite of pane_id / source / agent / seq; double
-//     strip (agent_session_id / agent_session_path / resume_argv vanish on
-//     the broker side, fork side is the fork's own diff); state-enum
-//     validation (report frames require a state from the enum);
-//   - allowlist: only pane.report_agent + pane.release_agent; everything
-//     else gets method_not_allowed and the connection stays usable;
-//   - auth: per-connection hello, constant-time compare, unauthorized +
-//     close on mismatch; rogue greetings (non-hello first frame) rejected;
-//   - seq rewrite AT FORWARD TIME on a monotonic Date.now() stream (the
-//     fork's Date.now()*1000 seqs must never reach herdr — GT rule 3);
-//   - caps: per-connection frame cap + concurrent-connection cap;
-//   - fail-closed: no socket path / no pane id / bind failure → broker
-//     resolves undefined, never widens the bind (listener is always
-//     127.0.0.1 ephemeral);
-//   - ADR-0002 posture: the delete-guard stays in generated tui.mts; the
-//     container env gains ONLY the run-scoped channel triple, sourced from
-//     the broker object (never from host-env inheritance); the token is
-//     minted per run from crypto.randomBytes;
-//   - fork review gate (§8 criterion 4): the repo-owned fork's diff vs the
-//     official extension stays transport-only — pinned structurally.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
@@ -37,11 +8,6 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
 
-// #191: only the two #115 tests drive the REAL fork bytes through a tsx
-// child — when the tsx/esbuild runtime can't run in this environment those
-// tests SKIP with a named reason instead of failing as assertion noise
-// (every other test here is in-process or tsx-free). Computed once per
-// process by the shared probe.
 const tsxSkip = tsxSkipOption();
 
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-broker.mjs.tpl");
@@ -54,8 +20,6 @@ const PANE = "pane-test";
 const SOURCE = "custom:pi-colima";
 const AGENT = "pi";
 
-// The module's template (single source of truth), written to a temp dir for
-// dynamic import — same pattern as test/herdrworking.test.mjs.
 function shippedModule(dir) {
   const p = join(dir, "herdr-broker.mjs");
   writeFileSync(p, readFileSync(TPL, "utf8"));
@@ -64,8 +28,6 @@ function shippedModule(dir) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Fake herdr.sock upstream: captures the first line of every connection and
-// answers with a herdr-shaped ack line.
 function fakeUpstream(sockPath) {
   const seen = [];
   const server = net.createServer((client) => {
@@ -85,7 +47,6 @@ function fakeUpstream(sockPath) {
   });
 }
 
-// Broker client: writes frames, collects response lines until close/timeout.
 function talk(port, frames, { timeoutMs = 1500 } = {}) {
   return new Promise((res) => {
     const sock = net.createConnection({ host: "127.0.0.1", port });
@@ -99,7 +60,6 @@ function talk(port, frames, { timeoutMs = 1500 } = {}) {
       try {
         sock.destroy();
       } catch {
-        /* already gone */
       }
       res({ lines, closedByServer: closed });
     };
@@ -138,8 +98,6 @@ async function startBroker(mod, overrides = {}) {
 }
 
 const hello = (token) => ({ id: "h1", method: "broker.hello", params: { token } });
-// `id` in the override hoists to the frame; everything else lands in params
-// (the sanitizer only ever sees params — matching the broker's internal call).
 const report = (over = {}) => {
   const { id, ...params } = over;
   return {
@@ -148,9 +106,6 @@ const report = (over = {}) => {
     params: { pane_id: "FORGED", source: "rogue", agent: "evil", state: "working", seq: 1, ...params },
   };
 };
-// Forwards are in flight when the client socket closes (the cap destroys the
-// connection while earlier upstream round trips are still landing) — wait
-// until the expected number of frames has been observed upstream.
 const awaitUpstream = async (upstream, n) => {
   const deadline = Date.now() + 2000;
   while (upstream.seen.length < n && Date.now() < deadline) await sleep(25);
@@ -243,7 +198,6 @@ test("sanitizer: state-enum validation — every enum state passes, junk is refu
     assert.equal(bad.ok, false, "junk state must be refused");
     const missing = mod.sanitizeReport({ pane_id: PANE, source: SOURCE, agent: AGENT, seq: 1 }, ctx);
     assert.equal(missing.ok, false, "report frame without state must be refused");
-    // release frames carry no state and must not be forced to have one
     const rel = mod.sanitizeReport({ pane_id: PANE, source: SOURCE, agent: AGENT, seq: 1 }, {
       paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: false,
     });
@@ -321,7 +275,6 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
     const mod = await import(shippedModule(dir));
-    // The prefix precondition (§4.4) needs the scaffold's two tail segments.
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
@@ -332,9 +285,6 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "s1.jsonl"), "{}\n");
     try {
-      // Forward lines: the accepted state report installs pane authority,
-      // which un-gates the restore leg's session report — both audited by
-      // the same choke point.
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
       await awaitUpstream(upstream, 2);
       const forwards = logLines.filter((l) => l.startsWith("-> "));
@@ -347,13 +297,11 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
       assert.ok(/seq=\d+/.test(metaLine), "the audited forward carries its post-rewrite seq");
       assert.ok(metaLine.includes(`pane=${PANE}`), "the audited forward carries the pane");
 
-      // Rejection lines: kind + method on each.
       await talk(broker.port, [hello(broker.token), { id: "m1", method: "pane.clear_agent_authority", params: {} }]);
       await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })]);
       assert.ok(logLines.some((l) => l.includes("REJECTED pane.clear_agent_authority (disallowed)")), "disallowed-method rejection audited");
       assert.ok(logLines.some((l) => l.includes('REJECTED pane.report_agent (invalid: bad state "evil")')), "bad-state rejection audited");
 
-      // Held frames are audited too (the paused tier holds, never forwards).
       broker.pause();
       await talk(broker.port, [hello(broker.token), report({ id: "h1", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 600 });
       assert.ok(logLines.some((l) => l.startsWith("HELD pane.report_agent ")), "held frames are audited");
@@ -398,18 +346,15 @@ test("negatives: wrong token → unauthorized + close; disallowed method → met
     const mod = await import(shippedModule(dir));
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
-      // wrong token: rejected and destroyed
       const wrong = await talk(broker.port, [hello("f".repeat(64)), report()]);
       assert.match(wrong.lines[0] ?? "", /unauthorized/, "bad token must get an unauthorized error frame");
       assert.equal(upstream.seen.length, 0, "nothing may be forwarded without auth");
       assert.ok(logLines.some((l) => l.includes("REJECTED connection (bad token)")));
 
-      // rogue greeting (first frame is not a hello): same treatment
       const rogue = await talk(broker.port, [report()]);
       assert.match(rogue.lines[0] ?? "", /unauthorized/, "non-hello first frame is a rogue client");
       assert.equal(upstream.seen.length, 0);
 
-      // disallowed method: error frame, but the SAME connection stays usable
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
       await new Promise((r) => sock.on("connect", r));
       const lines = [];
@@ -437,7 +382,6 @@ test("negatives: wrong token → unauthorized + close; disallowed method → met
       assert.equal(upstream.seen.length, 1, "only the allowed frame was forwarded");
       assert.ok(logLines.some((l) => l.includes("disallowed")));
 
-      // bad state + missing state on a report: invalid errors, nothing forwarded
       const bad = await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })]);
       assert.match(bad.lines[1] ?? "", /"code":"invalid"/);
       const missing = await talk(broker.port, [
@@ -500,7 +444,6 @@ test("concurrent-connection cap: the overflow socket is refused outright, the ca
       await sleep(120);
       const closed = sockets.filter((s) => s.destroyed || s.readyState !== "open");
       assert.ok(closed.length >= 1, "the overflow connection must be destroyed");
-      // free a slot, THEN probe that the cap admitted a replacement
       sockets[0].destroy();
       await sleep(80);
       const freed = await open(9);
@@ -512,7 +455,6 @@ test("concurrent-connection cap: the overflow socket is refused outright, the ca
         try {
           s.destroy();
         } catch {
-          /* already gone */
         }
       }
       broker.stop();
@@ -531,7 +473,7 @@ test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed f
     const mod = await import(shippedModule(dir));
     const logLines = [];
     const broker = await mod.startHerdrBroker({
-      socketPath: join(dir, "does-not-exist.sock"), // unreachable upstream
+      socketPath: join(dir, "does-not-exist.sock"),
       paneId: PANE,
       log: (l) => logLines.push(l),
     });
@@ -552,13 +494,6 @@ test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed f
   }
 });
 
-// ---------------------------------------------------------------------------
-// Tier controls (spec §5, build ticket #67) — the degraded-mode ladder's
-// writer controls on the broker surface. The ladder itself (tier state
-// machine, engage signals, handover ordering, recovery gate) is unit-tested
-// offline by test/herdrladder.test.mjs against a fake broker; here the REAL
-// broker proves its half of the contract.
-// ---------------------------------------------------------------------------
 
 test("tier controls: pause holds allowed frames (hello still authenticates — the fork's redial must succeed), resume forwards the LATEST held frame with a fresh seq", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
@@ -567,19 +502,15 @@ test("tier controls: pause holds allowed frames (hello still authenticates — t
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
-      broker.pause(); // idempotent
-      // While paused the handshake stays live and the report is HELD, not
-      // forwarded — and gets no relay (the fork resolves on the hello ack).
+      broker.pause();
       const r1 = await talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 600 });
       assert.equal(upstream.seen.length, 0, "held frames must not reach herdr.sock (the fallback tier is the single writer, §5.3)");
       assert.equal(r1.lines.length, 1, "only the hello ack is relayed — the held frame waits");
       assert.ok(logLines.some((l) => l.includes("HELD pane.report_agent")), "the hold is loud in the log");
-      // Latest-wins: a second held state replaces the first (the per-pane
-      // agent slot replaces wholesale — an older held state is stale noise).
       await talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: Date.now() * 1000 })], { timeoutMs: 600 });
       assert.equal(upstream.seen.length, 0);
       broker.resume();
-      broker.resume(); // idempotent
+      broker.resume();
       await awaitUpstream(upstream, 1);
       assert.equal(upstream.seen.length, 1, "exactly ONE held frame forwards — the latest");
       assert.equal(upstream.seen[0].params.state, "blocked", "latest-wins: the second held state replaces the first");
@@ -601,7 +532,6 @@ test("tier controls: pause drops the restore leg's authority — after resume th
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
     const mod = await import(shippedModule(dir));
-    // The prefix precondition (§4.4) needs the scaffold's two tail segments.
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
@@ -614,19 +544,15 @@ test("tier controls: pause drops the restore leg's authority — after resume th
     const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
-      await awaitUpstream(upstream, 2); // state report + session metadata
+      await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
       broker.pause();
-      // While paused the restore leg stays off even as newer sessions appear.
       writeFileSync(join(sessionsDir, "second.jsonl"), "{}\n");
       await sleep(120);
       assert.equal(metaFrames().length, 1, "while paused the restore leg stays off (the engage release dropped the resume command, §5.2/§5.3)");
       broker.resume();
-      // Resume alone must NOT re-report: authority re-gates on the next
-      // ACCEPTED state report (§5.3 — the fork re-earns the pane).
       await sleep(120);
       assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
-      // The next accepted state report re-arms the leg with the newest session.
       await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })]);
       await awaitUpstream(upstream, 4);
       assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
@@ -643,10 +569,6 @@ test("tier controls: pause drops the restore leg's authority — after resume th
   }
 });
 
-// Mid-flight window for the #183 tests: an upstream that acks the state
-// report immediately but HOLDS the session frame's ack until the test
-// releases it — pause() can then land between the metadata forward's send
-// and its resolution.
 function holdAckUpstream(sockPath) {
   const seen = [];
   let releaseAck = () => {};
@@ -672,8 +594,6 @@ function holdAckUpstream(sockPath) {
   return { seen, releaseAck, server, listen: () => new Promise((r) => server.listen(sockPath, r)) };
 }
 
-// Restore-leg scaffold (same shape as the pause test): prefix-holding session
-// dir + sandbox-id file + one observed session.
 function restoreLegFixture(dir) {
   const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
   mkdirSync(sessionsDir, { recursive: true });
@@ -701,15 +621,12 @@ test("tier controls: pause between the session forward's send and its resolution
     assert.ok(broker, "broker must start with a socket path and a pane id");
     const metaFrames = () => seen.filter((f) => f.method === "pane.report_agent_session");
     try {
-      // The poll observes the session file (no report — authority not held yet).
       const deadline = Date.now() + 2000;
       while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
       assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
-      // The accepted state report installs authority → the restore leg fires.
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
-      await awaitUpstream({ seen }, 2); // state report + session metadata
+      await awaitUpstream({ seen }, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
-      // MID-FLIGHT (#183): pause() while the session frame's ack is still held.
       broker.pause();
       await sleep(60);
       assert.equal(
@@ -721,13 +638,9 @@ test("tier controls: pause between the session forward's send and its resolution
       await sleep(60);
       assert.equal(metaFrames().length, 1, "the resolution sends nothing upstream");
       assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud — dropped, not re-latched (§5.2/§5.3)");
-      // Recovery: resume alone re-reports nothing (authority was dropped).
       broker.resume();
       await sleep(80);
       assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
-      // The fork re-earns the pane: the next ACCEPTED state report must
-      // re-send the reclaimed tier's resume metadata — the re-latch would
-      // have short-circuited this on session === reportedSession (#183).
       await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
       await awaitUpstream({ seen }, 4);
       assert.ok(metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent (a mid-flight re-latch would shadow it)");
@@ -769,10 +682,6 @@ test("tier controls: pause AND resume both land inside the session ack's window 
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
       await awaitUpstream({ seen }, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
-      // Both tier transitions complete while the ack is in flight: paused is
-      // already false again at resolution — only the release generation still
-      // carries the pause, so re-checking the flag alone would re-latch and
-      // shadow the post-recovery re-report (#183).
       broker.pause();
       broker.resume();
       await sleep(40);
@@ -781,8 +690,6 @@ test("tier controls: pause AND resume both land inside the session ack's window 
       await sleep(60);
       assert.equal(metaFrames().length, 1, "the resolution sends nothing upstream");
       assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even when the tier already recovered (§5.2/§5.3)");
-      // The fork re-earns the pane → the reclaimed tier's resume metadata is
-      // re-sent for the SAME session (the re-latch would have short-circuited).
       await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
       await awaitUpstream({ seen }, 4);
       assert.ok(metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent despite the in-window pause+resume");
@@ -824,20 +731,14 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
       await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
       await awaitUpstream({ seen }, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
-      // The sharpest window: pause + resume + a full re-earning state report
-      // round-trip complete while the first ack is still in flight. The
-      // re-earn restores paneHeld and paused reads false — only the release
-      // generation still says the resume command was dropped mid-flight.
       broker.pause();
       broker.resume();
       await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
-      await awaitUpstream({ seen }, 3); // a1-state, session meta, a2-state
+      await awaitUpstream({ seen }, 3);
       assert.equal(metaFrames().length, 1, "the re-earn's own metadata flush is metaInFlight-gated — no second forward yet");
       releaseAck();
       await sleep(80);
       assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even after a full in-window re-earn (§5.2/§5.3)");
-      // No further state report arrives — the session poll alone re-reports
-      // the reclaimed tier's resume metadata (reportedSession stayed null).
       const pollDeadline = Date.now() + 2000;
       while (metaFrames().length < 2 && Date.now() < pollDeadline) await sleep(10);
       assert.ok(metaFrames().length >= 2, "the session poll re-reports the reclaimed tier's resume metadata");
@@ -861,7 +762,7 @@ test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial er
     const failures = [];
     const logLines = [];
     const broker = await mod.startHerdrBroker({
-      socketPath: join(dir, "does-not-exist.sock"), // unreachable upstream
+      socketPath: join(dir, "does-not-exist.sock"),
       paneId: PANE,
       onUpstreamFailure: (code) => failures.push(code),
       log: (l) => logLines.push(l),
@@ -890,7 +791,7 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
     try {
       assert.equal(broker.isListening(), true, "listening right after start");
       assert.equal(await broker.rebind(), true, "rebind while listening is a no-op");
-      const baked = broker.port; // what the fork dials (baked as HERDR_BROKER_ADDR)
+      const baked = broker.port;
       broker.stop();
       assert.equal(broker.isListening(), false);
       let refused = false;
@@ -912,7 +813,6 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
       assert.equal(await broker.rebind(), true, "rebind succeeds");
       assert.equal(broker.port, baked, "the rebind must restore the EXACT port the fork dials — a fresh ephemeral port strands the channel (prototype v4 failure, v6 fix)");
       assert.equal(broker.isListening(), true);
-      // The rebound listener serves again: full hello/report/ack round trip.
       const r = await talk(broker.port, [hello(broker.token), report({ id: "rb1" })]);
       assert.match(r.lines[0] ?? "", /"ok":true/, "hello authenticates on the rebound listener");
       await awaitUpstream(upstream, 1);
@@ -960,17 +860,8 @@ test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async (
   }
 });
 
-// ---------------------------------------------------------------------------
-// ADR-0002 posture (structural) + generated-file wiring. The runner is the
-// generated tui.mts — both the template (what the installer ships) and the
-// live provisioned copy (this repo, self-hosting proof).
-// ---------------------------------------------------------------------------
 const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
 
-// The template ships the guard as a render-time placeholder; its GUARANTEE
-// is what the render produces (the installer renders with the parse owner's
-// names). This offline render uses the same frozen values as the installer
-// would for this repo (#91).
 const RENDERED_TUI_MTS = (() => {
   const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"].map((k) => `delete process.env.${k};`).join("\n");
   const r = spawnSync(
@@ -996,9 +887,6 @@ const RUN_GUARANTEED_SOURCES = [["tui.mts template (rendered)", () => RENDERED_T
 test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
   for (const [name, src] of RUN_GUARANTEED_SOURCES) {
     const text = src();
-    // #91: the guard is a render-time placeholder — one delete per copied
-    // provider's key (this repo: greenpt + kapitsa + tensorx) + GH_TOKEN,
-    // byte-for-byte.
     assert.match(
       text,
       /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;/,
@@ -1006,8 +894,6 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
     );
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
-  // The raw template carries the placeholder itself — the guard must not be
-  // hardcoded back into it (that would freeze the provider set again).
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");
   assert.match(tpl, /^__GUARD_DELETES__$/m, "the template must carry the render-time guard placeholder");
   assert.ok(!tpl.includes("delete process.env.GREENPT_API_KEY"), "the template must not hardcode a provider guard");
@@ -1049,20 +935,16 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
 
 test("fork review gate (§8 criterion 4): the diff vs the official extension stays transport-only", () => {
   const fork = readFileSync(FORK, "utf8");
-  // the artifact: a review-gate header pinning the base version + the diff items
   assert.match(fork, /HERDR_INTEGRATION_VERSION=9/, "the official base version is pinned as the drift marker");
   assert.match(fork, /REPO-OWNED FORK[\s\S]*review gate/, "the review-gate header (the diff inventory) must exist");
   for (const item of ["ENDPOINT SUBSTITUTION", "HELLO AUTH", "SESSION-REF STRIP", "CHANNEL MARKER", "DELIVERED MEANS BROKER-ACCEPTED"]) {
     assert.ok(fork.includes(item), `review-gate header documents the ${item} diff item`);
   }
-  // Forbidden names are checked against CODE lines only — comments legitimately
-  // discuss them (the header inventories the diff; doc comments explain it).
   const body = fork
     .slice(fork.indexOf('\nimport net'))
     .split("\n")
     .filter((l) => !l.trim().startsWith("//"))
     .join("\n");
-  // the four allowed transport changes, and nothing else:
   assert.match(fork, /HERDR_BROKER_ADDR/, "diff item 1: gateway address env");
   assert.match(fork, /lastIndexOf\(":"\)/, "diff item 1: explicit host:port parse (bare string = unix path)");
   assert.match(fork, /broker\.hello/, "diff item 2: hello auth frame");
@@ -1073,38 +955,20 @@ test("fork review gate (§8 criterion 4): the diff vs the official extension sta
   assert.match(fork, /1500/, "two-strike dial preserved (second strike)");
   assert.match(fork, /herdr:blocked/, "pi event wiring unchanged (blocked consumption)");
   assert.match(fork, /Date\.now\(\) \* 1000/, "fork seq scale unchanged (the broker rewrites at forward time)");
-  // diff item 5 (spec §7, #68): the opt-in debug log — off by default, and
-  // the channel token's value is never logged.
   assert.match(fork, /FORK DEBUG LOG/, "review-gate header documents the FORK DEBUG LOG diff item");
   assert.match(fork, /process\.env\.HERDR_FORK_DEBUG/, "diff item 5: the debug path comes from the opt-in env var");
   assert.match(body, /if \(!debugPath\) return;/, "diff item 5: unset HERDR_FORK_DEBUG means debug() never writes — off by default");
   assert.ok(!/debug\([^)]*\$\{brokerToken\}/.test(body), "the channel token's VALUE is never logged");
   assert.match(body, /token=\$\{brokerToken \? "set" : "UNSET"\}/, "the DISABLED line may only reveal token presence (set/UNSET), never its value");
-  // diff item 6 (#115): the dial classifies frames — an error frame fails
-  // the dial (retry + dead marker engage); acks resolve delivered only
-  // after the chunk is drained.
   assert.match(body, /dialNote = `rejected \(\$\{[^}]*\}\)`/, "diff item 6: an error frame fails the dial with the broker's code in the debug line");
   assert.match(body, /"error" in frame/, "diff item 6: frames are classified by their error member, not by byte arrival");
   assert.match(body, /setImmediate\(\(\) => finish\(true\)\)/, "diff item 6: delivered resolution is deferred so a racing error frame wins (and the paused tier still resolves on the hello ack, §5.4)");
-  // and the boundaries: no session/resume metadata anywhere, no unix-socket endpoint left
   assert.ok(!body.includes("agent_session"), "fork side of the double strip: no agent_session_* on any frame");
   assert.ok(!body.includes("resume_argv"), "fork side of the double strip: no resume_argv");
   assert.ok(!body.includes("report_agent_session"), "fork side of the double strip: no pane.report_agent_session");
   assert.ok(!body.includes("HERDR_SOCKET_PATH"), "endpoint substitution: the unix-socket endpoint is gone");
 });
 
-// --- #115: "delivered" means broker-accepted — a rejection fails the dial ---
-//
-// The fork's dial resolved on ANY byte back from the broker, so an
-// unauthorized hello (stale token) or a method_not_allowed error frame
-// counted as a healthy channel: the send "succeeded", a later marker ok
-// flip was possible, and the lifecycle report was silently dropped while
-// the health surface and the ladder believed the authoritative tier fine.
-// Executed, not grepped: a subprocess imports the REAL fork bytes (tsx)
-// and drives one lifecycle report against the live broker; the fork's own
-// opt-in debug log (one line per dial) and the channel marker are the
-// verdict. Retry/dead semantics (two-strike, marker after the second
-// consecutive failure) are the fork's existing code — unchanged here.
 
 async function driveFork(broker, { token, markerPath, debugPath }) {
   const script = `
@@ -1162,7 +1026,7 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
 test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, marker goes dead", { skip: tsxSkip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   const mod = await import(shippedModule(dir));
-  const { broker, upstream, cleanup } = await startBroker(mod, {}); // broker's token ≠ the fork's
+  const { broker, upstream, cleanup } = await startBroker(mod, {});
   const markerPath = join(dir, "channel.marker");
   const debugPath = join(dir, "fork.debug");
   try {
@@ -1201,19 +1065,6 @@ test("#115: an accepted report still resolves first-try — happy path unchanged
   }
 });
 
-// --- #117: the broker audit log path is module-absolute like its siblings ---
-//
-// BROKER_LOG was the one remaining cwd-relative path in the module: launched
-// directly (not through bin/tui.sh, which cds first) from a non-root cwd, the
-// TUI created a stray .sandcastle/logs/ tree under the WRONG cwd and put the
-// channel's audit trail there. The channel marker and the sandbox-id file
-// were already resolved against the module's own directory
-// (join(dirname(fileURLToPath(import.meta.url)), …)) — the audit log must
-// resolve the same way. Executed, not grepped: the template's own BROKER_LOG
-// and mkdirSync initializer expressions are evaluated (in a subprocess whose
-// cwd is a throwaway directory) against a copy of the module placed in a
-// fake scaffold — the resolved paths must land beside the module, never
-// under the launch cwd.
 test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tree)", () => {
   for (const [name, text] of [["tui.mts template (rendered)", RENDERED_TUI_MTS], ["live tui.mts", readFileSync(LIVE_TUI, "utf8")]]) {
     const decl = text.match(/const BROKER_LOG = ([^;]+);/);
@@ -1255,19 +1106,11 @@ test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tr
   }
 });
 
-// --- #118: every rejection logs before destroy — including the unparseable
-// hello. The audit-trail contract (spec §7) has one line per rejection; the
-// unparseable-hello path destroyed silently — the one rejection nobody could
-// reconstruct from the log afterwards. Fail-closed behaviour is unchanged:
-// the client is still destroyed, with no error frame (garbage gets no
-// reply), exactly like the unparseable-report path logs-and-destroys.
 test("#118: an unparseable hello logs its rejection before the destroy", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   const mod = await import(shippedModule(dir));
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {
-    // raw non-JSON bytes on the wire (talk() would stringify — the one thing
-    // that always parses). A direct socket writes actual garbage.
     const garbageLog = await new Promise((res) => {
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
       const lines = [];
@@ -1290,7 +1133,6 @@ test("#118: an unparseable hello logs its rejection before the destroy", async (
       logLines.some((l) => l.includes("REJECTED unparseable hello")),
       `the unparseable hello must produce a rejection log line like every other class (got: ${JSON.stringify(logLines)})`,
     );
-    // no regression: the sibling classes still log
     await talk(broker.port, [hello("f".repeat(64)), report()]);
     assert.ok(logLines.some((l) => l.includes("REJECTED connection (bad token)")), "bad-token logging unchanged");
     const rogue = await talk(broker.port, [report()]);
@@ -1303,21 +1145,10 @@ test("#118: an unparseable hello logs its rejection before the destroy", async (
 });
 
 test("the fork is never host-synced — the installer cannot clobber the transport diff", () => {
-  // Live regression (2026-10-20): herdr's updater wrote stock code to
-  // ~/.pi/agent/extensions/herdr-agent-state.ts, the installer's LOOSE_EXTENSIONS
-  // loop copied it over the repo's fork, and the built image shipped a client
-  // that could never dial the broker. The file still parsed and still loaded —
-  // the only symptom was this test suite's review-gate assertion, one install
-  // later. Two things keep that from recurring:
   const installer = readFileSync(resolve(import.meta.dirname, "..", "bin", "init-repo.sh"), "utf8");
   const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf(")", installer.indexOf("LOOSE_EXTENSIONS=(")));
   assert.ok(!/"herdr-agent-state\.ts"/.test(loose.replace(/#.*$/gm, "")), "the fork must not be listed in LOOSE_EXTENSIONS (host sync would overwrite it)");
 
-  // the tripwire, extended by #184: the fork is PROVISIONED from the
-  // installer's own checkout when the repo has none (a fresh repo baked
-  // fork-less — zero state frames, herdr rows stuck idle), a stock copy
-  // still dies at install time by name, and a fork-less installer checkout
-  // dies with the remedy instead of provisioning silently.
   const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
   assert.match(slice, /cp -f "\$FORK_SRC" "\$FORK_REL"/, "an absent fork is provisioned from the installer's own checkout (#184)");
   assert.match(slice, /no fork to provision/, "a fork-less installer checkout refuses to provision (#184)");

@@ -1,31 +1,3 @@
-// #194 — the bash/module coverage map: ONE answer per bin/lib module (and
-// the installer + push.config.sh), enforced in lockstep with the tree.
-//
-// The remediation audit (issue #194) found the suite's per-module coverage
-// was real but UNRECORDED — no artifact said which test exercises which
-// module, so a module could silently lose its only direct test. This map is
-// the record, and the tests below are its lockstep discipline:
-//
-//   1. census — the map covers EXACTLY the module surface: every file in
-//      bin/lib (.sh/.awk/.py), the tpl/ template directory, bin/init-repo.sh
-//      and push.config.sh. A new module without a map entry fails here; a
-//      deleted module with a stale entry fails too;
-//   2. owner lockstep — every entry's named owner test file must exist and
-//      must reference the module (basename match): a rename on either side
-//      fails here;
-//   3. no silent gaps — a non-"direct" entry must carry a note saying why
-//      and what would change it.
-//
-// Modes:
-//   direct   — a test file executes the module (spawnSync bash on the module
-//              or a snippet sourcing it and calling its entry points), with
-//              synthetic inputs; docker-faked where docker is intrinsic.
-//   indirect — exercised only through another module's tests; the note names
-//              the path.
-//
-// The percentages from `npm run coverage` (test/lib/bashcov.sh) are the
-// measurement; THIS map is the contract: every module has a named answer,
-// and nothing in bin/ is covered by silence.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

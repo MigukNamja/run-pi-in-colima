@@ -1,15 +1,3 @@
-// #121: the sandbox image tag is derived from the target repo directory's
-// basename (lowercase, every character outside docker's tag charset
-// transliterated to '-'). Docker tags must START with [a-zA-Z0-9_]: a
-// basename like '-repo', '.repo', or '+repo' (whose '+' transliterates to
-// '-') used to yield an invalid tag — `docker build -t` would die with a
-// raw docker error and no installer-level explanation. The derivation now
-// strips leading '-'/'.' and caps the name (so the '-afk' suffix keeps the
-// tag within docker's 128-char limit); a basename that sanitizes to
-// nothing is refused, naming the derivation and the fix. The REAL
-// derivation lines are extracted verbatim from bin/init-repo.sh and
-// executed here against scratch directories — no docker needed: validity
-// is checked against docker's tag grammar ([a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -20,8 +8,6 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 
-// Extract the tag-derivation block (IMAGE_NAME= … IMAGE_AFK=) verbatim from
-// the installer so the test executes the real pipeline, not a copy of it.
 function derivationBlock(src) {
   const lines = src.split("\n");
   const start = lines.findIndex((l) => l.startsWith('IMAGE_NAME="$(printf'));

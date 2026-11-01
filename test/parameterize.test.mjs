@@ -1,18 +1,3 @@
-// Seam: the installer's AFK parameterization pass over main.mts — spec §4
-// items 1–6, extracted to bin/lib/parameterize.awk (issue #34). Item 7 (the
-// #18 errored-turn exit guard) is appended by bin/lib/afkslice.sh separately
-// and is outside this program's scope. Item 6 is the ADR-0007 config staging
-// (fs import, presence guard, configMounts). The awk program is a pure
-// text→text transform (variables bound via -v, no shell interpolation), so
-// it is exercisable offline: feed a minimal stock-shaped main.mts, assert
-// the full parameterized output. The expected text below is hand-derived
-// from the documented pass (docs/specs/install-refactor.md §4, ADR-0003) —
-// an independent spec, not a copy of the awk logic.
-//
-// Catches: stock-template shape drift (anchors moved/renamed upstream) and
-// pass regressions (items dropped, values mis-emitted — e.g. a bad lockstep
-// edit to maxIterations). Misses: the install-time verification grep PAT
-// list in bin/lib/afkslice.sh, which stays install-time (documented gap).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -22,8 +7,6 @@ import { join, resolve } from "node:path";
 
 const AWK = resolve(import.meta.dirname, "..", "bin", "lib", "parameterize.awk");
 const MODEL = "glm-5.3-flash";
-// #92: the pass emits the QUALIFIED reference — resolved and validated at
-// install time against the copied provider set — never the bare id.
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:fixture-afk";
@@ -40,8 +23,6 @@ function runPass(body) {
   }
 }
 
-// Minimal stock-shaped main.mts: the four anchors the pass keys on
-// (import line, `await run({`, the agent line, `sandbox: docker(),`).
 const STOCK = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
@@ -53,12 +34,6 @@ await run({
 });
 `;
 
-// Hand-derived expected output, straight from spec §4's own enumeration of
-// the pass (items 1–6; item 7 is the separately-appended #18 guard):
-// item 1 thinking-as-model-suffix (AFK_AGENT line; qualified ref, #92),
-// item 2 maxIterations,
-// item 3 branchStrategy, item 4 sandbox imageName (+ config mounts),
-// item 5 security guard, item 6 config staging (ADR-0007).
 const EXPECTED = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { existsSync } from "node:fs";
@@ -111,8 +86,6 @@ test("parameterization pass emits spec §4 items 1–6 over a stock-shaped main.
 });
 
 test("shape drift fails loudly: exit 3, stderr names the missing anchor", () => {
-  // Stock template drift: the agent anchor no longer matches (different
-  // constructor shape) — the pass must refuse, not silently emit a partial.
   const drifted = STOCK.replace(`  agent: pi("${MODEL}"),\n`, "");
   const r = runPass(drifted);
   assert.equal(r.status, 3, `expected exit 3 on drift, got rc=${r.status}`);

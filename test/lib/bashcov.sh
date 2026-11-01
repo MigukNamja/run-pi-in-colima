@@ -1,41 +1,4 @@
 #!/usr/bin/env bash
-#
-# bashcov.sh — vendored bash line-coverage tracer (#194). Runs a command
-# (normally the offline suite) with every non-interactive bash transparently
-# xtrace-traced into per-PID trace logs, then aggregates per-file line
-# coverage. Zero downloads, zero new binaries: the only mechanism is BASH_ENV
-# (sourced by every non-interactive bash) + BASH_XTRACEFD (trace output
-# redirected to a private file descriptor, so the traced processes' stderr —
-# and therefore every observable behaviour the suite asserts on — is
-# byte-identical to an untraced run).
-#
-#   bash test/lib/bashcov.sh [--out DIR] -- COMMAND [ARGS...]
-#
-# How it works:
-#   1. a PATH-shim `bash` execs the real bash unchanged; BASH_ENV points at a
-#      generated tracerc that turns on `set -x` with a control-character PS4
-#      ("\x01 FILE \x02 LINENO \x03 PID \x04 command…") into fd 9 — the dash
-#      guards (${BASH_SOURCE-}) are required: unguarded expansion dies under
-#      `set -u` in `bash -c` bodies, where BASH_SOURCE is genuinely unset;
-#   2. every trace line therefore names its own source file and line — no
-#      PID→file side table, and functions report the file they are defined
-#      in (BASH_SOURCE at trace time; sourced-file lines double-emit the
-#      prefix — the aggregator parses backward from the terminator);
-#   3. aggregation parses the marker bytes, keeps only files under bin/,
-#      and diffs executed lines against "candidate" lines (see the metric
-#      note in the summary header).
-#
-# Coverage requires bash >= 4.2 (BASH_XTRACEFD). On older bash (macOS stock
-# 3.2) the tracerc stays completely silent — an untraced run — and this
-# script exits 3 after a green command rather than reporting a silent 0%.
-# The metric is a LOWER BOUND on executed candidate lines (see header note
-# in the summary); the authoritative per-module coverage answers are the
-# named tests in test/libcoveragemap.test.mjs — this tool measures, that map
-# records.
-#
-# Exit status: the command's status if it failed; 3 if the command passed
-# but zero trace data was captured; otherwise 0. A failing command is never
-# reported as a green coverage run.
 
 set -u
 
@@ -53,8 +16,6 @@ done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# The real bash: the shim must exec an absolute bash, never a PATH lookup
-# (that would recurse into the shim itself).
 REAL_BASH=""
 for cand in /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash; do
   if [[ -x "$cand" ]]; then REAL_BASH="$cand"; break; fi
@@ -67,11 +28,6 @@ SUMMARY="$OUT/summary.txt"
 rm -rf "$TRACE_DIR" "$LINES_DIR"
 mkdir -p "$TRACE_DIR" "$LINES_DIR" "$OUT"
 
-# --- the tracerc: sourced by EVERY non-interactive bash (BASH_ENV), before
-# --- any script or -c command. Definitions only; must be safe under `set -u`
-# --- (command-line options are already in effect when startup files run) and
-# --- must change nothing the traced code could observe: the only global it
-# --- sets is the trace fd, and xtrace output goes there, not to stderr.
 TRACERC="$OUT/tracerc"
 cat >"$TRACERC" <<TRACERC_EOF
 # bashcov tracerc — sourced via BASH_ENV by every non-interactive bash.
@@ -89,15 +45,10 @@ BASH_XTRACEFD=9
 set -x
 TRACERC_EOF
 
-# --- the bash PATH-shim: logs the invocation and execs the real bash. The
-# --- shim itself is also a non-interactive bash, so it traces too (its
-# --- BASH_SOURCE[0] is the shim path — filtered out at aggregation).
 SHIM_DIR="$OUT/shim"
 rm -rf "$SHIM_DIR"
 mkdir -p "$SHIM_DIR"
 {
-  # shebang = ABSOLUTE real bash: `#!/usr/bin/env bash` would re-resolve
-  # through this very shim (PATH order) and loop until E2BIG.
   printf '#!%s\n' "$REAL_BASH"
   printf '# bashcov shim (#194): exec the real bash; BASH_ENV/BASHCOV_TRACE_DIR\n'
   printf '# are inherited, so every bash this PATH resolves to is traced.\n'
@@ -106,23 +57,13 @@ mkdir -p "$SHIM_DIR"
 } >"$SHIM_DIR/bash"
 chmod +x "$SHIM_DIR/bash"
 
-# --- run the command under the tracer ---------------------------------------
 env PATH="$SHIM_DIR:$PATH" BASHCOV_TRACE_DIR="$TRACE_DIR" BASH_ENV="$TRACERC" "$@"
 STATUS=$?
 
-# --- aggregate ---------------------------------------------------------------
-# The awk pass collects FILE\x02LINE pairs from every trace log (marker bytes
-# make the prefix unambiguous — command text can contain anything else).
 EXEC_PAIRS="$TRACE_DIR/pairs.tmp"
 : >"$EXEC_PAIRS"
 for f in "$TRACE_DIR"/trace.*.log; do
   [[ -f "$f" ]] || continue
-  # Parse BACKWARD from \x04 (the prefix terminator): a sourced-file line
-  # carries the outer context's prefix collapsed to its first marker byte
-  # ("\x01\x01file\x02line\x03pid\x04 cmd" — bash double-emits PS4 there;
-  # found by hexdump on the first run), so the file must be taken between
-  # the LAST \x01 and the LAST \x02 before the LAST \x03, anchored at the
-  # LAST \x04. Handles any source-nesting depth.
   awk '
     /\x04/ {
       e = index($0, "\x04")
@@ -138,10 +79,6 @@ for f in "$TRACE_DIR"/trace.*.log; do
   ' "$f" >>"$EXEC_PAIRS"
 done
 
-# Normalize paths to repo-relative, keep only the measured surface (bin/),
-# and emit one "relpath<tab>line" stream. Relative paths resolve against the
-# repo root (node spawns the suite from there); anything that is not an
-# existing regular file under bin/ is not the measured surface.
 NORM_PAIRS="$TRACE_DIR/normpairs.tmp"
 : >"$NORM_PAIRS"
 while IFS= read -r pair; do
@@ -150,7 +87,6 @@ while IFS= read -r pair; do
     /*) ;;
     *)  file="$ROOT/$file" ;;
   esac
-  # lexical cleanup for /./ and // (cheap; symlinked prefixes fall back below)
   while [[ "$file" == */./* || "$file" == //* ]]; do
     file="${file//\/.\//\/}"; file="${file//\/\//\/}"
   done
@@ -171,11 +107,6 @@ if [[ ! -s "$NORM_PAIRS" ]]; then
   exit 3
 fi
 
-# --- candidate-line metric ----------------------------------------------------
-# A candidate is a line that could execute and is representable in bash's
-# trace model: not blank, not comment-only, not a bare block token (fi/done/
-# else/then/do/esac/{/}/;; — these never trace as their own lines), not a
-# bare case label, not heredoc content (a <<EOF body is data, never traced),
 # not a continuation line (a logical command traces once, at its start line —
 # which IS counted there). Multi-line quoted strings still count as
 # candidates but cannot trace, so per-file percentages are a LOWER BOUND on

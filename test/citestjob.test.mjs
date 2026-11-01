@@ -1,26 +1,3 @@
-// Seam: the `npm test (ubuntu)` job actually RUNS #119's gitleaks bite test
-// (#139), and the gitleaks pin it needs cannot drift away from the one the
-// local gate documents.
-//
-// The bite test in test/secretgate.test.mjs skips itself when no gitleaks
-// binary is found. That skip is green, so for as long as this job ran without
-// gitleaks, one test never executed and the fixture allowlist in
-// .gitleaks.toml had no automation behind it: widen it back to path-only and
-// every job stays green. #119 fixed the allowlist; #139 is the guard that the
-// fix is still exercised.
-//
-// Two ways this can silently stop being true, so two kinds of check:
-//   1. the run reports a skip and passes anyway — .github/scripts/
-//      suite-log-verdict.sh must refuse that log. It is EXECUTED here against
-//      synthetic TAP logs, not grepped: a source-only check would still pass
-//      with the parsing broken.
-//   2. the wiring is deleted (the install step, the verdict call) — the
-//      workflow's own text must still say install → suite → verdict, and the
-//      pin must live in exactly one place inside .github/.
-//
-// Misses: the runner's behaviour (network fetch of the pinned asset, the
-// binary actually running) — that is what the job's log shows, and what AC 3
-// in #139 asks CI to report.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -36,10 +13,6 @@ const TEST_YML = join(WORKFLOWS, "test.yml");
 const SECRET_YML = join(WORKFLOWS, "secret-scan.yml");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
 
-// One TAP run of the whole suite, as node 22 writes it when it is not on a
-// TTY (CI), with the #119 bite test in the state under test. Note the escaped
-// name: node writes a test name's leading "#" as "\#" in TAP. The ticket's CI
-// log shows the same test unescaped, so both spellings must be accepted.
 const RUN = (biteLine, skipped) => `TAP version 13
 # Subtest: context-file check migrates onto the word-bounded token matcher (#62)
 ok 370 - context-file check migrates onto the word-bounded token matcher (#62)
@@ -107,7 +80,6 @@ test("the verdict is fail-closed: a log it cannot read as TAP is a failure", () 
 test("test.yml installs gitleaks before the suite and refuses a skip afterwards", () => {
   const yml = readFileSync(TEST_YML, "utf8");
   const install = yml.indexOf("./.github/actions/install-gitleaks");
-  // Anchor on the command, not the job NAME (which also reads "npm test").
   const suite = yml.indexOf("npm test -- --test-reporter=tap");
   const verdictAt = yml.indexOf("suite-log-verdict.sh");
   assert.ok(install > -1, "the job must install the pinned gitleaks (#139)");
@@ -121,16 +93,10 @@ test("the gitleaks pin lives once under .github/, and exactly the gitleaks workf
   const sha = /\b([0-9a-f]{64})\b/g;
   const action = readFileSync(ACTION, "utf8");
   assert.ok(asset.test(action) && sha.test(action), `the composite action must carry the version and sha256 (${ACTION})`);
-  // (a) No workflow carries its own copy of the pin — asserted over ALL files
-  // in the directory, so a new workflow cannot quietly inline the asset/sha.
   for (const wf of readdirSync(WORKFLOWS)) {
     const text = readFileSync(join(WORKFLOWS, wf), "utf8");
     assert.ok(!asset.test(text), `${wf} must not carry its own copy of the pin — use ./.github/actions/install-gitleaks`);
   }
-  // (b) Exact set, not a loop over every workflow: test.yml and secret-scan.yml
-  // are the two that install gitleaks — workflow-lint.yml (#143) deliberately
-  // does not (no gitleaks there), so "every workflow installs it" was the
-  // wrong model and went red the moment a third workflow existed.
   const GITLEAKS_USERS = ["secret-scan.yml", "test.yml"];
   const installing = readdirSync(WORKFLOWS)
     .filter((wf) => readFileSync(join(WORKFLOWS, wf), "utf8").includes("./.github/actions/install-gitleaks"))
@@ -143,9 +109,6 @@ test("the gitleaks pin lives once under .github/, and exactly the gitleaks workf
 });
 
 test("the pin agrees with the install hint the local gate prints", () => {
-  // The hook tells a developer how to install the pinned binary. If that hint
-  // drifts from CI's pin, the local gate scans with a different ruleset than
-  // the backstop — a split that no run would report.
   const action = readFileSync(ACTION, "utf8");
   const hook = readFileSync(HOOK, "utf8");
   const version = action.match(/gitleaks_(\d+\.\d+\.\d+)_linux_x64/)?.[1];
@@ -156,12 +119,6 @@ test("the pin agrees with the install hint the local gate prints", () => {
   assert.ok(hook.includes(sha), ".githooks/pre-commit must carry the same sha256 as CI");
 });
 
-// #235: the sandbox containers are aarch64, so the hook carries a second
-// pinned pair (arm64 asset + its sha256 from the release's checksums file).
-// CI's action stays x64 (the runners are), so this pin has no second in-repo
-// copy to agree with — the literals below mirror it purely to catch a
-// corrupted or dropped arm64 pin, the same drift-detection the agreement
-// test above gives the x64 pair.
 const ARM64_ASSET = "gitleaks_8.30.1_linux_arm64.tar.gz";
 const ARM64_SHA = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
 
@@ -172,10 +129,6 @@ test("the hook carries a pinned arm64 pair next to the x64 one (#235)", () => {
 });
 
 test("the printed install hint is arch-aware: the pinned pair follows uname -m (#235)", () => {
-  // Execute the hook, not grep it: the case statement could carry both pins
-  // and still print the wrong one. A stub uname earlier on PATH simulates
-  // each host arch; a throwaway HOME keeps $HOME/.local/bin/gitleaks absent
-  // so the missing-binary branch always runs.
   const runHook = (arch) => {
     const dir = mkdtempSync(join(tmpdir(), "archhint-"));
     try {
@@ -186,7 +139,6 @@ test("the printed install hint is arch-aware: the pinned pair follows uname -m (
       mkdirSync(home);
       const path = `${stubBin}:/usr/bin:/bin`;
       const probe = spawnSync("sh", ["-c", "command -v gitleaks"], { env: { PATH: path, HOME: home } });
-      // Not-found is 1 under bash, 127 under dash — any non-zero means absent.
       assert.notEqual(probe.status, 0, `test env broken: gitleaks resolves under the stub PATH (${path})`);
       const r = spawnSync("bash", [HOOK], {
         env: { PATH: path, HOME: home, PI_CODING_AGENT: "1" },
@@ -210,8 +162,6 @@ test("the printed install hint is arch-aware: the pinned pair follows uname -m (
     assert.ok(r.stderr.includes(sha), `${arch}: must print the matching pinned sha256`);
   }
 
-  // An arch with no pin: still blocked, still told not to bypass, never a
-  // wrong-arch command.
   const unknown = runHook("riscv64");
   assert.equal(unknown.status, 1, "an unpinned arch must still block (fail-closed)");
   assert.match(unknown.stderr, /riscv64/, "the message must name the unpinned arch");

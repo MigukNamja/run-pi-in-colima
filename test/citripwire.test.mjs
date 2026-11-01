@@ -1,27 +1,3 @@
-// Seam: #196 — branch protection on main requires the three check contexts
-// (test / secret-scan / workflow-lint), but required status checks gate PR
-// merges only, and this repo lands work by direct push (the #188 end-of-run
-// sync ff-merges to main). A red main was therefore visible only when a
-// human happened to look: the #179→#180 collision landed red and stayed red
-// for two days. The tripwire in test.yml opens or updates ONE tracking issue
-// ("[CI] main is red") on a failing push to main and closes it on the first
-// green one.
-//
-// Two layers, mirroring the citestjob / suite-log-verdict split:
-//   1. shape — the workflow must keep the two trip steps LAST in the job,
-//      gated to push-to-main only, continue-on-error, wired to the default
-//      token, with issues:write scoped to exactly this workflow; the script
-//      must carry the fixed title marker, search before create, exclude PRs
-//      from the search, close via PATCH, and never exit non-zero.
-//   2. behaviour — the script is EXECUTED against a fake `gh` (the
-//      suite-log-verdict precedent: a source-only check would still pass
-//      with the decision tree broken): create vs comment vs dedupe vs close,
-//      the PR/closed-state decoys in the REST list being ignored, and the
-//      never-fails-the-workflow discipline (exit 0 even when gh dies).
-//
-// Misses: the runner's behaviour (gh present on the runner, the REST calls
-// actually succeeding) — that is what the first red main shows in the
-// tracker, and what the run link in the issue points back at.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -39,15 +15,7 @@ const MARKER = "[CI] main is red";
 const readWorkflows = () =>
   readdirSync(WORKFLOWS).sort().map((name) => ({ name, text: readFileSync(join(WORKFLOWS, name), "utf8") }));
 
-// ---------------------------------------------------------------------------
-// Behaviour: the script against a fake `gh`.
 
-// A fake gh that records every invocation (one JSON argv array per line) and
-// serves the canned issues fixture for the list call. The jq filter is
-// DERIVED from the program the script passes — the title literal is read out
-// of it, and the PR guard and state=open filtering are applied only if the
-// script asked for them — so a script that drops the guard or the state
-// param sees the decoys and the assertions below go red.
 const SHIM = `#!/usr/bin/env node
 const fs = require("fs");
 const args = process.argv.slice(2);
@@ -77,10 +45,6 @@ if (jqAt !== -1) {
 process.exit(0);
 `;
 
-// A realistic slice of the REST /issues list: an unrelated issue, a CLOSED
-// tracker (history from a previous red stretch), and a pull request wearing
-// the tracker title — the list endpoint returns PRs too, and the shared
-// number space makes a PR comment/close a real hazard.
 const FIXTURE = (openTrackers) =>
   [
     { number: 90, title: "unrelated issue", state: "open" },
@@ -101,7 +65,6 @@ const fields = (argv) => {
 };
 const methodOf = (argv) => argv[argv.indexOf("--method") + 1];
 const CREATE_PATH = `repos/${REPO}/issues`;
-// Every search call has no --method; every write does.
 const writes = (calls) => calls.filter((c) => c.includes("--method"));
 const pathOf = (argv) => argv.find((a) => /^repos\//.test(a));
 
@@ -170,7 +133,6 @@ test("trip with one open tracker comments on it — no create, no close", () => 
 });
 
 test("trip with two open trackers repairs the invariant: oldest stays canonical, duplicate is closed", () => {
-  // Fixture order is newest-first (the REST list's order): 305 is newer.
   const r = runTripwire("trip", {
     openTrackers: [
       { number: 305, title: MARKER, state: "open" },
@@ -227,11 +189,7 @@ test("missing GITHUB_REPOSITORY or a bad mode does nothing and still exits 0", (
   }
 });
 
-// ---------------------------------------------------------------------------
-// Shape: the workflow's steps and the script's contract.
 
-// The steps live at six-space indent under the job's `steps:`; a block runs
-// from one `- name:` line to the next.
 const steps = (() => {
   const lines = readFileSync(TEST_YML, "utf8").split("\n");
   const starts = lines.map((l, i) => (l.startsWith("      - name:") ? i : -1)).filter((i) => i >= 0);
@@ -247,8 +205,6 @@ test("test.yml grants issues:write to the default token — and no other workflo
   );
   for (const { name, text } of readWorkflows()) {
     if (name === "test.yml") continue;
-    // #260: the push-straggler check closes landed-but-open issues — the same
-    // default-token escalation as the tripwire, scoped to its own workflow.
     if (name === "straggler-close.yml") {
       assert.match(text, /issues:\s*write/, "the straggler workflow carries the same scoped escalation");
       continue;
@@ -263,8 +219,6 @@ test("two tripwire steps, gated push-to-main-only, continue-on-error, wired to t
   assert.ok(trip, "test.yml must have the trip step (open or update the tracker)");
   assert.ok(recover, "test.yml must have the recover step (comment and close on the first green push — an if:failure() step alone cannot close)");
   const guard = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
-  // Scope is push-to-main ONLY (#196): PRs and other branches must not touch
-  // the tracker, in either direction.
   assert.match(trip, new RegExp(`if: failure\\(\\) && ${guard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   assert.match(recover, new RegExp(`if: success\\(\\) && ${guard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   for (const [name, step] of [["trip", trip], ["recover", recover]]) {
@@ -272,8 +226,6 @@ test("two tripwire steps, gated push-to-main-only, continue-on-error, wired to t
     assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/, `the ${name} step must use the default token`);
   }
   assert.match(trip, /FAILING_JOB: \$\{\{ github\.job \}\}/, "the tracker must name the failing job");
-  // The script call must resolve — a renamed script with a stale workflow
-  // reference would ship a tripwire that only ever logs "bash: no such file".
   const called = trip.match(/run: bash (\S+) trip/)?.[1];
   assert.ok(called && existsSync(resolve(ROOT, called)), `the trip step's script must exist: ${called}`);
 });

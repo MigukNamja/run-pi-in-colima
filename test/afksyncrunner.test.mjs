@@ -1,38 +1,3 @@
-// #188 — the runner's end-of-run sync (.sandcastle/afksync.mjs), tmp-clone
-// based the afklive/afklock way.
-//
-// Since #260 the boundary lives inside the queue loop (.sandcastle/
-// afkqueue.mjs): main.mts is a thin launcher that hands run() to runQueue,
-// and afkqueue commits each session onto afk/staging (branchStrategy
-// { type: "branch", branch: STAGING_BRANCH } — sandcastle never touches the
-// host tree), then after run() resolves it re-runs the shared preflight,
-// merges --ff-only with stderr captured, and deletes the staging branch
-// only after the merge has landed (#162's ordering). A rejected run()
-// reconciles from the staging branch and NEVER deletes the branch.
-//
-// Asserted here, against real git in tmp clones (the module execs the
-// COMMITTED bin/lib/afksync.sh copied into each fixture — one definition of
-// the state checks, never a TS reimplementation): the ff-only happy path;
-// already-up-to-date; the nothing-to-sync shapes (no branch / nothing ahead
-// of the pinned base); the refusal classification matrix (dirty /
-// mid-merge / non-ff — the first two via the module's own named repair,
-// relayed verbatim and compared byte-for-byte against a direct CLI run in
-// the same tree); catch-reconcile with the branch surviving; the
-// merge-then-delete ordering; and the main.mts/launcher wiring pins.
-// #263 RC-1: execFileSync without an explicit stdio tees a child's stderr to
-// the parent's stderr while ALSO capturing it — a failed git/preflight used
-// to print its raw error once directly on the console and a second
-// (indented) copy inside the refusal. The RC-1 cases below run the module in
-// a CHILD node process so the parent's stderr is observable: the console
-// must carry only what the module itself prints (raw duplicates at column 0
-// are the leak), and the captures (e.stderr) must stay fully populated — the
-// refusal embeds git's real output and the non-ff classification depends on it.
-//
-// Misses: the real runner (the module is tested directly, bare node); a
-// mid-merge race between the preflight and the merge (single-threaded
-// caller — the re-check ordering is pinned by the dirty-after-preflight
-// shape instead); upstream's worktree behavior (branch strategy is a
-// string pin on main.mts, not a live sandcastle call).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -49,17 +14,11 @@ const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const BRANCH = STAGING_BRANCH;
 
-// A tmp clone with the committed module in place (the runner execs
-// <root>/bin/lib/afksync.sh), one base commit, and helpers.
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "afksynrunner-"));
   const sh = (args) => spawnSync("bash", ["-c", args], { cwd: dir, encoding: "utf8" });
   const git = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   sh("mkdir -p bin/lib .sandcastle");
-  // bin/ is fixture machinery (the exec'd module), never run content — a
-  // gitignored dir keeps `git add -A` from tracking it (a checkout back to
-  // main would otherwise DELETE the copied module: it exists only on the
-  // staging branch).
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
   copyFileSync(AFKSYNC_SH, join(dir, "bin", "lib", "afksync.sh"));
   const init = git(["init", "-q", "-b", "main"]);
@@ -73,13 +32,10 @@ function fixture() {
     dir,
     git,
     sh,
-    // branch tip sha (or null when the branch does not exist)
     rev: (ref) => {
       const r = git(["rev-parse", "--verify", "--quiet", ref]);
       return r.status === 0 ? r.stdout.trim() : null;
     },
-    // one commit directly on the staging branch, touching a fresh file so
-    // no state can conflict
     commitOn: (file = null) => {
       git(["checkout", "-q", "-B", BRANCH]);
       writeFileSync(join(dir, file ?? `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.txt`), "work\n");
@@ -93,7 +49,6 @@ function fixture() {
   };
 }
 
-// Collect the module's stderr instead of the process's.
 function collector() {
   const chunks = [];
   return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
@@ -101,11 +56,10 @@ function collector() {
 
 async function runSync(h, opts = {}) {
   const c = collector();
-  const r = await endOfRunSync({ repoRoot: h.dir, out: c.stream, ...opts });  // #260: the sync (and its onLanded closure hook) is async
+  const r = await endOfRunSync({ repoRoot: h.dir, out: c.stream, ...opts });
   return { r, stderr: c.text() };
 }
 
-// --- the merge itself -----------------------------------------------------------
 
 test("ff-only happy path: the staging branch lands on main and is deleted, only after the merge", async () => {
   const h = fixture();
@@ -131,7 +85,7 @@ test("already up to date: a staging branch at main syncs as a no-op and is delet
   const h = fixture();
   try {
     const base = h.rev("main");
-    h.git(["branch", BRANCH, base]); // exists, holds nothing new
+    h.git(["branch", BRANCH, base]);
     const { r } = await runSync(h);
     assert.equal(r.outcome, "synced");
     assert.equal(r.commits, 0);
@@ -154,24 +108,21 @@ test("no staging branch: nothing to sync, nothing deleted, no guide", async () =
   }
 });
 
-// --- the refusal classification matrix ------------------------------------------
 
 test("dirty tree (dirtied during the run): the module's named repair relayed VERBATIM, branch survives", async () => {
   const h = fixture();
   try {
     h.commitOn();
-    writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n"); // tracked, uncommitted
+    writeFileSync(join(h.dir, "base.txt"), "dirtied during the run\n");
     const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "preflight");
     assert.equal(r.deleted, false);
     assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
-    // one-definition proof: the relayed repair IS the module's own bytes
     const direct = spawnSync("bash", [AFKSYNC_SH, "--preflight"], { cwd: h.dir, encoding: "utf8" });
     assert.equal(direct.status, 1);
     assert.ok(stderr.includes(direct.stderr.trim()), `the relay must carry the module's named repair verbatim\nguide:\n${stderr}\nmodule:\n${direct.stderr}`);
     assert.match(stderr, /uncommitted changes in this clone/);
-    // the compact guide's frame
     assert.match(stderr, /commits are safe on the staging branch/);
     assert.match(stderr, /git merge --ff-only afk\/staging/);
     assert.match(stderr, /git branch -d afk\/staging/);
@@ -185,7 +136,6 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
   const h = fixture();
   try {
     h.commitOn();
-    // leave the clone mid-merge: diverge and merge without committing
     h.git(["checkout", "-q", "-b", "side", "main"]);
     writeFileSync(join(h.dir, "base.txt"), "side\n");
     h.git(["commit", "-qam", "side work"]);
@@ -205,8 +155,6 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
   }
 });
 
-// --- #263 RC-1: the parent's stderr carries the refusal ONCE, never the raw
-// child-stream dup; the captures stay populated -------------------------------
 
 function runSyncInChild(h, extraOpts = "") {
   const f = join(h.dir, "sync-child.mjs");
@@ -230,8 +178,6 @@ test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr 
     const { result, stderr } = runSyncInChild(h);
     assert.equal(result.outcome, "refused");
     assert.equal(result.kind, "preflight");
-    // the capture stays populated: the module's refusal relay carries the
-    // preflight's named repair verbatim (indented), exactly once
     assert.ok(result.detail.includes("uncommitted changes in this clone"), `detail: ${result.detail}`);
     assert.equal(countOf(stderr, /end-of-run sync refused/g), 1, `refusal header once, whole stderr:\n${stderr}`);
     assert.equal(countOf(stderr, /uncommitted changes in this clone/g), 1, `the repair appears once, whole stderr:\n${stderr}`);
@@ -245,9 +191,6 @@ test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr 
 test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff, git's real output shown, branch survives, no MERGE_HEAD", async () => {
   const h = fixture();
   try {
-    // the staging branch forks from the base and touches moved.txt; then
-    // main moves the SAME file — a true conflict, the one cell the gated
-    // reconcile must refuse on
     const tip = h.commitOn("moved.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
@@ -269,20 +212,18 @@ test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff,
   }
 });
 
-// --- the gated non-ff reconcile merge (#267) -----------------------------------
 
 const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
 
 test("non-ff with a refusing gate (default npm ci in a fixture without a lockfile): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
   const h = fixture();
   try {
-    const tip = h.commitOn(); // forked from base
-    // main moves during the "run"
+    const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const mainBefore = h.rev("main");
-    const { r, stderr } = await runSync(h); // the DEFAULT gate: npm ci fails fast in a lockfile-less fixture
+    const { r, stderr } = await runSync(h);
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "suite", `stderr: ${stderr}`);
     assert.equal(r.deleted, false);
@@ -299,7 +240,7 @@ test("non-ff with a refusing gate (default npm ci in a fixture without a lockfil
 test("#267 gated reconcile (clean non-ff, suite green): the merged tree lands as a merge commit, the branch is deleted, the throwaway worktree is gone", async () => {
   const h = fixture();
   try {
-    const tip = h.commitOn(); // forked from base, disjoint from main's move
+    const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
@@ -404,7 +345,6 @@ test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook abort
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const mainBefore = h.rev("main");
-    // a failing pre-merge-commit hook (the gitleaks gate's shape)
     h.sh("mkdir -p .githooks && printf '#!/bin/sh\necho gitleaks: simulated secret finding >&2\nexit 1\n' > .githooks/pre-merge-commit && chmod +x .githooks/pre-merge-commit");
     h.git(["config", "core.hooksPath", ".githooks"]);
     const { r, stderr } = await runSync(h, { suiteGate: greenGate });
@@ -425,10 +365,10 @@ test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook abort
 test("#263 RC-1 non-ff refusal (conflict cell, child process): the refusal reaches the parent's stderr exactly once (indented), never raw; the classification still works", async () => {
   const h = fixture();
   try {
-    h.commitOn("moved.txt"); // the staging side forks from the base, touching moved.txt
+    h.commitOn("moved.txt");
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
-    h.git(["commit", "-q", "-m", "human commit mid-run"]); // main moves the same file → a true conflict
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const { result, stderr } = runSyncInChild(h, `suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 }`);
     assert.equal(result.outcome, "refused");
     assert.equal(result.kind, "non-ff", "the classification proves the merge-tree pre-check stayed captured");
@@ -440,12 +380,11 @@ test("#263 RC-1 non-ff refusal (conflict cell, child process): the refusal reach
   }
 });
 
-// --- the catch path -------------------------------------------------------------
 
 test("catch-reconcile: a rejected run's commits sync by the same path and the branch is NEVER deleted", async () => {
   const h = fixture();
   try {
-    const base = h.rev("main"); // == AFKREPORT_BASE the launcher pinned
+    const base = h.rev("main");
     const tip = h.commitOn();
     const { r, stderr } = await runSync(h, { deleteOnSuccess: false, base });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
@@ -462,7 +401,7 @@ test("catch path with nothing ahead of the pinned base: nothing to reconcile, br
   const h = fixture();
   try {
     const base = h.rev("main");
-    h.git(["branch", BRANCH, base]); // exists, but base..branch is empty
+    h.git(["branch", BRANCH, base]);
     const { r } = await runSync(h, { deleteOnSuccess: false, base });
     assert.equal(r.outcome, "nothing-to-sync", "the run rejected before committing — nothing to reconcile");
     assert.ok(h.rev(BRANCH), "the branch survives");
@@ -495,7 +434,6 @@ test("catch path without a pinned base (direct main.mts invocation): falls back 
 });
 const stderrOf = (r) => r.detail ?? "";
 
-// --- classification helper + guide vocabulary -----------------------------------
 
 test("classifyMergeFailure: recognizes only the fast-forward refusal — everything else is unknown", () => {
   assert.equal(classifyMergeFailure("fatal: Not possible to fast-forward, aborting."), "non-ff");
@@ -526,7 +464,6 @@ test("printRefusal: a merge failure carries git's real captured output — never
   assert.match(text, /git merge --ff-only afk\/staging/);
 });
 
-// --- wiring pins ----------------------------------------------------------------
 
 test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync live in afkqueue", () => {
   const src = readFileSync(MAIN_MTS, "utf8");

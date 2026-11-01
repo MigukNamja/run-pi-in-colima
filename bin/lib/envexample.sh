@@ -1,41 +1,4 @@
-# envexample.sh — .env.example rewrite policy for bin/init-repo.sh's .env
-# gate (issue #37, M4), extracted so tests can exercise it offline:
-# test/envexample.test.mjs.
-#
-# Reconciles spec §6's mandated idempotent rewrite with the setup doc
-# (.sandcastle/SETUP_ISSUE_TRACKER.md §3), which directs custom-tracker
-# users to put their real env-var names into .env.example's TODO block —
-# the old unconditional `printf > $ENV_EXAMPLE` silently destroyed those
-# edits on every re-run:
-#   - the canonical header (everything through the issue-tracker marker
-#     line) is ENFORCED on every run — canonical-template changes (e.g. the
-#     GH_TOKEN requirement wording) propagate and cannot re-diverge;
-#   - the issue-tracker block (marker line to EOF) is USER-OWNED: preserved
-#     verbatim across re-runs;
-#   - pre-marker files (every provisioning before #37): the tail after the
-#     `GH_TOKEN=` line is the would-be block — preserved under the marker
-#     unless it is byte-identical to the canonical TODO block (pristine old
-#     files normalize to the new canonical shape);
-#   - a file without a locatable `GH_TOKEN=` anchor is rewritten canonically
-#     (unrecognized shape — spec §6 enforcement wins).
-#
-# The canonical template itself is assembled here too (issue #90, copy-all in
-# #91): canonical_env_template receives the required key names from the parse
-# owner (bin/lib/providerkeys.sh) and emits one comment line + one var line
-# per copied provider's declared reference, above the fixed GH_TOKEN block,
-# the marker and the TODO block. Keyless and no-credential providers never
-# appear — the required list only carries real, canonical-validated names.
 
-# canonical_env_template REQUIRED_NAMES
-#   REQUIRED_NAMES  whitespace-separated env-var names (from the parse
-#                   owner's PK_REQUIRED_LIST); one provider key line per
-#                   name, in the given order, then the fixed TAILSCALE_AUTHKEY
-#                   block (issue #219 — the interactive sandbox's tailnet
-#                   key; the AFK launcher deliberately does not require it),
-#                   the fixed GH_TOKEN block, the issue-tracker marker and
-#                   the TODO block. Prints with a trailing newline — the
-#                   caller's command substitution strips it, matching the
-#                   old heredoc's $() behavior.
 canonical_env_template() {
   local name out=""
   for name in $1; do
@@ -69,18 +32,6 @@ GH_TOKEN=
 "
 }
 
-# write_env_example FILE CANONICAL
-#   FILE       .env.example to (re)write; may not exist yet
-#   CANONICAL  the canonical template text (as $ENV_TEMPLATE in
-#              bin/init-repo.sh); MUST contain the marker line
-#              ("# --- issue-tracker env vars…" prefix) — refused loudly
-#              otherwise (fail-closed, existing file untouched).
-# Rewrites FILE atomically (temp + mv) and prints one status token on
-# stdout: "canonical" (full canonical written — fresh install, unrecognized
-# shape, or truncated file), "normalized" (pre-marker pristine file
-# upgraded to the new shape), or "preserved" (user-owned issue-tracker
-# block kept verbatim). The awk pass hands the token over via a status
-# file so the rewritten content (stdout) is never mixed with it.
 write_env_example() {
   local dst="$1" canonical="$2" src="$1" tmp stf status
   [[ -f "$src" ]] || src="/dev/null"

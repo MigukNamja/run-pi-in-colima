@@ -1,43 +1,11 @@
 name: test
 
-# Fails any PR or push to main whose offline suite is red.
-#
-# The point of this job is the PLATFORM, not just the assertions: until #138,
-# node_modules/ was tracked and carried only darwin-arm64's esbuild binary, so
-# `npm test` could not pass anywhere but an Apple-silicon Mac — and nothing
-# ever tried, because secret-scan was the only workflow. `npm ci` installs the
-# runner's own @esbuild/<platform> from the committed lockfile, so this job is
-# also the regression guard for "the lockfile covers every platform".
-#
-# No secrets, no docker, no host state: the suite is offline by construction.
-# The three "lockstep" renders need .sandcastle/models.json, which is
-# machine-local (gitignored) — they fall back to test/fixtures/models.json, so a
-# fresh clone is enough. The one INSTALLED tool is gitleaks (#139), pinned by
-# sha256 and fetched from a release URL — no token, no service. Keep it that
-# way: if this job ever needs a credential or a running service, a test has
-# grown a dependency it should not have.
-#
-# #139: installing gitleaks is not optional polish. One test — secretgate's
-# gitleaks bite test — skips itself when the binary is missing, and a skip is
-# invisible in a green run, so the fixture allowlist in .gitleaks.toml sat
-# unguarded here: widen it back to path-only and every job stayed green. Hence
-# both the install and the log verdict at the end of the job.
 on:
   pull_request:
-  # Any branch, not just main: this repo's commits go straight to main, so
-  # without this a guard could only ever be observed AFTER it landed — and
-  # #139's whole point is a proof (red before the fix, and a negative control
-  # on a throwaway branch) that has to exist before the merge. Main is still
-  # covered by this pattern; the cost is a run per branch push.
   push:
     branches: ["**"]
 
 
-# issues:write is the one escalation past read-only in this workflow, and it
-# exists for exactly one caller: the red-main tripwire's bookkeeping at the
-# bottom of the job (#196) — open/comment/close ONE tracking issue with the
-# default token. No PAT, no new secrets; fork PRs keep a read-only token no
-# matter what this block says.
 permissions:
   contents: read
   issues: write
@@ -51,21 +19,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # #143: the SAME lint the dedicated workflow-lint job runs — first thing
-      # after checkout, BEFORE npm ci. This is not redundancy with
-      # workflow-lint.yml: it is the step that reports a broken
-      # workflow-lint.yml, which cannot report itself. No matter which
-      # workflow file breaks, some OTHER workflow still starts and lints the
-      # directory, with a readable log:
-      #
-      #   broken file       | run that reports it, with a readable log
-      #   ------------------+------------------------------------------
-      #   test.yml          | workflow-lint
-      #   workflow-lint.yml | test.yml (this step)
-      #   secret-scan.yml   | test.yml and workflow-lint
-      #
-      # No path arguments: no-arg actionlint lints all of .github/workflows/
-      # and auto-discovers new files.
       - name: Install actionlint (checksum-pinned, shared with workflow-lint)
         uses: ./.github/actions/install-actionlint
 
@@ -95,23 +48,9 @@ jobs:
       # A skip is invisible in a green run, which is exactly how the bite test
       # went unrun here (#139). The verdict refuses any skip, and refuses a log
       # it cannot read as the suite's TAP output at all. (The name is quoted
-      # because YAML would read a bare `skip: the` as a mapping and refuse the
-      # whole file — a zero-job run, which is also how this guard would look if
-      # it were the thing that broke.)
       - name: "No skip: the #119 bite test must run"
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
 
-      # #196: required status checks gate PR merges only, and this repo lands
-      # work by direct push (the #188 sync ff-merges to main) — a red main was
-      # visible only when a human happened to look (the #179→#180 collision
-      # stayed red for two days). These steps are the tripwire, push-to-main
-      # only: a failing run opens or updates the ONE tracking issue titled
-      # "[CI] main is red" (run link, failing job, head sha); the first green
-      # push to main comments and closes it. Search-before-create in the
-      # script keeps it to one open tracker, and issue creation triggers
-      # nothing (no workflow here listens to issue events), so no loop. The
-      # script exits 0 no matter what and both steps are continue-on-error:
-      # bookkeeping must never make a red run redder or a green run red.
       - name: "Tripwire: main is red — open or update the tracker issue"
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true

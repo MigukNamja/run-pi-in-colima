@@ -1,18 +1,3 @@
-// Seam: the shared-node_modules platform guard (issue #138) — bin/lib/nodedeps.sh.
-// The repo's node_modules/ is bind-mounted into the sandbox, so it holds ONE
-// platform's native binaries; an npm install inside the sandbox leaves the
-// host unable to start (esbuild's message blames Windows/WSL and arrives after
-// the image check, which is why it reads as a sandcastle problem).
-//
-// Spec, independent of the implementation:
-//   - "esbuild installed, this host's @esbuild/<platform> missing" is the ONLY
-//     mismatch state — an absent tree or an absent esbuild must never block a
-//     first run;
-//   - the refusal names what IS installed and the exact repair;
-//   - the installer's repair proves it took (a half-fixed tree dies loudly
-//     instead of failing at the next launch) — and a FAILED repair dies too:
-//     the old code swallowed both npm failures and treated the vanished tree
-//     as "fine", so the installer sailed on with no node_modules (#178).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,7 +8,7 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const ND = resolve(ROOT, "bin", "lib", "nodedeps.sh");
 const ERRTRAP = resolve(ROOT, "bin", "lib", "errtrap.sh");
-const HOST = "darwin-arm64"; // the platform this repo is used from
+const HOST = "darwin-arm64";
 
 function tree(platforms, withEsbuild = true) {
   const dir = mkdtempSync(join(tmpdir(), "nodedeps-"));
@@ -49,9 +34,6 @@ function requireHost(nm, platform = HOST) {
   });
 }
 
-// Runs nd_repair against a stub npm (a fake `npm` first on PATH). The stub
-// body runs with STUB_NM pointing at the tree, so it can "install" by
-// mkdir-ing platform dirs — or fail, or succeed while installing nothing.
 function repair(nm, platform = HOST, stubBody = "exit 0") {
   const dir = mkdtempSync(join(tmpdir(), "ndrepair-"));
   const bin = join(dir, "bin");
@@ -116,9 +98,6 @@ test("nd_repair: a successful reinstall proves it took and passes", () => {
 });
 
 test("#178 nd_repair: both npm attempts failing DIES LOUDLY and shows npm's error tail", () => {
-  // The old code discarded npm output (>/dev/null 2>&1) and swallowed both
-  // failures with `|| true`; the vanished tree then read as "fine" and the
-  // installer died much later with an unrelated error.
   const bad = tree(["linux-arm64"]);
   try {
     const r = repair(bad.nm, HOST, 'echo "npm error EUSAGE: lockfile out of sync" >&2; exit 1');
@@ -141,11 +120,6 @@ test("#178 nd_repair: an install that produces NOTHING dies — absent is fine o
 });
 
 test("#178 nd_repair: its die stays silent under the installer's armed ERR trap", () => {
-  // nd_repair runs under bin/init-repo.sh's #160 ERR banner; its explicit
-  // nd_die policies own the failure. Also guards the guarded-substitution
-  // silence inside the module (the mismatch re-check's legitimate return 1).
-  // The fixture is a FILE (like errtrap.test.mjs): errtrap_install reads
-  // BASH_SOURCE[1], which only exists for a script executed as a file.
   const bad = tree(["linux-arm64"]);
   try {
     const dir = mkdtempSync(join(tmpdir(), "ndrepair-et-"));
@@ -183,15 +157,11 @@ test("both launchers run the guard before they exec a runner", () => {
     const src = readFileSync(resolve(ROOT, "bin", "lib", "tpl", tpl), "utf8");
     const guard = src.indexOf("nd_require_host_platform node_modules");
     assert.ok(guard > 0, `${tpl} must call the guard`);
-    // Before any npx/sandcastle invocation — otherwise the user pays a build.
     const exec = src.indexOf("npx @ai-hero/sandcastle");
     if (exec > 0) assert.ok(guard < exec, `${tpl}: guard must precede the runner exec`);
   }
-  // The installer repairs rather than refuses (it owns the dependency tree).
   const installer = readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8");
   assert.match(installer, /nd_repair node_modules/);
-  // Shipped next to the launchers — the set's single owner is
-  // bin/lib/shipmanifest.sh (#152 C1).
   assert.match(
     readFileSync(resolve(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8"),
     /"bin\/lib\/nodedeps\.sh"/,

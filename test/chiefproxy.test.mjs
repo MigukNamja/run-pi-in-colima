@@ -1,30 +1,3 @@
-// Seam: the chief proxy (bin/lib/chief-proxy.mjs, build ticket #254). The
-// chief-bridge spec (docs/specs/chief-bridge.md §3–§7) is the contract, so
-// this suite drives the REAL shipped bytes over real loopback sockets with a
-// fake herdr.sock upstream — the herdr-broker suite's proven shape. The spec
-// bites pinned here:
-//   - Plan B credential: a chief-scoped 256-bit token authenticates the
-//     hello (constant-time); wrong-token and rogue-first-frame connections
-//     are rejected, upstream stays silent;
-//   - report-class allowlist: exactly the four Appendix-A methods forward
-//     upstream, re-issued under the proxy's own source identity with a
-//     forward-time seq on a monotonic stream; pane_id and agent ride through;
-//   - the crew namespace guard: a report frame naming a pane outside
-//     chief-crew-* is refused (no forged herdr rows) and audited;
-//   - command-class methods (send_text, agent.start, server.stop) and every
-//     unknown method are refused AND audited — the connection stays usable;
-//   - chief.feed serves the universe document (census via the injectable
-//     read-only census read + pi-session tails under the §7 caps: 40
-//     lines/8 KiB per transcript, 24 h window, 256 KiB per pull) without any
-//     upstream dial;
-//   - the audit log: one JSONL line per action at the single choke point,
-//     {ts, seq, actor, action_class, target, decision, origin} shape,
-//     seq-continuity on read (chiefAuditVerify), 1000-line keep-previous
-//     rotation;
-//   - bind discipline: always 127.0.0.1 ephemeral; missing socket path or
-//     audit path fails closed (resolve undefined, never widened);
-//   - the status channel probe (chiefProbe) measures hello+feed+census end
-//     to end and honors the SLA.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
@@ -52,8 +25,6 @@ import {
 const TOKEN_A = "a".repeat(64);
 const TOKEN_B = "b".repeat(64);
 
-// A fake herdr.sock upstream (unix socket) that records every frame and
-// answers each with one NDJSON line.
 async function fakeUpstream(dir) {
   const path = join(dir, "fake.sock");
   const frames = [];
@@ -73,7 +44,7 @@ async function fakeUpstream(dir) {
     });
   });
   await new Promise((res) => server.listen(path, res));
-  server.unref(); // never the reason the test process hangs open
+  server.unref();
   const framesOut = frames;
   return {
     path,
@@ -86,16 +57,11 @@ async function fakeUpstream(dir) {
       try {
         rmSync(path);
       } catch {
-        /* gone */
       }
     },
   };
 }
 
-// A frame-speaking client: hello first, then sequential requests; each
-// reply lands in `replies` and request(id, …) returns the reply that ANSWERED
-// it (waits until the reply count passes the pre-request mark — never a
-// stale reply).
 function feedClient(port, token) {
   const replies = [];
   let buf = "";
@@ -177,12 +143,11 @@ test("chief proxy: report-class frames forward re-issued (chief source, forward-
       const c = feedClient(proxy.port, TOKEN_A);
       await c.connect();
 
-      // 1. An allowed crew report forwards — identity re-issued upstream.
       const r1 = await c.request("m1", "pane.report_agent", {
         pane_id: "chief-crew-scout",
         source: "custom:evil-should-not-survive",
         agent: "pi",
-        seq: 1, // the fork's little seq — must die at the forward
+        seq: 1,
         state: "working",
       });
       assert.ok(!r1.error, "report accepted");
@@ -194,7 +159,6 @@ test("chief proxy: report-class frames forward re-issued (chief source, forward-
       assert.equal(fwd.params.agent, "pi", "the crew agent label rides through");
       assert.ok(fwd.params.seq > 1 && Number.isInteger(fwd.params.seq), "forward-time seq claimed by the proxy, not the client's");
 
-      // 2. Command-class calls are refused + audited; the CONNECTION STAYS USABLE.
       const r2 = await c.request("m2", "send_text", { pane_id: "chief-crew-scout", text: "evil" });
       assert.ok(r2.error, "command-class refused");
       assert.equal(r2.error.code, "method_not_allowed");
@@ -204,22 +168,18 @@ test("chief proxy: report-class frames forward re-issued (chief source, forward-
       assert.ok(!r4.error, "release-agent forwards");
       assert.equal(up.frames.filter((f) => f.method === "pane.release_agent").length, 1, "the connection survived the refusals — refusal is per-frame, not per-connection");
 
-      // 3. Unknown method refused; 4. forged FOREIGN pane refused.
       const r5 = await c.request("m5", "totally.unknown", {});
       assert.equal(r5.error?.code, "method_not_allowed");
       const r6 = await c.request("m6", "pane.report_agent", { pane_id: "foreign-agent-pane", agent: "forged", state: "working" });
       assert.equal(r6.error?.code, "invalid", "a pane OUTSIDE the chief-crew namespace can never cross — no forged foreign rows");
       assert.equal(up.frames.filter((f) => f.params?.pane_id === "foreign-agent-pane").length, 0);
 
-      // 5. pane.report_metadata + pane.report_agent_session pass the allowlist.
       await c.request("m7", "pane.report_metadata", { pane_id: "chief-crew-scout", agent: "pi", metadata: { k: "v" } });
       const m = up.frames.find((f) => f.method === "pane.report_metadata");
       assert.equal(m?.params?.source, "custom:chief-v1");
       await c.request("m8", "pane.report_agent_session", { pane_id: "chief-crew-scout", agent: "pi" });
       assert.ok(up.frames.some((f) => f.method === "pane.report_agent_session"), "the fourth Appendix-A method forwards");
 
-      // The audit log holds the whole story in §6 shape: one line per action,
-      // ALLOW per forwarded frame, DENY per refusal, seq continuous.
       const lines = auditLines(auditPath);
       const proxyStart = lines.find((l) => l.action_class === "lifecycle.proxy-start");
       assert.ok(proxyStart && proxyStart.decision === "ALLOW" && proxyStart.origin === "self", "§10: the chosen port is recorded in the audit log at startup");
@@ -232,7 +192,6 @@ test("chief proxy: report-class frames forward re-issued (chief source, forward-
       assert.equal(denies.filter((d) => d.action_class === "refused:server.stop").length, 1, "server.stop refusal audited");
       assert.equal(denies.filter((d) => d.action_class === "refused:totally.unknown").length, 1, "unknown-method refusal audited");
       assert.equal(denies.filter((d) => d.action_class === "refused:pane.report_agent" && d.target === "foreign-agent-pane").length, 1, "namespace-guard refusal audited");
-      // §6 shape on every line: {ts, seq, actor, action_class, target, decision, origin}.
       for (const l of lines) {
         assert.ok(l.ts && typeof l.seq === "number" && l.actor && l.action_class && "target" in l && l.decision && l.origin);
         assert.ok(["ALLOW", "DENY"].includes(l.decision));
@@ -257,10 +216,6 @@ test("chief proxy auth: wrong token rejected, rogue first frame closed, unparsea
     const proxy = await startChiefProxy({ socketPath: up.path, auditPath, token: TOKEN_A, log: (m) => logLines.push(m) });
     assert.ok(proxy);
     try {
-      // wrong token: connection ends unauthorized, no data surface follows
-      // (test clients must CONSUME their socket — a paused client never even
-      // emits close on a server destroy, which is a client artifact, not a
-      // proxy one; the container's fork always reads its socket)
       const bad = net.createConnection({ host: "127.0.0.1", port: proxy.port });
       bad.resume();
       let badRejected = "";
@@ -277,7 +232,6 @@ test("chief proxy auth: wrong token rejected, rogue first frame closed, unparsea
       assert.match(badRejected, /unauthorized/, "the wrong token is named in the rejection frame");
       assert.ok(badClosed, "the connection closed");
 
-      // rogue first frame (a non-hello frame even with a method that WOULD be allowed)
       const raw = net.createConnection({ host: "127.0.0.1", port: proxy.port });
       raw.resume();
       let rogueClosed = false;
@@ -289,7 +243,6 @@ test("chief proxy auth: wrong token rejected, rogue first frame closed, unparsea
       await new Promise((res) => raw.on("close", res));
       assert.ok(rogueClosed, "rogue clients are destroyed without a forward");
 
-      // garbage line
       const raw2 = net.createConnection({ host: "127.0.0.1", port: proxy.port });
       raw2.resume();
       let junkClosed = false;
@@ -319,8 +272,6 @@ test("chief.feed serves the universe document: census + transcript tails under t
   const auditPath = join(dir, "chief-audit.log");
   try {
     const up = await fakeUpstream(dir);
-    // Sessions dir: one fresh transcript (tailable jsonl), one stale (24h+),
-    // one non-jsonl, one huge (byte cut) — the §7 shapes.
     const sessions = join(dir, "pi-sessions");
     mkdirSync(sessions);
     const manyLines = Array.from({ length: 200 }, (_, i) => `${i}:${"x".repeat(200)}`).join("\n") + "\n";
@@ -328,8 +279,8 @@ test("chief.feed serves the universe document: census + transcript tails under t
     writeFileSync(join(sessions, "stale-session.jsonl"), "old\n");
     writeFileSync(join(sessions, "notes.txt"), "not a transcript\n");
     writeFileSync(join(sessions, "giant-session.jsonl"), Array.from({ length: 5000 }, (_, i) => `line-${i}`).join("\n"));
-    const old = new Date(Date.now() - 25 * 60 * 60 * 1000); // utimesSync needs Date objects (raw numbers are misread)
-    utimesSync(join(sessions, "stale-session.jsonl"), old, old); // outside the 24 h window
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    utimesSync(join(sessions, "stale-session.jsonl"), old, old);
 
     let censusCalls = 0;
     const proxy = await startChiefProxy({
@@ -365,7 +316,6 @@ test("chief.feed serves the universe document: census + transcript tails under t
       assert.equal(up.frames.length, before, "the feed pull dialed herdr.sock ZERO times — the census input is the proxy's read-only census read");
       assert.equal(censusCalls, 1, "the census read ran exactly once per pull");
 
-      // The pull is an ALLOW/observation line in the audit log (§6: every feed pull).
       const pulls = auditLines(auditPath).filter((l) => l.action_class === "universe-feed:pull");
       assert.equal(pulls.length, 1);
       assert.equal(pulls[0].decision, "ALLOW");
@@ -385,7 +335,6 @@ test("chief.feed caps: the 256 KiB pull cap stops inclusion and marks the docume
   try {
     const sessions = join(dir, "pi-sessions");
     mkdirSync(sessions);
-    // 40 transcripts of ~8 KiB × 40 lines each — the global 256 KiB cap trips long before all 40 fit.
     const tail = "y".repeat(FEED_TAIL_BYTES - 4) + "\n";
     for (let i = 0; i < 40; i++) writeFileSync(join(sessions, `s${i}.jsonl`), tail.repeat(FEED_TAIL_LINES));
     const feed = buildUniverseFeed({ sessionsDir: sessions, census: { ok: true, output: "c", error: "" } });
@@ -412,8 +361,6 @@ test("audit rotation: at 1000 lines the segment rotates to .1 (keep-previous) an
     assert.equal(next.seq, 1, "the seq restarts at 1 — the 1001st line started a fresh segment");
     assert.equal(chiefAuditVerify(auditPath, 20).ok, true, "the fresh segment verifies");
     assert.ok(readFileSync(`${auditPath}.1`, "utf8").includes("filler"), `the previous segment is kept as ${auditPath}.1`);
-    // A tampered seq is DETECTED on read (§6: detection, not prevention). The
-    // fresh segment holds one line — forge a second with a broken seq.
     const last = JSON.parse(readFileSync(auditPath, "utf8").trim().split("\n").pop());
     writeFileSync(
       auditPath,
@@ -425,7 +372,6 @@ test("audit rotation: at 1000 lines the segment rotates to .1 (keep-previous) an
     const v = chiefAuditVerify(auditPath, 20);
     assert.equal(v.ok, false);
     assert.match(v.reason, /seq discontinuity/);
-    // And an unparseable line is detected too.
     writeFileSync(auditPath, JSON.stringify({ ...last, seq: 1 }) + "\ngarbage{\n");
     assert.match(chiefAuditVerify(auditPath, 20).reason, /unparseable/);
   } finally {
@@ -442,8 +388,6 @@ test("fail-closed wiring: no upstream socket path or no audit path starts nothin
     const noAudit = await startChiefProxy({ socketPath: join(dir, "unused.sock"), auditPath: "", token: TOKEN_A, log: () => {} });
     assert.equal(noAudit, undefined, "D3: no audit log, no proxy — the log is the only evidence");
 
-    // A socket file that exists at start but dies later: the bind holds, a
-    // forward gets a synthesized upstream_failed frame (the feed still serves).
     const up = await fakeUpstream(dir);
     const proxy = await startChiefProxy({ socketPath: up.path, auditPath, token: TOKEN_A, sessionsDir: dir, census: async () => ({ ok: true, output: "c", error: "" }), log: () => {} });
     assert.ok(proxy, "the proxy binds on loopback regardless of upstream state (dial is lazy, per-frame)");
@@ -490,7 +434,6 @@ test("chiefProbe: end-to-end hello+feed+census inside the SLA; a wrong token, a 
       proxy.stop();
     }
 
-    // A degraded census reads NOT OK through an otherwise healthy channel:
     const proxy2 = await startChiefProxy({
       socketPath: up.path,
       auditPath,

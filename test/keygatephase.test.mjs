@@ -1,24 +1,3 @@
-// Seam: the installer's key-gate phase (slice ⑤ of the installer split,
-// #131 — the last slice; the shape proofs were ①–④). The §6 gate block —
-// host parse + verdict die/print, the canonical env template, .env
-// create-once + chmod, .env.example rewrite, .gitignore lines, the
-// validation matrix, the model-reference resolution, the removed-provider
-// guard and the stale-key warn — moves from bin/init-repo.sh into
-// bin/lib/keygate.sh (installer-private), behind ONE entry function:
-//
-//   phase_key_gate
-//
-// Explicit args in: none — config globals in (REPO, MODEL, MODEL_EXPLICIT),
-// documented in the module header. Globals OUT (the rest of the installer
-// reads them after the phase returns): ENV_DIR, ENV_FILE, ENV_EXAMPLE,
-// MODELS_SRC, MODEL_REF, and pk_parse's PK_REQUIRED_LIST. The gate runs
-// before any build; models.json is validated before the Dockerfile render —
-// the orchestrator's sequence enforces both; the phase assumes them
-// (documented in the module header).
-//
-// Offline proof: the gate is pure file/string work (pk_parse is a node
-// one-shot; the matrix is grep/classify) — fake HOME carries the host
-// models.json; no docker, no npm registry.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -66,8 +45,6 @@ function runPhase(repo, { model = "greenpt/glm-5.3-flash", explicit = "1" } = {}
     "THINKING=off",
     `source ${JSON.stringify(MODULE)}`,
     "phase_key_gate",
-    // Globals OUT: the rest of the installer reads these after the phase
-    // returns (the scaffold, the AFK slice, the launchers render).
     'printf "REF=%s\\n" "$MODEL_REF"',
     'printf "ENVF=%s\\n" "$ENV_FILE"',
     'printf "REQ=%s\\n" "$PK_REQUIRED_LIST"',

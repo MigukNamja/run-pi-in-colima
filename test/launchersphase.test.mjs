@@ -1,33 +1,3 @@
-// Seam: the installer's launchers phase (slice ③ of the installer split,
-// #129 — the shape slices ① and ② proved in bin/lib/afkslice.sh and
-// bin/lib/interactiveslice.sh). The launcher renders, their secret-literal
-// gate and the post-provision shipped-files verify loop move from
-// bin/init-repo.sh (and the afk.sh render from the AFK phase module) into
-// bin/lib/launchers.sh (installer-private: never shipped, never in the
-// manifest), behind ONE entry function:
-//
-//   phase_launchers
-//
-// Explicit args in: none — the phase's inputs are the config globals
-// (PK_REQUIRED_LIST for the renders, SCRIPT_DIR for the tpls), documented in
-// the module header. The shipped set it verifies is bin/lib/shipmanifest.sh's
-// (#152 C1) — the harness stages exactly that list, not a private copy.
-// Ordering constraint (module header too): launchers render only after both
-// slices' artifacts exist — the orchestrator's sequence enforces it; the
-// phase assumes it. The bin/lib ship step is shipmanifest_ship in the AFK
-// phase module (one owner, #152 C1) — the launchers source those libs at
-// runtime; the module verifies they exist by then.
-//
-// Gate coverage: the phase gates BOTH generated launchers. bin/afk.sh was
-// already gated (the AFK gate call carried it); bin/tui.sh joins — strict
-// coverage growth, zero rendered-byte change. The AFK gate call drops the
-// launcher file-arg (it renders later now); the interactive gate call site
-// (Dockerfile + tui.mts) stays installer-side.
-//
-// Offline proof: rendering + verify are pure file work — fixture repo with
-// the shipped libs in bin/lib/, goldens from test/fixtures/templates/ (the
-// frozen byte-pins this repo already maintains), dynamic stub of the per-file
-// matcher to prove the gate wires over both launchers.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -43,8 +13,6 @@ const GOLDENS = resolve(ROOT, "test", "fixtures", "templates");
 const LIBS = resolve(ROOT, "bin", "lib");
 
 const KEYS = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";
-// The module's own lib entries — the fixture stages exactly what the verify
-// loop (shipmanifest_verify) demands, parsed from the single owner.
 const SHIPPED_LIBS = [...readFileSync(MANIFEST, "utf8").match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m)[1].matchAll(/"([^"]+)"/g)]
   .map((x) => x[1])
   .filter((f) => f.startsWith("bin/lib/"));
@@ -72,11 +40,6 @@ function runPhase(repo) {
     'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
     'info() { :; }',
     'warn() { :; }',
-    // Since #142 the phase module brings the gate itself (it sources
-    // secretgate.sh), so the recorder cannot pre-empt the wrapper — it shadows
-    // the per-file MATCHER instead: the real gate and its die policy run end
-    // to end, and the files handed to the matcher are the files it gates.
-    // Nothing trips: the rendered launchers are clean, the matcher is stubbed.
     'GATED=""',
     `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
     `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
@@ -104,7 +67,6 @@ test("#129: both launchers render byte-identical to the frozen goldens, executab
       const st = spawnSync("test", ["-x", join(repo, f)]);
       assert.equal(st.status, 0, `${f} must be executable`);
     }
-    // The rendered launcher carries the module-owned key gate (#126 seam).
     assert.match(readFileSync(join(repo, "bin", "afk.sh"), "utf8"), /env_check_permissions "\$ENVF"/, "the rendered launcher must carry the module-owned key gate");
   } finally {
     rmSync(repo, { recursive: true, force: true });

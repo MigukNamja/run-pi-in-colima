@@ -42,29 +42,24 @@ function saveHistory(prompts: string[]): void {
 		mkdirSync(HISTORY_DIR, { recursive: true });
 		writeFileSync(HISTORY_FILE, JSON.stringify(prompts.slice(0, MAX_PROMPTS), null, 2) + "\n");
 	} catch {
-		// ignore write failures (read-only FS, etc.)
 	}
 }
 
 export default function (pi: ExtensionAPI) {
-	// Remember each prompt the user submits.
 	pi.on("input", (event) => {
 		const text = event.text.trim();
 		if (!text) return;
-		if (event.source === "extension") return; // ignore extension-injected messages
-		if (text.startsWith("/")) return; // ignore slash commands
+		if (event.source === "extension") return;
+		if (text.startsWith("/")) return;
 		const history = [text, ...loadHistory().filter((p) => p !== text)].slice(0, MAX_PROMPTS);
 		saveHistory(history);
 	});
 
-	// Seed the editor's up/down arrow history from the saved prompts.
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui" || !ctx.hasUI) return;
 		const saved = loadHistory();
 		ctx.ui.setEditorComponent((tui, theme, keybindings) => {
 			const editor = new CustomEditor(tui, theme, keybindings);
-			// addToHistory() unshifts, so add oldest first -> newest ends up at index 0,
-			// which is what the up arrow shows first.
 			for (const prompt of [...saved].reverse()) {
 				editor.addToHistory?.(prompt);
 			}

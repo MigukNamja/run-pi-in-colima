@@ -34,9 +34,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  *  Named exports exist for the classification suite (test/commitgate.test.mjs);
  *  pi loads only the default factory. */
 export const CREATES_COMMIT = [
-	/\bgit\b[^|;&]*\scommit\b/, // commit, commit --amend
-	/\bgit\s+(?:rebase|merge|cherry-pick)\b[^|;&]*--continue\b/, // conclude an in-progress sequence
-	/\bgit\s+(?:merge|rebase)\b(?![^|;&]*--(?:abort|quit)\b)/, // merge/rebase create or replay commits (#111) — --abort/--quit do not
+	/\bgit\b[^|;&]*\scommit\b/,
+	/\bgit\s+(?:rebase|merge|cherry-pick)\b[^|;&]*--continue\b/,
+	/\bgit\s+(?:merge|rebase)\b(?![^|;&]*--(?:abort|quit)\b)/,
 ];
 
 /** Known ways to skip the hook layer entirely. Not exhaustive by design —
@@ -44,14 +44,14 @@ export const CREATES_COMMIT = [
  *  cases, including git's unambiguous long-option abbreviations and the
  *  marker-stripping evasions that would otherwise reach the exempt path. */
 export const BYPASSES = [
-	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/, // --no-verify incl. --no-v abbreviation
-	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/i, // config keys are case-insensitive in git
-	/\bgit\s+(?:merge|rebase|pull)\b[^|;&]*\s--no-verify(?!-)/, // skips pre-merge-commit/pre-rebase; (?!-) spares --no-verify-signatures (GPG, not hooks) (#111)
-	/\benv\s+(?:-[a-zA-Z]+\s+)*-i\b[^|;&]*\bgit\b/, // env -i strips the whole environment
-	/\benv\s+(?:-[a-zA-Z]+\s+)*--ignore-\w+\b[^|;&]*\bgit\b/, // --ignore-environment (any unambiguous prefix) — same strip as -i (#110)
-	/\benv\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*u\s*PI_CODING_AGENT\b/, // strip just the marker: -u NAME, attached -uNAME, cluster-final -iu NAME (#110)
-	/\benv\s+(?:-[a-zA-Z]+\s+)*--un(?:s(?:e(?:t)?)?)?[=\s]+PI_CODING_AGENT\b/, // same via the long option — --unset[=]NAME and unambiguous prefixes (#110)
-	/\bunset\s+(?:-f\s+)?PI_CODING_AGENT\b/, // same, via unset
+	/\bgit\s+commit\b[^|;&]*\s(?:-n|--no-v)/,
+	/\bgit\b[^|;&]*-c\s+core\.hooksPath\s*=/i,
+	/\bgit\s+(?:merge|rebase|pull)\b[^|;&]*\s--no-verify(?!-)/,
+	/\benv\s+(?:-[a-zA-Z]+\s+)*-i\b[^|;&]*\bgit\b/,
+	/\benv\s+(?:-[a-zA-Z]+\s+)*--ignore-\w+\b[^|;&]*\bgit\b/,
+	/\benv\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*u\s*PI_CODING_AGENT\b/,
+	/\benv\s+(?:-[a-zA-Z]+\s+)*--un(?:s(?:e(?:t)?)?)?[=\s]+PI_CODING_AGENT\b/,
+	/\bunset\s+(?:-f\s+)?PI_CODING_AGENT\b/,
 ];
 
 /** Cherry-pick: no hook fires, so incoming revs need their own scan.
@@ -87,8 +87,6 @@ export default function (pi: ExtensionAPI) {
 			};
 		}
 
-		// Cherry-pick fires no git hook: scan the incoming commits directly.
-		// Refuse --stdin (revs unreadable here); everything else yields revs.
 		if (CHERRY_PICK.test(command)) {
 			if (/--stdin\b/.test(command)) {
 				return {
@@ -132,9 +130,6 @@ export default function (pi: ExtensionAPI) {
 			return undefined;
 		}
 
-		// Everything else: pre-scan the staged index via the shared gate script,
-		// anchored to the repo root. The script itself checks PI_CODING_AGENT, so
-		// this is a pass-through outside a Pi session.
 		const result = await pi.exec(
 			"bash",
 			["-c", 'cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && bash .githooks/pre-commit'],
@@ -162,10 +157,10 @@ function extractCherryPickRevs(command: string): string[] {
 	for (let i = 0; i < tokens.length; i++) {
 		const tok = tokens[i];
 		if (tok === "-m" || tok === "--mainline") {
-			i++; // skip the flag and its numeric argument
+			i++;
 			continue;
 		}
-		if (tok.startsWith("-")) continue; // any flag token: skipped, bias to over-scanning revs
+		if (tok.startsWith("-")) continue;
 		revs.push(tok);
 	}
 	return revs;

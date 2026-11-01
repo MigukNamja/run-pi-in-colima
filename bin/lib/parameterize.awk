@@ -1,27 +1,3 @@
-# parameterize.awk — the installer's AFK parameterization pass over main.mts,
-# spec §4 items 1–6 (docs/specs/install-refactor.md §4, ADR-0003; item 6 is
-# the ADR-0007 config staging added to this pass), extracted verbatim from
-# bin/init-repo.sh (issue #34) so tests can exercise it offline:
-# test/parameterize.test.mjs. Spec §4 item 7 (the #18 errored-turn exit
-# guard) is NOT this program — bin/init-repo.sh appends it separately after
-# run(). Invoked by the installer as:
-#
-#   awk -v model="$MODEL" -v model_ref="$MODEL_REF" -v thinking="$THINKING" \
-#     -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
-#     -f "$SCRIPT_DIR/lib/parameterize.awk" .sandcastle/main.mts > .sandcastle/main.mts.new
-#
-# The guard's delete list (#91) is derived: one line per key the copied
-# providers declare (the whitespace-separated names in `keys`), plus
-# GH_TOKEN — the AFK slice's own token, always scrubbed. Never a hardcoded
-# provider name: copy-all means the provider set is whatever the host has.
-# The agent line (#92) bakes the QUALIFIED provider/id reference
-# (`model_ref`) resolved and validated at install time — the anchor still
-# matches the stock init line, whose bare model travels verbatim from
-# --model. Pure text→text transform: all parameters arrive via -v (no shell
-# interpolation). On anchor drift (stock template shape changed) it prints
-# the missing anchors to stderr and exits 3 — the caller must abort, never
-# emit a partial main.mts. Keep in lockstep with the install-time
-# verification PAT list in bin/init-repo.sh (grep loop after this pass).
 /^import / { seen_import=1; print; next }
 !guard_done && seen_import {
   print "import { existsSync } from \"node:fs\";"

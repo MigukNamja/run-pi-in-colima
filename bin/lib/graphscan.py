@@ -153,7 +153,6 @@ def scan(root):
     if not bindir.is_dir():
         die(f"no bin/ directory under {root} — the universe is bin/**/*.sh")
 
-    # --- discover modules (basename = module name; duplicate names die) ---
     paths = sorted(bindir.rglob("*.sh"))
     rel_to_module = {}
     modules = {}
@@ -168,8 +167,7 @@ def scan(root):
         modules[name] = {"path": rel}
         rel_to_module[rel] = name
 
-    # --- parse: LOC (raw lines), comment-stripped lines, function defs ---
-    owners = {}  # function name -> (module, rel path, lineno)
+    owners = {}
     for name, meta in modules.items():
         text = (root / meta["path"]).read_text()
         meta["loc"] = len(text.splitlines())
@@ -188,7 +186,6 @@ def scan(root):
                 owners[fn] = (name, meta["path"], lineno)
                 meta["function_names"].append(fn)
 
-    # --- edges: function-level resolution + unique source resolution ---
     edges = set()
     for name, meta in modules.items():
         text = "\n".join(line for _, line in meta["stripped"])
@@ -203,7 +200,6 @@ def scan(root):
                     edges.add((name, target))
     edges = sorted(edges)
 
-    # --- couplings ---
     ca, ce = {}, {}
     for a, b in edges:
         ce[a] = ce.get(a, 0) + 1

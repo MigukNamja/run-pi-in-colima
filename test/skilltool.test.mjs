@@ -1,27 +1,3 @@
-// Seam: the repo-owned skill-tool shim (#185, the #184 pattern). Pi has no
-// "Skill" tool — skills are advertised by name and loaded with `read` — so the
-// 10 ported mattpocock skills' "Call the Skill tool with `X`" phrasing
-// dead-ended. The shim registers a real `skill` tool; this ticket makes the
-// validated host-local shim REPO-OWNED: the committed bytes at
-// .sandcastle/.pi/extensions/skill-tool.ts are the source of truth, the
-// installer provisions them into fresh repos (bin/lib/interactiveslice.sh
-// §2c-ter) and the file is deliberately absent from LOOSE_EXTENSIONS (a host
-// mirror would silently overwrite repo edits — the herdr fork's reason class).
-//
-// Two layers, both offline by construction (test.yml's standing rule):
-//
-// 1. THE WIRING (read-the-script-text, as test/herdrbroker.test.mjs does for
-//    the fork): the shim is not host-mirrored, the installer provisions when
-//    absent / never clobbers / warns on drift, and the severity is WARN — a
-//    missing shim only degrades gracefully (skills fall back to `read`), so
-//    unlike the fork the installer must not die.
-//
-// 2. THE BEHAVIOR (executed, not grepped): a subprocess imports the REAL
-//    committed bytes under tsx with a mock pi object and drives `execute`
-//    directly — both skills roots (user + project), case-folding, the
-//    not-found error with its available-skills list, traversal rejection and
-//    the symlink-containment refusal. HOME and cwd are fixture directories, so
-//    no host state is read and none is written.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -31,10 +7,6 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
 
-// #191: the execute matrix runs the real shim through a tsx child — when the
-// tsx/esbuild runtime can't run in this environment, those tests SKIP with a
-// named reason instead of failing as assertion noise (the grep-level tests
-// above run regardless). Computed once per process by the shared probe.
 const tsxSkip = tsxSkipOption();
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -42,21 +14,12 @@ const SHIM = resolve(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const SLICE = resolve(ROOT, "bin", "lib", "interactiveslice.sh");
 
-// ---------------------------------------------------------------------------
-// 1. The wiring: repo-owned means never host-mirrored, provisioned when absent
-// ---------------------------------------------------------------------------
 
 test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the exclusion explained in the list", () => {
   const installer = readFileSync(INSTALLER, "utf8");
   const start = installer.indexOf("LOOSE_EXTENSIONS=(");
-  // The array closes with a bare ")" line; the FIRST ")" in between sits inside
-  // the herdr comment ("spec §2–§3, #65)"), so slice to the line-close instead —
-  // otherwise the assert would only see the comment prefix, never the entries.
   const loose = installer.slice(start, installer.indexOf("\n)", start));
   assert.match(loose, /"prompt-history\.ts"/, "sanity: the real array entries are inside the slice");
-  // Strip comments before asserting (the herdr test's discipline, tightened to
-  // the whole array): the comment deliberately NAMES the file; the CODE must
-  // not mention it at all — quoted or bare.
   assert.ok(
     !/skill-tool\.ts/.test(loose.replace(/#.*$/gm, "")),
     "skill-tool.ts must not be listed in LOOSE_EXTENSIONS — once repo-owned, a host mirror would silently overwrite repo edits",
@@ -71,22 +34,17 @@ test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the excl
 
 test("the installer provisions the shim when absent, never clobbers, warns on drift (#185)", () => {
   const slice = readFileSync(SLICE, "utf8");
-  // provision-when-absent, from the installer's own checkout (the #184 shape)
   assert.match(slice, /cp -f "\$SKILLTOOL_SRC" "\$SKILLTOOL_REL"/, "an absent shim is provisioned from the installer checkout");
   assert.match(slice, /SKILLTOOL_SRC="\$SCRIPT_DIR\/\.\.\/\.sandcastle\/\.pi\/extensions\/skill-tool\.ts"/, "the source is the installer's own checkout, not a template");
-  // never-clobber: the copy is guarded on absence (repo-owned edits stay)
   const guard = slice.indexOf('if [[ ! -f "$SKILLTOOL_REL" ]]; then');
   const copy = slice.indexOf('cp -f "$SKILLTOOL_SRC" "$SKILLTOOL_REL"');
   assert.ok(guard >= 0 && copy > guard, "the provision cp must sit inside the absence guard (an existing shim is never clobbered)");
-  // drift warns without dying (repo-owned by design)
   assert.match(slice, /cmp -s "\$SKILLTOOL_SRC" "\$SKILLTOOL_REL"/, "drift is detected byte-wise against the installer copy");
   assert.match(slice, /differs from the installer's skill-tool copy/, "the drift warn names the comparison");
 });
 
 test("severity is WARN, not the fork's die: a missing shim only degrades gracefully (#185)", () => {
   const slice = readFileSync(SLICE, "utf8");
-  // Only the helper's own text (comment + function): the slice must NOT run on
-  // into the phase body, where the loose-extensions dangling-symlink die lives.
   const block = slice.slice(slice.indexOf("2c-ter)"), slice.indexOf("phase_interactive_scaffold() {", slice.indexOf("2c-ter)")));
   assert.ok(block.includes("provision_skill_tool()"), "the skill-tool helper was found (marker → phase entry)");
   assert.ok(
@@ -103,26 +61,15 @@ test("the committed shim carries the repo-owned header and the registration surf
   assert.match(shim, /name: "skill"/, "the tool registers under the name the ported skills call");
 });
 
-// ---------------------------------------------------------------------------
-// 2. The behavior: direct-execute matrix against the real committed bytes
-// ---------------------------------------------------------------------------
-//
-// Each case spawns a fresh subprocess (cwd = the repo, so tsx and typebox
-// resolve; the script then chdirs into the fixture project BEFORE importing
-// the shim, because roots() reads process.cwd() at execute time) with HOME
-// pointed at the fixture user root.
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "skilltool-"));
   const home = join(dir, "home");
   const project = join(dir, "project");
-  // user root: grilling (the skill the issue's e2e evidence used)
   mkdirSync(join(home, ".agents", "skills", "grilling"), { recursive: true });
   writeFileSync(join(home, ".agents", "skills", "grilling", "SKILL.md"), "# grilling\n\nGrill the caller until the requirement is sharp.\n");
-  // project root: probe-skill — a HYPHENATED name, project overrides global
   mkdirSync(join(project, ".agents", "skills", "probe-skill"), { recursive: true });
   writeFileSync(join(project, ".agents", "skills", "probe-skill", "SKILL.md"), "# probe-skill\n\nProbe the project tree and report its shape.\n");
-  // a symlink escaping the skills root: project/.agents/skills/evil → outside
   mkdirSync(join(dir, "outside", "evil"), { recursive: true });
   writeFileSync(join(dir, "outside", "evil", "SKILL.md"), "# escaped\n");
   symlinkSync(join(dir, "outside", "evil"), join(project, ".agents", "skills", "evil"));
@@ -143,7 +90,7 @@ function runShim({ name, home, project }) {
   return new Promise((res) => {
     const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
       stdio: ["ignore", "pipe", "pipe"],
-      cwd: ROOT, // tsx + typebox resolve from the repo; the script chdirs itself
+      cwd: ROOT,
       env: { ...process.env, HOME: home },
     });
     let out = "";

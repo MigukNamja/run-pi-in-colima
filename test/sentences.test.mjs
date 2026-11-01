@@ -1,28 +1,3 @@
-// #194 — direct unit tests for bin/lib/sentences.sh: the module's OWN
-// contract, beyond the #170 template-side lockstep (test/refusaltable.test.mjs
-// owns table↔template discipline — census, no hand-copies, array↔assignment
-// NAME lockstep — but never asserted the module's own invariants):
-//
-//   1. sourcing is inert — the module defines variables and one array, and
-//      nothing else: no stdout, no files, exit 0. launchers.sh and the test
-//      render snippets source it mid-render; any surprise output would leak
-//      into rendered launcher bytes;
-//   2. no value contains a single quote (the module header's documented
-//      invariant): the render expands SENTENCE_ARGS into render_template's
-//      argv as NAME=$VALUE — a single quote in a value breaks that expansion
-//      (and a future wording change could silently reintroduce one);
-//   3. the two template-text values keep the literal $DF — single-quoted in
-//      the module so runtime interpolation happens in the rendered launcher's
-//      own double quotes, exactly as the #170 byte-exact move promised. A
-//      regression to double quotes would bake the installer's (or the test's)
-//      path into the launcher instead of the launcher's $DF variable;
-//   4. SENTENCE_ARGS reconstructs the assignments BYTE-EXACTLY: #170's
-//      lockstep compares NAME SETS; this pins VALUES — an array entry with a
-//      mangled or drifted value reds here, not only at the next re-bless.
-//
-// Values are read by sourcing the module in a bash subshell (bash 3.2-safe —
-// no ${!prefix@}); entries are dumped with \x1f separators because the values
-// are prose that may contain any other character.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,38 +1,3 @@
-// #170 — refusal sentence table lockstep: one owner, zero hand-copies.
-//
-// Contract 5 of the #156 UX decision record: the 10 byte-exact refusal
-// sentences shared across both launcher templates get ONE owner —
-// bin/lib/sentences.sh (installer-private, ticket §2: the preflight refusals
-// fire precisely when a bin/lib module is missing or unsourced, so the
-// sentences must be baked into the launcher's own bytes at render time; the
-// installer runs from its own clone, so the module is present wherever
-// launchers.sh executes). Templates reference entries as __SENT_<NAME>__
-// placeholders; the render feeds the table (bin/lib/launchers.sh expands the
-// module-provided SENTENCE_ARGS array into both render_template calls; every
-// test renderer sources the table the same way).
-//
-// Byte preservation is the acceptance gate and is deliberately NOT asserted
-// here — it is delegated (ticket §5.3) to the golden byte-compares and the
-// render==committed locksteps (templategolden, herdrrelease, envcheck,
-// providerkeys, keygate, launchersphase), which feed the table and therefore
-// fail on any value drift, sending wording changes through the re-bless
-// ritual. This suite owns the template-side discipline instead:
-//   1. no hand-copies survive (a value occurrence in a template is a
-//      hand-copy — placeholders never contain values);
-//   2. no dead entries, exact census counts (frozen below; a new shared
-//      site means a conscious census bump — same culture as golden
-//      re-blessing);
-//   3. the module-provided args array stays in lockstep with the
-//      assignments (the render wiring's source of truth).
-// Red-first protocol (ticket §5): landed against the untouched tree first —
-// red = no table, 25 literal homes; then table + placeholders + wiring →
-// green.
-//
-// The census is frozen at #170 triage (per-template splits per ticket §1,
-// re-derived from the ticket's byte-exact grep). Entries are indexed by NAME
-// here, never by sentence text — the test never hardcodes the sentences;
-// values are read by sourcing the module in a bash subshell (bash 3.2-safe —
-// no ${!prefix@}).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -45,7 +10,7 @@ const TABLE = R("bin/lib/sentences.sh");
 const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
 
 const CENSUS = {
-  SENT_REINIT_SHIPS_LIBS: { tui: 6, afk: 9 }, // tui: 6 — +1 #242 tsname.sh source guard; afk: 9 — #181 afkreport + #242 tsname.sh source guard + #233 afklogrotate.sh source guard (conscious census bumps)
+  SENT_REINIT_SHIPS_LIBS: { tui: 6, afk: 9 },
   SENT_RUN_TO_PROVISION: { tui: 2, afk: 2 },
   SENT_RUN_TO_PROVISION_MODELS: { tui: 1, afk: 1 },
   SENT_REINIT_TAG_BUILDER: { tui: 1, afk: 1 },
@@ -53,13 +18,10 @@ const CENSUS = {
   SENT_DOCKER_DAEMON: { tui: 1, afk: 1 },
   SENT_STALE_TEMPLATE: { tui: 1, afk: 1 },
   SENT_PIMIRROR_REFRESH: { tui: 1, afk: 1 },
-  SENT_NAME_VALUE: { tui: 1, afk: 1 }, // #242: --name needs a value / looks like a flag (both launchers)
-  SENT_NAME_EMPTY: { tui: 1, afk: 1 }, // #242: label sanitizes to empty (both launchers)
+  SENT_NAME_VALUE: { tui: 1, afk: 1 },
+  SENT_NAME_EMPTY: { tui: 1, afk: 1 },
 };
 
-// Enumerate entry NAMES by grepping the module; read VALUES by sourcing it in
-// a bash subshell. A missing or unloadable module yields an empty table — the
-// census test below reds on that with the migration message.
 function tableEntries() {
   let names = [];
   try {

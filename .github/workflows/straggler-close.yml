@@ -1,16 +1,5 @@
 name: straggler-close
 
-# The push-straggler check (#260): a close must imply merged. The launcher
-# closes an issue only at its own landed boundary, fail-soft — a failed or
-# hung gh call there leaves the issue open even though its commits reached
-# main. Every push to main re-checks the landed range and closes the
-# stragglers, so the tracker state catches up with the tree one push later
-# at worst. The script exits 0 no matter what and the step is
-# continue-on-error: bookkeeping must never redden a green push (the #196
-# tripwire's rule), and a failed close is retried by the next landing.
-#
-# No loop: the script only edits issue state, and no workflow here listens
-# to issue events; events from the default github.token never trigger runs.
 
 on:
   push:
@@ -27,9 +16,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout full history
-        # The scan range (github.event.before..github.sha) must resolve even
-        # when a push carries many commits; full history keeps the rev-list
-        # honest the same way secret-scan's checkout does.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

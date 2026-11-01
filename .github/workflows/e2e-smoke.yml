@@ -1,28 +1,5 @@
 name: e2e-smoke
 
-# The #195 docker-gated real-provisioning smoke, run for real.
-#
-# Why a separate workflow file: test.yml IS the offline CI contract (push/PR,
-# no docker, no network) and must stay byte-for-byte intact — a separate file
-# keeps the boundary structural instead of a matter of `if:` conditions. The
-# workflow-lint closure still holds: workflow-lint.yml and test.yml lint the
-# whole .github/workflows/ directory, so this file is linted by two other
-# workflows no matter how it breaks.
-#
-# workflow_dispatch ONLY: image builds cost minutes and pull from the network
-# (node base image, apt, npm), so this never runs on push or PR — a human
-# triggers it, from the Actions tab or:
-#     gh workflow run e2e-smoke
-# No nightly schedule by choice: a scheduled build nobody asked for is cost
-# plus flake surface; the issue lists nightly as optional and dispatch-only
-# meets the same evidence goal on demand.
-#
-# ubuntu-latest ships a live docker daemon, so the smoke runs for real here —
-# no colima needed, and the UID-alignment build args mean the runner's uid
-# works unchanged. NO secrets: the smoke generates its key material at
-# runtime, the probes never touch a provider API, and the fixture HOME is
-# throwaway. The script skips with a named reason (exit 0) if a daemon is
-# ever unavailable — a skip names itself, it never masquerades as a pass.
 on:
   workflow_dispatch:
 
@@ -33,9 +10,6 @@ jobs:
   docker-smoke:
     name: E2E provisioning smoke (docker)
     runs-on: ubuntu-latest
-    # First run: base image pull + two image builds + npm installs. 45 min is
-    # generous headroom over the usual 5-15; a stuck build should die, not
-    # hold the runner hostage.
     timeout-minutes: 45
     steps:
       - name: Checkout

@@ -1,23 +1,3 @@
-// Seam: the installer's .env.example rewrite policy (issue #37, M4) —
-// extracted to bin/lib/envexample.sh, sourced by bin/init-repo.sh, so it is
-// exercisable offline: pure text files in a temp dir, no keys, no docker.
-//
-// Spec, independent of the implementation — reconciles spec §6's mandated
-// idempotent rewrite with the setup doc (.sandcastle/SETUP_ISSUE_TRACKER.md
-// §3), which directs custom-tracker users to put their real env-var names
-// into .env.example's TODO block:
-//   - the canonical header (everything through the issue-tracker marker
-//     line) is ENFORCED on every run — canonical-template changes propagate
-//     and cannot re-diverge (this is what unblocks the GH_TOKEN docs fix,
-//     #38);
-//   - the issue-tracker block (marker line to EOF) is USER-OWNED: preserved
-//     verbatim across re-runs;
-//   - pre-marker files (every provisioning before #37): the tail after the
-//     `GH_TOKEN=` line is the would-be block — preserved under the marker
-//     unless it is byte-identical to the canonical TODO block (pristine old
-//     files normalize to the new canonical shape);
-//   - a file without a locatable `GH_TOKEN=` anchor is rewritten canonically
-//     (unrecognized shape — spec §6 enforcement wins).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,14 +9,10 @@ const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envexample.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const KEYGATE = resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh");
 
-// The issue-tracker marker: detection in the lib is prefix-based, so the
-// exact tail wording is free — the prefix is the contract.
 const MARKER_PREFIX = "# --- issue-tracker env vars";
 const MARKER =
   "# --- issue-tracker env vars: the block below is USER-OWNED — the installer preserves it across re-runs (#37) ---";
 
-// Canonical template (the installer's $ENV_TEMPLATE shape, hand-derived):
-// fixed header + marker + the TODO block the setup doc tells users to edit.
 const CANONICAL = [
   "# Copied provider key (declared by your models.json as ${GREENPT_API_KEY}) — REQUIRED:",
   "# paste the real key (0600, gitignored; the installer never writes this file).",
@@ -66,7 +42,6 @@ const CANONICAL = [
   "",
 ].join("\n");
 
-// Pre-#37 canonical shape: no marker line.
 const OLD_CANONICAL = CANONICAL.split("\n").filter((l) => l !== MARKER).join("\n");
 
 function write_example(existing, canonical) {
@@ -135,8 +110,6 @@ test("THE BUG: a simulated user edit to the TODO block survives a gate rewrite",
 });
 
 test("post-#37 file with a stale header + edited block: header canonicalized, user block survives", () => {
-  // The #38-unblock property: stale GH_TOKEN wording (older installer) is
-  // corrected by the rewrite while the user's issue-tracker block persists.
   const stale = [
     "# GreenPT (OpenAI-compatible) — REQUIRED: paste a DEDICATED low-limit key.",
     "GREENPT_API_KEY=",
@@ -189,7 +162,6 @@ test("file truncated right after GH_TOKEN=: canonical TODO block restored", () =
 });
 
 test("user file without a trailing newline: block preserved, output newline-terminated", () => {
-  // Old-shape file whose user-edited tail has no trailing newline.
   const edited = OLD_CANONICAL.replace(/\.md\n$/, ".md") + "\n# my var\nMY_TOKEN=";
   withExample(edited, (f) => {
     const r = write_example(f, CANONICAL);
@@ -203,7 +175,7 @@ test("user file without a trailing newline: block preserved, output newline-term
 
 test("canonical template without a marker line is rejected loudly (fail-closed)", () => {
   withExample(OLD_CANONICAL, (f) => {
-    const r = write_example(f, OLD_CANONICAL); // no marker in canonical
+    const r = write_example(f, OLD_CANONICAL);
     assert.notEqual(r.status, 0, "missing marker in the canonical template must fail");
     assert.ok(r.stderr.includes("marker"), "the failure must name the problem");
     assert.equal(readFileSync(f, "utf8"), OLD_CANONICAL, "the existing file must be untouched on failure");
@@ -211,9 +183,6 @@ test("canonical template without a marker line is rejected loudly (fail-closed)"
 });
 
 test("the key-gate phase sources the lib, its template carries the marker, and the unconditional rewrite is gone", () => {
-  // #131: the template assembly + rewrite moved into the key-gate phase module;
-  // #154 then removed the installer's vestigial source line (the installer
-  // calls nothing from this lib — the phase sources its own dependencies).
   const src = readFileSync(INSTALLER, "utf8");
   const lib = readFileSync(LIB, "utf8");
   const phase = readFileSync(KEYGATE, "utf8");
@@ -228,10 +197,6 @@ test("the key-gate phase sources the lib, its template carries the marker, and t
   );
 });
 
-// --- canonical_env_template (issue #90): the canonical template assembled
-// --- from the parse owner's names — a one-name list renders the exact bytes
-// --- the installer's old static heredoc produced (no .env.example drift, no
-// --- forced image rebuilds). -----------------------------------------------
 
 function canonical(names) {
   return spawnSync(
@@ -309,16 +274,6 @@ test("canonical_env_template with two names (#91 copy-all): blocks in order, gen
   );
 });
 
-// ---------------------------------------------------------------------------
-// The SHIPPED example (follow-up to 4cb9f10): .sandcastle/.env.example is repo
-// content that the installer rewrites on every run, so it must already be at
-// the canonical shape. It was not — 4cb9f10 added the fine-grained-PAT block to
-// canonical_env_template without carrying the regenerated example, so the repo
-// shipped an example contradicting the code that renders it, and no test said
-// so. This guard drives the real template function rather than a copy of its
-// text, and takes the provider names from the file itself, so a checkout with
-// its own models.json is judged on shape, not on which providers it declares.
-// ---------------------------------------------------------------------------
 const ROOT_DIR = resolve(import.meta.dirname, "..");
 const SHIPPED_EXAMPLE = resolve(ROOT_DIR, ".sandcastle", ".env.example");
 
@@ -331,10 +286,6 @@ function renderCanonical(names) {
   return r.stdout;
 }
 
-// Names come from above the marker: everything below it is the user-owned
-// issue-tracker block, where a `NAME=` line is data, not a provider key.
-// GH_TOKEN= and TAILSCALE_AUTHKEY= are the FIXED header blocks (#219), not
-// provider-derived names — canonical_env_template renders them itself.
 function declaredNames(example) {
   return example
     .split(MARKER_PREFIX)[0]

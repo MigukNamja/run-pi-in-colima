@@ -1,17 +1,3 @@
-// Seam: the deterministic run-end report (issue #181) — bin/lib/afkreport.sh,
-// sourced by bin/afk.sh and called after both stream chains drain. It derives
-// issue attribution from git facts alone (the run base pinned at launch vs
-// HEAD at run end, subjects parsed for the `#<number>:` convention), queries
-// the tracker state as best-effort enrichment (gh), and appends the same
-// banner grammar afklog.awk uses — blank, ━×55 rule, event, rule, blank — to
-// the human log. Everything here is exercisable offline: a scratch git repo
-// for the facts, a stubbed gh on PATH for the tracker, and the literal
-// expected strings come from the #181 issue's acceptance criteria (an
-// independent spec, not a copy of the module's logic).
-//
-// Contract pinned hardest: the report is NEVER a failure path. No gh, a hung
-// gh, commits without the `#<n>:` convention, an unreadable run base — every
-// degradation has its own explicit line, and every entry point returns 0.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -39,8 +25,6 @@ function makeRepo() {
   return { dir, git };
 }
 
-// Run a snippet with the module sourced, inside the scratch repo. gh is
-// absent unless a stub dir is passed (the stub shadows the host's gh).
 function run(repo, script, { stub = null, env = {} } = {}) {
   const e = { ...process.env };
   if (stub) e.PATH = `${stub}:${process.env.PATH}`;
@@ -53,7 +37,7 @@ function run(repo, script, { stub = null, env = {} } = {}) {
 }
 
 const NO_GH = mkdtempSync(join(tmpdir(), "afkreport-nogh-"));
-writeFileSync(join(NO_GH, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });   // a broken gh: the deterministic offline stand-in for the host binary
+writeFileSync(join(NO_GH, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 
 function makeStub(dir, body) {
   mkdirSync(dir, { recursive: true });
@@ -77,17 +61,13 @@ test("#181 pin_base: the run base and host branch are pinned before the child st
 test("#181 close banner: one #<n>: commit → per-issue banner with tracker state, sync outcome, hash + subject", () => {
   const { dir, git } = makeRepo();
   try {
-    // The launcher's real sequence: pin the base, THEN the child commits, THEN emit.
     const r = run(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: make the log readable"',
       'afkreport_emit "$AFKREPORT_BASE" "$AFKREPORT_HOSTBRANCH" out.log',
     ].join("\n"), { stub: NO_GH });
-    assert.equal(r.status, 0, r.stderr); // never a failure path — a broken gh is the degradation, not a crash
+    assert.equal(r.status, 0, r.stderr);
     const sha7 = git("rev-parse", "--short", "HEAD");
-    // #260 re-key: "closed on merge" is the launcher's own closure claim
-    // (state: closed); with the tracker unavailable the banner states the
-    // synced-work fact and defers closure to the push-straggler check.
     const expected = banner(`✔ ISSUE #181 synced to main — 1 commit · tracker state: tracker unavailable (closure rides the push-straggler check) · ${sha7} "#181: make the log readable"`) +
       banner("■ RUN END — 1 issue touched: #181 · 1 commit synced to main");
     assert.equal(readFileSync(join(dir, "out.log"), "utf8"), expected);
@@ -124,10 +104,6 @@ test("#181 multiple commits, multiple issues: one banner per issue in first-appe
 test("#182 collision: an issue number that prefixes an earlier one is never dropped (#23 synced before #2)", () => {
   const { dir, git } = makeRepo();
   try {
-    // The collision class (#182): a seen-set probed by leading delimiter only
-    // records `\n23`, whose prefix `\n2` then matches #2 — dropped banner,
-    // missing summary entry, wrong count. Order is the trigger: #2 first is
-    // fine, #23 first must not swallow #2.
     const r = run(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#23: the longer number lands first"',
@@ -225,9 +201,6 @@ test("#181 graceful degradation: commits without the #<n>: convention → explic
 test("#261: a refused sync with staged commits never says 'nothing to sync' — the staged work is attributed from its subjects", () => {
   const { dir, git } = makeRepo();
   try {
-    // The #261 incident shape: the boundary refused (main moved), this run's
-    // commits sit on afk/staging, and the report must say "sync refused" —
-    // never the false "nothing to sync" that contradicted the repair block.
     const r = run(dir, [
       "afkreport_pin_base",
       "git checkout -q -b afk/staging",
@@ -327,18 +300,6 @@ test("#181 style: the appended report is plain text — no ANSI escapes, rule is
   }
 });
 
-// ─── #262: the sync-refusal record and the next-launch reconciliation note ──
-// The refused run-end banner (#261) is written once and stays true; what it
-// never records is the RESOLUTION — after the human merges staging by hand,
-// a log reader must infer it. The launcher writes a machine-local record at
-// refusal-report time and resolves it at the next launch: reachable → note
-// (mechanism-neutral: a manual merge and the queue loop's absorb boundary
-// are topologically identical, and #261's doctrine is never a false claim);
-// still stranded → silence, record kept; branch deleted without landing →
-// the deleted note, record cleared (the human chose it); squash/cherry-pick
-// reconciles count as landed (patch-equivalence, bounded by a successful
-// non-empty cherry); a corrupt record degrades to silence + clear; a
-// missing record is plain silence. Everything is best-effort, never fatal.
 
 function writeMarker(dir, body) {
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
@@ -376,7 +337,7 @@ test("#262: reconcile — staged tip reachable from the host branch → note in 
     git("commit", "-q", "--allow-empty", "-m", "#262: staged work");
     const tip = git("rev-parse", "afk/staging");
     git("checkout", "-q", "main");
-    git("merge", "-q", "--ff-only", "afk/staging");   // the human's manual reconcile
+    git("merge", "-q", "--ff-only", "afk/staging");
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -412,7 +373,7 @@ test("#262: reconcile — still stranded (branch lives, tip unreachable) → sil
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "", "stranded work is silent — the next refused banner reports it");
     let logtext = null;
-    try { logtext = readFileSync(join(dir, "out.log"), "utf8"); } catch { /* silent case: the log is never created */ }
+    try { logtext = readFileSync(join(dir, "out.log"), "utf8"); } catch {  }
     assert.ok(!logtext || !logtext.includes("prior run's"), "nothing appended to the log");
     assert.match(readMarker(dir) ?? "", new RegExp(`^tip ${tip}$`, "m"), "the record survives for the next launch");
   } finally {
@@ -427,7 +388,7 @@ test("#262: reconcile — branch deleted without landing → the deleted note, r
     git("commit", "-q", "--allow-empty", "-m", "#262: doomed staged work");
     const tip = git("rev-parse", "afk/staging");
     git("checkout", "-q", "main");
-    git("branch", "-q", "-D", "afk/staging");   // deleted, never merged — tip object still exists (reflog keeps it)
+    git("branch", "-q", "-D", "afk/staging");
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -454,7 +415,7 @@ test("#262: reconcile — squash-merge then delete still reconciles (patch-equiv
     git("checkout", "-q", "main");
     git("merge", "-q", "--squash", "afk/staging");
     git("commit", "-q", "-m", "#262: squash-landed by hand");
-    git("branch", "-q", "-D", "afk/staging");   // the tip is now unreachable in topology but its patch is in main
+    git("branch", "-q", "-D", "afk/staging");
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",
@@ -483,7 +444,6 @@ test("#262: reconcile — corrupt or missing record degrades to silence (never a
     assert.equal(r.status, 0, r.stderr, "a corrupt record must not fail the launcher");
     assert.equal(r.stdout, "", "corrupt record → silence");
     assert.equal(readMarker(dir), null, "corrupt record → cleared (a broken record must not linger)");
-    // Missing record: plain silence, still exit 0.
     r = run(dir, [
       "afkreport_pin_base",
       '_note="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" out.log)" || true',
@@ -504,7 +464,7 @@ test("#262: reconcile — recorded host branch renamed falls back to the current
     const tip = git("rev-parse", "afk/staging");
     git("checkout", "-q", "main");
     git("merge", "-q", "--ff-only", "afk/staging");
-    git("branch", "-q", "-m", "trunk");   // the recorded ref is gone; the current host branch holds the work
+    git("branch", "-q", "-m", "trunk");
     writeMarker(dir, `branch afk/staging\nhost main\ntip ${tip}\ncount 1\nat 2026-01-01T00:00:00Z\n`);
     const r = run(dir, [
       "afkreport_pin_base",

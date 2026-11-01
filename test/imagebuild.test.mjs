@@ -1,22 +1,3 @@
-// Seam: bin/lib/imagebuild.sh (#60) — the build-if-needed policy module that
-// replaced four hand-copied blocks (installer AFK + interactive steps, both
-// launcher heredocs). The installer sources it from bin/lib, the launchers
-// source the SHIPPED copy; these tests drive the module directly through a
-// bash harness with docker/npx stubs on PATH (herdrrelease.test.mjs pattern)
-// — never a live docker daemon.
-//
-// Catches: hash-formula drift (CRITICAL — the hash covers Dockerfile bytes,
-// so a formula change would force both images to rebuild on every user's
-// next run), freshness-predicate regressions, build invocation shape
-// (--dockerfile only when a Dockerfile is passed, tag ALWAYS explicit),
-// the post-build existence check dying on a missing image, the condition-
-// context contract of image_up_to_date under set -e, and the forced-rebuild
-// path (issue #153): cache defeat MUST run rmi -f + builder prune -f before
-// the build, and an unchanged image ID (a cache replay) must die with the
-// pinned-container remedy instead of passing a no-op off as a rebuild.
-// Misses: sandcastle's build behavior itself (stubbed) and the real
-// docker daemon — the stubs prove call order and branch behavior, not
-// docker semantics; the host re-run is the load-bearing validation.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -27,17 +8,11 @@ import { createHash } from "node:crypto";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
 
-// --- harness ----------------------------------------------------------------
 
 function stubs(dir, { withShasum = true } = {}) {
   const bin = join(dir, "bin-stub");
-  rmSync(bin, { recursive: true, force: true }); // idempotent: run() may be called repeatedly on one dir
+  rmSync(bin, { recursive: true, force: true });
   mkdirSync(bin, { recursive: true });
-  // docker stub: logs argv, inspect exits per DOCKER_INSPECT_EXIT; inspect
-  // echoes one line per call from DOCKER_INSPECT_IDFILE (consumed in order —
-  // the forced path inspects three times: pre-ID, existence, post-ID, so a
-  // sequence of [old, x, new] pins old→new across the build); rmi/builder
-  // prune honor DOCKER_RMI_EXIT / DOCKER_PRUNE_EXIT for failure tolerance.
   writeFileSync(
     join(bin, "docker"),
     [
@@ -55,10 +30,7 @@ function stubs(dir, { withShasum = true } = {}) {
       "exit 0",
     ].join("\n"),
   );
-  // npx stub: logs argv, always "succeeds" (the build happened)
   writeFileSync(join(bin, "npx"), '#!/usr/bin/env bash\nprintf \'%s\\n\' "npx $*" >> "$NPX_LOG"\nexit 0\n');
-  // pi stub: the pi_state_manifest probes read `pi --version`; deterministic
-  // via PI_VERSION, fails via PI_FAIL (the graceful-absent path).
   writeFileSync(
     join(bin, "pi"),
     [
@@ -68,8 +40,6 @@ function stubs(dir, { withShasum = true } = {}) {
     ].join("\n"),
   );
   if (withShasum) {
-    // a shasum that prints a DIFFERENT digest algorithm's answer would be
-    // caught by the golden test; symlink the real one for the primary path
     symlinkSync("/usr/bin/shasum", join(bin, "shasum"));
   }
   for (const b of ["bash", "cat", "awk", "sha256sum", "sed", "head"]) {
@@ -84,8 +54,6 @@ function inputs(dir) {
   writeFileSync(join(dir, "b.txt"), "beta payload\n");
 }
 
-// Runs the seam exactly like the launchers do: set -euo pipefail context, the
-// module sourced from $LIB, the case script as the shell's last command.
 function run(dir, caseScript, { withShasum = true, extraEnv = {} } = {}) {
   return spawnSync("bash", ["-euo", "pipefail", "-c", `source "$LIB" && ${caseScript}`], {
     encoding: "utf8",
@@ -106,7 +74,6 @@ function calls(dir, log) {
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean) : [];
 }
 
-// --- structural -------------------------------------------------------------
 
 test("module exists with the policy functions", () => {
   assert.ok(existsSync(LIB), "bin/lib/imagebuild.sh must exist");
@@ -118,7 +85,6 @@ test("module exists with the policy functions", () => {
   assert.match(src, /sha256sum/, "hash fallback must use sha256sum");
 });
 
-// --- hash formula: the golden ------------------------------------------------
 
 test("GOLDEN: image_hash_compute == sha256 over the byte-concatenation of its inputs", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
@@ -158,7 +124,6 @@ test("image_hash_compute with no inputs fails loudly instead of hashing stdin", 
   }
 });
 
-// --- tag parse ---------------------------------------------------------------
 
 test("image_tag_from_runner extracts the pinned imageName", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
@@ -187,23 +152,18 @@ test("image_tag_from_runner prints nothing when the runner pins no imageName (ca
   }
 });
 
-// --- freshness predicate -----------------------------------------------------
 
 test("image_up_to_date: fresh only when image exists AND hash file matches", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     writeFileSync(join(dir, "hashf"), "abc123\n");
-    // fresh
     let r = run(dir, 'if image_up_to_date myimg hashf abc123; then echo FRESH; else echo STALE; fi');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /FRESH/);
-    // wrong hash in file
     r = run(dir, 'if image_up_to_date myimg hashf deadbeef; then echo FRESH; else echo STALE; fi');
     assert.match(r.stdout, /STALE/);
-    // missing hash file
     r = run(dir, 'if image_up_to_date myimg nohashf abc123; then echo FRESH; else echo STALE; fi');
     assert.match(r.stdout, /STALE/);
-    // image missing (docker stub inspect exits 1)
     r = run(dir, 'if image_up_to_date myimg hashf abc123; then echo FRESH; else echo STALE; fi', { extraEnv: { DOCKER_INSPECT_EXIT: "1" } });
     assert.match(r.stdout, /STALE/);
     assert.equal(calls(dir, "docker.log").length, 4, "each freshness check must inspect the image exactly once");
@@ -216,7 +176,6 @@ test("image_up_to_date works in the launchers' if/&& idiom under set -e", () => 
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     writeFileSync(join(dir, "hashf"), "abc123\n");
-    // the exact call shape from bin/afk.sh / bin/tui.sh: REBUILD gate && predicate
     const script = 'REBUILD=0; if [[ $REBUILD -eq 0 ]] && image_up_to_date myimg hashf deadbeef; then echo FRESH; else echo STALE; fi; echo "survived set -e"';
     const r = run(dir, script);
     assert.equal(r.status, 0, "a STALE verdict must not kill the launcher under set -e");
@@ -227,7 +186,6 @@ test("image_up_to_date works in the launchers' if/&& idiom under set -e", () => 
   }
 });
 
-// --- build -------------------------------------------------------------------
 
 test("image_build passes --dockerfile + explicit --image-name for repo-root-context builds", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
@@ -270,7 +228,6 @@ test("image_build dies when the built image is missing (tag went somewhere else)
   }
 });
 
-// --- forced rebuild: cache defeat + ID verification (issue #153) -------------
 
 function idSequence(dir, ids) {
   writeFileSync(join(dir, "ids"), ids.join("\n") + "\n");
@@ -298,11 +255,11 @@ test("image_build_forced: defeat precedes the build, ID change passes — call o
     const r = run(dir, "image_build_forced sandcastle:forced", { extraEnv: env });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(calls(dir, "docker.log"), [
-      "docker image inspect --format {{.Id}} sandcastle:forced", // pre-build ID
-      "docker rmi -f sandcastle:forced",                          // defeat: unpin
-      "docker builder prune -f",                                  // defeat: clear
-      "docker image inspect sandcastle:forced",                   // image_build existence check
-      "docker image inspect --format {{.Id}} sandcastle:forced", // post-build ID
+      "docker image inspect --format {{.Id}} sandcastle:forced",
+      "docker rmi -f sandcastle:forced",
+      "docker builder prune -f",
+      "docker image inspect sandcastle:forced",
+      "docker image inspect --format {{.Id}} sandcastle:forced",
     ]);
     const npx = calls(dir, "npx.log");
     assert.equal(npx.length, 1, "exactly one build, through the shared sandcastle path");
@@ -361,8 +318,6 @@ test("image_build_forced: first build (no pre-existing image) skips the ID compa
 test("image_build_maybe_forced dispatches: FORCE=1 → forced path; FORCE=0 → plain build", () => {
   let dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
-    // FORCE=1 (human --rebuild or pi-state drift, #153): the defeat MUST run
-    // before the build
     const env = idSequence(dir, ["sha256:old", "x", "sha256:new"]);
     let r = run(dir, 'image_build_maybe_forced sandcastle:m1 1', { extraEnv: env });
     assert.equal(r.status, 0, r.stderr);
@@ -375,7 +330,6 @@ test("image_build_maybe_forced dispatches: FORCE=1 → forced path; FORCE=0 → 
   }
   dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
-    // FORCE=0: plain build — no rmi, no prune, no ID inspects
     const r = run(dir, 'image_build_maybe_forced sandcastle:m0 0');
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(calls(dir, "docker.log"), ["docker image inspect sandcastle:m0"]);
@@ -410,7 +364,6 @@ test("launchers write the hash only AFTER the (possibly forced) build call — n
   }
 });
 
-// --- pi-state freshness gate (#153) ------------------------------------------
 
 const BAKED = [
   "@juicesharp/rpiv-ask-user-question",
@@ -422,8 +375,6 @@ const BAKED = [
   "pi-web-fetch",
 ];
 
-// A Dockerfile shaped exactly like the render of the interactive template's
-// `pi install` loop (with and without the loop, for the AFK scoping).
 const DF_WITH_PKGS = 'FROM x\nRUN cd /home/agent && for p in "@a/scope" "pi-two" "pi-web-access"  ; do pi install "npm:$p" --no-approve || exit 1; done\n';
 const DF_AFK = "FROM node:22-bookworm\n";
 
@@ -451,11 +402,6 @@ test("pi_state_packages parses the rendered pi-install loop; empty for the packa
 test("pi_state_packages parses the committed template's render — template drift must surface here", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   const df = resolve(import.meta.dirname, "..", ".sandcastle", "Dockerfile");
-  // ADR-0010: the rendered Dockerfile is an untracked derived artifact — a
-  // clean checkout (CI) has none, so the tripwire cannot depend on the live
-  // file. It therefore pins the parser to a render of the COMMITTED template
-  // (the audit source) through synthetic pins; the provisioned copy, when
-  // present, must parse to the same shape.
   const tpl = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "Dockerfile.tpl");
   const rendered = join(dir, "rendered-from-tpl");
   const synList = BAKED.map((p) => `"${p}@9.9.9"`).join(" ") + " ";
@@ -474,9 +420,6 @@ test("pi_state_packages parses the committed template's render — template drif
   try {
     const r = run(dir, `pi_state_packages '${rendered}'`);
     assert.equal(r.status, 0, r.stderr);
-    // ADR-0010: the render is a PINNED artifact — the tokens carry the
-    // synthetic versions. The tripwire asserts the SHAPE (names + order, same
-    // version-stripping rule as pimirror_decorate_list), not any host state.
     const names = r.stdout.trim().split("\n").map((t) => {
       assert.match(t, /^[@A-Za-z0-9/._-]+(@[0-9][0-9A-Za-z.+-]*)?$/, `unexpected install token: ${t}`);
       return t.replace(/@[0-9][0-9A-Za-z.+-]*$/, "");
@@ -486,12 +429,6 @@ test("pi_state_packages parses the committed template's render — template drif
       BAKED,
       "the parse is pinned to the committed template's render — if the template's pi-install line shape changes, this test is the tripwire (else drift detection goes silently blind)",
     );
-    // The provisioned copy: absence on a fresh clone is the expected
-    // post-ADR-0010 state (asserted fact); presence must parse to the same
-    // shape. The assumption is bidirectional: if the rendered Dockerfile ever
-    // becomes tracked again, CI's clean checkout gains the file and this live
-    // branch reactivates automatically — the absence branch is not a blind
-    // spot, it is the fresh-clone contract.
     if (existsSync(df)) {
       const lr = run(dir, `pi_state_packages '${df}'`);
       assert.equal(lr.status, 0, lr.stderr);
@@ -509,8 +446,7 @@ test("pi_state_manifest: pi-core version + per-package versions (pretty and comp
   try {
     writeFileSync(join(dir, "Dockerfile"), DF_WITH_PKGS);
     writePkg(home, "pi-two", '{\n  "name": "pi-two",\n  "version": "2.0.1",\n  "description": "pretty (npm-written) shape"\n}\n');
-    writePkg(home, "pi-web-access", '{"name":"pi-web-access","version":"1.4.2"}'); // compact hand-edited shape
-    // @a/scope deliberately missing from the host → absent
+    writePkg(home, "pi-web-access", '{"name":"pi-web-access","version":"1.4.2"}');
     const r = run(dir, 'pi_state_manifest Dockerfile', { extraEnv: { HOME: home, PI_VERSION: "1.2.3" } });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(
@@ -548,16 +484,10 @@ test("pi_state_manifest resolves the PINNED tokens (the rendered norm) — versi
     writePkg(home, "@a/scope", '{"name":"@a/scope","version":"1.0.4"}');
     writePkg(home, "pi-two", '{\n  "name": "pi-two",\n  "version": "2.0.1",\n  "description": "pretty (npm-written) shape"\n}\n');
     writePkg(home, "pi-web-access", '{"name":"pi-web-access","version":"1.4.2"}');
-    // The REAL pinned path: the bare list is re-pinned by the pin module
-    // (the same decorate call the launchers' re-render uses) and rendered
-    // into the install loop — the bytes every provisioned repo actually
-    // carries (ADR-0010). The pre-#232 lookup appended the whole pinned
-    // token into the node_modules path (node_modules/<name@version>) and
-    // every package recorded `absent` forever.
-    const listArg = `'"@a/scope" "pi-two" "pi-web-access" '`; // shell-quoted arg: '"@a/scope" "pi-two" "pi-web-access" '
+    const listArg = `'"@a/scope" "pi-two" "pi-web-access" '`;
     const list = run(dir, `pimirror_decorate_list ${listArg}`, { extraEnv: { HOME: home } });
     assert.equal(list.status, 0, list.stderr);
-    const pinned = list.stdout.replace(/\n$/, ""); // real renderers embed it via command substitution — newline consumed, trailing space kept
+    const pinned = list.stdout.replace(/\n$/, "");
     assert.equal(pinned, '"@a/scope@1.0.4" "pi-two@2.0.1" "pi-web-access@1.4.2" ', "the decorate path pins all three from the host installs (scope's leading @ survives)");
     writeFileSync(join(dir, "Dockerfile"), DF_WITH_PINNED_PKGS(pinned));
     const r = run(dir, 'pi_state_manifest Dockerfile', { extraEnv: { HOME: home, PI_VERSION: "1.2.3" } });
@@ -581,13 +511,8 @@ test("pi_state_manifest's version column is the HOST's install keyed by the bare
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   const home = join(dir, "home");
   try {
-    // Stale pin bytes (a pre-re-pin Dockerfile, or a render raced by a host
-    // update): the manifest still reports the host's CURRENT version — that
-    // mismatch is exactly the second-layer drift signal coming alive.
     writeFileSync(join(dir, "Dockerfile"), DF_WITH_PINNED_PKGS('"pi-two@2.0.1" "pi-gone@9.9.9" '));
     writePkg(home, "pi-two", '{"name":"pi-two","version":"2.0.9"}');
-    // pi-gone: pinned in the Dockerfile but NOT installed on the host → the
-    // stable `absent` degrade (the same policy as before, now reachable).
     const r = run(dir, 'pi_state_manifest Dockerfile', { extraEnv: { HOME: home, PI_VERSION: "1.2.3" } });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(
@@ -656,8 +581,6 @@ test("#153: both launcher templates gate the build on hash-fresh AND pi-state-fr
 });
 
 test("#153: the install-time gates share the same rule — record state only after hash", () => {
-  // #152 C4: the interactive gate moved (byte-verbatim) into the interactive
-  // build phase module; the AFK one stays in its own module.
   for (const [file, state] of [["bin/lib/interactivebuild.sh", ".pi-state"], ["bin/lib/afkslice.sh", ".pi-state-afk"]]) {
     const src = readFileSync(file, "utf8");
     assert.ok(src.includes(`.sandcastle/${state}`), `${file} must record the ${state} state file`);
@@ -684,7 +607,6 @@ test("#153: the pi-state files are launch-side state — never a hash input, nev
   }
 });
 
-// --- hash commit ---------------------------------------------------------------
 
 test("image_hash_write commits the hash on its own line", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));

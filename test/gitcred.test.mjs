@@ -1,23 +1,3 @@
-// Seam: the sandbox's git credential (ADR-0012) — the repo-scoped fine-grained
-// PAT (GH_TOKEN) over HTTPS, baked into BOTH images at build time. Supersedes
-// ADR-0008's deploy-key asset set (bin/lib/deploykey.sh, deleted): no SSH key
-// ships in the sandbox, and provisioning no longer probes ssh at all.
-//
-// What this pins:
-//   - the helper script (git-credential-sandcastle) is written by BOTH
-//     Dockerfile templates, byte-line-for-byte, from one canonical source here;
-//   - the helper's behaviour, executed: github.com answered (exactly one
-//     username/password pair), every other host silent, no GH_TOKEN silent,
-//     non-get operations silent;
-//   - the SSH→HTTPS insteadOf rewrites are real git config keys (parsed with
-//     a real `git config --file`, four values) and actually rewrite a remote
-//     URL offline (git ls-remote --get-url, no network);
-//   - the migration is complete: no dk_* symbols anywhere in bin/, no runner
-//     mounts .sandcastle/ssh, no launcher sources the deleted module.
-//
-// Misses: the in-container end-to-end push (needs docker + a real PAT) —
-// bin/afk.sh's smoke test probes the helper matrix inside the built image,
-// which is the integration gate this offline suite cannot replace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -28,9 +8,6 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
 
-// The canonical helper, line-for-line what the Dockerfile printf writes.
-// Any edit must land here AND in both templates in the same commit (the
-// includes below fail loudly on drift).
 const HELPER_LINES = [
   "#!/bin/sh",
   "# git-credential-sandcastle — the sandbox git credential (ADR-0012).",
@@ -50,7 +27,6 @@ const HELPER_LINES = [
   'printf "username=x-access-token\\npassword=%s\\n" "$GH_TOKEN"',
 ];
 
-// The insteadOf rewrites, exactly as the Dockerfiles configure them.
 const REWRITE_VALUES = ["git@github.com:", "git@github.com/", "ssh://git@github.com/", "ssh://git@github.com:22/"];
 
 for (const tpl of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
@@ -65,8 +41,6 @@ for (const tpl of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
       assert.ok(src.includes(`url."https://github.com/".insteadOf "${v}"`), `${tpl} must rewrite ${v} to https://github.com/`);
     }
     assert.ok(src.includes("ENV GIT_TERMINAL_PROMPT=0"), `${tpl} must fail a missing/under-scoped PAT instead of prompting a dead terminal`);
-    // Layer discipline: the credential RUN needs root (writes /etc/gitconfig)
-    // and needs git — it must sit before the first USER switch.
     const runIdx = src.indexOf("git-credential-sandcastle");
     const userIdx = src.indexOf("USER ${AGENT_UID");
     assert.ok(runIdx !== -1 && userIdx !== -1 && runIdx < userIdx, `${tpl} credential layer must be root (before the USER switch)`);
@@ -84,34 +58,26 @@ test("the helper answers github.com and stays silent everywhere else (executed m
   chmodSync(helper, 0o755);
   try {
     const ask = (host, token = "ghs_testtoken", op = "get") => {
-      // The unset case must STRIP an inherited GH_TOKEN from the environment
-      // (a dev shell or CI runner may carry a real one — the helper must see
-      // none, not the ambient value).
       const env = { ...process.env };
       if (token === null) delete env.GH_TOKEN;
       else env.GH_TOKEN = token;
       return run([helper, op], { input: `protocol=https\nhost=${host}\n\n`, env });
     };
 
-    // github.com: exactly one username/password pair, token as the password.
     const ok = ask("github.com");
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(ok.stdout, "username=x-access-token\npassword=ghs_testtoken\n", "the helper must answer github.com with the token as the password");
 
-    // Any other host: silent — the token must never leave for a rogue remote.
     for (const host of ["evil.example", "github.com.evil.example", "meta.github.com"]) {
       const rogue = ask(host);
       assert.equal(rogue.status, 0, rogue.stderr);
       assert.equal(rogue.stdout, "", `the helper must stay silent for ${host}`);
     }
 
-    // No token: silent (git fails the request fast instead of sending an
-    // empty password and retrying with confusing output).
     const noToken = ask("github.com", null);
     assert.equal(noToken.status, 0, noToken.stderr);
     assert.equal(noToken.stdout, "", "an unset GH_TOKEN must yield no credential");
 
-    // store/erase: silent (nothing to persist — the token lives in the env).
     const store = ask("github.com", "ghs_testtoken", "store");
     assert.equal(store.status, 0, store.stderr);
     assert.equal(store.stdout, "", "non-get operations must be no-ops");
@@ -123,9 +89,6 @@ test("the helper answers github.com and stays silent everywhere else (executed m
 test("the insteadOf keys parse as real git config and rewrite a remote URL offline", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitcred-cfg-"));
   try {
-    // 1. The four rewrite values parse under the url.<base>.insteadOf key
-    //    (the dotted-subsection spelling only parses because the subsection
-    //    is split at the LAST dot — prove it, don't eyeball it).
     const cfg = join(dir, "gitconfig");
     for (const v of REWRITE_VALUES) {
       const r = run(["git", "config", "--file", cfg, "--add", `url.https://github.com/.insteadOf`, v]);
@@ -135,8 +98,6 @@ test("the insteadOf keys parse as real git config and rewrite a remote URL offli
     assert.equal(got.status, 0, got.stderr);
     assert.deepEqual(got.stdout.trim().split("\n"), REWRITE_VALUES, "the system gitconfig must carry exactly the four rewrites");
 
-    // 2. The rewrites actually apply to a remote URL — offline, via
-    //    ls-remote --get-url (URL expansion only, never a network call).
     run(["git", "init", "-q", join(dir, "repo")]);
     run(["git", "-C", join(dir, "repo"), "remote", "add", "origin", "git@github.com:owner/repo.git"]);
     const expanded = run(
@@ -150,9 +111,6 @@ test("the insteadOf keys parse as real git config and rewrite a remote URL offli
 });
 
 test("the ADR-0008 migration is complete: no deploy-key plumbing left in bin/", () => {
-  // Scoped to the module's own dk_* symbols and the runner mount — NOT the
-  // word "ssh" wholesale (the rewrites legitimately contain ssh:// URLs, and
-  // init-repo.sh's legacy-asset advisory names .sandcastle/ssh on purpose).
   const r = spawnSync("grep", ["-rn", "-E", "dk_[a-z_]+|hostPath: \"\\.sandcastle/ssh\"|deploykey\\.sh", resolve(ROOT, "bin")], { encoding: "utf8" });
   assert.equal(r.stdout, "", `stale deploy-key plumbing found:\n${r.stdout}`);
   assert.ok(!r.status || r.status === 1, `grep failed: ${r.stderr}`);

@@ -1,88 +1,15 @@
-// afkqueue.mjs — the host-side ticket-queue loop (#260).
-//
-// Trunk-based dev, one commandment: a closed ticket must already be on
-// main. Pre-#260 the AGENT closed its issue inside the sandbox — a close
-// could land while its commits sat unmerged on afk/staging (or were never
-// made), and main's history stopped implying the tracker. The spec's fix
-// moves closure to the only place where "landed" is a git fact:
-//
-//   afk.sh (invoked once)
-//   └─ main.mts: startupGuard → runQueue (this module):
-//        1. pick: lowest-numbered open ready-for-agent issue, blockers
-//           closed, not already tried this invocation, `#N:` subject not
-//           already on main (that ticket is a CI straggler's job).
-//        2. one ticket session: run() against afk/staging in the sandbox
-//           with a GENERATED per-session prompt (the agent never sees the
-//           queue, never closes anything).
-//        3. boundary: endOfRunSync (deleteOnSuccess: true) — its success
-//           path fires the closure derivation: the `#N:` subjects that
-//           reached main are closed with the merge sha, still-open ones.
-//        4. re-query → next session | a distinguishable end.
-//
-// The loop's invariants (each pinned by test/afkqueue.test.mjs):
-//
-//   skip invariant — a session that ends with nothing ahead of main is a
-//     SKIP: merge nothing, close nothing, the ticket stays open with the
-//     agent's blocked comment, and the invocation moves on without
-//     re-picking it (the tried set).
-//
-//   absorb protocol — a non-ff refusal (main moved under the run) makes the
-//     NEXT session an absorb/repair session: merge main INTO afk/staging (or
-//     rebase afk/staging onto main — #267 directive 5; the staging branch is
-//     host-local and never reaches origin, so the rewrite orphans nothing)
-//     in the sandbox, retest, commit; the following boundary is then
-//     fast-forwardable by construction and closes the absorbed tickets
-//     ("landed via staging absorb"). One absorb attempt per invocation; an
-//     absorb that still refuses stops the invocation non-zero. Before the
-//     absorb is scheduled, the boundary ITSELF tries the #267 gated
-//     reconcile merge (afksync.mjs): a clean non-ff whose merged tree passes
-//     the suite lands as "landed via gated non-ff reconcile merge" and
-//     counts as landed (absorbed stays untouched — no agent session was
-//     spent); only a refusal (conflict / suite red / timeout / environmental)
-//     schedules the repair session.
-//
-//   stranded startup — afk/staging present and NOT an ancestor of main at
-//     invocation start (a previous invocation's refused boundary) means the
-//     first session is an absorb session, before any pick. A staging tip
-//     that IS an ancestor is stale-but-merged: best-effort `branch -d`
-//     (safe: `-d` refuses unmerged) and pick normally.
-//
-//   token hygiene — main.mts captures GH_TOKEN BEFORE the ADR-0002 delete
-//     and passes it here; it rides only this module's own gh calls (the env
-//     object of the spawned process), never process.env (stays deleted —
-//     the container leak path stays dead), never the prompt, never the
-//     sandbox.
-//
-// The pick and the closures shell out to `gh` host-side (bounded exec, the
-// afkreport watchdog spirit): a pick failure stops the invocation non-zero
-// (queue state is unknowable), a closure failure warns and moves on (the
-// issue stays open; the push straggler check closes it after the next
-// landing). Every exit path — natural or mid-loop — prints the
-// landed/skipped/absorbed/failed summary, and (#267) when commits are
-// stranded on the staging branch it also files or updates the ONE open
-// merge-blocked bug (label by cause, deduped by an HTML-comment marker,
-// closed by the sweep when the strand lands) and says so in the summary:
-// `stranded N · bug #X filed|updated|blocked` — never a silent strand.
-//
-// Plain ESM, zero dependencies: imported by main.mts (through tsx) and by
-// test/afkqueue.test.mjs (bare node) alike; run() and the sandbox arrive
-// injected so this module never imports the runner package.
 
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from "./afksync.mjs";
 
-const GH_TIMEOUT_MS = 30_000; // bounded per call, watchdog-style — a hung gh degrades, never hangs
-const DEFAULT_MAX_TICKETS = 10; // AFK_MAX_TICKETS; 0 = unlimited
-const SUBJECT_SCAN_LIMIT = 500; // one capped subject scan per pick cycle
-const MERGE_BLOCKED_TAG = "afk:merge-blocked"; // the body marker the dedupe + sweep key on (#267)
+const GH_TIMEOUT_MS = 30_000;
+const DEFAULT_MAX_TICKETS = 10;
+const SUBJECT_SCAN_LIMIT = 500;
+const MERGE_BLOCKED_TAG = "afk:merge-blocked";
 const MERGE_BLOCKED_TITLE = "AFK cannot merge afk/staging to main";
 
-// ---------------------------------------------------------------------------
-// git helpers (synchronous, like afksync.mjs — the lock's heartbeat worker
-// keeps the lock fresh while a main thread stalls in git)
-// ---------------------------------------------------------------------------
 
 function gitOut(args, root) {
   try {
@@ -92,9 +19,6 @@ function gitOut(args, root) {
   }
 }
 
-// `#N:` subjects that already reached main's history — the pick's straggler
-// exclusion (their issues belong to the push straggler check, or were never
-// ours). One capped scan per pick cycle.
 export function landedIssueNumbers(root, limit = SUBJECT_SCAN_LIMIT) {
   const subjects = gitOut(["log", "--format=%s", `-n${limit}`, "HEAD"], root);
   if (!subjects) return new Set();
@@ -104,9 +28,6 @@ export function landedIssueNumbers(root, limit = SUBJECT_SCAN_LIMIT) {
 }
 
 function revListWithSubjects(root, from, to) {
-  // `git log --format` (one line per commit, newline-free %s) — NOT `rev-list
-  // --format`, whose entries carry a `commit <sha>` header line and no blank
-  // separator, which a block parser silently mashes into one garbage record.
   const out = gitOut(["log", "--reverse", "--format=%H %s", `${from}..${to}`], root);
   if (!out) return [];
   const commits = [];
@@ -117,9 +38,6 @@ function revListWithSubjects(root, from, to) {
   return commits;
 }
 
-// Issue numbers in first-appearance order from a landed commit list — the
-// closure hook's parse of the subjects that reached the host branch.
-// Whole numbers only (#182's class): a prefix like `#12x:` closes nothing.
 function orderedIssueNumbers(commits) {
   const out = [];
   const seen = new Set();
@@ -143,11 +61,6 @@ function gitStatus(args, root) {
   }
 }
 
-// Stranded-branch detection: the staging branch exists and its tip is NOT an
-// ancestor of main — a previous invocation's refused boundary. An absent
-// branch or a merged (ancestor) tip is not stranded; the ancestor case is
-// stale-but-merged and gets a best-effort `-d` cleanup (safe by `-d`'s own
-// refusal contract).
 export function stagingStranded(root) {
   const have = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
   if (!have) return { stranded: false, stale: false, cleaned: false };
@@ -158,14 +71,8 @@ export function stagingStranded(root) {
   return { stranded: true, stale: false, cleaned: false };
 }
 
-// ---------------------------------------------------------------------------
-// gh helpers — host-side only, bounded, token re-injected per invocation
-// ---------------------------------------------------------------------------
 
 function makeGh({ ghToken, repoRoot, ghBin = "gh", timeoutMs = GH_TIMEOUT_MS } = {}) {
-  // The token rides ONLY this env object — process.env is never mutated
-  // (main.mts deleted GH_TOKEN under ADR-0002; it stays deleted), and the
-  // sandbox/container env is built by the runner from .sandcastle/.env.
   const env = { ...process.env };
   if (ghToken) env.GH_TOKEN = ghToken;
   return function gh(args) {
@@ -187,10 +94,6 @@ async function ghIssueList(gh) {
   return parsed;
 }
 
-// Every OPEN issue with the merge-blocked marker — the dedupe key (#267
-// item 12: the host-local refusal record is a cache, not the key; a crash
-// between create and record-write must not yield a duplicate). Unlabeled on
-// purpose: the bug may be ready-for-human.
 
 async function ghBlockedBy(gh, number) {
   const raw = await gh(["api", `repos/{owner}/{repo}/issues/${number}`]);
@@ -205,19 +108,11 @@ async function ghIssueState(gh, number) {
     const raw = await gh(["issue", "view", String(number), "--json", "state"]);
     return JSON.parse(raw)?.state ?? null;
   } catch {
-    return null; // fail-soft: the closure path degrades to the straggler check
+    return null;
   }
 }
 
-// ---------------------------------------------------------------------------
-// the merge-blocked bug (#267 items 9–13) — the tracked, queued artifact of
-// a final-boundary sync refusal. Filed/updated on EVERY exit path (the
-// finalize below), deduped by the HTML-comment marker in the body, labeled
-// by cause, closed by the sweep when the strand lands.
-// ---------------------------------------------------------------------------
 
-// Stranded-state probe: the staging branch exists AND holds commits the
-// host branch lacks. A tip that IS an ancestor has landed (count 0).
 function stagingAhead(root) {
   const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
   if (!tip) return { exists: false, tip: null, count: 0 };
@@ -247,11 +142,6 @@ function mergeBlockedFailures(body) {
   return all.length ? all[all.length - 1] : 0;
 }
 
-// Every OPEN issue carrying the marker, lowest first. At most one open
-// merge-blocked bug exists at a time (#267 item 12); anything beyond the
-// first is a pre-existing anomaly the dedupe refuses to grow. Labels come
-// along: the pre-pick repair guard keys on the bug's OWN label (agent- vs
-// human-actionable), not on whichever refusal happened to be last.
 async function findOpenMergeBlockedBugs(gh) {
   const raw = await gh(["issue", "list", "--state", "open", "--limit", "200", "--json", "number,body,labels"]);
   const parsed = JSON.parse(raw);
@@ -308,12 +198,6 @@ const REPAIR_RUNBOOK = [
   "Never: reset/stash the host tree, `--no-verify`, force-push, rewriting main's landed history.",
 ].join("\n");
 
-// File or update the merge-blocked bug from a stranded exit. Returns
-// { status, number } with status "filed" | "updated" | "blocked" (gh
-// unavailable — a warning, the exit code never changes, filing retries on
-// the next invocation while the commits stay stranded), or null when
-// nothing is stranded. Exactly ONE filing per exit despite mid-loop
-// refusals: the finalize runs once, at the end.
 async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailed, errOut }) {
   const st = stagingAhead(root);
   if (!st.exists || st.count === 0) return null;
@@ -332,17 +216,12 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFaile
       const prevFailures = mergeBlockedFailures(bug.body);
       const failures = repairFailed ? prevFailures + 1 : prevFailures;
       const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
-      // Comment always (a re-refusal with the same tip comments on the
-      // existing bug); the body grows only when something changed — a new
-      // tip appends, a failed repair attempt bumps the counter.
       await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
       if (!haveTip || failures !== prevFailures) {
         const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures: failures, update: true });
         await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
       }
       if (failures >= 2 && mergeBlockedLabel(kind) === "ready-for-agent") {
-        // Two consecutive failed repair attempts → relabel + the runbook
-        // (#267 item 13) — never let it sit silently ready-for-agent forever.
         await gh(["issue", "edit", String(bug.number), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
         await gh(["issue", "comment", String(bug.number), "--body", REPAIR_RUNBOOK]);
         errOut.write(`AFK queue: two consecutive failed repair attempts on the merge-blocked bug (#${bug.number}) — relabeled ready-for-human with a self-contained runbook.\n`);
@@ -359,15 +238,6 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFaile
   }
 }
 
-// The sweep (#267 item 12): close a landed merge-blocked bug. Two cells:
-//   ancestor — any recorded tip is an ancestor of the host branch (the
-//     strand landed; the closure comment names the landing sha);
-//   rebase — the staging branch is gone or empty AND every recorded
-//     `#<n>:` ref is closed (rewritten tips are never ancestors — the
-//     patch-equivalence cell, rebase-safe).
-// Returns the closed issue number, or null. Fail-soft: a close failure
-// leaves the bug open (the pre-pick guard then marks it tried rather than
-// spending a session).
 async function sweepOneMergeBlockedBug(gh, root, bug, errOut) {
   const tips = mergeBlockedTips(bug.body);
   const refs = mergeBlockedRefs(bug.body);
@@ -423,12 +293,6 @@ async function sweepMergeBlockedBugs({ gh, root, errOut }) {
   return closed;
 }
 
-// Closure = one `gh issue close --comment`: the comment names the merge sha
-// and the synced commits, then the close. Returns false on any failure
-// (fail-soft — the issue stays open for the straggler check). `via` says how
-// the boundary landed: "absorb" (the repair session merged main into
-// staging), "reconcile" (the #267 gated non-ff reconcile merge) or null (a
-// plain fast-forward).
 async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null }) {
   const lines = commits.map((c) => `- \`${c.short}\` ${c.subject}`);
   const viaLine =
@@ -456,10 +320,6 @@ async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = nul
   }
 }
 
-// The pick: lowest-numbered open ready-for-agent issue with no open
-// blockers, not tried this invocation, not already on main. Throws on any
-// gh failure (a pick failure is fatal — queue state is unknowable); the
-// caller stops the invocation non-zero.
 export async function pickNext(gh, { repoRoot, tried = new Set() } = {}) {
   const open = (await ghIssueList(gh)).sort((a, b) => a.number - b.number);
   if (open.length === 0) return { picked: false, reason: "queue drained" };
@@ -480,11 +340,6 @@ export async function pickNext(gh, { repoRoot, tried = new Set() } = {}) {
   return { picked: false, reason: "no unblocked, untried ticket" };
 }
 
-// ---------------------------------------------------------------------------
-// per-session prompts — generated host-side, passed inline (the agent never
-// sees the queue; {{KEY}} substitution and `!` shell blocks are promptFile
-// features and deliberately unused here)
-// ---------------------------------------------------------------------------
 
 const SESSION_RULES = [
   "Session contract:",
@@ -539,13 +394,6 @@ export function buildAbsorbPrompt({ hostBranch = "main", recentCommits = [] } = 
   ].join("\n");
 }
 
-// The repair session for a sync refusal (#267): the absorb recipe (merge
-// main INTO the staging branch or rebase it onto main — suite green either
-// way), aimed at the refusal just classified. `bugNumber` (a pre-pick guard
-// repair) points at the tracked merge-blocked bug; a post-refusal repair has
-// no bug yet (it is filed at the exit) and names the refusal kind instead.
-// The bug itself is closed by the launcher's sweep when the strand lands —
-// never by the session.
 export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBranch = "main", recentCommits = [] } = {}) {
   const aim =
     bugNumber != null
@@ -565,9 +413,6 @@ export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBr
   );
 }
 
-// The static template: .sandcastle/prompt.md (the repo's durable workflow
-// notes) when present, else a compact built-in body. The generated context
-// block ALWAYS leads, so a stale or missing template degrades gracefully.
 function templateBody(repoRoot, fallback) {
   const path = join(resolve(repoRoot), ".sandcastle", "prompt.md");
   if (existsSync(path)) {
@@ -575,7 +420,6 @@ function templateBody(repoRoot, fallback) {
       const body = readFileSync(path, "utf8").trim();
       if (body) return body;
     } catch {
-      // unreadable template → the built-in body
     }
   }
   return fallback;
@@ -589,11 +433,6 @@ const FALLBACK_BODY = [
   SESSION_RULES,
 ].join("\n");
 
-// ---------------------------------------------------------------------------
-// the errored-turn guard (#18), per session — pi exits 0 even when the final
-// model turn errored, so run() would report success for a session that did
-// nothing. Inspect the LAST assistant message of the captured session.
-// ---------------------------------------------------------------------------
 
 async function finalTurnError(agent, repoRoot, runResult) {
   try {
@@ -615,14 +454,11 @@ async function finalTurnError(agent, repoRoot, runResult) {
       }
     }
   } catch {
-    return null; // the guard must never break a healthy run
+    return null;
   }
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// the loop
-// ---------------------------------------------------------------------------
 
 function parseMaxTickets(v) {
   const n = Number.parseInt(v ?? "", 10);
@@ -633,12 +469,6 @@ function summaryLine(summary, stopReason, strandedPiece = "") {
   return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece} · stop: ${stopReason}`;
 }
 
-// runQueue — the one entry point. Resolves to { exitCode, summary, stopReason }.
-//
-//   stop "queue drained" / "no unblocked, untried ticket" / "AFK_MAX_TICKETS
-//   reached" → exit 0 (natural ends); every fatal end (pick failure, sync
-//   refusal with the absorb budget spent, errored final turn, rejected run,
-//   absorb failure) → exit 1 with the repair or diagnosis already on stderr.
 export async function runQueue({
   repoRoot = resolve(import.meta.dirname, ".."),
   run,
@@ -650,7 +480,7 @@ export async function runQueue({
   ghBin = "gh",
   maxTickets = parseMaxTickets(process.env.AFK_MAX_TICKETS),
   promptFileFallback = FALLBACK_BODY,
-  suiteGate = null, // #267: passed through to every endOfRunSync (tests inject a fast fake gate)
+  suiteGate = null,
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
@@ -658,23 +488,17 @@ export async function runQueue({
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
   const tried = new Set();
-  let tickets = 0; // picked (ticket + repair) sessions — the cap's unit
+  let tickets = 0;
   let pendingAbsorb = false;
   let absorbUsed = false;
-  let repairExtraUsed = false; // the ONE additional repair attempt this invocation (#267)
-  let repairPending = false; // a refusal just scheduled the repair session for the next loop turn
-  let repairBugNumber = null; // the pre-pick guard's repair aims at a tracked bug
-  let boundaryVia = null; // what the NEXT boundary call may tell the closure hook
-  let lastRefusal = null; // { kind, detail } — the exit hook's classification input
+  let repairExtraUsed = false;
+  let repairPending = false;
+  let repairBugNumber = null;
+  let boundaryVia = null;
+  let lastRefusal = null;
 
-  // The one exit path: every stop files/updates the merge-blocked bug when
-  // commits are stranded (#267 item 9 — every exit path, never per refusal)
-  // and prints the summary with the stranded piece, so a run that strands N
-  // commits never reports `failed 0` silently.
   const stop = (stopReason, exitCode) => {
     return (async () => {
-      // The exit sweep first (#267 item 12): a strand that landed during THIS
-      // invocation closes its merge-blocked bug now, not at the next startup.
       try {
         await sweepMergeBlockedBugs({ gh: ghFn, root, errOut });
       } catch (e) {
@@ -701,9 +525,6 @@ export async function runQueue({
     })();
   };
 
-  // Closure derivation — invoked by endOfRunSync on its success paths (the
-  // only place the merge result is known). Order-stable, idempotent
-  // (already-closed issues are skipped), fail-soft per issue.
   const onLanded = async ({ preMergeHead, head, hostBranch, via: viaParam }) => {
     if (!preMergeHead || !head || preMergeHead === head) return;
     const commits = revListWithSubjects(root, preMergeHead, head);
@@ -713,11 +534,9 @@ export async function runQueue({
         errOut.write(`AFK queue: tracker state for #${n} unavailable — leaving it open for the push straggler check.\n`);
         continue;
       }
-      if (state !== "OPEN") continue; // idempotent: already closed, never re-closed
+      if (state !== "OPEN") continue;
       const via = viaParam === "reconcile" ? "reconcile" : boundaryVia === "absorb" ? "absorb" : null;
       if (await ghCloseOnMerge(ghFn, n, { head, commits, hostBranch, via })) {
-        // The closure banner is a RUN MARKER (the decorator's tee chain renders
-        // it): stdout, never the sync's stderr diagnostics.
         out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
       } else {
         errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
@@ -725,16 +544,8 @@ export async function runQueue({
     }
   };
 
-  // The sync's shared args — defined here, after onLanded, since it closes
-  // over it (suiteGate passes through to every endOfRunSync; tests inject a
-  // fast fake gate).
   const syncArgs = { repoRoot: root, onLanded, out: errOut, ...(suiteGate ? { suiteGate } : {}) };
 
-  // Startup: the #267 sweep runs first (a stranded-but-landed merge-blocked
-  // bug closes before anything else — a repair session must never be spent
-  // on work that already reached main), then a stranded branch absorbs
-  // BEFORE any pick; a stale-but-merged branch was already cleaned by
-  // stagingStranded.
   try {
     await sweepMergeBlockedBugs({ gh: ghFn, root, errOut });
   } catch (e) {
@@ -742,9 +553,6 @@ export async function runQueue({
   }
   const startState = stagingStranded(root);
   if (startState.stranded) {
-    // #267: try the boundary's sync FIRST — a clean, conflict-free strand
-    // (the routine case) reconcile-merges without spending an agent session;
-    // only a refusal schedules the absorb session below.
     let startup = null;
     try {
       startup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
@@ -761,7 +569,7 @@ export async function runQueue({
       errOut.write(
         `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${lastRefusal?.kind ?? "unknown"}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
       );
-    } // nothing-to-sync: the branch is gone or empty — fall through to the pick
+    }
   } else if (startState.stale && startState.cleaned) {
     errOut.write(`AFK queue: a stale staging branch (already merged into main) was removed — \`${STAGING_BRANCH}\` is fully on main.\n`);
   }
@@ -772,12 +580,9 @@ export async function runQueue({
       let pick = null;
       let repairBug = null;
       if (repairPending) {
-        // A boundary refusal just spent the repair budget on this strand —
-        // the next session is the repair session (no pick; the cap bounds
-        // ticket sessions, the repair is the refusal's own cost).
         mode = "repair";
         repairPending = false;
-        repairBugNumber = null; // post-refusal repairs have no bug yet — it is filed at the exit
+        repairBugNumber = null;
       } else if (pendingAbsorb) {
         if (absorbUsed) {
           return stop("absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", 1);
@@ -795,11 +600,6 @@ export async function runQueue({
           return stop("queue query failed", 1);
         }
         if (!pick.picked) {
-          // #267 item 13's guard: a strand with an open, agent-actionable
-          // merge-blocked bug gets exactly one repair session per invocation
-          // (the bug's counter already shows >= 1 failed attempt) — before
-          // any natural end. No pick available → the strand stops the
-          // invocation non-zero; the exit hook keeps the bug fresh.
           if (!repairExtraUsed) {
             try {
               const bugs = await findOpenMergeBlockedBugs(ghFn);
@@ -843,7 +643,7 @@ export async function runQueue({
           prompt,
         });
       } catch (err) {
-        rejected = err; // run() rejects even after a successful run (upstream #1048)
+        rejected = err;
       }
 
       if (rejected) {
@@ -862,14 +662,10 @@ export async function runQueue({
         return stop("errored final turn", 1);
       }
 
-      // Boundary. Skip invariant first: staging absent or holding nothing
-      // ahead of main means the session merged nothing — endOfRunSync is not
-      // called, the ticket stays open (the agent's blocked comment), the
-      // branch is left as-is for the next session to reuse.
       const aheadCount = gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
       if (aheadCount === null || aheadCount === "0") {
         summary.skipped++;
-        pendingAbsorb = false; // nothing ahead of main ⇒ nothing is stranded
+        pendingAbsorb = false;
         continue;
       }
 
@@ -885,15 +681,6 @@ export async function runQueue({
         summary.skipped++;
         continue;
       }
-      // refused — classify and route (#267). A clean non-ff already landed
-      // above (the boundary's gated reconcile); what remains is a real
-      // refusal: a conflict after the ticket session schedules the absorb
-      // session; other agent-actionable causes (suite red, hook failure) get
-      // exactly one repair session per invocation; environmental causes
-      // (preflight, capability, lock — mergeBlockedLabel's ready-for-human
-      // class) stop immediately, the exit hook files the bug labeled by
-      // cause. The absorb budget is one attempt: a non-ff that still refuses
-      // after the absorb session stops non-zero (commits safe on staging).
       lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
       if (sync.kind === "non-ff") {
         if (mode !== "absorb" && !pendingAbsorb) {
@@ -918,8 +705,6 @@ export async function runQueue({
       return stop(`sync refused (${sync.kind ?? "unknown"}) — this session's commits are safe on ${STAGING_BRANCH}; the repair guide is above`, 1);
     }
   } catch (e) {
-    // #267 item 9: even a crash files the merge-blocked bug and prints the
-    // summary — never a silent strand, never a bare crash exit.
     errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
     lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
     summary.failed++;

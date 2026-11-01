@@ -137,33 +137,21 @@ warn() { printf '%s\n' "${YELLOW}WARNING:${OFF} $*" >&2; }
 die()  { printf '%s\n' "${RED}ERROR:${OFF} $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# Print the leading comment block (the header above) as help text.
 usage() { awk 'NR==1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 
 MODEL="glm-5.3-flash"
-MODEL_EXPLICIT=0          # #93: was --model passed? (removed-provider guard)
+MODEL_EXPLICIT=0
 THINKING="medium"
-TEMPLATE=""               # AFK-slice --template; resolved below (default: blank)
-TRACKER=""                # AFK-slice tracker; resolved below (default: github-issues)
+TEMPLATE=""
+TRACKER=""
 SKIP_BUILD=0
 CLEAN=0
 YES=0
 
-# Extensions installed into the sandbox TUI environment. Rooted in the repo at
-# .sandcastle/.pi/extensions (inside the docker build context). Two kinds:
-#   - LOOSE_EXTENSIONS: files/dirs copied from the host ~/.pi/agent/extensions
-#     and baked into the image (user scope) + re-synced at container start.
-#   - NPM_EXTENSIONS: npm pi-packages installed at image build time via
-#     `pi install` (their node_modules deps must come from the registry — they
-#     cannot be file-copied). The ":dist" suffixes some of these show in pi's
-#     UI are the packages' pi.extensions entry subpaths ("./dist"), not part
-#     of the install source; declaring them bare (as ~/.pi/agent/settings.json
-#     does) loads the same extension.
 #
-# pi context files mirrored from your host setup (same dual mechanism):
 PI_CONFIG_FILES=(
-  "APPEND_SYSTEM.md"   # user-scope system-prompt appendix
-  "AGENTS.md"          # user-scope agent instructions
+  "APPEND_SYSTEM.md"
+  "AGENTS.md"
 )
 
 NPM_EXTENSIONS=(
@@ -176,15 +164,6 @@ NPM_EXTENSIONS=(
   "pi-web-fetch"
 )
 LOOSE_EXTENSIONS=(
-  # herdr-agent-state.ts is DELIBERATELY ABSENT from this host-mirror list: it
-  # is repo-owned, never a mirror of the host. The version in
-  # .sandcastle/.pi/extensions/ is the transport fork behind the broker (spec
-  # §2–§3, #65) — endpoint substitution, hello auth, session-ref strip, channel
-  # marker, dead/ok markers. herdr's own updater writes STOCK code to
-  # ~/.pi/agent/extensions/, so listing it here meant every install silently
-  # replaced the fork with upstream and shipped a client that cannot dial the
-  # broker (found 2026-10-20; 200 lines of diff gone, with the diff-inventory
-  # header that documents it). Absent-from-the-list alone left fresh repos
   # fork-less (#184): the installer now PROVISIONS the fork into
   # .sandcastle/.pi/extensions/ from its own checkout when the repo has none
   # (bin/lib/interactiveslice.sh §2c-bis) — still never host-mirrored, an
@@ -195,17 +174,11 @@ LOOSE_EXTENSIONS=(
   # checkout when the repo has none (bin/lib/interactiveslice.sh §2c-ter) —
   # the repo copy is the source of truth, so a host mirror would silently
   # overwrite repo edits. Severity is softer than the fork's: a missing shim
-  # only degrades gracefully (skills fall back to `read`), so a fork-less
-  # installer checkout WARNs with the remedy instead of dying.
   "prompt-history.ts"
   "subagent"
 )
 
 REPO=""
-# A value-taking flag given as the LAST argument used to crash inside bash —
-# "$2: unbound variable" under set -u — instead of a readable error (issue
-# #45, M15). Called with the loop's "$@" so $2 is only ever expanded when it
-# exists.
 need_value() { [[ $# -ge 2 ]] || die "$1 needs a value — run bin/init-repo.sh --help for usage."; }
 
 while [[ $# -gt 0 ]]; do
@@ -230,120 +203,32 @@ done
 REPO="$(cd "$REPO" && pwd)"
 [[ -d "$REPO/.git" || -f "$REPO/.git" ]] || die "$REPO is not a git repository — git clone first, then re-run bin/init-repo.sh inside the clone."
 
-# Absolute dir of this script, resolved BEFORE any cd below: installer-owned
-# helpers (bin/lib/parameterize.awk) must be found regardless of the invocation cwd (advisor review on #34).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# --- report-only ERR banner (#160): one handler installer-wide, armed before
-# --- any phase work. An unguarded failure under set -euo pipefail now dies
-# --- WITH a banner (failing file:line, phase, last info step, re-run hint)
-# --- instead of silence. Guarded contexts (if, ||, &&) never fire it — the
-# --- explicit || die policies keep their exact wording. Outcomes never
-# --- change: same failures, same statuses, more diagnosis.
 source "$SCRIPT_DIR/lib/errtrap.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/errtrap.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 errtrap_install
 
-# --- the shipped-files manifest's single owner (#152 phase C1, #59): the
-# --- set lives in bin/lib/shipmanifest.sh; the clean leg's confirm + removal
-# --- call the module, afkslice's ship step and the launchers phase's verify
-# --- loop consume it there. Hard-exit guard: the --clean leg's safety
-# --- (what to remove) depends on this module existing.
 source "$SCRIPT_DIR/lib/shipmanifest.sh" || { printf '%s\n' "ERROR: missing $SCRIPT_DIR/lib/shipmanifest.sh — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh." >&2; exit 1; }
 
-# --- merged-.dockerignore maintenance (issue #35): BOTH build contexts must
-# --- exclude keys and agent data, merged into any existing file (never
-# --- skipped — a pre-existing user .dockerignore used to leave
-# --- .sandcastle/.env exposed; the interactive context had none at all) ------
 source "$SCRIPT_DIR/lib/dockerignore.sh"
-# --- host-side size collection for the smoke test (issue #36, M3): GNU-first
-# --- with the failed first attempt fully discarded (the old BSD-first line
-# --- captured a GNU filesystem dump + size concatenated on Linux) ----------
 source "$SCRIPT_DIR/lib/statsize.sh"
-# --- the ephemeral shared human location (issue #154): tmp/ at the target
-# --- repo's root + its root-.gitignore line; the call site owns messaging ---
 source "$SCRIPT_DIR/lib/humantmp.sh"
-# --- shared node_modules platform guard (issue #138): the bind-mounted tree is
-# --- seen by the host and the sandbox, so esbuild's platform must match this
-# --- host — the installer repairs it, the launchers refuse with the fix.
 source "$SCRIPT_DIR/lib/nodedeps.sh"
-# --- secret-literal gate matcher (issue #40, M10): word-bounded key shapes
-# --- (prose like "risk-12345678" no longer fails provisioning; real keys —
-# --- including modern sk-proj/sk-svcacct — still trip it, fail-closed) -----
 source "$SCRIPT_DIR/lib/secretgate.sh"
-# --- the interactive-scaffold phase (slice ② of the installer split, #128):
-# --- loose extensions, pi context, gated advisor.json, Dockerfile render,
-# --- herdr payloads, tui.mts — one entry function, installer-private.
 source "$SCRIPT_DIR/lib/interactiveslice.sh"
-# --- the launchers phase (slice ③ of the installer split, #129): both
-# --- launcher renders, the launcher gate, the shipped-files verify loop.
 source "$SCRIPT_DIR/lib/launchers.sh"
-# --- the models-file phase (slice ④ of the installer split, #130): the
-# --- shared staged models.json — pk_translate → clean re-parse → pk_report →
-# --- write-or-discard (ADR-0007: mounted at container start, never baked).
 source "$SCRIPT_DIR/lib/modelsfile.sh"
-# --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate.
 source "$SCRIPT_DIR/lib/keygate.sh"
-# --- --clean uninstall (issue #41, M5; the whole leg since #152 phase C2):
-# --- one entry function (phase_clean) owns the uninstall contract — confirm
-# --- gate, .sandcastle/, shipped files, devDependencies, installer-added npm
-# --- scripts, root .dockerignore, image hints — user-authored content never
-# --- touched. This file keeps only the dispatch — and the `exit 0` that
-# --- ends the --clean run (#174; the module itself returns, like every
-# --- bin/lib module).
 source "$SCRIPT_DIR/lib/clean.sh"
-# --- build-if-needed policy (issue #60): hash/freshness/build/verify used to
-# --- be four hand-copied blocks (installer AFK + interactive steps, both
-# --- launchers); the launchers source the SHIPPED copy of this module so
-# --- installer and launchers can never disagree -----------------------------
 source "$SCRIPT_DIR/lib/imagebuild.sh"
-# --- the interactive build + smoke battery phase (slice ⑥ of the installer
-# --- split, #152 phase C4): the interactive secret-literal gate call site
-# --- (spec §8) + the whole battery — build-if-needed decision (hash +
-# --- pi-state freshness, #60/#153), the build, the in-image smoke probes and
-# --- the hash/state commit — one entry function (phase_interactive_build),
-# --- installer-private. Globals in: DF, IMAGE, SKIP_BUILD, the host config
-# --- arrays, ENV_FILE; artifacts out: .image-build-hash + .pi-state (written
-# --- only after a verified build).
 source "$SCRIPT_DIR/lib/interactivebuild.sh"
-# --- template rendering (issue #61): the generated payloads live as template
-# --- files in bin/lib/tpl/ (ADR-0004 amendment 2026-10-18) and are rendered
-# --- by one function; byte-fidelity vs the old heredoc output is pinned by
-# --- test/templategolden.test.mjs -------------------------------------------
 source "$SCRIPT_DIR/lib/render.sh"
-# --- the AFK-slice phase (slice ① of the installer split, #127): Dockerfile.afk
-# --- generation (template-rendered), main.mts stock+pass+#18 guard, the AFK
-# --- launcher, the secret-gate call, label/npm-scripts/dockerignore hygiene,
-# --- image build + smoke battery — one entry function, installer-private.
 source "$SCRIPT_DIR/lib/afkslice.sh"
-# Required .dockerignore entries per context: dockerignore_entries in
-# bin/lib/dockerignore.sh is the single source of truth (#141) — the callers
-# pass its output straight to ensure_dockerignore (and clean_dockerignore),
-# and the fixed-point test reads the same list, so an entry change without
-# regenerating the committed file fails the test naming the line. (The lists
-# used to be duplicated here as installer arrays.)
 
-# --- shipped-files manifest — ONE definition: bin/lib/shipmanifest.sh ---------
-# Every file this installer installs into the target repo OUTSIDE .sandcastle/
-# (--clean removes that directory wholesale, so scaffold contents never appear
-# there) is listed in bin/lib/shipmanifest.sh (#152 phase C1, #59). Its three
-# consumers all read that module — the ship step (shipmanifest_ship), the
-# post-provision verify loop (shipmanifest_verify), and this file's --clean
-# leg (shipmanifest_present + shipmanifest_remove). Adding a shipped file
-# means adding it THERE.
 
-# --- flag defaults (docs/specs/install-refactor.md §2, #24): one provisioning,
-# --- so --issue-tracker/--template scope to the AFK slice only ------------------
 TRACKER="${TRACKER:-github-issues}"   # AFK slice default: stock tracker + gh snippet
 TEMPLATE="${TEMPLATE:-blank}"
 
-# Image tags (spec §5/§8): neither build may clobber the other's tag.
-# Derived from the target repo's basename (#121): lowercased, every character
-# outside docker's tag charset transliterated to '-', then leading '-'/'.'
-# stripped (a docker tag must START with [a-z0-9_] — basenames like '-repo',
-# '.repo', or '+repo' transliterate to an invalid leading character) and
-# capped to 120 so the '-afk' suffix keeps the whole tag within docker's
-# 128-char limit. A basename with no usable character after sanitization is
-# refused, naming the derivation and the fix.
 IMAGE_NAME="$(printf '%s' "$(basename "$REPO")" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_.-]/-/g' -e 's/^[-.]*//' | cut -c1-120)"
 if [[ -z "$IMAGE_NAME" ]]; then
   die "cannot derive a docker image tag from the repo directory name '$(basename "$REPO")' — it holds no [a-z0-9_] character after sanitization; rename the directory (add a letter or digit) and re-run"
@@ -351,47 +236,16 @@ fi
 IMAGE="sandcastle:$IMAGE_NAME"
 IMAGE_AFK="sandcastle:${IMAGE_NAME}-afk"
 
-# --- --clean: uninstall — remove everything this script installed into the
-#     repo, then exit (bin/lib/clean.sh owns the contract since #152 phase
-#     C2; the module returns 0 — this branch owns the exit, #174). Removes
-#     .sandcastle/ (Dockerfile,
-#     main/tui.mts, .pi/ context + extensions, .env, models.json, sessions,
-#     caches, build hash), the bin/afk.sh + bin/tui.sh launchers, and the
-#     devDependencies the scripts add (@ai-hero/sandcastle, tsx, zod). Runs
-#     BEFORE the docker/jq checks so an uninstall works even without a
-#     running daemon. The removal/warning ORDER is lock-pinned
-#     (test/clean.test.mjs, #152 C2) — change it in the module, never here.
 if [[ "$CLEAN" -eq 1 ]]; then
   errtrap_phase "clean uninstall (--clean)"
   phase_clean
   exit 0
 fi
 
-# --- the key-gate phase (slice ⑤ of the installer split, #131): the §6 gate —
-# --- host parse + verdict die/print, the canonical env template, .env
-# --- create-once + chmod, .env.example rewrite, .gitignore lines, the
-# --- validation matrix, the model-reference resolution, the removed-provider
-# --- guard and the stale-key warn — all in bin/lib/keygate.sh
-# --- (installer-private, one entry function). Ordering constraints (the
-# --- module header documents them; the sequence here enforces them): the
-# --- gate runs before any build, and models.json is validated before the
-# --- Dockerfile render. Globals out (the rest of the installer reads them):
-# --- ENV_DIR, ENV_FILE, ENV_EXAMPLE, MODELS_SRC, MODEL_REF,
-# --- PK_REQUIRED_LIST.
 errtrap_phase "key gate (slice ⑤)"
 phase_key_gate
-# #148: cd BEFORE any cwd-relative writes — the phase blocks below write
-# --- repo-relative paths (.sandcastle/…).
 cd "$REPO"
 
-# --- the sandbox's git credential (ADR-0012): the repo-scoped fine-grained
-# --- PAT (GH_TOKEN, from the key gate above) over HTTPS; the credential
-# --- helper + SSH→HTTPS URL rewrites are baked into both images at build
-# --- time (Dockerfile[.afk], system gitconfig). Nothing to generate here —
-# --- but a pre-ADR-0012 provision may have left a .sandcastle/ssh/ asset set
-# --- (a private-key copy) behind. It is INERT (nothing mounts it anymore)
-# --- and still gitignored; never delete user-machine state destructively, so
-# --- point at it and move on.
 if [[ -d .sandcastle/ssh ]]; then
   info "legacy .sandcastle/ssh/ deploy-key assets found (pre-ADR-0012 provision) — no longer used or mounted; safe to delete: rm -rf .sandcastle/ssh"
 fi
@@ -399,41 +253,24 @@ fi
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
 
-# Colima only bind-mounts /Users into the VM by default — a repo elsewhere
-# (e.g. /tmp) gets an EMPTY bind mount in the container: the TUI sees no files.
 case "$REPO" in
   /Users/*) ;;
   *) warn "$REPO is outside /Users — colima does not share it by default."
      warn "The sandbox bind mount will be EMPTY. Move the repo under /Users (or add a colima mount)." ;;
 esac
-# The container inherits your git identity from the host (sandcastle copies
-# user.name/user.email) — without it, commits made in the sandbox fail.
 git -C "$REPO" config user.name >/dev/null 2>&1 || git config --global user.name >/dev/null 2>&1 \
   || warn "No git user.name on host — pi cannot commit inside the sandbox until one exists."
 
 [[ "$THINKING" =~ ^(off|minimal|low|medium|high|xhigh|max)$ ]] \
   || die "Invalid --thinking '$THINKING' (expected: off|minimal|low|medium|high|xhigh|max) — re-run with one of the listed values."
 
-# --- secret-literal gate (spec §8): generated runner files must never carry
-# --- key material — they are re-buildable, committed artifacts. The gate lives
-# --- in bin/lib/secretgate.sh, beside the shape matchers it composes (#142);
-# --- the phase modules that call it source it themselves. The installer's own
-# --- call site (the interactive scaffold) is below, and it reaches the gate
-# --- through the lib it already sources at the top.
 
-# --- the ephemeral shared human location (issue #154): tmp/ at the repo root,
-# --- where the agent drops files the human should see (GLOSSARY; never a git
-# --- object; #35 merge posture; --clean leaves dir + line — human channel).
 HT_STATUS="$(ensure_human_tmp)" || die "could not provision tmp/ — see the error above; resolve it (permissions, disk space), then re-run bin/init-repo.sh."
 case "$HT_STATUS" in
   created)  info "created tmp/ (the ephemeral shared human location — the agent places files here for you) and .gitignore ignoring it — commit .gitignore" ;;
   appended) info "added tmp/ to .gitignore (the ephemeral shared human location) — your existing lines are kept" ;;
 esac
 
-# --- 1) repo dependencies ----------------------------------------------------
-# Named phase (#160/#178): without it, any failure in this window renders the
-# banner with the previous phase's name ("key gate (slice ⑤)") — stale and
-# misleading (that is exactly how #178's bogus banner read).
 errtrap_phase "repo dependencies"
 info "Ensuring npm package.json + devDependencies ($REPO)…"
 if [[ ! -f package.json ]]; then
@@ -448,36 +285,14 @@ else
   info "installing devDependencies: @ai-hero/sandcastle tsx zod …"
   npm install --save-dev @ai-hero/sandcastle tsx zod
 fi
-# Shared node_modules (issue #138): the tree can be present yet hold the OTHER
-# platform's native binaries — an npm install run inside the sandbox writes
-# linux-arm64 into a directory the host reads. The presence check above cannot
-# see that, so esbuild's platform is verified (and repaired) here, where the
-# dependency tree is already being managed.
 nd_repair node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)"
 
-# --- 1b) AFK slice (docs/specs/install-refactor.md §4, ADR-0003) -----------------
-# Stock posture: the AFK scaffold is stock `sandcastle init` output plus
-# exactly one 6-item parameterization pass on main.mts plus the #198
-# post-render wiring pass (launch guard #189, staging-branch strategy +
-# end-of-run sync #188, deferred errored-turn exit #18). In-repo init can never
-# run: the §6 gate creates .sandcastle/ (write-once .env) BEFORE provisioning
-# and stock scaffold refuses when that directory exists — so the §4 fallback
-# applies, made deterministic: the REAL stock init runs in a scratch dir
-# (byte-identical output; no bespoke templates anywhere) and the AFK-owned
-# files are copied in. Interactive-owned files (Dockerfile, tui.mts,
-# bin/tui.sh, .pi/ dirs — §5) are never read or written here. #24: this runs
-# on EVERY install — the single provisioning always ships both slices.
 provision_afk_slice() {
   info "AFK slice: stock init → Dockerfile.afk → 6-item pass + #198 wiring → image $IMAGE_AFK."
   SC_CLI="$REPO/node_modules/@ai-hero/sandcastle/dist/main.js"
   [[ -f "$SC_CLI" ]] || die "@ai-hero/sandcastle not installed — the devDependencies step failed. Inspect the npm output above, fix the cause, then re-run bin/init-repo.sh."
 
   AFK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/afk-init.XXXXXX")"
-  # Non-interactive init requires EVERY choice flag — including --create-label,
-  # which the spec's command line omits (verified in @ai-hero/sandcastle
-  # dist/main.js: resolveConfirmFlag fails without it when no TTY). The label
-  # creation itself runs `gh label create` in the scratch dir (a no-git dir —
-  # silently ignored by init), so provisioning stays offline-safe.
   if ! ( cd "$AFK_TMP" && node "$SC_CLI" init \
           --agent pi --sandbox docker --template "$TEMPLATE" \
           --issue-tracker "$TRACKER" --model "$MODEL" \
@@ -490,45 +305,18 @@ provision_afk_slice() {
     || { rm -rf "$AFK_TMP"; die "stock init output incomplete (missing Dockerfile/main.mts/prompt.md) — refusing. Re-run bin/init-repo.sh; if it repeats, report it with the stock-init output."; }
   mkdir -p .sandcastle
 
-  # --- models.json (shared file, spec §5): regenerated from the host config —
-  # --- the models-file phase (slice ④ of the installer split, #130):
-  # --- pk_translate → the clean-classification re-parse of the copy →
-  # --- pk_report → write-or-discard, all in bin/lib/modelsfile.sh
-  # --- (installer-private, one entry function). Globals out are pinned
-  # --- (#96/#109): MODELS_FILE survives the phase. ADR-0007: there is no
-  # --- build verdict — the staged copy is mounted, never baked.
   errtrap_phase "models file (slice ④)"
   phase_models_file
 
-  # --- the AFK phase (slice ① of the installer split, #127): Dockerfile.afk
-  # --- (template-rendered), main.mts (stock + pass + #18 guard), the AFK
-  # --- launcher, the secret gate, the label + npm scripts + dockerignore
-  # --- hygiene, then the image build + smoke battery — all in
-  # --- bin/lib/afkslice.sh (installer-private, one entry function, pk_parse-
-  # --- style args/buckets). Stock output + models.json are already in place.
   errtrap_phase "AFK slice (slice ①)"
   phase_afk_slice "$INIT_SC" "$AFK_TMP"
 
 }
 provision_afk_slice
 
-# --- 2) interactive scaffold — installer-AUTHORED, stock init is NEVER run for
-# --- this slice (spec §3; the AFK-slice step above is the only init caller) -----
-# (docs/specs/install-refactor.md §3: stock init emits AFK-owned files
-# (main.mts, prompt.md, SETUP_ISSUE_TRACKER.md); the interactive-slice writer
-# produces its own files directly so slice ownership stays structural — one
-# installer, both slices, #24.)
 DF=".sandcastle/Dockerfile"
 mkdir -p .sandcastle
 
-# --- interactive build-context hygiene (issue #35): the interactive image
-# --- builds with .sandcastle/ as the context (installer step 6 and
-# --- bin/tui.sh build-if-needed alike) and had NO .dockerignore, so every
-# --- build shipped .sandcastle/.env (live GreenPT key + GH token),
-# --- pi-sessions/ transcripts, logs/, worktrees/ and the image-hash files to
-# --- the daemon. Merge the required entries into existence (idempotent;
-# --- user-authored entries in an existing .sandcastle/.dockerignore are
-# --- preserved).
 SC_DI_NEW=0
 [[ -f .sandcastle/.dockerignore ]] || SC_DI_NEW=1
 ensure_dockerignore .sandcastle/.dockerignore $(dockerignore_entries interactive)
@@ -536,53 +324,22 @@ if [[ "$SC_DI_NEW" -eq 1 ]]; then
   info "created .sandcastle/.dockerignore (interactive build context: .sandcastle/) — commit it"
 fi
 
-# 2a) tracker setup doc — custom variant, written ONLY if absent: once an AFK
-#     provisioning exists, its github-issues variant owns this file (spec §5).
 SETUP_DOC=".sandcastle/SETUP_ISSUE_TRACKER.md"
 if [[ ! -f "$SETUP_DOC" ]]; then
   render_template "$SETUP_DOC" "$SCRIPT_DIR/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl" \
     || die "template render failed: $SETUP_DOC (bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl missing or corrupt?) — re-pull (git pull) and re-run bin/init-repo.sh."
   info "wrote .sandcastle/SETUP_ISSUE_TRACKER.md (custom-tracker variant)"
 fi
-# --- 2b) staged models.json — shared file, already generated ONCE this run by
-# --- phase_models_file() in the AFK-slice step above (identical content feeds
-# --- both images; a second call would re-run the report on its own output).
-# --- ADR-0007: it is MOUNTED at container start, never baked — no build
-# --- verdict and no --skip-build consequence (a provider edit never rebuilds).
 
-# --- the interactive scaffold phase (slice ② of the installer split, #128):
-# --- loose extensions + pi context + advisor.json (gated) + the Dockerfile
-# --- render + herdr payloads + tui.mts — all in bin/lib/interactiveslice.sh
-# --- (installer-private, one entry function, zero args: pure generation from
-# --- the host config globals; models.json was already generated once above).
-# --- the launcher render and the shipped-files verify loop stay in the
-# --- launchers phase; the secret-literal gate call site and the build +
-# --- smoke battery moved to bin/lib/interactivebuild.sh (#152 phase C4);
-# --- the done banner stays installer-side.
 errtrap_phase "interactive scaffold (slice ②)"
 phase_interactive_scaffold
 
-# --- the launchers phase (slice ③ of the installer split, #129): both
-# --- launcher renders (tui.sh + afk.sh — the latter moved out of the AFK
-# --- phase module), the launcher secret-literal gate, and the shipped-files
-# --- verify loop — all in bin/lib/launchers.sh (installer-private, one entry
-# --- function). Ordering constraint: runs after both slices' artifacts exist
-# --- — the sequence here (AFK phase → interactive-scaffold phase → this
-# --- phase) enforces it.
 errtrap_phase "launchers (slice ③)"
 phase_launchers
 
-# --- the interactive secret-literal gate call site (spec §8) and the whole
-# --- build + smoke battery moved to bin/lib/interactivebuild.sh (#152 phase
-# --- C4); the dispatch below is all that stays.
 errtrap_phase "image build + smoke"
 phase_interactive_build
 
-# --- done ------------------------------------------------------------------------
-# The done banner as a named function: the installer split (#129) leaves this
-# the only big top-level blob, and #198's wiring docs pushed the module over
-# its A3 loc/function budget (670/2 = 335 > 330) — the gate's split remedy,
-# applied to the one remaining unsplit unit. Body text unchanged.
 print_done_banner() {
 cat <<NEXT_EOF
 

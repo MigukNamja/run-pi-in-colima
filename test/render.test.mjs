@@ -1,25 +1,3 @@
-// Seam: template rendering (issue #61, ADR-0004 amendment 2026-10-18).
-// The installer's generated payloads used to be heredocs inside
-// bin/init-repo.sh; they are now template files in bin/lib/tpl/ rendered by
-// render_template (bin/lib/render.sh). This file tests the RENDER MECHANICS
-// in isolation; test/templategolden.test.mjs pins the rendered BYTES against
-// frozen goldens (byte fidelity is load-bearing: the image-input hashes cover
-// the rendered Dockerfile, so a drift forces pointless rebuilds).
-//
-// Spec, independent of the implementation:
-//   - every __NAME__ placeholder is replaced with the value of the
-//     NAME=VALUE pair, everywhere it occurs (tui.mts expands $MODEL shell
-//     style — all occurrences);
-//   - values may contain slashes, ampersands, globs and newlines (the
-//     multi-line ADVISOR_BLOCK lands inside the Dockerfile verbatim);
-//   - the output is byte-preserving: DST = SRC with substitutions, nothing
-//     added or stripped — including the trailing newline;
-//   - substitution is sequential (later pairs see earlier output);
-//   - fail-loud: 1 missing template, 2 malformed NAME=VALUE pair, 3 a
-//     __NAME__-shaped placeholder survived rendering (including one that a
-//     call-site VALUE injected — call-site values must not be
-//     placeholder-shaped);
-//   - bash-3.2-safe: bash-native ${var//pat/repl}, no sed, no envsubst.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,8 +7,6 @@ import { join, resolve } from "node:path";
 
 const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
 
-// Run render_template against a scratch template; returns { status, stderr,
-// out } where out is the DST path (written only on success).
 function run(tplContent, args) {
   const dir = mkdtempSync(join(tmpdir(), "render-"));
   const tpl = join(dir, "t.tpl");

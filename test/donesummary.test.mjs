@@ -1,28 +1,3 @@
-// #169 — the installer's done summary must render, not execute.
-//
-// Found in triage: the banner heredoc is unquoted (`cat <<NEXT_EOF`,
-// bin/init-repo.sh) and two lines carried unescaped backticks, so
-// `pi update --extensions` and `pi update` EXECUTED on the host during every
-// provisioning run (#153 introduced it) — their stdout spliced into the
-// banner where the backticked phrases should render. The fix escapes the two
-// pairs; the delimiter STAYS unquoted ($REPO, ${#NPM_EXTENSIONS[@]},
-// $MODEL_REF, $THINKING, $IMAGE_AFK must keep expanding).
-//
-// Contract (decision record, contract 4 — three targeted assertions, no
-// golden; the banner's full bytes stay free-form):
-//   1. the verdict line;
-//   2. the launcher block renders with the repo path (cd <fixture-repo> and
-//      both launcher commands present);
-//   3. the bind-mount sentence, whitespace-normalized (re-wrapping passes,
-//      rewording fails).
-// Plus one deliberate extension (flagged in the work order): RENDER PURITY —
-// the banner render must execute nothing, proven with a stubbed `pi` first on
-// PATH that records every invocation into a canary file. Never the real pi.
-//
-// Extraction is delimiter-based, not line-number-based: the body between the
-// line `cat <<NEXT_EOF` and the next line that is exactly `NEXT_EOF`. The
-// exactly-one-heredoc guard runs first so a second heredoc or a drifted
-// delimiter fails loudly instead of rendering the wrong block.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -38,8 +13,6 @@ const startIdx = LINES.findIndex((l) => l.trimEnd() === "cat <<NEXT_EOF");
 const endIdx = startIdx >= 0 ? LINES.findIndex((l, i) => i > startIdx && l === "NEXT_EOF") : -1;
 const BANNER_BODY = startIdx >= 0 && endIdx > startIdx ? LINES.slice(startIdx + 1, endIdx).join("\n") : "";
 
-// Fixture values: never the real environment; the rendered banner must show
-// THESE strings so $REPO expansion is provably exercised.
 const FIXTURE = {
   REPO: "/tmp/donesummary-fixture-repo",
   MODEL_REF: "fixture-model-ref",
@@ -56,8 +29,6 @@ function renderBanner() {
   const binDir = join(dir, "bin");
   mkdirSync(binDir, { recursive: true });
   const canary = join(dir, "canary.txt");
-  // Stubbed pi: every invocation appends to the canary AND echoes to stdout —
-  // the echo is what splices into the banner pre-fix, corrupting the phrase.
   writeFileSync(
     join(binDir, "pi"),
     '#!/bin/sh\nprintf \'pi %s\\n\' "$*" >> "$CANARY"\necho "[canary] pi $*"\n',
@@ -65,7 +36,7 @@ function renderBanner() {
   );
   const shq = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
   const script = [
-    `export CANARY=${shq(canary)}`, // exported: the stub runs as a child process
+    `export CANARY=${shq(canary)}`,
     `PATH=${shq(binDir)}:"$PATH"`,
     `REPO=${shq(FIXTURE.REPO)}`,
     `MODEL_REF=${shq(FIXTURE.MODEL_REF)}`,

@@ -1,21 +1,3 @@
-// #194 — push.config.sh under test. The file is the push skill's gate
-// configuration (the consumer lives outside this tree — the skill reads it
-// from the repo root), which is exactly why it needs pinning: nothing in the
-// suite referenced it, so drift here would silently weaken the push gate
-// (a dropped blocklist entry, a gates line that stops being a syntax check).
-//
-// The file's own contract, tested:
-//   1. "assignments only, no side effects" (its header): sourcing defines
-//      exactly the six PUSH_* variables and NOTHING else — no functions, no
-//      output, no modified pre-existing variables, no files created;
-//   2. PUSH_BLOCKLIST keeps the key files (.env, .sandcastle/.env) — the
-//      fail-closed default that keeps the single key source out of pushes;
-//   3. PUSH_GATES lines are `bash -n <existing file>` — SYNTAX checks on
-//      files that exist: never executions, and never a reference to a file
-//      a rename has orphaned;
-//   4. PUSH_SUITES compiles as an extended regex (the skill applies it as
-//      one to test paths) and keeps npm test in it;
-//   5. the scalars are the documented defaults (branch main, remote origin).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,11 +10,6 @@ const ROOT = resolve(import.meta.dirname, "..");
 const CONFIG = resolve(ROOT, "push.config.sh");
 const VARS = ["PUSH_BRANCH", "PUSH_REMOTE", "PUSH_GATES", "PUSH_SUITES", "PUSH_SKIP_PATTERNS", "PUSH_BLOCKLIST"];
 
-// Census script: variable/function NAME sets before and after the source
-// (compgen -v/-F — names only, never values: `declare -p` would print
-// exported environment values into the subprocess's output). The diff is
-// what the source ADDED; the comparison variable itself (b) is the only
-// expected non-PUSH_ addition.
 const CENSUS = [
   "b=$(compgen -v; compgen -F)",
   'source "$1"',
@@ -51,8 +28,6 @@ test("#194 sourcing defines exactly the six PUSH_* variables — nothing else ch
       [...VARS].sort(),
       "exactly the six PUSH_* variables may be added",
     );
-    // b is the comparison variable itself; PIPESTATUS is set in the parent by
-    // the snapshot command substitutions — bash bookkeeping, not the file's.
     assert.deepEqual(
       names.filter((n) => !n.startsWith("PUSH_") && n !== "b" && n !== "PIPESTATUS"),
       [],
@@ -65,8 +40,6 @@ test("#194 sourcing defines exactly the six PUSH_* variables — nothing else ch
 });
 
 test("#194 the blocklist keeps the key files; gates are bash -n on existing files; suites compile", () => {
-  // values are base64'd: PUSH_GATES/PUSH_BLOCKLIST are multiline, and any
-  // in-band separator would corrupt the record structure.
   const dump = [
     "set -eu",
     'source "$1"',
@@ -100,8 +73,6 @@ test("#194 the blocklist keeps the key files; gates are bash -n on existing file
     assert.ok(existsSync(resolve(ROOT, target)), `gated file must exist (rename lockstep): ${target}`);
   }
 
-  // PUSH_SUITES is applied by the skill as an ERE over test paths — it must
-  // compile (a broken regex would silently match nothing and skip the suite).
   const c = spawnSync("bash", ["-c", "printf 'unit\\nnpm test\\n' | grep -E -q -- \"$1\"", "ere", vars.PUSH_SUITES], { encoding: "utf8" });
   assert.equal(c.status, 0, `PUSH_SUITES must compile as an ERE: ${vars.PUSH_SUITES}`);
   assert.match(vars.PUSH_SUITES, /npm test/, "the suite gate must keep running npm test");

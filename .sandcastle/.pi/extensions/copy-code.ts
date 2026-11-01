@@ -1,31 +1,5 @@
-// copy-code.ts — /copycode [n]: copy a fenced code block VERBATIM from the
-// raw assistant transcript (#264). Works around #258 (rendered blocks paste
-// fences, indent, and soft-wrap row breaks): the transcript text was never
-// rendered, wrapped, or indented. Deliberate-copy path only — drag-select
-// stays upstream (earendil-works/pi#11660). Transport: pi's public
-// copyToClipboard (OSC 52 in the sandbox container; delivery is the
-// terminal's to accept, which is why the success notify says "sent", never
-// "copied").
-//
-// Loaded user-scope: tui.mts's piSyncHooks copies this whole directory to
-// /home/agent/.pi/agent/extensions at every container start.
-//
-// The static value import pins the name at module scope, but pi loads
-// extensions through jiti, whose CJS interop degrades a MISSING named export
-// to `undefined` instead of throwing (verified against pi 1.4.0). The factory
-// guard below converts that silent degradation into the loud failure the
-// command must have: a moved/renamed export makes the load throw, pi reports
-// "Failed to load extension" at startup and refuses non-interactive runs —
-// never a silently-dead command.
 import { copyToClipboard, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-// CommonMark fenced-code extraction, minimal: an opening fence is 3+ backticks
-// or tildes indented 0–3 spaces (4+ is an indented code block, not a fence);
-// a closing fence is the same character, at least as long; the opener's info
-// string is discarded; an unclosed fence still yields its lines (best effort).
-// A lone trailing \r is stripped from every line so CRLF transcript text
-// copies as a paste-safe block. Exported for test/copycode.test.mjs — pi
-// consumes only the default factory below.
 export function extractFencedBlocks(text: string): string[] {
 	const blocks: string[] = [];
 	let open: { char: string; len: number } | null = null;
@@ -43,7 +17,7 @@ export function extractFencedBlocks(text: string): string[] {
 			buf.push(line);
 		}
 	}
-	if (open) blocks.push(buf.join("\n")); // unclosed fence: keep what we have
+	if (open) blocks.push(buf.join("\n"));
 	return blocks.filter((b) => b.trim().length > 0);
 }
 
@@ -63,13 +37,11 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 			const blocks: string[] = [];
-			const entries = ctx.sessionManager.getBranch(); // oldest → newest
+			const entries = ctx.sessionManager.getBranch();
 			for (let i = entries.length - 1; i >= 0; i--) {
 				const e = entries[i] as { type?: string; message?: { role?: string; content?: unknown } };
 				if (e.type !== "message" || e.message?.role !== "assistant") continue;
 				const c = e.message.content;
-				// Assistant TEXT parts only: tool-call arguments and results also
-				// carry fences the user may never have seen rendered — exclude them.
 				const text = Array.isArray(c)
 					? c
 							.filter((b) => (b as { type?: string })?.type === "text")
@@ -78,7 +50,7 @@ export default function (pi: ExtensionAPI) {
 					: typeof c === "string"
 						? c
 						: "";
-				blocks.push(...extractFencedBlocks(text).reverse()); // recency order
+				blocks.push(...extractFencedBlocks(text).reverse());
 			}
 			const block = blocks[n - 1];
 			if (!block) {

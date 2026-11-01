@@ -1,24 +1,3 @@
-// Seam: the restore leg of the secure two-way Herdr channel (spec
-// docs/specs/secure-herdr-channel.md §4, build ticket #66). The broker ships
-// as .sandcastle/herdr-broker.mjs — this suite drives the REAL shipped bytes:
-// the pure argv/mapping functions against the template, and the live server
-// over a loopback socket with a fake herdr.sock upstream, asserting WHEN the
-// broker reports resume_argv + agent_session_path (herdr's pane-hold rule
-// means nothing may flow before an accepted state report) and WHAT it reports
-// (dual-path mapping: HOST-side session ref, in-container --session inside a
-// sh -c wrapper carrying docker start/exec + the echo fallback).
-//
-// Primary-source pins baked into these tests (herdr v0.9.3):
-//   - validate_resume_argv: ≤64 args, ≤8 KiB, no control chars, no
-//     apostrophes, first element a plain PATH command name (src/agent_resume.rs);
-//   - restore is TYPED into the pane shell with per-element POSIX quoting
-//     (src/app/agent_resume.rs shell_command_from_argv) — so the sh -c
-//     wrapper survives and §4.2's bare-argv retreat is unnecessary, but any
-//     script riding inside must stay apostrophe-free;
-//   - pane.report_agent_session is seq-gated per source (src/app/api/
-//     panes.rs report_is_newer before apply; a stale-seq frame is dropped
-//     with an Ok ack) — the broker writes each frame at socket-creation
-//     time so a claim and its write are one synchronous block.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
@@ -65,8 +44,6 @@ function fakeUpstream(sockPath) {
   });
 }
 
-// Wait until pred(frames) holds or the deadline passes; returns the matching
-// frames (findall) so tests assert on content after the await.
 async function awaitFrames(seen, pred, { timeoutMs = 10000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -113,11 +90,6 @@ const report = (over = {}) => {
 };
 const isSessionFrame = (f) => f.method === "pane.report_agent_session";
 
-// Drive the fork's transport: hello + one accepted state report over a real
-// loopback connection; resolves once both lines are written. Resuming on the
-// fixed timer alone was a flake (#229): under a loaded runner the timer could
-// fire before "connect", skipping the writes entirely — the caller's
-// awaitFrames poll is what waits for the broker's reaction, not this.
 async function connectAndReport(ctx) {
   const sock = net.createConnection({ host: "127.0.0.1", port: ctx.broker.port });
   await new Promise((res, rej) => {
@@ -131,9 +103,6 @@ async function connectAndReport(ctx) {
   return sock;
 }
 
-// ---------------------------------------------------------------------------
-// PART A — pure functions (test/herdrrestore.test.mjs spec §4.2/§4.4)
-// ---------------------------------------------------------------------------
 
 test("shipped module exists live, byte-identical to the installer template", () => {
   assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to the template");
@@ -276,9 +245,6 @@ test("§4.4 unsafe session file names are refused (the basename lands in a host-
   }
 });
 
-// ---------------------------------------------------------------------------
-// PART B — live wiring over a loopback socket with a fake herdr.sock upstream
-// ---------------------------------------------------------------------------
 
 test("§4.3 session metadata flows AFTER the first accepted state report, host-path ref + sh -c argv", async () => {
   const modDir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
@@ -315,7 +281,6 @@ test("§4.3 ordering: nothing before the pane is held, refresh on a newer sessio
   const ctx = await startBroker(mod, { hostDir: CONTAINER });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
-    // Poll ticks run, but without an accepted state report nothing may flow.
     await sleep(250);
     assert.equal(ctx.upstream.seen.filter(isSessionFrame).length, 0, "no metadata before an accepted state report (herdr's resume_not_accepted rule)");
     const sock = await connectAndReport(ctx);
@@ -323,9 +288,6 @@ test("§4.3 ordering: nothing before the pane is held, refresh on a newer sessio
     assert.ok(held, "after the state report the metadata flows");
     sock.destroy();
 
-    // A new session file (a restored pi starting fresh inside the container)
-    // must be observed and refreshed — with the NEW path, against the same
-    // per-source seq stream.
     writeFileSync(join(ctx.sessionsDir, "second.jsonl"), "{}\n");
     utimesSync(join(ctx.sessionsDir, "first.jsonl"), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
     const [refreshed] = await awaitFrames(
@@ -353,8 +315,6 @@ test("§4.4 degraded: missing sandbox id defers with a log line, then heals when
     await sleep(300);
     assert.equal(ctx.upstream.seen.filter(isSessionFrame).length, 0, "no container id → no host-typed docker target → no metadata");
     assert.match(ctx.logLines.join("\n"), /RESUME DEGRADED: sandbox id file missing\/invalid/, "the degrade is loud");
-    // The hook writes the id (at container start, before pi can report) — the
-    // pending report must land on the next poll without any nudge.
     writeFileSync(ctx.containerIdPath, `${CONTAINER}\n`);
     const [healed] = await awaitFrames(ctx.upstream.seen, isSessionFrame, { timeoutMs: 3000 });
     assert.ok(healed, "the leg self-heals once the id exists (pending, not failed)");
@@ -443,9 +403,6 @@ test("§4.5 posture: the resume leg is off without metadata (herdr restores a pl
   }
 });
 
-// ---------------------------------------------------------------------------
-// Wiring: the generated TUI owns the inputs (hook + options)
-// ---------------------------------------------------------------------------
 
 const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
 
@@ -463,8 +420,6 @@ test("§4 wiring: tui.mts feeds the broker the host session dir, the sandbox-id 
 test("§4 wiring: the onSandboxReady hook publishes the container's docker id (its hostname) before pi can load", () => {
   for (const [name, src] of RUN_SOURCES) {
     const text = src();
-    // The command string is assembled with + concatenation across lines; the
-    // write must be the last gating statement and stay exit-clean ("true").
     assert.match(
       text,
       /hostname > \/home\/agent\/workspace\/\.sandcastle\/sandbox-id 2>\/dev\/null; " \+\s*"true",/,

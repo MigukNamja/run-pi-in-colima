@@ -1,28 +1,3 @@
-// Seam: the provider parse's single owner (issues #90 + #91).
-// bin/lib/providerkeys.sh answers, for a models.json, in four buckets: which
-// env-var names are required, which providers are keyless, which declare no
-// credential at all, and which violate the rules — over EVERY provider (no
-// allowlist: copy-all). The installer's key gate, its .env/.env.example
-// canonical template and both launcher renders draw their names from it —
-// no hardcoded credential-name list remains at any consumer.
-//
-// Copy-all contract (#91, docs/specs/provider-generic-scaffold.md):
-//   - the ref-SHAPE rule stays in bin/lib/envcheck.sh (env_var_ref_name);
-//     this module classifies through it and never re-implements the shape;
-//   - the canonical-name rule: a declared reference must be in the derived
-//     <UPPERCASE(provider)>_API_KEY family (case, '_', '-' and '.' ignored);
-//     GH_TOKEN is exempt from derivation and never a provider key;
-//   - the keyless sentinel ("no key required") and a MISSING apiKey are
-//     soft: copied verbatim, reported, contributing nothing;
-//   - "!", "", pi's "ollama" dummy, non-family references, name collisions
-//     and literal keys are violations — data the installer renders in ONE
-//     refusal (one block per provider);
-//   - pk_translate is copy-all's ONE permitted edit: loopback baseUrl hosts
-//     → host.docker.internal, host component only (scheme/port/path
-//     preserved); link-local is classified for a warn-and-continue.
-//
-// Everything below runs offline: fixtures over the real module via bash, no
-// docker, no installer execution, no network probes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -42,9 +17,6 @@ const TPL_AFK = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const TPL_TUI = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
 const SECRETS = resolve(ROOT, "bin", "lib", "secretgate.sh");
 
-// Run a providerkeys.sh command over a fixture file through the real module;
-// the harness flattens the multi-line buckets (records joined with '|') so
-// the test can parse them from stdout.
 function pk(cmd, fixture, ...args) {
   const dir = mkdtempSync(join(tmpdir(), "providerkeys-"));
   const file = join(dir, "models.json");
@@ -90,8 +62,6 @@ function pk(cmd, fixture, ...args) {
 }
 const parse = (fixture, ...args) => pk("pk_parse", fixture, ...args);
 const translate = (fixture) => pk("pk_translate", fixture);
-// pk_model_ref harness (#92): resolve a reference over a fixture, report
-// status, the qualified reference and the refusal line.
 function mref(fixture, model) {
   const dir = mkdtempSync(join(tmpdir(), "providerkeys-mref-"));
   const file = join(dir, "models.json");
@@ -125,7 +95,6 @@ function mref(fixture, model) {
 
 const greenpt = (apiKey) => ({ providers: { greenpt: { baseUrl: "https://example.invalid", apiKey, models: [] } } });
 
-// --- the buckets -------------------------------------------------------------
 
 test("a canonical reference parses to exactly [GREENPT_API_KEY], no violations", () => {
   const r = parse(greenpt("${GREENPT_API_KEY}"), "greenpt");
@@ -204,22 +173,18 @@ test("two providers deriving the same name collide: duplicate_name (#91 injectiv
   const r = parse({
     providers: {
       one: { apiKey: "${ONE_API_KEY}" },
-      One: { apiKey: "${ONE_API_KEY}" },   // same derived family (case-insensitive)
+      One: { apiKey: "${ONE_API_KEY}" },
     },
   });
   assert.equal(r.required, "ONE_API_KEY");
-  // #116: the record names BOTH providers — kind + shared name + the FIRST
-  // provider that established the name — so the refusal can render
-  // "providers one and One derive the same key name ONE_API_KEY" instead of
-  // presenting the shared key name as a second provider.
   assert.equal(r.viol, "One\tduplicate_name\tONE_API_KEY\tone");
 });
 
 test("#116: the duplicate_name record's owner is the FIRST provider, separator-blind", () => {
   const r = parse({
     providers: {
-      "green-pt": { apiKey: "${GREENPT_API_KEY}" },  // establishes GREENPT_API_KEY
-      GreenPT: { apiKey: "${GREENPT_API_KEY}" },     // collides on the same declared name
+      "green-pt": { apiKey: "${GREENPT_API_KEY}" },
+      GreenPT: { apiKey: "${GREENPT_API_KEY}" },
     },
   });
   assert.equal(r.viol, "GreenPT\tduplicate_name\tGREENPT_API_KEY\tgreen-pt");
@@ -263,7 +228,6 @@ test("selection subset: only selected providers contribute", () => {
   assert.equal(r.viol, "");
 });
 
-// --- the model reference (spec §4.4, #92) ---------------------------------
 
 const MREF_SET = {
   providers: {
@@ -349,16 +313,11 @@ test("references outside the character set are refused; so is a slash-bearing pr
   const bad = mref(MREF_SET, "bad ref");
   assert.equal(bad.st, "1");
   assert.match(bad.err, /is not in the model-reference character set/);
-  // A provider name with a slash cannot prefix-match unambiguously: pk_parse
-  // refuses it (provider_name); a direct pk_model_ref call over such a set
-  // refuses too.
   const slash = mref({ providers: { "a/b": { apiKey: "${AB_API_KEY}", models: [{ id: "m1" }] } } }, "a/b/m1");
   assert.equal(slash.st, "1");
   assert.match(slash.err, /provider name 'a\/b' contains '\/' or is outside the provider-name character set/);
   const pv = parse({ providers: { "a/b": { apiKey: "${AB_API_KEY}" } } });
   assert.match(pv.viol, /a\/b\tprovider_name\ta\/b/);
-  // An id outside the character set can never be named by a qualified
-  // reference: refused at parse time, naming provider and id.
   const mv = parse({ providers: { ok: { apiKey: "${OK_API_KEY}", models: [{ id: "bad id with space" }] } } });
   assert.match(mv.viol, /ok\tmodel_id\tbad id with space/);
 });
@@ -371,7 +330,6 @@ test("pk_model_ref: missing file or empty model is refused with a data/naming er
   assert.match(empty.err, /the model reference is empty/);
 });
 
-// --- pk_translate: copy-all's one permitted edit -------------------------------
 
 test("loopback hosts are translated, host component only (scheme/port/path preserved)", () => {
   const r = translate({
@@ -407,7 +365,6 @@ test("invalid input to pk_translate: status 3", () => {
   assert.equal(r.st, "3");
 });
 
-// --- structural failure surface ----------------------------------------------
 
 test("invalid JSON: status 3, buckets reset, note on stderr", () => {
   const r = parse("not json", "greenpt");
@@ -428,27 +385,19 @@ test("no providers object: status 3", () => {
   assert.match(r.stderr, /no providers object/);
 });
 
-// --- the shape rule keeps exactly one owner -----------------------------------
 
 test("the owner classifies through envcheck.sh and never re-implements the ref shape", () => {
   const src = readFileSync(OWNER, "utf8");
   assert.match(src, /source "\$PROVIDERKEYS_DIR\/envcheck\.sh"/, "must reuse envcheck.sh");
   assert.match(src, /env_var_ref_name/, "classification must go through env_var_ref_name");
   assert.ok(!src.includes("^\\$\\{?"), "the ref regex must live only in envcheck.sh");
-  // #126: the sentinel constant's home is envcheck.sh — the owner aliases it
-  // (PK_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL") and no longer assigns the
-  // literal itself.
   assert.match(readFileSync(ENVCHECK, "utf8"), /^ENV_KEYLESS_SENTINEL="no key required"$/m, "the sentinel constant lives in the module (#126)");
   assert.match(src, /^PK_KEYLESS_SENTINEL="\$ENV_KEYLESS_SENTINEL"$/m, "the owner sources it under its PK_ alias (#126)");
   assert.ok(!/^PK_KEYLESS_SENTINEL="no key required"/m.test(src), "the owner must not re-assign the literal");
 });
 
-// --- the installer wiring (#91) ----------------------------------------------
 
 test("the installer parses EVERY provider and refuses in ONE message", () => {
-  // #131: the parse + the matrix moved into the key-gate phase module; #154
-  // then removed the installer's vestigial source line (the installer calls
-  // nothing from the parse owner — the phase sources its own dependencies).
   const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(phase, /^source "\$KEYGATE_DIR\/providerkeys\.sh"/m, "the key-gate phase must source the parse owner");
@@ -460,7 +409,6 @@ test("the installer parses EVERY provider and refuses in ONE message", () => {
 });
 
 test("the env template is assembled from the parse-derived names", () => {
-  // #131: the assembly moved into the key-gate phase module.
   const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(phase, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the writer consumes the owner's name list");
@@ -469,8 +417,6 @@ test("the env template is assembled from the parse-derived names", () => {
 });
 
 test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () => {
-  // #129: the launchers phase module renders BOTH launchers now (the afk.sh
-  // render left the AFK phase module).
   const src = readFileSync(LAUNCHERS, "utf8");
   const renderCall = (launcher) =>
     src.match(new RegExp(`render_template bin/${launcher}\\.sh[\\s\\S]*?\\|\\| die`))?.[0] ?? "";
@@ -485,23 +431,11 @@ test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () 
   }
 });
 
-// #125: the refusal wording is module-owned — pk_parse renders the verdict
-// itself. The caller interface shrinks to PK_REQUIRED_LIST (names),
-// PK_REFUSAL_TEXT (complete violation blocks; empty ⇔ clean; the die-header
-// stays the caller's policy statement) and PK_NOTES (soft lines, one per
-// keyless / no-credential provider). Each per-kind block is asserted by
-// EXECUTING the module over a fixture carrying that kind — the wording
-// lives beside the classification, not in the installer's render block
-// (which collapses to header + die). The #116 duplicate_name correction
-// carries into the module here.
 const pkRefusal = (fixtureJson, ...scope) => {
   const dir = mkdtempSync(join(tmpdir(), "pkrefusal-"));
   try {
     const f = join(dir, "models.json");
     writeFileSync(f, typeof fixtureJson === "string" ? fixtureJson : JSON.stringify({ providers: fixtureJson }));
-    // Buckets go to files — PK_REFUSAL_TEXT is multi-line by design (one
-    // block per violating provider), so stdout key=value parsing would split
-    // the blocks apart.
     const rf = join(dir, "refusal.txt");
     const nf = join(dir, "notes.txt");
     const script =
@@ -542,7 +476,6 @@ test("#125: pk_parse renders PK_REFUSAL_TEXT — one block per kind, module-owne
       assert.match(refusal, frag, `block for ${JSON.stringify(provs)} must match ${frag}`);
     }
   }
-  // values are never echoed: the literal key must not appear anywhere
   const notRef = pkRefusal({ greenpt: { apiKey: "sk-literal-key-1234567890" } });
   assert.ok(!notRef.refusal.includes("sk-literal-key-1234567890"), "the declared value stays redacted");
   assert.ok(!notRef.refusal.includes("got: ${"), "no interpolated declared value");
@@ -583,7 +516,6 @@ test("#125: PK_NOTES carries the soft lines; a clean file renders neither bucket
 });
 
 test("#125: the installer prints, the module renders — the per-kind case labels leave init-repo.sh", () => {
-  // #131: the die + its policy header + the note printing moved into the key-gate phase module.
   const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
   assert.ok(phase.includes("models.json credential violations — refusing to continue"), "the header stays the gate's policy statement (now in the key-gate phase)");
@@ -596,7 +528,6 @@ test("#125: the installer prints, the module renders — the per-kind case label
 });
 
 test("the translated-provider note names both host-service requirements; link-local warns", () => {
-  // #130: the note lines moved with the models-file phase module.
   const src = readFileSync(MODELS, "utf8");
   assert.match(src, /loopback address translated to host\.docker\.internal/, "translation is reported");
   assert.match(src, /\(1\) bind where the container can reach it and \(2\) accept host\.docker\.internal/, "one note line, both requirements");
@@ -604,8 +535,6 @@ test("the translated-provider note names both host-service requirements; link-lo
 });
 
 test("the container smokes verify the entrypoint wrapper, not a baked config (ADR-0007)", () => {
-  // #152 C4: the smoke probes moved (byte-verbatim) into the interactive
-  // build phase module; the installer keeps only the dispatch.
   const src = readFileSync(INSTALLER, "utf8");
   const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.ok(!src.includes("providers.greenpt"), "no provider-name probe may remain in the smokes");
@@ -614,20 +543,8 @@ test("the container smokes verify the entrypoint wrapper, not a baked config (AD
   assert.match(ibuild, /test ! -e \/home\/agent\/\.pi\/agent\/models\.json/, "smokes must assert the config dir is empty (nothing baked)");
 });
 
-// --- the self-hosting chain ---------------------------------------------------
 
 test("the owner over a models.json renders the committed launchers byte-identically", () => {
-  // The real chain, offline: pk_parse over a SYNTHETIC models.json (ADR-0007:
-  // the live one is a generated, untracked artifact — fresh clones don't have
-  // it, so the chain must not depend on it) → render both launcher templates
-  // with the derived names → the committed bin/*.sh copies must match byte
-  // for byte. The fixture declares the same three providers this repo's
-  // generated copy derives, so the committed launchers' baked key names stay
-  // the expected render value. (Two providers greenpt+tensorx until #221:
-  // kapitsa's addition — #202 — never reached this fixture, and the shared
-  // bin/tui.sh.rendered scratch path let the parallel keygate render mask
-  // the drift; de-flaked to per-test mktemp dirs, so the fixture had to
-  // become honest.)
   const fixture = JSON.stringify({
     providers: {
       greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
@@ -667,12 +584,6 @@ test("the owner over a models.json renders the committed launchers byte-identica
 });
 
 test("pk_translate produces the copy-all shape (translated, sentinel verbatim) on a synthetic host set", () => {
-  // ADR-0007: .sandcastle/models.json is no longer a committed artifact —
-  // it is regenerated from host config on every provision, so this repo-level
-  // check runs the same shape assertions over a SYNTHETIC host fixture
-  // instead of the live file. Same properties: every provider copied,
-  // loopback translated (host component only), sentinel verbatim, remote
-  // hosts untouched, env-var references verbatim.
   const host = {
     providers: {
       greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
@@ -691,21 +602,7 @@ test("pk_translate produces the copy-all shape (translated, sentinel verbatim) o
   assert.equal(m.providers.greenpt.apiKey, "${GREENPT_API_KEY}", "references copied verbatim");
 });
 
-// --- the generated-copy credential gate (#95) --------------------------------
 
-// The installer's gate on the TRANSLATED copy (generate_models_file), after
-// #95: secret_literal_in scans key SHAPES anywhere in the file; the VALUE
-// policy is pk_parse re-run on the copy — the same verdict the source
-// already passed. The old JSON apiKey matcher ("anything not starting with
-// $") is gone from this site: it flagged the keyless sentinel ("no key
-// required") and blocked every copy-all run with a keyless provider. Spec
-// §4.2: the copy dies STRUCTURALLY, not by grep. The exact gate
-// construction is exercised here — under set -euo pipefail, as the
-// installer runs. What the re-run buys beyond re-testing the source:
-// pk_parse flags the classes the old JSON matcher was blind to (a non-string
-// apiKey, a $-prefixed non-reference) and catches any value corruption in
-// translate's re-serialization; secret_literal_in keeps the whole-file
-// shape scan.
 const GATE_SCRIPT =
   'set -euo pipefail\n' +
   'source "$1"\n' +
@@ -736,8 +633,6 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
       return spawnSync("bash", ["-c", GATE_SCRIPT, "gate", OWNER, SECRETS, f, direct ? "direct" : ""], { encoding: "utf8" });
     };
 
-    // The #95 shape, exactly: a keyless provider (sentinel verbatim) among
-    // env-ref providers, splash on loopback so the copy is translated.
     const good = run("good.json", { providers });
     assert.equal(good.status, 0, `gate must pass the sentinel-bearing copy: ${good.stderr}`);
     assert.match(good.stdout, /^PASS/, "a sentinel-bearing translated copy must pass the gate");
@@ -747,31 +642,19 @@ test("the copy gate passes the keyless sentinel and refuses a generic literal by
     assert.equal(copy.providers.splash.apiKey, "no key required", "the sentinel survives into the copy verbatim");
     assert.equal(copy.providers.splash.baseUrl, "http://host.docker.internal:8001/v1", "the copy is the translated one");
 
-    // A GENERIC literal (matches no token shape) must still be caught — by
-    // the pk_parse path, not by secret_literal_in: this is what proves the
-    // swap is behavior-preserving (the old JSON matcher caught it too).
     const literal = run("literal.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "hunter2" } } });
     assert.equal(literal.status, 0, "the gate must complete, not die under set -e (condition-driven capture)");
     assert.match(literal.stdout, /^REFUSE/, "a generic literal apiKey must be refused");
     assert.match(literal.stdout, /tensorx.*NOT an env-var reference/, "the refusal names the provider and the parse owner's class (#125: rendered verdict, not the TSV)");
 
-    // Realistic per-family literals must be refused BY THE GATE COMPOSITION
-    // (the old matcher caught shaped keys too; the swap must not narrow
-    // detection — these go through the full gate, not the bare matcher):
     for (const key of ["sk-proj-4fY9xQ2mLp8TnRvKwZ3aBcDd", "ghp_16CharactersXx", "github_pat_11ABCDEFG0aA", "xoxb-123456789012", "AKIAIOSFODNN7EXAMPLE"]) {
       const shaped = run("shaped.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: key } } });
       assert.match(shaped.stdout, /^REFUSE/, `a realistic literal key (${key.slice(0, 10)}…) must be refused by the gate`);
     }
 
-    // STRICTER than the old matcher, not weaker: a value starting with $
-    // slipped past the old "[^"]-not-$ shape when it was not a real env-var
-    // reference; env_var_ref_name refuses it.
     const dollar = run("dollar.json", { providers: { ...providers, tensorx: { ...providers.tensorx, apiKey: "$1x not a ref" } } });
     assert.match(dollar.stdout, /^REFUSE/, "a $-prefixed non-reference must be refused (the old matcher was blind to it)");
 
-    // Fail closed: a copy the parse owner cannot read refuses even though
-    // PK_REFUSAL_TEXT is then empty — and the gate completes rather than
-    // dying, proving the marker path is set -e-safe.
     const broken = run("broken.json", "this is not json\n", true);
     assert.equal(broken.status, 0, "the marker path must complete, not abort the run");
     assert.match(broken.stdout, /^REFUSE/, "an unparseable copy must refuse (fail closed)");

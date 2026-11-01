@@ -1,20 +1,3 @@
-// Seam: `bin/init-repo.sh --clean` uninstall completeness (issue #41, M5).
-// Behavioral tests run the REAL installer script's --clean path against
-// sandbox fixtures (git init + hand-built files in a temp dir) — never
-// against a live provisioning (the path is destructive by design and never
-// touches this repo: the fixture is passed as the REPO argument and nothing
-// escapes it).
-//
-// Spec, independent of the implementation — uninstall must "remove
-// everything the installer put in the repo":
-//   - the installer-added npm scripts `afk` + `sandcastle` are removed;
-//     user-authored script entries survive;
-//   - the root .dockerignore is removed when it only holds installer
-//     entries; user-authored lines survive (the file is only deleted when
-//     nothing else remains);
-//   - the launcher helper bin/lib/envcheck.sh (shipped to provisioned repos
-//     by #39) goes with the launchers;
-//   - README's uninstall section states the full list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -128,7 +111,6 @@ test("clean seam: clean_dockerignore removes exactly the given entries and repor
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout.trim(), "trimmed");
     assert.equal(readFileSync(f, "utf8"), "dist/\n", "only the given entries may be stripped");
-    // pure case → file removed
     writeFileSync(f, INSTALLER_ENTRIES.join("\n") + "\n");
     const r2 = spawnSync(
       "bash",
@@ -165,16 +147,9 @@ test("clean seam: clean_npm_scripts removes only afk/sandcastle from package.jso
 });
 
 test("#151: clean_npm_scripts prints EMPTY output when nothing matched — the header contract, byte-exact", () => {
-  // The contract comment promises "empty output when nothing matched"; both
-  // no-match paths used to print exactly one newline (a phantom empty name
-  // for any future consumer reading stdout directly — the sole caller hides
-  // it via command-substitution stripping). Byte-exact assertions, no trim:
-  // the existing trim-based tests stay green either way, so this pins the
-  // bytes. Case 3 pins that the fix didn't stop printing on the matched path.
   const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
   const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
   try {
-    // 1. Absent file: no output at all, exit 0.
     const absent = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", join(dir, "nope.json")], {
       encoding: "utf8",
       env: { ...process.env, LIB },
@@ -182,7 +157,6 @@ test("#151: clean_npm_scripts prints EMPTY output when nothing matched — the h
     assert.equal(absent.status, 0);
     assert.equal(absent.stdout.length, 0, `absent file must print nothing — got ${JSON.stringify(absent.stdout)}`);
 
-    // 2. Script-free package.json: no output, exit 0, file untouched on disk.
     const f = join(dir, "package.json");
     writeFileSync(f, '{"name":"x"}');
     const r = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", f], {
@@ -193,7 +167,6 @@ test("#151: clean_npm_scripts prints EMPTY output when nothing matched — the h
     assert.equal(r.stdout.length, 0, `no-match must print nothing — got ${JSON.stringify(r.stdout)}`);
     assert.equal(readFileSync(f, "utf8"), '{"name":"x"}', "a script-free package.json must be untouched");
 
-    // 3. od-style sanity: a package.json WITH afk still yields exactly "afk\n".
     const g = join(dir, "with-afk.json");
     writeFileSync(g, JSON.stringify({ scripts: { afk: "bin/afk.sh" } }, null, 2) + "\n");
     const m = spawnSync("bash", ["-c", 'source "$LIB" && clean_npm_scripts "$1"', "x", g], {
@@ -222,17 +195,7 @@ test("the clean seam is wired: the installer dispatches phase_clean; the module 
   assert.match(mod, /shipmanifest_remove/, "the shipped launcher helpers must be removed via the shipped-files module (herdrrelease.sh used to survive a hand-copied list, #59; one owner since #152 C1)");
 });
 
-// --- characterization lock (#152 phase C2): the --clean ORDER contract -----
-// The uninstall is a distinct command mode whose contract is an ORDER (the
-// C2 card): non-TTY confirm → abort; --yes → .sandcastle/ → shipped files →
-// devDependencies → npm scripts → root .dockerignore → image rmi hints →
-// done. The lock pins that sequence (green before and after the C2
-// relocation of the leg into bin/lib/clean.sh, so the move cannot silently
-// reorder destructive steps); a red result against the pre-move code is a
-// discovery — stop and investigate before moving anything.
 
-// The rich fixture: everything the leg warns about and every shipped file,
-// so each step of the order is observable in the output.
 const SHIPPED_LOCK_FILES = [
   "bin/afk.sh",
   "bin/tui.sh",
@@ -272,11 +235,8 @@ function makeLockFixture() {
 test("characterization lock: non-TTY --clean aborts with the pinned refusal and removes nothing", () => {
   const dir = makeLockFixture();
   try {
-    // spawnSync runs without a TTY — the confirm gate must demand --yes.
     const r = spawnSync("bash", [INSTALLER, "--clean", dir], { encoding: "utf8", cwd: dir });
     assert.notEqual(r.status, 0, "non-TTY --clean without --yes must abort");
-    // Byte-exact against the installer's real die() — colors included (the
-    // same fidelity rule the #160 fixture suite pinned for its die()).
     assert.equal(
       r.stderr,
       "\x1b[31mERROR:\x1b[0m --clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/).\n",
@@ -295,14 +255,9 @@ test("characterization lock: non-TTY --clean aborts with the pinned refusal and 
 test("characterization lock: --yes removal order — .sandcastle → shipped files → devDeps → npm scripts → dockerignore → image hints → done", () => {
   const dir = makeLockFixture();
   const stubDir = mkdtempSync(join(tmpdir(), "clean-docker-stub-"));
-  // Stub docker: `have docker` passes and `docker image inspect` succeeds, so
-  // both rmi hints print — the tail of the order becomes observable offline.
   writeFileSync(join(stubDir, "docker"), "#!/usr/bin/env bash\nexit 0\n");
   chmodSync(join(stubDir, "docker"), 0o755);
   try {
-    // Merged stream (2>&1): the order contract spans stdout (info) and stderr
-    // (warn) — the interleaving of the two .sandcastle warns with the removal
-    // infos is part of the pinned sequence.
     const r = spawnSync(
       "bash",
       ["-c", '"$1" --clean --yes "$2" 2>&1', "bash", INSTALLER, dir],
@@ -311,18 +266,18 @@ test("characterization lock: --yes removal order — .sandcastle → shipped fil
     assert.equal(r.status, 0, `--clean --yes failed: ${r.stdout}${r.stderr}`);
     const out = r.stdout;
     const markers = [
-      ".sandcastle/.env is being deleted",                             // 1. env warn (destructive-warning first)
-      ".sandcastle/pi-sessions/ is being deleted",                      // 2. sessions warn
-      "removed .sandcastle/",                                           // 3. scaffold removal
-      "removed bin/afk.sh (launcher",                                   // 4. shipped files (manifest order)
-      "removed bin/lib/envcheck.sh (launcher helper",                   // 5.   …libs follow the launchers
-      "removing devDependencies:",                                       // 6. devDependencies
-      "removed npm scripts:afk sandcastle",                             // 7. installer-added npm scripts
-      "removed .dockerignore (it only held installer-added entries)",    // 8. root .dockerignore
-      "docker rmi sandcastle:",                                          // 9. image rmi hints (both tags)
-      "docker rmi sandcastle:",                                          //      …second tag (search continues forward)
-      "host-side files",                                                 // 10. host note
-      "uninstall complete",                                              // 11. done
+      ".sandcastle/.env is being deleted",
+      ".sandcastle/pi-sessions/ is being deleted",
+      "removed .sandcastle/",
+      "removed bin/afk.sh (launcher",
+      "removed bin/lib/envcheck.sh (launcher helper",
+      "removing devDependencies:",
+      "removed npm scripts:afk sandcastle",
+      "removed .dockerignore (it only held installer-added entries)",
+      "docker rmi sandcastle:",
+      "docker rmi sandcastle:",
+      "host-side files",
+      "uninstall complete",
     ];
     let pos = -1;
     for (const m of markers) {
@@ -335,7 +290,6 @@ test("characterization lock: --yes removal order — .sandcastle → shipped fil
       2,
       "both image tags must get exactly one rmi hint",
     );
-    // Post-conditions of the pinned order: everything the steps claim is gone.
     assert.ok(!existsSync(join(dir, ".sandcastle")), "step 3 must have removed .sandcastle/");
     for (const f of SHIPPED_LOCK_FILES) {
       assert.ok(!existsSync(join(dir, f)), `shipped-files step must have removed ${f}`);
@@ -343,8 +297,6 @@ test("characterization lock: --yes removal order — .sandcastle → shipped fil
     assert.ok(!existsSync(join(dir, "bin", "lib")), "emptied bin/lib must not linger");
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, undefined, "npm-scripts step must have removed scripts.afk");
-    // npm install rewrites package.json and drops an emptied devDependencies
-    // object entirely — absence of the key is the pass condition too.
     assert.ok(
       !pkg.devDependencies || pkg.devDependencies["@ai-hero/sandcastle"] === undefined,
       "devDeps step must have removed @ai-hero/sandcastle",

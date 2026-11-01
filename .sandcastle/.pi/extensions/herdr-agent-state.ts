@@ -66,17 +66,13 @@ import net from "node:net";
 import fs from "node:fs";
 
 const HERDR_ENV = process.env.HERDR_ENV;
-const brokerAddr = process.env.HERDR_BROKER_ADDR; // diff item 1: "host:port"
+const brokerAddr = process.env.HERDR_BROKER_ADDR;
 const brokerToken = process.env.HERDR_BROKER_TOKEN;
 const markerPath = process.env.HERDR_CHANNEL_MARKER;
 const paneId = process.env.HERDR_PANE_ID;
-const debugPath = process.env.HERDR_FORK_DEBUG; // diff item 5: opt-in debug log on the bind mount
-const source = "custom:pi-colima"; // nominative: the broker force-rewrites source
+const debugPath = process.env.HERDR_FORK_DEBUG;
+const source = "custom:pi-colima";
 
-// Diff item 5 (spec §7, ticket #68): the prototype's diagnostic channel,
-// off by default — unset HERDR_FORK_DEBUG means no write path, and debug()
-// never runs. One line per load/state-change/dial/marker-write; failures
-// and the token value never land here.
 let debugReady = false;
 function debug(line: string): void {
   if (!debugPath) return;
@@ -87,13 +83,9 @@ function debug(line: string): void {
     }
     fs.appendFileSync(debugPath, `${Date.now()} ${line}\n`);
   } catch {
-    /* diagnostics never crash pi */
   }
 }
 
-// Channel marker (diff item 4): health surface readable from both sides of
-// the boundary. Exactly one write per transition; failures never crash pi.
-// The write is one of the fork debug log's audited events (diff item 5).
 function writeMarker(state: string): void {
   if (!markerPath) return;
   try {
@@ -117,10 +109,10 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
 
   return new Promise((resolve) => {
     let done = false;
-    let dialNote = "timeout"; // why a dial failed, for its one debug line
-    let frameBuf = ""; // diff item 6: NDJSON frames accumulated across reads
-    let acked = false; // a broker-accepted ack (hello result / relayed result) was seen
-    let resolveQueued = false; // the deferred delivered resolution is pending
+    let dialNote = "timeout";
+    let frameBuf = "";
+    let acked = false;
+    let resolveQueued = false;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const finish = (delivered: boolean) => {
       if (done) return;
@@ -133,13 +125,10 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
         markerDead = false;
         writeMarker("ok");
       }
-      // diff item 5: one line per dial — every attempt, either outcome.
       debug(`dial ${host}:${port} ${delivered ? "ok" : `fail (${dialNote})`}`);
       resolve(delivered);
     };
 
-    // diff item 1: explicit host:port parse — never pass the raw string to
-    // net.createConnection (a bare string is a unix path).
     const sep = brokerAddr!.lastIndexOf(":");
     const host = brokerAddr!.slice(0, sep);
     const port = Number(brokerAddr!.slice(sep + 1));
@@ -150,8 +139,6 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
     });
     socket.on("connect", () => {
       dialNote = "closed";
-      // diff item 2: hello auth pipelined ahead of the native frame on the
-      // same dial; the broker reads hello, verifies, then the request.
       socket.write(
         `${JSON.stringify({
           id: `hello:${Date.now()}`,
@@ -161,15 +148,6 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
       );
       socket.write(`${JSON.stringify(request)}\n`);
     });
-    // diff item 6 (#115): classify the frames, don't count bytes. The broker
-    // answers hello with `{id, result}` or `{id, error:{code}}`, and relays
-    // herdr's first response line verbatim — any `error` member means this
-    // report was NOT accepted (rejected hello, disallowed method, invalid
-    // report, upstream error), so the dial fails and the retry ladder
-    // engages. A `result` member means the broker accepted so far; the
-    // resolution is deferred one tick so an error frame arriving in the
-    // same batch (hello ack + request error are written back-to-back) or in
-    // the immediately following read still wins.
     socket.on("data", (chunk) => {
       frameBuf += chunk.toString();
       let nl;
@@ -181,7 +159,7 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
         try {
           frame = JSON.parse(line);
         } catch {
-          continue; // not a frame — keep accumulating for a parseable one
+          continue;
         }
         if (frame && typeof frame === "object" && "error" in frame) {
           dialNote = `rejected (${frame.error?.code ?? "error"})`;
@@ -204,14 +182,12 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
 }
 
 async function sendRequest(request: unknown): Promise<void> {
-  // two-strike fire-and-forget dial: unchanged from official (500ms + 1500ms).
   if (await sendRequestAttempt(request, 500)) {
     return;
   }
   if (await sendRequestAttempt(request, 1500)) {
     return;
   }
-  // diff item 4: second consecutive failed dial → one "dead" write.
   if (!markerDead) {
     markerDead = true;
     writeMarker("dead");
@@ -233,8 +209,6 @@ function nextReportSeq(): number {
   return reportSeq;
 }
 
-// diff item 3: bare state frame — no session ref merge, no
-// pane.report_agent_session anywhere (sole broker ownership).
 function sendState(state: AgentState, message?: string, seq = nextReportSeq()): Promise<void> {
   return sendRequest({
     id: `${source}:${Date.now()}:${Math.random().toString(36).slice(2)}`,
@@ -282,9 +256,6 @@ async function drainStateQueue(): Promise<void> {
 
 export default function (pi) {
   if (!enabled()) {
-    // diff item 5: the load line fires whether or not the channel is on —
-    // a DISABLED line in the opt-in debug log is itself the diagnosis
-    // (values shown as set/UNSET; the token's value is never logged).
     debug(
       `DISABLED env=${HERDR_ENV} addr=${brokerAddr ? "set" : "UNSET"} token=${brokerToken ? "set" : "UNSET"} pane=${paneId ? "set" : "UNSET"}`,
     );
@@ -339,15 +310,11 @@ export default function (pi) {
   });
 
   pi.on("session_start", async (event, ctx) => {
-    // TUI only: RPC/JSON/print modes are headless (no PTY herdr can display),
-    // and RPC still reports hasUI=true, so mode is the reliable gate.
     if (ctx?.mode !== "tui") {
       debug(`session_start mode=${ctx?.mode} — not TUI, inert`);
       return;
     }
     rootSession = true;
-    // diff item 3: no session-ref reporting here — the broker owns it (§4.3).
-    // A reload can replace this extension mid-run without emitting another agent_start.
     agentActive = ctx?.isIdle?.() === false;
     publishState(true);
   });

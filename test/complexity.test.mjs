@@ -1,34 +1,3 @@
-// Seam: the scanner CLI, `python3 bin/lib/graphscan.py [ROOT]` (#136) — the
-// shell module graph the review loop measures. Two layers live in this file:
-//
-// 1. THE GROUND-TRUTH CORPUS (test/fixtures/graphscan/<case>/): tiny
-//    two-module trees that ARE the §3.2 hazards. Each case must fail against
-//    a naive scanner (function-name grep, no comment stripping, no source
-//    handling, collisions silently resolved to first owner, self-edges
-//    emitted) — that is what makes them ground truth rather than tautology:
-//    - comment-mention:  a name in a COMMENT is not a call → no edge
-//    - source-idioms:    both `source "$SCRIPT_DIR/lib/b.sh"` and the
-//                        line-continued `source bin/lib/b.sh \` resolve
-//    - function-level-edge: a cross-module prefixed call with no `source`
-//                          still resolves through the defining module
-//    - name-collision:   two modules defining the same function name → the
-//                        scanner exits non-zero naming both definitions
-//                        (loud failure, never guess)
-//    - self-edge:        a module calling its own function → no edge
-//
-// 2. THE GATE (A1–A4) over the committed .complexity-baseline.json: any
-//    cycle fails (zero tolerance, unbaselined); a module's Ce above its
-//    A2_fanout budget fails; depth above its A3_depth budget fails; an edge
-//    absent from A4_edges fails. A module absent from the baseline passes
-//    with an `unbudgeted` line (edges still gate via A4); a baseline entry
-//    no longer violated passes with a `baseline can shrink` notice. ALL
-//    violations are enumerated, then the gate fails. Violation identity is
-//    (rule, module) or (rule, from, to) — never line numbers, no timestamp.
-//    Churn is history-shaped (note §2.4): never in the baseline, never gated.
-//
-// Misses: runtime behavior of the measured modules (needs docker) — this
-// file measures shape, not behavior. No network: the scanner is stdlib-only
-// and the churn tier reads local git history only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -52,9 +21,6 @@ function scanJson(root) {
 
 const fixture = (name) => join(FIXTURES, name);
 
-// ---------------------------------------------------------------------------
-// 1. Ground-truth corpus — the §3.2 hazards
-// ---------------------------------------------------------------------------
 
 test("comment-mention: a name in a comment is not a call — no edge", () => {
   const scan = scanJson(fixture("comment-mention"));
@@ -132,10 +98,6 @@ test("the human table prints the note's §4 shape and summary line", () => {
   );
 });
 
-// ---------------------------------------------------------------------------
-// 2. The gate (A1–A4) — evaluate() is the test-side ratchet; the scanner
-//    only measures. Synthetic cases below prove each rule's failure output.
-// ---------------------------------------------------------------------------
 
 function evaluateGate(scan, baseline) {
   const rules = baseline.rules;
@@ -154,7 +116,7 @@ function evaluateGate(scan, baseline) {
       violations.push(`A2 fan-out: ${name} Ce ${m.ce} > budget ${a2} — point dependencies toward stability or consolidate`);
     }
     const a3 = rules.A3_depth[name];
-    if (a3 === undefined) continue; // unbudgeted line already emitted
+    if (a3 === undefined) continue;
     if ("loc_per_fn" in a3) {
       if (m.depth.loc_per_fn === undefined) {
         violations.push(`A3 depth: ${name} shape changed (loc_per_fn budgeted, now loc ${m.depth.loc}) — re-derive deliberately (npm run complexity:rebaseline)`);
@@ -201,7 +163,7 @@ test("the committed baseline gates the current tree — all violations enumerate
 });
 
 test("A4: a synthetic new cross-module edge fails the gate; deleting one passes with a shrink notice (#136 AC3)", () => {
-  const scan = scanJson(fixture("function-level-edge")); // real scan with edge a→b
+  const scan = scanJson(fixture("function-level-edge"));
   const noA4 = { rules: { A1_cycles: [], A2_fanout: { a: 1, b: 0 }, A3_depth: {}, A4_edges: [] } };
   const withA4 = { rules: { ...noA4.rules, A4_edges: [["a", "b"]] } };
   assert.ok(
@@ -242,8 +204,6 @@ test("A2/A3: over-budget Ce and depth produce one line each — rule, module, cu
     violations.some((v) => /^A3 depth: a loc_per_fn .* > budget 1 — /.test(v)),
     `A3's line must name rule, module, current depth and budget: ${violations.join("; ")}`,
   );
-  // a breaches both its budgets (Ce 1 > 0, loc_per_fn 2 > 1); b's budgets are
-  // exactly met — not violations. Enumeration, not first-hit: both lines out.
   assert.equal(violations.length, 2, "every violation must be enumerated, not just the first");
 });
 
@@ -301,6 +261,6 @@ test("npm run complexity:rebaseline round-trips byte-stably on an unchanged tree
       "regenerating the baseline changed bytes on an unchanged tree — the scanner is nondeterministic or the tree moved; inspect the diff before re-blessing",
     );
   } finally {
-    writeFileSync(BASELINE, before); // keep the tree byte-clean even on failure
+    writeFileSync(BASELINE, before);
   }
 });

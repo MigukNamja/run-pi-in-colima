@@ -1,19 +1,3 @@
-// Seam: bin/init-repo.sh option parsing (issue #45, M15).
-// A value-taking option given as the FINAL argument (`bin/init-repo.sh
-// --model`) crashed inside bash itself — `line N: $2: unbound variable`
-// (set -u) — instead of dying with a proper, readable error on a CLI surface
-// the README documents.
-//
-// Spec, independent of the implementation:
-//   - each of the four value-taking options (--model, --thinking,
-//     --template, --issue-tracker) as the last argument exits non-zero with
-//     a clear "needs a value" message and NO unbound-variable crash trace;
-//   - normal usage is unchanged: `--model <value> <repo>` consumes the value
-//     and proceeds into the installer's normal validation (here: a plain
-//     non-git temp dir → the usual "not a git repository" die).
-//
-// Safe to drive the REAL installer: the arg loop runs before any writes and
-// before the docker/.env gates — every case here ends in a die/usage exit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -34,7 +18,7 @@ for (const flag of ["--model", "--thinking", "--template", "--issue-tracker"]) {
 }
 
 test("normal usage unchanged: --model <value> <repo> consumes the value and validates normally", () => {
-  const dir = mkdtempSync(join(tmpdir(), "argparse-")); // deliberately NOT a git repo
+  const dir = mkdtempSync(join(tmpdir(), "argparse-"));
   try {
     const r = spawnSync("bash", [INSTALLER, "--model", "glm-x", dir], { encoding: "utf8" });
     assert.notEqual(r.status, 0);

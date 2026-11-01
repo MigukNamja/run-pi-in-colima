@@ -1,10 +1,3 @@
-// Seam: the user-facing documentation duties of the secure two-way Herdr
-// channel (spec docs/specs/secure-herdr-channel.md §9, build ticket #68).
-// Every §9 duty must live somewhere a user will find (README's "Herdr pane
-// reporting" section) and carry its spec-section trace; the troubleshooting
-// pointer must reach the ground-truth note's failure-modes table; the two
-// log surfaces (the always-on broker audit trail, the opt-in fork debug
-// log) must be findable with their paths and the opt-in instructions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -68,8 +61,6 @@ test("§7 observability surfaces: the broker audit trail and the opt-in fork deb
 test("§9 troubleshooting: the pointer reaches the ground-truth note's failure-modes table", (t) => {
   const md = readme();
   assert.match(md, /failure-modes table in\s+docs\/research\/herdr-agent-detection-in-colima\.md/, "the pointer names the note");
-  // docs/research/ is host-local (gitignored): a clone has the pointer but not
-  // the note, so the on-disk half degrades to a diagnostic instead of a fail.
   if (!existsSync(GT_NOTE)) {
     t.diagnostic(`ground-truth note is host-local, not checked in: ${GT_NOTE}`);
     return;

@@ -1,14 +1,3 @@
-// Static source-shape assertions for bin/init-repo.sh — the installer cannot
-// be executed offline (destructive; needs real keys, docker, GitHub), so its
-// risky idioms are pinned at the source level (precedent:
-// test/clean.test.mjs reads a script as text and asserts its shape).
-//
-// This file guards the predictable-/tmp-path class (#150, bug hunt F4): the
-// pi-list smoke probe used to redirect through /tmp/init-pi-list.$$ — a
-// PID-guessable path in world-writable /tmp, so a local user could pre-create
-// a symlink there and turn the redirect into an arbitrary-write primitive
-// (classic CWE-377). The fix captures the path once with mktemp; these
-// assertions pin the shape and the whole class, not just the one instance.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,8 +14,6 @@ test("#150: the pi-list probe uses mktemp — no /tmp/init-pi-list.$$ literal re
 });
 
 test("#150: the pi-list probe captures its output path via mktemp with the TMPDIR fallback", () => {
-  // #152 C4: the probe moved (byte-verbatim) into the interactive build
-  // phase module — the pin follows the code.
   const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.ok(
     ibuild.includes('mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX"'),

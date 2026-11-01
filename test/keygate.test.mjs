@@ -1,31 +1,3 @@
-// Seam: the key gate at the two launcher entry points (issue #57, M16).
-// bin/tui.sh used to preflight .env with a naive grep — a quoted placeholder
-// (`KEY="PASTE_…"`) sailed past it and surfaced later as a 401 (or a silent
-// in-container gh auth miss), while bin/afk.sh applied the gate module's
-// fail-closed classification. Both launchers now source bin/lib/envcheck.sh
-// and require both keys via env_require_key — one rule, three thin adapters
-// (installer gate, AFK launcher, interactive launcher).
-//
-// Spec, independent of the implementation:
-//   - refusal matrix (BOTH launchers): missing GREENPT_API_KEY, quoted/padded
-//     placeholder GREENPT_API_KEY, missing GH_TOKEN, placeholder GH_TOKEN —
-//     each refusal names the key, states the reason and the fix, and never
-//     echoes the value;
-//   - the refusal happens BEFORE any image build (the npx stub never logs a
-//     build on a bad .env);
-//   - with a valid .env the preflight passes and launch proceeds (the runner
-//     is exec'd, no build);
-//   - the refusal text is identical between the AFK and interactive launchers
-//     (single-sourced in the module);
-//   - structural: the installer's launcher template sources the module and
-//     requires both keys; the naive grep is gone from template and committed
-//     launcher; committed launcher copies match the RENDERED template bytes
-//     (the required-key names are baked at render time from the parse owner,
-//     #90).
-//
-// Tests spawn the real launcher bytes offline: stubbed docker/npx on PATH,
-// the shipped module copied into a sandbox repo, hash-matched build inputs so
-// the valid case skips the build. No docker, no live provisioning.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
@@ -45,22 +17,13 @@ const PIMIRROR = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh")
 const NODEDEPS = resolve(import.meta.dirname, "..", "bin", "lib", "nodedeps.sh");
 const TSNAME = resolve(import.meta.dirname, "..", "bin", "lib", "tsname.sh");
 const AFKSYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
-const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");   // #179: the launcher tail pipes through it
-const AFKREPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh"); // #181: the launcher sources the run-end report
-const AFKLOGROTATE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh"); // #233: the launcher sources the success-path rotation
+const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
+const AFKREPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh");
+const AFKLOGROTATE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
-// #92 shape: the agent line carries the QUALIFIED reference (resolved at
-// install time); the launchers never parse it, but the fixture stays honest.
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
-// ADR-0010: both launchers re-pin the pi CLI + package versions from the
-// host at launch (host = source of truth), so the fixture Dockerfiles carry
-// the real pinned shape — with the stub `pi` below (9.9.9) the re-pin is an
-// idempotent no-op and the seeded hashes stay valid. The launchers also
-// refuse a stale render stamp, so the fixture carries the CURRENT template
-// hashes (computed live — the stamp-freshness test in pimirror.test.mjs
-// enforces that the shipped constants match these same templates).
 const tplSha = (tpl) => createHash("sha256").update(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "tpl", tpl))).digest("hex");
 const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
@@ -74,8 +37,6 @@ const DF_AFK =
   "RUN npm install -g @earendil-works/pi-coding-agent@9.9.9\n" +
   "COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh\n" +
   stamp("Dockerfile.afk.tpl");
-// ADR-0007: the entrypoint script is an image input (hashed with the
-// Dockerfile) and its existence is pre-checked by both launchers.
 const EPI = "#!/bin/sh\nexec \"$@\"\n";
 const MODELS = JSON.stringify({
   providers: {
@@ -85,78 +46,51 @@ const MODELS = JSON.stringify({
   },
 });
 
-// The valid-launch arrangement: image inspect (stub) says the image exists and
-// the hash files match the inputs, so build-if-needed skips the build and the
-// launcher execs the runner (stubbed npx).
 function sandbox(envContent) {
   const dir = mkdtempSync(join(tmpdir(), "keygate-"));
-  // #158: the launcher now carries a launch-time sync preflight — the fixture
-  // must be a launch-safe clone (clean git repo). Untracked fixture files are
-  // deliberately left untracked: --untracked-files=no must not refuse them.
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));
-  // ADR-0010: the launchers probe `pi --version` for the host pin — stub it
-  // (the docker/gh stubs' dir is PATH-first) so the re-pin is deterministic.
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "pi"), 0o755);
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
   chmodSync(join(dir, "bin", "afk.sh"), 0o755);
-  // The shipped module + seam the way the installer provisions them.
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
   copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh"));
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
-  copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));   // #242: the launcher sources it before the name block
-  copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));   // #162: the launcher sources it before the run
-  copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));     // #179: the launcher tail pipes through it
-  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); // #181: the launcher sources the run-end report
-  copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh")); // #233: the launcher sources the success-path rotation
-  // Stubs: docker (preflight + image inspect always succeed) and npx (records
-  // every invocation — build or runner — and succeeds).
+  copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));
+  copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));
+  copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));
+  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
+  copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   const dockerStub = join(dir, "stub", "docker");
   const npxStub = join(dir, "stub", "npx");
   writeFileSync(dockerStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nexit 0\n');
   writeFileSync(npxStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\nexit 0\n');
   chmodSync(dockerStub, 0o755);
   chmodSync(npxStub, 0o755);
-  // Provisioned runner inputs (parsed for the image tag; hashed for the build
-  // skip — same formula the launchers use).
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
   writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
-  // #218: a provisioned repo's .sandcastle/ carries the AFK runtime modules
-  // (the launchers' runtime-module die reads the fixture as pre-fix otherwise).
-  // Real tracked bytes — the same shape the ship step lands.
   for (const mod of ["afklock.mjs", "afksync.mjs"]) {
     copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", mod), join(dir, ".sandcastle", mod));
   }
-  // ADR-0010: the launchers probe $HOME/.pi/agent/npm for the host's package
-  // versions — the fake HOME carries the same versions the fixture Dockerfiles
-  // pin (9.9.9), so the launch-time re-pin is an idempotent byte no-op.
   const home = join(dir, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access", "package.json"), JSON.stringify({ name: "pi-web-access", version: "9.9.9" }) + "\n");
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
-  // Hash inputs are Dockerfile + entrypoint.sh (ADR-0007 — config is not an
-  // image input). The pi-state manifests (#153) are recorded the same way the
-  // launcher records them after a verified build — via the module itself (a
-  // deterministic pi stub supplies the version), so build-if-needed + the
-  // pi-state gate both skip and the runner is exec'd.
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
   const piStub = join(dir, "stub", "pi");
-  // The stub must report the SAME version the fixture Dockerfiles pin (9.9.9):
-  // the launcher re-pins before hashing, and a differing version would rewrite
-  // the pinned bytes → hash mismatch → a build instead of the exec assertion.
   writeFileSync(piStub, '#!/usr/bin/env bash\nprintf "%s\\n" "9.9.9"\n');
   chmodSync(piStub, 0o755);
   spawnSync(
@@ -170,11 +104,6 @@ function sandbox(envContent) {
     ],
     { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
-  // #219: every fixture .env carries a real-shaped TAILSCALE_AUTHKEY by
-  // default — bin/tui.sh requires it (the launcher-scoped gate), so the
-  // pre-existing refusal-matrix tests must not trip over the NEW gate. A
-  // test that exercises the TAILSCALE_AUTHKEY gate itself passes its own
-  // content (or strips the line) explicitly.
   if (typeof envContent === "string" && !/^TAILSCALE_AUTHKEY=/m.test(envContent)) {
     envContent += "TAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n";
   }
@@ -190,9 +119,6 @@ function setEnv(dir, envContent) {
 }
 
 function launch(dir, script) {
-  // ADR-0010: the launchers probe $HOME/.pi/agent/npm for the host's package
-  // versions — isolate HOME into the fixture (with a matching npm tree) so
-  // the re-pin is deterministic and the seeded hashes stay valid.
   const home = join(dir, "home");
   return spawnSync("bash", [join(dir, "bin", script)], {
     encoding: "utf8",
@@ -207,11 +133,6 @@ function launch(dir, script) {
   });
 }
 
-// The refusal BLOCK, with ANSI coloring stripped (afk.sh's own dies render
-// red; the module's env_die is plain — the TEXT is what must match). Since
-// #126 the module's refusals can span lines (collect-all provider-key lists,
-// the agreement buckets), so the helper returns the ERROR: line plus its
-// continuation lines up to the next blank line.
 const refusalLine = (r) => {
   const lines = (r.stderr || "")
     .split("\n")
@@ -224,7 +145,6 @@ const refusalLine = (r) => {
 };
 const npxLog = (dir) => (existsSync(join(dir, "npx.log")) ? readFileSync(join(dir, "npx.log"), "utf8").trim().split("\n").filter(Boolean) : []);
 
-// --- the refusal matrix, driven on the real launcher bytes ------------------
 
 const CASES = [
   {
@@ -288,13 +208,6 @@ for (const c of CASES) {
   });
 }
 
-// --- empty-string apiKey: launcher parity with the installer (#113) --------
-// The installer's parse owner refuses an empty-string credential
-// (empty_credential — pi rejects the entire file at run start). The AFK
-// launcher's baked-copy collector treated "" as "no credential declared",
-// so a hand-edited models.json passed the gate, got baked and failed only
-// at AFK run start — fail-late where the GLOSSARY promises fail-early.
-// The keyless sentinel and an absent apiKey field stay verbatim, non-fatal.
 
 const MODELS_EMPTY_ZETA = JSON.stringify({
   providers: {
@@ -327,8 +240,6 @@ test("#113: empty-string apiKey on a third provider refuses BEFORE any build (re
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
-    // Stale hash → the launcher WOULD take the build branch; the refusal must
-    // preempt it (that is the fail-early promise under test).
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -347,9 +258,6 @@ test("#113: empty-string apiKey on a third provider refuses BEFORE any build (re
 });
 
 test("#113: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
-  // greenpt.apiKey = "" starves the DECLARED collector, so the three-way
-  // equality would refuse with its misleading refs message; the precise
-  // empty-string check must win (it runs first).
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
@@ -368,10 +276,6 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
-    // Keep the build-skip honest: the image hash covers Dockerfile.afk +
-    // entrypoint.sh (ADR-0007: config is mounted, never an input), exactly as
-    // the launcher computes it — otherwise the build branch (and its smoke
-    // test against the docker stub) would fire.
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -382,21 +286,11 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
   }
 });
 
-// --- TUI launcher empty-string parity with #113 (sibling adapter, #124) ----
-// Same value class as the AFK hole 6f27ffb fixed: tui.sh's DECLARED
-// collector treats "" as "no credential declared", so an empty-string
-// apiKey passed the only check it had (the three-way equality) — either
-// starving it into the misleading refs message (expected provider) or
-// baking the broken file and failing at interactive start (third
-// provider). The refusal runs BEFORE any image build, with the #113
-// wording; soft shapes stay verbatim, non-fatal.
 
 test("#124: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at TUI start)", () => {
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
-    // Stale hash → the launcher WOULD take the build branch; the refusal must
-    // preempt it (that is the fail-early promise under test).
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -433,10 +327,6 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
-    // Keep the build-skip honest: the image hash covers Dockerfile +
-    // entrypoint.sh (ADR-0007: config is mounted, never an input), exactly as
-    // the launcher computes it — otherwise the build branch (and its smoke
-    // test against the docker stub) would fire.
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -447,16 +337,12 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
   }
 });
 
-// --- .env 0600: fail-closed launcher parity (#126, promoting #114) ---------
-// The installer repairs (chmod 600 every run); the launchers cannot edit
-// .env, so they REFUSE via the module's env_check_permissions — same rule,
-// same wording, three adapters.
 
 test("#126: a non-0600 .env refuses the launch at BOTH launchers (was warn-only, #114)", () => {
   for (const script of ["afk.sh", "tui.sh"]) {
     const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
     try {
-      chmodSync(join(dir, ".sandcastle", ".env"), 0o644); // world-readable: the hygiene the rule exists for
+      chmodSync(join(dir, ".sandcastle", ".env"), 0o644);
       const r = launch(dir, script);
       assert.equal(r.status, 1, `${script} must refuse a world-readable .env; stderr: ${r.stderr}`);
       const line = refusalLine(r);
@@ -489,22 +375,11 @@ test("#126: the two launchers' 0600 refusals are word-identical (module-owned, c
   }
 });
 
-// --- #219: the launcher-scoped gate at the two entry points -----------------
-// TAILSCALE_AUTHKEY is REQUIRED by bin/tui.sh (its sandbox joins the tailnet)
-// and required-by-NONE in bin/afk.sh (D5: afk.sh excluded — the AFK image
-// ships no tailscale). Same .env, opposite outcomes: the tui launcher
-// refuses pre-build with the module's canonical wording; the AFK launcher
-// proceeds to exec the runner. That asymmetry IS the launcher-scoping
-// contract; the module-level wording tests live in envcheck.test.mjs.
 
 test("#219: missing TAILSCALE_AUTHKEY refuses bin/tui.sh BEFORE any build — value never echoed", () => {
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
   try {
-    // Explicit .env WITHOUT the key — overrides sandbox()'s default append
-    // (which exists so the pre-#219 tests don't trip over the new gate).
     setEnv(dir, "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
-    // Stale hash → the launcher WOULD take the build branch; the refusal must
-    // preempt it (fail-early, D3).
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -533,7 +408,6 @@ test("#219: the SAME .env launches bin/afk.sh — the key is required by the tui
   }
 });
 
-// --- valid .env: preflight passes, launch proceeds exactly as before --------
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
   const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
@@ -560,9 +434,6 @@ test("valid keys → tui.sh passes the gate and execs the runner (no build)", ()
 });
 
 test("#126: an absent .env refuses the launch at BOTH launchers with the module's absent-file wording", () => {
-  // env_check_permissions owns the absent-file refusal in both adapters —
-  // one canonical wording (was: afk.sh's own die + tui.sh's first-missing-key
-  // classification).
   const expected = /missing — copy \.sandcastle\/\.env\.example/;
   for (const script of ["afk.sh", "tui.sh"]) {
     const dir = sandbox(null);
@@ -578,30 +449,16 @@ test("#126: an absent .env refuses the launch at BOTH launchers with the module'
   }
 });
 
-// --- structural guards: template ↔ committed launcher ------------------------
 
 function templateBody() {
   return readFileSync(TPL_TUI_SH, "utf8");
 }
 
-// #138: the lockstep renders need provider names, and `.sandcastle/models.json`
-// is machine-local (gitignored). The committed fixture is the canonical shape;
-// a provisioned checkout renders from its own file too, so neither can drift.
 function modelsCandidates(root) {
   return [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
 }
 
 test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
-  // #90: the template's required-key list is a placeholder baked at render
-  // time from the parse owner (bin/lib/providerkeys.sh). Render with the
-  // names the owner derives from THIS repo's own models.json — the same
-  // value the installer would pass — and require byte equality with the
-  // committed launcher (the old raw-bytes pin, carried to the new seam).
-  //
-  // #138: models.json is gitignored, so a fresh clone has none and the suite
-  // went red on a clean checkout. The committed fixture carries the canonical
-  // shape, and BOTH files are rendered where both exist — so the fixture
-  // cannot drift from the launcher the installer actually ships.
   const candidates = modelsCandidates(ROOT);
   assert.ok(candidates.length > 0, "no models.json to render from — the committed fixture must exist");
   for (const models of candidates) {
@@ -631,9 +488,6 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
 test("template + committed launcher: gate module sourced, every copied key required, naive grep gone", () => {
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
-  // The template takes the provider names from the render value (#90); the
-  // committed launcher carries the rendered (this repo's) names. The checks
-  // themselves are module-owned calls in a fixed order (#126).
   assert.match(body, /env_require_provider_keys "\$ENVF" __PROVIDER_KEY_NAMES__/, "the template must bake the names from PROVIDER_KEY_NAMES");
   assert.match(body, /env_assert_key_agreement "\$MODELS" __PROVIDER_KEY_NAMES__/, "the template must call the module-owned agreement check (#126)");
   assert.ok(!body.includes("env_require_provider_keys \"$ENVF\" GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
@@ -658,12 +512,6 @@ test("committed bin/afk.sh (the other adapter) also requires every copied key vi
   assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });
 
-// --- ADR-0010 render-stamp guard, launcher level ----------------------------
-// The unit tests (test/pimirror.test.mjs) prove pimirror_stamp_ok's rc and
-// message; this proves the LAUNCHER wiring: a stale or missing stamp must
-// refuse the launch with the re-provision remedy BEFORE the re-pin, the hash
-// gate, docker, or the runner — the exact ordering that makes the guard
-// able to catch a pull that changed a template without a re-provision.
 test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin or build", () => {
   for (const [label, content] of [
     ["stale stamp (foreign template hash)", DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64))],
@@ -677,8 +525,6 @@ test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin 
       assert.match(r.stderr, /rendered from an older template/, `${label}: the refusal names the drift`);
       assert.match(r.stderr, /bin\/init-repo\.sh/, `${label}: the refusal carries the remedy`);
       assert.deepEqual(npxLog(dir), [], `${label}: no build, no runner — the refusal precedes everything`);
-      // The seeded Dockerfile bytes must be untouched: the refusal fires
-      // before pimirror_refresh could rewrite the install lines in place.
       assert.equal(readFileSync(join(dir, ".sandcastle", "Dockerfile"), "utf8"), content, `${label}: no re-pin happened either`);
     } finally {
       rmSync(dir, { recursive: true, force: true });

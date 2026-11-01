@@ -31,13 +31,12 @@ const SKILL_PARAMS = Type.Object({
 	}),
 });
 
-// Allowlist; rejects traversal shapes outright. `-` matters: grill-with-docs etc.
 const NAME_RE = /^[a-z0-9][a-z0-9._-]*$/;
 
 export default function skillToolExtension(pi: ExtensionAPI) {
 	const roots = (): string[] =>
 		[
-			join(process.cwd(), ".agents", "skills"), // project first: local overrides global
+			join(process.cwd(), ".agents", "skills"),
 			join(homedir(), ".agents", "skills"),
 		].filter((dir) => existsSync(dir));
 
@@ -77,7 +76,6 @@ export default function skillToolExtension(pi: ExtensionAPI) {
 					const path = join(root, name, "SKILL.md");
 					if (existsSync(path)) {
 						try {
-							// Containment: refuse symlinks that escape the skills root.
 							const real = realpathSync(path);
 							if (!real.startsWith(realpathSync(root))) {
 								return {
@@ -120,7 +118,6 @@ export default function skillToolExtension(pi: ExtensionAPI) {
 	try {
 		register();
 	} catch (err) {
-		// Never take down the extension host over this shim.
 		console.error("[skill-tool] registration failed:", err);
 	}
 }

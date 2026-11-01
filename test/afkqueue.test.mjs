@@ -1,27 +1,3 @@
-// #260 — the host-side ticket-queue loop (.sandcastle/afkqueue.mjs), tested
-// against real git in tmp clones (the afksyncrunner way) with a fake run()
-// and a fake gh.
-//
-// The queue loop is the launcher's core since #260: one invocation = a
-// sequence of one-ticket sessions, each followed by a boundary — the #18
-// errored-turn guard, the end-of-run sync, and the close-implies-merged
-// closure derived from the `#N:` subjects that reached the host branch.
-// Asserted here, against the REAL afksync.mjs boundary (the module is
-// exercised, not re-implemented): the pick rule (lowest open ready-for-agent,
-// blockers closed, not tried, `#N:` not already on main); the skip invariant
-// (a session that lands nothing skips — no sync, no close, the ticket stays
-// open, the invocation moves on); the absorb protocol (non-ff refusal → the
-// next session merges main into staging, one attempt, a still-refusing absorb
-// stops the invocation non-zero); stranded startup (a refused previous
-// boundary absorbs before any pick); AFK_MAX_TICKETS; the closure hook
-// (idempotent, fail-soft, merge sha in the comment); the per-session #18
-// guard (an errored final turn still syncs and closes, then exits 1); the
-// rejected-run reconcile path; GH_TOKEN hygiene (the token rides only the
-// spawned gh's env object and never the prompt); and the summary line.
-//
-// Misses: the real runner package (run() is injected); the real gh binary
-// (faked per call shape — the wiring pins in afksyncrunner.test.mjs and the
-// straggler tests cover the real CLI's end).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -42,8 +18,6 @@ import { STAGING_BRANCH } from "../.sandcastle/afksync.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const BRANCH = STAGING_BRANCH;
 
-// A tmp clone with the committed sync module in place (endOfRunSync execs
-// <root>/bin/lib/afksync.sh), one base commit, and staging helpers.
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "afkqueue-"));
   const git = (args) => {
@@ -81,12 +55,8 @@ function fixture() {
       const r = spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" });
       return r.status === 0 ? r.stdout.trim() : null;
     },
-    // one commit on the staging branch (created from main's tip when absent)
     commitStaging: (subject) => commitOn(BRANCH, subject),
-    // one commit on main (main moved under the run / after a stranded branch)
     commitMain: (subject) => commitOn("main", subject),
-    // commits a FIXED filename with given content — two sides touching the
-    // same file are how a fixture produces a true merge-tree conflict
     commitFixed: (ref, subject, content) => {
       if (spawnSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" }).status === 0) {
         git(["checkout", "-q", ref]);
@@ -100,9 +70,6 @@ function fixture() {
       git(["checkout", "-q", "main"]);
       return tip;
     },
-    // the absorb session's job, done properly: merge main INTO staging and
-    // resolve shared.txt by hand (a plain `git merge` would conflict and
-    // leave MERGE_HEAD dangling)
     absorbResolved: () => {
       git(["checkout", "-q", BRANCH]);
       const r = spawnSync("git", ["-C", dir, "merge", "main", "-m", "absorb: merge main into staging"], { encoding: "utf8" });
@@ -121,11 +88,6 @@ function collector() {
   return { stream: { write: (s) => chunks.push(s) }, text: () => chunks.join("") };
 }
 
-// A fake gh recording every call. issues: the open ready-for-agent queue
-// (a created merge-blocked bug is appended here so later list calls see it);
-// blocked: number → blocked_by; states: number → "OPEN"/"CLOSED" (default
-// OPEN); failView/failClose/failCreate: numbers (or the flag) whose calls
-// throw. Creates/comments/edits are recorded on the returned function.
 function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [], failCreate = false } = {}) {
   const calls = [];
   const closes = [];
@@ -197,9 +159,6 @@ function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClo
   return gh;
 }
 
-// A fake run(): one handler per session (last repeats). Handlers get the
-// prompt; by default a session does nothing (lands nothing → the skip
-// invariant). prompts[] records every prompt the launcher generated.
 function fakeRun(h, handlers = [], prompts = [], result = null) {
   let i = 0;
   return async ({ prompt }) => {
@@ -236,18 +195,11 @@ async function runQ(h, { gh, run, agent, maxTickets, suiteGate, outC = collector
   }
 }
 
-// Suite-gate fakes for the #267 gated reconcile merge tests. The gate runs
-// in a throwaway worktree of the fixture clone; `true`/`false` are the
-// real binaries — no package.json needed.
 const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
 const redGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["false"], timeoutSecs: 5 };
 
-// --- the pick rule ---------------------------------------------------------------
 
 test("#260 pick: lowest-numbered open ready-for-agent issue wins; blocked and tried tickets are skipped; an empty queue drains", async () => {
-  // The landed-subjects scan must see a fixture root, never the host's real
-  // history — once "#260:" reached main, a bare pickNext filtered #260 as
-  // already-landed and this test failed wherever it ran (the #264 disclosure).
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 261, title: "b" }, { number: 260, title: "a" }, { number: 262, title: "c" }], blocked: { 261: 2 } });
@@ -282,7 +234,6 @@ test("#260 pick: an issue whose `#N:` subject already reached main is never re-p
   }
 });
 
-// --- one landed session, end to end ---------------------------------------------
 
 test("#260 queue: a landed session closes its issue with the merge sha and drains; the summary line pins the vocabulary", async () => {
   const h = fixture();
@@ -310,14 +261,13 @@ test("#260 queue: a landed session closes its issue with the merge sha and drain
   }
 });
 
-// --- the skip invariant ----------------------------------------------------------
 
 test("#260 skip invariant: a session that lands nothing skips — no sync, no close, the ticket stays open, the loop moves on", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 300, title: "needs a human decision", body: "unlandable" }] });
     const prompts = [];
-    const run = fakeRun(h, [], prompts); // the agent blocks: no commits at all
+    const run = fakeRun(h, [], prompts);
     const { r, out, err } = await runQ(h, { gh, run });
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 0, skipped: 1, absorbed: 0, failed: 0 });
@@ -332,7 +282,6 @@ test("#260 skip invariant: a session that lands nothing skips — no sync, no cl
   }
 });
 
-// --- the gated reconcile merge (the #267 boundary) and the absorb protocol ------
 
 test("#267 boundary: a clean non-ff reconcile-merges at the boundary itself — no agent session spent, the ticket closes via the reconcile", async () => {
   const h = fixture();
@@ -404,7 +353,7 @@ test("#260 absorb: one attempt — an absorb session that still refuses stops th
         h.commitFixed(BRANCH, "#260: the ticket work", "staging\n");
         h.commitFixed("main", "main moved under the run", "main\n");
       },
-      () => {}, // the absorb session does nothing → the conflict persists
+      () => {},
     ]);
     const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
     assert.equal(r.exitCode, 1);
@@ -434,7 +383,7 @@ test("#267 repair: a suite-gate refusal gets exactly one repair session, then st
         h.commitStaging("#260: the ticket work");
         h.commitMain("main moved under the run");
       },
-      () => {}, // the repair session does nothing → the boundary refuses again (budget spent)
+      () => {},
     ], prompts);
     const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
     assert.equal(r.exitCode, 1);
@@ -477,7 +426,6 @@ test("#267 sweep: a merge-blocked bug whose recorded tip has landed closes at th
   }
 });
 
-// --- stranded startup --------------------------------------------------------------
 
 test("#260 stranded startup: a strand the boundary cannot reconcile (a true conflict) absorbs BEFORE any pick; its ticket closes at that boundary", async () => {
   const h = fixture();
@@ -505,8 +453,8 @@ test("#260 stale staging branch: an already-merged tip is best-effort deleted an
   const h = fixture();
   try {
     h.commitStaging("#260: synced long ago");
-    h.git(["merge", "--ff-only", BRANCH]); // the boundary that landed the tip: main fast-forwards onto it
-    h.commitMain("main moved on past the synced tip"); // staging's tip is now an ancestor of main
+    h.git(["merge", "--ff-only", BRANCH]);
+    h.commitMain("main moved on past the synced tip");
     const before = stagingStranded(h.dir);
     assert.equal(before.stranded, false);
     assert.equal(before.stale, true);
@@ -518,7 +466,6 @@ test("#260 stale staging branch: an already-merged tip is best-effort deleted an
   }
 });
 
-// --- AFK_MAX_TICKETS ---------------------------------------------------------------
 
 test("#260 AFK_MAX_TICKETS: the cap bounds ticket sessions per invocation; natural end, exit 0", async () => {
   const h = fixture();
@@ -555,7 +502,6 @@ test("#260 AFK_MAX_TICKETS: the env var feeds the default (0 = unlimited), a jun
   }
 });
 
-// --- the closure hook ---------------------------------------------------------------
 
 test("#260 closure: fail-soft per issue — one close failing leaves it open, warns, and never fails the invocation", async () => {
   const h = fixture();
@@ -590,7 +536,6 @@ test("#260 closure: a tracker state query that fails leaves the issue open with 
   }
 });
 
-// --- the per-session #18 guard -------------------------------------------------------
 
 test("#260 guard: an errored final turn still syncs and closes what landed, then exits 1 with the branch preserved", async () => {
   const h = fixture();
@@ -623,14 +568,11 @@ test("#260 guard: a healthy session is never flagged (the guard must not break a
   }
 });
 
-// --- the rejected-run reconcile path ---------------------------------------------------
 
 test("#260 rejected run: run() rejecting after a successful run reconciles the commits and closes the landed ticket, then exits 1", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
-    // run() rejects even after a successful run (upstream #1048) — the session
-    // commits first, THEN the rejection fires.
     const run = async () => {
       h.commitStaging("#260: the work");
       throw new Error("release failed after a successful run (upstream #1048)");
@@ -647,13 +589,12 @@ test("#260 rejected run: run() rejecting after a successful run reconciles the c
   }
 });
 
-// --- a pick failure is fatal ------------------------------------------------------------
 
 test("#260 pick failure: queue state is unknowable → the invocation stops non-zero with the diagnosis", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [] });
-    gh.calls; // touch to keep the shape stable
+    gh.calls;
     const breaking = async (args) => {
       if (args[0] === "issue" && args[1] === "list") throw new Error("gh: api flake");
       return fakeGh({})(args);
@@ -668,7 +609,6 @@ test("#260 pick failure: queue state is unknowable → the invocation stops non-
   }
 });
 
-// --- GH_TOKEN hygiene (ADR-0002) ---------------------------------------------------------
 
 test("#260 token hygiene: the gh token rides only the spawned gh's env — never the prompts, never process.env", async () => {
   const h = fixture();
@@ -678,7 +618,7 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
     const prompts = [];
     const run = fakeRun(h, [() => h.commitStaging("#260: work")], prompts);
     const savedToken = process.env.GH_TOKEN;
-    delete process.env.GH_TOKEN; // ADR-0002: the container leak path stays dead
+    delete process.env.GH_TOKEN;
     try {
       const { r, err } = await runQ(h, { gh, run, maxTickets: 1 });
       assert.equal(r.exitCode, 0, err);
@@ -699,7 +639,6 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
   }
 });
 
-// --- prompt pins ---------------------------------------------------------------------
 
 test("#260 prompts: the ticket prompt leads with the generated context, forbids closing, and appends the template body", () => {
   const p = buildTicketPrompt({
@@ -738,7 +677,6 @@ test("#267 prompts: the repair prompt carries the absorb recipe aimed at the ref
   assert.match(q, /never comment on or close it yourself/);
 });
 
-// --- subject parsing ---------------------------------------------------------------------
 
 test("#260 landedIssueNumbers: whole-number subjects only (#182's class), capped, missing-log safe", () => {
   const h = fixture();

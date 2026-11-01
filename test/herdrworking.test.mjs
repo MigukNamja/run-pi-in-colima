@@ -1,23 +1,3 @@
-// Seam: Herdr working/idle detection (issues #43 = M11 + M12, built on the
-// #20 bridge). The detection logic ships as .sandcastle/herdr-working.mjs —
-// written by bin/init-repo.sh as a sibling of the generated tui.mts, which
-// imports it — so this suite drives the REAL shipped bytes: the installer
-// heredoc is extracted to a temp file and dynamically imported (plain .mjs,
-// zero deps, no tsx needed).
-//
-// Spec, independent of the implementation:
-//   - M11: freshness is an ABSOLUTE time difference — an mtime ahead of the
-//     host clock (VM clock drift after suspend/resume, restored file) must
-//     not read as fresh forever (the old code: Date.now() - newest < 8000 is
-//     trivially true for future mtimes, pinning the pane at "working" until
-//     the file changes);
-//   - M12: the session dir resolves relative to the module's own location,
-//     never the process cwd — direct invocation from another directory (a
-//     form the tui.mts header comment itself suggests) must still detect;
-//   - only .jsonl session files count; a missing dir reports idle (never
-//     throws);
-//   - tui.mts (live + installer heredoc) uses the module and no longer
-//     inlines the buggy logic.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -30,8 +10,6 @@ const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
 const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-working.mjs.tpl");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
 
-// The module's template (single source of truth), written to a temp dir for
-// dynamic import.
 function shippedModule(dir) {
   const p = join(dir, "herdr-working.mjs");
   writeFileSync(p, readFileSync(TPL_HERDR_WORKING, "utf8"));
@@ -66,7 +44,7 @@ test("M11: future-dated session file does not pin working", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   try {
     const mod = await import(shippedModule(dir));
-    const sdir = sessionFixture(dir, { "s1.jsonl": 60 * 60 * 1000 }); // mtime 1h ahead
+    const sdir = sessionFixture(dir, { "s1.jsonl": 60 * 60 * 1000 });
     assert.equal(mod.isSessionWorking(sdir), false, "a future mtime must not read as fresh forever");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -77,7 +55,7 @@ test("fresh session file reads working; stale reads idle (heuristic preserved)",
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   try {
     const mod = await import(shippedModule(dir));
-    let n = 0; // fresh subdir per case — files must not leak between assertions
+    let n = 0;
     const fx = (files) => sessionFixture(join(dir, `case-${++n}`), files);
     assert.equal(mod.isSessionWorking(fx({ "a.jsonl": 0 })), true, "mtime now → working");
     assert.equal(mod.isSessionWorking(fx({ "a.jsonl": 2_000 })), true, "small future skew stays within the quiet window");
@@ -96,9 +74,6 @@ test("M12: detection works from a non-repo-root cwd (module resolves its own dir
   try {
     writeFileSync(shippedModule(dir), readFileSync(shippedModule(dir)));
     sessionFixture(dir, { "live.jsonl": 0 });
-    // Invoke the module's default-resolution entry from a DIFFERENT cwd —
-    // the old inline code read ".sandcastle/pi-sessions" relative to cwd and
-    // always reported idle (threw) in this situation.
     const r = spawnSync(
       "node",
       ["-e", `import(${JSON.stringify(join(dir, "herdr-working.mjs"))}).then((m) => console.log(m.isSessionWorking() ? "working" : "idle"))`],

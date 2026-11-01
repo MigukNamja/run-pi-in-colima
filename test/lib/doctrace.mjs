@@ -1,108 +1,51 @@
-// #168 — doc-trace resolver for refusal next-action targets (test-side, pure).
-//
-// The #156 UX contract (contract 3) extends the herdrdocs doc-trace pattern to
-// refusal recovery pointers: a pointer must resolve to ground truth — a README
-// section that exists, a flag the installer actually accepts, a var the
-// launchers actually assign, a repo path on disk, a tool the README documents,
-// a GLOSSARY entry. Work order: #168 (population frozen: 68 refusal sites via
-// the #166 extractor + 2 README-anchor info lines; the taxonomy table below is
-// its dry-run inventory, re-censused at this tree's base — one delta:
-// interactivebuild's `${HASH_INPUTS[*]}` joined the var-skip list).
-//
-// Boundaries (work order): existence only — wording stays free (#151/#166);
-// no `command -v` (CI is offline by construction); no network (URLs and issue
-// refs are counted skips — the #158 ref is a plausible later ticket); no
-// refusal reworded; no README/GLOSSARY section minted to satisfy a pointer.
-// `traceSite` never mutates state; context builders only read the repo.
 import { existsSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// --- the one shared heading constant -----------------------------------------
-// Single owner: the README section the tool whitelist resolves against AND the
-// live-heading check in refusalshape.test.mjs both consume this constant. If
-// the section is renamed away, one dedicated test reds (the negative control).
 export const README_HEADING = "Host prerequisites";
 
-// --- frozen inventories (work order + census at this base) -------------------
-// Named $VARs whose sites quote runtime state, not a target. A NEW named var
-// in any traced site reds until it is consciously added here or made
-// resolvable via the assignment map (the skip tallies are equalities too).
 export const SKIP_VARS = new Set([
   "IMAGE", "IMG", "PK_MODEL_ERR", "PK_REFUSAL_TEXT", "PREV_MODEL_REF",
   "PREV_PROVIDER", "P_TR", "REPO", "SCRIPT_DIR", "SETUP_DOC", "THINKING",
-  "HASH_INPUTS", // census delta vs the work order's list: `${HASH_INPUTS[*]}` (interactivebuild)
-  "NAME_RAW", // #242: the raw --name value the user passed — runtime state, not a target
+  "HASH_INPUTS",
+  "NAME_RAW",
 ]);
 
-// Long flags that are EXTERNAL tool surface (docker/git probes), not ours.
-// Every long flag outside the installer's accepted ∪ removed set AND outside
-// this list reds — a new silent skip must red (work order).
 export const EXTERNAL_LONG_FLAGS = new Set(["rm", "entrypoint", "abort"]);
 
-// $VARs the assignment map must resolve (work order: the launcher input lines
-// tui.sh.tpl/afk.sh.tpl, keygate.sh's ENV_FILE chain and MODELS_SRC). Resolved
-// values must classify as repo-path-or-exemption (host paths ground via the
-// README's Host prerequisites mention).
 export const RESOLVABLE_VARS = ["TUI", "MAIN", "DF", "EPI", "MODELS", "MODELS_SRC", "ENV_FILE"];
 
-// Verbs that make a preceding token a tool invocation head. Shape-coupled and
-// command-context-gated (see TOOL_HEAD) so prose like "sync merge refuses" or
-// "commit or stash" never extracts; observed heads: brew install, colima
-// start, docker run, git <sub>.
 const HEAD_VERBS = ["install", "start", "run", "pull", "clone", "checkout", "merge", "add", "commit"];
 
-// --- shapes -------------------------------------------------------------------
-// One line per class; boundaries use lookbehind so path fragments inside
-// larger tokens ($SCRIPT_DIR/lib/... , re-run, host.docker.internal) never
-// split into false targets.
 const URL = /https?:\/\/[^\s"'`)]+/g;
 const ISSUE_REF = /#\d+\b/g;
 const VAR_BRACED = /\$\{([A-Z][A-Z0-9_]*)(?:\[\*+\])?\}/g;
 const VAR_NAMED = /\$([A-Z][A-Z0-9_]*)/g;
 const VAR_SHELL = /\$([a-z][a-z0-9_]*|\d+)\b/g;
-const HOST_PATH = /(?<![A-Za-z0-9_.\/-])(~\/[\w.][\w.\/-]*)/g; // leading dot allowed: ~/.pi/...
+const HOST_PATH = /(?<![A-Za-z0-9_.\/-])(~\/[\w.][\w.\/-]*)/g;
 const NAMESPACE = /(?<![A-Za-z0-9_.\/-])(\.(?:sandcastle|git)(?:\/[\w.-]+)*\/?)/g;
 const REPO_PATH = /(?<![A-Za-z0-9_.\/-])((?:bin|docs|test|prototype)\/[\w][\w.\/-]*)/g;
 const ABS_PATH = /(?<![A-Za-z0-9_.\/-])(\/(?:usr|home|etc|opt|var|tmp)\/[\w][\w.\/-]*)/g;
 const FLAG = /(?<![A-Za-z0-9_.$-])(--?[A-Za-z][\w-]*)/g;
-// Tool shapes: (a) the site's first word is the missing tool ("jq not found",
-// "docker CLI not found" — one capitalized surface-noun qualifier allowed;
-// "Host pi config not found" starts uppercase and must NOT extract);
-// (b) an invocation head in command context (start-of-text/line, ( ) && | ; ,
-// . : —) followed by a HEAD_VERBS word. "not found" mid-sentence is prose.
 const TOOL_NOTFOUND = /^([a-z][\w-]+)(?:\s+[A-Z][\w-]+)?\s+not found\b/;
 const TOOL_HEAD = new RegExp(
   "(?:^|[\\n(>&|;,.:\\u2014])[ \\t]*([a-z][\\w-]+)[ \\t]+(?:" + HEAD_VERBS.join("|") + ")\\b",
   "g",
 );
-// README section anchors: "README, Host prerequisites" / "the README's X".
 const README_ANCHOR = /\bREADME(?:'s|,)\s+(?:the\s+)?((?:[A-Z][\w-]*)(?:\s+[A-Za-z][\w-]*)*)/g;
-// GLOSSARY entries quoted in a site: `**term**` (0 live today — resolver kept
-// + mandatory teeth so the class is load-bearing the day one appears).
 const GLOSSARY_REF = /\*\*([a-z][\w-]*)\*\*/g;
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const stripTrailingDots = (s) => s.replace(/\.+$/, "");
 const normPhrase = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-// --- context builders ---------------------------------------------------------
 
-// The installer's flag sets, parsed mechanically from its arg-parse case arms:
-// an arm whose body says "was removed" contributes to removed-of-record; every
-// other pattern arm acts, so its flags are accepted. Raw token presence is NOT
-// grounding (the work order): --afk lives only in a removal branch.
 export function parseFlagSets(src) {
   const loopAt = src.indexOf("while [[ $# -gt 0 ]]; do");
   if (loopAt < 0) throw new Error("doctrace: arg-parse loop not found in init-repo.sh");
   const caseAt = src.indexOf('case "$1" in', loopAt);
   if (caseAt < 0) throw new Error("doctrace: arg-parse case block not found");
-  const bodyStart = caseAt + 'case "$1" in'.length; // the preamble is not an arm
-  // The terminator may be indented: init-repo.sh's esac sits at column 0, the
-  // launchers' (`case "$1" in` inside `while [[ $# -gt 0 ]]; do`) is indented
-  // inside the loop (#242 — the launcher flag grounding). First `esac` at a
-  // line start (any indent) ends the arm list; no earlier line can start with
-  // esac inside a case body.
+  const bodyStart = caseAt + 'case "$1" in'.length;
   const endRel = src.slice(bodyStart).match(/^[ \t]*esac\b/m);
   const endAt = endRel ? bodyStart + endRel.index : -1;
   if (endAt < 0) throw new Error("doctrace: arg-parse case block not terminated");
@@ -114,25 +57,19 @@ export function parseFlagSets(src) {
     const isRemoved = /was removed/.test(arm);
     for (const raw of arm.slice(0, patEnd).split("|")) {
       const flag = raw.trim();
-      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue; // skips the *) wildcard
+      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue;
       (isRemoved ? removed : accepted).add(flag);
     }
   }
   return { accepted, removed };
 }
 
-// Module CLI surfaces (#189): a bin/lib module exec'd directly dispatches its
-// argv through a `case "${1:-}" in` block (afksync.sh --preflight is the first
-// live surface). Same accepted/removed rule as the installer's loop; the
-// FIRST such case is the module's arg surface, and the anchors are teeth —
-// a module that loses its dispatch reds here. Raw token presence is not
-// grounding: a refusal may name a flag only the dispatch arm makes real.
 export function parseModuleCliFlags(src, label) {
   const anchor = 'case "${1:-}" in';
   const caseAt = src.indexOf(anchor);
   if (caseAt < 0) throw new Error(`doctrace: module CLI case dispatch not found in ${label}`);
   const bodyStart = caseAt + anchor.length;
-  const endAt = src.indexOf("\n  esac", bodyStart); // module dispatches indent their closing esac
+  const endAt = src.indexOf("\n  esac", bodyStart);
   if (endAt < 0) throw new Error(`doctrace: module CLI case block not terminated in ${label}`);
   const accepted = new Set();
   const removed = new Set();
@@ -142,18 +79,15 @@ export function parseModuleCliFlags(src, label) {
     const isRemoved = /was removed/.test(arm);
     for (const raw of arm.slice(0, patEnd).split("|")) {
       const flag = raw.trim();
-      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue; // skips the *) wildcard
+      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue;
       (isRemoved ? removed : accepted).add(flag);
     }
   }
   return { accepted, removed };
 }
 
-// Assignment map for $VAR resolution, self-grounding: harvested from the given
-// sources' `NAME=value` lines (the launcher input lines + keygate's chain),
-// right-hand sides chained through $VAR references at resolve time.
 export function buildVarMap(sources) {
-  const map = new Map(); // NAME -> [{ file, rhs }]
+  const map = new Map();
   const put = (file, name, rhs) => {
     if (!map.has(name)) map.set(name, []);
     map.get(name).push({ file, rhs });
@@ -161,7 +95,7 @@ export function buildVarMap(sources) {
   for (const { file, src } of sources) {
     for (const line of src.split("\n")) {
       for (const m of line.matchAll(/(?:^|[;\s])([A-Z][A-Z0-9_]*)=("[^"]*"|'[^']*'|[^;\s]+)/g)) {
-        if (m[1] === "HOME") continue; // reserved host context: $HOME in an RHS means the host home (~), never a harvested container assignment (the launchers export HOME=/home/agent for the sandbox)
+        if (m[1] === "HOME") continue;
         put(file, m[1], m[2].replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1"));
       }
     }
@@ -169,15 +103,13 @@ export function buildVarMap(sources) {
   return map;
 }
 
-// Resolve one RHS through the map, chaining $VAR references (cycle-guarded).
-// Unassignable refs stay as `$NAME` holes; classifyResolved strips them.
 function resolveRhs(rhs, map, stack) {
   let out = rhs;
   for (const m of [...out.matchAll(/\$([A-Z][A-Z0-9_]*)/g)]) {
     const name = m[1];
-    if (stack.has(name)) return null; // cycle — unresolvable
+    if (stack.has(name)) return null;
     const entries = map.get(name);
-    if (!entries) continue; // hole — kept literal, classifier strips it
+    if (!entries) continue;
     for (const e of entries) {
       stack.add(name);
       const inner = resolveRhs(e.rhs, map, stack);
@@ -231,15 +163,6 @@ export function buildCtx({ repoRoot, readmeText, glossaryText, initRepoSrc, assi
   };
 }
 
-// Convenience loader (reads only; keeps refusalshape.test.mjs thin).
-// bin/lib/afksync.sh is always a flag source (#189): the runner's shared
-// preflight surface (`--preflight`) lives there, and refusals anywhere may
-// name it.
-// The launcher templates are flag sources too (#242): the launchers' own
-// --name/--attach surfaces are grounded mechanically from their arg-parse
-// arms (same parseFlagSets shape — `while [[ $# -gt 0 ]]; do` + `case "$1"
-// in`), so a refusal may name a launcher flag only that launcher's parse arm
-// makes real. Raw token presence is NOT grounding.
 export function buildCtxFromRepo(repoRoot, files) {
   const rd = (p) => readFileSync(join(repoRoot, p), "utf8");
   const ctx = buildCtx({
@@ -262,7 +185,6 @@ export function glossaryHas(term, glossaryText) {
   return new RegExp(`(?:^|\\n)\\*\\*${escapeRe(term)}\\*\\*\\s*—`, "m").test(glossaryText);
 }
 
-// --- the resolver --------------------------------------------------------------
 
 function resolveVar(name, ctx) {
   const entries = ctx.varMap.get(name);
@@ -276,8 +198,6 @@ function resolveVar(name, ctx) {
   return { ok: true, how: "assignment-map resolved" };
 }
 
-// Trace one site's text. Returns { ok, targets, skips } — targets are the
-// resolvable next-action pointers (existence-only), skips the counted classes.
 export function traceSite(text, ctx) {
   const targets = [];
   const skips = [];
@@ -323,7 +243,7 @@ export function traceSite(text, ctx) {
         push("flag", flag, false, "long flag is neither installer-accepted, removed-of-record, nor known external surface");
       }
     } else {
-      skips.push({ kind: "flag-external", token: flag }); // short flags are external surface
+      skips.push({ kind: "flag-external", token: flag });
     }
   }
 
@@ -342,12 +262,9 @@ export function traceSite(text, ctx) {
   return { ok: targets.every((t) => t.ok), targets, skips };
 }
 
-// Trace a whole population; aggregate failures and per-class tallies (the
-// skip counts are asserted as exact equalities by the suite — a new silent
-// skip must red).
 export function traceAll(sites, ctx) {
   const failures = [];
-  const tallies = new Map(); // kind -> Map(token -> n)
+  const tallies = new Map();
   const bump = (kind, token) => {
     if (!tallies.has(kind)) tallies.set(kind, new Map());
     const m = tallies.get(kind);
@@ -364,20 +281,17 @@ export function traceAll(sites, ctx) {
   return { ok: failures.length === 0, failures, tallies };
 }
 
-// --- teeth fixtures (asserted red/green by refusalshape.test.mjs) --------------
-// Each fixture is a deliberately dangling or deliberately sound site text; the
-// teeth prove every class bites in BOTH directions on the live context.
 export const TEETH = {
-  unknownFlag: "re-run bin/init-repo.sh --clen to retry", // red: not accepted/removed/external
-  removedFlagPasses: "re-run bin/init-repo.sh --use-host-key to retry", // green: removed-of-record
-  danglingPath: "bin/lib/nosuchmodule.sh missing — re-run bin/init-repo.sh", // red: path not on disk
-  livePathPasses: "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh", // green
-  fakeTool: "foobarnotreal not found — brew install foobarnotreal", // red: not in README section
-  liveToolPasses: "jq not found — brew install jq", // green
-  unknownVar: "re-run with $NOSUCHVAR set to retry", // red: unclassified named var
-  skipVarPasses: "$REPO is not a git repository — git clone first, then re-run bin/init-repo.sh inside the clone.", // green: counted skip
-  danglingGlossary: "see **nosuchterm** in the GLOSSARY for the rule", // red: no such entry
-  liveGlossaryPasses: "the **scaffold** is provisioned by one installer run", // green
-  renamedAnchor: "(README, Host prerequisites expanded)", // red: no such heading
-  liveAnchorPasses: "(README, Host prerequisites)", // green
+  unknownFlag: "re-run bin/init-repo.sh --clen to retry",
+  removedFlagPasses: "re-run bin/init-repo.sh --use-host-key to retry",
+  danglingPath: "bin/lib/nosuchmodule.sh missing — re-run bin/init-repo.sh",
+  livePathPasses: "bin/lib/envcheck.sh missing — re-run bin/init-repo.sh",
+  fakeTool: "foobarnotreal not found — brew install foobarnotreal",
+  liveToolPasses: "jq not found — brew install jq",
+  unknownVar: "re-run with $NOSUCHVAR set to retry",
+  skipVarPasses: "$REPO is not a git repository — git clone first, then re-run bin/init-repo.sh inside the clone.",
+  danglingGlossary: "see **nosuchterm** in the GLOSSARY for the rule",
+  liveGlossaryPasses: "the **scaffold** is provisioned by one installer run",
+  renamedAnchor: "(README, Host prerequisites expanded)",
+  liveAnchorPasses: "(README, Host prerequisites)",
 };

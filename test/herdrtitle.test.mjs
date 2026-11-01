@@ -1,17 +1,3 @@
-// Seam: the process.title = "pi" argv0 spoof in the generated tui.mts
-// (issue #44, M13). Herdr's self-reporting must document itself as "gated …
-// byte-for-byte inert outside a Herdr pane" (HERDR_ENV=1 + HERDR_PANE_ID +
-// herdr CLI), but an early version set the title at module top
-// unconditionally — every TUI run showed as "pi" in `ps`, Herdr pane or not.
-//
-// Spec, independent of the implementation: the spoof must live BEHIND the
-// single herdrActive gate in both the live tui.mts and the installer
-// template — one gate, no duplicate, nothing unconditional at module top.
-// (#67: the Wiring 1 bridge function is gone; the gate now fronts the
-// degraded-ladder construction.) The spoof itself is a one-line assignment
-// in generated TS that imports the interactive TUI — a behavioral test
-// would have to boot the TUI; the gate placement is what the issue pins, so
-// it is asserted structurally.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -39,8 +25,6 @@ for (const [name, src] of [
       spoof > gate,
       `${name}: process.title = "pi" must sit AFTER the herdrActive gate — unconditional at module top it fires in every TUI run (M13)`,
     );
-    // Exactly one spoof, and it lives inside the bridge function body: no
-    // second occurrence anywhere before the gate.
     const second = text.indexOf('process.title = "pi";', spoof + 1);
     assert.equal(second, -1, `${name}: the spoof must appear exactly once (single gate, no duplicate)`);
     const beforeGate = text.slice(0, gate);

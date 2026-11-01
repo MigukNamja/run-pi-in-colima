@@ -1,30 +1,3 @@
-// Seam: the tmux wrap script (#234) — the sh payload tui.mts.tpl wraps the
-// interactive pi argv in, so the sandbox pi runs inside the image's shared
-// pi-work tmux session (#220/#223) and `bin/tui.sh --attach` reattaches
-// instead of forking a second pi (opt-in since #236). The script lives INSIDE
-// the generated tui.mts (which
-// has top-level await — not importable), so this suite extracts the exact
-// block bytes from the TEMPLATE (the source of truth tests read, like
-// render.sh's contract) and drives them with a PATH-shimmed tmux — the same
-// "drive the real shipped bytes" pattern as test/herdrladder.test.mjs.
-//
-// Asserted here (ticket #234):
-//   - rendered fidelity: .sandcastle/tui.mts carries the byte-identical
-//     block (the rendered copy is hand-synced; this makes drift loud);
-//   - POSIX sh syntax (the container's /bin/sh is dash; this host's sh is
-//     whatever the platform ships — both must accept the bytes);
-//   - fresh create: the payload argv is shell-quoted into ONE tmux command
-//     string that survives a sh -c roundtrip byte-for-byte (tmux joins
-//     new-session's trailing args, destroying argv boundaries);
-//   - attach-when-exists: no new-session, attach only (running TUI wins —
-//     pi-work's convention);
-//   - nesting guard: inside tmux (TMUX set) the argv execs directly;
-//   - create failure exits 111 (surfaced by the launcher, not swallowed);
-//   - the hold loop keeps the exec alive while the session lives (detach
-//     persistence) and ends the exec when the session dies;
-//   - TMUX_HOLD_SECS bounds the hold with a visible notice on stderr.
-// Known accepted edge (by design, POSIX command substitution): a payload
-// arg whose last byte is a newline loses it in the quote builder.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, writeFileSync, mkdirSync, chmodSync, rmSync, existsSync } from "node:fs";
@@ -52,9 +25,6 @@ const wrapSh = (() => {
   return new Function(`${block}\nreturn TMUX_WRAP_SH;`)();
 })();
 
-// One shared harness: a temp dir with the script on disk and a shim dir
-// prepended to PATH (tmux + pi). Shim state: a file whose EXISTENCE means
-// "the pi-work session is live"; shim behavior knobs via env.
 const harness = (t) => {
   const dir = mkdtempSync(join(tmpdir(), "tmuxwrap-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -113,11 +83,6 @@ const harness = (t) => {
 };
 
 const run = (h, payload, env = {}) => {
-  // #237: an ambient TMUX (this suite can run INSIDE the pi-work pane itself)
-  // short-circuits the wrap's nesting guard, the tmux shim is never invoked,
-  // and every shim-driven test fails (ENOENT tmux.log; 0 instead of 111).
-  // The harness, not the host shell, decides when the guard engages: scrub
-  // the ambient tmux vars; test-provided env (spread last) still wins.
   const { TMUX: _ambientTmux, TMUX_PANE: _ambientPane, ...hostEnv } = process.env;
   const e = {
     ...hostEnv,
@@ -128,8 +93,6 @@ const run = (h, payload, env = {}) => {
     PI_SHIM_ARGS: join(h.dir, "pi-args.txt"),
     ...env,
   };
-  // timeout: a contract mismatch between script and shim used to hang the
-  // runner (unbounded hold loop); now it fails loudly instead.
   return spawnSync("sh", [h.script, ...payload], { env: e, encoding: "utf8", timeout: 15000 });
 };
 
@@ -141,9 +104,6 @@ test("wrap script is valid POSIX sh on this platform", () => {
 
 test("fresh create quotes the payload into one command string that survives sh -c", () => {
   const h = harness(test);
-  // Defanged on purpose: a future quoting regression in q() re-executes this
-  // string UNQUOTED during the roundtrip, so it must stay harmless — the
-  // metacharacter richness (; $ ` " \\ ') is what's under test, not the target.
   const nasty = "fix the 'bug' now; rm -rf /nonexistent/tmuxwrap-harmless `echo hi` \"quoted \\\" back\\$lash";
   const r = run(h, ["pi", "--model", "m", "--thinking", "t", "-c", nasty], { TMUX_SHIM_NEW_KILLS: "1" });
   assert.equal(r.status, 0, `script failed: ${r.stderr}`);
@@ -151,10 +111,6 @@ test("fresh create quotes the payload into one command string that survives sh -
   assert.match(log, /tmux -L pi-work -u new-session -A -s pi-work/);
   const cmd = readFileSync(join(h.dir, "cmd.txt"), "utf8");
   assert.ok(!cmd.startsWith("pi-work"), "shim shift bug: subcommand residue leaked into the recorded command");
-  // Roundtrip: the recorded command string, run under sh, must reach pi
-  // argv-intact. The leading command word is NOT data — a shebang script's
-  // $0 is its own path and $@ starts after it — so the shim captures args
-  // only and the expectation drops "pi".
   const rr = spawnSync("sh", ["-c", cmd], {
     env: { ...process.env, PATH: `${h.shim}:${process.env.PATH}`, PI_SHIM_ARGS: join(h.dir, "pi-args.txt") },
     encoding: "utf8",
@@ -180,8 +136,6 @@ test("nesting guard: inside tmux the payload execs directly, no tmux calls", () 
   const h = harness(test);
   const r = run(h, ["pi", "--model", "m"], { TMUX: "/tmp/tmux-1000/default,1234,0" });
   assert.equal(r.status, 0, `script failed: ${r.stderr}`);
-  // exec "$@" must reach the program with every arg intact; the command word
-  // itself is argv[0], invisible to a shebang script's "$@" (see roundtrip).
   const got = readFileSync(join(h.dir, "pi-args.txt"), "utf8").split("\n").filter((s) => s !== "");
   assert.deepEqual(got, ["--model", "m"]);
   assert.equal(existsSync(join(h.dir, "tmux.log")), false, "tmux must not be invoked inside a tmux session");

@@ -1,35 +1,3 @@
-// Seam: the installer's AFK-slice phase (slice ① of the installer split,
-// #127 — the map's phase-module shape proof). Everything from the
-// Dockerfile.afk generation through the image build/smoke battery moves from
-// bin/init-repo.sh into bin/lib/afkslice.sh (installer-private: never
-// shipped, never in the manifest), behind ONE entry function:
-//
-//   phase_afk_slice STOCK_SC AFK_TMP
-//
-//   STOCK_SC — the stock `sandcastle init` output dir the caller produced
-//              (the phase never runs init itself; the §6-gate-coupled stock
-//              run stays installer-side);
-//   AFK_TMP  — the caller's scratch dir, removed by the phase on the way out.
-//
-// Config globals in (pk_parse style, documented in the module header):
-// SCRIPT_DIR, IMAGE_AFK, MODEL, MODEL_REF, THINKING, PK_REQUIRED_LIST,
-// TRACKER, SKIP_BUILD. Artifacts written:
-// .sandcastle/Dockerfile.afk, .sandcastle/main.mts, bin/afk.sh, bin/lib/*,
-// prompt.md/SETUP copies, .gitignore merge, npm scripts, root .dockerignore.
-// Verdict buckets set: AFK_GUARD_PATS (one delete line per copied provider's
-// key + GH_TOKEN — the lockstep guard patterns, derived from the same parse
-// the pass consumes). Dies on refusal (host die()).
-//
-// Dockerfile.afk unification (#127): its source of truth becomes
-// bin/lib/tpl/Dockerfile.afk.tpl, rendered by render_template — the same
-// single rendering path as the interactive Dockerfile. The rendered bytes
-// MUST equal what the old inline sed+heredoc+awk assembly produced — the
-// golden below is that output, frozen; the image-input hashes must not move.
-//
-// Offline proof: the build/smoke legs are glue onto imagebuild.sh's already-
-// interface-tested functions; with SKIP_BUILD=1 and a docker stub the phase
-// exercises pure string/stat work — no daemon, no stock init (the fixture
-// stock dir supplies main.mts/prompt.md; Dockerfile.afk comes from the tpl).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -43,20 +11,12 @@ const MODULE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 const GOLDEN = resolve(ROOT, "test", "fixtures", "templates", "Dockerfile.afk.golden");
 const TPL = resolve(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl");
 
-// Provisioning-time values, frozen to match test/parameterize.test.mjs's
-// fixtures (the phase feeds the same pass the same way).
 const MODEL = "glm-5.3-flash";
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:fixture-afk";
 const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
-// Minimal stock-shaped main.mts — the anchors the pass keys on, plus the
-// stock template's own comment block and promptFile line: the comment block
-// is the #198 wiring pass's guard-insertion anchor (present in the real
-// stock init output; parameterize.awk ignores it, so it is absent from that
-// suite's fixture) and promptFile is a pass-through line inside run() that
-// the wiring's re-indent must preserve.
 const STOCK_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 
@@ -73,14 +33,6 @@ await run({
 });
 `;
 
-// The expected main.mts: the pass's items 1–6 output (hand-derived in
-// parameterize.test.mjs, same fixture values) + the #198 post-render wiring
-// (imports, the #189 startupGuard before run(), the #188 staging-branch
-// try/catch) + the appended sync tail (deferred #18 exit + endOfRunSync).
-// Hand-derived by applying the documented passes to STOCK_MAIN and
-// cross-checked against the pre-strip reference bytes
-// (`git show 6d55f9e^:.sandcastle/main.mts`) — the wiring blocks below are
-// byte-faithful to that reference; only the parameterized values differ.
 const EXPECTED_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { existsSync } from "node:fs";
@@ -170,13 +122,6 @@ const queueResult = await runQueue({
 process.exit(queueResult.exitCode);
 `;
 
-// The phase is driven in a fixture repo dir: package.json (npm-scripts
-// target), a stock dir (init output stand-in), models.json, and a PATH stub
-// so docker/gh cannot escape offline. Deliberately NO .sandcastle/entrypoint.sh:
-// a fresh repo has none when this phase runs (the interactive slice renders
-// it later), and the phase must render its own copy before hashing/building
-// with it (#159). The fixture used to pre-create it — which is exactly why
-// the fresh-repo ordering bug survived the suite.
 function fixtureRepo() {
   const dir = mkdtempSync(join(tmpdir(), "afkslice-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
@@ -188,8 +133,6 @@ function fixtureRepo() {
   writeFileSync(join(dir, "stock", "Dockerfile"), "FROM node:22-bookworm\n");
   writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify({ providers: {} }, null, 2) + "\n");
   for (const name of ["docker", "gh"]) writeFileSync(join(dir, "stub", name), "#!/bin/sh\nexit 1\n");
-  // ADR-0010: the phase pins the pi CLI version via `pi --version` — stub it
-  // so the rendered Dockerfile (and the frozen golden) is host-independent.
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "docker"), 0o755);
   chmodSync(join(dir, "stub", "gh"), 0o755);
@@ -202,12 +145,6 @@ function runPhase(repoDir) {
   const script = [
     "set -euo pipefail",
     `cd ${JSON.stringify(repoDir)}`,
-    // Host helpers the phase consumes (installer-defined; stubbed here — the
-    // gate/dockignore pins live in their own suites, the wiring is asserted
-    // via the recorders). The gate itself is NOT stubbed: since #142 the
-    // module sources secretgate.sh and carries it, so the recorder shadows the
-    // per-file MATCHER the gate calls — the real gate runs end to end and the
-    // files it classifies are the files it gates.
     'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
     'info() { :; }',
     'warn() { WARN_CALLS="$WARN_CALLS|$1"; }',
@@ -215,9 +152,6 @@ function runPhase(repoDir) {
     'ENSURE_DI_CALLS=0',
     'ensure_dockerignore() { ENSURE_DI_CALLS=$((ENSURE_DI_CALLS+1)); }',
     'SECRET_GATE_CALLS=""',
-    // The config globals (pk_parse style), exactly as the installer sets them.
-    // SCRIPT_DIR is the INSTALLER's dir (<repo>/bin) — the phase resolves
-    // parameterize.awk and the tpls from $SCRIPT_DIR/lib/.
     `SCRIPT_DIR=${JSON.stringify(resolve(ROOT, "bin"))}`,
     `MODEL=${JSON.stringify(MODEL)}`,
     `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
@@ -226,17 +160,10 @@ function runPhase(repoDir) {
     `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
     'TRACKER=github-issues',
     'SKIP_BUILD=1',
-    // #141: the phase no longer reads a caller-set DOCKERIGNORE_ROOT array —
-    // dockerignore_entries (dockerignore.sh) is the single source of truth and
-    // the caller provides it by dynamic scope, like ensure_dockerignore. The
-    // harness stubs both.
     'dockerignore_entries() { printf "%s\\n" "node_modules" ".git" ".sandcastle/.env"; }',
     `source ${JSON.stringify(MODULE)}`,
-    // After the source, so it survives: the module's own gate resolves its
-    // matcher at call time (dynamic scope, like die).
     'secret_literal_in() { SECRET_GATE_CALLS="$SECRET_GATE_CALLS|$1"; return 1; }',
     'phase_afk_slice stock afktmp',
-    // Buckets out (files, not stdout parsing — the patterns are multi-line-safe).
     '{ printf "guard_pats=%s\\n" "${AFK_GUARD_PATS[*]}"; } > ' + JSON.stringify(buckets),
     '{ printf "secret_gate=%s\\n" "$SECRET_GATE_CALLS"; printf "ensure_di=%s\\n" "$ENSURE_DI_CALLS"; printf "warn_calls=%s\\n" "$WARN_CALLS"; } >> ' + JSON.stringify(buckets),
   ].join("\n");
@@ -261,9 +188,6 @@ test("#127: Dockerfile.afk renders byte-identical to the frozen golden — the u
 });
 
 test("#127: the tpl renders to the golden through the frozen pin value (render path parity)", () => {
-  // ADR-0010: Dockerfile.afk.tpl now carries __PI_CLI_PKG__ — the golden is
-  // the render of the tpl through the fixture's frozen stub pin (9.9.9)
-  // plus the render stamp, not a byte-copy of the tpl.
   const out = join(tmpdir(), "afkslice-parity-" + process.pid + ".rendered");
   const r = spawnSync(
     "bash",
@@ -279,14 +203,6 @@ test("#127: the tpl renders to the golden through the frozen pin value (render p
 });
 
 test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself before hashing/building with it", () => {
-  // Regression: ADR-0007 made .sandcastle/entrypoint.sh a build input of BOTH
-  // images (the AFK hash AND Dockerfile.afk's COPY from the repo-root context)
-  // but left its render in the interactive slice, which runs AFTER this phase.
-  // On a fresh repo (no prior successful install) the hash's `cat` failed —
-  // "cat: .sandcastle/entrypoint.sh: No such file or directory" — and set -e
-  // killed the installer with no ERROR banner. The fixture no longer pre-
-  // creates the file, so every test in this suite now walks the fresh-repo
-  // path; this test pins the contract explicitly.
   const repo = fixtureRepo();
   try {
     const { r } = runPhase(repo);
@@ -302,25 +218,10 @@ test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself b
 });
 
 test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not 1 (silent set-e death)", () => {
-  // The #161 e2e could not reach this branch: a fresh repo has no image (its
-  // stub fails inspect), and --skip-build never writes the hash file, so
-  // AFK_INPUTS_CHANGED stays 1 and the warn arm runs. This test builds the
-  // exact lethal state — image "exists" (inspect stub → 0) and a hash file
-  // matching the inputs the phase computes. Pre-fix, `[[ cond ]] && warn`
-  // was the phase's last statement: a false condition returned 1 and the
-  // installer's bare call site died silently under set -e.
   const repo = fixtureRepo();
   try {
-    // First pass renders Dockerfile.afk + entrypoint.sh via the normal
-    // image-missing path (the fixture's inspect stub fails).
     const first = runPhase(repo);
     assert.equal(first.r.status, 0, `first pass must succeed: ${first.r.stderr}`);
-    // Upgrade the stub: the image now "exists". Every docker call is
-    // recorded so the test proves the skip-branch was TAKEN (inspect called,
-    // build never attempted) — otherwise a future hash-formula change would
-    // push the phase down a different path and the test would pass vacuously
-    // (advisor review on the #159 fix). The hash file uses imagebuild.sh's
-    // exact formula so AFK_INPUTS_CHANGED computes 0.
     writeFileSync(join(repo, "stub", "docker"),
       '#!/bin/sh\nprintf \'%s\\n\' "$*" >> docker-calls.txt\n[ "$1" = image ] && [ "$2" = inspect ] && exit 0\nexit 1\n');
     chmodSync(join(repo, "stub", "docker"), 0o755);
@@ -333,11 +234,6 @@ test("#160 instance: --skip-build + existing image + unchanged hash exits 0, not
     const calls = readFileSync(join(repo, "docker-calls.txt"), "utf8");
     assert.match(calls, /image inspect/, "the skip-build branch must be the one taken (image inspected)");
     assert.doesNotMatch(calls, /\bbuild\b/, "no build may be attempted — a build call here means the hash drifted and the test is covering the wrong branch");
-    // Vacuousness guard (advisor review): under SKIP_BUILD the phase never
-    // builds, so exit-0 alone proves nothing about WHICH arm ran. The warn
-    // recorder in runPhase makes the arms observable: unchanged hash → the
-    // fixed line's FALSE path (no warn — pre-fix this was the return-1
-    // killer); drifted hash → the warn arm fires, still exit 0.
     const noWarn = readBucket(readFileSync(join(repo, "buckets.txt"), "utf8"), "warn_calls");
     assert.ok(!noWarn.includes("changed but --skip-build"),
       "unchanged hash must take the false arm — no skip-build warn");
@@ -359,11 +255,6 @@ test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #260/#189 wiring");
-    // The queue-loop shape, asserted explicitly (byte equality alone would
-    // not say WHY the shape is load-bearing): the #189 guard before the
-    // loop, GH_TOKEN captured before the ADR-0002 delete, and the loop's
-    // exit code taken from runQueue's result — the per-session boundary
-    // logic (errored-turn guard, sync, closure) lives in afkqueue.mjs.
     const guardAt = main.indexOf("await startupGuard(");
     const loopAt = main.indexOf("const queueResult = await runQueue({");
     const tokenAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
@@ -388,9 +279,6 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
     for (const k of [...KEYS.split(" "), "GH_TOKEN"]) {
       assert.ok(pats.includes(`delete process.env.${k}`), `AFK_GUARD_PATS must carry the ${k} delete pattern (got: ${pats})`);
     }
-    // The pass-verification anchors stay in the phase's verify loop; the
-    // executed proof that they hold is the byte-exact main.mts above — spot-
-    // check two of them on the artifact.
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     assert.ok(main.includes("ghToken: AFK_GH_TOKEN,"), "the #260 token-capture anchor must be in main.mts");
     assert.ok(main.includes(`imageName: "${IMAGE}"`), "the imageName anchor must be in main.mts");
@@ -409,13 +297,8 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/Dockerfile\.afk/, "the secret gate must cover Dockerfile.afk");
     assert.match(gate, /\.sandcastle\/main\.mts/, "the secret gate must cover main.mts");
     assert.match(gate, /\.sandcastle\/prompt\.md/, "the secret gate must cover prompt.md");
-    // #129: the launcher renders (and their gate coverage) moved to the
-    // launchers phase — the AFK gate covers exactly the AFK-generated files.
     assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
     assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
-    // #218: the runtime modules the wiring imports ship with the phase (raw
-    // cp from the installer clone — the destination closure), and the secret
-    // gate covers them (cheap defense-in-depth over the shipped bytes).
     for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
       assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
       assert.ok(
@@ -426,7 +309,6 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/afklock\.mjs/, "the secret gate must cover the shipped afklock.mjs");
     assert.match(gate, /\.sandcastle\/afksync\.mjs/, "the secret gate must cover the shipped afksync.mjs");
     assert.match(gate, /\.sandcastle\/afkqueue\.mjs/, "the secret gate must cover the shipped afkqueue.mjs");
-    // #129: the launcher render check moved to test/launchersphase.test.mjs.
     const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, "bin/afk.sh", "npm script afk must be ensured");
     assert.equal(pkg.scripts.sandcastle, "npx tsx .sandcastle/main.mts", "npm script sandcastle must be ensured");
@@ -437,10 +319,6 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
   }
 });
 
-// --- #216: the Sandcastle-label step (afkslice_ensure_sandcastle_label) —
-// diagnose, don't guess. A behavior-scripted gh stub exercises the three
-// outcomes; info/warn ride dynamic scope exactly as runPhase's preamble
-// records them (installer-defined helpers the module never defines).
 
 function runLabelCase(dir, tracker, ghBody) {
   writeFileSync(join(dir, "gh"), `#!/bin/sh\n${ghBody}\n`);
@@ -522,27 +400,7 @@ test("#216: non-github-issues tracker — the step is a silent no-op (gh never c
   }
 });
 
-// --- #218: the AFK runtime modules ship to the provisioned repo --------------
-// The #198 wiring emits two relative imports into every generated main.mts
-// (./afklock.mjs, ./afksync.mjs); pre-#218 nothing wrote those files, so the
-// first AFK run died ERR_MODULE_NOT_FOUND after the image build and smoke
-// test had both passed. Three pins here:
-//   T1 — the destination closure: the ship step + afkslice_verify_main_
-//        imports prove the INSTALLED main.mts's imports resolve in the
-//        provisioned repo. Resolution against the installer clone proves
-//        nothing (the modules exist there regardless) — the destination is
-//        the only faithful form. The verify's die names the missing file and
-//        the repair (T3's refusal shape, same test).
-//   T2 — set equality: the golden main.mts's relative-import set ⊆ the ship
-//        step's source list — a future wiring import without a ship-list
-//        update reds here, not in the field.
-//   T5 — export lockstep: the tracked modules export the symbols the wiring
-//        imports — wiring ↔ module drift dies in the suite.
 
-// Harness: a scratch repo with a synthetic main.mts carrying exactly the
-// wiring's two relative imports; the real installer clone's bin/ feeds
-// SCRIPT_DIR so the ship step copies the REAL tracked modules — and every
-// resolution runs against THIS cwd's .sandcastle/, the destination.
 function moduleShipHarness(repoDir, ...tail) {
   const script = [
     "set -euo pipefail",
@@ -569,12 +427,6 @@ test("#218 T1: destination closure — the ship step lands both modules and the 
         `the ship step must land .sandcastle/${mod} as the installer clone's bytes`,
       );
     }
-    // The net (T3): with one module gone from the DESTINATION, the verify
-    // alone must die naming the file and the repair — ship is deliberately
-    // not re-run (the gate runs after it, never instead of it). The
-    // synthetic main imports afklock + afkqueue (the #260 wiring), so the
-    // dropped module must be one of those — afksync is reached through
-    // afkqueue, not imported by main.mts directly.
     rmSync(join(repo, ".sandcastle", "afkqueue.mjs"));
     const r2 = moduleShipHarness(repo, "afkslice_verify_main_imports");
     assert.equal(r2.status, 9, "the verify must die on an unresolvable import");
@@ -590,9 +442,6 @@ test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's sou
   const listMatch = slice.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
   assert.ok(listMatch, "afkslice.sh must define AFK_MODULES_SHIPPED (the ship step's single source list)");
   const shipped = [...listMatch[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
-  // The same import-surface shapes the install-time gate extracts (import/
-  // export statements + from-clauses) — path arguments (promptFile:
-  // "./.sandcastle/prompt.md") are not specifiers and must not count.
   const importLines = EXPECTED_MAIN.split("\n").filter((l) => /^\s*(import|export)\s/.test(l) || /from\s+["']/.test(l));
   const imports = [...importLines.join("\n").matchAll(/["'](\.\.?\/[^"']+)['"]/g)].map((m) => m[1].replace(/^\.\//, ""));
   assert.ok(imports.length > 0, "the golden main.mts must carry relative imports (the wiring's) — otherwise this test is vacuous");
@@ -609,14 +458,9 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
   const cases = [
     { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
     { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },
-    // afksync is no longer wired into main.mts directly (#260 moved the
-    // boundary into afkqueue) — its lockstep is pinned through afkqueue's
-    // own import below.
     { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
   ];
   for (const { mod, src, symbols, wiredThrough } of cases) {
-    // The wiring's emitted import (afkslice_write_wiring_awk's print line —
-    // the quotes are awk-escaped in the heredoc).
     if (!wiredThrough) {
       assert.match(
         slice,
@@ -628,10 +472,6 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
       assert.match(src, new RegExp(`export (?:async )?(?:function|const) ${sym}\\b`), `./${mod} must export ${sym} — the wiring imports it`);
     }
   }
-  // The afksync lockstep: afkqueue.mjs imports endOfRunSync + STAGING_BRANCH
-  // (plus #267's mergeBlockedLabel for the bug labeling) from ./afksync.mjs
-  // (the boundary moved inside the loop, but the sync module is still the
-  // ONE implementation point).
   const queueSrc = readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8");
   assert.match(queueSrc, /import \{ endOfRunSync, mergeBlockedLabel, STAGING_BRANCH \} from "\.\/afksync\.mjs";/,
     'afkqueue.mjs must import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from ./afksync.mjs');

@@ -1,34 +1,3 @@
-// #242 — tailnet name label: the sanitizer contract, both implementations,
-// and the launcher parse surface.
-//
-// Three layers carry one rule (lowercase; every run of characters outside
-// [a-z0-9] becomes ONE hyphen; edge hyphens trimmed; first 4 characters
-// kept; a trailing hyphen the cut leaves re-trimmed; empty ⇒ refuse):
-//
-//   1. bin/lib/tsname.sh — the bash owner, sourced by BOTH launchers;
-//   2. the entrypoint's ts_name_label() — the POSIX-sh enforcement FLOOR,
-//      baked into the image, covering a direct `npx tsx .sandcastle/tui.mts`
-//      launch where no launcher ran;
-//   3. the launcher parse (tui.sh/afk.sh) — UX: echo the sanitized label,
-//      refuse only what cleaning cannot fix (#126 posture), before any
-//      image work.
-//
-// This suite pins:
-//   - the matrix through BOTH implementations (differential — the two must
-//     never drift; the floor is re-extracted from the RENDERED entrypoint,
-//     i.e. the bytes that actually ship);
-//   - idempotency: sanitize(sanitize(x)) == sanitize(x) (the launcher echo
-//     and the mint must agree even when a sanitized value re-enters);
-//   - the launcher refusal/acceptance paths, offline and deterministic on
-//     docker-equipped hosts too (a stub `docker` that fails `docker info`
-//     sits AFTER the name block, so every case exits 1 with a known
-//     sentence and never reaches a real build);
-//   - the template/rendered byte presence of the three seams (tmuxwrap
-//     pattern): runner mirror line, launcher export, entrypoint mint.
-//
-// Not covered here: live tailscale naming (needs a real join — user-side
-// acceptance in #242) and the runner's argv fold (the launcher strips
-// --name before the fold; the parse loop's `*` arm is untouched).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -50,17 +19,16 @@ const TUI_MTS = resolve(ROOT, ".sandcastle", "tui.mts");
 const EPI_TPL = resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl");
 const EPI = resolve(ROOT, ".sandcastle", "entrypoint.sh");
 
-// [input, expected]. "" means: sanitizes to empty — the refuse case.
 const MATRIX = [
   ["work", "work"],
   ["WORK", "work"],
   ["Orch", "orch"],
-  ["orchestrator", "orch"], // decided cap: truncated to the first 4 characters
-  ["a b c", "a-b"], // the #242 body's own example
-  ["foo_bar", "foo"], // the cut eats the hyphen the map produced
-  ["a  b", "a-b"], // repeated separators collapse
+  ["orchestrator", "orch"],
+  ["a b c", "a-b"],
+  ["foo_bar", "foo"],
+  ["a  b", "a-b"],
   ["a_b_c d", "a-b"],
-  ["café", "caf"], // non-ASCII is a separator run under LC_ALL=C, not a refusal
+  ["café", "caf"],
   ["a.b", "a-b"],
   ["9-9-", "9-9"],
   ["ab-cd", "ab-c"],
@@ -90,7 +58,6 @@ const bashSanitize = (input) =>
     encoding: "utf8",
   });
 
-// Extract ts_name_label from the rendered entrypoint — the floor that ships.
 const extractFloor = () => {
   const text = readFileSync(EPI, "utf8");
   const lines = text.split("\n");
@@ -123,9 +90,6 @@ const readSentences = (names) => {
   return out;
 };
 
-// A `docker` stub that fails `docker info`: sits after the launcher's name
-// block, so every launcher invocation below exits 1 with a KNOWN sentence —
-// deterministically, even on a host with real docker (no build can start).
 const stubEnv = () => {
   const dir = mkdtempSync(join(tmpdir(), "tsname-stub-"));
   writeFileSync(join(dir, "docker"), "#!/bin/sh\nexit 1\n");
@@ -145,10 +109,6 @@ test("ts_name_label (sh floor, extracted from the RENDERED entrypoint) matches t
   writeFileSync(fnFile, extractFloor());
   for (const [input, expected] of MATRIX) {
     const r = floorSanitize(fnFile, input);
-    // The floor never signals a status (the entrypoint treats empty as "mint
-    // today's default name"); only the LABEL BYTES are the contract here.
-    // Empty in -> zero bytes out (sed terminates lines it has, and has none
-    // when nothing survives the cleaning).
     assert.equal(r.status, 0, `input ${JSON.stringify(input)}: floor must not fail`);
     assert.equal(r.stdout, expected ? `${expected}\n` : "", `input ${JSON.stringify(input)}`);
   }
@@ -159,7 +119,7 @@ test("differential: bash owner and sh floor agree on every matrix input", () => 
   writeFileSync(fnFile, extractFloor());
   for (const [input] of MATRIX) {
     const bashOut = bashSanitize(input).stdout.split("\n").slice(1).join("\n");
-    const floorOut = floorSanitize(fnFile, input).stdout.replace(/\n$/, ""); // sed terminates its last line
+    const floorOut = floorSanitize(fnFile, input).stdout.replace(/\n$/, "");
     assert.equal(bashOut, floorOut, `input ${JSON.stringify(input)}`);
   }
 });
@@ -167,7 +127,7 @@ test("differential: bash owner and sh floor agree on every matrix input", () => 
 test("idempotency: sanitize(sanitize(x)) == sanitize(x) — the launcher echo and the mint agree on re-entry", () => {
   const extras = ["work", "a-b", "x-y", "spac", "orch", "migu", "9-9", "ab-c", "pi-w"];
   for (const [input, expected] of MATRIX) {
-    if (!expected) continue; // the empty case refuses before it can re-enter
+    if (!expected) continue;
     const once = bashSanitize(input).stdout.split("\n")[1];
     const twice = bashSanitize(once).stdout.split("\n")[1];
     assert.equal(twice, once, `input ${JSON.stringify(input)}`);
@@ -188,21 +148,21 @@ test("bin/tui.sh --name: refusal paths fire BEFORE docker checks, with the share
     assert.ok(r.stderr.includes(needle), `args ${JSON.stringify(args)}: stderr misses the refusal\nstderr: ${r.stderr}`);
     assert.ok(!r.stderr.includes(S.SENT_DOCKER_DAEMON), `args ${JSON.stringify(args)}: refused too late (docker checks ran)`);
   };
-  refuse(["--name"], S.SENT_NAME_VALUE); // no value at all
-  refuse(["--name", "--attach"], S.SENT_NAME_VALUE); // a flag is not a value
-  refuse(["--name", ""], "sanitizes to an empty tailnet label"); // explicit empty
-  refuse(["--name", "!!!"], "sanitizes to an empty tailnet label"); // cleans to empty
+  refuse(["--name"], S.SENT_NAME_VALUE);
+  refuse(["--name", "--attach"], S.SENT_NAME_VALUE);
+  refuse(["--name", ""], "sanitizes to an empty tailnet label");
+  refuse(["--name", "!!!"], "sanitizes to an empty tailnet label");
   refuse(["--name", "日本語"], "sanitizes to an empty tailnet label");
-  refuse(["--name", "work", "--attach"], "--name cannot combine with --attach"); // either order
+  refuse(["--name", "work", "--attach"], "--name cannot combine with --attach");
   refuse(["--attach", "--name", "work"], "--name cannot combine with --attach");
-  refuse(["--name", "--"], S.SENT_NAME_VALUE); // even the -- separator is not a value
-  refuse(["--name="], "sanitizes to an empty tailnet label"); // the = form with nothing after =
+  refuse(["--name", "--"], S.SENT_NAME_VALUE);
+  refuse(["--name="], "sanitizes to an empty tailnet label");
 });
 
 test("bin/tui.sh --name: repeated --name is last-wins (parsed, never folded into the prompt)", () => {
   const { env } = stubEnv();
   const r = spawnSync(TUI, ["--name", "work", "--name", "ORCH"], { cwd: ROOT, encoding: "utf8", env });
-  assert.equal(r.status, 1); // stub docker ends the run after the name block
+  assert.equal(r.status, 1);
   assert.ok(r.stdout.includes("==> Tailnet name label: orch (node joins as pi-tui-orch-<container id>)"), "the LAST --name must win and be echoed in sanitized form\nstdout: " + r.stdout);
   assert.ok(!r.stdout.includes("work (node joins"), "the superseded first label echoed");
 });
@@ -222,10 +182,10 @@ test("bin/tui.sh --name: acceptance path sanitizes, echoes the label, exports, a
   };
   accept(["--name", "work"], "work");
   accept(["--name", "ORCH"], "orch");
-  accept(["--name", "orchestrator"], "orch"); // truncated + echoed as what WILL be used
-  accept(["--name=orch"], "orch"); // the = form
-  accept(["--name", "a b c", "hello world"], "a-b"); // label + initial prompt coexist
-  accept(["-c", "--name", "work"], "work"); // resume flags unaffected
+  accept(["--name", "orchestrator"], "orch");
+  accept(["--name=orch"], "orch");
+  accept(["--name", "a b c", "hello world"], "a-b");
+  accept(["-c", "--name", "work"], "work");
 });
 
 test("bin/tui.sh: -- after the boundary is prompt text — --name there is never parsed", () => {
@@ -296,20 +256,14 @@ test("seam bytes: the three layers carry the #242 plumbing (templates AND render
 });
 
 test("parseFlagSets: the #242 flag grounding did not hollow the extractor out (negative tests)", () => {
-  // An unterminated case block still throws — the end-anchor relaxation only
-  // tolerates INDENTED esac, never a missing one.
   assert.throws(
     () => parseFlagSets('while [[ $# -gt 0 ]]; do\ncase "$1" in\n  --a) X=1 ;;\n'),
     /not terminated/,
   );
-  // Malformed arm tokens stay skipped (the *)-wildcard rule): --name=* is not
-  // a bare flag arm; the bare --name arm is what grounds the flag.
   const parsed = parseFlagSets(
     'while [[ $# -gt 0 ]]; do\ncase "$1" in\n  --rebuild) R=1 ;;\n  --name=*) N=1 ;;\n  --attach) A=1 ;;\n  *) Z=1 ;;\nesac; shift\ndone',
   );
   assert.deepEqual([...parsed.accepted].sort(), ["--attach", "--rebuild"]);
-  // The installer's own column-0 shape still parses — the grounding never
-  // depended on the launcher templates alone.
   const initFlags = parseFlagSets(readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8"));
   assert.ok(initFlags.accepted.has("--yes") && initFlags.accepted.has("--model"), "init-repo.sh flag grounding broke");
 });
