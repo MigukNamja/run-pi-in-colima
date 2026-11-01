@@ -25,32 +25,12 @@ afkslice_write_wiring_awk_prologue() {
   next
 }
 /^delete process\.env\.GH_TOKEN;$/ && !token_done {
-  print "// #260: capture the tracker token BEFORE the ADR-0002 delete — the queue"
-  print "// loop's own gh calls (the pick and the boundary closures) re-inject it"
-  print "// per invocation, on the spawned process's env object only. process.env"
-  print "// stays token-free (the container leak path above stays dead), the token"
-  print "// never enters a prompt or the sandbox, and a missing host token still"
-  print "// authenticates via the keyring."
   print "const AFK_GH_TOKEN = process.env.GH_TOKEN ?? \"\";"
   token_done=1
   print
   next
 }
 /^\/\/ Blank template: customize this to build your own orchestration\.$/ && !guard_done {
-  print "// #189 launch-time guard: the shared sync preflight (bin/lib/afksync.sh"
-  print "// --preflight — the launcher's checks exec'd, ONE definition of dirty/"
-  print "// mid-merge/detached/locked, never a TypeScript reimplementation) plus the"
-  print "// single-flight lock (.sandcastle/afk.lock — mkdir-atomic, mtime heartbeat,"
-  print "// stale takeover) so no second AFK run can sync concurrently — closing the"
-  print "// direct-main.mts hole from the 2026-10-22 21:20 incident, where the"
-  print "// launcher's preflight was simply skipped. A refusal prints the named repair"
-  print "// and exits non-zero; the lock is released on every exit path (exit / SIGINT"
-  print "// / SIGTERM traps inside the module) or goes stale and is taken over. The"
-  print "// lock blocks only a second AFK run; interactive sessions are policy"
-  print "// (AGENTS.md), not something a lock can or should police. Note: afkslice.sh"
-  print "// regenerates main.mts on installer re-runs, so this wiring lives in git"
-  print "// (pinned by test/afklock.test.mjs) and must be re-applied after a re-render"
-  print "// — the same rule the #18 guard already lives under."
   print "await startupGuard({ repoRoot: resolve(import.meta.dirname, \"..\") });"
   print ""
   guard_done=1
@@ -64,17 +44,6 @@ afkslice_write_wiring_awk_queue_loop() {
   cat >> "$AFK_TMP/wiring.awk" <<'AFK_WIRING_LOOP_EOF'
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
-  print "// #260 queue loop: one invocation = a sequence of one-ticket sessions, each"
-  print "// followed by its boundary sync (afkqueue.mjs). The loop picks the lowest"
-  print "// open ready-for-agent ticket host-side (gh), generates the per-session"
-  print "// prompt, runs the agent on afk/staging in the sandbox, then boundary-syncs:"
-  print "// a landed boundary derives closure from the `#N:` commit subjects that"
-  print "// reached main and closes those issues with the merge sha (the agent never"
-  print "// closes anything — a close must imply merged). A non-ff refusal schedules"
-  print "// an absorb session (main merged INTO afk/staging) instead of stranding the"
-  print "// run; every exit path prints the landed/skipped/absorbed/failed summary."
-  print "// Boundary + closure details live in afkqueue.mjs/afksync.mjs; the run-end"
-  print "// report stays launcher-side (#181)."
   print "const queueResult = await runQueue({"
   print "  repoRoot: resolve(import.meta.dirname, \"..\"),"
   print "  run,"
