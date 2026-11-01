@@ -112,15 +112,10 @@ AFKLOG_TITLEMAP=.sandcastle/logs/titles.tsv
 afklog_fetch_titles() {
   rm -f "$1"
   command -v gh >/dev/null 2>&1 || return 0
-  local gpid kpid rc=0
-  gh issue list --state open --label ready-for-agent --limit 100 --json number,title \
-    --jq '.[] | "\(.number)\t\(.title)"' >"$1" 2>/dev/null &
-  gpid=$!
-  ( sleep "${AFKLOG_TITLEMAP_TIMEOUT:-10}" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
-  kpid=$!
-  wait "$gpid" || rc=$?
-  kill "$kpid" 2>/dev/null || true
-  wait "$kpid" 2>/dev/null || true
+  local rc=0
+  bounded_gh "$1" "${AFKLOG_TITLEMAP_TIMEOUT:-10}" \
+    gh issue list --state open --label ready-for-agent --limit 100 --json number,title \
+    --jq '.[] | "\(.number)\t\(.title)"' || rc=$?
   [[ $rc -eq 0 ]] || rm -f "$1"
   return 0
 }

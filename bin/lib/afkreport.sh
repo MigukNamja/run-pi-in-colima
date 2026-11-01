@@ -19,17 +19,23 @@ afkreport_pin_base() {
   return 0
 }
 
-afkreport_gh_state() {
-  local n="$1" tmp out rc=0
-  tmp="$(mktemp "${TMPDIR:-/tmp}/afkreport-gh.XXXXXX")" || return 1
-  gh issue view "$n" --json state --jq .state >"$tmp" 2>/dev/null &
-  local gpid=$!
-  ( sleep "${AFKREPORT_GH_TIMEOUT:-10}" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
-  local kpid=$!
+bounded_gh() {
+  local out="$1" tmo="$2" rc=0 gpid kpid
+  shift 2
+  "$@" >"$out" 2>/dev/null &
+  gpid=$!
+  ( sleep "$tmo" && kill "$gpid" 2>/dev/null ) >/dev/null 2>&1 &
+  kpid=$!
   wait "$gpid" || rc=$?
   kill "$kpid" 2>/dev/null || true
   wait "$kpid" 2>/dev/null || true
-  if [[ "$rc" -eq 0 ]]; then
+  return "$rc"
+}
+
+afkreport_gh_state() {
+  local n="$1" tmp out
+  tmp="$(mktemp "${TMPDIR:-/tmp}/afkreport-gh.XXXXXX")" || return 1
+  if bounded_gh "$tmp" "${AFKREPORT_GH_TIMEOUT:-10}" gh issue view "$n" --json state --jq .state; then
     out="$(cat "$tmp" 2>/dev/null)"
     rm -f "$tmp"
     printf '%s' "$out"
