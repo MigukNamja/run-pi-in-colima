@@ -1,0 +1,102 @@
+// Seam: the Chief bridge spike spec (docs/specs/chief-bridge.md, build ticket
+// #248, map #252). The spec is the contract the implementation ticket builds
+// against, so its non-negotiables are locked here before anything builds:
+// the v1 scope sentence (command own crew / observe others / never relay),
+// the step-0 verification of the installed herdr's scoped report credential
+// with the Appendix-A-shaped synthesis fallback, the D1–D3 decisions (manual
+// start, chief nouns, static allowlist + audit-log precondition), the
+// read-only pull-based universe feed (herdr census + pi-session tails), and
+// the timeboxed go/no-go with the owner's kill criterion.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const SPEC = resolve(import.meta.dirname, "..", "docs", "specs", "chief-bridge.md");
+
+const spec = () => readFileSync(SPEC, "utf8");
+
+test("spec exists with a status header and the v1 scope sentence at the top", () => {
+  assert.ok(existsSync(SPEC), "docs/specs/chief-bridge.md must exist");
+  const md = spec();
+  assert.match(md, /specs\/chief-bridge\.md/, "self-referencing file name");
+  assert.match(md, /\*\*Status:\*\*/, "status line near the top");
+  assert.match(
+    md,
+    /commands its own crew \(agents it spawned\) and observes every other pi agent[\s\S]{0,80}never relays commands to agents it did not spawn/,
+    "the owner-confirmed v1 scope sentence, verbatim shape, at the top",
+  );
+});
+
+test("container-side arm: pinned firstmate ref, baked herdr CLI, chief-home volume, single instance", () => {
+  const md = spec();
+  assert.match(md, /container-side/, "the owner-decided deployment arm");
+  assert.match(md, /Dockerfile\.chief/, "the pinned-ref image artifact (D2 noun)");
+  assert.match(md, /firstmate ref[\s\S]{0,60}pinned[\s\S]{0,200}no pull at start/, "ref pinned in the image, never pulled at start");
+  assert.match(md, /herdr CLI/, "the P0 gap: herdr CLI baked into the image (absent in containers at gate time)");
+  assert.match(md, /chief-home/, "FM_HOME as the named volume");
+  assert.match(md, /--name[\s\S]{0,40}chief|fixed .--name./, "single instance via docker fixed name (no lock file)");
+});
+
+test("step-0 verification: installed herdr report-credential support, Appendix-A-shaped fallback, ratification gate", () => {
+  const md = spec();
+  assert.match(md, /herdr --version/, "the verification names the installed-version check");
+  assert.match(md, /0\.9\.5/, "the recorded upstream fact (unshipped through 0.9.5)");
+  assert.match(md, /pane\.report_agent/, "Appendix A ask-2 report methods named");
+  assert.match(md, /synthesiz[\s\S]{0,200}Appendix-A-shaped report-only tokens/, "Plan B: proxy synthesizes the credential shape");
+  assert.match(md, /is ratified[\s\S]{0,80}before the implementation/, "the synthesis variant is ratified before implementation");
+  assert.match(md, /raw `?herdr\.sock/, "the §5 posture bar restated");
+  assert.match(md, /127\.0\.0\.1/, "host-local proxy bind");
+  assert.match(md, /report-class/, "the proxy forwards report-class calls only");
+});
+
+test("D1 lifecycle: manual start, chief verbs, truthful end-to-end status heartbeat", () => {
+  const md = spec();
+  assert.match(md, /chief\.sh start/, "manual start is the only way the Chief appears");
+  assert.match(md, /stays down until started/, "crash or reboot keeps it down (upgrade rungs deferred)");
+  assert.match(md, /start\|stop\|status\|restart\|logs/, "the D2 verb set");
+  assert.match(md, /process-alive ≠ channel-alive/, "container-up must not read as Chief-working");
+  assert.match(md, /heartbeat/, "status probes end to end");
+});
+
+test("D3 approvals: static allowlist inside, boundary classes structurally unavailable, audit log precondition", () => {
+  const md = spec();
+  assert.match(md, /static allowlist/, "in-repo, reviewed, diffable allowlist");
+  assert.match(md, /structurally unavailable|structurally out of reach/, "push/host-mount-write classes cannot be reached, not prompted");
+  assert.match(md, /the log is the only evidence/, "audit-log precondition, the D3 rationale verbatim");
+  assert.match(md, /chief-audit\.log/, "the audit log has a location");
+  assert.match(md, /ALLOW[\s\S]{0,40}DENY|DENY[\s\S]{0,40}ALLOW/, "decisions recorded, denials included");
+});
+
+test("universe feed: pull-based, herdr census + pi-session tails, read scope stated as nothing-more", () => {
+  const md = spec();
+  assert.match(md, /herdr pane census/, "surface 1");
+  assert.match(md, /transcript tails/, "surface 2");
+  assert.match(md, /pull/, "firstmate pulls; the repo never pushes");
+  assert.match(md, /what the feed may read and nothing more/, "the read-scope statement, owner wording");
+  assert.match(md, /read-only/, "the mount and the proxy path are read-only");
+});
+
+test("timeboxed go/no-go: a number, the owner kill criterion, and the GO/NO-GO consequences", () => {
+  const md = spec();
+  assert.match(md, /[Tt]imebox:?\s*\**\s*\d/, "a concrete timebox number");
+  assert.match(md, /herdr census plus ≥1 recent pi-session tail into firstmate's context within the timebox, kill it/, "kill criterion, owner wording");
+  assert.match(md, /manual chase-down/, "the fallback on kill");
+  assert.match(md, /GO[\s\S]{0,200}implementation|implementation child/, "GO births the implementation ticket");
+});
+
+test("acceptance criteria reprise the gate probes: isolation, visibility, liveness, hygiene, security, audit", () => {
+  const md = spec();
+  assert.match(md, /dispatch isolation/i, "own-crew commands only");
+  assert.match(md, /fleet visibility/i, "census incl. ≥1 external agent");
+  assert.match(md, /kill\/restart reconciliation/, "docker-lifecycle liveness");
+  assert.match(md, /host-tree hygiene|host main tree/, "zero host-tree writes");
+  assert.match(md, /`git status --porcelain`/, "the checkout stays clean, checked mechanically");
+});
+
+test("integration rule 2 and out-of-scope boundaries stand in the spec", () => {
+  const md = spec();
+  assert.match(md, /\/afk\/` and `\/quiet/, "firstmate's afk surface named");
+  assert.match(md, /never replaces it|never replaces the AFK/, "the Chief is additive");
+  assert.match(md, /#251/, "v2 adoption research stays out of v1");
+});
