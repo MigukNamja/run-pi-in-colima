@@ -1,0 +1,76 @@
+# Dockerfile.chief — the Chief container (chief-bridge spec §4, #254).
+#
+# Tracked, diffable content (D3): the firstmate ref is pinned HERE —
+# `bin/chief.sh update NEWREF` re-pins it as a commit the human owns. The
+# build-if-needed hash (bin/lib/imagebuild.sh) covers THIS FILE's bytes, so
+# every re-pin (and every other baked guard) is seen; no pull happens at
+# start. The chief-home volume and all runtime wiring live in bin/chief.sh.
+#
+# Baked (spec §4): firstmate at the pinned ref (the clone is the distro —
+# README.md:39, #245 gate Q1), the herdr CLI (the #245 gate's P0 gap: the
+# gate containers measured it absent), pi. NOT baked: any credential, any
+# key, any token — the key gate (ADR-0002) injects provider keys and the
+# models.json at `docker run` (bin/chief.sh), and the chief-scoped report
+# token is minted per start and lives in memory only (§6: no persistent
+# secrets). Raw herdr.sock is structurally absent from this image: no
+# HERDR_SOCKET_PATH is ever set container-side (§5) — firstmate's fork
+# extension dials HERDR_BROKER_ADDR (the chief proxy on the host loopback,
+# endpoint substitution per the secure-herdr-channel spec).
+
+FROM node:22-bookworm
+
+# The firstmate ref — the ONE pin this file owns. chief.sh update rewrites
+# this line and rebuilds; the pin is reviewed content, not a moving target.
+ARG FIRSTMATE_REF="49dc31b287f6f36b5663ac2b9f73bc45c2ebb3bf"
+
+# UID/GID alignment (same rationale as the AFK image: files the chief's
+# runtime writes onto the chief-home volume must not end up root-owned —
+# §10's ownership concern, solved at build).
+ARG CHIEF_UID=1000
+ARG CHIEF_GID=1000
+
+RUN apt-get update && apt-get install -y git curl jq \
+  && rm -rf /var/lib/apt/lists/*
+
+# Rename the base image's "node" user to "chief" and align UID/GID (the
+# stock recipe renames the user but not the group — use numeric args).
+RUN groupmod -o -g $CHIEF_GID node && usermod -o -u $CHIEF_UID -g $CHIEF_GID -d /home/chief -m -l chief node
+
+# pi coding agent (run as root before USER chief). The Chief is firstmate-
+# on-pi; pi is the runtime, firstmate is the home it runs in.
+RUN npm install -g @earendil-works/pi-coding-agent
+
+# herdr CLI baked in — the #245 gate's P0 gap (measured absent in the gate's
+# containers). The installer is the gate's documented install path
+# (`curl -fsSL https://herdr.dev/install.sh | sh`); make the binary
+# resolvable for the chief user regardless of the installer's default dir.
+RUN curl -fsSL https://herdr.dev/install.sh | sh \
+  ; for d in /root/.local/bin "$HOME/.local/bin" /usr/local/bin; do \
+      if [ -x "$d/herdr" ] && [ "$d" != "/usr/local/bin" ]; then ln -sf "$d/herdr" /usr/local/bin/herdr; break; fi; \
+    done \
+  && command -v herdr >/dev/null 2>&1 \
+  || { echo "herdr CLI did not install — the #245 gate's P0 gap reopens"; exit 1; }
+
+# firstmate at the pinned ref (the clone is the distro). Shallow-fetch the
+# exact commit — no pull at start ever re-resolves it; a new ref is a NEW
+# build (chief.sh update → re-pin → rebuild), never a runtime surprise.
+RUN git clone https://github.com/kunchenguid/firstmate /home/chief/firstmate \
+  && git -C /home/chief/firstmate checkout --detach "$FIRSTMATE_REF" \
+  && git -C /home/chief/firstmate rev-parse HEAD | grep -qx "$FIRSTMATE_REF" \
+  || { echo "firstmate ref $FIRSTMATE_REF did not check out"; exit 1; }
+
+# pi's config dir must exist and be chief-owned BEFORE startup (the AFK
+# image's ADR-0007 lesson: a root-owned ~/.pi makes pi fail to load
+# models.json). The models.json itself is bind-mounted read-only at run.
+RUN mkdir -p /home/chief/.pi/agent /home/chief/pi-sessions \
+  && chown -R "$CHIEF_UID:$CHIEF_GID" /home/chief/.pi /home/chief/pi-sessions /home/chief/firstmate
+
+USER ${CHIEF_UID}:${CHIEF_GID}
+WORKDIR /home/chief/firstmate
+
+# The Chief process: a pi session inside the firstmate clone (the #245 gate
+# posture: FM_BACKEND=herdr pins the backend; HERDR_ENV + HERDR_BROKER_ADDR
+# + HERDR_BROKER_TOKEN arrive as `docker run` env from bin/chief.sh — the
+# scoped, per-start report credential; §6). Manual start only (D1): the
+# container dying is a status heartbeat event, never an auto-restart.
+CMD ["/bin/sh", "-c", "FM_BACKEND=herdr exec pi"]

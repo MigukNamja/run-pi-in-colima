@@ -7,6 +7,7 @@
       "afkreport": 0,
       "afkslice": 6,
       "afksync": 0,
+      "chief": 2,
       "clean": 2,
       "dockerignore": 0,
       "envcheck": 0,
@@ -47,6 +48,9 @@
       },
       "afksync": {
         "loc_per_fn": 44
+      },
+      "chief": {
+        "loc_per_fn": 20
       },
       "clean": {
         "loc_per_fn": 57
@@ -177,6 +181,14 @@
       [
         "afkslice",
         "shipmanifest"
+      ],
+      [
+        "chief",
+        "envcheck"
+      ],
+      [
+        "chief",
+        "imagebuild"
       ],
       [
         "clean",
