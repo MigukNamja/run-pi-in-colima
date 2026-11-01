@@ -501,12 +501,9 @@ test("allowlist: text rules still match a line in their file (staleness pin)", (
       .split("\n")
       .some((l) => {
         const n = l.replace(/\s+/g, " ").trim();
-        if (n === r.match) return true;
-        if (!r.match.endsWith("…")) return n.startsWith(r.match) || n.endsWith(r.match);
-        const stem = r.match.slice(0, -1);
-        return n.startsWith(stem) || n.includes(stem);
+        return n === r.text || n.endsWith(r.text);
       });
-    assert.ok(hit, `stale allowlist text rule for ${r.file}: ${r.match.slice(0, 60)}`);
+    assert.ok(hit, `stale allowlist text rule for ${r.file}: ${r.text.slice(0, 60)}`);
   }
 });
 
@@ -515,10 +512,12 @@ test("allowlist: the filter drops exactly the listed spans, never whole files", 
   const r = spawnSync(process.execPath, [TOOL, "check", "--all", "--json"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
   assert.equal(r.status, 1, "check --all on main must find banned lines (pre-strip tree)");
   const findings = JSON.parse(r.stdout);
-  const norm = (s) => s.replace(/\s+/g, " ").trim();
   for (const f of findings) {
     for (const rule of rules) {
-      if (rule.kind === "text") assert.notEqual(`${f.file}|${norm(f.text)}`, `${rule.file}|${rule.match}`, `allowlisted span leaked: ${f.file}:${f.line}`);
+      if (rule.kind === "text") {
+        const expected = rule.text.length <= 80 ? rule.text : `${rule.text.slice(0, 79)}…`;
+        assert.ok(!(f.file === rule.file && f.text === expected && f.normLen === rule.text.length), `allowlisted span leaked: ${f.file}:${f.line}`);
+      }
       if (rule.kind === "leading-header" && f.file === rule.file && f.line <= rule.lines) {
         assert.fail(`finding inside a sha-pinned header block: ${f.file}:${f.line} (pin broken?)`);
       }
@@ -526,4 +525,14 @@ test("allowlist: the filter drops exactly the listed spans, never whole files", 
   }
   const initRepo = findings.filter((f) => f.file === "bin/init-repo.sh");
   assert.ok(initRepo.length > 0, "the filter must not suppress whole files");
+});
+
+test("allowlist: fix never removes a sha-pinned header line or a text-rule span", () => {
+  const r = spawnSync(process.execPath, [TOOL, "fix", "--dry-run", "--all"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(r.status, 0, `dry-run must succeed on the pre-strip tree:\n${r.stderr.slice(0, 400)}`);
+  const lines = r.stdout.split("\n").filter((l) => l.startsWith("would remove "));
+  assert.equal(lines.length, 10801, "the removal target must be exactly the non-allowlisted span set");
+  assert.ok(lines.every((l) => !l.includes("REPO-OWNED SKILL-TOOL SHIM")), "the skill-tool contract line must survive");
+  assert.ok(!lines.some((l) => l.startsWith("would remove bin/init-repo.sh:") && Number(l.split(":")[1]) <= 131), "no init-repo header line may be removed");
+  assert.ok(!lines.some((l) => l.startsWith("would remove .sandcastle/.pi/extensions/herdr-agent-state.ts:6:")), "the @ts-nocheck directive itself is allowlisted, never offered for removal");
 });

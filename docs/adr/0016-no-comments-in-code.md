@@ -83,15 +83,23 @@ herdr repo-owned-fork contract header, the e2e smoke header, and single
 markers pinned by tests or render-parity. Those lines would otherwise be
 permanent gate findings, so the module owns an `ALLOWLIST` applied in every
 check mode (`--staged`, `--base`, `--all`, file checks) inside
-`collectFindings` — one owner, no hook/CI-side copies (#152). Two rule
+`collectFindings` and in fix's span selection — allowlisted spans are never
+removed, so the stripped tree is final with no restore pass — one owner, no
+hook/CI-side copies (#152). Two rule
 kinds, both content-pinned: `leading-header` tolerates a file's leading
-comment block only while its sha256 matches the recorded pin — any edit,
+comment block only while its sha256 matches the recorded pin (shebang
+included) — any edit,
 growth included, re-flags the lines and forces a conscious re-pin — and
-`text` tolerates one exact normalized comment span. The list is data
+`text` carries one full normalized comment span; a finding matches only
+when its normalized length equals the rule's (the 80-char finding clip is
+deterministically reconstructable), so no prefix family can grow under a
+long rule. The list is data
 derived from the pilot's verified arm (intersection of the fixed scanner's
 findings on main with the pruned arm's surviving comments), never hand-
 waved: a rule that stops matching the tree is a test failure
-(`test/nocomments.test.mjs` pins both the data and the filter's exactness).
+(`test/nocomments.test.mjs` pins both the data and the filter's exactness,
+and pins that fix's dry-run removal target is exactly the non-allowlisted
+span set).
 It is an analogue of the gitleaks `[[allowlists]]` doctrine: a scoped,
 documented exception — never a bypass.
 
