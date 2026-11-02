@@ -221,8 +221,9 @@ ARG CHIEF_RPC_DRIVER_SHA256="36f417c3412c20bb95422b4572cd5156c5df23e36e3ace2b9ea
 
 COPY bin/lib/chief-rpc-driver.mjs /usr/local/bin/chief-rpc-driver
 
-RUN printf '%s  %s\n' "$CHIEF_RPC_DRIVER_SHA256" /usr/local/bin/chief-rpc-driver | sha256sum -c - \
-  && chmod 0755 /usr/local/bin/chief-rpc-driver \
+RUN printf '%s  %s\n' "$CHIEF_RPC_DRIVER_SHA256" /usr/local/bin/chief-rpc-driver | sha256sum -c -
+
+RUN chmod 0755 /usr/local/bin/chief-rpc-driver \
   && runuser -u chief -- env HOME=/home/chief /usr/local/bin/chief-rpc-driver --version >/dev/null \
   || { echo "chief-rpc-driver did not bake chief-executable — COPY preserves the source mode (git tracks 100644), so without the chmod the chief user can never exec it; the guard verifies as the user who runs (the herdr class, #294)"; exit 1; }
 
