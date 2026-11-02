@@ -17,6 +17,7 @@ const MAP = {
   "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
   "bin/lib/chief-proxy.mjs": { mode: "direct", owner: "chiefproxy", note: "#254: loops the real proxy against a faked herdr.sock — forwarding, DENY classes, feed caps, audit rotation, fail-closed, chiefProbe; the launcher cycle in chiefsh keeps both writers' audit continuity" },
   "bin/lib/chief-rpc-driver.mjs": { mode: "direct", owner: "chiefdriver", note: "#294/§A1.8: loops the real driver against a scripted fake pi over the unix socket — framing (LF/CRLF/U+2028), mux + id correlation, client-death-≠-pi-EOF, the dialog SLA matrix, TERM teardown with EOF observation + exit-status propagation + SIGKILL backstop, parse defense, unattended sink, client/prompt verbs end-to-end" },
+  "bin/lib/feed-capture.mjs": { mode: "direct", owner: "feedcapture", note: "loops the real capture client against a live-shaped fake proxy — happy path (census rows + tails verbatim), unauthorized-token rejection, missing portfile guidance, close-before-feed, degraded-census truthfulness" },
   "bin/lib/clean.sh": { mode: "direct", owner: "clean", note: "executes phase_clean against fixture repos; removal order pinned" },
   "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
   "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },

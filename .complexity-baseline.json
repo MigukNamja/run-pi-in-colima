@@ -14,6 +14,7 @@
       "envcheck": 0,
       "envexample": 0,
       "errtrap": 0,
+      "feed-capture": 0,
       "herdrrelease": 0,
       "humantmp": 0,
       "imagebuild": 1,
@@ -72,6 +73,9 @@
       },
       "errtrap": {
         "loc_per_fn": 10
+      },
+      "feed-capture": {
+        "loc": 36
       },
       "herdrrelease": {
         "loc_per_fn": 12
