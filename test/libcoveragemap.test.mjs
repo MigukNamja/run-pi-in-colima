@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
+const BIN = resolve(ROOT, "bin");
 
 const MAP = {
   "bin/lib/afklog.awk": { mode: "direct", owner: "afklog", note: "executes the awk parser over synthetic AFK logs" },
@@ -46,6 +47,11 @@ const MAP = {
   "bin/lib/statsize.sh": { mode: "direct", owner: "statsize", note: "executes the GNU-first size collection over fixture paths (#152)" },
   "bin/lib/tsname.sh": { mode: "direct", owner: "tsname", note: "#242: differential sanitizer matrix (bash owner vs the entrypoint's sh floor), idempotency, the launcher --name refusal/acceptance contract, seam bytes" },
   "bin/lib/tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares of rendered template output; consumers lockstep in herdr*/envcheck/providerkeys/keygate/launchersphase suites" },
+  "bin/afk.sh": { mode: "direct", owner: "afklive", note: "#319: end-to-end launcher contract (decorated log, run-end report, child rc passthrough); launcherexit also exercises the launcher-owned refusal path" },
+  "bin/chief.sh": { mode: "direct", owner: "chiefsh", note: "#319: chief v2 verbs over faked docker/proxy (status probe, rpc/prompt surface, mandate gate, reconcile)" },
+  "bin/tui.sh": { mode: "direct", owner: "launcherexit", note: "#319: passthrough exec, --attach/-- verbatim forwarding, and the launcher-owned refusals" },
+  "bin/mux-capture.sh": { mode: "direct", owner: "muxcapture", note: "#319: the #310 frame sequence over a stubbed chief + faked client, plus the chief-not-UP refusal" },
+  "bin/feed-capture.sh": { mode: "direct", owner: "feedcapture", note: "#319: the wrapper contract — --help usage block, and the chief-not-UP refusal naming 'bin/chief.sh start'" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
 };
@@ -55,9 +61,17 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
     .filter((f) => f !== "tpl" && !f.startsWith("."))
     .sort()
     .map((f) => `bin/lib/${f}`);
-  const expected = [...libFiles, "bin/lib/tpl", "bin/init-repo.sh", "push.config.sh"].sort();
+  const entrypoints = readdirSync(BIN)
+    .filter((f) => f.endsWith(".sh"))
+    .sort()
+    .map((f) => `bin/${f}`);
+  const expected = [...libFiles, "bin/lib/tpl", ...entrypoints, "push.config.sh"].sort();
   const mapped = Object.keys(MAP).sort();
-  assert.deepEqual(mapped, expected, "the map must cover exactly bin/lib/* + tpl + the installer + push.config.sh");
+  assert.deepEqual(
+    mapped,
+    expected,
+    "the map must cover exactly bin/lib/* + bin/lib/tpl + every bin/*.sh entrypoint + push.config.sh",
+  );
 });
 
 test("#194 every entry's owner test file exists and references the module", () => {

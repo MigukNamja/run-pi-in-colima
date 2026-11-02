@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import net from "node:net";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CAPTURE_MJS = resolve(ROOT, "bin", "lib", "feed-capture.mjs");
+const WRAPPER_SH = resolve(ROOT, "bin", "feed-capture.sh");
 
 const FIXTURE_UNIVERSE = {
   ok: true,
@@ -131,4 +132,53 @@ test("feed-capture: degraded census is printed truthfully and still exits 0", as
   const r = await runCapture(root);
   assert.equal(r.code, 0);
   assert.match(r.out, /census ok: false \(error: census cmd failed\)/);
+});
+
+function makeWrapperSandbox(t) {
+  const root = mkdtempSync(join(tmpdir(), "feedcapture-wrap-"));
+  const bin = join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  cpSync(WRAPPER_SH, join(bin, "feed-capture.sh"));
+  chmodSync(join(bin, "feed-capture.sh"), 0o755);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return { root, bin };
+}
+
+function runWrapper(root, args = []) {
+  return new Promise((resolvePromise) => {
+    const child = spawn("bash", [join(root, "bin", "feed-capture.sh"), ...args], {
+      env: { ...process.env },
+      stdio: ["ignore", "pipe", "pipe"],
+      cwd: root,
+    });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.once("exit", (code) => resolvePromise({ code, out, err }));
+  });
+}
+
+test("feed-capture wrapper: --help renders the usage block and exits 0", async (t) => {
+  const sb = makeWrapperSandbox(t);
+  const r = await runWrapper(sb.root, ["--help"]);
+  assert.equal(r.code, 0, `--help must exit 0; stderr: ${r.err}`);
+  assert.match(r.out, /feed-capture — one-command capture of the chief proxy's universe feed/);
+  assert.match(r.out, /bash bin\/feed-capture\.sh/);
+});
+
+test("feed-capture wrapper: chief-not-UP refusal exits non-zero naming the remediation", async (t) => {
+  const sb = makeWrapperSandbox(t);
+  const stub = `#!/usr/bin/env bash
+case "\${1:-}" in
+  status) echo "chief status: DOWN (stub)" ;;
+  *) echo "unexpected verb $1" >&2; exit 2 ;;
+esac
+`;
+  writeFileSync(join(sb.bin, "chief.sh"), stub);
+  chmodSync(join(sb.bin, "chief.sh"), 0o755);
+  const r = await runWrapper(sb.root);
+  assert.equal(r.code, 1, `refusal must exit non-zero; stderr: ${r.err}`);
+  assert.match(r.err, /chief is not UP/);
+  assert.match(r.err, /bin\/chief\.sh start/);
 });
