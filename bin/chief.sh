@@ -112,10 +112,31 @@ chief_preflight() {
   [[ -S $CHIEF_SOCKET_PATH || "${CHIEF_DOCKER_INFO_SKIP:-0}" == 1 ]] || chief_warn "no socket at $CHIEF_SOCKET_PATH yet — the proxy starts fail-closed if it never appears."
 }
 
+chief_toolchain_smoke() {
+  local img="$1"
+  printf '==> Smoke test: chief toolchain inside %s (manifest verify + headless chromium launch)...\n' "$img"
+  docker run --rm --entrypoint sh "$img" -c '
+    set -e
+    n=0
+    while read -r name version; do
+      command -v "$name" >/dev/null 2>&1 || { echo "MISSING tool: $name" >&2; exit 1; }
+      "$name" --version >/dev/null 2>&1 || { echo "tool $name does not run" >&2; exit 1; }
+      n=$((n + 1))
+    done < /opt/chief-toolchain/manifest
+    timeout 60 chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --dump-dom about:blank | grep -qi "<html" \
+      || { echo "headless chromium launch failed" >&2; exit 1; }
+    echo "verified $n manifest tools; headless chromium launched"
+  ' \
+    || chief_die "chief toolchain smoke test failed — the image must not go live unverified. Inspect with: docker run --rm --entrypoint sh $img -c 'cat /opt/chief-toolchain/manifest'
+Steps: 1) read the failing probe's line above; 2) fix the Dockerfile.chief block it names (the pins are tracked ARGs — a bump is a reviewed commit); 3) re-run bin/chief.sh start (or restart).
+Evidence: the failing probe's output is printed above."
+  printf '==> chief toolchain verified in image (manifest tools resolve and run; headless chromium launches).\n'
+}
+
 chief_build_if_needed() {
   source "$CHIEF_ROOT/bin/lib/imagebuild.sh" || chief_die "bin/lib/imagebuild.sh missing — run bin/init-repo.sh to provision, then re-run."
   mkdir -p "$CHIEF_STATE_DIR"
-  IMAGE_BUILD_ARGS="${CHIEF_BUILD_ARGS:-}" image_ensure "$CHIEF_IMAGE" "$CHIEF_DOCKERFILE" "" "$CHIEF_HASH_FILE" "" 0
+  IMAGE_BUILD_ARGS="${CHIEF_BUILD_ARGS:-}" IMAGE_SMOKE=chief_toolchain_smoke image_ensure "$CHIEF_IMAGE" "$CHIEF_DOCKERFILE" "" "$CHIEF_HASH_FILE" "" 0
 }
 
 chief_proxy_pidfile="$CHIEF_STATE_DIR/proxy.pid"
@@ -309,6 +330,28 @@ chief_tailnet_probe() {
     ' 2>/dev/null || true
 }
 
+chief_toolchain_probe() {
+  CHIEF_CONTAINER="$CHIEF_CONTAINER" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
+    node --input-type=module -e '
+      const { execFileSync } = await import("node:child_process");
+      const write = (o) => process.stdout.write(JSON.stringify(o));
+      const check = "while read -r name version; do command -v \"$name\" >/dev/null 2>&1 || { echo \"MISSING $name\"; exit 1; }; \"$name\" --version >/dev/null 2>&1 || { echo \"UNRUNNABLE $name\"; exit 1; }; done < /opt/chief-toolchain/manifest && echo TOOLCHAIN_OK";
+      const sla = Number(process.env.CHIEF_STATUS_SLA_MS) || 3000;
+      try {
+        const out = execFileSync("docker", ["exec", process.env.CHIEF_CONTAINER, "sh", "-c", check], { timeout: sla * 4, encoding: "utf8" });
+        if (/TOOLCHAIN_OK/.test(out)) write({ ok: true, reason: "" });
+        else write({ ok: false, reason: "toolchain: manifest check produced no verdict" });
+      } catch (e) {
+        const msg = String(e?.stdout || e?.stderr || e?.message || e);
+        const named = /(?:MISSING|UNRUNNABLE) (\S+)/.exec(msg);
+        if (named) write({ ok: false, reason: "toolchain: " + named[1] + " missing or unrunnable in the container — edit the pin in Dockerfile.chief and run bin/chief.sh restart" });
+        else if (/manifest|no such file|not found/i.test(msg)) write({ ok: false, reason: "toolchain: /opt/chief-toolchain/manifest unreadable in the container — image predates the tool manifest? run bin/chief.sh restart" });
+        else if (/timed out|ETIMEDOUT/i.test(msg)) write({ ok: false, reason: "toolchain probe timed out (container wedged?)" });
+        else write({ ok: false, reason: "toolchain probe failed: " + msg.slice(0, 120) });
+      }
+    ' 2>/dev/null || true
+}
+
 chief_status() {
   local container_state="" down_reason="" proxy_ok=1 channel_ok=1 audit_ok=1 tailnet_ok=1
 
@@ -394,6 +437,16 @@ chief_status() {
     tailnet_ok=0
   fi
 
+  local toolchain_ok=0 toolchain_json="" toolchain_reason=""
+  if [[ $container_state == "running" ]]; then
+    toolchain_json="$(chief_toolchain_probe)"
+    if [[ $toolchain_json == *'"ok":true'* ]]; then
+      toolchain_ok=1
+    else
+      toolchain_reason="$(printf '%s\n' "$toolchain_json" | sed -nE 's/.*"reason":"([^"]*)".*/\1/p')"
+    fi
+  fi
+
   if [[ $container_state != "running" ]]; then
     printf '%s\n' "chief status: DOWN ($down_reason)"
     return 2
@@ -403,11 +456,17 @@ chief_status() {
   [[ $channel_ok -eq 1 ]] || failures+=" report-channel"
   [[ $audit_ok -eq 1 ]] || failures+=" audit-log"
   [[ $tailnet_ok -eq 1 ]] || failures+=" tailnet"
+  if [[ $toolchain_ok -eq 1 ]]; then
+    :
+  else
+    failures+=" toolchain"
+    [[ -z $toolchain_reason ]] || failures+=" ($toolchain_reason)"
+  fi
   if [[ -n $failures ]]; then
     printf '%s\n' "chief status: DEGRADED (failed probes:$failures — process-alive ≠ channel-alive)"
     return 1
   fi
-  printf '%s\n' "chief status: UP (container running, proxy alive, channel within ${CHIEF_STATUS_SLA_MS}ms SLA, audit continuous, tailnet joined)"
+  printf '%s\n' "chief status: UP (container running, proxy alive, channel within ${CHIEF_STATUS_SLA_MS}ms SLA, audit continuous, tailnet joined, toolchain verified)"
   return 0
 }
 
@@ -434,7 +493,7 @@ Chief v1 — the container-side supervisor launcher (chief-bridge spec).
 
   bin/chief.sh start      provision image if needed, mint token, start proxy + container
   bin/chief.sh stop       reap container + proxy
-  bin/chief.sh status     the heartbeat: container, proxy process, report channel SLA, audit health
+  bin/chief.sh status     the heartbeat: container, proxy process, report channel SLA, audit health, tailnet, toolchain
   bin/chief.sh restart    stop + start (re-keys the scoped token)
   bin/chief.sh logs       container logs + proxy log tail
   bin/chief.sh exec CMD…  debug inside the running chief (defaults to a shell)

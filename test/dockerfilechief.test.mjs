@@ -110,3 +110,63 @@ test("Dockerfile.chief: the wrapper never bakes or echoes the tailnet key (ADR-0
   assert.ok(!/^COPY .*\.env/m.test(text), "the gate file is never baked");
   assert.ok(!/set -x/.test(text), "the wrapper never traces — the injected key must not scroll into logs");
 });
+
+test("Dockerfile.chief: the crew toolchain bakes at pinned versions — the pins ARE the tracked manifest (ADR-0010 posture, #295)", () => {
+  assert.match(code, /ARG GH_VERSION="2\.103\.3"/);
+  assert.match(code, /ARG GH_AXI_VERSION="0\.1\.47"/);
+  assert.match(code, /ARG CHROME_DEVTOOLS_AXI_VERSION="0\.1\.46"/);
+  assert.match(code, /ARG TASKS_AXI_VERSION="0\.2\.6"/);
+  assert.match(code, /ARG QUOTA_AXI_VERSION="0\.1\.69"/);
+  assert.match(code, /ARG LAVISH_AXI_VERSION="0\.1\.96"/);
+  assert.match(code, /ARG NO_MISTAKES_VERSION="0\.108\.0"/);
+  assert.match(code, /ARG TREEHOUSE_VERSION="v3\.1\.8"/);
+  assert.match(code, /ARG TREEHOUSE_SHA256_AMD64="[0-9a-f]{64}"/);
+  assert.match(code, /ARG TREEHOUSE_SHA256_ARM64="[0-9a-f]{64}"/);
+  assert.match(code, /ARG NO_MISTAKES_TARBALL_SHA256="[0-9a-f]{64}"/);
+  assert.match(
+    code,
+    /npm install -g gh-axi@\$GH_AXI_VERSION chrome-devtools-axi@\$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@\$TASKS_AXI_VERSION quota-axi@\$QUOTA_AXI_VERSION lavish-axi@\$LAVISH_AXI_VERSION no-mistakes@\$NO_MISTAKES_VERSION/,
+    "one npm layer, every package name@ARG — a wrong pin fails the build loudly",
+  );
+});
+
+test("Dockerfile.chief: gh ships as a binary via the GitHub apt repository at the pinned version (no snap, no npm namesake)", () => {
+  assert.match(code, /cli\.github\.com\/packages\/githubcli-archive-keyring\.gpg/, "the official keyring");
+  assert.match(code, /sources\.list\.d\/github-cli\.list/, "the apt source");
+  assert.match(code, /apt-get install -y git curl jq chromium gh="\$GH_VERSION"/, "apt-pinned, exactly like the tailscale tarball pin");
+});
+
+test("Dockerfile.chief: treehouse is the pinned GitHub release binary, sha256-verified per arch (not the npm namesake)", () => {
+  assert.match(code, /github\.com\/kunchenguid\/treehouse\/releases\/download\/\$TREEHOUSE_VERSION/, "the release asset, not npm install treehouse");
+  assert.match(code, /treehouse-\$TREEHOUSE_VERSION-linux-\$TH_ARCH\.tar\.gz/, "arch-resolved tarball (amd64/arm64)");
+  assert.match(code, /sha256sum -c -/, "checksum-verified before install");
+  assert.match(code, /install -m 0755 .*treehouse \/usr\/local\/bin\/treehouse/, "installed at the fixed path");
+});
+
+test("Dockerfile.chief: chromium is baked and chrome-devtools-axi is wired to launch it unprivileged (owner-confirmed bake, #295)", () => {
+  assert.match(code, /apt-get install -y git curl jq chromium gh="\$GH_VERSION"/, "chromium apt-floats inside a pinned-gh layer; the resolved version lands in the manifest");
+  assert.match(code, /^ENV CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH=\/usr\/bin\/chromium$/m, "the axi tool launches the baked binary, not a download");
+  assert.match(code, /^ENV CHROME_DEVTOOLS_AXI_CHROME_ARGS="--no-sandbox /m, "root-less chromium needs --no-sandbox — the args ride the image, not per-run flags");
+  assert.match(code, /CHROMIUM_VER="\$\(chromium --version/, "the build resolves and records the chromium version");
+});
+
+test("Dockerfile.chief: the tool manifest is baked at /opt/chief-toolchain/manifest — what's in this image is answerable without exec (acceptance 3)", () => {
+  for (const tool of ["chrome-devtools-axi", "chromium", "gh", "gh-axi", "lavish-axi", "no-mistakes", "quota-axi", "tasks-axi", "treehouse"]) {
+    assert.ok(code.includes(`printf '${tool}\\t`), `the manifest records ${tool}`);
+  }
+  assert.match(code, /\} > \/opt\/chief-toolchain\/manifest/, "one tab-separated manifest, one line per tool");
+});
+
+test("Dockerfile.chief: the no-mistakes skill bakes OUTSIDE the volume shadow and the CMD wrapper syncs it into the FM home (#295 trap)", () => {
+  assert.match(code, /codeload\.github\.com\/jonathanong\/no-mistakes\/tar\.gz\/refs\/tags\/v\$NO_MISTAKES_VERSION/, "the npm package ships no skill — the git tag tarball is the source");
+  assert.match(code, /sha256sum -c -/, "the tarball is checksum-verified (reproducible download)");
+  assert.match(code, /mkdir -p \/opt\/chief-toolchain\/skills/, "baked to /opt — the chief-home volume would shadow it on re-create");
+  assert.match(code, /test -f \/opt\/chief-toolchain\/skills\/no-mistakes\/SKILL\.md/, "the skill's presence is verified at build");
+  assert.match(code, /skill_sync\(\) \{/, "the CMD wrapper owns the sync");
+  assert.match(
+    code,
+    /cp -a \/opt\/chief-toolchain\/skills\/no-mistakes \/home\/chief\/.pi\/agent\/skills\/no-mistakes/,
+    "baked → FM home before pi starts (the volume shadows /home/chief, not /opt)",
+  );
+  assert.match(code, /'skill_sync' \\/, "the sync runs before pi launches, every container start");
+});

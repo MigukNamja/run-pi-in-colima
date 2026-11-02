@@ -3,15 +3,73 @@ FROM node:22-bookworm
 
 ARG FIRSTMATE_REF="49dc31b287f6f36b5663ac2b9f73bc45c2ebb3bf"
 
+ARG GH_VERSION="2.103.3"
+ARG GH_AXI_VERSION="0.1.47"
+ARG CHROME_DEVTOOLS_AXI_VERSION="0.1.46"
+ARG TASKS_AXI_VERSION="0.2.6"
+ARG QUOTA_AXI_VERSION="0.1.69"
+ARG LAVISH_AXI_VERSION="0.1.96"
+ARG NO_MISTAKES_VERSION="0.108.0"
+ARG NO_MISTAKES_TARBALL_SHA256="c344776c877260407de7740c94e9229086da19fddc454e70016f79c76c9b50f4"
+ARG TREEHOUSE_VERSION="v3.1.8"
+ARG TREEHOUSE_SHA256_AMD64="bd6227d909ba8046263ae5d4e072ccbcf43010cac9d7289b1262126510edfeed"
+ARG TREEHOUSE_SHA256_ARM64="3d1c02c8ab13049709ace66be51d99b72fe7b6d0b73d0d0efd90f226e1aa87d1"
+
 ARG CHIEF_UID=1000
 ARG CHIEF_GID=1000
 
-RUN apt-get update && apt-get install -y git curl jq \
+RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+  | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+  | tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
+  && apt-get update && apt-get install -y git curl jq chromium gh="$GH_VERSION" \
   && rm -rf /var/lib/apt/lists/*
 
 RUN groupmod -o -g $CHIEF_GID node && usermod -o -u $CHIEF_UID -g $CHIEF_GID -d /home/chief -m -l chief node
 
 RUN npm install -g @earendil-works/pi-coding-agent@1.4.0
+
+RUN npm install -g gh-axi@$GH_AXI_VERSION chrome-devtools-axi@$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@$TASKS_AXI_VERSION quota-axi@$QUOTA_AXI_VERSION lavish-axi@$LAVISH_AXI_VERSION no-mistakes@$NO_MISTAKES_VERSION
+
+RUN set -e; \
+    case "$(uname -m)" in \
+      x86_64) TH_ARCH=amd64; TH_SHA256="$TREEHOUSE_SHA256_AMD64" ;; \
+      aarch64|arm64) TH_ARCH=arm64; TH_SHA256="$TREEHOUSE_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture for treehouse: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    TH_TARBALL="treehouse-$TREEHOUSE_VERSION-linux-$TH_ARCH.tar.gz"; \
+    curl -fsSL -o "/tmp/$TH_TARBALL" "https://github.com/kunchenguid/treehouse/releases/download/$TREEHOUSE_VERSION/$TH_TARBALL"; \
+    cd /tmp && printf '%s  %s\n' "$TH_SHA256" "$TH_TARBALL" | sha256sum -c -; \
+    tar xzf "/tmp/$TH_TARBALL"; \
+    install -m 0755 /tmp/treehouse /usr/local/bin/treehouse; \
+    command -v treehouse >/dev/null 2>&1 \
+      || { echo "treehouse binary did not install to /usr/local/bin"; exit 1; }; \
+    rm -rf "/tmp/$TH_TARBALL" /tmp/treehouse
+
+RUN set -e; \
+    NM_TARBALL="no-mistakes-$NO_MISTAKES_VERSION.tar.gz"; \
+    curl -fsSL -o "/tmp/$NM_TARBALL" "https://codeload.github.com/jonathanong/no-mistakes/tar.gz/refs/tags/v$NO_MISTAKES_VERSION"; \
+    cd /tmp && printf '%s  %s\n' "$NO_MISTAKES_TARBALL_SHA256" "$NM_TARBALL" | sha256sum -c -; \
+    tar xzf "/tmp/$NM_TARBALL"; \
+    mkdir -p /opt/chief-toolchain/skills; \
+    cp -a "/tmp/no-mistakes-$NO_MISTAKES_VERSION/skills/no-mistakes" /opt/chief-toolchain/skills/no-mistakes; \
+    test -f /opt/chief-toolchain/skills/no-mistakes/SKILL.md \
+      || { echo "no-mistakes skill did not land under /opt/chief-toolchain/skills"; exit 1; }; \
+    rm -rf "/tmp/$NM_TARBALL" "/tmp/no-mistakes-$NO_MISTAKES_VERSION"
+
+RUN set -e; \
+    CHROMIUM_VER="$(chromium --version | sed -nE 's/^Chromium ([^ ]+).*/\1/p')"; \
+    [ -n "$CHROMIUM_VER" ] || { echo "could not resolve the baked chromium version" >&2; exit 1; }; \
+    { printf 'chrome-devtools-axi\t%s\n' "$CHROME_DEVTOOLS_AXI_VERSION"; \
+      printf 'chromium\t%s\n' "$CHROMIUM_VER"; \
+      printf 'gh\t%s\n' "$GH_VERSION"; \
+      printf 'gh-axi\t%s\n' "$GH_AXI_VERSION"; \
+      printf 'lavish-axi\t%s\n' "$LAVISH_AXI_VERSION"; \
+      printf 'no-mistakes\t%s\n' "$NO_MISTAKES_VERSION"; \
+      printf 'quota-axi\t%s\n' "$QUOTA_AXI_VERSION"; \
+      printf 'tasks-axi\t%s\n' "$TASKS_AXI_VERSION"; \
+      printf 'treehouse\t%s\n' "$TREEHOUSE_VERSION"; \
+    } > /opt/chief-toolchain/manifest
 
 RUN curl -fsSL https://herdr.dev/install.sh | sh \
   ; for d in /root/.local/bin "$HOME/.local/bin" /usr/local/bin; do \
@@ -173,6 +231,13 @@ RUN printf '%s\n' \
       '    timeout 6 ts-trial teardown >/dev/null 2>&1 || true' \
       '  fi' \
       '}' \
+      'skill_sync() {' \
+      '  if [ -d /opt/chief-toolchain/skills/no-mistakes ]; then' \
+      '    mkdir -p /home/chief/.pi/agent/skills' \
+      '    rm -rf /home/chief/.pi/agent/skills/no-mistakes' \
+      '    cp -a /opt/chief-toolchain/skills/no-mistakes /home/chief/.pi/agent/skills/no-mistakes' \
+      '  fi' \
+      '}' \
       'term() {' \
       '  trap - TERM INT' \
       '  if [ -n "$pid" ]; then' \
@@ -190,6 +255,7 @@ RUN printf '%s\n' \
       '}' \
       'trap term TERM INT' \
       'pid=""' \
+      'skill_sync' \
       'ts_join >/dev/null 2>&1 &' \
       'if [ -r /proc/self/fd/0 ]; then exec 3<&0; else exec 3</dev/null; fi' \
       'if [ -t 0 ]; then stty rows 40 cols 100 2>/dev/null || true; fi' \
@@ -209,6 +275,9 @@ RUN git clone https://github.com/kunchenguid/firstmate /home/chief/firstmate \
 
 RUN mkdir -p /home/chief/.pi/agent /home/chief/pi-sessions \
   && chown -R "$CHIEF_UID:$CHIEF_GID" /home/chief/.pi /home/chief/pi-sessions /home/chief/firstmate
+
+ENV CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH=/usr/bin/chromium
+ENV CHROME_DEVTOOLS_AXI_CHROME_ARGS="--no-sandbox --disable-dev-shm-usage --disable-gpu"
 
 USER ${CHIEF_UID}:${CHIEF_GID}
 WORKDIR /home/chief/firstmate

@@ -45,6 +45,10 @@ case "$1" in
       fi
     fi ;;
   run)
+    case "$*" in
+      *"--entrypoint sh"*)
+        exit 0 ;;
+    esac
     shift
     printf '%s\\n' "$*" >"$STATE/last-run-args"
     if [ -f "$STATE/run-fails" ]; then rm -f "$STATE/last-run-args"; exit 1; fi
@@ -63,6 +67,10 @@ case "$1" in
         if [ -f "$STATE/ts-off" ]; then printf 'NeedsLogin\tfalse\n'
         elif [ -f "$STATE/ts-offline" ]; then printf 'Running\tfalse\n'
         else printf 'Running\ttrue\n'; fi ;;
+      *"/opt/chief-toolchain/manifest"*)
+        if [ -f "$STATE/tc-missing" ]; then printf 'MISSING gh-axi\\n'; exit 1; fi
+        if [ -f "$STATE/tc-manifest-missing" ]; then printf 'sh: 1: cannot open /opt/chief-toolchain/manifest: No such file\\n' >&2; exit 2; fi
+        echo "TOOLCHAIN_OK" ;;
       *) echo "exec-stub $*" ;;
     esac ;;
 esac
@@ -105,6 +113,47 @@ function proxyPort(sandbox) {
   }
   return existsSync(pf) ? readFileSync(pf, "utf8").trim() : null;
 }
+
+test("chief.sh status: the toolchain probe (sixth probe) — a missing/unrunnable manifest tool reads DEGRADED naming it, the live manifest reads UP (#295)", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  writeFileSync(join(sb.state, "tc-missing"), "");
+  const degraded = runVerb(sb, "status");
+  assert.equal(degraded.status, 1, "a failed toolchain probe is DEGRADED, never a bare up");
+  assert.match(degraded.stdout, /chief status: DEGRADED/);
+  assert.match(degraded.stdout, / toolchain/, "the failed probe names itself");
+  assert.match(degraded.stdout, /gh-axi/, "the probe names the missing TOOL, not just the probe class");
+  assert.ok(!/chief status: UP/.test(degraded.stdout));
+
+  rmSync(join(sb.state, "tc-missing"));
+  const up = runVerb(sb, "status");
+  assert.equal(up.status, 0, `a verifiable manifest reads UP again: ${up.stdout} ${up.stderr}`);
+  assert.match(up.stdout, /toolchain verified/);
+  runVerb(sb, "stop");
+});
+
+test("chief.sh status: an unreadable toolchain manifest reads DEGRADED — an image without the manifest cannot claim a verified toolchain (#295)", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  writeFileSync(join(sb.state, "tc-manifest-missing"), "");
+  const degraded = runVerb(sb, "status");
+  assert.equal(degraded.status, 1);
+  assert.match(degraded.stdout, / toolchain/);
+  assert.match(degraded.stdout, /manifest unreadable/, "the reason names the manifest, not a generic probe failure");
+  runVerb(sb, "stop");
+});
+
+test("chief.sh: the toolchain smoke battery rides IMAGE_SMOKE into the build-if-needed gate — the build hard-fails unless every manifest tool resolves and runs (#295 verify-at-start)", (t) => {
+  const src = readFileSync(CHIEF_SH, "utf8");
+  assert.match(src, /IMAGE_SMOKE=chief_toolchain_smoke image_ensure/, "the build-if-needed delegates to the chief smoke battery");
+  assert.match(src, /chief_toolchain_smoke\(\) \{/, "the battery exists in the launcher's process (image_resolve resolves it by name)");
+  assert.match(src, /chief_toolchain_probe\(\) \{/, "the status probe exists");
+  const smoke = src.slice(src.indexOf("chief_toolchain_smoke() {"), src.indexOf("chief_build_if_needed() {"));
+  assert.match(smoke, /command -v "\$name"/, "every manifest tool must resolve");
+  assert.match(smoke, /"\$name" --version/, "and run — command -v alone is not verification");
+  assert.match(smoke, /chromium --headless=new --no-sandbox/, "the acceptance is a real headless launch in-container, not merely command -v chromium");
+  assert.match(smoke, /chief_die/, "a failed smoke must refuse, loudly");
+});
 
 const runArgs = (sandbox) => (existsSync(join(sandbox.state, "last-run-args")) ? readFileSync(join(sandbox.state, "last-run-args"), "utf8") : "");
 

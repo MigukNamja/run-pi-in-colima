@@ -622,8 +622,8 @@ test("#283: the five call sites delegate the decision to image_ensure with their
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMAGE_AFK" "\$AFK_DF" \.sandcastle\/entrypoint\.sh "\$HASH_FILE_AFK" "\$PISTATE_AFK" 0/,
     "the AFK slice must delegate with the same state files as the launcher");
   assert.match(read("bin/chief.sh"),
-    /IMAGE_BUILD_ARGS="\$\{CHIEF_BUILD_ARGS:-\}" image_ensure "\$CHIEF_IMAGE" "\$CHIEF_DOCKERFILE" "" "\$CHIEF_HASH_FILE" "" 0/,
-    "chief must delegate with no entrypoint, no pi-state gate, and its opt-in args passthrough");
+    /IMAGE_BUILD_ARGS="\$\{CHIEF_BUILD_ARGS:-\}" IMAGE_SMOKE=chief_toolchain_smoke image_ensure "\$CHIEF_IMAGE" "\$CHIEF_DOCKERFILE" "" "\$CHIEF_HASH_FILE" "" 0/,
+    "chief must delegate with no entrypoint, no pi-state gate, its opt-in args passthrough, and its own toolchain smoke battery (#295)");
   assert.ok(!read("bin/lib/tpl/afk.sh.tpl").includes("image_build_maybe_forced"),
     "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
   assert.ok(!read("bin/lib/afkslice.sh").includes("image_build_maybe_forced"),
