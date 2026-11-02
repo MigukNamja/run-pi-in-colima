@@ -135,7 +135,9 @@ The two surfaces assemble into one **universe document**. **Read scope — this 
 
 Gate verdict [#245](https://github.com/MigukNamja/run-pi-in-colima/issues/245#issuecomment-6555834776) · bridge-spike ticket owner decisions (deployment arm · D1–D3 · v1 scope · connectivity, 2026-11-01) · v2 direction [#251](https://github.com/MigukNamja/run-pi-in-colima/issues/251) · initiative map (Chief, v1 observe-relay / v2 adoption research) · [secure-herdr-channel spec](secure-herdr-channel.md) §3.3, §5, Appendix A · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · GLOSSARY.md: **Chief**, **chief proxy**, **report-class call**, **rpc driver**, **universe feed** · [#294](https://github.com/MigukNamja/run-pi-in-colima/issues/294) (the rpc-driver amendment ticket).
 
-## 14. Amendment A1 — the rpc driver replaces the pty hold (#294, ratified 2026-11-02)
+## 14. Amendment A1 — the rpc driver replaces the pty hold (#294, contract ratified 2026-11-02)
+
+*Ratified as the implementation ticket's contract; the design itself is **validated only by the A1.5 phase-0 smoke** — every claim below is pinned to the A1.0 evidence table, and anything diverging from it in the container is a stop-and-report, not an adaptation.*
 
 #290's minimal hold (fd-guarded stdin + `-d -i -t`) made the container hold; it did not make the Chief **drivable** — an idle TUI with no driver, the pty drained by the json-file log driver, and every interaction paying the alternate-screen scrollback wipe over `docker attach`. A1 swaps the payload: pi runs `pi --mode rpc` (strict JSONL on stdin/stdout, tty-free — verified on the pinned 1.4.0) under a **rpc driver** that owns its stdio. The proxy (host→herdr observation) and the token story are untouched; this amendment is about the command half.
 
@@ -184,16 +186,38 @@ The rpc command set has no shutdown command — pi's contract is stdin EOF (A1.0
 1. **Exactly one stdin owner, forever:** only the driver closes pi's stdin, and only on teardown (A1.3). A client's exec session ending — detach, `kill -9`, half-open socket — must **never** propagate to pi as EOF. This is the invariant the whole driver exists for.
 2. **Stdout is always drained, and it stays JSONL-only:** the driver reads pi's stdout for pi's whole lifetime (the backpressure law, A1.0); the driver never writes into pi's stdout pipe, and no wrapper `printf` ever targets pi's pipes. Any non-JSONL byte observed on pi's stdout is a defect (pi's own contract reserves stdout for protocol records), not something to parse around.
 3. **Unattended event sink = container logs, never the audit log:** with no client attached, drained events are written to the driver's own stdout (→ `docker logs`, visible via `chief.sh logs`); live clients additionally receive the stream. `chief-audit.log` keeps recording **actions** (lifecycle, proxy, feed) only — pi chatter must never pollute it or the heartbeat's audit-freshness probe (d) reads noise as liveness.
-4. **Dialog policy — the D3 posture applied to rpc:** extension-UI dialogs (`confirm`/`select`/`input`/`editor`) **block pi** until answered. The driver is the unattended answerer: a dialog is forwarded to live clients; with no client attached, or unanswered past a driver-side SLA (default 30s) — unless the request declares its own shorter timeout, in which case pi's auto-resolve stands — the driver answers `extension_ui_response` with `cancelled: true` (A1.0 frame) and logs the cancellation. **First matching response wins;** late answers are dropped and logged. No interactive prompt can wedge the daemon (the #245 gate's approval-treadmill lesson, restated for rpc). A real question unattended becomes a cancelled, logged attempt — never a hang.
+4. **Dialog policy — the D3 posture applied to rpc:** extension-UI dialogs (`confirm`/`select`/`input`/`editor`) **block pi** until answered. The driver is the unattended answerer: a dialog is forwarded to live clients; with no client attached, or unanswered past a driver-side SLA (default 30s, tunable — e.g. a `CHIEF_DIALOG_SLA_MS` env; a request's own declared timeout always wins if shorter), the driver answers `extension_ui_response` with `cancelled: true` (A1.0 frame) and logs the cancellation. **First matching response wins;** late answers are dropped and logged. No interactive prompt can wedge the daemon (the #245 gate's approval-treadmill lesson, restated for rpc). A real question unattended becomes a cancelled, logged attempt — never a hang.
 5. **Sessions stay on:** no `--no-session` — the container's `PI_CODING_AGENT_SESSION_DIR` transcripts remain the durable record of what the Chief did (A1.0: rpc mode honors session options). The driver logs liveness, not content.
 6. **Liveness is bidirectional — container-running ⇔ (pi alive ∧ driver alive):** the driver is **not** a pi supervisor (no crash-loop restart in-container; supervision rungs stay D1's named ladder, deferred): pi's death ends the driver. Symmetrically, the wrapper treats **driver death as container death** — teardown + exit — so a container that reports running always has a live rpc path. No wedge state exists where the container is up but undrivable and unreported.
 7. **Recovery is D1's posture:** driver or pi death = container DOWN = `bin/chief.sh start` again. FM_HOME (`chief-home`) carries the state across, exactly as v1 designed.
 
-### A1.5 Phase 0 — the firstmate-under-rpc smoke is the gate (stop-and-report)
+### A1.5 Phase 0 — the firstmate-under-rpc smoke is the gate (owner-run; stop-and-report)
 
-**Named risk:** firstmate is TUI-first; pi rpc mode forwards extension dialogs (A1.0) but TUI-only surfaces (`ctx.mode === "tui"` guards) degrade, and firstmate's crew loop under rpc is unvalidated. The implementation ticket's **first deliverable is the smoke**, before any driver code is written: drive the container's pi (rpc mode, the shipped env) through one real firstmate action that spawns a crew pane, and observe the pane in the herdr census through the proxy (the tier-2b path carrying real traffic). **If it wedges or fails on a TUI-only surface: stop, post the failure output to #294, and do not build the driver** — the fallback is #290's shipped pty hold, which remains the last-landed validated state. A passing smoke is also the trigger for the durable-record ADR (the driver decision rides the implementation ticket; it is not pre-recorded here).
+**Named risk:** firstmate is TUI-first; pi rpc mode forwards extension dialogs (A1.0) but TUI-only surfaces (`ctx.mode === "tui"` guards) degrade, and firstmate's crew loop under rpc is unvalidated.
+
+**Operator constraint (verified 2026-11-02): the smoke — and every live acceptance criterion in A1.6 — requires host docker/colima, the gate's `.sandcastle/.env`, and host herdr; the AFK sandbox has no docker and no docker socket.** The operator is the owner (or a host-privileged session), exactly the #290 validation pattern. This smoke does not need the driver, a rebuild, or even the chief container: pi 1.4.0 + firstmate + the env are already in the shipped image, and rpc pi is tty-free, so a one-shot exec proves the path. Runbook (Mac, repo root, colima up; the chief container may keep running its TUI — the smoke spawns its own rpc pi inside the container):
+
+```bash
+bin/chief.sh start
+sleep 10
+printf '%s\n' '{"id":"smoke-1","type":"get_state"}' | docker exec -i chief pi --mode rpc
+```
+
+Expect one JSONL response line with `"command":"get_state","success":true` — the rpc path is live in-container. Then the real gate — one firstmate action that drives the crew:
+
+```bash
+printf '%s\n' '{"id":"smoke-2","type":"prompt","message":"Spawn one crew agent to run `echo crew-smoke-ok` in this repo and report its output back to me. Use your normal crew mechanics."}' | docker exec -i chief pi --mode rpc
+```
+
+Read the stream until the run settles. **Pass:** the prompt is accepted, crew-spawn activity appears in the events, the run reaches `agent_settled` without an unanswered dialog wedging the stream. **Fail:** the stream wedges on an `extension_ui_request` (or dies on a TUI-only surface) — capture the last frames. Either way, paste the output to #294.
+
+- **On pass:** the driver build is cleared, and the smoke's passing output is the trigger for the durable-record ADR (the driver decision rides the implementation ticket; it is not pre-recorded here).
+- **On fail:** stop — the fallback is #290's shipped pty hold (last-landed validated state); the failure output comes back to #294 for the owner's call.
+- **Agent-facing rule (an AFK-run pickup):** if phase-0 evidence is not already on #294, the run's **only** deliverable is this runbook re-posted as a comment + a stop-and-report request for the owner — **never driver code**. The gate's whole point is not building what the smoke kills.
 
 ### A1.6 Acceptance criteria (the implementation ticket's contract)
+
+All seven criteria are **host-side** (owner-run or a host-privileged session — A1.5's operator constraint); the implementing agent's deliverable is the code + offline tests + this runbook, with acceptance evidence pasted from the host.
 
 1. `bin/chief.sh start` brings the chief up with `pi --mode rpc` (`docker run` without `-i -t`); `status` reads UP; `docker logs` shows rpc/stderr diagnostics only — no TUI bytes.
 2. `chief.sh prompt "…"` (or `rpc`) drives pi end to end: prompt accepted → events stream → `agent_settled` → response text returned.
