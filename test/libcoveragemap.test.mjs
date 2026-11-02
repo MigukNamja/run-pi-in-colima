@@ -11,9 +11,9 @@ const BIN = resolve(ROOT, "bin");
 const MAP = {
   "bin/lib/afklog.awk": { mode: "direct", owner: "afklog", note: "executes the awk parser over synthetic AFK logs" },
   "bin/lib/afkmark.mjs": { mode: "direct", owner: "afkmark", note: "#266: pipe-semantics tests of the byte-window marker re-chunker (incremental appends, no EOF-carried final record)" },
-  "bin/lib/afklogrotate.sh": { mode: "direct", owner: "afklogrotate", note: "executes rotate/prune/run over fixture log dirs (stubbed date/mv/rm; a real tail -F for the held-tail check)" },
-  "bin/lib/afkrunlog.sh": { mode: "direct", owner: "afkrunlog", note: "#287: composition tests of the decorated-run pipeline (child rc passthrough, tee-chain drain ordering, watcher lifecycle, tunables, cleanup)" },
-  "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", note: "executes the run-end report against fixture runs" },
+  "bin/lib/afklogrotate.sh": { mode: "direct", owner: "afklogrotate", tracerBlind: true, note: "executes rotate/prune/run over fixture log dirs (stubbed date/mv/rm; a real tail -F for the held-tail check; #317 tracer-blind: its tests spawn bash from fixture cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
+  "bin/lib/afkrunlog.sh": { mode: "direct", owner: "afkrunlog", tracerBlind: true, note: "#287: composition tests of the decorated-run pipeline (child rc passthrough, tee-chain drain ordering, watcher lifecycle, tunables, cleanup); #317 tracer-blind: its tests spawn bash from fixture-tree cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite" },
+  "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", tracerBlind: true, note: "executes the run-end report against fixture runs (#317 tracer-blind: its tests spawn bash from fixture git-repo cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
   "bin/lib/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" },
   "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
   "bin/lib/chief-proxy.mjs": { mode: "direct", owner: "chiefproxy", note: "#254: loops the real proxy against a faked herdr.sock — forwarding, DENY classes, feed caps, audit rotation, fail-closed, chiefProbe; the launcher cycle in chiefsh keeps both writers' audit continuity; #315: chiefcaps pins the two cap refusals (17th connection torn down pre-auth with no audit line; 129th frame draws cap_exceeded, closes, one frame:cap DENY) and chiefsoak (test/chiefsoak.mjs, outside the npm-test glob) drives the shipped proxy under a recycling 20000-frame load with audit-rotation invariants — manual-dispatch in chief-soak.yml, never gated" },
@@ -27,9 +27,9 @@ const MAP = {
   "bin/lib/errtrap.sh": { mode: "direct", owner: "errtrap", note: "executes the ERR banner against failing commands" },
   "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" },
   "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdrrelease", note: "executes the release-payload writers on fixture repos" },
-  "bin/lib/humantmp.sh": { mode: "direct", owner: "humantmp", note: "executes ensure_human_tmp create/append/no-op states (spawns real bash, so bashcov's tracer sees 0% — the tests are real)" },
-  "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", note: "executes build-if-needed policy with a faked docker CLI" },
-  "bin/lib/interactivebuild.sh": { mode: "direct", owner: "interactivebuild", note: "executes the build+smoke battery with faked docker (spawns real bash — bashcov shows 0%)" },
+  "bin/lib/humantmp.sh": { mode: "direct", owner: "humantmp", tracerBlind: true, note: "executes ensure_human_tmp create/append/no-op states (#317 tracer-blind: spawns real bash from a fixture cwd — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite; the tests are real)" },
+  "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", tracerBlind: true, note: "executes build-if-needed policy with a faked docker CLI (#317 tracer-blind: its stub dir shadows bash with a real-bash symlink, and its shells run from fixture cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
+  "bin/lib/interactivebuild.sh": { mode: "direct", owner: "interactivebuild", tracerBlind: true, note: "executes the build+smoke battery with faked docker (#317 tracer-blind: spawns real bash from a fixture-repo cwd — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite; the tests are real)" },
   "bin/lib/interactiveslice.sh": { mode: "direct", owner: "interactiveslice", note: "executes phase_interactive_scaffold with fixture host config" },
   "bin/lib/keygate.sh": { mode: "direct", owner: "keygatephase", note: "executes phase_key_gate with a fake HOME (keygatescope pins scoping)" },
   "bin/lib/launcherlib.sh": { mode: "direct", owner: "launcherlib", note: "#285: executes the shared launcher preamble (parse/stage/preflight/ensure) with a faked docker; the tpls' deltas stay pinned in the per-launcher suites" },
@@ -50,8 +50,8 @@ const MAP = {
   "bin/afk.sh": { mode: "direct", owner: "afklive", note: "#319: end-to-end launcher contract (decorated log, run-end report, child rc passthrough); launcherexit also exercises the launcher-owned refusal path" },
   "bin/chief.sh": { mode: "direct", owner: "chiefsh", note: "#319: chief v2 verbs over faked docker/proxy (status probe, rpc/prompt surface, mandate gate, reconcile)" },
   "bin/tui.sh": { mode: "direct", owner: "launcherexit", note: "#319: passthrough exec, --attach/-- verbatim forwarding, and the launcher-owned refusals" },
-  "bin/mux-capture.sh": { mode: "direct", owner: "muxcapture", note: "#319: the #310 frame sequence over a stubbed chief + faked client, plus the chief-not-UP refusal" },
-  "bin/feed-capture.sh": { mode: "direct", owner: "feedcapture", note: "#319: the wrapper contract — --help usage block, and the chief-not-UP refusal naming 'bin/chief.sh start'" },
+  "bin/mux-capture.sh": { mode: "direct", owner: "muxcapture", tracerBlind: true, note: "#319: the #310 frame sequence over a stubbed chief + faked client, plus the chief-not-UP refusal; #317 tracer-blind: its tests execute a fixture copy of the script from a fixture tree — a path outside the repo that the tracer's normalization never credits, on any host or --out; the suite is real" },
+  "bin/feed-capture.sh": { mode: "direct", owner: "feedcapture", tracerBlind: true, note: "#319: the wrapper contract — --help usage block, and the chief-not-UP refusal naming 'bin/chief.sh start'; #317 tracer-blind: its tests execute a fixture COPY of the wrapper from a fixture tree — a path outside the repo that the tracer's normalization never credits, on any host or --out; the suite is real" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
 };
@@ -84,6 +84,22 @@ test("#194 every entry's owner test file exists and references the module", () =
       bytes.includes(needle),
       `${mod}: owner test/${entry.owner}.test.mjs must reference "${needle}" — a rename on either side must fail here`,
     );
+  }
+});
+
+test("#317 the summary writer's tracer-blind copy is held in lockstep with the map's tracerBlind field", () => {
+  const writer = readFileSync(resolve(ROOT, "test", "lib", "bashcov.sh"), "utf8");
+  const m = writer.match(/^TRACER_BLIND_FILES="(.*)"$/m);
+  assert.ok(m, 'test/lib/bashcov.sh must carry a machine-extractable TRACER_BLIND_FILES="..." line (the render-time copy)');
+  const listed = m[1].trim().split(/\s+/).sort();
+  const mapped = Object.keys(MAP).filter((mod) => MAP[mod].tracerBlind).sort();
+  assert.deepEqual(
+    listed,
+    mapped,
+    "the writer's render-time copy must equal the map's tracerBlind set exactly — add a module to both or neither",
+  );
+  for (const mod of mapped) {
+    assert.match(MAP[mod].note, /tracer/, `${mod}: a tracerBlind entry's note must explain the distortion — the map is the per-module why`);
   }
 });
 

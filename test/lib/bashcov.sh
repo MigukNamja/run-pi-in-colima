@@ -118,6 +118,8 @@ cut -f1 "$NORM_PAIRS" | sort -u >"$FILES_WITH_HITS"
 find "$ROOT/bin" -name '*.sh' -type f | sed "s|^$ROOT/||" | sort >"$TRACE_DIR/allbin.tmp"
 sort -u "$FILES_WITH_HITS" "$TRACE_DIR/allbin.tmp" -o "$TRACE_DIR/measured.tmp"
 
+TRACER_BLIND_FILES="bin/feed-capture.sh bin/lib/afklogrotate.sh bin/lib/afkreport.sh bin/lib/afkrunlog.sh bin/lib/humantmp.sh bin/lib/imagebuild.sh bin/lib/interactivebuild.sh bin/mux-capture.sh"
+
 TABLE="$TRACE_DIR/table.tmp"
 : >"$TABLE"
 TOTAL_COV=0; TOTAL_ALL=0
@@ -171,7 +173,8 @@ while IFS= read -r rel; do
     [[ "$cov" -gt "$all" ]] && all=$cov
     pct="$(awk -v c="$cov" -v t="$all" 'BEGIN { printf "%.1f", 100 * c / t }')"
   fi
-  printf '%-46s %6s/%-5s %6s%%\n' "$rel" "$cov" "$all" "$pct" >>"$TABLE"
+  case " $TRACER_BLIND_FILES " in *" $rel "*) mark=" *" ;; *) mark="" ;; esac
+  printf '%-46s %6s/%-5s %6s%%%s\n' "$rel" "$cov" "$all" "$pct" "$mark" >>"$TABLE"
   # executed-line sets, for diffing/debugging (artifact alongside the table)
   relsafe="${rel//\//_}"
   awk -v F="$rel" '$1 == F { print $2 }' "$NORM_PAIRS" | sort -n >"$LINES_DIR/$relsafe.lines"
@@ -190,6 +193,7 @@ TP="100.0"
   printf '%-46s %13s %8s\n' 'file' 'covered/total' 'pct'
   cat "$TABLE"
   printf '%-46s %6s/%-5s %6s%%\n' 'TOTAL' "$TOTAL_COV" "$TOTAL_ALL" "$TP"
+  printf '%s\n' '* tracer-blind set — these tests spawn bash in a way the tracer does not reliably observe; the 0% is measured signal, not missing tests — the per-module why is the coverage map (test/libcoveragemap.test.mjs)'
 } >"$SUMMARY"
 cat "$SUMMARY"
 

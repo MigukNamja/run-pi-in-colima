@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const TOOL = resolve(ROOT, "test", "lib", "bashcov.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
+const HUMANTMP = resolve(ROOT, "bin", "lib", "humantmp.sh");
 
 function run(outDir, cmd, { status = 0 } = {}) {
   const r = spawnSync("bash", [TOOL, "--out", outDir, "--", ...cmd], {
@@ -97,6 +98,44 @@ test("#194 usage errors exit 2", () => {
       assert.equal(r.status, 2, `args ${JSON.stringify(args)} must be a usage error`);
       assert.match(r.stderr, /bashcov:/, "usage errors explain themselves on stderr");
     }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows stay unmarked", () => {
+  const out = mkdtempSync(join(tmpdir(), "bashcov-"));
+  try {
+    const r = run(out, ["bash", "-c", `source ${JSON.stringify(SENTENCES)}`]);
+    const lines = r.stdout.split("\n");
+    const totalIdx = lines.findIndex((l) => l.startsWith("TOTAL"));
+    const legendIdx = lines.findIndex((l) => l.startsWith("* "));
+    assert.ok(totalIdx > 0, "the TOTAL row is present");
+    assert.ok(legendIdx > totalIdx, "a one-line legend follows the table");
+    const legend = lines[legendIdx];
+    assert.match(legend, /tracer-blind/, "the legend names the tracer-blind set");
+    assert.match(legend, /these tests spawn bash in a way the tracer does not reliably observe/, "the claim is mechanism-scoped, never 'cannot see' or 'unmeasured'");
+    assert.match(legend, /test\/libcoveragemap\.test\.mjs/, "the legend points to the coverage map for the per-module why");
+    const blind = lines.find((l) => l.startsWith("bin/lib/humantmp.sh"));
+    assert.ok(blind, "a listed module's row is present");
+    assert.ok(blind.trim().endsWith("*"), `a listed row is marked even where it shows 0%: ${JSON.stringify(blind)}`);
+    const plain = lines.find((l) => l.startsWith("bin/lib/afkslice.sh"));
+    assert.ok(plain, "an unlisted module's row is present");
+    assert.ok(!plain.trim().endsWith("*"), `an unlisted 0% row is never marked — it remains genuine signal: ${JSON.stringify(plain)}`);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("#317 the marker marks the mechanism, not the number — a listed module tracing non-zero stays marked", () => {
+  const out = mkdtempSync(join(tmpdir(), "bashcov-"));
+  try {
+    const r = run(out, ["bash", "-c", `source ${JSON.stringify(HUMANTMP)}`]);
+    const row = r.stdout.split("\n").find((l) => l.startsWith("bin/lib/humantmp.sh"));
+    assert.ok(row, "the listed module's row is present");
+    const cov = Number(row.trim().split(/\s+/)[1].split("/")[0]);
+    assert.ok(cov > 0, `sourcing humantmp.sh traces (got ${cov})`);
+    assert.ok(row.trim().endsWith("*"), `a listed non-zero row stays marked: ${JSON.stringify(row)}`);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
