@@ -130,6 +130,60 @@ test("#287 afk_run_logged passes the child's exit code through untouched", () =>
   }
 });
 
+/**
+ * Seam: #320 — macOS bash 3.2 prints a multi-line "Terminated: 15" job-death
+ * notice for a signal-killed background job, emitted by the parent shell past
+ * every tee/awk filter chain, so the #263 four-signal console contract breaks.
+ * The watcher traps TERM to a clean exit 0 and the teardown kill only fires
+ * while kill -0 still accepts the PID; on bash 5.x these tests are the
+ * silence + rc-passthrough regression guard, on bash 3.2 the source pins are
+ * the differential guard (no bash 3.2 in CI).
+ */
+test("#320 the watcher traps TERM to a clean exit and the teardown kill is kill -0-guarded", () => {
+  const src = readFileSync(MODULE, "utf8");
+  const watcherAt = src.indexOf("  (\n    trap 'exit 0' TERM\n    _rl=\"\"");
+  assert.ok(watcherAt > 0, "the watcher subshell must open with trap 'exit 0' TERM as its first command (converts the teardown kill into a normal exit — no job notice owed on any bash)");
+  const teardownAt = src.indexOf("  if kill -0 \"$watch_pid\" 2>/dev/null; then\n    kill \"$watch_pid\" 2>/dev/null || true\n  fi");
+  assert.ok(teardownAt > watcherAt, "the teardown kill must fire only while kill -0 still accepts the watcher PID (the watcher usually self-exits once the tail is killed)");
+});
+
+test("#320 a pair-less watcher killed mid-poll-cycle dies silently and leaves the child's rc untouched", () => {
+  const dir = makeSandbox();
+  try {
+    for (const want of [0, 7]) {
+      const script = `rc=0; afk_run_logged out.log bin/lib/afklog.awk titles.tsv bash -c ${JSON.stringify(`exit ${want}`)} || rc=$?; printf 'rc=%s\\n' "$rc"`;
+      const r = run(dir, script);
+      assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+      assert.equal(r.stderr, "", `no job-death noise may reach the launcher's stderr: ${r.stderr}`);
+      assert.match(r.stdout, new RegExp(`^rc=${want}$`, "m"), `stdout:\n${r.stdout}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#320 ten full fixture runs in a row: no stderr noise, every child rc passed through", () => {
+  const dir = makeSandbox();
+  try {
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "for _n in 1 2 3 4 5 6 7 8 9 10; do",
+      "  rc=0",
+      "  afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log || rc=$?",
+      "  printf 'loop-rc=%s\\n' \"$rc\"",
+      "done",
+      "afkrunlog_cleanup",
+      "",
+    ].join("\n");
+    const r = run(dir, script, { AFKRUNLOG_TEST_CHILD_SLEEP: "0.1" });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.equal(r.stderr, "", `no job-death noise may reach the launcher's stderr: ${r.stderr}`);
+    assert.deepEqual(r.stdout.match(/^loop-rc=(\d+)$/gm), Array(10).fill("loop-rc=0"), `stdout:\n${r.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#287 afkrunlog_echo_since: console-admitted lines only, raw fallback, and silence at zero growth", () => {
   const dir = makeSandbox();
   try {

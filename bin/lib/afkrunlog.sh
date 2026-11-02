@@ -69,6 +69,7 @@ afk_run_logged() {
     printf '%s\t%s\n' "$lg" "$lgsz" >> "$presz"
   done
   (
+    trap 'exit 0' TERM
     _rl=""
     _p=0
     while [[ "$_p" -lt "$AFKRUNLOG_POLLS" ]]; do
@@ -95,7 +96,9 @@ afk_run_logged() {
     kill "$(cat "$tailpid" 2>/dev/null)" 2>/dev/null || true
     for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$drained" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
   fi
-  kill "$watch_pid" 2>/dev/null || true
+  if kill -0 "$watch_pid" 2>/dev/null; then
+    kill "$watch_pid" 2>/dev/null || true
+  fi
   [[ -e "$tailpid" ]] && kill "$(cat "$tailpid" 2>/dev/null)" 2>/dev/null || true
   ( wait "$watch_pid" 2>/dev/null ) || true
   return "$rc"
