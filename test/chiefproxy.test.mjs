@@ -186,8 +186,8 @@ test("chief proxy: report-class frames forward re-issued (chief source, forward-
       assert.ok(proxyStart && proxyStart.decision === "ALLOW" && proxyStart.origin === "self", "§10: the chosen port is recorded in the audit log at startup");
       assert.match(proxyStart.target, /^127\.0\.0\.1:\d+$/, "the bind is loopback, never wide");
       const allows = lines.filter((l) => l.decision === "ALLOW" && l.origin === "spawned-crew");
-      assert.equal(allows.length, 4, "one ALLOW per forwarded report-class frame");
-      for (const a of allows) assert.match(a.action_class, /^report-class:pane\./);
+      assert.equal(allows.length, 5, "one ALLOW for the successful hello, one per forwarded report-class frame");
+      for (const a of allows) assert.match(a.action_class, /^(auth:hello|report-class:pane\.)/);
       const denies = lines.filter((l) => l.decision === "DENY");
       assert.equal(denies.filter((d) => d.action_class === "refused:send_text").length, 1, "send_text refusal audited");
       assert.equal(denies.filter((d) => d.action_class === "refused:server.stop").length, 1, "server.stop refusal audited");
@@ -263,6 +263,41 @@ test("chief proxy auth: wrong token rejected, rogue first frame closed, unparsea
     } finally {
       proxy.stop();
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#293: a successful hello is audited auth:hello/ALLOW once per connection — the authenticated connection lives in the durable trail, not the truncated proxy log", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefhello-"));
+  const auditPath = join(dir, "chief-audit.log");
+  try {
+    const up = await fakeUpstream(dir);
+    const proxy = await startChiefProxy({ socketPath: up.path, auditPath, token: TOKEN_A, log: () => {} });
+    assert.ok(proxy);
+    try {
+      const c = feedClient(proxy.port, TOKEN_A);
+      await c.connect();
+
+      const second = await c.request("h2", HELLO_METHOD, { token: TOKEN_A });
+      assert.equal(second.error?.code, "method_not_allowed", "a follow-up hello on an authed connection is refused, not re-authenticated");
+
+      const hellos = auditLines(auditPath).filter((l) => l.action_class === "auth:hello");
+      assert.equal(hellos.length, 1, "exactly one auth:hello per connection, even with a follow-up hello sent");
+      const allow = hellos[0];
+      assert.equal(allow.decision, "ALLOW");
+      assert.equal(allow.actor, "firstmate");
+      assert.equal(allow.target, "chief-proxy");
+      assert.equal(allow.origin, "spawned-crew", "the ALLOW matches the auth:hello DENY branch's origin — class filters compare like-for-like");
+      assert.equal(auditLines(auditPath).filter((l) => l.action_class === "refused:broker.hello" && l.decision === "DENY").length, 1, "the follow-up hello is audited on handleRequest's refusal path");
+      assert.deepEqual(chiefAuditVerify(auditPath), { ok: true, reason: "" }, "seq continuity holds with the ALLOW interleaved");
+
+      c.destroy();
+    } finally {
+      proxy.stop();
+    }
+    const classes = auditLines(auditPath).map((l) => l.action_class);
+    assert.deepEqual(classes, ["lifecycle.proxy-start", "auth:hello", "refused:broker.hello", "lifecycle.proxy-stop"], "the audit window reads start → hello ALLOW → refusal → stop: the #290 evidence gap is closed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

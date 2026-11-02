@@ -328,6 +328,7 @@ export function startChiefProxy({
         return false;
       }
       log(`connection authenticated id=${req.id}`);
+      audit({ actor: "firstmate", action_class: "auth:hello", target: "chief-proxy", decision: "ALLOW", origin: "spawned-crew" });
       client.write(`${JSON.stringify({ id: req.id, result: { ok: true } })}\n`);
       return true;
     }
