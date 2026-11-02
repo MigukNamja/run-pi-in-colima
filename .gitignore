@@ -22,5 +22,12 @@ docs/research/
 # regenerated on demand and never committed.
 docs/specs/*.html
 
+# Bug-hunter agent defs, regenerated per run by the skill (#306): its Phase 0
+# targets the user-scope registry, which inside a sandbox is the read-only
+# ADR-0009 mount, so hunts fall back to this project-scope path. Per-run
+# instances with machine-resolved model refs — the durable template lives in
+# the skill, so these are never versioned here (ADR-0009 §5).
+/.pi/agents/
+
 # bashcov coverage output (npm run coverage; #194) — machine-local.
 /coverage/
