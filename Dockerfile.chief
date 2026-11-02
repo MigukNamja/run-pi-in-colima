@@ -217,7 +217,7 @@ RUN set -e; \
     chmod 0755 /usr/local/bin/ts-trial; \
     cd /tmp && rm -rf "$TS_TARBALL" "$TS_TARBALL.sha256" "${TS_TARBALL%.tgz}"
 
-ARG CHIEF_RPC_DRIVER_SHA256="36f417c3412c20bb95422b4572cd5156c5df23e36e3ace2b9ea285de02f65997"
+ARG CHIEF_RPC_DRIVER_SHA256="1f830094757caf83353fb1c3312a06a1fa9a93b5cd43155112f371f60107e239"
 
 COPY bin/lib/chief-rpc-driver.mjs /usr/local/bin/chief-rpc-driver
 

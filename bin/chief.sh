@@ -143,24 +143,35 @@ chief_build_if_needed() {
 chief_proxy_pidfile="$CHIEF_STATE_DIR/proxy.pid"
 chief_proxy_portfile="$CHIEF_STATE_DIR/proxy.port"
 chief_proxy_tokenfile="$CHIEF_STATE_DIR/proxy.token"
+chief_proxy_driver_tokenfile="$CHIEF_STATE_DIR/proxy.driver-token"
+chief_mandate_dir="$CHIEF_STATE_DIR/mandates"
+chief_mandate_ledger="$CHIEF_STATE_DIR/mandate-ledger.jsonl"
+chief_allowlist_roots="$CHIEF_ROOT/.sandcastle/pi-sessions:$HOME/.pi/agent/sessions"
 chief_token_env=""
+chief_driver_token_env=""
 chief_run_token() {
   command -v node >/dev/null 2>&1 || chief_die "node not found — cannot mint the chief token; install node, then re-run."
   node -e 'const c=require("node:crypto");process.stdout.write(c.randomBytes(32).toString("hex"))'
 }
 
 chief_proxy_start() {
-  mkdir -p "$CHIEF_STATE_DIR" "$CHIEF_LOGS_DIR"
-  rm -f "$chief_proxy_tokenfile"
+  mkdir -p "$CHIEF_STATE_DIR" "$CHIEF_LOGS_DIR" "$chief_mandate_dir"
+  rm -f "$chief_proxy_tokenfile" "$chief_proxy_driver_tokenfile"
   chief_token_env="$(chief_run_token)" \
     || chief_die "chief token mint failed — node produced no token; check node, then re-run."
+  chief_driver_token_env="$(chief_run_token)" \
+    || chief_die "driver token mint failed — node produced no token; check node, then re-run."
   ( umask 077; printf '%s\n' "$chief_token_env" >"$chief_proxy_tokenfile" ) \
     || chief_die "chief token persist failed — cannot write $chief_proxy_tokenfile; check the state dir, then re-run."
+  ( umask 077; printf '%s\n' "$chief_driver_token_env" >"$chief_proxy_driver_tokenfile" ) \
+    || chief_die "driver token persist failed — cannot write $chief_proxy_driver_tokenfile; check the state dir, then re-run."
   : >"$CHIEF_PROXY_LOG"
   ( export CHIEF_SOCKET_PATH="$CHIEF_SOCKET_PATH" CHIEF_AUDIT_PATH="$CHIEF_AUDIT" \
-      CHIEF_TOKEN="$chief_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
+      CHIEF_TOKEN="$chief_token_env" CHIEF_DRIVER_TOKEN="$chief_driver_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
       CHIEF_BIND_HOST="${CHIEF_BIND_HOST:-}" \
       CHIEF_SESSIONS_DIR="$CHIEF_ROOT/.sandcastle/pi-sessions" \
+      CHIEF_MANDATE_DIR="$chief_mandate_dir" CHIEF_LEDGER_PATH="$chief_mandate_ledger" \
+      CHIEF_ALLOWLIST_ROOTS="$chief_allowlist_roots" \
       CHIEF_CENSUS_CMD="${CHIEF_CENSUS_CMD:-}" CHIEF_CENSUS_DEFAULT="" \
       CHIEF_LOGS_DIR="$CHIEF_LOGS_DIR";
     exec node "$CHIEF_PROXY_MODULE" ) >>"$CHIEF_PROXY_LOG" 2>&1 &
@@ -177,7 +188,7 @@ chief_proxy_start() {
     [[ -n $port ]] && break
     sleep 0.1
   done
-  [[ -n $port ]] || { kill "$pid" 2>/dev/null || true; rm -f "$chief_proxy_pidfile" "$chief_proxy_tokenfile"; chief_die "chief proxy never bound a port — see $CHIEF_PROXY_LOG (nothing was started)."; }
+  [[ -n $port ]] || { kill "$pid" 2>/dev/null || true; rm -f "$chief_proxy_pidfile" "$chief_proxy_tokenfile" "$chief_proxy_driver_tokenfile"; chief_die "chief proxy never bound a port — see $CHIEF_PROXY_LOG (nothing was started)."; }
   printf '%s\n' "$port" >"$chief_proxy_portfile"
   chief_info "chief proxy up: pid $pid, listening $listen (container dials $CHIEF_DIAL_HOST:$port)"
 }
@@ -195,7 +206,7 @@ chief_proxy_stop() {
     fi
     rm -f "$chief_proxy_pidfile"
   fi
-  rm -f "$chief_proxy_portfile" "$chief_proxy_tokenfile"
+  rm -f "$chief_proxy_portfile" "$chief_proxy_tokenfile" "$chief_proxy_driver_tokenfile"
 }
 
 chief_container_exists() {
@@ -217,6 +228,9 @@ chief_docker_run_args() {
     -e "HERDR_ENV=1"
     -e "HERDR_BROKER_ADDR=$CHIEF_DIAL_HOST:$(cat "$chief_proxy_portfile")"
     -e "HERDR_BROKER_TOKEN=$chief_token_env"
+    -e "CHIEF_PROXY_HOST=$CHIEF_DIAL_HOST"
+    -e "CHIEF_PROXY_PORT=$(cat "$chief_proxy_portfile")"
+    -e "CHIEF_DRIVER_TOKEN=$chief_driver_token_env"
     -e "TAILSCALE_AUTHKEY=$(chief_env_get TAILSCALE_AUTHKEY)"
     -e "CHIEF_FORCE_RESEED=${chief_force_reseed:-0}"
     -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
@@ -599,6 +613,68 @@ chief_status() {
   return 0
 }
 
+chief_mandate_rpc() {
+  [[ -f $chief_proxy_portfile ]] || chief_die "no proxy port on record — 'bin/chief.sh start' first."
+  [[ -f $chief_proxy_tokenfile ]] || chief_die "no chief token on record — 'bin/chief.sh start' first (the proxy re-keys on start)."
+  local port method params
+  port="$(head -n 1 "$chief_proxy_portfile")"
+  method="$1"; params="${2:-{}}"
+  CHIEF_PROXY_PORT="$port" CHIEF_TOKEN="$(head -n 1 "$chief_proxy_tokenfile")" node -e '
+const net = require("node:net");
+const [port, token, method, params] = [process.env.CHIEF_PROXY_PORT, process.env.CHIEF_TOKEN, process.argv[1], process.argv[2] ?? "{}"];
+const sock = net.connect({ host: "127.0.0.1", port: Number(port) });
+let buf = "";
+const send = (o) => sock.write(JSON.stringify(o) + "\n");
+sock.on("connect", () => send({ id: "h", method: "broker.hello", params: { token } }));
+sock.on("data", (d) => {
+  buf += d.toString();
+  let nl;
+  while ((nl = buf.indexOf("\n")) >= 0) {
+    const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+    if (!line.trim()) continue;
+    const frame = JSON.parse(line);
+    if (frame.id === "h") {
+      if (frame.error) { process.stderr.write("hello refused: " + (frame.error.code ?? "?") + "\n"); process.exit(1); }
+      send({ id: "m", method, params: JSON.parse(params) });
+    } else if (frame.id === "m") {
+      process.stdout.write(JSON.stringify(frame.error ? { error: frame.error.code } : frame.result) + "\n");
+      process.exit(frame.error ? 1 : 0);
+    }
+  }
+});
+sock.on("error", (e) => { process.stderr.write("cannot reach the proxy: " + e.message + "\n"); process.exit(1); });
+setTimeout(() => { process.stderr.write("proxy rpc timed out\n"); process.exit(1); }, 5000).unref();
+' "$method" "$params"
+}
+
+chief_mandate() {
+  local sub="${1:-}"
+  case "$sub" in
+    list)
+      chief_mandate_rpc "chief.mandate.list" "{}"
+      ;;
+    revoke)
+      shift || true
+      local id="${1:-}"
+      [[ -n $id ]] || chief_die "usage: bin/chief.sh mandate revoke <mandate_id> — revocation is the human's act and is dead at the proxy immediately."
+      chief_mandate_rpc "chief.mandate.revoke" "{\"mandate_id\":\"$id\"}"
+      chief_audit "mandate.revoke" "mandate:$id" "ALLOW"
+      ;;
+    status)
+      local feed
+      feed="$(chief_mandate_rpc "chief.feed" "{}")" || chief_die "the feed probe failed — the proxy is up but its ledger or channel is not healthy."
+      printf '%s\n' "$feed"
+      if printf '%s' "$feed" | grep -q '"ledger_ok":false'; then
+        chief_die "mandate ledger FAILED CLOSED — commands are refused; inspect $chief_mandate_ledger and the proxy log."
+      fi
+      chief_info "mandate ledger healthy."
+      ;;
+    *)
+      chief_die "usage: bin/chief.sh mandate [list|revoke <mandate_id>|status] — status is the ledger heartbeat; revoke is the human's act."
+      ;;
+  esac
+}
+
 chief_main() {
   local verb="${1:-}"
   [[ -n $verb ]] || { chief_usage; exit 1; }
@@ -612,6 +688,7 @@ chief_main() {
     logs)    chief_logs "$@" ;;
     exec)    chief_exec "$@" ;;
     rpc)     chief_rpc "$@" ;;
+    mandate) chief_mandate "$@" ;;
     prompt)  chief_prompt "$@" ;;
     update)  chief_update "$@" ;;
     -h|--help|help) chief_usage ;;
@@ -631,6 +708,9 @@ Chief v1 — the container-side supervisor launcher (chief-bridge spec).
   bin/chief.sh exec CMD…  debug inside the running chief (defaults to a shell)
   bin/chief.sh rpc        attach a JSONL rpc client to the chief's pi (raw pipe; frames in, records out)
   bin/chief.sh prompt MSG one-shot prompt: events stream to stdout, the reply prints after agent_settled
+  bin/chief.sh mandate list        list the proxy's adopted mandates (feed-backed)
+  bin/chief.sh mandate revoke ID   the human's act — revocation is dead at the proxy immediately
+  bin/chief.sh mandate status      ledger heartbeat: DEGRADES if the ledger failed closed
   bin/chief.sh update     re-pin the firstmate ref (arg = new ref), rebuild, restart
 
   start/update accept --force-reseed: re-seed the volume's firstmate checkout from

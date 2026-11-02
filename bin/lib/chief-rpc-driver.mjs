@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import net from "node:net";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { chmodSync, realpathSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,11 @@ export const CLIENT_OUT_CAP_BYTES = 8 * 1024 * 1024;
 export const SINK_SPILL_CAP_BYTES = 16 * 1024 * 1024;
 export const PI_TEARDOWN_MS = 3500;
 export const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
+export const ADOPTION_MARKER = "chief.adopt.request:";
+export const DEFAULT_ADOPTION_SLA_MS = 300000;
+export const DEFAULT_ADOPTION_POLL_MS = 5000;
+export const MANDATE_PENDING_METHOD = "chief.mandate.pending";
+export const MANDATE_RESOLVE_METHOD = "chief.mandate.resolve";
 
 const LF = Buffer.from("\n", "utf8");
 
@@ -65,6 +71,52 @@ export function dialogSlaMs() {
   return envInt(process.env.CHIEF_DIALOG_SLA_MS, DEFAULT_DIALOG_SLA_MS);
 }
 
+export function adoptionSlaMs() {
+  return envInt(process.env.CHIEF_ADOPTION_SLA_MS, DEFAULT_ADOPTION_SLA_MS);
+}
+
+export function adoptionPollMs() {
+  return envInt(process.env.CHIEF_ADOPTION_POLL_MS, DEFAULT_ADOPTION_POLL_MS);
+}
+
+export function parseAdoptionMarker(text) {
+  if (typeof text !== "string") return null;
+  const at = text.indexOf(ADOPTION_MARKER);
+  if (at === -1) return null;
+  const rest = text.slice(at + ADOPTION_MARKER.length).trim();
+  const hit = rest.match(/^[^\s"]+/);
+  return hit ? hit[0] : null;
+}
+
+export function offerDialogRecord(proposal, dialogId) {
+  const facts = proposal?.facts ?? {};
+  return {
+    type: "extension_ui_request",
+    id: dialogId,
+    method: "confirm",
+    params: {
+      title: "Grant command authority to the Chief?",
+      message: [
+        `proposal ${proposal?.proposal_id ?? "?"} for pane ${proposal?.pane_id ?? "?"}`,
+        `session: ${proposal?.path ?? "?"}`,
+        `workspace/tab: ${facts.workspace ?? "?"} / ${facts.tab ?? "?"}`,
+        `foreground: ${(facts.argv ?? []).join(" ") || "?"} (pid ${facts.pid ?? "?"})`,
+        `scope requested: ${(proposal?.scope ?? []).join(", ") || "?"}`,
+      ].join("\n"),
+      facts,
+    },
+  };
+}
+
+export function adoptionDecisionFromResponse(record) {
+  if (!record || record.type !== "extension_ui_response") return null;
+  if (record.cancelled === true) return "deny";
+  const v = record.value ?? record.choice;
+  if (v === true || v === "yes" || v === "grant" || v === "approve") return "grant";
+  if (v === false || typeof v === "string" || v === null || v === undefined) return "deny";
+  return "deny";
+}
+
 export function promptTimeoutMs() {
   return envInt(process.env.CHIEF_PROMPT_TIMEOUT_MS, DEFAULT_PROMPT_TIMEOUT_MS);
 }
@@ -88,6 +140,8 @@ function serve() {
   const teardownMs = envInt(process.env.CHIEF_RPC_PI_TEARDOWN_MS, PI_TEARDOWN_MS);
   const clients = new Map();
   const pendingDialogs = new Map();
+  const pendingOffers = new Map();
+  const pendingByPath = new Map();
   let pi = null;
   let piInboxPaused = false;
   let sinkSaturated = false;
@@ -96,6 +150,20 @@ function serve() {
   const sinkSpill = [];
   let server = null;
   let shuttingDown = false;
+
+  const proxyHost = process.env.CHIEF_PROXY_HOST || "";
+  const proxyPort = envInt(process.env.CHIEF_PROXY_PORT, 0);
+  const driverToken = process.env.CHIEF_DRIVER_TOKEN || "";
+  const adoptionSla = adoptionSlaMs();
+  const pollEvery = adoptionPollMs();
+  const mandateEnabled = Boolean(proxyHost) && proxyPort > 0 && driverToken.length > 0;
+  let mandateSock = null;
+  let mandateReady = false;
+  let mandateSeq = 0;
+  let mandateBackoffMs = 1000;
+  let mandateReconnectTimer = null;
+  let mandatePollTimer = null;
+  const mandateWaiters = new Map();
 
   try {
     unlinkSync(path);
@@ -167,6 +235,155 @@ function serve() {
     });
   };
 
+  const sendToClientsOnly = (record) => {
+    const line = Buffer.from(`${JSON.stringify(record)}\n`, "utf8");
+    for (const client of clients.values()) {
+      if (client.queue.length === 0 && client.socket.write(line)) continue;
+      client.queue.push(line);
+      client.queuedBytes += line.length;
+      if (client.queuedBytes > CLIENT_OUT_CAP_BYTES) {
+        driverLog(`client ${client.label} exceeded the outbound bound (${CLIENT_OUT_CAP_BYTES} bytes) — disconnecting the slow reader`);
+        client.socket.destroy();
+      }
+    }
+  };
+
+  const mandateRequest = (method, params = {}) => {
+    if (!mandateReady || !mandateSock) return Promise.reject(new Error("mandate channel is down"));
+    mandateSeq += 1;
+    const id = `m${mandateSeq}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        mandateWaiters.delete(id);
+        reject(new Error(`${method} timed out`));
+      }, 10000);
+      mandateWaiters.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
+      mandateSock.write(`${JSON.stringify({ id, method, params })}\n`);
+    });
+  };
+
+  const resolveProposal = (proposalId, decision, dialogId, requestId, responseId) =>
+    mandateRequest(MANDATE_RESOLVE_METHOD, {
+      proposal_id: proposalId,
+      decision,
+      dialog_id: dialogId,
+      request_id: requestId,
+      response_id: responseId,
+    })
+      .then((resp) => {
+        if (resp?.result?.ok) driverLog(`adoption ${decision} accepted for ${proposalId} (mandate ${resp.result.mandate_id ?? "-"})`);
+        else driverLog(`adoption ${decision} refused for ${proposalId}: ${resp?.error?.code ?? resp?.result?.code ?? "unknown"}`);
+      })
+      .catch((e) => driverLog(`adoption ${decision} could not be reported for ${proposalId}: ${e.message}`));
+
+  const withdrawOffer = (dialogId, reason) => {
+    const entry = pendingOffers.get(dialogId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingOffers.delete(dialogId);
+    driverLog(`adoption offer ${dialogId} withdrawn (${reason})`);
+  };
+
+  const offerProposal = (proposal) => {
+    if (clients.size === 0 || !proposal?.proposal_id) return;
+    const dialogId = `adopt:${proposal.proposal_id}`;
+    if (pendingOffers.has(dialogId)) return;
+    const dialogId_ = `dlg-${proposal.proposal_id}`;
+    sendToClientsOnly(offerDialogRecord(proposal, dialogId));
+    const timer = setTimeout(() => {
+      if (!pendingOffers.has(dialogId)) return;
+      pendingOffers.delete(dialogId);
+      sendToClientsOnly({ type: "extension_ui_response", id: dialogId, cancelled: true });
+      driverLog(`adoption dialog ${dialogId} timed out with a client attached — resolving deny`);
+      resolveProposal(proposal.proposal_id, "deny", dialogId_, dialogId, `sla-${dialogId}`);
+    }, adoptionSla);
+    pendingOffers.set(dialogId, { proposal, timer, dialog_id: dialogId_ });
+    driverLog(`adoption offer ${dialogId} raised to ${clients.size} client(s) (SLA ${adoptionSla}ms)`);
+  };
+
+  const pollPending = async () => {
+    if (!mandateReady || clients.size === 0) return;
+    let resp;
+    try {
+      resp = await mandateRequest(MANDATE_PENDING_METHOD, {});
+    } catch (e) {
+      driverLog(`mandate poll failed: ${e.message}`);
+      return;
+    }
+    const proposals = Array.isArray(resp?.result?.proposals) ? resp.result.proposals : [];
+    for (const p of proposals) {
+      if (p?.path) pendingByPath.set(p.path, p);
+    }
+    for (const p of proposals) offerProposal(p);
+  };
+
+  const mandateConnect = () => {
+    if (mandateSock || shuttingDown) return;
+    const sock = net.connect({ host: proxyHost, port: proxyPort });
+    mandateSock = sock;
+    const reader = createLineReader(
+      (line) => {
+        const parsed = recordToJson(line);
+        if (!parsed.ok) return;
+        const record = parsed.value;
+        if (record.id === "hello") {
+          if (record.error) {
+            driverLog(`mandate channel hello refused (${record.error.code ?? "?"}) — mandate features disabled`);
+            sock.destroy();
+            return;
+          }
+          mandateReady = true;
+          mandateBackoffMs = 1000;
+          driverLog("mandate channel ready (driver role)");
+          pollPending();
+          return;
+        }
+        const waiter = mandateWaiters.get(record.id);
+        if (waiter) {
+          mandateWaiters.delete(record.id);
+          waiter.resolve(record);
+        }
+      },
+      { onOverflow: () => driverLog("mandate channel sent an unframed overflow — dropped") },
+    );
+    sock.on("connect", () => {
+      sock.write(`${JSON.stringify({ id: "hello", method: "broker.hello", params: { token: driverToken } })}\n`);
+    });
+    sock.on("data", (chunk) => reader.push(chunk));
+    sock.on("error", (e) => driverLog(`mandate channel error: ${e.message}`));
+    sock.on("close", () => {
+      mandateSock = null;
+      const wasReady = mandateReady;
+      mandateReady = false;
+      for (const w of mandateWaiters.values()) w.reject(new Error("mandate channel closed"));
+      mandateWaiters.clear();
+      if (wasReady) driverLog("mandate channel lost — reconnecting");
+      if (!shuttingDown) {
+        mandateReconnectTimer = setTimeout(() => {
+          mandateBackoffMs = Math.min(mandateBackoffMs * 2, 30000);
+          mandateConnect();
+        }, mandateBackoffMs);
+      }
+    });
+  };
+
+  const startMandateChannel = () => {
+    if (!mandateEnabled) return;
+    driverLog(`mandate channel enabled (proxy ${proxyHost}:${proxyPort})`);
+    mandateConnect();
+    mandatePollTimer = setInterval(() => pollPending(), pollEvery);
+    if (mandatePollTimer.unref) mandatePollTimer.unref();
+  };
+
   const cancelDialog = (id, reason) => {
     const entry = pendingDialogs.get(id);
     if (entry && entry.timer) clearTimeout(entry.timer);
@@ -175,12 +392,23 @@ function serve() {
     driverLog(`dialog ${id} cancelled (${reason})`);
   };
 
-  const answerDialog = (id) => {
+  const answerDialog = (id, record) => {
     const entry = pendingDialogs.get(id);
     if (!entry) return false;
     if (entry.timer) clearTimeout(entry.timer);
     pendingDialogs.delete(id);
     driverLog(`dialog ${id} answered by a client`);
+    if (entry.markerPath) {
+      const decision = adoptionDecisionFromResponse(record);
+      const proposal = pendingByPath.get(entry.markerPath);
+      const responseId = `ans-${createHash("sha256").update(JSON.stringify(record ?? {})).digest("hex").slice(0, 32)}`;
+      if (proposal && decision) {
+        driverLog(`adoption marker dialog ${id} resolves pending proposal ${proposal.proposal_id}: ${decision}`);
+        resolveProposal(proposal.proposal_id, decision, id, record?.id ?? id, responseId);
+      } else {
+        driverLog(`adoption marker dialog ${id} answered (${decision ?? "unintelligible"}) with ${proposal ? "a" : "no"} pending proposal for ${entry.markerPath} — no adoption recorded`);
+      }
+    }
     return true;
   };
 
@@ -194,9 +422,14 @@ function serve() {
       cancelDialog(id, "no client attached");
       return;
     }
-    const deadline = dialogDeadlineMs(record, sla);
+    const markerPath = parseAdoptionMarker(record.params?.message ?? record.message ?? record.params?.text ?? "");
+    const deadline = markerPath ? adoptionSla : dialogDeadlineMs(record, sla);
     const timer = setTimeout(() => cancelDialog(id, `SLA expired after ${deadline}ms`), deadline);
-    pendingDialogs.set(id, { timer });
+    pendingDialogs.set(id, { timer, markerPath });
+    if (markerPath) {
+      const known = pendingByPath.has(markerPath);
+      driverLog(`adoption marker dialog ${id} for ${markerPath} — adoption SLA ${deadline}ms, pending proposal ${known ? "found" : "absent"}`);
+    }
   };
 
   const piStdout = createLineReader(
@@ -227,8 +460,22 @@ function serve() {
       return;
     }
     const record = parsed.value;
+    if (record.type === "extension_ui_response" && typeof record.id === "string" && record.id.startsWith("adopt:")) {
+      const entry = pendingOffers.get(record.id);
+      if (!entry) {
+        driverLog(`dropped adoption answer for unknown or settled offer ${JSON.stringify(record.id)}`);
+        return;
+      }
+      clearTimeout(entry.timer);
+      pendingOffers.delete(record.id);
+      const decision = adoptionDecisionFromResponse(record);
+      const responseId = `ans-${createHash("sha256").update(line).digest("hex").slice(0, 32)}`;
+      driverLog(`adoption offer ${record.id} answered: ${decision ?? "unintelligible → deny"}`);
+      resolveProposal(entry.proposal.proposal_id, decision === "grant" ? "grant" : "deny", entry.dialog_id, record.id, responseId);
+      return;
+    }
     if (record.type === "extension_ui_response") {
-      if (answerDialog(record.id)) {
+      if (answerDialog(record.id, record)) {
         piWrite(Buffer.concat([line, LF]));
       } else {
         driverLog(`dropped extension_ui_response for unknown or settled dialog ${JSON.stringify(record.id ?? null)}`);
@@ -273,9 +520,11 @@ function serve() {
       driverLog(`client ${label} detached (attached: ${clients.size})`);
       if (clients.size === 0) {
         for (const id of [...pendingDialogs.keys()]) cancelDialog(id, "no client attached");
+        for (const id of [...pendingOffers.keys()]) withdrawOffer(id, "no client attached");
       }
     });
     driverLog(`client ${label} attached (attached: ${clients.size})`);
+    pollPending();
   };
 
   const finish = (code, signal) => {
@@ -291,6 +540,14 @@ function serve() {
   const shutdown = (piCode, piSignal) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    if (mandatePollTimer) clearInterval(mandatePollTimer);
+    if (mandateReconnectTimer) clearTimeout(mandateReconnectTimer);
+    if (mandateSock) mandateSock.destroy();
+    mandateReady = false;
+    for (const entry of pendingOffers.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
+    }
+    pendingOffers.clear();
     if (server) server.close();
     for (const client of clients.values()) client.socket.pause();
     for (const entry of pendingDialogs.values()) {
@@ -321,7 +578,8 @@ function serve() {
   });
   server.listen(path);
   chmodSync(path, 0o600);
-  driverLog(`serving pi rpc on ${path} (dialog SLA ${sla}ms)`);
+  driverLog(`serving pi rpc on ${path} (dialog SLA ${sla}ms${mandateEnabled ? ", adoption SLA " + adoptionSla + "ms" : ""})`);
+  startMandateChannel();
 
   const [cmd, args] = piArgv();
   pi = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"], env: process.env, cwd: process.cwd() });

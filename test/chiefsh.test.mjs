@@ -19,6 +19,7 @@ function makeSandbox(t) {
   cpSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), join(lib, "imagebuild.sh"));
   cpSync(resolve(ROOT, "bin", "lib", "pimirror.sh"), join(lib, "pimirror.sh"));
   cpSync(resolve(ROOT, "bin", "lib", "chief-proxy.mjs"), join(lib, "chief-proxy.mjs"));
+  cpSync(resolve(ROOT, "bin", "lib", "chief-mandate.mjs"), join(lib, "chief-mandate.mjs"));
   cpSync(resolve(ROOT, "Dockerfile.chief"), join(root, "Dockerfile.chief"));
   writeFileSync(join(sc, ".env"), 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
   chmodSync(join(sc, ".env"), 0o600);

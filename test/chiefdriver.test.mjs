@@ -8,14 +8,18 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
+  ADOPTION_MARKER,
   CLIENT_OUT_CAP_BYTES,
   DEFAULT_DIALOG_SLA_MS,
   DIALOG_METHODS,
   MAX_FRAME_BYTES,
   SINK_SPILL_CAP_BYTES,
+  adoptionDecisionFromResponse,
   createLineReader,
   dialogDeadlineMs,
   envInt,
+  offerDialogRecord,
+  parseAdoptionMarker,
   piArgv,
   recordToJson,
 } from "../bin/lib/chief-rpc-driver.mjs";
@@ -98,6 +102,9 @@ process.stdin.on("end", () => {
 process.on("SIGTERM", () => { append("SIGTERM"); process.exit(0); });
 if (process.env.FAKE_PI_SELF_DIALOG) {
   setTimeout(() => emit({ type: "extension_ui_request", id: process.env.FAKE_PI_SELF_DIALOG, method: "select", title: "unattended?" }), 120);
+}
+if (process.env.FAKE_PI_MARKER_DIALOG) {
+  setTimeout(() => emit({ type: "extension_ui_request", id: process.env.FAKE_PI_MARKER_DIALOG, method: "confirm", title: "adopt?", message: "Adopt this session under chief command authority? chief.adopt.request:" + (process.env.FAKE_PI_MARKER_PATH ?? "") }), 120);
 }
 `;
 
@@ -596,4 +603,214 @@ test("stdin EOF from a client verb is a disconnect, not pi's shutdown (A1.4.1, t
   assert.ok(!drv.piLogText().includes("EOF"), "the driver never relayed a client EOF to pi");
   drv.stop();
   rmSync(dir, { recursive: true, force: true });
+});
+
+function fakeMandateProxy({ proposals = [], helloOk = true } = {}) {
+  const hellos = [];
+  const resolves = [];
+  let pendingCalls = 0;
+  const server = net.createServer((client) => {
+    let buf = "";
+    client.on("data", (d) => {
+      buf += d.toString();
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const frame = JSON.parse(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+        if (frame.method === "broker.hello") {
+          hellos.push(frame);
+          client.write(`${JSON.stringify(helloOk ? { id: frame.id, result: { ok: true, role: "driver" } } : { id: frame.id, error: { code: "unauthorized" } })}\n`);
+        } else if (frame.method === "chief.mandate.pending") {
+          pendingCalls += 1;
+          client.write(`${JSON.stringify({ id: frame.id, result: { ok: true, ledger_ok: true, proposals: pendingCalls === 1 ? proposals : [] } })}\n`);
+        } else if (frame.method === "chief.mandate.resolve") {
+          resolves.push(frame);
+          client.write(`${JSON.stringify({ id: frame.id, result: { ok: true, decision: frame.params?.decision, mandate_id: "mandate-x" } })}\n`);
+        }
+      }
+    });
+  });
+  return new Promise((res) => {
+    server.listen(0, "127.0.0.1", () => res({
+      port: server.address().port,
+      hellos,
+      resolves,
+      close: () => server.close(),
+    }));
+  });
+}
+
+const ADOPT_PROPOSAL = {
+  proposal_id: "prop-adopt-1",
+  pane_id: "pane-9",
+  path: "/sessions/adopt.jsonl",
+  scope: ["prompt", "read"],
+  facts: { workspace: "ws", tab: "tab-7", pid: 4242, argv: ["/usr/local/bin/pi", "--session", "/sessions/adopt.jsonl"] },
+  status: "pending",
+  proposed_at: "2026-11-02T18:00:00.000Z",
+};
+
+const mandateEnv = (proxy, over = {}) => ({
+  CHIEF_PROXY_HOST: "127.0.0.1",
+  CHIEF_PROXY_PORT: String(proxy.port),
+  CHIEF_DRIVER_TOKEN: "d".repeat(32),
+  CHIEF_ADOPTION_SLA_MS: "5000",
+  CHIEF_ADOPTION_POLL_MS: "100",
+  ...over,
+});
+
+async function waitForCondition(fn, ms = 4000, what = "condition") {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    const v = fn();
+    if (v) return v;
+    await delay(40);
+  }
+  throw new Error(`${what} never became true`);
+}
+
+test("mandate channel: a pending proposal is offered to attached clients with verified facts, and the answer resolves at the proxy", async () => {
+  const dir = tmpRoot();
+  const proxy = await fakeMandateProxy({ proposals: [ADOPT_PROPOSAL] });
+  const drv = startDriver(dir, mandateEnv(proxy));
+  try {
+    await drv.waitReady();
+    const c = connectClient(drv.socket);
+    const offer = await c.waitFor((r) => r.type === "extension_ui_request" && String(r.id).startsWith("adopt:"), 4000);
+    assert.match(offer.params.message, /prop-adopt-1/);
+    assert.match(offer.params.message, /\/sessions\/adopt\.jsonl/);
+    assert.equal(offer.params.facts.workspace, "ws");
+    assert.ok(!drv.driverOut().includes("adopt:"), "the offer rides client sockets, not the docker-logs sink");
+    c.send({ type: "extension_ui_response", id: offer.id, value: true });
+    await waitForCondition(() => proxy.resolves.length === 1, 4000, "proxy resolve");
+    const params = proxy.resolves[0].params;
+    assert.equal(params.decision, "grant");
+    assert.equal(params.proposal_id, "prop-adopt-1");
+    assert.equal(params.request_id, offer.id);
+    assert.ok(params.dialog_id.startsWith("dlg-"));
+    assert.ok(params.response_id.startsWith("ans-"));
+    assert.match(drv.driverErr(), /adoption grant accepted for prop-adopt-1/);
+  } finally {
+    drv.stop();
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mandate channel: a dialog that times out with a client attached resolves deny, never adopt", async () => {
+  const dir = tmpRoot();
+  const proxy = await fakeMandateProxy({ proposals: [ADOPT_PROPOSAL] });
+  const drv = startDriver(dir, mandateEnv(proxy, { CHIEF_ADOPTION_SLA_MS: "300" }));
+  try {
+    await drv.waitReady();
+    const c = connectClient(drv.socket);
+    const offer = await c.waitFor((r) => r.type === "extension_ui_request" && String(r.id).startsWith("adopt:"), 4000);
+    await waitForCondition(() => proxy.resolves.length === 1, 4000, "sla deny resolve");
+    assert.equal(proxy.resolves[0].params.decision, "deny");
+    const cancelled = await c.waitFor((r) => r.type === "extension_ui_response" && r.id === offer.id && r.cancelled === true, 2000);
+    assert.ok(cancelled, "the client's dialog is cancelled with the deny");
+  } finally {
+    drv.stop();
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mandate channel: zero clients attached — nothing is offered, nothing resolves", async () => {
+  const dir = tmpRoot();
+  const proxy = await fakeMandateProxy({ proposals: [ADOPT_PROPOSAL] });
+  const drv = startDriver(dir, mandateEnv(proxy, { CHIEF_ADOPTION_POLL_MS: "60" }));
+  try {
+    await drv.waitReady();
+    await delay(700);
+    assert.equal(proxy.resolves.length, 0, "no resolve without an offer");
+    assert.ok(!drv.driverOut().includes("adopt:"), "no offer reaches the docker-logs sink unattended");
+    assert.ok(drv.driverErr().includes("mandate channel ready"), "the channel itself came up");
+  } finally {
+    drv.stop();
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mandate channel: the last client detaching withdraws a live offer without resolving it", async () => {
+  const dir = tmpRoot();
+  const proxy = await fakeMandateProxy({ proposals: [ADOPT_PROPOSAL] });
+  const drv = startDriver(dir, mandateEnv(proxy, { CHIEF_ADOPTION_SLA_MS: "400" }));
+  try {
+    await drv.waitReady();
+    const c = connectClient(drv.socket);
+    await c.waitFor((r) => r.type === "extension_ui_request" && String(r.id).startsWith("adopt:"), 4000);
+    c.sock.destroy();
+    await delay(900);
+    assert.equal(proxy.resolves.length, 0, "a withdrawn offer is not resolved deny — it stays pending at the proxy");
+    assert.match(drv.driverErr(), /withdrawn \(no client attached\)/);
+  } finally {
+    drv.stop();
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("adoption marker: a pi confirm carrying the exact marker rides the adoption SLA, and its answer resolves the same pending record and still answers pi", async () => {
+  const dir = tmpRoot();
+  const proxy = await fakeMandateProxy({ proposals: [ADOPT_PROPOSAL] });
+  const drv = startDriver(dir, mandateEnv(proxy, {
+    CHIEF_DIALOG_SLA_MS: "200",
+    FAKE_PI_MARKER_DIALOG: "dlg-marker",
+    FAKE_PI_MARKER_PATH: "/sessions/adopt.jsonl",
+  }));
+  try {
+    await drv.waitReady();
+    const c = connectClient(drv.socket);
+    const marker = await c.waitFor((r) => r.type === "extension_ui_request" && r.id === "dlg-marker", 4000);
+    assert.match(marker.message, /chief\.adopt\.request:\/sessions\/adopt\.jsonl/);
+    await delay(400);
+    assert.ok(!drv.piLogText().includes('"cancelled":true'), "the marker dialog outlived the 200ms ordinary SLA — the adoption SLA applies");
+    c.send({ type: "extension_ui_response", id: "dlg-marker", value: true });
+    await waitForCondition(() => proxy.resolves.length === 1, 4000, "marker resolve");
+    const params = proxy.resolves[0].params;
+    assert.equal(params.decision, "grant");
+    assert.equal(params.proposal_id, "prop-adopt-1");
+    assert.equal(params.request_id, "dlg-marker");
+    const answered = await waitForPiResponse(drv.piLogText, "dlg-marker", 4000);
+    assert.ok(!answered.cancelled, "pi's own dialog is answered normally alongside the adoption resolve");
+  } finally {
+    drv.stop();
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mandate channel: a refused hello disables mandate features without a reconnect storm", async () => {
+  const dir = tmpRoot();
+  const proxy = await fakeMandateProxy({ helloOk: false });
+  const drv = startDriver(dir, mandateEnv(proxy, { CHIEF_ADOPTION_POLL_MS: "60" }));
+  try {
+    await drv.waitReady();
+    await delay(900);
+    assert.equal(proxy.hellos.length, 1, "one hello, no reconnect loop against a proxy that refuses the token");
+    assert.match(drv.driverErr(), /hello refused/);
+  } finally {
+    drv.stop();
+    proxy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("adoption helper purity: marker parsing, offer records, and decision mapping are exact", () => {
+  assert.equal(parseAdoptionMarker("adopt me chief.adopt.request:/s/a.jsonl now"), "/s/a.jsonl");
+  assert.equal(parseAdoptionMarker("no marker here"), null);
+  assert.equal(parseAdoptionMarker("chief.adopt.request:"), null);
+  assert.equal(ADOPTION_MARKER, "chief.adopt.request:");
+  const rec = offerDialogRecord(ADOPT_PROPOSAL, "adopt:prop-adopt-1");
+  assert.equal(rec.type, "extension_ui_request");
+  assert.equal(rec.method, "confirm");
+  assert.equal(rec.id, "adopt:prop-adopt-1");
+  assert.equal(adoptionDecisionFromResponse({ type: "extension_ui_response", id: "x", value: true }), "grant");
+  assert.equal(adoptionDecisionFromResponse({ type: "extension_ui_response", id: "x", value: "yes" }), "grant");
+  assert.equal(adoptionDecisionFromResponse({ type: "extension_ui_response", id: "x", value: false }), "deny");
+  assert.equal(adoptionDecisionFromResponse({ type: "extension_ui_response", id: "x", cancelled: true }), "deny");
+  assert.equal(adoptionDecisionFromResponse({ type: "extension_ui_response", id: "x", value: "banana" }), "deny");
+  assert.equal(adoptionDecisionFromResponse({ type: "other" }), null);
 });
