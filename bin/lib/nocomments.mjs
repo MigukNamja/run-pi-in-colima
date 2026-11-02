@@ -860,15 +860,49 @@ function nameStatusPaths(diffArgs) {
   return out.filter((e) => e.status !== "D" && e.dst);
 }
 
+/**
+ * Decode git's C-quoted path form ("b/\350\251\225.sh") back to the raw path:
+ * backslash escapes (\" \\ \t \n \r \f \v \a \b) plus 3-digit octal byte
+ * escapes for everything git refuses to emit literally (non-ASCII under the
+ * default core.quotepath, quote characters, backslashes, control bytes).
+ * Octal escapes are raw BYTES, so the result is re-decoded as UTF-8 — the
+ * same decode the -z name-status side gets — letting both sides meet on one
+ * key. (#297: an undecoded header yields no ranges, so every banned span in
+ * a quoted-path file was skipped and its hunks misattributed.)
+ */
+function unquoteCStyle(quoted) {
+  const simple = { '"': 0x22, "\\": 0x5c, t: 0x09, n: 0x0a, r: 0x0d, f: 0x0c, v: 0x0b, a: 0x07, b: 0x08 };
+  const bytes = [];
+  for (let k = 0; k < quoted.length; k++) {
+    const c = quoted[k];
+    if (c !== "\\") {
+      if (quoted.charCodeAt(k) < 0x80) bytes.push(quoted.charCodeAt(k));
+      else for (const b of Buffer.from(c, "utf8")) bytes.push(b);
+      continue;
+    }
+    const e = quoted[++k];
+    if (e === undefined) { bytes.push(0x5c); break; }
+    if (simple[e] !== undefined) { bytes.push(simple[e]); continue; }
+    if (/[0-7]/.test(e)) {
+      let oct = e;
+      while (oct.length < 3 && /[0-7]/.test(quoted[k + 1] || "")) oct += quoted[++k];
+      bytes.push(parseInt(oct, 8) & 0xff);
+      continue;
+    }
+    bytes.push(0x5c, e.charCodeAt(0));
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+
 function addedRangesFromDiff(diffArgs) {
   const r = git(diffArgs);
   if (r.status !== 0) throw new Error(`git diff failed: ${r.stderr.trim()}`);
   const ranges = new Map();
   let current = null;
   for (const raw of r.stdout.toString("utf8").split("\n")) {
-    let m = raw.match(/^\+\+\+ b\/(.+)$/);
+    let m = raw.match(/^\+\+\+ (?:"b\/(.*)"|b\/(.+))$/);
     if (m) {
-      current = m[1];
+      current = m[1] !== undefined ? unquoteCStyle(m[1]) : m[2];
       if (!ranges.has(current)) ranges.set(current, []);
       continue;
     }

@@ -347,6 +347,43 @@ test("scoping: deletions-only staged changes are clean", () => {
   });
 });
 
+test("scoping: C-quoted diff paths are gated — header decoded, no cross-file misattribution (#297)", () => {
+  withTempRepo((dir, g) => {
+    /** git C-quotes the non-ASCII path in textual diffs (default
+     *  core.quotepath). The staged change adds one clean line to plain.mjs
+     *  (whose BASE carries a banned comment) and one banned comment to the
+     *  quoted-name file — an undecoded header drops the quoted file's ranges
+     *  and pins its hunks onto plain.mjs, flagging the untouched base line
+     *  while the real violation ships. */
+    writeFileSync(join(dir, "plain.mjs"), "const a = 1;\n// pre-existing\nconst b = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "base");
+    writeFileSync(join(dir, "plain.mjs"), "const a = 1;\n// pre-existing\nconst b = 2;\nconst c = 3;\n");
+    writeFileSync(join(dir, "評論.mjs"), "const z = 1;\n// banned in quoted path\n");
+    g("add", "-A");
+    const r = checkIn(dir, ["--staged"]);
+    assert.equal(r.status, 1, `the quoted-path comment must be flagged, got:\n${r.stdout}${r.stderr}`);
+    assert.ok(r.stdout.startsWith("評論.mjs:2"), `finding must be attributed to the quoted file, got:\n${r.stdout}`);
+    assert.deepEqual(flaggedLines(r), [2]);
+    assert.doesNotMatch(r.stdout, /plain\.mjs/, "plain.mjs must contribute no finding");
+    assert.doesNotMatch(r.stdout, /pre-existing/, "the untouched base line must not be flagged");
+  });
+});
+
+test("scoping: --base (the CI floor) gates quote-char and backslash-quoted paths too (#297)", () => {
+  withTempRepo((dir, g) => {
+    const base = g("rev-parse", "HEAD").trim();
+    writeFileSync(join(dir, "q\".mjs"), "const q = 1;\n// banned in quote-char path\n");
+    writeFileSync(join(dir, "back\\slash.mjs"), "const b = 1;\n// banned in backslash path\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "quoted names");
+    const r = checkIn(dir, ["--base", base]);
+    assert.equal(r.status, 1, `quoted paths must be gated on the CI layer, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /q"\.mjs:2/);
+    assert.match(r.stdout, /back\\slash\.mjs:2/);
+  });
+});
+
 /** ----- fix ----- */
 test("fix: strips banned comments, keeps JSDoc/shebang, passes node --check", () => {
   const code = [
@@ -481,6 +518,17 @@ test("hook e2e: agentic commit with a banned comment staged is blocked", () => {
     assert.equal(r.status, 1, `expected block, got:\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr + r.stdout, /nocomments: \d+ comment/, "the findings summary must surface");
     assert.match(r.stderr + r.stdout, /move the text into the commit message/, "the guidance must survive");
+    assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "the gitleaks exec must not run past a block");
+  });
+});
+
+test("hook e2e: agentic commit with a banned comment in a C-quoted path is blocked (#297)", () => {
+  withHookSandbox((dir, g, stub) => {
+    writeFileSync(join(dir, "評論.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
+    g("add", "評論.sh");
+    const r = runHook(dir, stub, { PI_CODING_AGENT: "1" });
+    assert.equal(r.status, 1, `expected block, got:\n${r.stdout}${r.stderr}`);
+    assert.match(r.stderr + r.stdout, /nocomments: \d+ comment/, "the findings summary must surface");
     assert.ok(!existsSync(join(dir, ".gitleaks-stub-ran")), "the gitleaks exec must not run past a block");
   });
 });
