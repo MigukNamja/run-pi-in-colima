@@ -397,6 +397,119 @@ test("#267 repair: a suite-gate refusal gets exactly one repair session, then st
     assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a suite red is agent-actionable");
     assert.match(gh.creates[0].body, /classified reason: suite/);
     assert.match(gh.creates[0].body, /repair attempts failed: 1/, "the repair attempt is counted in the bug body");
+    assert.ok(!gh.edits.some((e) => e.addLabel), "one genuine failure never escalates — the threshold is two");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#300 escalation: a successful absorb plus a later unrelated refusal updates the bug without consuming repair budget", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\\n");
+    h.commitFixed("main", "main moved after the refusal", "main\\n");
+    const orphan = "ab".repeat(20);
+    const gh = fakeGh({
+      issues: [
+        { number: 260, title: "the fresh ticket" },
+        { number: 420, title: "AFK cannot merge afk/staging to main — non-ff", body: `<!-- afk:merge-blocked tip=${orphan} -->\\nrefs: #300\\nrepair attempts failed: 1`, labels: ["ready-for-agent"] },
+      ],
+    });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => h.absorbResolved(),
+      () => {
+        h.commitStaging("#260: the ticket work");
+        h.commitMain("main moved under the run");
+      },
+    ], prompts);
+    const { r, out } = await runQ(h, { gh, run, suiteGate: { gitVersion: "git version 2.30.0", installArgv: [], testArgv: ["true"], timeoutSecs: 5 } });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 1 }, "the absorb succeeded and consumed no budget; the capability refusal is the one failure");
+    assert.equal(prompts.length, 2, "the absorb ran, then the ticket — no repair session");
+    assert.match(prompts[0], /absorb session/);
+    assert.match(prompts[1], /Ticket #260/);
+    assert.deepEqual(gh.closes.map((c) => c.number), [300], "the absorbed strand's ticket closes; the bug stays open");
+    assert.ok(!gh.comments.some((c) => /Two consecutive repair attempts/.test(c.body)), "no runbook — a successful absorb is not a failed repair");
+    assert.ok(!gh.edits.some((e) => e.addLabel), "no relabel — the counter stayed at its genuine value");
+    assert.ok(gh.comments.some((c) => c.number === 420 && /The strand persists/.test(c.body)), "the new strand is still reported on the open bug");
+    const section = gh.edits.find((e) => e.number === 420 && e.body);
+    assert.ok(section, "the bug body records the new strand");
+    assert.match(section.body, /repair attempts failed: 1/);
+    assert.doesNotMatch(section.body, /repair attempts failed: 2/);
+    assert.match(out, /landed 0 · skipped 0 · absorbed 1 · failed 1 · stranded 1 · bug #420 updated · stop: sync refused \(capability\)/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#300 escalation: a second genuine failure — the absorb that still refuses — crosses the threshold and relabels ready-for-human with the runbook", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\\n");
+    h.commitFixed("main", "main moved after the refusal", "main\\n");
+    const tip = h.rev(BRANCH);
+    const gh = fakeGh({
+      issues: [{ number: 420, title: "AFK cannot merge afk/staging to main — non-ff", body: `<!-- afk:merge-blocked tip=${tip} -->\\nrefs: #300\\nrepair attempts failed: 1`, labels: ["ready-for-agent"] }],
+    });
+    const prompts = [];
+    const run = fakeRun(h, [() => {}], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /stop: absorb failed/);
+    assert.match(err, /two consecutive failed repair attempts on the merge-blocked bug \(#420\)/);
+    const relabel = gh.edits.find((e) => e.number === 420 && e.addLabel === "ready-for-human");
+    assert.ok(relabel, "the second genuine failure relabels the bug");
+    assert.equal(relabel.removeLabel, "ready-for-agent");
+    assert.ok(gh.comments.some((c) => c.number === 420 && /Two consecutive repair attempts have failed/.test(c.body)), "the runbook is posted at the threshold");
+    const section = gh.edits.find((e) => e.number === 420 && e.body);
+    assert.match(section.body, /repair attempts failed: 2/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#300 empty repair: a repair session that produces no commits is a failed attempt, not a skip", async () => {
+  const h = fixture();
+  try {
+    const orphan = "cd".repeat(20);
+    const gh = fakeGh({
+      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${orphan} -->\\nrefs: #300\\nrepair attempts failed: 1`, labels: ["ready-for-agent"] }],
+      blocked: { 500: 1 },
+    });
+    const prompts = [];
+    const run = fakeRun(h, [() => {}], prompts);
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 1, "a repair that produces nothing is a failed attempt, not a natural end");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /failed 1 · stop: repair failed — the session produced no commits/);
+    assert.doesNotMatch(out, /skipped 1/);
+    assert.match(prompts[0], /repair session/);
+    assert.match(prompts[0], /bug #500/);
+    assert.match(err, /running ONE repair session/);
+    assert.equal(gh.comments.length, 0, "nothing is stranded at the stop — the open bug is not updated");
+    assert.equal(gh.edits.length, 0);
+    assert.equal(gh.closes.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#300 empty absorb: an absorb session that produces no commits fails the invocation instead of counting a skip", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\\n");
+    h.commitFixed("main", "main moved after the refusal", "main\\n");
+    const gh = fakeGh({ issues: [{ number: 300, title: "the strand's ticket" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.git(["branch", "-f", BRANCH, "main"])], prompts);
+    const { r, out } = await runQ(h, { gh, run, suiteGate: greenGate });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /failed 1 · stop: absorb failed — the session produced no commits/);
+    assert.doesNotMatch(out, /skipped 1/);
+    assert.equal(gh.creates.length, 0, "nothing is stranded — no bug is filed");
   } finally {
     h.cleanup();
   }
