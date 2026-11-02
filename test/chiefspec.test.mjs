@@ -105,4 +105,6 @@ test("A1.7 interim slice: the payload-swap divergences are recorded and the void
   assert.match(md, /Ctrl-D is forbidden/, "in-band stdin EOF is pi's A1.0 orderly shutdown — never type Ctrl-D in the attach");
   assert.match(md, /second firstmate session/, "the A1.5 annotation names the post-swap lock fact");
   assert.match(md, /zero assistant entries/, "the A1.5 annotation names the EOF-abort evidence");
+  assert.match(md, /where it \*\*passed\*\*/, "the A1.5 annotation records the gate outcome");
+  assert.match(md, /the crew probe passed through this channel/, "the A1.7 executed line records the pass evidence and clears the driver build");
 });
