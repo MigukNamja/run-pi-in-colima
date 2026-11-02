@@ -1,0 +1,4 @@
+node_modules
+.git
+.sandcastle/pi-sessions/
+.sandcastle/.env

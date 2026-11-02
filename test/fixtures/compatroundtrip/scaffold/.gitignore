@@ -1,0 +1,11 @@
+# Not part of the repo
+.venv/
+.vscode/
+.DS_Store
+.scratch/
+
+# prototype/run artifacts (never commit; evidence lives in ticket comments)
+.sandcastle/channel-state
+.sandcastle/sandbox-id
+.sandcastle/logs/
+.sandcastle/fork-debug.log

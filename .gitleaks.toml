@@ -48,6 +48,6 @@ condition = "AND"
 # generic-api-key rule misreads as key=value. Scoped to this file only.
 [[allowlists]]
 description = "PK_VIOLATIONS shell variable in providerkeys.sh"
-paths = ['''^bin/lib/providerkeys\.sh$''']
+paths = ['''^bin/lib/providerkeys\.sh$''', '''^test/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys\.sh$''']
 regexes = ['''PK_VIOLATIONS=''']
 condition = "AND"

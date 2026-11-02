@@ -1,0 +1,350 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+/**
+ * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
+ * fixture (test/fixtures/compatroundtrip, see its PROVENANCE.md) is the
+ * rendered-artifact set this repo's installer wrote at pinned commit
+ * 066e1e5c61a79365496a62b7a9b812f4c43aba6d (the version axis — the repo has
+ * no tags). The current installer re-provisions a materialized copy fully
+ * offline (--skip-build, docker/npm neutralized on PATH) and the suite
+ * asserts the result is consumable: the launcher preflight matrix passes as
+ * bin/tui.sh runs it, the host-owned .env is byte-preserved, the models
+ * baseline is read not clobbered, shipped libraries are current, and the old
+ * Dockerfile/launcher shapes upgrade in place. A second run mutates the
+ * fixture the way an old version would have written it and must fail with
+ * the reason named.
+ */
+
+const ROOT = resolve(import.meta.dirname, "..");
+const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
+const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
+const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
+const PROVIDERKEYS = resolve(ROOT, "bin", "lib", "providerkeys.sh");
+const PIMIRROR = resolve(ROOT, "bin", "lib", "pimirror.sh");
+const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
+const FIXTURE = resolve(import.meta.dirname, "fixtures", "compatroundtrip");
+const SCAFFOLD = join(FIXTURE, "scaffold");
+const HOST_STATE = join(FIXTURE, "host-state");
+
+const PIN = "066e1e5c61a79365496a62b7a9b812f4c43aba6d";
+const ERA_MODEL_REF = "greenpt/glm-5.3-flash";
+const CANARY = "COMPAT_CANARY=keep-me";
+const SPAWN_TIMEOUT = 120000;
+const LAUNCHERS = ["bin/afk.sh", "bin/tui.sh"];
+
+const NPM_EXTENSIONS = [
+  "@juicesharp/rpiv-ask-user-question",
+  "@shuhaowu/pi-tps-report",
+  "pi-advisor-flow",
+  "pi-agentsmd",
+  "pi-context-tools",
+  "pi-web-access",
+  "pi-web-fetch",
+];
+
+const TOOLS = [
+  "awk", "basename", "bash", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env",
+  "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node",
+  "paste", "printf", "readlink", "rm", "rmdir", "sed", "sh", "sha256sum", "shasum", "sleep", "sort", "stat",
+  "tail", "tee", "test", "touch", "tr", "true", "uname", "uniq", "wc", "xargs",
+];
+
+function sh(script, { cwd = ROOT, home = process.env.HOME, path = process.env.PATH } = {}) {
+  const r = spawnSync("bash", ["-c", script], {
+    encoding: "utf8",
+    cwd,
+    timeout: SPAWN_TIMEOUT,
+    env: { PATH: path, HOME: home, TMPDIR: tmpdir() },
+  });
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+}
+
+function fixtureEnvBytes() {
+  return readFileSync(join(HOST_STATE, "sandcastle.env"));
+}
+
+function eraScaffoldFile(relative) {
+  return readFileSync(join(SCAFFOLD, relative));
+}
+
+function materialize(work, { modelRefMutation = "" } = {}) {
+  const repo = join(work, "repo");
+  cpSync(SCAFFOLD, repo, { recursive: true });
+  cpSync(join(HOST_STATE, "sandcastle.env"), join(repo, ".sandcastle", ".env"));
+  chmodSync(join(repo, ".sandcastle", ".env"), 0o600);
+  for (const name of ["image-build-hash", "image-build-hash-afk"]) {
+    cpSync(join(HOST_STATE, name), join(repo, ".sandcastle", `.${name}`));
+  }
+  appendFileSync(join(repo, ".sandcastle", ".env"), `${CANARY}\n`);
+  if (modelRefMutation) {
+    const tuiPath = join(repo, ".sandcastle", "tui.mts");
+    const era = `const MODEL_REF = "${ERA_MODEL_REF}";`;
+    const mutated = `const MODEL_REF = "${modelRefMutation}";`;
+    const bytes = readFileSync(tuiPath, "utf8");
+    assert.ok(bytes.includes(era), "the era tui.mts must carry the qualified MODEL_REF the mutation replaces");
+    writeFileSync(tuiPath, bytes.replace(era, mutated));
+  }
+  const init = sh(
+    "git init -q" +
+      " && git config user.email compat-fixture@example.invalid" +
+      " && git config user.name 'compat fixture'" +
+      " && git add -A && git commit -qm 'provisioned host state at the pinned era'",
+    { cwd: repo },
+  );
+  assert.equal(init.status, 0, `fixture repo materialization failed: ${init.stderr}`);
+  symlinkSync(join(ROOT, "node_modules"), join(repo, "node_modules"));
+
+  const home = join(work, "home");
+  mkdirSync(join(home, ".pi", "agent", "npm", "node_modules"), { recursive: true });
+  cpSync(join(SCAFFOLD, ".sandcastle", "models.json"), join(home, ".pi", "agent", "models.json"));
+  for (const pkg of NPM_EXTENSIONS) {
+    const pkgDir = join(home, ".pi", "agent", "npm", "node_modules", pkg);
+    mkdirSync(pkgDir, { recursive: true });
+    writeFileSync(join(pkgDir, "package.json"), `${JSON.stringify({ name: pkg, version: "9.9.9" })}\n`);
+  }
+
+  const pathDir = join(work, "path");
+  mkdirSync(pathDir);
+  for (const tool of TOOLS) {
+    for (const base of ["/usr/bin", "/bin", "/usr/local/bin"]) {
+      const src = join(base, tool);
+      if (existsSync(src)) {
+        symlinkSync(src, join(pathDir, tool));
+        break;
+      }
+    }
+  }
+  writeFileSync(join(pathDir, "docker"), "#!/bin/sh\ncase \"$1\" in info) exit 0; esac\nexit 1\n");
+  writeFileSync(join(pathDir, "gh"), "#!/bin/sh\nexit 1\n");
+  writeFileSync(join(pathDir, "npm"), '#!/bin/sh\nprintf "npm neutralized: the offline harness must not invoke npm\\n" >&2\nexit 127\n');
+  writeFileSync(join(pathDir, "pi"), "#!/bin/sh\necho 1.2.3\n");
+  for (const shim of ["docker", "gh", "npm", "pi"]) chmodSync(join(pathDir, shim), 0o755);
+
+  return { repo, home, pathDir };
+}
+
+function runInstaller(m) {
+  const r = spawnSync("bash", [INSTALLER, m.repo, "--skip-build"], {
+    encoding: "utf8",
+    cwd: m.repo,
+    timeout: SPAWN_TIMEOUT,
+    env: { PATH: m.pathDir, HOME: m.home, TMPDIR: tmpdir() },
+  });
+  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+}
+
+function launcherPreflightScript(m) {
+  const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");
+  const names = /^launcher_preflight (.+)$/m.exec(tuiSh)?.[1]?.trim();
+  const spec = /^launcher_parse_args "([^"]+)"/m.exec(tuiSh)?.[1];
+  assert.ok(names, "the upgraded bin/tui.sh must bake launcher_preflight with the provider key names");
+  assert.ok(spec, "the upgraded bin/tui.sh must bake a launcher_parse_args spec");
+  return {
+    names,
+    spec,
+    script: [
+      "set -euo pipefail",
+      `source bin/lib/envcheck.sh`,
+      `source bin/lib/nodedeps.sh`,
+      `source bin/lib/launcherlib.sh`,
+      `launcher_parse_args "${spec}" run`,
+      `launcher_preflight ${names}`,
+      `env_require_launcher_keys .sandcastle/.env TAILSCALE_AUTHKEY`,
+      `launcher_parse_args "help" queue-run`,
+      `launcher_preflight ${names}`,
+      `for k in ${names} GH_TOKEN; do`,
+      `  [[ "\$(env_secret_problem .sandcastle/.env "\$k")" == ok ]] || { echo "env_secret_problem not ok for \$k" >&2; exit 1; }`,
+      `done`,
+      `env_assert_key_agreement .sandcastle/models.json ${names}`,
+      `plat=\$(node -p "process.platform + '-' + process.arch")`,
+      `nd_require_host_platform node_modules "\$plat" bin/tui.sh`,
+    ].join("\n"),
+  };
+}
+
+function runMatrixScript(work, m, script) {
+  const file = join(work, "preflight-matrix.sh");
+  writeFileSync(file, script);
+  return sh(`bash ${JSON.stringify(file)}`, { cwd: m.repo, home: m.home, path: m.pathDir });
+}
+
+function renderDockerfile(work, tplName, m) {
+  const dst = join(work, `render-${tplName}`);
+  const stampVar = tplName === "Dockerfile.tpl" ? "PIMIRROR_TPL_SHA_DOCKERFILE" : "PIMIRROR_TPL_SHA_DOCKERFILE_AFK";
+  const script = [
+    "set -euo pipefail",
+    `source ${JSON.stringify(RENDER)}`,
+    `source ${JSON.stringify(SENTENCES)}`,
+    `source ${JSON.stringify(PIMIRROR)}`,
+    `NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS.map((p) => JSON.stringify(p)).join(" ")})`,
+    `NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"`,
+    `render_template ${JSON.stringify(dst)} ${JSON.stringify(join(TPL_DIR, tplName))} "NPM_EXTENSIONS=$NPM_LIST" "PI_CLI_PKG=$(pimirror_cli_pkg)"`,
+    `pimirror_stamp_append ${JSON.stringify(dst)} ${tplName} "$${stampVar}"`,
+  ].join("\n");
+  const r = sh(script, { cwd: work, home: m.home, path: m.pathDir });
+  assert.equal(r.status, 0, `fresh render of ${tplName} failed: ${r.stderr}`);
+  return readFileSync(dst);
+}
+
+test("the pinned fixture is exactly the pre-ADR-0007/0010 artifact set the provenance note declares", () => {
+  const provenance = readFileSync(join(FIXTURE, "PROVENANCE.md"), "utf8");
+  assert.ok(provenance.includes(PIN), "the provenance note must name the pin commit the suite materializes from");
+
+  const eraDockerfile = eraScaffoldFile(".sandcastle/Dockerfile");
+  assert.ok(
+    eraDockerfile.includes("COPY models.json /home/agent/.pi/agent/models.json"),
+    "the era interactive Dockerfile bakes models.json (ADR-0007's mounted-config shape came later)",
+  );
+  const eraDfa = eraScaffoldFile(".sandcastle/Dockerfile.afk");
+  assert.ok(eraDfa.includes("COPY .sandcastle/models.json"), "the era AFK Dockerfile bakes models.json");
+  assert.ok(!eraDockerfile.includes("ADR-0010 render stamp"), "the era Dockerfile predates the render stamp");
+  assert.ok(!eraDfa.includes("ADR-0010 render stamp"), "the era Dockerfile.afk predates the render stamp");
+
+  const eraTui = eraScaffoldFile(".sandcastle/tui.mts");
+  assert.ok(eraTui.includes(`const MODEL_REF = "${ERA_MODEL_REF}";`), "the era tui.mts carries the qualified baked MODEL_REF");
+
+  assert.ok(!existsSync(join(SCAFFOLD, ".sandcastle", "entrypoint.sh")), "the era scaffold predates entrypoint.sh");
+  assert.ok(existsSync(join(SCAFFOLD, ".sandcastle", "models.json")), "the era models.json is present for the untrack migration");
+  assert.ok(existsSync(join(SCAFFOLD, ".sandcastle", "advisor.json")), "the era advisor.json is present for the untrack migration");
+
+  const eraAfkSh = eraScaffoldFile("bin/afk.sh");
+  const eraTuiSh = eraScaffoldFile("bin/tui.sh");
+  assert.ok(!eraAfkSh.includes("launcher_preflight"), "the era AFK launcher predates the launcherlib preflight");
+  assert.ok(!eraTuiSh.includes("launcher_preflight"), "the era interactive launcher predates the launcherlib preflight");
+});
+
+test("the current installer re-provisions the pinned old scaffold offline and the result is consumable", () => {
+  const work = mkdtempSync(join(tmpdir(), "compatrt-"));
+  try {
+    const m = materialize(work);
+    const run = runInstaller(m);
+    assert.equal(
+      run.status,
+      0,
+      `the installer must upgrade the pinned scaffold offline\n--- stderr tail ---\n${run.stderr.slice(-2000)}`,
+    );
+    assert.ok(!/^ERROR:/m.test(run.stderr), `an offline upgrade must not die: ${run.stderr.slice(-2000)}`);
+
+    const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");
+    assert.ok(tuiSh.includes("launcher_preflight"), "the upgraded interactive launcher must carry the launcherlib preflight");
+    const afkSh = readFileSync(join(m.repo, "bin", "afk.sh"), "utf8");
+    assert.ok(afkSh.includes("launcher_preflight"), "the upgraded AFK launcher must carry the launcherlib preflight");
+
+    const ref = sh(`source ${JSON.stringify(PROVIDERKEYS)} && pk_prev_model_ref .sandcastle/tui.mts`, { cwd: m.repo });
+    assert.equal(ref.status, 0, `pk_prev_model_ref failed: ${ref.stderr}`);
+    assert.equal(
+      ref.stdout.trim(),
+      ERA_MODEL_REF,
+      "the regenerated tui.mts must keep the old baked model reference binding",
+    );
+
+    const modelsAfter = readFileSync(join(m.repo, ".sandcastle", "models.json"));
+    assert.ok(
+      modelsAfter.equals(eraScaffoldFile(".sandcastle/models.json")),
+      "the models baseline must be read, not clobbered: bytes survive the round trip unchanged",
+    );
+    const tracked = sh("git ls-files .sandcastle/models.json", { cwd: m.repo });
+    assert.equal(
+      tracked.stdout.trim(),
+      "",
+      "ADR-0007's untrack migration must have run: the regenerated-every-provision baseline is no longer tracked",
+    );
+
+    const envAfter = readFileSync(join(m.repo, ".sandcastle", ".env"));
+    assert.ok(
+      envAfter.equals(Buffer.concat([fixtureEnvBytes(), Buffer.from(`${CANARY}\n`)])),
+      "the host-owned .env is write-once: the installer must leave its bytes (canary included) untouched",
+    );
+
+    const entries = sh(`source ${JSON.stringify(SHIPMANIFEST)} && printf '%s\\n' "\${SHIPMANIFEST_ENTRIES[@]}"`);
+    assert.equal(entries.status, 0, `reading SHIPMANIFEST_ENTRIES failed: ${entries.stderr}`);
+    for (const entry of entries.stdout.split("\n").filter(Boolean)) {
+      assert.ok(existsSync(join(m.repo, entry)), `shipped manifest entry ${entry} must exist in the upgraded fixture`);
+      if (!LAUNCHERS.includes(entry)) {
+        assert.ok(
+          readFileSync(join(m.repo, entry)).equals(readFileSync(join(ROOT, entry))),
+          `shipped ${entry} must be the current version, byte for byte`,
+        );
+      }
+    }
+    assert.ok(!readFileSync(join(m.repo, "bin", "afk.sh")).equals(eraScaffoldFile("bin/afk.sh")),
+      "the era AFK launcher must have been upgraded in place");
+    assert.ok(!readFileSync(join(m.repo, "bin", "tui.sh")).equals(eraScaffoldFile("bin/tui.sh")),
+      "the era interactive launcher must have been upgraded in place");
+
+    const parse = sh("bash -n bin/afk.sh && bash -n bin/tui.sh && bash -n .sandcastle/entrypoint.sh", { cwd: m.repo });
+    assert.equal(parse.status, 0, `the upgraded launchers and entrypoint must parse clean: ${parse.stderr}`);
+    assert.ok(existsSync(join(m.repo, ".sandcastle", "entrypoint.sh")), "ADR-0007's entrypoint wrapper must have been created");
+    assert.match(
+      run.stderr,
+      /does not exist yet/,
+      "with --skip-build offline the expected outcome is the image-does-not-exist warning, not a build",
+    );
+
+    const dfaAfter = readFileSync(join(m.repo, ".sandcastle", "Dockerfile.afk"));
+    assert.ok(dfaAfter.equals(renderDockerfile(work, "Dockerfile.afk.tpl", m)),
+      "the upgraded Dockerfile.afk must equal a fresh render of the current template (same pins)");
+    const dfAfter = readFileSync(join(m.repo, ".sandcastle", "Dockerfile"));
+    assert.ok(dfAfter.equals(renderDockerfile(work, "Dockerfile.tpl", m)),
+      "the upgraded interactive Dockerfile must equal a fresh render of the current template (same pins)");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the post-upgrade preflight matrix refuses the era .env until the host pastes the key the new launcher demands, then passes", () => {
+  const work = mkdtempSync(join(tmpdir(), "compatrt-preflight-"));
+  try {
+    const m = materialize(work);
+    const run = runInstaller(m);
+    assert.equal(run.status, 0, `the installer round trip must succeed first: ${run.stderr.slice(-2000)}`);
+
+    const matrix = launcherPreflightScript(m);
+    const before = runMatrixScript(work, m, matrix.script);
+    assert.notEqual(before.status, 0, "the era .env has no TAILSCALE_AUTHKEY: the post-upgrade launcher must refuse");
+    assert.match(before.stderr, /TAILSCALE_AUTHKEY is missing/, "the refusal must name the missing key");
+
+    appendFileSync(join(m.repo, ".sandcastle", ".env"), "TAILSCALE_AUTHKEY=dummy\n");
+    const after = runMatrixScript(work, m, matrix.script);
+    assert.equal(
+      after.status,
+      0,
+      `after the one-line host remedy the preflight matrix must pass\n--- stderr ---\n${after.stderr.slice(-2000)}`,
+    );
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("an old-version mutation the copied set cannot serve fails the re-provision with the reason named", () => {
+  const work = mkdtempSync(join(tmpdir(), "compatrt-mutation-"));
+  try {
+    const m = materialize(work, { modelRefMutation: "gone/old-model" });
+    const run = runInstaller(m);
+    assert.notEqual(run.status, 0, "a MODEL_REF the copied provider set cannot resolve must fail the upgrade");
+    assert.match(
+      run.stderr,
+      /provider 'gone', which the copied set no longer has/,
+      "the failure must name the reason: the provider is gone from the copied set",
+    );
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
