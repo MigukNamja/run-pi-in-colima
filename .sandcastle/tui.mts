@@ -123,6 +123,8 @@ const piSyncHooks = {
           "cp -f /home/agent/workspace/.sandcastle/.pi/agent/settings.json /home/agent/.pi/agent/settings.json || " +
           'echo "WARNING: settings.json stage copy failed; container pi runs with default settings" >&2; fi; ' +
           "hostname > /home/agent/workspace/.sandcastle/sandbox-id 2>/dev/null; " +
+          "grep -qF 'alias tmx=' /home/agent/.bashrc 2>/dev/null || " +
+          "echo \"alias tmx='tmux -L pi-work -u attach -t pi-work'\" >> /home/agent/.bashrc; " +
           "true",
         timeoutMs: 30_000,
       },
