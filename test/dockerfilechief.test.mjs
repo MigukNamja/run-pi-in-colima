@@ -25,6 +25,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -76,12 +77,12 @@ test("Dockerfile.chief: runtime posture — non-root chief user, chief-owned pi 
   assert.match(code, /chown -R "\$CHIEF_UID:\$CHIEF_GID"/, "the dirs are chief-owned");
   assert.match(text, /WORKDIR \/home\/chief\/firstmate/, "the primary session launches inside the firstmate clone (#245 gate Q1)");
   assert.ok(cmdIdx >= 0, "a CMD exists");
-  assert.match(lines[cmdIdx], /CMD \["\/usr\/local\/bin\/chief-hold\.sh"\]/, "the CMD is the chief-hold.sh wrapper (ADR-0015: PID-1 tailnet join + pi child + stop-path teardown)");
-  assert.match(code, /FM_BACKEND=herdr pi --mode rpc/, "the payload is the rpc pi (Amendment A1: tty-free, protocol-only stdout — the TUI hold is retired)");
-  assert.match(code, /pi --mode rpc <&3/, "pi's stdin is the held fd 3 — only pi ever reads it (§A1.7)");
-  assert.match(code, /exec 3<&0/, "the fd-guard stays in the interim — the daemon-held open stdin is the hold; nobody writes it, pi never sees EOF (§A1.7)");
+  assert.match(lines[cmdIdx], /CMD \["\/usr\/local\/bin\/chief-hold\.sh"\]/, "the CMD is the chief-hold.sh wrapper (ADR-0015: PID-1 tailnet join + driver child + stop-path teardown)");
+  assert.match(code, /FM_BACKEND=herdr \/usr\/local\/bin\/chief-rpc-driver serve/, "the payload is the rpc driver (ADR-0019 mux): tty-free, protocol-only stdout — the TUI hold is retired, and with it the §A1.7 fd-guard interim");
+  assert.ok(!/pi --mode rpc <&3/.test(code), "pi no longer inherits the container's stdin — the driver spawns it with piped stdio (§A1.2/A1.8)");
+  assert.ok(!/exec 3<&0/.test(code), "the fd-guard is retired with the interim — the only stdin writer is the driver, and only teardown closes it (§A1.3/A1.4.1)");
   assert.ok(!/stty/.test(code), "the stty guard retired with the pty — a line-discipline in front of JSONL is the A1.2 hazard");
-  assert.equal((code.match(/FM_BACKEND=herdr pi/g) || []).length, 1, "exactly one pi spawn in the wrapper — no respawn loop; pi-exit ⇒ container-exit ⇒ the heartbeat stays truthful");
+  assert.equal((code.match(/chief-rpc-driver serve &/g) || []).length, 1, "exactly one driver spawn in the wrapper — no respawn loop; driver/pi exit ⇒ container exit ⇒ the heartbeat stays truthful (§A1.4.6)");
   assert.ok(!/restart/i.test(text.replace(/^#.*$/gm, "")), "no auto-restart rung in the image — restart policy is the launcher's D1 call");
 });
 
@@ -197,16 +198,29 @@ test("Dockerfile.chief: the firstmate checkout is seeded OUTSIDE the volume path
   );
 });
 
-test("Dockerfile.chief: chief-reconcile bakes as a standalone script and the CMD wrapper runs it BEFORE pi (#304)", () => {
+test("Dockerfile.chief: chief-reconcile bakes as a standalone script and the CMD wrapper runs it BEFORE the rpc driver (#304)", () => {
   assert.match(code, /chmod 0755 \/usr\/local\/bin\/chief-reconcile/, "the reconciler is baked at the fixed path");
   assert.match(code, /if ! \/usr\/local\/bin\/chief-reconcile \/opt\/chief-seed\/firstmate \/home\/chief\/firstmate; then/, "the wrapper reconciles the volume checkout against the baked seed");
   const holdStart = lines.findIndex((l) => l.includes("chief-hold.sh - the chief image CMD"));
   const reconcileIdx = lines.findIndex((l) => l.includes("chief-reconcile /opt/chief-seed/firstmate"));
-  const piIdx = lines.findIndex((l) => l.includes("FM_BACKEND=herdr pi"));
+  const driverIdx = lines.findIndex((l) => l.includes("FM_BACKEND=herdr /usr/local/bin/chief-rpc-driver serve"));
   assert.ok(holdStart !== -1, "the wrapper block exists");
-  assert.ok(reconcileIdx > holdStart && piIdx > reconcileIdx, "the reconcile runs inside the wrapper, before pi launches");
+  assert.ok(reconcileIdx > holdStart && driverIdx > reconcileIdx, "the reconcile runs inside the wrapper, before the rpc driver launches");
   assert.match(code, /the checkout is unrepaired; pi not started/, "a reconcile failure exits nonzero — pi never starts on an unrepaired checkout");
   assert.match(code, /KEEP_LIST="\.tailscale pi-sessions"/, "the reconciler refuses to touch keep-list volume state (.tailscale, pi-sessions); .pi is tracked firstmate checkout content and re-seeds WITH the checkout (#307)");
   assert.doesNotMatch(code, /KEEP_LIST="\.pi/, "\.pi must never return to the keep-list: firstmate tracks .pi/extensions, so guarding it bricks every boot at the keep_guard (#307)");
   assert.match(code, /merge-base --is-ancestor/, "a clean checkout the seed cannot account for is preserved, never silently reset");
+});
+
+test("Dockerfile.chief: the rpc driver is baked COPY-wise with a load-bearing sha256 pin, and the hold launches it instead of pi (§A1.8, ADR-0019)", () => {
+  const driverSrc = resolve(ROOT, "bin", "lib", "chief-rpc-driver.mjs");
+  const actualSha = createHash("sha256").update(readFileSync(driverSrc)).digest("hex");
+  const argMatch = code.match(/ARG CHIEF_RPC_DRIVER_SHA256="([0-9a-f]{64})"/);
+  assert.ok(argMatch, "the driver's content pin exists as an ARG — the image-freshness hash reads this file, so the pin is what busts the cache on a driver edit");
+  assert.equal(argMatch[1], actualSha, "the pinned sha256 equals bin/lib/chief-rpc-driver.mjs's actual content hash — a drifted pin bakes stale bytes or fails the build, never silently");
+  assert.match(code, /COPY bin\/lib\/chief-rpc-driver\.mjs \/usr\/local\/bin\/chief-rpc-driver/, "the driver bakes at the fixed container path");
+  assert.match(code, /printf '%s  %s\\n' "\$CHIEF_RPC_DRIVER_SHA256" \/usr\/local\/bin\/chief-rpc-driver \| sha256sum -c -/, "the build verifies the pin — drifted bytes fail the build, not the first boot");
+  assert.match(code, /FM_BACKEND=herdr \/usr\/local\/bin\/chief-rpc-driver serve &/, "the hold's child is the driver in serve mode — the driver owns pi's stdio (ADR-0019 mux), FM_BACKEND inherited by pi");
+  assert.ok(!/exec 3<&0/.test(code) && !/exec 3<\/dev\/null/.test(code), "the §A1.7 fd-guard is retired — nobody holds the container's stdin open for pi anymore");
+  assert.ok(!code.includes("pi --mode rpc <&3"), "the direct-pi hold line is gone — pi is spawned by the driver with piped stdio, never inheriting the container's stdin");
 });

@@ -203,7 +203,7 @@ chief_container_exists() {
 
 chief_docker_run_args() {
   local args=(
-    -d -i --name "$CHIEF_CONTAINER"
+    -d --name "$CHIEF_CONTAINER"
     --restart no
     --log-driver json-file
     --log-opt max-size=10m
@@ -292,6 +292,17 @@ chief_exec() {
   local tty_flags=(-i)
   [[ -t 0 ]] && tty_flags+=(-t)
   docker exec "${tty_flags[@]}" "$CHIEF_CONTAINER" "${@:-/bin/sh}"
+}
+
+chief_rpc() {
+  chief_container_exists || chief_die "container '$CHIEF_CONTAINER' does not exist — 'bin/chief.sh start' first; 'status' is the heartbeat."
+  docker exec -i "$CHIEF_CONTAINER" /usr/local/bin/chief-rpc-driver client
+}
+
+chief_prompt() {
+  [[ $# -ge 1 ]] || chief_die "usage: bin/chief.sh prompt MESSAGE — one-shot prompt; the reply prints after the run settles."
+  chief_container_exists || chief_die "container '$CHIEF_CONTAINER' does not exist — 'bin/chief.sh start' first; 'status' is the heartbeat."
+  docker exec "$CHIEF_CONTAINER" /usr/local/bin/chief-rpc-driver prompt "$@"
 }
 
 chief_update() {
@@ -578,6 +589,8 @@ chief_main() {
     restart) chief_restart "$@" ;;
     logs)    chief_logs "$@" ;;
     exec)    chief_exec "$@" ;;
+    rpc)     chief_rpc "$@" ;;
+    prompt)  chief_prompt "$@" ;;
     update)  chief_update "$@" ;;
     -h|--help|help) chief_usage ;;
     *) chief_usage; chief_die "unknown verb '$verb'" ;;
@@ -594,6 +607,8 @@ Chief v1 — the container-side supervisor launcher (chief-bridge spec).
   bin/chief.sh restart    stop + start (re-keys the scoped token)
   bin/chief.sh logs       container logs + proxy log tail
   bin/chief.sh exec CMD…  debug inside the running chief (defaults to a shell)
+  bin/chief.sh rpc        attach a JSONL rpc client to the chief's pi (raw pipe; frames in, records out)
+  bin/chief.sh prompt MSG one-shot prompt: events stream to stdout, the reply prints after agent_settled
   bin/chief.sh update     re-pin the firstmate ref (arg = new ref), rebuild, restart
 
   start/update accept --force-reseed: re-seed the volume's firstmate checkout from

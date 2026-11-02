@@ -108,3 +108,20 @@ test("A1.7 interim slice: the payload-swap divergences are recorded and the void
   assert.match(md, /where it \*\*passed\*\*/, "the A1.5 annotation records the gate outcome");
   assert.match(md, /the crew probe passed through this channel/, "the A1.7 executed line records the pass evidence and clears the driver build");
 });
+
+test("A1.8 driver slice: the §A1.2–A1.4 end-state is implemented and the §A1.7 interim is retired (#294)", () => {
+  const md = spec();
+  assert.match(md, /A1\.8 Driver slice/, "the driver slice has a named home in the contract");
+  assert.match(md, /bin\/lib\/chief-rpc-driver\.mjs/, "the driver source is named at its repo path");
+  assert.match(md, /transparent JSONL multiplexer, not pi's `RpcClient`/, "the ADR-0019 deviation is stated where a reviewer would look for the RpcClient build");
+  assert.match(md, /ADR-0019/, "the decision record is linked");
+  assert.match(md, /drops `-i`/, "the run-flag divergence from A1.7 is named — the driver owns pi's stdio");
+  assert.match(md, /fd-guard `exec 3<&0` is gone/, "the interim hold mechanism's retirement is recorded");
+  assert.match(md, /cancelled immediately/, "the zero-clients dialog posture is recorded (the #294-ratified reading)");
+  assert.match(md, /CHIEF_DIALOG_SLA_MS/, "the SLA env is named");
+  assert.match(md, /First matching response wins/, "the dialog race rule is recorded");
+  assert.match(md, /bin\/chief\.sh rpc/, "the raw-pipe client verb is recorded");
+  assert.match(md, /bin\/chief\.sh prompt/, "the one-shot prompt verb is recorded");
+  assert.match(md, /CHIEF_RPC_DRIVER_SHA256/, "the build cache-busting sha256 pin is recorded");
+  assert.match(md, /test\/chiefdriver\.test\.mjs/, "the offline driver suite is named");
+});

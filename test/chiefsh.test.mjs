@@ -128,6 +128,10 @@ function runVerb(sandbox, verb, ...args) {
   });
 }
 
+function touch(path) {
+  writeFileSync(path, "");
+}
+
 function proxyPort(sandbox) {
   const pf = join(sandbox.chiefDir, "proxy.port");
   for (let i = 0; i < 100 && !existsSync(pf); i++) {
@@ -135,6 +139,34 @@ function proxyPort(sandbox) {
   }
   return existsSync(pf) ? readFileSync(pf, "utf8").trim() : null;
 }
+
+test("chief.sh rpc: a live container is required, then a pipe (never a pty) into the baked driver client (§A1.8 client surface)", (t) => {
+  const sb = makeSandbox(t);
+  const refused = runVerb(sb, "rpc");
+  assert.notEqual(refused.status, 0, "rpc against a non-existent container refuses loudly");
+  assert.match(refused.stderr, /does not exist.*start/);
+  touch(join(sb.state, "container"));
+  touch(join(sb.state, "running"));
+  const r = runVerb(sb, "rpc");
+  assert.equal(r.status, 0, `rpc failed: ${r.stderr}`);
+  const calls = readFileSync(join(sb.state, "calls.log"), "utf8");
+  assert.match(calls, /exec -i chief \/usr\/local\/bin\/chief-rpc-driver client/, "the rpc verb bridges host stdin to the baked driver's raw-pipe client");
+  assert.doesNotMatch(calls, /exec -i -t|exec -it/, "no pty on the rpc surface — a line discipline in front of strict JSONL is the §A1.2 hazard");
+});
+
+test("chief.sh prompt: needs a message, execs without -i (prompt mode reads no stdin), passes the message verbatim (§A1.8)", (t) => {
+  const sb = makeSandbox(t);
+  touch(join(sb.state, "container"));
+  touch(join(sb.state, "running"));
+  const usage = runVerb(sb, "prompt");
+  assert.notEqual(usage.status, 0, "prompt without a message refuses with usage");
+  assert.match(usage.stderr, /usage: bin\/chief.sh prompt MESSAGE/);
+  const r = runVerb(sb, "prompt", "Spawn one crew agent", "to echo crew-smoke-ok");
+  assert.equal(r.status, 0, `prompt failed: ${r.stderr}`);
+  const calls = readFileSync(join(sb.state, "calls.log"), "utf8");
+  assert.match(calls, /exec chief \/usr\/local\/bin\/chief-rpc-driver prompt Spawn one crew agent to echo crew-smoke-ok/, "the message rides as driver argv, joined verbatim");
+  assert.doesNotMatch(calls, /exec -i chief \/usr\/local\/bin\/chief-rpc-driver prompt/, "no -i on the prompt exec — the verb reads no stdin, so the exec holds no pipe open");
+});
 
 test("chief.sh status: the toolchain probe (sixth probe) — a missing/unrunnable manifest tool reads DEGRADED naming it, the live manifest reads UP (#295)", (t) => {
   const sb = makeSandbox(t);
@@ -185,7 +217,7 @@ test("chief.sh start: key gate first, then token + proxy + docker run assembly (
   assert.equal(r.status, 0, `start failed: ${r.stderr}`);
 
   const args = runArgs(sb);
-  assert.match(args, /-d -i --name chief/, "tty-free rpc container: `-t` dropped (Amendment A1), `-i` kept — the daemon-held stdin is the interim hold (§A1.7)");
+  assert.match(args, /-d --name chief/, "driver shape (§A1.2/A1.8): both `-t` and `-i` dropped — the driver owns pi's stdio via pipes; the §A1.7 fd-guard interim is retired");
   assert.ok(!/\s-t(\s|$)/.test(args) && !/--tty/.test(args), "no tty anywhere in the run args — a pty line-discipline in front of strict JSONL is the A1.2 hazard");
   assert.match(args, /--log-driver json-file/, "pi's protocol stdout lands in the json-file log — the interim event sink (§A1.7)");
   assert.match(args, /--log-opt max-size=10m/, "the protocol stream rotates — an unbounded json-file grows silently");
