@@ -1,0 +1,31 @@
+name: chief-soak
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    name: chief-proxy soak (default 20000-frame target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node 22
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: "22"
+
+      - name: Run the soak (spawned shipped proxy, 16 recycling workers, audit rotation invariants)
+        run: node test/chiefsoak.mjs --out chief-soak-numbers.json
+
+      - name: Upload the numbers file
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: chief-soak-numbers
+          path: chief-soak-numbers.json
