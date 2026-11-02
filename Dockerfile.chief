@@ -278,7 +278,7 @@ RUN printf '%s\n' \
       '' \
       'CHIEF_UID="${CHIEF_UID:-1000}"' \
       'CHIEF_GID="${CHIEF_GID:-1000}"' \
-      'KEEP_LIST=".pi .tailscale pi-sessions"' \
+      'KEEP_LIST=".tailscale pi-sessions"' \
       'STAGE_PREFIX=".chief-reconcile-staging."' \
       'BACKUP_PREFIX=".chief-reconcile-backup."' \
       '' \

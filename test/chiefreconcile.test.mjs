@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, cpSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, cpSync, readdirSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -202,21 +202,21 @@ test("chief-reconcile: the keep-list is untouchable — collision dies, sibling 
   mkdirSync(join(root, "home"), { recursive: true });
   const collision = join(root, "home", "firstmate");
   cpSync(seed, collision, { recursive: true });
-  mkdirSync(join(collision, ".pi"));
+  mkdirSync(join(collision, ".tailscale"));
   const c = runReconcile(root, [seed, collision]);
   assert.equal(c.status, 1, "a keep-list entry inside the checkout must refuse the re-seed");
-  assert.match(c.stderr, /keep-list entry \.pi exists inside .* - re-seeding would destroy keep-list volume state/);
-  rmSync(join(collision, ".pi"), { recursive: true });
+  assert.match(c.stderr, /keep-list entry \.tailscale exists inside .* - re-seeding would destroy keep-list volume state/);
+  rmSync(join(collision, ".tailscale"), { recursive: true });
 
-  mkdirSync(join(root, "home", ".pi"), { recursive: true });
-  writeFileSync(join(root, "home", ".pi", "creds"), "keep-me\n");
+  mkdirSync(join(root, "home", ".tailscale"), { recursive: true });
+  writeFileSync(join(root, "home", ".tailscale", "creds"), "keep-me\n");
   const stale = join(root, "home", "stale");
   cpSync(seed, stale, { recursive: true });
   git(stale, "checkout", "-q", "--detach", v1);
   const r = runReconcile(root, [seed, stale]);
   assert.equal(r.status, 0, `re-seed alongside keep state failed: ${r.stderr}`);
   assert.equal(git(stale, "rev-parse", "HEAD"), v2);
-  assert.equal(readFileSync(join(root, "home", ".pi", "creds"), "utf8"), "keep-me\n", "the keep-list sibling must survive the re-seed");
+  assert.equal(readFileSync(join(root, "home", ".tailscale", "creds"), "utf8"), "keep-me\n", "the keep-list sibling must survive the re-seed");
   assert.equal(
     readdirSync(join(root, "home")).filter((n) => n.startsWith(".chief-reconcile-")).length,
     0,
@@ -232,6 +232,104 @@ test("chief-reconcile: the keep-list is untouchable — collision dies, sibling 
   const badSeed = runReconcile(root, [seedWithKeep, inside]);
   assert.equal(badSeed.status, 1, "a seed carrying keep-list state must refuse");
   assert.match(badSeed.stderr, /keep-list entry \.tailscale exists inside the seed/);
+});
+
+test("chief-reconcile: a firstmate-like checkout tracking .pi/extensions re-seeds cleanly — tracked .pi arrives WITH the checkout (#307)", (t) => {
+  const root = makeSandbox(t);
+  const src = join(root, "src");
+  mkdirSync(src, { recursive: true });
+  git(src, "init", "-q", "-b", "main");
+  writeFileSync(join(src, "README.md"), "v1\n");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "v1");
+  const v1 = git(src, "rev-parse", "HEAD");
+  mkdirSync(join(src, ".pi", "extensions"), { recursive: true });
+  writeFileSync(join(src, ".pi", "extensions", "fm-calm.ts"), "export const calm = 2;\n");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "v2: ships .pi/extensions");
+  const v2 = git(src, "rev-parse", "HEAD");
+  const seed = join(root, "seed");
+  cpSync(src, seed, { recursive: true });
+
+  const stale = join(root, "stale");
+  cpSync(src, stale, { recursive: true });
+  git(stale, "checkout", "-q", "--detach", v1);
+  assert.equal(existsSync(join(stale, ".pi")), false, "fixture sanity: the stale pin predates tracked .pi");
+
+  const r = runReconcile(root, [seed, stale]);
+  assert.equal(r.status, 0, `a checkout whose repo tracks .pi/extensions must re-seed, not die at the keep_guard: ${r.stderr}`);
+  assert.equal(git(stale, "rev-parse", "HEAD"), v2);
+  assert.equal(
+    readFileSync(join(stale, ".pi", "extensions", "fm-calm.ts"), "utf8"),
+    readFileSync(join(seed, ".pi", "extensions", "fm-calm.ts"), "utf8"),
+    "tracked .pi/extensions must arrive byte-identical from the seed",
+  );
+});
+
+test("chief-reconcile: tracked .pi content across pins is re-seeded to the new pin, not preserved as keep state (#307)", (t) => {
+  const root = makeSandbox(t);
+  const src = join(root, "src");
+  mkdirSync(src, { recursive: true });
+  git(src, "init", "-q", "-b", "main");
+  mkdirSync(join(src, ".pi", "extensions"), { recursive: true });
+  writeFileSync(join(src, ".pi", "extensions", "fm-calm.ts"), "export const calm = 1;\n");
+  writeFileSync(join(src, "README.md"), "v1\n");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "v1");
+  const v1 = git(src, "rev-parse", "HEAD");
+  writeFileSync(join(src, ".pi", "extensions", "fm-calm.ts"), "export const calm = 2;\n");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "v2: .pi/extensions updated");
+  const v2 = git(src, "rev-parse", "HEAD");
+  const seed = join(root, "seed");
+  cpSync(src, seed, { recursive: true });
+
+  const stale = join(root, "stale");
+  cpSync(src, stale, { recursive: true });
+  git(stale, "checkout", "-q", "--detach", v1);
+  assert.equal(readFileSync(join(stale, ".pi", "extensions", "fm-calm.ts"), "utf8"), "export const calm = 1;\n", "fixture sanity: the stale pin carries the old extension");
+
+  const r = runReconcile(root, [seed, stale]);
+  assert.equal(r.status, 0, `stale tracked .pi content must re-seed, not be preserved: ${r.stderr}`);
+  assert.equal(git(stale, "rev-parse", "HEAD"), v2);
+  assert.equal(readFileSync(join(stale, ".pi", "extensions", "fm-calm.ts"), "utf8"), "export const calm = 2;\n", "tracked .pi content must match the new pin, like any other tracked file");
+});
+
+test("chief-reconcile: runtime state inside .pi is dirty-preserved, never re-seeded away (#307)", (t) => {
+  const root = makeSandbox(t);
+  const src = join(root, "src");
+  mkdirSync(join(src, ".pi"), { recursive: true });
+  writeFileSync(join(src, ".pi", "settings.json"), "{\n}\n");
+  writeFileSync(join(src, "README.md"), "v1\n");
+  git(src, "init", "-q", "-b", "main");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "v1");
+  const v1 = git(src, "rev-parse", "HEAD");
+  writeFileSync(join(src, "README.md"), "v2\n");
+  git(src, "add", "-A");
+  git(src, "commit", "-qm", "v2");
+  const v2 = git(src, "rev-parse", "HEAD");
+  const seed = join(root, "seed");
+  cpSync(src, seed, { recursive: true });
+
+  const stale = join(root, "stale");
+  cpSync(src, stale, { recursive: true });
+  git(stale, "checkout", "-q", "--detach", v1);
+  writeFileSync(join(stale, ".pi", "scratch.json"), "{\"runtime\": true}\n");
+  writeFileSync(join(stale, ".pi", "settings.json"), "{\n  \"local\": true\n}\n");
+
+  const r = runReconcile(root, [seed, stale]);
+  assert.equal(r.status, 0, `preserve path must exit 0: ${r.stderr}`);
+  assert.match(r.stderr, /uncommitted local work .* preserved/, "untracked and modified state inside .pi must trigger the preserve path");
+  assert.equal(readFileSync(join(stale, ".pi", "scratch.json"), "utf8"), "{\"runtime\": true}\n", "untracked .pi state must survive the default run");
+  assert.equal(readFileSync(join(stale, ".pi", "settings.json"), "utf8"), "{\n  \"local\": true\n}\n", "modified tracked .pi state must survive the default run");
+  assert.equal(git(stale, "rev-parse", "HEAD"), v1, "the preserve path never moves the checkout");
+
+  const f = runReconcile(root, [seed, stale], { CHIEF_FORCE_RESEED: "1" });
+  assert.equal(f.status, 0, `forced re-seed failed: ${f.stderr}`);
+  assert.equal(git(stale, "rev-parse", "HEAD"), v2);
+  assert.equal(readFileSync(join(stale, ".pi", "settings.json"), "utf8"), "{\n}\n", "--force re-seeds tracked .pi content to the pin");
+  assert.equal(existsSync(join(stale, ".pi", "scratch.json")), false, "documented residual: --force discards untracked .pi state with the rest of the checkout");
 });
 
 test("chief-reconcile: a failed repair dies named, leaves the old checkout in place, and leaves no staging debris", (t) => {

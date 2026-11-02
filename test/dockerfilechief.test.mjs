@@ -191,6 +191,7 @@ test("Dockerfile.chief: chief-reconcile bakes as a standalone script and the CMD
   assert.ok(holdStart !== -1, "the wrapper block exists");
   assert.ok(reconcileIdx > holdStart && piIdx > reconcileIdx, "the reconcile runs inside the wrapper, before pi launches");
   assert.match(code, /the checkout is unrepaired; pi not started/, "a reconcile failure exits nonzero — pi never starts on an unrepaired checkout");
-  assert.match(code, /KEEP_LIST="\.pi \.tailscale pi-sessions"/, "the reconciler refuses to touch keep-list volume state (.pi, .tailscale, pi-sessions)");
+  assert.match(code, /KEEP_LIST="\.tailscale pi-sessions"/, "the reconciler refuses to touch keep-list volume state (.tailscale, pi-sessions); .pi is tracked firstmate checkout content and re-seeds WITH the checkout (#307)");
+  assert.doesNotMatch(code, /KEEP_LIST="\.pi/, "\.pi must never return to the keep-list: firstmate tracks .pi/extensions, so guarding it bricks every boot at the keep_guard (#307)");
   assert.match(code, /merge-base --is-ancestor/, "a clean checkout the seed cannot account for is preserved, never silently reset");
 });
