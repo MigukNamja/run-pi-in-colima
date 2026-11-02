@@ -7,6 +7,7 @@ When work requires steps only the human can run, hand over a **runbook** — and
 - **Self-contained every time.** Re-derive the full step list from the current repo and host state at handoff time, even when the steps repeat an earlier handoff verbatim. The human follows the latest message alone — never point back at a previous set ("as before", "same as last time").
 - Each step: the exact command in one copy-pasteable block, one line on what it does, and the expected output or visible success signal.
 - State preconditions up front (directory to run from, tools/credentials needed), and what to paste back (output, errors) so the agent can take over again.
+- **Budget every handoff: ≤4 steps, ~3 minutes of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. One step may chain several commands in one block; expected output is one line. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
 - Multi-stage manual procedures (provisioning, credentials, third-party dashboards, migrations) → generate a fresh `wizard` script instead of prose.
 
 ## HITL decision prompts
