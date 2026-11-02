@@ -125,16 +125,19 @@ test("Dockerfile.chief: the crew toolchain bakes at pinned versions — the pins
   assert.match(code, /ARG TASKS_AXI_VERSION="0\.2\.6"/);
   assert.match(code, /ARG QUOTA_AXI_VERSION="0\.1\.69"/);
   assert.match(code, /ARG LAVISH_AXI_VERSION="0\.1\.96"/);
-  assert.match(code, /ARG NO_MISTAKES_VERSION="0\.108\.0"/);
+  assert.match(code, /ARG NO_MISTAKES_VERSION="1\.46\.0"/, "firstmate's bootstrap floor (fm-bootstrap.sh NO_MISTAKES_MIN) — 0.108.0 was the wrong distribution's ceiling, not a lagging pin");
   assert.match(code, /ARG TREEHOUSE_VERSION="v3\.1\.8"/);
   assert.match(code, /ARG TREEHOUSE_SHA256_AMD64="[0-9a-f]{64}"/);
   assert.match(code, /ARG TREEHOUSE_SHA256_ARM64="[0-9a-f]{64}"/);
   assert.match(code, /ARG NO_MISTAKES_TARBALL_SHA256="[0-9a-f]{64}"/);
+  assert.match(code, /ARG NO_MISTAKES_CLI_SHA256_AMD64="[0-9a-f]{64}"/, "per-arch release-binary shas, matching the treehouse pattern");
+  assert.match(code, /ARG NO_MISTAKES_CLI_SHA256_ARM64="[0-9a-f]{64}"/);
   assert.match(
     code,
-    /npm install -g gh-axi@\$GH_AXI_VERSION chrome-devtools-axi@\$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@\$TASKS_AXI_VERSION quota-axi@\$QUOTA_AXI_VERSION lavish-axi@\$LAVISH_AXI_VERSION no-mistakes@\$NO_MISTAKES_VERSION/,
+    /npm install -g gh-axi@\$GH_AXI_VERSION chrome-devtools-axi@\$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@\$TASKS_AXI_VERSION quota-axi@\$QUOTA_AXI_VERSION lavish-axi@\$LAVISH_AXI_VERSION/,
     "one npm layer, every package name@ARG — a wrong pin fails the build loudly",
   );
+  assert.ok(!/npm install -g [^\n]*no-mistakes/.test(code), "npm's `no-mistakes` is the wrong distribution — jonathanong's tops out at 0.108.0 forever, and its bin would shadow the kunchenguid CLI firstmate's floor requires");
 });
 
 test("Dockerfile.chief: gh ships as a binary via the GitHub apt repository at the pinned version (no snap, no npm namesake)", () => {
@@ -164,8 +167,13 @@ test("Dockerfile.chief: the tool manifest is baked at /opt/chief-toolchain/manif
   assert.match(code, /\} > \/opt\/chief-toolchain\/manifest/, "one tab-separated manifest, one line per tool");
 });
 
-test("Dockerfile.chief: the no-mistakes skill bakes OUTSIDE the volume shadow and the CMD wrapper syncs it into the FM home (#295 trap)", () => {
-  assert.match(code, /codeload\.github\.com\/jonathanong\/no-mistakes\/tar\.gz\/refs\/tags\/v\$NO_MISTAKES_VERSION/, "the npm package ships no skill — the git tag tarball is the source");
+test("Dockerfile.chief: no-mistakes is the kunchenguid distribution at firstmate's floor — release-binary CLI + the skill from the fork's source tarball (#295 trap)", () => {
+  assert.match(code, /github\.com\/kunchenguid\/no-mistakes\/releases\/download\/v\$NO_MISTAKES_VERSION/, "the CLI ships as a release binary of the fork firstmate's floor is written against — the jonathanong npm package tops out at 0.108.0 and can never meet 1.46.0");
+  assert.match(code, /no-mistakes-v\$NO_MISTAKES_VERSION-linux-\$NM_ARCH\.tar\.gz/, "arch-resolved release asset (amd64/arm64), the treehouse pattern");
+  assert.match(code, /x86_64\) NM_ARCH=amd64; NM_CLI_SHA256="\$NO_MISTAKES_CLI_SHA256_AMD64"/, "the per-arch sha selection");
+  assert.match(code, /install -m 0755 \/tmp\/no-mistakes \/usr\/local\/bin\/no-mistakes/, "real file at the fixed path, world-executable — the herdr lesson");
+  assert.match(code, /runuser -u chief -- env HOME=\/home\/chief \/usr\/local\/bin\/no-mistakes --version/, "the build verifies AS the chief user — root-run verification structurally misses permission defects");
+  assert.match(code, /codeload\.github\.com\/kunchenguid\/no-mistakes\/tar\.gz\/refs\/tags\/v\$NO_MISTAKES_VERSION/, "the skill comes from the same fork's source tarball");
   assert.match(code, /sha256sum -c -/, "the tarball is checksum-verified (reproducible download)");
   assert.match(code, /mkdir -p \/opt\/chief-toolchain\/skills/, "baked to /opt — the chief-home volume would shadow it on re-create");
   assert.match(code, /test -f \/opt\/chief-toolchain\/skills\/no-mistakes\/SKILL\.md/, "the skill's presence is verified at build");

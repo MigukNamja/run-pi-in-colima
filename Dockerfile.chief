@@ -9,8 +9,10 @@ ARG CHROME_DEVTOOLS_AXI_VERSION="0.1.46"
 ARG TASKS_AXI_VERSION="0.2.6"
 ARG QUOTA_AXI_VERSION="0.1.69"
 ARG LAVISH_AXI_VERSION="0.1.96"
-ARG NO_MISTAKES_VERSION="0.108.0"
-ARG NO_MISTAKES_TARBALL_SHA256="c344776c877260407de7740c94e9229086da19fddc454e70016f79c76c9b50f4"
+ARG NO_MISTAKES_VERSION="1.46.0"
+ARG NO_MISTAKES_CLI_SHA256_AMD64="38cd3c3356791f14a9363139afc52d240d34dce383f474e0c8a37b73d5ffd395"
+ARG NO_MISTAKES_CLI_SHA256_ARM64="ffd8ff5e1e16861e683bb447a8a632b03c595048d709fb58c1bdbc062854a40a"
+ARG NO_MISTAKES_TARBALL_SHA256="5b806a0dadff2d8140cc4421976a6a90e7e715d77041226e6bd120c08c8b23bc"
 ARG TREEHOUSE_VERSION="v3.1.8"
 ARG TREEHOUSE_SHA256_AMD64="bd6227d909ba8046263ae5d4e072ccbcf43010cac9d7289b1262126510edfeed"
 ARG TREEHOUSE_SHA256_ARM64="3d1c02c8ab13049709ace66be51d99b72fe7b6d0b73d0d0efd90f226e1aa87d1"
@@ -29,7 +31,7 @@ RUN groupmod -o -g $CHIEF_GID node && usermod -o -u $CHIEF_UID -g $CHIEF_GID -d 
 
 RUN npm install -g @earendil-works/pi-coding-agent@1.4.0
 
-RUN npm install -g gh-axi@$GH_AXI_VERSION chrome-devtools-axi@$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@$TASKS_AXI_VERSION quota-axi@$QUOTA_AXI_VERSION lavish-axi@$LAVISH_AXI_VERSION no-mistakes@$NO_MISTAKES_VERSION
+RUN npm install -g gh-axi@$GH_AXI_VERSION chrome-devtools-axi@$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@$TASKS_AXI_VERSION quota-axi@$QUOTA_AXI_VERSION lavish-axi@$LAVISH_AXI_VERSION
 
 RUN set -e; \
     case "$(uname -m)" in \
@@ -47,15 +49,28 @@ RUN set -e; \
     rm -rf "/tmp/$TH_TARBALL" /tmp/treehouse
 
 RUN set -e; \
-    NM_TARBALL="no-mistakes-$NO_MISTAKES_VERSION.tar.gz"; \
-    curl -fsSL -o "/tmp/$NM_TARBALL" "https://codeload.github.com/jonathanong/no-mistakes/tar.gz/refs/tags/v$NO_MISTAKES_VERSION"; \
-    cd /tmp && printf '%s  %s\n' "$NO_MISTAKES_TARBALL_SHA256" "$NM_TARBALL" | sha256sum -c -; \
-    tar xzf "/tmp/$NM_TARBALL"; \
+    case "$(uname -m)" in \
+      x86_64) NM_ARCH=amd64; NM_CLI_SHA256="$NO_MISTAKES_CLI_SHA256_AMD64" ;; \
+      aarch64|arm64) NM_ARCH=arm64; NM_CLI_SHA256="$NO_MISTAKES_CLI_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture for no-mistakes: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    NM_CLI_TARBALL="no-mistakes-v$NO_MISTAKES_VERSION-linux-$NM_ARCH.tar.gz"; \
+    curl -fsSL -o "/tmp/$NM_CLI_TARBALL" "https://github.com/kunchenguid/no-mistakes/releases/download/v$NO_MISTAKES_VERSION/$NM_CLI_TARBALL"; \
+    cd /tmp && printf '%s  %s\n' "$NM_CLI_SHA256" "$NM_CLI_TARBALL" | sha256sum -c -; \
+    tar xzf "/tmp/$NM_CLI_TARBALL"; \
+    install -m 0755 /tmp/no-mistakes /usr/local/bin/no-mistakes; \
+    rm -rf "/tmp/$NM_CLI_TARBALL" /tmp/no-mistakes; \
+    runuser -u chief -- env HOME=/home/chief /usr/local/bin/no-mistakes --version >/dev/null \
+      || { echo "the no-mistakes CLI is not chief-executable — firstmate's 1.46.0 floor can never be met (the herdr lesson)"; exit 1; }; \
+    NM_SRC_TARBALL="no-mistakes-$NO_MISTAKES_VERSION.tar.gz"; \
+    curl -fsSL -o "/tmp/$NM_SRC_TARBALL" "https://codeload.github.com/kunchenguid/no-mistakes/tar.gz/refs/tags/v$NO_MISTAKES_VERSION"; \
+    printf '%s  %s\n' "$NO_MISTAKES_TARBALL_SHA256" "/tmp/$NM_SRC_TARBALL" | sha256sum -c -; \
+    tar xzf "/tmp/$NM_SRC_TARBALL"; \
     mkdir -p /opt/chief-toolchain/skills; \
     cp -a "/tmp/no-mistakes-$NO_MISTAKES_VERSION/skills/no-mistakes" /opt/chief-toolchain/skills/no-mistakes; \
     test -f /opt/chief-toolchain/skills/no-mistakes/SKILL.md \
       || { echo "no-mistakes skill did not land under /opt/chief-toolchain/skills"; exit 1; }; \
-    rm -rf "/tmp/$NM_TARBALL" "/tmp/no-mistakes-$NO_MISTAKES_VERSION"
+    rm -rf "/tmp/$NM_SRC_TARBALL" "/tmp/no-mistakes-$NO_MISTAKES_VERSION"
 
 RUN set -e; \
     CHROMIUM_VER="$(chromium --version | sed -nE 's/^Chromium ([^ ]+).*/\1/p')"; \
