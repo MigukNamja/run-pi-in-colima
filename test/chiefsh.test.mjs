@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CHIEF_SH = resolve(ROOT, "bin", "chief.sh");
+const CHIEF_FM_PIN = "49dc31b287f6f36b5663ac2b9f73bc45c2ebb3bf";
 
 function makeSandbox(t) {
   const root = mkdtempSync(join(tmpdir(), "chiefsh-"));
@@ -37,7 +38,11 @@ case "$1" in
       if [ -f "$STATE/container" ]; then
         if [ -n "\${INSPECT_FMT:-}" ]; then true; fi
         case "$3" in
-          -f) if [ -f "$STATE/running" ]; then echo true; else echo false; fi ;;
+          -f) case "$4" in
+                *State.Running*) if [ -f "$STATE/running" ]; then echo true; else echo false; fi ;;
+                *.Image*) echo "sha256:1111111111111111111111111111111111111111111111111111111111111111" ;;
+                *) exit 0 ;;
+              esac ;;
           *) exit 0 ;;
         esac
       else
@@ -57,11 +62,28 @@ case "$1" in
   rm)
     rm -f "$STATE/container" "$STATE/running"
     exit 0 ;;
-  image) exit 0 ;;
+  image)
+    if [ "$2" = inspect ] && [ "$3" = "--format" ]; then
+      if [ -f "$STATE/img-pin" ]; then
+        cat "$STATE/img-pin"
+      else
+        echo "${CHIEF_FM_PIN}"
+      fi
+    fi
+    exit 0 ;;
   logs) echo "container-logs-stub" ;;
   stop) exit 0 ;;
   exec)
     case "$*" in
+      *"rev-parse HEAD"*)
+        if [ -f "$STATE/fm-gone" ]; then exit 3; fi
+        if [ -f "$STATE/fm-broken" ]; then printf 'fatal: not a git repository\\n' >&2; exit 4; fi
+        if [ -f "$STATE/fm-head" ]; then
+          cat "$STATE/fm-head"
+        else
+          echo "${CHIEF_FM_PIN}"
+        fi
+        if [ -f "$STATE/fm-dirty" ]; then printf ' M tracked.txt\\n'; fi ;;
       *"ts-trial joincheck"*)
         # probe (e): joined unless the test marks the sandbox off-tailnet
         if [ -f "$STATE/ts-off" ]; then printf 'NeedsLogin\tfalse\n'
@@ -522,4 +544,95 @@ test("chief.sh: the full cycle keeps the audit continuous across BOTH writers (p
     if (i > 0) assert.equal(o.seq, lines[i - 1].seq + 1, "seq increments across writers");
     assert.ok(["chief.sh", "chief-proxy"].includes(o.actor), "both writers identify themselves");
   }
+});
+
+test("chief.sh status: the ref-drift probe (seventh probe) — a checkout at the image pin reads UP with both refs visible; stale/dirty/unlabeled/unreadable checkouts read DEGRADED naming ref-drift (#304)", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  const up = runVerb(sb, "status");
+  assert.equal(up.status, 0, `agreement reads UP: ${up.stdout} ${up.stderr}`);
+  assert.match(up.stdout, /toolchain verified, firstmate checkout 49dc31b287f6f36b5663ac2b9f73bc45c2ebb3bf == image pin/, "the UP line names the running checkout ref");
+
+  writeFileSync(join(sb.state, "fm-head"), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n");
+  const stale = runVerb(sb, "status");
+  assert.equal(stale.status, 1, "a stale checkout is DEGRADED, never UP");
+  assert.match(stale.stdout, /chief status: DEGRADED/);
+  assert.match(stale.stdout, /ref-drift/, "the failed probe names itself");
+  assert.match(stale.stdout, /aaaaaaa/, "the checkout's own ref is named");
+  assert.match(stale.stdout, /49dc31b/, "the image pin is named");
+  assert.ok(!/chief status: UP/.test(stale.stdout));
+
+  writeFileSync(join(sb.state, "fm-head"), `${CHIEF_FM_PIN}\n`);
+  writeFileSync(join(sb.state, "fm-dirty"), "");
+  const dirty = runVerb(sb, "status");
+  assert.equal(dirty.status, 1, "uncommitted local work over the pin is DEGRADED, not silent");
+  assert.match(dirty.stdout, /ref-drift/);
+  assert.match(dirty.stdout, /uncommitted local work/);
+
+  rmSync(join(sb.state, "fm-dirty"));
+  writeFileSync(join(sb.state, "img-pin"), "\n");
+  const nolabel = runVerb(sb, "status");
+  assert.equal(nolabel.status, 1, "an image without the pin LABEL cannot claim ref agreement");
+  assert.match(nolabel.stdout, /ref-drift/);
+  assert.match(nolabel.stdout, /carries no chief\.firstmate-ref pin/);
+  rmSync(join(sb.state, "img-pin"));
+
+  writeFileSync(join(sb.state, "fm-broken"), "");
+  const broken = runVerb(sb, "status");
+  assert.equal(broken.status, 1, "an unreadable checkout is DEGRADED, never assumed fine");
+  assert.match(broken.stdout, /ref-drift/);
+  rmSync(join(sb.state, "fm-broken"));
+
+  writeFileSync(join(sb.state, "fm-gone"), "");
+  const gone = runVerb(sb, "status");
+  assert.equal(gone.status, 1, "a vanished checkout is DEGRADED, never assumed fine");
+  assert.match(gone.stdout, /ref-drift/);
+  rmSync(join(sb.state, "fm-gone"));
+
+  const healed = runVerb(sb, "status");
+  assert.equal(healed.status, 0, `a repaired checkout reads UP again: ${healed.stdout} ${healed.stderr}`);
+  runVerb(sb, "stop");
+});
+
+test("chief.sh: CHIEF_CONTAINER and CHIEF_VOLUME are env-overridable — a scratch stack never touches the live names (#304)", (t) => {
+  const sb = makeSandbox(t);
+  const env = { ...sb.env, CHIEF_CONTAINER: "chief-scratch", CHIEF_VOLUME: "chief-scratch-home" };
+  const r = spawnSync("bash", [CHIEF_SH, "start"], { env, encoding: "utf8", timeout: 30000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(runArgs(sb), /--name chief-scratch/, "the container name follows the override");
+  assert.match(runArgs(sb), /-v chief-scratch-home:\/home\/chief/, "the volume name follows the override");
+  assert.match(readFileSync(join(sb.logs, "chief-audit.log"), "utf8"), /container:chief-scratch/, "the audit names the overridden container");
+  const stop = spawnSync("bash", [CHIEF_SH, "stop"], { env, encoding: "utf8", timeout: 30000 });
+  assert.equal(stop.status, 0, stop.stderr);
+  assert.match(readFileSync(join(sb.state, "calls.log"), "utf8"), /^stop --time=\d+ chief-scratch$/m, "teardown targets the overridden container");
+});
+
+test("chief.sh: --force-reseed rides docker run for start and update; unknown start/update flags are refused (#304)", (t) => {
+  const sb = makeSandbox(t);
+  const bad = runVerb(sb, "start", "--bogus");
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unknown start argument/);
+  assert.ok(!existsSync(join(sb.state, "last-run-args")), "a refused flag never reaches docker run");
+
+  runVerb(sb, "start");
+  assert.ok(!/-e CHIEF_FORCE_RESEED=1/.test(runArgs(sb)), "the default start leaves the override unset");
+  runVerb(sb, "stop");
+
+  runVerb(sb, "start", "--force-reseed");
+  assert.match(runArgs(sb), /-e CHIEF_FORCE_RESEED=1/, "the forced start sets the override env the image's reconcile reads");
+  runVerb(sb, "stop");
+
+  const r = runVerb(sb, "update", "--force-reseed", "fedcba9876543210fedcba9876543210fedcba98");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(join(sb.root, "Dockerfile.chief"), "utf8"), /ARG FIRSTMATE_REF="fedcba9876543210fedcba9876543210fedcba98"/, "the re-pin landed");
+  assert.match(runArgs(sb), /-e CHIEF_FORCE_RESEED=1/, "the forced update threads the override through the restart");
+  runVerb(sb, "stop");
+
+  const only = runVerb(sb, "update", "--force-reseed");
+  assert.equal(only.status, 0, only.stderr);
+  runVerb(sb, "stop");
+
+  const junk = runVerb(sb, "update", "--wat");
+  assert.equal(junk.status, 1);
+  assert.match(junk.stderr, /unknown update argument/);
 });

@@ -14,8 +14,8 @@ CHIEF_MODELS="${CHIEF_ROOT}/.sandcastle/models.json"
 CHIEF_IMAGE="${CHIEF_IMAGE:-sandcastle-chief:v1}"
 CHIEF_HASH_FILE="$CHIEF_STATE_DIR/image-hash"
 
-CHIEF_CONTAINER="chief"
-CHIEF_VOLUME="chief-home"
+CHIEF_CONTAINER="${CHIEF_CONTAINER:-chief}"
+CHIEF_VOLUME="${CHIEF_VOLUME:-chief-home}"
 CHIEF_FM_HOME="/home/chief"
 CHIEF_SESSIONS_TARGET="/sandcastle/pi-sessions"
 CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"
@@ -214,6 +214,7 @@ chief_docker_run_args() {
     -e "HERDR_BROKER_ADDR=$CHIEF_DIAL_HOST:$(cat "$chief_proxy_portfile")"
     -e "HERDR_BROKER_TOKEN=$chief_token_env"
     -e "TAILSCALE_AUTHKEY=$(chief_env_get TAILSCALE_AUTHKEY)"
+    -e "CHIEF_FORCE_RESEED=${chief_force_reseed:-0}"
     -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
   )
   local k key_names
@@ -230,6 +231,13 @@ chief_docker_run_args() {
 }
 
 chief_start() {
+  local a
+  for a in "$@"; do
+    case "$a" in
+      --force-reseed) chief_force_reseed=1 ;;
+      *) chief_die "unknown start argument '$a' — 'start' accepts only --force-reseed (re-seed the volume's firstmate checkout even over preserved local work)." ;;
+    esac
+  done
   if chief_container_exists; then
     chief_die "container '$CHIEF_CONTAINER' already exists — run 'bin/chief.sh status' (it may be running or stopped); 'stop' clears the way."
   fi
@@ -284,7 +292,17 @@ chief_exec() {
 }
 
 chief_update() {
-  local newref="${1:-}" cur
+  chief_force_reseed=0
+  local rest=() a
+  for a in "$@"; do
+    case "$a" in
+      --force-reseed) chief_force_reseed=1 ;;
+      -*) chief_die "unknown update argument '$a' — 'update' accepts a git ref and/or --force-reseed." ;;
+      *) rest+=("$a") ;;
+    esac
+  done
+  local newref="${rest[0]:-}" cur
+  [[ ${#rest[@]} -le 1 ]] || chief_die "update takes at most one git ref (got ${#rest[@]} positionals)."
   cur="$(chief_firstmate_ref)"
   if [[ -n $newref && $newref != "$cur" ]]; then
     chief_pin_firstmate_ref "$newref"
@@ -292,7 +310,7 @@ chief_update() {
   rm -f "$CHIEF_HASH_FILE"
   chief_restart
   echo "-- Dockerfile.chief pin ($newref changed the tracked file; commit the re-pin)"
-  echo "-- live again"
+  echo "-- live again - verify the checkout followed the pin: bin/chief.sh status (the ref-drift probe must be green)"
 }
 
 chief_firstmate_ref() {
@@ -348,6 +366,64 @@ chief_toolchain_probe() {
         else if (/manifest|no such file|not found/i.test(msg)) write({ ok: false, reason: "toolchain: /opt/chief-toolchain/manifest unreadable in the container — image predates the tool manifest? run bin/chief.sh restart" });
         else if (/timed out|ETIMEDOUT/i.test(msg)) write({ ok: false, reason: "toolchain probe timed out (container wedged?)" });
         else write({ ok: false, reason: "toolchain probe failed: " + msg.slice(0, 120) });
+      }
+    ' 2>/dev/null || true
+}
+
+chief_ref_drift_probe() {
+  CHIEF_CONTAINER="$CHIEF_CONTAINER" CHIEF_FM_HOME="$CHIEF_FM_HOME" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
+    node --input-type=module -e '
+      const { execFileSync } = await import("node:child_process");
+      const write = (o) => process.stdout.write(JSON.stringify(o));
+      const sla = Number(process.env.CHIEF_STATUS_SLA_MS) || 3000;
+      const container = process.env.CHIEF_CONTAINER;
+      const fmHome = process.env.CHIEF_FM_HOME || "/home/chief";
+      const label = "chief.firstmate-ref";
+      const shaOk = (s) => /^[0-9a-f]{40}$/.test(s) || /^[0-9a-f]{64}$/.test(s);
+      const short = (s) => String(s).slice(0, 7);
+      try {
+        const imgId = execFileSync("docker", ["container", "inspect", "-f", "{{.Image}}", container], { timeout: sla, encoding: "utf8" }).trim();
+        let pin = "";
+        try {
+          pin = execFileSync("docker", ["image", "inspect", "--format", `{{index .Config.Labels "${label}"}}`, imgId], { timeout: sla, encoding: "utf8" }).trim();
+        } catch (e) {
+          write({ ok: false, reason: `ref-drift: the running image ${short(imgId.replace(/^sha256:/, ""))} is unreadable (${String(e?.message || e).slice(0, 80)})` });
+          process.exit(0);
+        }
+        if (!shaOk(pin)) {
+          write({ ok: false, reason: `ref-drift: the running image carries no ${label} pin - it predates the checkout reconcile; rebuild via bin/chief.sh update` });
+          process.exit(0);
+        }
+        let out = "";
+        try {
+          out = execFileSync("docker", ["exec", container, "sh", "-c", `cd ${fmHome}/firstmate || exit 3; git -c safe.directory=${fmHome}/firstmate rev-parse HEAD || exit 4; git -c safe.directory=${fmHome}/firstmate status --porcelain | head -n 1`], { timeout: sla * 4, encoding: "utf8" });
+        } catch (e) {
+          const msg = String(e?.stdout || e?.stderr || e?.message || e);
+          if (/timed out|ETIMEDOUT/i.test(msg)) write({ ok: false, reason: "ref-drift probe timed out (container wedged?)" });
+          else write({ ok: false, reason: `ref-drift: the firstmate checkout is unreadable in the container (${msg.slice(0, 100).trim()})` });
+          process.exit(0);
+        }
+        const lines = out.trim().split("\n").filter((l) => l.trim());
+        const head = (lines[0] || "").trim();
+        if (!shaOk(head)) {
+          write({ ok: false, reason: `ref-drift: the firstmate checkout has no readable HEAD (${(lines[0] || "empty").slice(0, 60)})` });
+          process.exit(0);
+        }
+        const dirty = lines.length > 1;
+        if (head !== pin) {
+          const why = dirty ? "uncommitted local work preserved" : "clean checkout the reconcile preserved (non-ancestor history)";
+          write({ ok: false, head, pin, reason: `ref-drift: checkout ${short(head)} != image pin ${short(pin)} (${why}); explicit override: bin/chief.sh start --force-reseed` });
+          process.exit(0);
+        }
+        if (dirty) {
+          write({ ok: false, head, pin, reason: `ref-drift: the checkout is at the pin ${short(pin)} but carries uncommitted local work - preserved; explicit override: bin/chief.sh start --force-reseed` });
+          process.exit(0);
+        }
+        write({ ok: true, reason: "", head, pin });
+      } catch (e) {
+        const msg = String(e?.stdout || e?.stderr || e?.message || e);
+        if (/timed out|ETIMEDOUT/i.test(msg)) write({ ok: false, reason: "ref-drift probe timed out (container wedged?)" });
+        else write({ ok: false, reason: "ref-drift probe failed: " + msg.slice(0, 120) });
       }
     ' 2>/dev/null || true
 }
@@ -447,6 +523,17 @@ chief_status() {
     fi
   fi
 
+  local drift_ok=0 drift_json="" drift_reason="" drift_head=""
+  if [[ $container_state == "running" ]]; then
+    drift_json="$(chief_ref_drift_probe)"
+    if [[ $drift_json == *'"ok":true'* ]]; then
+      drift_ok=1
+      drift_head="$(printf '%s\n' "$drift_json" | sed -nE 's/.*"head":"([0-9a-f]+)".*/\1/p')"
+    else
+      drift_reason="$(printf '%s\n' "$drift_json" | sed -nE 's/.*"reason":"([^"]*)".*/\1/p')"
+    fi
+  fi
+
   if [[ $container_state != "running" ]]; then
     printf '%s\n' "chief status: DOWN ($down_reason)"
     return 2
@@ -462,11 +549,17 @@ chief_status() {
     failures+=" toolchain"
     [[ -z $toolchain_reason ]] || failures+=" ($toolchain_reason)"
   fi
+  if [[ $drift_ok -eq 1 ]]; then
+    :
+  else
+    failures+=" ref-drift"
+    [[ -z $drift_reason ]] || failures+=" ($drift_reason)"
+  fi
   if [[ -n $failures ]]; then
     printf '%s\n' "chief status: DEGRADED (failed probes:$failures — process-alive ≠ channel-alive)"
     return 1
   fi
-  printf '%s\n' "chief status: UP (container running, proxy alive, channel within ${CHIEF_STATUS_SLA_MS}ms SLA, audit continuous, tailnet joined, toolchain verified)"
+  printf '%s\n' "chief status: UP (container running, proxy alive, channel within ${CHIEF_STATUS_SLA_MS}ms SLA, audit continuous, tailnet joined, toolchain verified, firstmate checkout ${drift_head:-unknown} == image pin)"
   return 0
 }
 
@@ -474,6 +567,7 @@ chief_main() {
   local verb="${1:-}"
   [[ -n $verb ]] || { chief_usage; exit 1; }
   shift || true
+  chief_force_reseed=0
   case "$verb" in
     start)   chief_start "$@" ;;
     stop)    chief_stop "$@" ;;
@@ -493,11 +587,15 @@ Chief v1 — the container-side supervisor launcher (chief-bridge spec).
 
   bin/chief.sh start      provision image if needed, mint token, start proxy + container
   bin/chief.sh stop       reap container + proxy
-  bin/chief.sh status     the heartbeat: container, proxy process, report channel SLA, audit health, tailnet, toolchain
+  bin/chief.sh status     the heartbeat: container, proxy process, report channel SLA, audit health, tailnet, toolchain, firstmate ref-drift
   bin/chief.sh restart    stop + start (re-keys the scoped token)
   bin/chief.sh logs       container logs + proxy log tail
   bin/chief.sh exec CMD…  debug inside the running chief (defaults to a shell)
   bin/chief.sh update     re-pin the firstmate ref (arg = new ref), rebuild, restart
+
+  start/update accept --force-reseed: re-seed the volume's firstmate checkout from
+  the image even over preserved local work (destructive to that work; without it
+  the start reconcile preserves dirty/non-ancestor checkouts and status DEGRADES).
 
 Manual start only (D1): after a crash or colima reboot the Chief stays down
 until you run `start` again. `status` failing probes name themselves; the

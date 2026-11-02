@@ -255,6 +255,10 @@ RUN printf '%s\n' \
       '}' \
       'trap term TERM INT' \
       'pid=""' \
+      'if ! /usr/local/bin/chief-reconcile /opt/chief-seed/firstmate /home/chief/firstmate; then' \
+      '  echo "chief-reconcile failed - the checkout is unrepaired; pi not started (see the error above)" >&2' \
+      '  exit 1' \
+      'fi' \
       'skill_sync' \
       'ts_join >/dev/null 2>&1 &' \
       'if [ -r /proc/self/fd/0 ]; then exec 3<&0; else exec 3</dev/null; fi' \
@@ -268,10 +272,148 @@ RUN printf '%s\n' \
       > /usr/local/bin/chief-hold.sh; \
     chmod 0755 /usr/local/bin/chief-hold.sh
 
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      'set -u' \
+      '' \
+      'CHIEF_UID="${CHIEF_UID:-1000}"' \
+      'CHIEF_GID="${CHIEF_GID:-1000}"' \
+      'KEEP_LIST=".pi .tailscale pi-sessions"' \
+      'STAGE_PREFIX=".chief-reconcile-staging."' \
+      'BACKUP_PREFIX=".chief-reconcile-backup."' \
+      '' \
+      'msg() { printf "%s\\n" "[chief-reconcile] $*" >&2; }' \
+      'die() { printf "%s\\n" "ERROR: [chief-reconcile] $*" >&2; exit 1; }' \
+      '' \
+      'usage() {' \
+      '  printf "%s\\n" "usage: chief-reconcile [--force] SEED_DIR TARGET_DIR" >&2' \
+      '  printf "%s\\n" "  reconciles the TARGET_DIR git checkout to SEED_DIR, the image-baked seed copy" >&2' \
+      '  printf "%s\\n" "  --force (or CHIEF_FORCE_RESEED=1) re-seeds even over dirty or non-ancestor checkouts, discarding unaccounted local work" >&2' \
+      '}' \
+      '' \
+      'gitdir() { local d="$1"; shift; git -C "$d" -c safe.directory="$d" "$@"; }' \
+      '' \
+      'short() { printf "%.7s" "$1"; }' \
+      '' \
+      'keep_guard() {' \
+      '  local k' \
+      '  for k in $KEEP_LIST; do' \
+      '    case "$2" in' \
+      '      */"$k"|*/"$k"/*|"$k"|"$k"/*) die "target $2 collides with keep-list entry $k - the reconcile never touches keep-list volume state" ;;' \
+      '    esac' \
+      '    [ -e "$2/$k" ] && die "keep-list entry $k exists inside $2 - re-seeding would destroy keep-list volume state"' \
+      '    [ -e "$1/$k" ] && die "keep-list entry $k exists inside the seed $1 - the seed must never carry keep-list state"' \
+      '  done' \
+      '}' \
+      '' \
+      'reseed() {' \
+      '  local parent stage backup swapped_head' \
+      '  parent="$(dirname "$target_dir")"' \
+      '  mkdir -p "$parent" || die "cannot create $parent"' \
+      '  stage="$parent/$STAGE_PREFIX$$"' \
+      '  backup="$parent/$BACKUP_PREFIX$$"' \
+      '  rm -rf "$stage" "$backup"' \
+      '  cp -a "$seed_dir" "$stage" || die "seed copy failed: cp -a $seed_dir $stage"' \
+      '  if [ "$(id -u)" = "0" ]; then' \
+      '    chown -R "$CHIEF_UID:$CHIEF_GID" "$stage" || { rm -rf "$stage"; die "chown -R $CHIEF_UID:$CHIEF_GID $stage failed"; }' \
+      '  fi' \
+      '  if [ -e "$target_dir" ]; then' \
+      '    mv "$target_dir" "$backup" || { rm -rf "$stage"; die "could not move the old checkout aside: mv $target_dir $backup"; }' \
+      '  fi' \
+      '  if mv "$stage" "$target_dir"; then' \
+      '    :' \
+      '  else' \
+      '    rm -rf "$stage"' \
+      '    if [ -e "$backup" ]; then' \
+      '      if mv "$backup" "$target_dir" 2>/dev/null; then' \
+      '        die "could not move the staged checkout into place: mv $stage $target_dir (the old checkout was restored)"' \
+      '      fi' \
+      '      die "could not move the staged checkout into place and could not restore the old checkout - it is at $backup; repair by hand"' \
+      '    fi' \
+      '    die "could not move the staged checkout into place: mv $stage $target_dir"' \
+      '  fi' \
+      '  swapped_head="$(gitdir "$target_dir" rev-parse HEAD 2>/dev/null)" || swapped_head=""' \
+      '  [ "$swapped_head" = "$seed_head" ] || die "the re-seed did not take: $target_dir HEAD $(short "$swapped_head") != baked pin $(short "$seed_head")"' \
+      '  if [ -e "$backup" ]; then' \
+      '    rm -rf "$backup" 2>/dev/null || msg "could not remove the backup dir $backup (foreign ownership?) - remove it by hand"' \
+      '  fi' \
+      '  msg "re-seeded $target_dir at the baked pin $(short "$seed_head")"' \
+      '}' \
+      '' \
+      'force=0' \
+      'while [ $# -gt 0 ]; do' \
+      '  case "$1" in' \
+      '    --force) force=1; shift ;;' \
+      '    -h|--help) usage; exit 0 ;;' \
+      '    -*) printf "%s\\n" "ERROR: [chief-reconcile] unknown flag: $1" >&2; usage; exit 2 ;;' \
+      '    *) break ;;' \
+      '  esac' \
+      'done' \
+      '[ $# -eq 2 ] || { usage; exit 2; }' \
+      'seed_dir="$1"' \
+      'target_dir="$2"' \
+      'if [ "$force" -eq 0 ] && [ "${CHIEF_FORCE_RESEED:-0}" = "1" ]; then' \
+      '  force=1' \
+      'fi' \
+      '' \
+      '[ -d "$seed_dir" ] || die "seed $seed_dir is missing - the image-baked checkout copy is absent; rebuild the image"' \
+      'seed_head="$(gitdir "$seed_dir" rev-parse HEAD 2>/dev/null)" || die "seed $seed_dir is not a usable git checkout (rev-parse HEAD failed)"' \
+      'case "$seed_head" in' \
+      '  [0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) : ;;' \
+      '  *) die "seed $seed_dir HEAD is not a commit sha: $seed_head" ;;' \
+      'esac' \
+      'keep_guard "$seed_dir" "$target_dir"' \
+      '' \
+      'if [ ! -e "$target_dir" ]; then' \
+      '  reseed' \
+      '  exit 0' \
+      'fi' \
+      '[ -d "$target_dir" ] || die "target $target_dir exists but is not a directory - refusing to replace it; move it aside by hand and re-run"' \
+      '' \
+      'target_head="$(gitdir "$target_dir" rev-parse HEAD 2>/dev/null)" || target_head=""' \
+      'if [ -z "$target_head" ]; then' \
+      '  if [ "$force" -eq 1 ]; then' \
+      '    reseed' \
+      '  else' \
+      '    msg "target $target_dir is not a usable git checkout - preserved (the seed cannot account for what is there); status reads DEGRADED; explicit override: bin/chief.sh start --force-reseed"' \
+      '  fi' \
+      '  exit 0' \
+      'fi' \
+      '' \
+      'dirty="$(gitdir "$target_dir" status --porcelain 2>/dev/null)" || dirty="unreadable"' \
+      'if [ -n "$dirty" ] && [ "$force" -eq 0 ]; then' \
+      '  msg "target $target_dir has uncommitted local work at $(short "$target_head") - preserved; status reads DEGRADED; explicit override: bin/chief.sh start --force-reseed"' \
+      '  exit 0' \
+      'fi' \
+      '' \
+      'if [ "$target_head" = "$seed_head" ] && [ "$force" -eq 0 ]; then' \
+      '  msg "checkout $target_dir verified at the baked pin $(short "$seed_head")"' \
+      '  exit 0' \
+      'fi' \
+      '' \
+      'if [ "$force" -eq 0 ]; then' \
+      '  if gitdir "$target_dir" merge-base --is-ancestor "$target_head" "$seed_head" >/dev/null 2>&1; then' \
+      '    :' \
+      '  else' \
+      '    msg "target $target_dir is at $(short "$target_head") which the seed $(short "$seed_head") cannot account for - preserved; status reads DEGRADED; explicit override: bin/chief.sh start --force-reseed"' \
+      '    exit 0' \
+      '  fi' \
+      'fi' \
+      '' \
+      'reseed' \
+      > /usr/local/bin/chief-reconcile; \
+    chmod 0755 /usr/local/bin/chief-reconcile
+
 RUN git clone https://github.com/kunchenguid/firstmate /home/chief/firstmate \
   && git -C /home/chief/firstmate checkout --detach "$FIRSTMATE_REF" \
   && git -C /home/chief/firstmate rev-parse HEAD | grep -qx "$FIRSTMATE_REF" \
   || { echo "firstmate ref $FIRSTMATE_REF did not check out"; exit 1; }
+
+RUN mkdir -p /opt/chief-seed \
+  && cp -a /home/chief/firstmate /opt/chief-seed/firstmate \
+  && chown -R "$CHIEF_UID:$CHIEF_GID" /opt/chief-seed
+
+LABEL chief.firstmate-ref="${FIRSTMATE_REF}"
 
 RUN mkdir -p /home/chief/.pi/agent /home/chief/pi-sessions \
   && chown -R "$CHIEF_UID:$CHIEF_GID" /home/chief/.pi /home/chief/pi-sessions /home/chief/firstmate

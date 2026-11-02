@@ -170,3 +170,27 @@ test("Dockerfile.chief: the no-mistakes skill bakes OUTSIDE the volume shadow an
   );
   assert.match(code, /'skill_sync' \\/, "the sync runs before pi launches, every container start");
 });
+
+test("Dockerfile.chief: the firstmate checkout is seeded OUTSIDE the volume path and the pin is stamped as the image LABEL (#304)", () => {
+  assert.match(code, /mkdir -p \/opt\/chief-seed/, "the seed lives outside /home/chief — a populated named volume would shadow it");
+  assert.match(code, /cp -a \/home\/chief\/firstmate \/opt\/chief-seed\/firstmate/, "a plain copy of the verified pinned checkout — never a second source of truth");
+  assert.match(code, /chown -R "\$CHIEF_UID:\$CHIEF_GID" \/opt\/chief-seed/, "the seed is chief-owned like the checkout it restores");
+  assert.match(
+    code,
+    /^LABEL chief\.firstmate-ref="\$\{FIRSTMATE_REF\}"$/m,
+    "the baked pin, machine-readable via docker image inspect (the status probe reads the LABEL; the reconcile derives the same value from the verified seed HEAD)",
+  );
+});
+
+test("Dockerfile.chief: chief-reconcile bakes as a standalone script and the CMD wrapper runs it BEFORE pi (#304)", () => {
+  assert.match(code, /chmod 0755 \/usr\/local\/bin\/chief-reconcile/, "the reconciler is baked at the fixed path");
+  assert.match(code, /if ! \/usr\/local\/bin\/chief-reconcile \/opt\/chief-seed\/firstmate \/home\/chief\/firstmate; then/, "the wrapper reconciles the volume checkout against the baked seed");
+  const holdStart = lines.findIndex((l) => l.includes("chief-hold.sh - the chief image CMD"));
+  const reconcileIdx = lines.findIndex((l) => l.includes("chief-reconcile /opt/chief-seed/firstmate"));
+  const piIdx = lines.findIndex((l) => l.includes("FM_BACKEND=herdr pi"));
+  assert.ok(holdStart !== -1, "the wrapper block exists");
+  assert.ok(reconcileIdx > holdStart && piIdx > reconcileIdx, "the reconcile runs inside the wrapper, before pi launches");
+  assert.match(code, /the checkout is unrepaired; pi not started/, "a reconcile failure exits nonzero — pi never starts on an unrepaired checkout");
+  assert.match(code, /KEEP_LIST="\.pi \.tailscale pi-sessions"/, "the reconciler refuses to touch keep-list volume state (.pi, .tailscale, pi-sessions)");
+  assert.match(code, /merge-base --is-ancestor/, "a clean checkout the seed cannot account for is preserved, never silently reset");
+});
