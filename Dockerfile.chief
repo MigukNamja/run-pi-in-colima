@@ -29,7 +29,7 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
 
 RUN groupmod -o -g $CHIEF_GID node && usermod -o -u $CHIEF_UID -g $CHIEF_GID -d /home/chief -m -l chief node
 
-RUN npm install -g @earendil-works/pi-coding-agent@1.4.0
+RUN npm install -g @earendil-works/pi-coding-agent@1.5.0
 
 RUN npm install -g gh-axi@$GH_AXI_VERSION chrome-devtools-axi@$CHROME_DEVTOOLS_AXI_VERSION tasks-axi@$TASKS_AXI_VERSION quota-axi@$QUOTA_AXI_VERSION lavish-axi@$LAVISH_AXI_VERSION
 
