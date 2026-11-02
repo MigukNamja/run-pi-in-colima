@@ -10,6 +10,7 @@ export const ALLOWED_STATES = new Set(["idle", "working", "blocked", "unknown"])
 export const STRIPPED_KEYS = ["agent_session_id", "agent_session_path", "resume_argv"];
 export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
+export const DEFAULT_MAX_BUFFER_BYTES = 1024 * 1024;
 export const UPSTREAM_TIMEOUT_MS = 5000;
 
 
@@ -143,6 +144,7 @@ export function startHerdrBroker(options) {
     sessionPollMs = 2000,
     maxConnections = DEFAULT_MAX_CONNECTIONS,
     maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
+    maxBufferBytes = DEFAULT_MAX_BUFFER_BYTES,
     upstreamTimeoutMs = UPSTREAM_TIMEOUT_MS,
     onUpstreamFailure,
     log = () => {},
@@ -316,6 +318,18 @@ export function startHerdrBroker(options) {
       client.write(errorFrameLine(reqId, code, message));
     }
 
+    function rejectAndClose(client, reqId, code, message) {
+      rejectWith(client, reqId, code, message);
+      const t = setTimeout(() => {
+        try {
+          client.destroy();
+        } catch {
+        }
+      }, 250);
+      t.unref?.();
+      client.once("close", () => clearTimeout(t));
+    }
+
     function handleHello(line, client) {
       let req;
       try {
@@ -439,7 +453,15 @@ export function startHerdrBroker(options) {
       let buf = "";
       let frames = 0;
       let authed = false;
+      let refused = false;
       client.on("data", (chunk) => {
+        if (refused) return;
+        if (buf.length + chunk.length > maxBufferBytes) {
+          refused = true;
+          log(`REJECTED connection: inbound buffer cap (${maxBufferBytes} bytes) — closing`);
+          rejectAndClose(client, "cap", "inbound_overflow", `inbound buffer exceeds ${maxBufferBytes} bytes`);
+          return;
+        }
         buf += chunk.toString();
         let nl;
         while ((nl = buf.indexOf("\n")) >= 0) {

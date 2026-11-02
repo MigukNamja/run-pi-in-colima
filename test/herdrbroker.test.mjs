@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+import { DEFAULT_MAX_BUFFER_BYTES as PROXY_DEFAULT_MAX_BUFFER_BYTES } from "../bin/lib/chief-proxy.mjs";
 
 const tsxSkip = tsxSkipOption();
 
@@ -78,6 +79,46 @@ function talk(port, frames, { timeoutMs = 1500 } = {}) {
       }
     });
     sock.on("close", () => finish());
+  });
+}
+
+function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {}) {
+  return new Promise((res) => {
+    const sock = net.createConnection({ host: "127.0.0.1", port });
+    const lines = [];
+    let buf = "";
+    let done = false;
+    const finish = (closedByServer) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        sock.destroy();
+      } catch {
+      }
+      res({ lines, closedByServer });
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    timer.unref?.();
+    sock.on("error", () => {});
+    sock.on("data", (d) => {
+      buf += d.toString();
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        lines.push(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+      }
+    });
+    sock.on("close", () => finish(true));
+    sock.on("connect", () => {
+      const chunk = Buffer.alloc(chunkSize, 0x78);
+      let sent = 0;
+      const pump = () => {
+        while (sent < totalBytes && sock.write(chunk)) sent += chunkSize;
+      };
+      pump();
+      sock.on("drain", pump);
+    });
   });
 }
 
@@ -590,6 +631,79 @@ test("#298: errorFrameLine is the one error-frame constructor — id passthrough
       error: { code: "upstream_timeout", message: "no reply" },
     });
     assert.ok(mod.errorFrameLine("x", "y").endsWith("\n"), "newline-terminated for the NDJSON relay");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#302: inbound buffer cap — a huge newline-less record is refused pre-auth with the cap named, before any frame or token exists", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxBufferBytes: 64 * 1024 });
+    try {
+      const r = await flood(broker.port, 512 * 1024);
+      assert.equal(upstream.seen.length, 0, "nothing forwarded — the flood never became a frame");
+      const capLine = r.lines.find((l) => l.includes("inbound_overflow"));
+      assert.ok(capLine, "the refusal names the inbound buffer cap");
+      assert.match(capLine, /inbound buffer exceeds 65536 bytes/, "the message names the enforced cap");
+      assert.ok(r.closedByServer, "the over-cap connection is closed by the server");
+      assert.ok(logLines.some((l) => l.includes("inbound buffer cap")), "the operator log names the refusal and the cap");
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic — complete frames consumed as they arrive never trip it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const { broker, upstream, cleanup } = await startBroker(mod, { maxBufferBytes: 1024 });
+    try {
+      const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      const lines = [];
+      let rbuf = "";
+      sock.on("error", () => {});
+      sock.on("data", (d) => {
+        rbuf += d.toString();
+        let nl;
+        while ((nl = rbuf.indexOf("\n")) >= 0) {
+          lines.push(rbuf.slice(0, nl));
+          rbuf = rbuf.slice(nl + 1);
+        }
+      });
+      await new Promise((res) => sock.on("connect", res));
+      sock.write(`${JSON.stringify(hello(broker.token))}\n`);
+      for (let i = 0; i < 20; i++) {
+        await sleep(15);
+        sock.write(`${JSON.stringify(report({ id: `s${i}` }))}\n`);
+      }
+      await awaitUpstream(upstream, 20);
+      assert.equal(upstream.seen.length, 20, "every complete frame forwarded — the stream's total traffic dwarfs the 1 KiB cap");
+      assert.ok(!sock.destroyed, "the connection survived — the cap bounds the unconsumed buffer, not the stream");
+      sock.destroy();
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("#302: the inbound buffer cap is symmetric by construction — broker template and chief proxy ship the same default", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, PROXY_DEFAULT_MAX_BUFFER_BYTES, "both relays cap pre-auth inbound buffering at the same default");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -18,6 +18,7 @@ export const CHIEF_SOURCE = "custom:chief-v1";
 export const CREW_PANE_RE = /^chief-crew-[A-Za-z0-9._-]{1,64}$/;
 export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
+export const DEFAULT_MAX_BUFFER_BYTES = 1024 * 1024;
 export const AUDIT_SEGMENT_LINES = 1000;
 export const FEED_TAIL_LINES = 40;
 export const FEED_TAIL_BYTES = 8 * 1024;
@@ -223,6 +224,7 @@ export function startChiefProxy({
   census,
   maxConnections = DEFAULT_MAX_CONNECTIONS,
   maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
+  maxBufferBytes = DEFAULT_MAX_BUFFER_BYTES,
   upstreamTimeoutMs = UPSTREAM_TIMEOUT_MS,
   log = () => {},
 } = {}) {
@@ -378,7 +380,16 @@ export function startChiefProxy({
       let buf = "";
       let frames = 0;
       let authed = false;
+      let refused = false;
       client.on("data", (chunk) => {
+        if (refused) return;
+        if (buf.length + chunk.length > maxBufferBytes) {
+          refused = true;
+          log(`REJECTED connection: inbound buffer cap (${maxBufferBytes} bytes) — closing`);
+          audit({ actor: "unauthenticated", action_class: "frame:inbound_overflow", target: "connection", decision: "DENY", origin: "spawned-crew" });
+          rejectAndClose(client, "cap", "inbound_overflow", `inbound buffer exceeds ${maxBufferBytes} bytes`);
+          return;
+        }
         buf += chunk.toString();
         let nl;
         while ((nl = buf.indexOf("\n")) >= 0) {

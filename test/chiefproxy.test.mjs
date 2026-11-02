@@ -537,6 +537,108 @@ test("#298: errorFrameLine is the one error-frame constructor — id passthrough
   assert.ok(errorFrameLine("x", "y").endsWith("\n"), "newline-terminated for the NDJSON relay");
 });
 
+function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {}) {
+  return new Promise((res) => {
+    const sock = net.createConnection({ host: "127.0.0.1", port });
+    const lines = [];
+    let buf = "";
+    let done = false;
+    const finish = (closedByServer) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        sock.destroy();
+      } catch {
+      }
+      res({ lines, closedByServer });
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    timer.unref?.();
+    sock.on("error", () => {});
+    sock.on("data", (d) => {
+      buf += d.toString();
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        lines.push(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+      }
+    });
+    sock.on("close", () => finish(true));
+    sock.on("connect", () => {
+      const chunk = Buffer.alloc(chunkSize, 0x78);
+      let sent = 0;
+      const pump = () => {
+        while (sent < totalBytes && sock.write(chunk)) sent += chunkSize;
+      };
+      pump();
+      sock.on("drain", pump);
+    });
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("#302: inbound buffer cap — a huge newline-less record is refused pre-auth with the cap named, audited, and nothing reaches herdr.sock", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefflood-"));
+  const auditPath = join(dir, "chief-audit.log");
+  try {
+    const up = await fakeUpstream(dir);
+    let logLines = [];
+    const proxy = await startChiefProxy({ socketPath: up.path, auditPath, token: TOKEN_A, maxBufferBytes: 64 * 1024, log: (m) => logLines.push(m) });
+    assert.ok(proxy);
+    try {
+      const r = await flood(proxy.port, 512 * 1024);
+      assert.equal(up.frames.length, 0, "nothing forwarded — the flood never became a frame");
+      const capLine = r.lines.find((l) => l.includes("inbound_overflow"));
+      assert.ok(capLine, "the refusal names the inbound buffer cap");
+      assert.match(capLine, /inbound buffer exceeds 65536 bytes/, "the message names the enforced cap");
+      assert.ok(r.closedByServer, "the over-cap connection is closed by the server");
+      assert.ok(logLines.some((l) => l.includes("inbound buffer cap")), "the operator log names the refusal and the cap");
+      const deny = auditLines(auditPath).find((l) => l.action_class === "frame:inbound_overflow");
+      assert.ok(deny && deny.decision === "DENY" && deny.actor === "unauthenticated", "the over-cap refusal is audited like every other denial");
+    } finally {
+      proxy.stop();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic — complete frames consumed as they arrive never trip it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefstream-"));
+  const auditPath = join(dir, "chief-audit.log");
+  try {
+    const up = await fakeUpstream(dir);
+    const proxy = await startChiefProxy({ socketPath: up.path, auditPath, token: TOKEN_A, maxBufferBytes: 1024, log: () => {} });
+    assert.ok(proxy);
+    try {
+      const sock = net.createConnection({ host: "127.0.0.1", port: proxy.port });
+      let rbuf = "";
+      sock.on("error", () => {});
+      sock.on("data", (d) => {
+        rbuf += d.toString();
+      });
+      await new Promise((res) => sock.on("connect", res));
+      sock.write(`${JSON.stringify({ id: "h1", method: HELLO_METHOD, params: { token: TOKEN_A } })}\n`);
+      for (let i = 0; i < 20; i++) {
+        await sleep(15);
+        sock.write(`${JSON.stringify({ id: `s${i}`, method: "pane.report_agent", params: { pane_id: "chief-crew-scout", agent: "pi", state: "working" } })}\n`);
+      }
+      const forwarded = () => up.frames.filter((f) => f.method === "pane.report_agent").length;
+      const deadline = Date.now() + 3000;
+      while (forwarded() < 20 && Date.now() < deadline) await sleep(25);
+      assert.equal(forwarded(), 20, "every complete frame forwarded — the stream's total traffic dwarfs the 1 KiB cap");
+      assert.ok(!sock.destroyed, "the connection survived — the cap bounds the unconsumed buffer, not the stream");
+      sock.destroy();
+    } finally {
+      proxy.stop();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("shapes: CREW_PANE_RE admits exactly the chief-crew namespace; token compare is digest-constant-time; the report-class surface is exactly the four Appendix-A methods", () => {
   for (const ok of ["chief-crew-scout", "chief-crew-research.1", "chief-crew-a_b-c"]) assert.match(ok, CREW_PANE_RE);
   for (const no of ["chief-crew-", "foreign", "chief-crew-slash/no", `chief-crew-${"x".repeat(65)}`, "", "CHIEF-CREW-X"]) assert.doesNotMatch(no, CREW_PANE_RE);

@@ -72,7 +72,7 @@ The repo-owned in-container extension differs from the official one **only in en
 
 Only `pane.report_agent` and `pane.release_agent` pass. The broker **force-rewrites** `pane_id` (the TUI's pane), `source` (`custom:pi-colima`), and `agent` (`"pi"`) regardless of frame contents; validates `state` against the enum (`idle|working|blocked|unknown`); and **rewrites `seq` at forward time** to `Date.now()` — prototype-proven necessity: the fork's `Date.now()*1000` seqs would otherwise permanently dominate the shared `custom:pi-colima` seq gate (a per-source monotonic stream, GT rule 3 — small-seq reports after a high-seq one go silently dead).
 
-`agent_session_id` / `agent_session_path` / `resume_argv` are stripped **twice** — fork-side (repo-owned copy) and broker-side (defense in depth). Session/resume metadata is **sole broker ownership** (§4.3); the fork is a dumb authenticated relay for state. Unknown methods get an error frame and a log line; a cheap per-connection cap rides along as hardening. A container process therefore cannot forge another source, another pane, or smuggle session/resume metadata.
+`agent_session_id` / `agent_session_path` / `resume_argv` are stripped **twice** — fork-side (repo-owned copy) and broker-side (defense in depth). Session/resume metadata is **sole broker ownership** (§4.3); the fork is a dumb authenticated relay for state. Unknown methods get an error frame and a log line; cheap per-connection caps ride along as hardening — a frame count and an inbound byte cap (default 1 MiB, #302) enforced before authentication, so a newline-less flood is closed with `inbound_overflow` named instead of buffered without bound. A container process therefore cannot forge another source, another pane, or smuggle session/resume metadata.
 
 ### 3.6 Fork ownership and sync
 
@@ -165,7 +165,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 **Offline unit tests** (`test/*.test.mjs`, `node --test`, repo convention):
 
 1. Restore-argv builder as a pure function: herdr admissibility rules (apostrophe-free, ≤64 args, ≤8 KiB, first-word PATH command), quoting, dual-path mapping (host path in `agent_session_path`, in-container path in argv).
-2. Broker sanitizer: forced rewrite of pane/source/agent/**seq**; double strip; state-enum validation; allowlist (unknown methods rejected); constant-time token verify; per-connection cap.
+2. Broker sanitizer: forced rewrite of pane/source/agent/**seq**; double strip; state-enum validation; allowlist (unknown methods rejected); constant-time token verify; per-connection caps (frame count, inbound bytes).
 3. Ladder state machine: each engage signal → quiesce-with-release → fallback; recovery requires healthy + marker `ok` + stabilization window; handover ordering (outgoing stops before incoming's first report); both sources released on tier change.
 4. Fork review gate: the diff vs the official extension is endpoint-substitution-only (checked in review, not runtime).
 
