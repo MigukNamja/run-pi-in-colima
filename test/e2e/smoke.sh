@@ -69,7 +69,7 @@ trap cleanup EXIT INT TERM
 step() { printf '[e2e] %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-step "1/5 fixture + throwaway HOME (fake pi provider config, generated key material)"
+step "1/6 fixture + throwaway HOME (fake pi provider config, generated key material)"
 mkdir -p "$FIXTURE" "$SMOKE_HOME/.pi/agent"
 git -C "$FIXTURE" init -q -b main
 
@@ -94,7 +94,7 @@ umask 077
 printf 'GREENPT_API_KEY=%s\nGH_TOKEN=%s\n' "$E2E_KEY" "$E2E_TOKEN" > "$FIXTURE/.sandcastle/.env"
 umask 022
 
-step "2/5 bin/init-repo.sh full provisioning (both image builds — minutes on first run)"
+step "2/6 bin/init-repo.sh full provisioning (both image builds — minutes on first run)"
 PROVISION_LOG="$WORK/provision.log"
 if ! HOME="$SMOKE_HOME" bash "$INSTALLER" "$FIXTURE" >"$PROVISION_LOG" 2>&1; then
   tail -n 40 "$PROVISION_LOG" >&2 || true
@@ -110,7 +110,7 @@ done
 [[ -f "$FIXTURE/.sandcastle/.env" ]] || fail ".env missing after provisioning (create-once must keep it)"
 step "    artifacts present (launchers, both Dockerfiles, runner files, staged models.json)"
 
-step "3/5 launcher preflight matrix (envcheck + nodedeps, module-owned — same calls bin/tui.sh makes)"
+step "3/6 launcher preflight matrix (envcheck + nodedeps, module-owned — same calls bin/tui.sh makes)"
 (
   cd "$FIXTURE" || exit 1
   # shellcheck disable=SC1091
@@ -126,7 +126,7 @@ step "3/5 launcher preflight matrix (envcheck + nodedeps, module-owned — same 
 ) || fail "launcher preflight matrix failed on the provisioned fixture"
 step "    preflight passes (0600 .env, provider keys, GH_TOKEN, agreement, node_modules platform)"
 
-step "4/5 entrypoint probes (interactive + AFK images, runtime UID, no secrets mounted)"
+step "4/6 entrypoint probes (interactive + AFK images, runtime UID, no secrets mounted)"
 # shellcheck disable=SC1091
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui" || fail "cannot parse the interactive image tag from .sandcastle/tui.mts"
 # shellcheck disable=SC1091
@@ -155,5 +155,9 @@ probe "$IMG_AFK" 'printf "protocol=https\nhost=example.com\n\n" | GH_TOKEN=e2e-p
   "AFK ($IMG_AFK): credential helper stays silent for non-github hosts"
 step "    probes pass on $IMG_TUI and $IMG_AFK"
 
-step "5/5 cleanup (images rmi'd, fixture + throwaway HOME removed)"
+step "5/6 re-provision scenario (the installer re-runs over the same fixture — the idempotency byte-contract)"
+E2E_FIXTURE="$FIXTURE" E2E_HOME="$SMOKE_HOME" E2E_IMG_TUI="$IMG_TUI" E2E_IMG_AFK="$IMG_AFK" \
+  bash "$ROOT/test/e2e/reprovision.sh" || fail "re-provision scenario failed — its ERROR lines name the violated contract"
+
+step "6/6 cleanup (images rmi'd, fixture + throwaway HOME removed)"
 printf 'E2E SMOKE: PASS — real provisioning + preflight + probes (%ss)\n' "$((SECONDS - START))"

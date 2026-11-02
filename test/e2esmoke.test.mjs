@@ -10,15 +10,17 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const SMOKE = join(ROOT, "test", "e2e", "smoke.sh");
 const WIZARD = join(ROOT, "test", "e2e", "host-wizard.sh");
+const REPROVISION = join(ROOT, "test", "e2e", "reprovision.sh");
 const WORKFLOW = join(ROOT, ".github", "workflows", "e2e-smoke.yml");
 const TEST_YML = join(ROOT, ".github", "workflows", "test.yml");
 
 const smoke = () => readFileSync(SMOKE, "utf8");
 const wizard = () => readFileSync(WIZARD, "utf8");
+const reprovision = () => readFileSync(REPROVISION, "utf8");
 const workflow = () => readFileSync(WORKFLOW, "utf8");
 
-test("the smoke and wizard exist, are executable, and parse as bash", () => {
-  for (const f of [SMOKE, WIZARD]) {
+test("the smoke, wizard, and re-provision scenario exist, are executable, and parse as bash", () => {
+  for (const f of [SMOKE, WIZARD, REPROVISION]) {
     assert.ok(statSync(f).mode & 0o111, `must be executable: ${f}`);
     const r = spawnSync("bash", ["-n", f], { encoding: "utf8" });
     assert.equal(r.status, 0, `bash -n must pass for ${f}: ${r.stderr}`);
@@ -44,6 +46,52 @@ test("the smoke runs the REAL installer, both slices, never --skip-build", () =>
   assert.match(s, /\.sandcastle\/Dockerfile\.afk/, "the AFK image is part of the contract (both slices)");
   assert.match(s, /image_tag_from_runner .sandcastle\/tui\.mts/, "interactive tag parsed from its runner file");
   assert.match(s, /image_tag_from_runner .sandcastle\/main\.mts/, "AFK tag parsed from its runner file");
+});
+
+test("the smoke invokes the re-provision scenario as its final step, handing over fixture, HOME, and both image tags", () => {
+  const s = smoke();
+  assert.match(
+    s,
+    /E2E_FIXTURE="\$FIXTURE" E2E_HOME="\$SMOKE_HOME" E2E_IMG_TUI="\$IMG_TUI" E2E_IMG_AFK="\$IMG_AFK"/,
+    "the full handoff: fixture path, throwaway HOME, both built image tags",
+  );
+  assert.match(s, /bash "\$ROOT\/test\/e2e\/reprovision\.sh" \|\| fail/, "a scenario failure fails the smoke");
+  assert.match(s, /step "5\/6 re-provision scenario/, "the scenario has its own named step in the smoke's run order");
+  const invokeAt = s.indexOf("reprovision.sh");
+  const passAt = s.lastIndexOf("E2E SMOKE: PASS");
+  assert.ok(passAt > invokeAt, "the scenario runs before the smoke's pass line — the last provisioning step");
+});
+
+test("the re-provision scenario asserts the full idempotency byte-contract", () => {
+  const s = reprovision();
+  assert.match(s, /HOME="\$E2E_HOME" bash "\$INSTALLER" "\$E2E_FIXTURE"/, "the same installer re-runs under the same throwaway HOME");
+  assert.match(s, /E2E_REPROVISION_CANARY/, "the create-once canary is injected into .env");
+  assert.match(s, /cmp -s "\$SNAP\/\$artifact" "\$E2E_FIXTURE\/\$artifact"/, "every snapshotted artifact is byte-compared");
+  assert.match(s, /diff -u "\$SNAP\//, "the first violation prints a diff naming the artifact");
+  assert.ok(
+    s.includes("models\\.json: unchanged — provider set still"),
+    "the re-provisioning report must identify the provider set as unchanged",
+  );
+  assert.match(s, /is up to date — skipping build/, "both image builds must be skipped on re-provision (log-asserted)");
+  assert.match(s, /E2E REPROVISION: PASS — idempotent re-provision/, "a named pass line in the smoke's house style");
+  assert.ok(!s.includes("--skip-build"), "the re-provision is the real installer path too");
+});
+
+test("the scenario snapshots exactly the smoke's checklist artifacts, plus .env (drift guard)", () => {
+  const s = smoke();
+  const r = reprovision();
+  const start = s.indexOf("for artifact in");
+  const end = s.indexOf("; do", start);
+  const list = s
+    .slice(start + "for artifact in".length, end)
+    .replace(/\\\n\s*/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  assert.ok(list.length >= 10, `the smoke's artifact checklist parses (${list.length} artifacts)`);
+  for (const a of list) {
+    assert.ok(r.includes(a), `the scenario must snapshot the checklist artifact: ${a}`);
+  }
+  assert.match(r, /\.sandcastle\/\.env/, ".env is snapshotted byte-for-byte alongside the checklist");
 });
 
 test("the smoke probes BOTH images, the credential helper's github.com-only rule, and cleans up", () => {
@@ -106,7 +154,10 @@ test("isolation: the npm-test glob cannot pick up the e2e tree, and no .test.mjs
   assert.equal(pkg.scripts.test, 'node --test "test/*.test.mjs"', "top-level glob only (this file is the e2e tree's offline sentinel)");
   const e2e = readdirSync(join(ROOT, "test", "e2e"));
   assert.ok(!e2e.some((f) => f.endsWith(".test.mjs")), `no offline-suite tests inside test/e2e (found: ${e2e})`);
-  assert.ok(e2e.includes("smoke.sh") && e2e.includes("host-wizard.sh"), "the smoke + wizard ship together");
+  assert.ok(
+    e2e.includes("smoke.sh") && e2e.includes("host-wizard.sh") && e2e.includes("reprovision.sh"),
+    "the smoke + wizard + re-provision scenario ship together",
+  );
 });
 
 test("the docker-absent skip path is real: scrubbed PATH → named reason, exit 0 — on every host", () => {
@@ -119,6 +170,43 @@ test("the docker-absent skip path is real: scrubbed PATH → named reason, exit 
     });
     assert.equal(r.status, 0, `the skip path must exit 0; stderr: ${r.stderr}`);
     assert.match(r.stdout ?? "", /skip: docker unavailable \(CLI or daemon\)/, "the named reason, rendered");
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("the re-provision scenario's docker-absent path: chain env present + scrubbed PATH → named skip, exit 0", () => {
+  const empty = mkdtempSync(join(tmpdir(), "e2esmoke-repro-nodocker-"));
+  try {
+    const r = spawnSync("/bin/bash", [REPROVISION], {
+      encoding: "utf8",
+      timeout: 10_000,
+      env: {
+        PATH: empty,
+        HOME: tmpdir(),
+        E2E_FIXTURE: empty,
+        E2E_HOME: empty,
+        E2E_IMG_TUI: "sandcastle:e2e",
+        E2E_IMG_AFK: "sandcastle:e2e-afk",
+      },
+    });
+    assert.equal(r.status, 0, `the scenario's skip path must exit 0; stderr: ${r.stderr}`);
+    assert.match(r.stdout ?? "", /skip: docker unavailable/, "the named skip, rendered (the #191 pattern)");
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("the re-provision scenario without the chain env is a named failure, exit 1 — never a skip", () => {
+  const empty = mkdtempSync(join(tmpdir(), "e2esmoke-repro-noenv-"));
+  try {
+    const r = spawnSync("/bin/bash", [REPROVISION], {
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { PATH: empty, HOME: tmpdir() },
+    });
+    assert.equal(r.status, 1, `a missing chain variable is a failure, exit 1; stderr: ${r.stderr}`);
+    assert.match(r.stderr ?? "", /E2E_FIXTURE is empty/, "the missing variable, named");
   } finally {
     rmSync(empty, { recursive: true, force: true });
   }
