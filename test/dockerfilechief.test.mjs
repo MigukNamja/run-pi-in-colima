@@ -48,6 +48,9 @@ test("Dockerfile.chief: the herdr CLI is baked in with a build-time guard (the #
   assert.match(code, /herdr\.dev\/install\.sh/, "the gate's documented install path");
   assert.match(code, /command -v herdr/, "the guard");
   assert.match(code, /P0 gap reopens/, "the guard fails the BUILD, loudly — not the first run");
+  assert.match(code, /install -m 0755 "\$d\/herdr" \/usr\/local\/bin\/herdr/, "the bake copies the binary world-executable — a symlink into /root is unreachable for the chief user (the crew probe's blocker on #294)");
+  assert.ok(!/ln -sf "\$d\/herdr"/.test(code), "no symlink into a root-only home — /root is mode 700, the chief user can never traverse it");
+  assert.match(code, /runuser -u chief -- env HOME=\/home\/chief \/usr\/local\/bin\/herdr --version/, "the guard verifies as the chief user — root-run verification structurally misses permission defects");
 });
 
 test("Dockerfile.chief: pi is installed (firstmate-on-pi)", () => {

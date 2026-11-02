@@ -73,10 +73,11 @@ RUN set -e; \
 
 RUN curl -fsSL https://herdr.dev/install.sh | sh \
   ; for d in /root/.local/bin "$HOME/.local/bin" /usr/local/bin; do \
-      if [ -x "$d/herdr" ] && [ "$d" != "/usr/local/bin" ]; then ln -sf "$d/herdr" /usr/local/bin/herdr; break; fi; \
+      if [ -x "$d/herdr" ] && [ "$d" != "/usr/local/bin" ]; then install -m 0755 "$d/herdr" /usr/local/bin/herdr; break; fi; \
     done \
   && command -v herdr >/dev/null 2>&1 \
-  || { echo "herdr CLI did not install — the #245 gate's P0 gap reopens"; exit 1; }
+  && runuser -u chief -- env HOME=/home/chief /usr/local/bin/herdr --version >/dev/null \
+  || { echo "herdr CLI did not install — the #245 gate's P0 gap reopens (must be chief-executable, not a root-only symlink)"; exit 1; }
 
 RUN set -e; \
     case "$(uname -m)" in \

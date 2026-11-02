@@ -100,6 +100,7 @@ test("A1.7 interim slice: the payload-swap divergences are recorded and the void
   assert.match(md, /TERM → bounded wait \(≤5s\) → SIGKILL/, "the interim teardown recorded — the EOF shutdown belongs to the driver");
   assert.match(md, /rotation pinned \(`max-size=10m`, `max-file=3`\)/, "the interim event sink + rotation recorded");
   assert.match(md, /docker attach --sig-proxy=false/, "the interim drive channel recorded");
+  assert.match(md, /the tty detach keys do not exist in this no-tty shape/, "the detach correction recorded — Ctrl-C is the exit, the detach keys were a TTY-shape claim");
   assert.match(md, /second firstmate session/, "the A1.5 annotation names the post-swap lock fact");
   assert.match(md, /zero assistant entries/, "the A1.5 annotation names the EOF-abort evidence");
 });
