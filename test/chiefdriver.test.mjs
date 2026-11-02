@@ -122,6 +122,7 @@ function startDriver(dir, extraEnv = {}) {
       ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
   });
   liveDrivers.add(child);
   child.once("exit", () => liveDrivers.delete(child));
@@ -143,7 +144,13 @@ function startDriver(dir, extraEnv = {}) {
     driverErr: () => Buffer.concat(errChunks).toString(),
     piLogText: () => readFileSync(piLog, "utf8"),
     waitReady,
-    stop: () => child.kill("SIGKILL"),
+    stop: () => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    },
   };
 }
 
@@ -202,7 +209,13 @@ async function waitForPiResponse(piLogText, dialogId, ms) {
 
 test.after(() => {
   for (const sock of openSocks) sock.destroy();
-  for (const child of liveDrivers) child.kill("SIGKILL");
+  for (const child of liveDrivers) {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      child.kill("SIGKILL");
+    }
+  }
 });
 
 test("framing: LF-only records — CRLF stripped inbound, U+2028 inside strings never a boundary (A1.4.2)", () => {
