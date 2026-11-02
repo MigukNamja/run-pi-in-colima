@@ -10,7 +10,7 @@ export const DEFAULT_PROMPT_TIMEOUT_MS = 600000;
 export const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 export const CLIENT_OUT_CAP_BYTES = 8 * 1024 * 1024;
 export const SINK_SPILL_CAP_BYTES = 16 * 1024 * 1024;
-export const PI_TEARDOWN_MS = 4500;
+export const PI_TEARDOWN_MS = 3500;
 export const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
 
 const LF = Buffer.from("\n", "utf8");
@@ -285,7 +285,7 @@ function serve() {
     for (const client of clients.values()) client.socket.end();
     const status = code ?? (signal ? signalExitCode(signal) : 1);
     driverLog(`driver exiting with pi's status: ${status}`);
-    setTimeout(() => process.exit(status), 200);
+    setTimeout(() => process.exit(status), 300);
   };
 
   const shutdown = (piCode, piSignal) => {

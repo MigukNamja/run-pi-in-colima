@@ -429,7 +429,7 @@ test("teardown: TERM closes pi's stdin — pi exits orderly and the driver exits
   const { code } = await waitExit(drv.child);
   const elapsed = Date.now() - start;
   assert.equal(code, 3, "the driver exits with pi's status");
-  assert.ok(elapsed < 4500, `orderly teardown must be well inside the bound (took ${elapsed}ms)`);
+  assert.ok(elapsed < 4200, `orderly teardown must sit inside the 3.5s bound + flush window, with wrapper margin to spare (took ${elapsed}ms)`);
   assert.match(drv.piLogText(), /EOF/, "pi saw the stdin EOF — the orderly shutdown request");
   assert.ok(!drv.piLogText().includes("SIGTERM"), "pi is EOF-shutdown, not signal-killed");
   rmSync(dir, { recursive: true, force: true });
