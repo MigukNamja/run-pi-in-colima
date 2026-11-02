@@ -120,6 +120,7 @@ chief_build_if_needed() {
 
 chief_proxy_pidfile="$CHIEF_STATE_DIR/proxy.pid"
 chief_proxy_portfile="$CHIEF_STATE_DIR/proxy.port"
+chief_proxy_tokenfile="$CHIEF_STATE_DIR/proxy.token"
 chief_token_env=""
 chief_run_token() {
   command -v node >/dev/null 2>&1 || chief_die "node not found — cannot mint the chief token; install node, then re-run."
@@ -128,8 +129,11 @@ chief_run_token() {
 
 chief_proxy_start() {
   mkdir -p "$CHIEF_STATE_DIR" "$CHIEF_LOGS_DIR"
+  rm -f "$chief_proxy_tokenfile"
   chief_token_env="$(chief_run_token)" \
     || chief_die "chief token mint failed — node produced no token; check node, then re-run."
+  ( umask 077; printf '%s\n' "$chief_token_env" >"$chief_proxy_tokenfile" ) \
+    || chief_die "chief token persist failed — cannot write $chief_proxy_tokenfile; check the state dir, then re-run."
   : >"$CHIEF_PROXY_LOG"
   ( export CHIEF_SOCKET_PATH="$CHIEF_SOCKET_PATH" CHIEF_AUDIT_PATH="$CHIEF_AUDIT" \
       CHIEF_TOKEN="$chief_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
@@ -143,7 +147,7 @@ chief_proxy_start() {
   local i port="" listen=""
   for i in $(seq 1 50); do
     if ! kill -0 "$pid" 2>/dev/null; then
-      rm -f "$chief_proxy_pidfile"
+      rm -f "$chief_proxy_pidfile" "$chief_proxy_tokenfile"
       chief_die "chief proxy exited during startup — last log line: $(tail -n 1 "$CHIEF_PROXY_LOG" 2>/dev/null || echo none) — see $CHIEF_PROXY_LOG (nothing was started)."
     fi
     listen="$(sed -nE 's/^listening on ([0-9.]+:[0-9]+) .*/\1/p' "$CHIEF_PROXY_LOG" | tail -n 1)"
@@ -151,7 +155,7 @@ chief_proxy_start() {
     [[ -n $port ]] && break
     sleep 0.1
   done
-  [[ -n $port ]] || { kill "$pid" 2>/dev/null || true; rm -f "$chief_proxy_pidfile"; chief_die "chief proxy never bound a port — see $CHIEF_PROXY_LOG (nothing was started)."; }
+  [[ -n $port ]] || { kill "$pid" 2>/dev/null || true; rm -f "$chief_proxy_pidfile" "$chief_proxy_tokenfile"; chief_die "chief proxy never bound a port — see $CHIEF_PROXY_LOG (nothing was started)."; }
   printf '%s\n' "$port" >"$chief_proxy_portfile"
   chief_info "chief proxy up: pid $pid, listening $listen (container dials $CHIEF_DIAL_HOST:$port)"
 }
@@ -169,7 +173,7 @@ chief_proxy_stop() {
     fi
     rm -f "$chief_proxy_pidfile"
   fi
-  rm -f "$chief_proxy_portfile"
+  rm -f "$chief_proxy_portfile" "$chief_proxy_tokenfile"
 }
 
 chief_container_exists() {
@@ -337,20 +341,20 @@ chief_status() {
     proxy_ok=0
   fi
 
-  local port="" probe_json=""
-  if [[ $proxy_ok -eq 1 && -f $chief_proxy_portfile ]] && port="$(cat "$chief_proxy_portfile")" && command -v node >/dev/null 2>&1; then
-    probe_json="$(CHIEF_PROXY_MODULE="$CHIEF_PROXY_MODULE" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
+  local port="" probe_json="" probe_token=""
+  if [[ $proxy_ok -eq 1 && -f $chief_proxy_portfile && -f $chief_proxy_tokenfile ]] \
+    && port="$(cat "$chief_proxy_portfile")" \
+    && probe_token="$(head -n 1 "$chief_proxy_tokenfile")" \
+    && [[ $probe_token =~ ^[0-9a-f]{64}$ ]] \
+    && command -v node >/dev/null 2>&1; then
+    probe_json="$(CHIEF_PROBE_TOKEN="$probe_token" CHIEF_PROXY_MODULE="$CHIEF_PROXY_MODULE" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
       CHIEF_BIND_HOST="${CHIEF_BIND_HOST:-}" \
       node --input-type=module -e '
         const { chiefProbe } = await import("file://" + process.env.CHIEF_PROXY_MODULE);
-        const r = await chiefProbe({ port: Number(process.argv[1]), token: "", slaMs: Number(process.env.CHIEF_STATUS_SLA_MS) || 3000, host: process.env.CHIEF_BIND_HOST || "127.0.0.1" });
+        const r = await chiefProbe({ port: Number(process.argv[1]), token: process.env.CHIEF_PROBE_TOKEN || "", slaMs: Number(process.env.CHIEF_STATUS_SLA_MS) || 3000, host: process.env.CHIEF_BIND_HOST || "127.0.0.1" });
         process.stdout.write(JSON.stringify(r));
       ' "$port" 2>/dev/null || true)"
-    if [[ $probe_json == *'"error":"unauthorized"'* ]]; then
-      channel_ok=1
-    else
-      channel_ok=0
-    fi
+    [[ $probe_json == *'"ok":true'* ]] && channel_ok=1 || channel_ok=0
   else
     channel_ok=0
   fi

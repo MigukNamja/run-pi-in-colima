@@ -454,6 +454,21 @@ test("chiefProbe: end-to-end hello+feed+census inside the SLA; a wrong token, a 
   }
 });
 
+test("chiefProbe: a listening-but-silent proxy burns the SLA and fails closed (sla_exceeded), never hangs the heartbeat", async () => {
+  const silent = net.createServer(() => {});
+  await new Promise((res) => silent.listen(0, "127.0.0.1", res));
+  try {
+    const r = await chiefProbe({ port: silent.address().port, token: TOKEN_A, slaMs: 300 });
+    assert.equal(r.ok, false, "no census answer inside the SLA is a failed probe");
+    assert.match(r.error, /sla_exceeded/);
+    assert.ok(r.ms >= 250, "the probe waited out the SLA instead of returning instantly");
+    assert.ok(r.ms < 5000, "and it is bounded — the heartbeat cannot wedge on a silent proxy");
+  } finally {
+    silent.close();
+    silent.closeAllConnections?.();
+  }
+});
+
 test("shapes: CREW_PANE_RE admits exactly the chief-crew namespace; token compare is digest-constant-time; the report-class surface is exactly the four Appendix-A methods", () => {
   for (const ok of ["chief-crew-scout", "chief-crew-research.1", "chief-crew-a_b-c"]) assert.match(ok, CREW_PANE_RE);
   for (const no of ["chief-crew-", "foreign", "chief-crew-slash/no", `chief-crew-${"x".repeat(65)}`, "", "CHIEF-CREW-X"]) assert.doesNotMatch(no, CREW_PANE_RE);

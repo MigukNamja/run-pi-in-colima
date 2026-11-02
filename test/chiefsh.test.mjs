@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -125,9 +125,13 @@ test("chief.sh start: key gate first, then token + proxy + docker run assembly (
 
   const m = /-e HERDR_BROKER_TOKEN=([0-9a-f]{64})\b/.exec(args);
   assert.ok(m, "HERDR_BROKER_TOKEN is the chief-scoped 64-hex token");
+  const tokenFile = join(sb.chiefDir, "proxy.token");
+  assert.ok(existsSync(tokenFile), "the probe credential is persisted for a later status process (#296)");
+  assert.equal(readFileSync(tokenFile, "utf8").trim(), m[1], "the persisted credential is the same token the container received");
+  assert.equal(statSync(tokenFile).mode & 0o777, 0o600, "the token file is 0600 — a secret at rest holds the .env protection class");
   const tokenOnDisk = [join(sb.chiefDir, "proxy.pid"), join(sb.chiefDir, "proxy.port")]
     .map((f) => (existsSync(f) ? readFileSync(f, "utf8") : ""));
-  assert.ok(!tokenOnDisk.some((s) => s.includes(m[1])), "the token never lands in the state files");
+  assert.ok(!tokenOnDisk.some((s) => s.includes(m[1])), "the token never lands in the pid/port state files");
 
   assert.match(args, /-e FM_BACKEND=herdr/, "FM_BACKEND pinned");
   assert.match(args, /-e HERDR_ENV=1/, "HERDR_ENV set for the fork extension");
@@ -178,6 +182,52 @@ test("chief.sh status: DOWN when never started (exit 2), DEGRADED when the proxy
   assert.equal(degraded.status, 1, "a partial failure is DEGRADED, never a bare up");
   assert.match(degraded.stdout, /chief status: DEGRADED/);
   assert.match(degraded.stdout, /proxy-process/, "the failed probe names itself");
+  runVerb(sb, "stop");
+});
+
+test("chief.sh status: the report-channel probe authenticates and fails closed (#296) — missing, unusable or refused credential reads DEGRADED naming report-channel, never UP", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  const tokenFile = join(sb.chiefDir, "proxy.token");
+  const goodToken = readFileSync(tokenFile, "utf8").trim();
+  assert.match(goodToken, /^[0-9a-f]{64}$/, "fixture: start persisted the 64-hex credential");
+
+  const degraded = (label) => {
+    const r = runVerb(sb, "status");
+    assert.equal(r.status, 1, `${label}: a partial failure is DEGRADED, never a bare up`);
+    assert.match(r.stdout, /chief status: DEGRADED/);
+    assert.match(r.stdout, /report-channel/, `${label}: the failed probe names itself`);
+    assert.ok(!/UP/.test(r.stdout), `${label}: never a bare UP`);
+    return r;
+  };
+
+  rmSync(tokenFile);
+  degraded("missing credential");
+
+  writeFileSync(tokenFile, "not-a-token\n");
+  degraded("unusable credential");
+
+  writeFileSync(tokenFile, "b".repeat(64) + "\n");
+  degraded("refused (wrong token — the #296 shape: an unauthorized answer is channel-DEAD)");
+
+  writeFileSync(tokenFile, goodToken + "\n");
+  const up = runVerb(sb, "status");
+  assert.equal(up.status, 0, `restored credential reads UP again: ${up.stdout} ${up.stderr}`);
+  assert.match(up.stdout, /chief status: UP/);
+  runVerb(sb, "stop");
+});
+
+test("chief.sh status: a stale persisted token after a restart re-key reads DEGRADED (report-channel), a stop leaves no token file", (t) => {
+  const sb = makeSandbox(t);
+  runVerb(sb, "start");
+  writeFileSync(join(sb.chiefDir, "proxy.token"), "c".repeat(64) + "\n");
+  const stale = runVerb(sb, "status");
+  assert.equal(stale.status, 1);
+  assert.match(stale.stdout, /report-channel/);
+  runVerb(sb, "stop");
+  assert.ok(!existsSync(join(sb.chiefDir, "proxy.token")), "stop reaps the probe credential with the rest of the start-time state");
+  runVerb(sb, "start");
+  assert.match(readFileSync(join(sb.chiefDir, "proxy.token"), "utf8"), /^[0-9a-f]{64}\n$/, "the next start re-persists a fresh 64-hex credential");
   runVerb(sb, "stop");
 });
 
@@ -337,6 +387,7 @@ test("chief.sh stop reaps container + proxy and audits; a start over a live inst
   assert.ok(!existsSync(sb.state) || !existsSync(join(sb.state, "container")), "container reaped in the stub");
   assert.ok(!existsSync(join(sb.chiefDir, "proxy.pid")), "proxy pidfile gone");
   assert.ok(!existsSync(join(sb.chiefDir, "proxy.port")), "port file gone");
+  assert.ok(!existsSync(join(sb.chiefDir, "proxy.token")), "probe token file gone");
   const audit = readFileSync(join(sb.logs, "chief-audit.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.ok(audit.some((o) => o.action_class === "lifecycle.stop" && o.decision === "ALLOW"), "the stop is audited too");
 
