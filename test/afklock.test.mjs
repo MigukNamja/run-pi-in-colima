@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../.sandcastle/afklock.mjs";
@@ -229,8 +229,41 @@ test("release never deletes a lock that was stolen out from under its (stale) ow
     assert.equal(b.acquired, true);
     a.release();
     assert.equal(existsSync(lockPath(h.dir)), true, "the new holder's lock survives the old owner's release");
+    const successor = readHolder(lockPath(h.dir));
+    assert.equal(successor.pid, b.holder.pid, "the surviving lock is still the successor's holder record");
+    assert.equal(successor.started, b.holder.started, "the surviving holder's start stamp is untouched");
+    assert.equal(existsSync(lockPath(h.dir) + ".stale-note.json"), true, "the takeover note survives too");
+    const siblings = readdirSync(join(lockPath(h.dir), "..")).filter((n) => n.startsWith("afk.lock"));
+    assert.deepEqual(siblings.sort(), ["afk.lock", "afk.lock.stale-note.json"], "the release take left no stray aside dir behind — it renamed the successor's lock back");
     b.release();
+    assert.equal(existsSync(lockPath(h.dir)), false, "the restored lock still functions: the successor's own release removes it");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("release after the lock dir already vanished is a silent no-op — no dir is recreated", () => {
+  const h = fixture();
+  try {
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
+    rmSync(lockPath(h.dir), { recursive: true, force: true });
+    a.release();
     assert.equal(existsSync(lockPath(h.dir)), false);
+    const siblings = readdirSync(join(lockPath(h.dir), "..")).filter((n) => n.startsWith("afk.lock"));
+    assert.deepEqual(siblings, [], "a release of a vanished lock takes nothing and leaves nothing");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("release with an unreadable holder record never deletes the dir — ownership unprovable, removal refused", () => {
+  const h = fixture();
+  try {
+    const a = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
+    writeFileSync(join(lockPath(h.dir), "holder.json"), "{corrupt");
+    a.release();
+    assert.equal(existsSync(lockPath(h.dir)), true, "a holder the release cannot prove is its own is never removed");
+    assert.equal(readHolder(lockPath(h.dir)), null);
   } finally {
     h.cleanup();
   }

@@ -2,7 +2,7 @@
 import { execFile as execFileCb, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { hostname } from "node:os";
-import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 
@@ -13,6 +13,7 @@ export const STALE_MS_DEFAULT = 30_000;
 
 const HOLDER_FILE = "holder.json";
 const NOTE_SUFFIX = ".stale-note.json";
+const TAKE_RANDOM_BYTES = 4;
 
 const WORKER_SRC = `
 const { utimesSync } = await import("node:fs");
@@ -42,6 +43,16 @@ export function currentHead(repoDir) {
     }).trim();
   } catch {
     return "";
+  }
+}
+
+function takeDir(lockDir, tag) {
+  const aside = `${lockDir}.${tag}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 2 + TAKE_RANDOM_BYTES)}`;
+  try {
+    renameSync(lockDir, aside);
+    return aside;
+  } catch {
+    return null;
   }
 }
 
@@ -108,9 +119,16 @@ export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAU
         released = true;
         stopHeartbeat();
         try {
-          const cur = readHolder(lockDir);
+          const taken = takeDir(lockDir, "release");
+          if (!taken) return;
+          const cur = readHolder(taken);
           if (cur && cur.pid === holder.pid && cur.started === holder.started) {
-            rmSync(lockDir, { recursive: true, force: true });
+            rmSync(taken, { recursive: true, force: true });
+            return;
+          }
+          try {
+            renameSync(taken, lockDir);
+          } catch {
           }
         } catch {
         }
@@ -119,17 +137,20 @@ export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAU
     }
     const ageMs = lockAgeMs(lockDir, startedAt.getTime());
     if (ageMs >= staleMs) {
-      const previous = readHolder(lockDir);
-      try {
-        rmSync(lockDir, { recursive: true, force: true });
-      } catch {
-      }
-      try {
-        writeFileSync(
-          lockDir + NOTE_SUFFIX,
-          JSON.stringify({ takenOverAt: new Date(startedAt.getTime()).toISOString(), previousHolder: previous }, null, 2) + "\n",
-        );
-      } catch {
+      const aside = takeDir(lockDir, "stale");
+      if (aside) {
+        const previous = readHolder(aside);
+        try {
+          rmSync(aside, { recursive: true, force: true });
+        } catch {
+        }
+        try {
+          writeFileSync(
+            lockDir + NOTE_SUFFIX,
+            JSON.stringify({ takenOverAt: new Date(startedAt.getTime()).toISOString(), previousHolder: previous }, null, 2) + "\n",
+          );
+        } catch {
+        }
       }
       continue;
     }
