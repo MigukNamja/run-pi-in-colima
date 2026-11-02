@@ -30,7 +30,7 @@ esac
 
 st="$(bin/chief.sh status 2>&1 | sed -n '1p' || true)"
 case "$st" in
-  UP*) ;;
+  *"chief status: UP "*) ;;
   *) echo "chief is not UP — 'bin/chief.sh start' first. status said: ${st:-<no output>}" >&2; exit 1 ;;
 esac
 

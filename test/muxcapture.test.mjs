@@ -11,7 +11,7 @@ const CAPTURE = resolve(ROOT, "bin", "mux-capture.sh");
 const FAKE_CHIEF_SH = `#!/usr/bin/env bash
 case "\${1:-}" in
   rpc) exec "$FAKE_CLIENT" ;;
-  status) echo "UP (fake: container running, proxy alive)" ;;
+  status) echo "chief status: UP (fake: container running, proxy alive)" ;;
   *) echo "unknown verb $1" >&2; exit 2 ;;
 esac
 `;
@@ -108,7 +108,7 @@ test("mux-capture: drives the #310 frame sequence and prints both paste-backs (A
 
 test("mux-capture: refuses to attach when the chief is not UP", async (t) => {
   const sb = makeSandbox(t);
-  writeFileSync(join(sb.bin, "chief.sh"), `#!/usr/bin/env bash\ncase "\${1:-}" in status) echo "DOWN (fake)" ;; *) exit 9 ;; esac\n`);
+  writeFileSync(join(sb.bin, "chief.sh"), `#!/usr/bin/env bash\ncase "\${1:-}" in status) echo "chief status: DOWN (fake)" ;; *) exit 9 ;; esac\n`);
   chmodSync(join(sb.bin, "chief.sh"), 0o755);
   const r = await runCapture(sb.root, join(sb.root, "fake-client"));
   assert.equal(r.code, 1);
