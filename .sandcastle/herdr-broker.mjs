@@ -171,11 +171,18 @@ export function startHerdrBroker(options) {
     let paused = false;
     let pauseGen = 0;
     let held = null;
+    function refuseHeld(h, code, message) {
+      log(`REJECTED ${h.req?.method ?? "(no method)"} (${code}) id=${h.req?.id ?? "?"}`);
+      if (!h.client || h.client.destroyed) return;
+      rejectWith(h.client, h.req?.id, code, message);
+    }
     function pause() {
+      const h = held;
+      held = null;
+      if (h) refuseHeld(h, "paused", "broker paused (ladder engage): held report not forwarded");
       if (paused) return;
       paused = true;
       pauseGen++;
-      held = null;
       paneHeld = false;
       reportedSession = null;
       log("broker tier PAUSED (ladder engage, spec §5.2/§5.3) — container frames held, restore leg gated off");
@@ -433,8 +440,10 @@ export function startHerdrBroker(options) {
         return;
       }
       if (paused) {
+        const displaced = held;
         held = { req, params: result.params, client };
         log(`HELD ${method} state=${result.params.state ?? "-"} (broker paused — the fallback tier owns the row, spec §5.3)`);
+        if (displaced) refuseHeld(displaced, "superseded", "held report displaced by a newer report (latest-wins)");
         return;
       }
       await forwardAllowed(req, result.params, client);
