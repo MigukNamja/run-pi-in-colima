@@ -84,13 +84,13 @@ test("the wizard walks the colima steps, states duration and output, and runs th
   assert.match(nb, /exit 0/, "the runbook branch is informational (exit 0)");
 });
 
-test("the workflow is workflow_dispatch-only and never leaks into the offline contract", () => {
+test("the workflow keeps the manual trigger plus a nightly schedule and never leaks into the offline contract", () => {
   const w = workflow();
   const t = readFileSync(TEST_YML, "utf8");
   assert.match(w, /^on:\n  workflow_dispatch:\n/m, "manual trigger present");
+  assert.match(w, /^  schedule:\n    - cron: "17 3 \* \* \*"$/m, "nightly cron present — the real-docker smoke runs unattended (reverses the #195 dispatch-only choice)");
   assert.ok(!/pull_request/.test(w), "no pull_request trigger — a new file must not re-shape CI");
   assert.ok(!/^  push:/m.test(w), "no push trigger");
-  assert.ok(!/schedule:/.test(w), "no nightly cron (optional per the issue; dispatch-only by choice, cost + flake avoided)");
   assert.ok(!/secrets\./.test(w), "no secrets consumed — the smoke generates its own key material");
   assert.match(w, /permissions:\n  contents: read\n/, "read-only permissions");
   assert.match(w, /bash test\/e2e\/smoke\.sh/, "the job runs the smoke");
