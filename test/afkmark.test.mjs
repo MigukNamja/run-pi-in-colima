@@ -142,7 +142,7 @@ test("#266 end-to-end with the real decorator: ▶ ISSUE banner crosses the pipe
   const mapfile = join(mapdir, "titles.tsv");
   writeFileSync(mapfile, "264\tFused-marker banner lands live (tracker)\n");
   const awkw = spawnSync("awk", ["-W", "interactive", "BEGIN{exit 0}"], { input: "", encoding: "utf8" });
-  const wflag = awkw.status === 0 ? "-W interactive" : "";
+  const wflag = awkw.status === 0 && awkw.stderr === "" ? "-W interactive" : "";
   const p = spawn("sh", ["-c", `node "$1" | awk ${wflag} -v mode=select -v titlemap="$2" -f "$3"`, "sh", AFKMARK, mapfile, AWKLOG], {
     stdio: ["pipe", "pipe", "pipe"],
   });

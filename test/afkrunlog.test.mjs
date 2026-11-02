@@ -147,6 +147,83 @@ test("#320 the watcher traps TERM to a clean exit and the teardown kill is kill 
   assert.ok(teardownAt > watcherAt, "the teardown kill must fire only while kill -0 still accepts the watcher PID (the watcher usually self-exits once the tail is killed)");
 });
 
+/**
+ * Seam: #322 — a warn-but-exit-0 awk (gawk on the mawk-style flush flag) must
+ * never be handed the flag: the source-time probe adopts it only when the
+ * probe is silent AND exits 0. The stub delegates to the real awk resolved on
+ * the unstubbed PATH (absolute — no recursion) and reproduces the exact CI
+ * warning. These tests assert the SILENCE contract ONLY — never drain timing
+ * or flush latency: on a flag-rejecting host the delegation target may hold
+ * pipe output (the mawk failure mode), and conflating the classes makes the
+ * test host-fragile.
+ */
+function awkWarnStub(dir) {
+  const real = spawnSync("bash", ["-c", "command -v awk"], { encoding: "utf8" }).stdout.trim();
+  assert.ok(real, "the delegation target (the unstubbed PATH's awk) must resolve");
+  const stubDir = join(dir, "stubbin");
+  mkdirSync(stubDir);
+  writeFileSync(join(stubDir, "awk"), [
+    "#!/usr/bin/env bash",
+    `real=${JSON.stringify(real)}`,
+    "pending=\"\"",
+    "noise=0",
+    "args=()",
+    "for a in \"$@\"; do",
+    "  if [[ -n $pending ]]; then",
+    "    if [[ \"$a\" == \"interactive\" ]]; then noise=1; pending=\"\"; continue; fi",
+    "    args+=(\"$pending\")",
+    "    pending=\"\"",
+    "  fi",
+    "  if [[ \"$a\" == \"-W\" ]]; then pending=\"-W\"; continue; fi",
+    "  args+=(\"$a\")",
+    "done",
+    "[[ -n $pending ]] && args+=(\"$pending\")",
+    "if [[ $noise -eq 1 ]]; then",
+    "  cat >&2 <<'EOF'",
+    "awk: option `-W interactive' unrecognized, ignored",
+    "EOF",
+    "fi",
+    "exec \"$real\" \"${args[@]}\"",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  return stubDir;
+}
+
+test("#322 the flush probe adopts the flag only when the probe awk is silent AND exits 0 — a warn-but-exit-0 awk keeps the chains flag-less and the launcher's stderr empty", () => {
+  const dir = makeSandbox();
+  try {
+    const stubDir = awkWarnStub(dir);
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "rc=0",
+      "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log || rc=$?",
+      'printf \'rc=%s\\n\' "$rc"',
+      "afkrunlog_cleanup",
+      "",
+    ].join("\n");
+    const r = run(dir, script, { PATH: `${stubDir}:${process.env.PATH}` });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.equal(r.stderr, "", `a warn-but-exit-0 awk must never be handed the flag — the warning must not reach the launcher's stderr: ${r.stderr}`);
+    assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#322 an explicitly set AFKRUNLOG_AWK_W is adopted without probing — even on an awk the probe would reject", () => {
+  const dir = makeSandbox();
+  try {
+    const stubDir = awkWarnStub(dir);
+    const script = `rc=0; afk_run_logged out.log bin/lib/afklog.awk titles.tsv bash -c ${JSON.stringify("exit 0")} || rc=$?; printf 'rc=%s\\n' "$rc"`;
+    const r = run(dir, script, { PATH: `${stubDir}:${process.env.PATH}`, AFKRUNLOG_AWK_W: "-W interactive" });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
+    assert.match(r.stderr, /^awk: option `-W interactive' unrecognized, ignored$/m, `the override must reach awk unprobed — the stub's warning is the host-independent proof the flag was passed: ${r.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#320 a pair-less watcher killed mid-poll-cycle dies silently and leaves the child's rc untouched", () => {
   const dir = makeSandbox();
   try {

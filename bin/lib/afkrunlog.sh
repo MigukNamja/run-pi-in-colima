@@ -3,7 +3,7 @@ AFKRUNLOG_POLLS="${AFKRUNLOG_POLLS:-1200}"
 AFKRUNLOG_DRAIN_TRIES="${AFKRUNLOG_DRAIN_TRIES:-10}"
 AFKRUNLOG_DRAIN_TICK="${AFKRUNLOG_DRAIN_TICK:-0.1}"
 AFKRUNLOG_AWK_W="${AFKRUNLOG_AWK_W-}"
-if [[ -z "$AFKRUNLOG_AWK_W" ]] && awk -W interactive 'BEGIN{exit 0}' </dev/null 2>/dev/null; then
+if [[ -z "$AFKRUNLOG_AWK_W" ]] && _rl_probe_err="$(awk -W interactive 'BEGIN{exit 0}' </dev/null 2>&1)" && [[ -z "$_rl_probe_err" ]]; then
   AFKRUNLOG_AWK_W="-W interactive"
 fi
 AFKRUNLOG_WORK=""
