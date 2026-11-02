@@ -30,7 +30,7 @@ if [ -z "$GITLEAKS_BIN" ] && [ -x "$HOME/.local/bin/gitleaks" ]; then
   GITLEAKS_BIN="$HOME/.local/bin/gitleaks"
 fi
 
-if [ -z "$GITLEAKS_BIN" ]; then
+if [ -z "$GITLEAKS_BIN" ] || ! "$GITLEAKS_BIN" version >/dev/null 2>&1; then
   # Arch-aware install hint (#235): the sandbox containers are aarch64, and
   # the old x64-only hint handed them a tarball whose binary cannot execute
   # (Exec format error) with a checksum that matches no arm64 artifact. Both
@@ -50,7 +50,7 @@ if [ -z "$GITLEAKS_BIN" ]; then
       ;;
   esac
   {
-    echo "gitleaks-gate: agentic commit blocked — gitleaks is not installed."
+    echo "gitleaks-gate: agentic commit blocked — gitleaks is not installed or not usable."
     if [ -n "$GL_ASSET" ]; then
       echo "  Install (checksum-verified, pinned v8.30.1, $GL_ARCH):"
       echo "    mkdir -p ~/.local/bin && curl -sSfL -o /tmp/gl.tgz \\"

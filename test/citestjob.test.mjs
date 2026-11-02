@@ -169,3 +169,27 @@ test("the printed install hint is arch-aware: the pinned pair follows uname -m (
   assert.ok(!unknown.stderr.includes("linux_x64") && !unknown.stderr.includes("linux_arm64"),
     "an unpinned arch must not be handed a pinned asset it cannot run");
 });
+
+test("a present-but-unusable gitleaks binary gets the same checksum-verified install instruction (#299)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "brokenhleb-"));
+  try {
+    const stubBin = join(dir, "bin");
+    mkdirSync(stubBin);
+    writeFileSync(join(stubBin, "uname"), "#!/bin/sh\necho x86_64\n", { mode: 0o755 });
+    writeFileSync(join(stubBin, "gitleaks"), "this is not a binary\n", { mode: 0o755 });
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const r = spawnSync("bash", [HOOK], {
+      env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, PI_CODING_AGENT: "1" },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 1, "a broken gitleaks must still block (fail-closed)");
+    assert.match(r.stderr, /gitleaks is not installed or not usable/, "the broken binary must surface as unusable");
+    assert.match(r.stderr, /checksum-verified/, "the install instruction must print, as for a missing binary");
+    assert.match(r.stderr, new RegExp("gitleaks_8\\.30\\.1_linux_x64\\.tar\\.gz"));
+    assert.ok(r.stderr.includes("551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"),
+      "the matching pinned sha256 must print");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

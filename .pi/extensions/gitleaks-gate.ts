@@ -6,9 +6,12 @@
  *
  *  1. Pre-scan: runs .githooks/pre-commit (the single source of gate logic)
  *     against the staged index before the commit command executes. Fast,
- *     clear feedback with an actionable block reason instead of a raw hook
- *     error. Applies to commit/--amend, merge/rebase/cherry-pick --continue
- *     (conflict resolutions are staged before --continue runs).
+ *     clear feedback: the hook's failure is classified (missing/broken
+ *     gitleaks, banned comments, secret finding, anything else) and the
+ *     block reason names the matching cause and remediation instead of
+ *     labeling every failure a secret-scan failure (#299). Applies to
+ *     commit/--amend, merge/rebase/cherry-pick --continue (conflict
+ *     resolutions are staged before --continue runs).
  *
  *  2. Cherry-pick incoming-rev scan: `git cherry-pick` fires NO git hook
  *     (verified against git 2.34+ behavior), so the gate scans the incoming
@@ -118,6 +121,14 @@ export default function (pi: ExtensionAPI) {
 					{ timeout: 60_000 },
 				);
 				if (scan.code !== 0) {
+					if (/gitleaks is not installed/.test(`${scan.stderr ?? ""}\n${scan.stdout ?? ""}`)) {
+						return {
+							block: true,
+							reason:
+								"gitleaks gate: cherry-pick blocked — gitleaks is missing or broken, so the incoming-rev scan could not run.\n" +
+								"Fix: install gitleaks (the pre-commit hook prints a checksum-verified install instruction when it is absent), then retry.",
+						};
+					}
 					return {
 						block: true,
 						reason:
@@ -138,14 +149,70 @@ export default function (pi: ExtensionAPI) {
 
 		if (result.code === 0) return undefined;
 
+		const verdict = classifyHookFailure(result.code, result.stdout, result.stderr);
 		return {
 			block: true,
 			reason:
-				`gitleaks gate: commit blocked — staged content failed the secret scan (exit ${result.code}).\n` +
-				(trimTail(result.stderr || result.stdout) ? `${trimTail(result.stderr || result.stdout)}\n` : "") +
-				"Fix: remove the secret from staged changes, or if it is a benign fixture, add a scoped [[allowlists]] entry to .gitleaks.toml. Then retry.",
+				`${verdict.lead}\n` +
+				(verdict.headline ? `${verdict.headline}\n` : "") +
+				verdict.fix,
 		};
 	});
+}
+
+export type FailureKind = "missing-gitleaks" | "banned-comments" | "secret" | "other";
+
+export interface HookFailureVerdict {
+	kind: FailureKind;
+	lead: string;
+	headline: string;
+	fix: string;
+}
+
+/** Classify a failed pre-scan by the hook's own output shapes, so the block
+ *  reason names the real cause (#299). .githooks/pre-commit prints "gitleaks
+ *  is not installed" for a missing or unusable binary; nocomments.mjs prints
+ *  "nocomments: N comment(s)" for banned-comment findings; gitleaks prints
+ *  "leaks found: N" (plus Finding/RuleID/Fingerprint fields under --verbose)
+ *  when it actually finds secrets. Anything else keeps the hook's own output
+ *  as the headline. Classification order mirrors the hook's own gate order. */
+export function classifyHookFailure(
+	code: number,
+	stdout: string | undefined,
+	stderr: string | undefined,
+): HookFailureVerdict {
+	const raw = `${stderr ?? ""}\n${stdout ?? ""}`;
+	const headline = trimTail(raw);
+	if (/gitleaks is not installed/.test(raw)) {
+		return {
+			kind: "missing-gitleaks",
+			lead: "gitleaks gate: commit blocked — gitleaks is missing or broken, so the secret scan could not run.",
+			headline,
+			fix: "Fix: install gitleaks with the checksum-verified instruction above, then retry. Do not bypass the gate.",
+		};
+	}
+	if (/\bnocomments: \d+ comment/.test(raw)) {
+		return {
+			kind: "banned-comments",
+			lead: "gitleaks gate: commit blocked — the comment gate found banned comment syntax on lines this commit adds.",
+			headline,
+			fix: "Fix: strip the banned comment(s) — rationale belongs in the commit message, GLOSSARY.md, or docs/adr/. A kept-form comment is restored only via the gate's pinned allowlist (bin/lib/nocomments.mjs); never bypass the gate.",
+		};
+	}
+	if (/leaks found: [1-9]\d*/.test(raw) || /(^|\n)\s*(Finding|RuleID|Fingerprint):/.test(raw)) {
+		return {
+			kind: "secret",
+			lead: `gitleaks gate: commit blocked — staged content failed the secret scan (exit ${code}).`,
+			headline,
+			fix: "Fix: remove the secret from staged changes, or if it is a benign fixture, add a scoped [[allowlists]] entry to .gitleaks.toml. Then retry.",
+		};
+	}
+	return {
+		kind: "other",
+		lead: `gitleaks gate: commit blocked — the pre-commit hook failed (exit ${code}).`,
+		headline,
+		fix: "Fix: address the failure shown in the hook output above, then retry.",
+	};
 }
 
 /** Pull the rev arguments out of a `git cherry-pick ...` command. */

@@ -494,7 +494,7 @@ function withHookSandbox(fn) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(stub, { recursive: true });
   copyFileSync(TOOL, join(dir, "bin", "lib", "nocomments.mjs"));
-  writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nif [ \"$1\" = version ]; then echo stub-gitleaks; exit 0; fi\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
   try {
     return fn(dir, g, stub);
   } finally {
