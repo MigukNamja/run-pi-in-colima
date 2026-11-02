@@ -135,5 +135,5 @@ phase_interactive_build() {
     info "  npx @ai-hero/sandcastle docker build-image"
     return 0
   fi
-  IMAGE_SMOKE=smoke_interactive image_ensure "$IMAGE" "$DF" .sandcastle/entrypoint.sh .sandcastle/.image-build-hash .sandcastle/.pi-state 0
+  IMAGE_SMOKE=smoke_interactive image_ensure "$IMAGE" "$DF" .sandcastle/entrypoint.sh .sandcastle/.image-build-hash .sandcastle/.pi-state 0 ""
 }

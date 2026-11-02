@@ -190,7 +190,8 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
     assert.match(dc[10], /^docker rm sandcastle-hold-probe/, "11. stop-path probe: cleanup");
     assert.match(dc[11], /^docker run --rm --entrypoint pi .* list/, "12. pi list probe");
     assert.equal(npxCalls(repo).length, 1, "exactly one build");
-    assert.match(npxCalls(repo)[0], /docker build-image --dockerfile \.sandcastle\/Dockerfile --image-name sandcastle:c4fixture/, "the dockerfile must be explicit through image_ensure");
+    assert.ok(!npxCalls(repo)[0].includes("--dockerfile"), "the installer builds the default .sandcastle/ context — the rendered Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative, and --dockerfile would flip the context to the repo root (#283's regression)");
+    assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/, "the tag must stay explicit through image_ensure");
     assert.ok(!dc.some((l) => /docker rmi|builder prune/.test(l)), "fresh pi-state must take the PLAIN build path (no cache defeat, #153)");
     const seq = [
       "Building image sandcastle:c4fixture",

@@ -95,6 +95,6 @@ launcher_ensure_image() {
   if [[ "$kind" == afk ]]; then
     IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
   else
-    image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
+    image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD" ""
   fi
 }

@@ -592,7 +592,8 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
   const body = lib.slice(lib.indexOf("image_ensure() {"), lib.indexOf("pi_state_packages() {", lib.indexOf("image_ensure() {")));
   assert.ok(body.includes('image_up_to_date "$img" "$hashf" "$h"'), "the hash gate must compare against the caller's hash file");
   assert.ok(/pi_state_fresh "\$pistate" "\$manifest" \|\| drifted=1/.test(body), "pi drift must be detected beside the hash gate (ADR-0011), never folded into it");
-  assert.ok(body.includes('image_build_maybe_forced "$img" "$force" "$df"'), "the build must go through the forced/plain dispatcher with the dockerfile passed through");
+  assert.ok(body.includes('local builddf="${7-$2}"'), "the build dockerfile defaults to the hashed one, and the no-colon expansion keeps an explicitly EMPTY 7th arg empty (the interactive slice's default-context sentinel)");
+  assert.ok(body.includes('image_build_maybe_forced "$img" "$force" "$builddf"'), "the build must go through the forced/plain dispatcher with the build dockerfile passed through");
   const buildAt = body.indexOf("image_build_maybe_forced");
   const hashWriteAt = body.indexOf('image_hash_write "$hashf"');
   const stateWriteAt = body.indexOf('pi_state_write "$pistate"');
@@ -605,8 +606,8 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
 test("#283: the five call sites delegate the decision to image_ensure with their own image shape", () => {
   const read = (p) => readFileSync(resolve(import.meta.dirname, "..", p), "utf8");
   assert.match(read("bin/lib/launcherlib.sh"),
-    /image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD"/,
-    "the interactive preflight must delegate verbatim");
+    /image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD" ""/,
+    "the interactive preflight must delegate verbatim, with an EMPTY build dockerfile — the default .sandcastle/ context the rendered Dockerfile's COPY paths are written for");
   assert.match(read("bin/lib/launcherlib.sh"),
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD"/,
     "the AFK preflight must delegate and pick the shared credential-matrix smoke battery");
@@ -616,8 +617,8 @@ test("#283: the five call sites delegate the decision to image_ensure with their
     assert.ok(!src.includes("image_hash_write"), `${tpl} must not write the hash itself (ADR-0007)`);
   }
   assert.match(read("bin/lib/interactivebuild.sh"),
-    /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0/,
-    "the installer must delegate (its probe battery rides IMAGE_SMOKE)");
+    /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0 ""/,
+    "the installer must delegate (its probe battery rides IMAGE_SMOKE) with the same empty build dockerfile as the launcher");
   assert.match(read("bin/lib/afkslice.sh"),
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMAGE_AFK" "\$AFK_DF" \.sandcastle\/entrypoint\.sh "\$HASH_FILE_AFK" "\$PISTATE_AFK" 0/,
     "the AFK slice must delegate with the same state files as the launcher");
@@ -669,6 +670,21 @@ test("#283 image_ensure: a stale hash builds, runs the smoke battery, then write
     assert.equal(readFileSync(join(dir, "hashf"), "utf8"), ensureHash(dir) + "\n", "the hash must be committed after the verified build");
     assert.equal(readFileSync(join(dir, "pistate"), "utf8"), "pi-core 1.2.3\n", "the pi-state manifest must be committed after the build");
     assert.match(r.stdout, /wrote hashf \+ pistate \(next run skips the build\)\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#283 image_ensure: an explicitly EMPTY build dockerfile keeps the default .sandcastle/ context (the interactive slice's shape)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
+  try {
+    ensureFixture(dir);
+    writeFileSync(join(dir, "hashf"), "stale\n");
+    writeFileSync(join(dir, "pistate"), "pi-core 1.2.3\n");
+    const r = run(dir, 'IMAGE_SMOKE= image_ensure img df epi hashf pistate 0 ""');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --image-name img"],
+      "no --dockerfile: the CLI builds <cwd>/.sandcastle as the context — the rendered interactive Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

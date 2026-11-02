@@ -77,6 +77,7 @@ image_smoke_afk() {
 
 image_ensure() {
   local img="$1" df="$2" epi="${3:-}" hashf="$4" pistate="${5:-}" rebuild="${6:-0}"
+  local builddf="${7-$2}"
   local h manifest="" drifted=0 force
   h="$(image_hash_compute "$df" ${epi:+"$epi"})" \
     || { printf 'ERROR: image hash compute failed on %s — cannot decide rebuild freshness; check the file and hashing tools, then re-run.\n' "$df" >&2; exit 1; }
@@ -97,7 +98,7 @@ image_ensure() {
     pi_state_diff "$pistate" "$manifest"
   fi
   printf '==> Building image %s (dockerfile: %s)…\n' "$img" "$df"
-  image_build_maybe_forced "$img" "$force" "$df"
+  image_build_maybe_forced "$img" "$force" "$builddf"
   if [[ -n "${IMAGE_SMOKE:-}" ]]; then
     declare -F "$IMAGE_SMOKE" >/dev/null 2>&1 \
       || { printf 'ERROR: IMAGE_SMOKE names no smoke battery: %s\n' "$IMAGE_SMOKE" >&2; exit 1; }
