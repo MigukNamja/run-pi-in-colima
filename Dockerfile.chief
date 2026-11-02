@@ -262,8 +262,7 @@ RUN printf '%s\n' \
       'skill_sync' \
       'ts_join >/dev/null 2>&1 &' \
       'if [ -r /proc/self/fd/0 ]; then exec 3<&0; else exec 3</dev/null; fi' \
-      'if [ -t 0 ]; then stty rows 40 cols 100 2>/dev/null || true; fi' \
-      'FM_BACKEND=herdr pi <&3 &' \
+      'FM_BACKEND=herdr pi --mode rpc <&3 &' \
       'pid=$!' \
       'wait "$pid"' \
       'st=$?' \

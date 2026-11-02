@@ -215,6 +215,8 @@ Read the stream until the run settles. **Pass:** the prompt is accepted, crew-sp
 - **On fail:** stop — the fallback is #290's shipped pty hold (last-landed validated state); the failure output comes back to #294 for the owner's call.
 - **Agent-facing rule (an AFK-run pickup):** if phase-0 evidence is not already on #294, the run's **only** deliverable is this runbook re-posted as a comment + a stop-and-report request for the owner — **never driver code**. The gate's whole point is not building what the smoke kills.
 
+**Executed 2026-11-02 — evidence and verdict on [#294]:** smoke-1 passed; the no-rebuild premise did not survive contact. Smoke-2 voided twice over: (1) the one-liner's instant stdin EOF *is* the orderly shutdown request — it disposed the just-started async prompt (the `turn_end … could not resolve the persisted assistant entry ID` frame is pi's dispose bookkeeping; the run's session file holds zero assistant entries); (2) post-payload-swap (§A1.7) an exec'd rpc pi is a second firstmate session — read-only under the fleet lock, structurally unable to spawn crew. The crew probe rides §A1.7's interim channel against the container's primary pi.
+
 ### A1.6 Acceptance criteria (the implementation ticket's contract)
 
 All seven criteria are **host-side** (owner-run or a host-privileged session — A1.5's operator constraint); the implementing agent's deliverable is the code + offline tests + this runbook, with acceptance evidence pasted from the host.
@@ -228,3 +230,13 @@ All seven criteria are **host-side** (owner-run or a host-privileged session —
 7. The #290 regression set still passes: tier-2b authenticated dial, audit ALLOW/DENY lines, tailnet join/leave, `status` heartbeat probes.
 
 **Explicitly out of A1's scope (named upgrades, not v1):** a `get_state` rpc-responsiveness probe in the `status` heartbeat (container-running already implies rpc-live via A1.4.6, so the upgrade is evidence-grade, not liveness-critical); command arbitration between concurrent prompters; supervisor rungs for the driver (D1 ladder).
+
+### A1.7 Interim slice — the payload swap before the driver (owner decision on #294, 2026-11-02)
+
+The crew probe is structurally unreachable while the TUI hold is the container's primary pi (the smoke proved it: firstmate's fleet lock makes every exec'd second session read-only), so the owner ratified landing the **payload swap first**, probing the crew against the real container, and building the socket/verb driver only after that probe passes. The interim diverges from the driver end-state on three named points, deliberately:
+
+- **The run flags keep `-i`:** `docker run -d -i` (no `-t`) — the fd-guard `exec 3<&0` stays as the hold mechanism: nobody writes the daemon-held stdin, so pi never sees EOF (A1.0's hold row, tty-free variant). §A1.2's "drops `-i -t`" is the driver shape, where the driver owns pi's stdio.
+- **The teardown stays TERM → bounded wait (≤5s) → SIGKILL:** the wrapper does not own pi's stdin write side, so it cannot send the rpc EOF — the EOF-shutdown job belongs to the driver (§A1.3). A1.6 #4 accepts "orderly or bounded backstop" for this interim.
+- **The event sink is the json-file log driver:** pi's stdout is protocol JSONL into `docker logs` (drained continuously by dockerd — the backpressure law holds), with rotation pinned (`max-size=10m`, `max-file=3`). §A1.4 invariant 3's driver-side sink formalizes this later.
+
+**The interim drive channel is `docker attach`:** the container's main stdio *is* pi's protocol stream now — `docker attach --sig-proxy=false chief`, paste one JSONL frame, read the stream, detach with the detach keys. The daemon-held stdin survives an attach client disconnect (the property the #290 attach surface validated), so a probe client leaving never EOFs pi — and if that proves false in-container, the container exits and the heartbeat catches it: stop-and-report, not adaptation. The §A1.5 exec one-liner is void post-swap twice over (instant-EOF abort; second-session lock) and stands as the pre-swap phase-0 evidence on #294.

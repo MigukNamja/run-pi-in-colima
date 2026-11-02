@@ -91,3 +91,15 @@ test("integration rule 2 and out-of-scope boundaries stand in the spec", () => {
   assert.match(md, /never replaces it|never replaces the AFK/, "the Chief is additive");
   assert.match(md, /#251/, "v2 adoption research stays out of v1");
 });
+
+test("A1.7 interim slice: the payload-swap divergences are recorded and the voided smoke one-liner is annotated (#294)", () => {
+  const md = spec();
+  assert.match(md, /A1\.7 Interim slice/, "the interim slice has a named home in the contract");
+  assert.match(md, /`docker run -d -i` \(no `-t`\)/, "the interim run flags recorded — a reviewer cannot 'correct' them back to the pty shape");
+  assert.match(md, /fd-guard `exec 3<&0` stays/, "the hold mechanism recorded");
+  assert.match(md, /TERM → bounded wait \(≤5s\) → SIGKILL/, "the interim teardown recorded — the EOF shutdown belongs to the driver");
+  assert.match(md, /rotation pinned \(`max-size=10m`, `max-file=3`\)/, "the interim event sink + rotation recorded");
+  assert.match(md, /docker attach --sig-proxy=false/, "the interim drive channel recorded");
+  assert.match(md, /second firstmate session/, "the A1.5 annotation names the post-swap lock fact");
+  assert.match(md, /zero assistant entries/, "the A1.5 annotation names the EOF-abort evidence");
+});

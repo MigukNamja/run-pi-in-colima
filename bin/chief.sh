@@ -203,8 +203,11 @@ chief_container_exists() {
 
 chief_docker_run_args() {
   local args=(
-    -d -i -t --name "$CHIEF_CONTAINER"
+    -d -i --name "$CHIEF_CONTAINER"
     --restart no
+    --log-driver json-file
+    --log-opt max-size=10m
+    --log-opt max-file=3
     -v "$CHIEF_VOLUME:$CHIEF_FM_HOME"
     -v "$CHIEF_ROOT/.sandcastle/pi-sessions:$CHIEF_SESSIONS_TARGET:ro"
     -e "FM_BACKEND=herdr"

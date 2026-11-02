@@ -74,7 +74,11 @@ test("Dockerfile.chief: runtime posture — non-root chief user, chief-owned pi 
   assert.match(text, /WORKDIR \/home\/chief\/firstmate/, "the primary session launches inside the firstmate clone (#245 gate Q1)");
   assert.ok(cmdIdx >= 0, "a CMD exists");
   assert.match(lines[cmdIdx], /CMD \["\/usr\/local\/bin\/chief-hold\.sh"\]/, "the CMD is the chief-hold.sh wrapper (ADR-0015: PID-1 tailnet join + pi child + stop-path teardown)");
-  assert.match(code, /FM_BACKEND=herdr pi/, "the wrapper pins the herdr backend on the pi child — not an env-var hope");
+  assert.match(code, /FM_BACKEND=herdr pi --mode rpc/, "the payload is the rpc pi (Amendment A1: tty-free, protocol-only stdout — the TUI hold is retired)");
+  assert.match(code, /pi --mode rpc <&3/, "pi's stdin is the held fd 3 — only pi ever reads it (§A1.7)");
+  assert.match(code, /exec 3<&0/, "the fd-guard stays in the interim — the daemon-held open stdin is the hold; nobody writes it, pi never sees EOF (§A1.7)");
+  assert.ok(!/stty/.test(code), "the stty guard retired with the pty — a line-discipline in front of JSONL is the A1.2 hazard");
+  assert.equal((code.match(/FM_BACKEND=herdr pi/g) || []).length, 1, "exactly one pi spawn in the wrapper — no respawn loop; pi-exit ⇒ container-exit ⇒ the heartbeat stays truthful");
   assert.ok(!/restart/i.test(text.replace(/^#.*$/gm, "")), "no auto-restart rung in the image — restart policy is the launcher's D1 call");
 });
 

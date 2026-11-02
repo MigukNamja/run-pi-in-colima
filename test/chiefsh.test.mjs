@@ -185,6 +185,11 @@ test("chief.sh start: key gate first, then token + proxy + docker run assembly (
   assert.equal(r.status, 0, `start failed: ${r.stderr}`);
 
   const args = runArgs(sb);
+  assert.match(args, /-d -i --name chief/, "tty-free rpc container: `-t` dropped (Amendment A1), `-i` kept — the daemon-held stdin is the interim hold (§A1.7)");
+  assert.ok(!/\s-t(\s|$)/.test(args) && !/--tty/.test(args), "no tty anywhere in the run args — a pty line-discipline in front of strict JSONL is the A1.2 hazard");
+  assert.match(args, /--log-driver json-file/, "pi's protocol stdout lands in the json-file log — the interim event sink (§A1.7)");
+  assert.match(args, /--log-opt max-size=10m/, "the protocol stream rotates — an unbounded json-file grows silently");
+  assert.match(args, /--log-opt max-file=3/, "rotation bound pinned");
   assert.match(args, /--name chief/, "single instance by docker fixed name (D2)");
   assert.match(args, /--restart no/, "manual-start lifecycle — no auto-restart rung (D1)");
   assert.match(args, /-v chief-home:\/home\/chief/, "FM_HOME lives on the chief-home volume (D2)");
