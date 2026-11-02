@@ -24,6 +24,7 @@ export const FEED_TAIL_BYTES = 8 * 1024;
 export const FEED_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const FEED_CAP_BYTES = 256 * 1024;
 export const CENSUS_SLA_MS = 3000;
+export const UPSTREAM_TIMEOUT_MS = 5000;
 
 
 export function constantTimeEqual(a, b) {
@@ -34,6 +35,10 @@ export function constantTimeEqual(a, b) {
 
 export function generateToken() {
   return crypto.randomBytes(32).toString("hex");
+}
+
+export function errorFrameLine(id, code, message) {
+  return `${JSON.stringify({ id: id ?? "?", error: { code, ...(message ? { message } : {}) } })}\n`;
 }
 
 
@@ -218,6 +223,7 @@ export function startChiefProxy({
   census,
   maxConnections = DEFAULT_MAX_CONNECTIONS,
   maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
+  upstreamTimeoutMs = UPSTREAM_TIMEOUT_MS,
   log = () => {},
 } = {}) {
   const censusFn = census || defaultCensus();
@@ -251,16 +257,16 @@ export function startChiefProxy({
           if (errKind) resolveFrame({ line, error: errKind });
           else resolveFrame({ line, error: null });
         };
-        const guard = setTimeout(() => finish("", "upstream_timeout"), 5000);
+        const guard = setTimeout(
+          () => finish(errorFrameLine(frame?.id, "upstream_timeout", `no reply within ${upstreamTimeoutMs}ms`), "upstream_timeout"),
+          upstreamTimeoutMs,
+        );
         guard.unref?.();
         const up = net.createConnection(socketPath);
         up.write(`${JSON.stringify(frame)}\n`);
         up.on("error", (e) => {
           log(`upstream dial FAILED (${e.code || e.message}) — relaying error frame`);
-          finish(
-            `${JSON.stringify({ id: frame?.id ?? "?", error: { code: "upstream_failed", message: String(e.code || e.message) } })}\n`,
-            "upstream_failed",
-          );
+          finish(errorFrameLine(frame?.id, "upstream_failed", String(e.code || e.message)), "upstream_failed");
         });
         let buf = "";
         up.on("data", (d) => {
@@ -269,13 +275,13 @@ export function startChiefProxy({
           if (nl < 0) return;
           finish(buf.slice(0, nl + 1));
         });
-        up.on("end", () => finish(""));
+        up.on("end", () => finish(errorFrameLine(frame?.id, "upstream_failed", "upstream closed without a reply"), "upstream_failed"));
       });
     }
 
     function rejectWith(client, reqId, code, message) {
       if (client.destroyed) return;
-      client.write(`${JSON.stringify({ id: reqId ?? "?", error: { code, ...(message ? { message } : {}) } })}\n`);
+      client.write(errorFrameLine(reqId, code, message));
     }
 
     function rejectAndClose(client, reqId, code, message) {

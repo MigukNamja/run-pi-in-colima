@@ -125,6 +125,8 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **report-class call** — A herdr RPC in the observation surface — `pane.report_agent`, `pane.report_agent_session`, `pane.report_metadata`, `pane.release_agent` — the only call class the chief proxy forwards. Command-class calls (anything that drives a pane) are structurally unreachable through it. Source: secure-herdr-channel spec Appendix A ask 2; chief-bridge spec §3.
 
+**error frame** — The synthesized reply a relay (herdr broker, chief proxy) sends when an upstream call cannot produce herdr's own ack: one newline-terminated `{ id, error: { code, message? } }` JSON line, built by the relay's single `errorFrameLine` constructor (shared by the refusal paths and by every upstream-failure path). Every finished request gets exactly one reply frame — never silence: dial failure and a clean upstream end-of-stream without a reply relay `upstream_failed`; a hung upstream past the enforced reply deadline (5 s) relays `upstream_timeout`. A timed-out or EOF'd state report counts as NOT accepted upstream, so resume reporting stays gated. Source: #298.
+
 **universe feed** — The read-only composite document firstmate pulls (at startup and on demand — the repo never pushes into its context): the herdr pane census via the report-class proxy plus recent `.sandcastle/pi-sessions/` transcript tails (last 40 lines / 8 KiB, 24 h window, 256 KiB cap per pull). Read scope: the census read surface and `.sandcastle/pi-sessions/*` through its read-only mount, nothing more — no host main tree, no working checkouts, no `.env`, no keys; they are absent from the container by construction. Source: chief-bridge spec §7.
 
 ---

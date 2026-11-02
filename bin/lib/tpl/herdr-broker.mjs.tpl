@@ -10,6 +10,7 @@ export const ALLOWED_STATES = new Set(["idle", "working", "blocked", "unknown"])
 export const STRIPPED_KEYS = ["agent_session_id", "agent_session_path", "resume_argv"];
 export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
+export const UPSTREAM_TIMEOUT_MS = 5000;
 
 
 export const CONTAINER_SESSION_DIR = "/home/agent/workspace/.sandcastle/pi-sessions";
@@ -103,6 +104,10 @@ export function constantTimeEqual(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
+export function errorFrameLine(id, code, message) {
+  return `${JSON.stringify({ id: id ?? "?", error: { code, ...(message ? { message } : {}) } })}\n`;
+}
+
 export function sanitizeReport(raw, { paneId, source, agent, nextSeq, requireState = false }) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ok: false, reason: "params must be an object" };
@@ -138,6 +143,7 @@ export function startHerdrBroker(options) {
     sessionPollMs = 2000,
     maxConnections = DEFAULT_MAX_CONNECTIONS,
     maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
+    upstreamTimeoutMs = UPSTREAM_TIMEOUT_MS,
     onUpstreamFailure,
     log = () => {},
   } = options || {};
@@ -273,11 +279,9 @@ export function startHerdrBroker(options) {
           },
         });
         let accepted = false;
-        if (resp) {
-          try {
-            accepted = !JSON.parse(resp)?.error;
-          } catch {
-          }
+        try {
+          accepted = !JSON.parse(resp)?.error;
+        } catch {
         }
         if (accepted && pauseGen !== genAtClaim) {
           log(
@@ -287,9 +291,7 @@ export function startHerdrBroker(options) {
           reportedSession = session;
           log(`RESUME session reported: session=${session} container=${containerId} seq=${seq} bytes=${resume.bytes} (${reason})`);
         } else {
-          log(
-            `RESUME session report DEFERRED (upstream ${resp ? "error" : "no response"}) seq=${seq} — retries on the session poll`,
-          );
+          log(`RESUME session report DEFERRED (upstream error) seq=${seq} — retries on the session poll`);
         }
       } finally {
         metaInFlight = false;
@@ -311,9 +313,7 @@ export function startHerdrBroker(options) {
     }
 
     function rejectWith(client, reqId, code, message) {
-      client.write(
-        `${JSON.stringify({ id: reqId ?? "?", error: { code, ...(message ? { message } : {}) } })}\n`,
-      );
+      client.write(errorFrameLine(reqId, code, message));
     }
 
     function handleHello(line, client) {
@@ -350,16 +350,17 @@ export function startHerdrBroker(options) {
           }
           resolveFrame(line);
         };
-        const guard = setTimeout(() => finish(""), 5000);
+        const guard = setTimeout(
+          () => finish(errorFrameLine(frame?.id, "upstream_timeout", `no reply within ${upstreamTimeoutMs}ms`)),
+          upstreamTimeoutMs,
+        );
         guard.unref?.();
         const up = net.createConnection(socketPath);
         up.write(`${JSON.stringify(frame)}\n`);
         up.on("error", (e) => {
           log(`upstream dial FAILED (${e.code || e.message}) — relaying error frame`);
           onUpstreamFailure?.(String(e.code || e.message));
-          finish(
-            `${JSON.stringify({ id: frame?.id ?? "?", error: { code: "upstream_failed", message: String(e.code || e.message) } })}\n`,
-          );
+          finish(errorFrameLine(frame?.id, "upstream_failed", String(e.code || e.message)));
         });
         let buf = "";
         up.on("data", (d) => {
@@ -368,20 +369,18 @@ export function startHerdrBroker(options) {
           if (nl < 0) return;
           finish(buf.slice(0, nl + 1));
         });
-        up.on("end", () => finish(""));
+        up.on("end", () => finish(errorFrameLine(frame?.id, "upstream_failed", "upstream closed without a reply")));
       });
     }
 
     async function forwardAllowed(req, params, client) {
       const resp = await forwardUpstream({ ...req, params });
-      if (resp && !client.destroyed) client.write(resp);
+      if (!client.destroyed) client.write(resp);
       if (req.method === "pane.report_agent" && !paneHeld) {
         let accepted = false;
-        if (resp) {
-          try {
-            accepted = !JSON.parse(resp)?.error;
-          } catch {
-          }
+        try {
+          accepted = !JSON.parse(resp)?.error;
+        } catch {
         }
         if (accepted) {
           paneHeld = true;

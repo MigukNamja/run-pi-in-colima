@@ -19,6 +19,7 @@ import {
   buildUniverseFeed,
   chiefProbe,
   constantTimeEqual,
+  errorFrameLine,
   startChiefProxy,
 } from "../bin/lib/chief-proxy.mjs";
 
@@ -467,6 +468,73 @@ test("chiefProbe: a listening-but-silent proxy burns the SLA and fails closed (s
     silent.close();
     silent.closeAllConnections?.();
   }
+});
+
+test("#298: a hung upstream resolves the pending request with the computed upstream_timeout error frame, never silence", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefxtimeout-"));
+  const auditPath = join(dir, "chief-audit.log");
+  const hung = join(dir, "hung.sock");
+  const hungServer = net.createServer((client) => {
+    client.on("data", () => {});
+    client.on("error", () => {});
+  });
+  await new Promise((res) => hungServer.listen(hung, res));
+  try {
+    const proxy = await startChiefProxy({ socketPath: hung, auditPath, token: TOKEN_A, upstreamTimeoutMs: 250, log: () => {} });
+    assert.ok(proxy);
+    try {
+      const c = feedClient(proxy.port, TOKEN_A);
+      await c.connect();
+      const r = await c.request("t1", "pane.report_agent", { pane_id: "chief-crew-scout", agent: "pi", state: "working" });
+      assert.equal(r.id, "t1", "the error frame answers the pending request's own id");
+      assert.equal(r.error?.code, "upstream_timeout", "the computed upstream_timeout error is relayed, not dropped");
+      assert.match(r.error.message, /250ms/, "the message names the enforced reply deadline");
+      c.destroy();
+    } finally {
+      proxy.stop();
+    }
+  } finally {
+    hungServer.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#298: a clean upstream end-of-stream resolves the pending request with an upstream_failed error frame, never silence", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefxeof-"));
+  const auditPath = join(dir, "chief-audit.log");
+  const eof = join(dir, "eof.sock");
+  const eofServer = net.createServer((client) => {
+    client.on("data", () => client.end());
+    client.on("error", () => {});
+  });
+  await new Promise((res) => eofServer.listen(eof, res));
+  try {
+    const proxy = await startChiefProxy({ socketPath: eof, auditPath, token: TOKEN_A, log: () => {} });
+    assert.ok(proxy);
+    try {
+      const c = feedClient(proxy.port, TOKEN_A);
+      await c.connect();
+      const r = await c.request("e1", "pane.report_agent", { pane_id: "chief-crew-scout", agent: "pi", state: "working" });
+      assert.equal(r.id, "e1");
+      assert.equal(r.error?.code, "upstream_failed", "same error class as the dial-failure path");
+      assert.match(r.error.message, /closed without a reply/);
+      c.destroy();
+    } finally {
+      proxy.stop();
+    }
+  } finally {
+    eofServer.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#298: errorFrameLine is the one error-frame constructor — id passthrough, optional message, one wire line", () => {
+  assert.deepEqual(JSON.parse(errorFrameLine("m9", "cap_exceeded")), { id: "m9", error: { code: "cap_exceeded" } });
+  assert.deepEqual(JSON.parse(errorFrameLine(undefined, "upstream_timeout", "no reply")), {
+    id: "?",
+    error: { code: "upstream_timeout", message: "no reply" },
+  });
+  assert.ok(errorFrameLine("x", "y").endsWith("\n"), "newline-terminated for the NDJSON relay");
 });
 
 test("shapes: CREW_PANE_RE admits exactly the chief-crew namespace; token compare is digest-constant-time; the report-class surface is exactly the four Appendix-A methods", () => {
