@@ -21,6 +21,7 @@ CHIEF_SESSIONS_TARGET="/sandcastle/pi-sessions"
 CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"
 CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}"
 CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}"
+CHIEF_START_LIVENESS_SECS="${CHIEF_START_LIVENESS_SECS:-2}"
 CHIEF_AUDIT_FRESHNESS_MS="${CHIEF_AUDIT_FRESHNESS_MS:-86400000}"
 
 chief_info()  { printf '%s\n' "[chief] $*"; }
@@ -233,6 +234,27 @@ chief_docker_run_args() {
   printf '%s\n' "${args[@]}"
 }
 
+chief_start_liveness_gate() {
+  sleep "$CHIEF_START_LIVENESS_SECS"
+  local liveness
+  if liveness="$(docker container inspect -f '{{.State.Running}}' "$CHIEF_CONTAINER" 2>/dev/null)" && [[ $liveness == true ]]; then
+    chief_audit "lifecycle.start" "container:$CHIEF_CONTAINER proxy:$(cat "$chief_proxy_portfile")" "ALLOW"
+    chief_info "chief started — container '$CHIEF_CONTAINER' + proxy alive; 'bin/chief.sh status' is the heartbeat, not 'docker ps'."
+    return 0
+  fi
+  chief_audit "lifecycle.start" "container:$CHIEF_CONTAINER" "DENY"
+  if [[ ${liveness:-} == false ]]; then
+    mkdir -p "$CHIEF_LOGS_DIR"
+    docker logs "$CHIEF_CONTAINER" >"$CHIEF_LOGS_DIR/chief-start-failure.log" 2>&1 || true
+    printf '%s\n' "── container log tail (the boot failure is in here) ──" >&2
+    docker logs --tail 20 "$CHIEF_CONTAINER" >&2 2>&1 || true
+    docker rm -f "$CHIEF_CONTAINER" >/dev/null 2>&1 || true
+    chief_proxy_stop
+    chief_die "container '$CHIEF_CONTAINER' died within the start liveness window (${CHIEF_START_LIVENESS_SECS}s) — the chief did not start; proxy reaped, container removed, no half-started chief. Full logs: $CHIEF_LOGS_DIR/chief-start-failure.log"
+  fi
+  chief_die "could not confirm liveness of '$CHIEF_CONTAINER' (docker inspect gave no answer) — nothing torn down; 'bin/chief.sh status' is the heartbeat, 'bin/chief.sh stop' clears the way for a re-run."
+}
+
 chief_start() {
   local a
   for a in "$@"; do
@@ -248,13 +270,13 @@ chief_start() {
     chief_die "chief proxy already running — 'stop' first (a start on a live proxy would orphan the old token)."
   fi
   chief_preflight
+  [[ $CHIEF_START_LIVENESS_SECS =~ ^[0-9]+([.][0-9]+)?$ ]] || chief_die "CHIEF_START_LIVENESS_SECS='$CHIEF_START_LIVENESS_SECS' is not a number of seconds — set it to e.g. 2, then re-run."
   chief_build_if_needed
   chief_proxy_start
   local args=() line
   while IFS= read -r line; do args+=("$line"); done <<<"$(chief_docker_run_args)"
   if docker run "${args[@]}"; then
-    chief_audit "lifecycle.start" "container:$CHIEF_CONTAINER proxy:$(cat "$chief_proxy_portfile")" "ALLOW"
-    chief_info "chief started — container '$CHIEF_CONTAINER' + proxy alive; 'bin/chief.sh status' is the heartbeat, not 'docker ps'."
+    chief_start_liveness_gate
   else
     chief_audit "lifecycle.start" "container:$CHIEF_CONTAINER" "DENY"
     chief_proxy_stop

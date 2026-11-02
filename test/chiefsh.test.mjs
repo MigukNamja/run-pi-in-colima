@@ -34,6 +34,7 @@ printf '%s\\n' "$*" >>"$STATE/calls.log"
 case "$1" in
   info) exit 0 ;;
   container)
+    if [ -f "$STATE/inspect-flakes" ]; then exit 1; fi
     if [ "$2" = inspect ]; then
       if [ -f "$STATE/container" ]; then
         if [ -n "\${INSPECT_FMT:-}" ]; then true; fi
@@ -57,7 +58,8 @@ case "$1" in
     shift
     printf '%s\\n' "$*" >"$STATE/last-run-args"
     if [ -f "$STATE/run-fails" ]; then rm -f "$STATE/last-run-args"; exit 1; fi
-    touch "$STATE/container" "$STATE/running"
+    touch "$STATE/container"
+    if [ ! -f "$STATE/die-after-run" ]; then touch "$STATE/running"; fi
     exit 0 ;;
   rm)
     rm -f "$STATE/container" "$STATE/running"
@@ -71,7 +73,7 @@ case "$1" in
       fi
     fi
     exit 0 ;;
-  logs) echo "container-logs-stub" ;;
+  logs) echo "container-logs-stub"; echo "chief-reconcile failed: reconcile refusal (die-after-run fixture, #307 shape)" ;;
   stop) exit 0 ;;
   exec)
     case "$*" in
@@ -114,6 +116,7 @@ exit 0
     CHIEF_LOGS_DIR: join(sc, "logs"),
     CHIEF_BUILD_ARGS: "",
     CHIEF_CENSUS_CMD: "printf census-ok",
+    CHIEF_START_LIVENESS_SECS: "0",
   };
   const cleanup = () => rmSync(root, { recursive: true, force: true });
   t?.after?.(cleanup);
@@ -522,6 +525,66 @@ test("chief.sh restart re-keys the scoped token (fresh 256-bit per start, §5)",
   const t2 = /-e HERDR_BROKER_TOKEN=([0-9a-f]{64})/.exec(runArgs(sb))?.[1];
   assert.ok(t1 && t2, "both starts minted a token");
   assert.notEqual(t1, t2, "the token is re-keyed per start — restart re-keys (spec §5)");
+  runVerb(sb, "stop");
+});
+
+test("chief.sh start: liveness is verified before the success banner (#308)", (t) => {
+  const sb = makeSandbox(t);
+  const r = runVerb(sb, "start");
+  assert.equal(r.status, 0, `start failed: ${r.stderr}`);
+  const calls = readFileSync(join(sb.state, "calls.log"), "utf8");
+  assert.match(calls, /container inspect -f .*State\.Running.* chief/, "docker run is followed by a liveness inspect");
+  assert.match(r.stdout, /chief started/, "a verified-alive container still reads the success banner");
+  runVerb(sb, "stop");
+});
+
+test("chief.sh start: a container that dies within the liveness window reads a start FAILURE — banner never prints, the #307 log line reaches stderr (#308)", (t) => {
+  const sb = makeSandbox(t);
+  writeFileSync(join(sb.state, "die-after-run"), "");
+  const r = runVerb(sb, "start");
+  assert.equal(r.status, 1, `the start must fail, not banner: ${r.stdout} ${r.stderr}`);
+  assert.ok(!/chief started/.test(r.stdout), "never a success banner for a container that died");
+  assert.match(r.stderr, /chief-reconcile failed/, "the #307 shape: the container's own log line lands in start's stderr");
+  assert.match(r.stderr, /died within the start liveness window/, "the refusal names the liveness gate");
+  assert.ok(!existsSync(join(sb.chiefDir, "proxy.pid")), "the proxy was reaped — no half-started chief");
+  assert.ok(!existsSync(join(sb.state, "container")), "the dead container was removed — the next start needs no manual stop");
+  const flog = join(sb.logs, "chief-start-failure.log");
+  assert.ok(existsSync(flog), "the full container log is preserved for the post-mortem");
+  assert.match(readFileSync(flog, "utf8"), /chief-reconcile failed/);
+  const audit = readFileSync(join(sb.logs, "chief-audit.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const startLine = audit.find((o) => o.action_class === "lifecycle.start");
+  assert.ok(startLine, "the failed start is audited");
+  assert.equal(startLine.decision, "DENY", "a dead container is never audited ALLOW");
+
+  rmSync(join(sb.state, "die-after-run"));
+  const retry = runVerb(sb, "start");
+  assert.equal(retry.status, 0, `a clean re-start after the failure needs no manual stop: ${retry.stderr}`);
+  runVerb(sb, "stop");
+});
+
+test("chief.sh start: a non-numeric CHIEF_START_LIVENESS_SECS is refused named, before docker run (#308)", (t) => {
+  const sb = makeSandbox(t);
+  const env = { ...sb.env, CHIEF_START_LIVENESS_SECS: "soon" };
+  const r = spawnSync("bash", [CHIEF_SH, "start"], { env, encoding: "utf8", timeout: 30000 });
+  assert.notEqual(r.status, 0, "garbage in the liveness knob must not surface as a bare sleep error");
+  assert.match(r.stderr, /CHIEF_START_LIVENESS_SECS/, "the refusal names the knob");
+  assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
+});
+
+test("chief.sh start: an inspect that gives no answer fails the start WITHOUT tearing down — a daemon flake must never rm a live chief (#308)", (t) => {
+  const sb = makeSandbox(t);
+  writeFileSync(join(sb.state, "inspect-flakes"), "");
+  const r = runVerb(sb, "start");
+  assert.equal(r.status, 1, `the start must fail unconfirmed: ${r.stdout} ${r.stderr}`);
+  assert.ok(!/chief started/.test(r.stdout), "no success banner without a confirmed liveness");
+  assert.match(r.stderr, /could not confirm liveness/, "the refusal names the unconfirmed gate");
+  assert.match(r.stderr, /nothing torn down/);
+  assert.ok(existsSync(join(sb.state, "container")), "the container was NOT removed — a flaked inspect must never destroy a possibly-live chief");
+  assert.ok(existsSync(join(sb.chiefDir, "proxy.pid")), "the proxy was NOT reaped — a live chief keeps its report channel");
+  const audit = readFileSync(join(sb.logs, "chief-audit.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const startLine = audit.find((o) => o.action_class === "lifecycle.start");
+  assert.equal(startLine.decision, "DENY", "an unconfirmed start is audited DENY");
+  rmSync(join(sb.state, "inspect-flakes"));
   runVerb(sb, "stop");
 });
 
