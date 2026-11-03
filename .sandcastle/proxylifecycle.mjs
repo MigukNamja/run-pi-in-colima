@@ -385,18 +385,19 @@ export async function startProxyLifecycle(opts = {}) {
   runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
   try {
     runDocker([
-      "run", "-d",
+      "create",
       "--name", containerName,
       "--network", networkName,
       "--network-alias", NETWORK_ALIAS,
       "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`,
       "--label", `${PROXY_LABEL_START}=${started}`,
       "--add-host", "host.docker.internal:host-gateway",
-      "-v", `${cfgPath}:/usr/local/etc/haproxy/haproxy.cfg:ro`,
       "--env-file", join(storeDir, "provider-keys.env"),
       store.image ?? HAPROXY_IMAGE,
       "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
     ]);
+    runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
+    runDocker(["start", containerName]);
     await waitUntilRunning(runDocker, containerName);
   } catch (e) {
     try {
