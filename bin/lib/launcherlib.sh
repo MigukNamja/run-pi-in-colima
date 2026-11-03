@@ -62,13 +62,20 @@ launcher_stage_name() {
 
 launcher_preflight() {
   ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
+  local PROXY_STORE_DIR="${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"
   command -v docker >/dev/null 2>&1 || launcher_die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
   docker info >/dev/null 2>&1 || launcher_die "docker daemon unreachable — is colima running? (colima start)"
   nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/${BASH_SOURCE[1]##*/}"
   env_check_permissions "$ENVF"
-  env_require_provider_keys "$ENVF" "$@"
-  env_require_key "$ENVF" GH_TOKEN
-  env_assert_key_agreement "$MODELS" "$@"
+  if [[ -f "$PROXY_STORE_DIR/providers.json" ]]; then
+    node .sandcastle/proxylifecycle.mjs check --store-dir "$PROXY_STORE_DIR" \
+      || launcher_die "credential-proxy store invalid at $PROXY_STORE_DIR — re-run bin/migrate-proxy-stage1.sh (it repairs or rebuilds the store)"
+    env_require_key "$ENVF" GH_TOKEN
+  else
+    env_require_provider_keys "$ENVF" "$@"
+    env_require_key "$ENVF" GH_TOKEN
+    env_assert_key_agreement "$MODELS" "$@"
+  fi
 }
 
 launcher_ensure_image() {

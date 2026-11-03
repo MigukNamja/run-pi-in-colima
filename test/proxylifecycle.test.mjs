@@ -1,0 +1,431 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import {
+  DEFAULT_PORT_BASE,
+  HAPROXY_IMAGE,
+  KEYLESS_SENTINEL,
+  NETWORK_ALIAS,
+  assignPorts,
+  deriveStoreFromModels,
+  haproxyConfig,
+  isLocalUpstream,
+  loadKeys,
+  loadStore,
+  migrate,
+  parseEnvText,
+  proxyModelsDoc,
+  reapOrphans,
+  startProxyLifecycle,
+} from "../.sandcastle/proxylifecycle.mjs";
+
+const MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs");
+
+const FIXTURE_MODELS = {
+  providers: {
+    greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", api: "openai-completions", apiKey: "${GREENPT_API_KEY}", models: [{ id: "glm-5.3-flash" }] },
+    kapitsa: { baseUrl: "http://host.docker.internal:8001/v1", api: "openai-completions", apiKey: "${KAPITSA_API_KEY}", models: [{ id: "qwen3-27b" }] },
+    splash: { baseUrl: "http://host.docker.internal:8001/v1", api: "openai-completions", apiKey: KEYLESS_SENTINEL, models: [{ id: "splash" }] },
+    tensorx: { baseUrl: "https://api.tensorx.example/v1", api: "openai-completions", apiKey: "${TENSORX_API_KEY}", models: [{ id: "tx-1" }] },
+  },
+};
+
+const FIXTURE_ENV = [
+  "GREENPT_API_KEY=sk-greenpt-real",
+  "KAPITSA_API_KEY=sk-kapitsa-real",
+  "TENSORX_API_KEY=sk-tensorx-real",
+  "GH_TOKEN=gho-github-token",
+  "TAILSCALE_AUTHKEY=tskey-auth-real",
+  "",
+].join("\n");
+
+function tempDir(prefix) {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+function writeModels(dir, doc = FIXTURE_MODELS) {
+  const p = join(dir, "models.json");
+  writeFileSync(p, JSON.stringify(doc, null, 2) + "\n");
+  return p;
+}
+
+function writeEnv(dir, text = FIXTURE_ENV) {
+  const p = join(dir, ".env");
+  writeFileSync(p, text, { mode: 0o600 });
+  return p;
+}
+
+test("parseEnvText: comments, blanks, quotes, malformed lines", () => {
+  const env = parseEnvText("# leading comment\n\nFOO=bar\n  SPACED = spaced value \nQUOTED=\"double val\"\nSQ='single'\nNOEQUALSIGN\n=emptykey\nTAIL=x\n");
+  assert.deepEqual(env, { FOO: "bar", SPACED: "spaced value", QUOTED: "double val", SQ: "single", TAIL: "x" });
+});
+
+test("isLocalUpstream: local hostname shapes vs remote", () => {
+  assert.equal(isLocalUpstream("http://host.docker.internal:8001/v1"), true);
+  assert.equal(isLocalUpstream("http://localhost:8000/v1"), true);
+  assert.equal(isLocalUpstream("http://127.0.0.1:8000/v1"), true);
+  assert.equal(isLocalUpstream("http://10.1.2.3:8000/v1"), true);
+  assert.equal(isLocalUpstream("http://192.168.4.9:8000/v1"), true);
+  assert.equal(isLocalUpstream("http://172.20.0.5:8000/v1"), true);
+  assert.equal(isLocalUpstream("https://api.eu.greenpt.ai/v1"), false);
+  assert.equal(isLocalUpstream("http://172.15.0.5:8000/v1"), false);
+  assert.equal(isLocalUpstream("http://example.internal:8000/v1"), false);
+});
+
+test("assignPorts: alphabetical, sequential from base", () => {
+  assert.deepEqual(assignPorts(["kapitsa", "splash", "greenpt"], 9000), { greenpt: 9000, kapitsa: 9001, splash: 9002 });
+  assert.deepEqual(assignPorts(["a"], DEFAULT_PORT_BASE), { a: 8081 });
+});
+
+test("deriveStoreFromModels: env refs, sentinel, local flags, ports", () => {
+  const store = deriveStoreFromModels(FIXTURE_MODELS);
+  assert.equal(store.version, 1);
+  assert.deepEqual(store.providers.greenpt, { port: 8081, upstream: "https://api.eu.greenpt.ai/v1", apiKeyEnv: "GREENPT_API_KEY", local: false });
+  assert.deepEqual(store.providers.kapitsa, { port: 8082, upstream: "http://host.docker.internal:8001/v1", apiKeyEnv: "KAPITSA_API_KEY", local: true });
+  assert.deepEqual(store.providers.splash, { port: 8083, upstream: "http://host.docker.internal:8001/v1", apiKeyEnv: null, local: true });
+  assert.deepEqual(store.providers.tensorx, { port: 8084, upstream: "https://api.tensorx.example/v1", apiKeyEnv: "TENSORX_API_KEY", local: false });
+});
+
+test("deriveStoreFromModels: refusals", () => {
+  assert.throws(() => deriveStoreFromModels({ providers: { x: { baseUrl: "https://a/v1", apiKey: "sk-literal" } } }), /literal keys must never be copied/);
+  assert.throws(() => deriveStoreFromModels({ providers: { x: { apiKey: "${X_API_KEY}" } } }), /has no baseUrl/);
+  assert.throws(() => deriveStoreFromModels({ providers: {} }), /zero providers/);
+  assert.throws(() => deriveStoreFromModels({ providers: { x: { baseUrl: "not a url" } } }), /valid URL/);
+  const alreadyProxied = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+  alreadyProxied.providers.greenpt.baseUrl = `http://${NETWORK_ALIAS}:8081/v1`;
+  assert.throws(() => deriveStoreFromModels(alreadyProxied), /already points at the proxy/);
+});
+
+test("proxyModelsDoc: proxy baseUrls + sentinel, keyless untouched, unknown provider refused", () => {
+  const store = deriveStoreFromModels(FIXTURE_MODELS);
+  const out = proxyModelsDoc(FIXTURE_MODELS, store);
+  assert.equal(out.providers.greenpt.baseUrl, "http://llmproxy:8081/v1");
+  assert.equal(out.providers.greenpt.apiKey, KEYLESS_SENTINEL);
+  assert.equal(out.providers.kapitsa.baseUrl, "http://llmproxy:8082/v1");
+  assert.equal(out.providers.kapitsa.apiKey, KEYLESS_SENTINEL);
+  assert.equal(out.providers.splash.baseUrl, "http://llmproxy:8083/v1");
+  assert.equal(out.providers.splash.apiKey, KEYLESS_SENTINEL);
+  assert.equal(out.providers.tensorx.baseUrl, "http://llmproxy:8084/v1");
+  assert.equal(out.providers.tensorx.apiKey, KEYLESS_SENTINEL);
+  assert.equal(out.providers.greenpt.models[0].id, "glm-5.3-flash");
+  const partial = { providers: { greenpt: { ...FIXTURE_MODELS.providers.greenpt } } };
+  assert.throws(() => proxyModelsDoc(partial, deriveStoreFromModels({ providers: { kapitsa: FIXTURE_MODELS.providers.kapitsa } })), /no entry for provider 'greenpt'/);
+});
+
+test("haproxyConfig: unconditional normalize first, then encoded-separator deny, then method gate", () => {
+  const store = deriveStoreFromModels(FIXTURE_MODELS);
+  const cfg = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
+  const lines = cfg.split("\n").map((l) => l.trim());
+  const decodeIdx = lines.findIndex((l) => l === "http-request normalize-uri percent-decode-unreserved");
+  const structIdx = lines.findIndex((l) => l === "http-request normalize-uri merge-slashes dot-segment");
+  const encDenyIdx = lines.findIndex((l) => l.startsWith("http-request deny") && l.includes("(%2f|%5c)"));
+  assert.ok(decodeIdx >= 0, "percent-decode rule missing");
+  assert.ok(structIdx > decodeIdx, "structural normalize must run after decode");
+  assert.ok(encDenyIdx > structIdx, "encoded-separator deny must run after both normalizers");
+  for (const l of lines) {
+    if (l.startsWith("http-request normalize-uri")) assert.ok(!l.includes(" if "), "normalize rules must be unconditional");
+  }
+  assert.ok(lines.some((l) => l === "http-request deny deny_status 403 if !METH_POST !METH_GET"));
+  assert.ok(cfg.includes("!{ path_reg ^/v1/chat/completions$ }"));
+  assert.ok(cfg.includes("!{ path_reg ^/v1/completions$ }"));
+  assert.ok(cfg.includes("!{ path_reg ^/v1/models$ }"));
+  assert.ok(!cfg.includes("path_reg -i ^/"), "allowlists stay case-sensitive");
+});
+
+test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
+  const store = deriveStoreFromModels(FIXTURE_MODELS);
+  const cfg = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
+  const sections = ("\n" + cfg).split(/\n(?=listen )/).slice(1);
+  const blocks = {};
+  for (const section of sections) {
+    blocks[section.split("\n")[0].replace("listen ", "")] = section;
+  }
+  assert.deepEqual(Object.keys(blocks).sort(), ["p_greenpt", "p_kapitsa", "p_splash", "p_tensorx"]);
+  const greenpt = blocks.p_greenpt;
+  assert.ok(greenpt.includes("bind *:8081"));
+  assert.ok(greenpt.includes('http-request set-header Authorization "Bearer ${GREENPT_API_KEY}"'));
+  assert.ok(!greenpt.includes("del-header Authorization"));
+  assert.ok(greenpt.includes("http-request set-header Host api.eu.greenpt.ai"));
+  assert.ok(greenpt.includes("ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(api.eu.greenpt.ai)"));
+  assert.ok(greenpt.includes("!{ path_reg ^/v1/models$ }"));
+  assert.ok(!greenpt.includes("/health"), "remote GET allowlist must not include local-only paths");
+  const kapitsa = blocks.p_kapitsa;
+  assert.ok(kapitsa.includes('http-request set-header Authorization "Bearer ${KAPITSA_API_KEY}"'));
+  assert.ok(kapitsa.includes("http-request set-header Host host.docker.internal:8001"));
+  const serverLine = kapitsa.split("\n").find((l) => l.includes("server upstream"));
+  assert.ok(!/ssl/.test(serverLine), "local upstream must stay plain HTTP");
+  const splash = blocks.p_splash;
+  assert.ok(splash.includes("http-request del-header Authorization"));
+  assert.ok(splash.includes("http-request del-header x-api-key"));
+  assert.ok(!splash.includes("set-header Authorization"));
+  assert.ok(!/^#|^\s+#/m.test(cfg), "generated config must be comment-free");
+  const defaults = cfg.split("\n\n").find((b) => b.startsWith("defaults"));
+  assert.ok(defaults.includes("timeout client 10m") && defaults.includes("timeout server 10m") && defaults.includes("timeout connect 10s"));
+});
+
+test("haproxyConfig: missing key value refuses before generation", () => {
+  const store = deriveStoreFromModels(FIXTURE_MODELS);
+  assert.throws(() => haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" }), /needs KAPITSA_API_KEY/);
+});
+
+function fakeDocker(pairs = []) {
+  const calls = [];
+  const fn = (args) => {
+    const key = args.join(" ");
+    calls.push(args);
+    for (const [pattern, value] of pairs) {
+      if (key.includes(pattern)) {
+        if (value instanceof Error) throw value;
+        return value;
+      }
+    }
+    return "";
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test("loadStore/loadKeys: refusal shapes", () => {
+  const dir = tempDir("pl-store-");
+  try {
+    assert.throws(() => loadStore(dir), /run bin\/migrate-proxy-stage1\.sh/);
+    writeFileSync(join(dir, "providers.json"), "{not json");
+    assert.throws(() => loadStore(dir), /not valid JSON/);
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 2, providers: { a: { upstream: "https://x/v1", port: 8081 } } }));
+    assert.throws(() => loadStore(dir), /version-1 provider store/);
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 80 } } }));
+    assert.throws(() => loadStore(dir), /invalid port/);
+    assert.throws(() => loadKeys(dir), /run bin\/migrate-proxy-stage1\.sh/);
+    const keysFile = join(dir, "provider-keys.env");
+    writeFileSync(keysFile, "K=v\n", { mode: 0o644 });
+    assert.throws(() => loadKeys(dir), /not 0600/);
+    chmodSync(keysFile, 0o600);
+    writeFileSync(keysFile, "K=\n");
+    assert.throws(() => loadKeys(dir), /empty value/);
+    writeFileSync(keysFile, "K=v\n");
+    assert.deepEqual(loadKeys(dir), { K: "v" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("migrate: fresh migration moves keys into the store, proxies models.json, scopes .env, backs up", () => {
+  const dir = tempDir("pl-migrate-");
+  const storeDir = tempDir("pl-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    const plan = migrate({ modelsPath, envPath, storeDir });
+    assert.equal(plan.fresh, true);
+    assert.deepEqual(plan.providers, ["greenpt", "kapitsa", "splash", "tensorx"]);
+    assert.deepEqual(plan.removedEnvKeys, ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY"]);
+    const store = loadStore(storeDir);
+    assert.equal(store.providers.greenpt.upstream, "https://api.eu.greenpt.ai/v1");
+    const keys = loadKeys(storeDir);
+    assert.deepEqual(keys, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
+    for (const f of ["providers.json", "provider-keys.env"]) {
+      assert.equal(statSync(join(storeDir, f)).mode & 0o777, 0o600, `${f} must be 0600`);
+    }
+    const models = JSON.parse(readFileSync(modelsPath, "utf8"));
+    assert.equal(models.providers.greenpt.baseUrl, "http://llmproxy:8081/v1");
+    assert.equal(models.providers.greenpt.apiKey, KEYLESS_SENTINEL);
+    assert.equal(models.providers.kapitsa.baseUrl, "http://llmproxy:8082/v1");
+    assert.equal(models.providers.splash.baseUrl, "http://llmproxy:8083/v1");
+    assert.equal(models.providers.tensorx.baseUrl, "http://llmproxy:8084/v1");
+    const envAfter = readFileSync(envPath, "utf8");
+    assert.ok(!envAfter.includes("GREENPT_API_KEY"));
+    assert.ok(!envAfter.includes("TENSORX_API_KEY"));
+    assert.ok(envAfter.includes("GH_TOKEN=gho-github-token"));
+    assert.ok(envAfter.includes("TAILSCALE_AUTHKEY=tskey-auth-real"));
+    const backup = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
+    assert.ok(backup.includes("GREENPT_API_KEY=sk-greenpt-real"));
+    const plan2 = migrate({ modelsPath, envPath, storeDir });
+    assert.equal(plan2.fresh, false);
+    assert.equal(plan2.modelsRewritten, false);
+    assert.deepEqual(plan2.removedEnvKeys, []);
+    const envAgain = readFileSync(envPath, "utf8");
+    assert.ok(envAgain.includes("GH_TOKEN=gho-github-token"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("migrate: dry-run touches nothing", () => {
+  const dir = tempDir("pl-dry-");
+  const storeDir = tempDir("pl-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    const plan = migrate({ modelsPath, envPath, storeDir, dryRun: true });
+    assert.equal(plan.fresh, true);
+    assert.ok(!existsSync(join(storeDir, "providers.json")), "dry-run must not create the store");
+    assert.ok(readFileSync(envPath, "utf8").includes("GREENPT_API_KEY"));
+    assert.ok(!JSON.parse(readFileSync(modelsPath, "utf8")).providers.greenpt.baseUrl.includes("llmproxy"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("migrate: refusals — missing key, literal apiKey, provider absent from existing store", () => {
+  const dir = tempDir("pl-ref-");
+  const storeDir = tempDir("pl-store-");
+  try {
+    const partialEnv = writeEnv(dir, "GH_TOKEN=gho-x\nGREENPT_API_KEY=sk-real\n");
+    const modelsPath = writeModels(dir);
+    assert.throws(() => migrate({ modelsPath, envPath: partialEnv, storeDir }), /needs KAPITSA_API_KEY/);
+    assert.ok(!existsSync(join(storeDir, "providers.json")), "refused migration must not create the store");
+    const literalModels = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+    literalModels.providers.greenpt.apiKey = "sk-literal";
+    writeFileSync(modelsPath, JSON.stringify(literalModels, null, 2));
+    assert.throws(() => migrate({ modelsPath, envPath: partialEnv, storeDir }), /literal keys must never be copied/);
+    writeEnv(dir);
+    writeModels(dir);
+    migrate({ modelsPath, envPath: join(dir, ".env"), storeDir });
+    const extraModels = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+    extraModels.providers.newguy = { baseUrl: "https://new.example/v1", apiKey: "${NEW_API_KEY}" };
+    writeFileSync(modelsPath, JSON.stringify(extraModels, null, 2));
+    assert.throws(() => migrate({ modelsPath, envPath: join(dir, ".env"), storeDir }), /exists in models.json but not in the store/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("reapOrphans: age gate, running containers kept, occupied networks kept", () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const old = nowSec - 3600;
+  const fresh = nowSec - 60;
+  const docker = fakeDocker([
+    ["ps -a", `c-old|exited\nc-running|running\nc-fresh|exited\nc-nolabel|exited`],
+    ["inspect c-old --format", String(old)],
+    ["inspect c-fresh --format", String(fresh)],
+    ["inspect c-nolabel --format", ""],
+    ["network ls", "n-occupied\nn-free\nn-fresh"],
+    ["network inspect n-occupied --format {{index .Labels", String(old)],
+    ["network inspect n-free --format {{index .Labels", String(old)],
+    ["network inspect n-fresh --format {{index .Labels", String(fresh)],
+    ["network inspect n-occupied --format {{len .Containers}}", "1"],
+    ["network inspect n-free --format {{len .Containers}}", "0"],
+  ]);
+  const removed = reapOrphans({ docker, minAgeMs: 15 * 60_000 });
+  assert.deepEqual(removed.containers, ["c-old"]);
+  assert.deepEqual(removed.networks, ["n-free"]);
+  const joined = docker.calls.map((c) => c.join(" ")).join("\n");
+  assert.ok(joined.includes("rm -f c-old"));
+  assert.ok(!joined.includes("rm -f c-running"));
+  assert.ok(!joined.includes("rm -f c-fresh"), "fresh exited containers stay inside the age gate");
+  assert.ok(joined.includes("network rm n-free"));
+  assert.ok(!joined.includes("network rm n-occupied"));
+  assert.ok(!joined.includes("network rm n-fresh"));
+});
+
+test("reapOrphans: undated orphans are never reaped", () => {
+  const docker = fakeDocker([
+    ["ps -a", "c-undated|exited"],
+    ["inspect c-undated --format", ""],
+    ["network ls", "n-undated"],
+    ["network inspect n-undated --format {{index .Labels", ""],
+  ]);
+  const removed = reapOrphans({ docker, minAgeMs: 0 });
+  assert.deepEqual(removed.containers, []);
+  assert.deepEqual(removed.networks, []);
+});
+
+test("startProxyLifecycle: create, run, verify, teardown sequence", async () => {
+  const dir = tempDir("pl-life-");
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels(FIXTURE_MODELS), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\nKAPITSA_API_KEY=sk-kapitsa-real\nTENSORX_API_KEY=sk-tensorx-real\n", { mode: 0o600 });
+    const docker = fakeDocker([["inspect", "true"]]);
+    const life = await startProxyLifecycle({ storeDir, docker, noSignalHandlers: true });
+    try {
+      const joined = docker.calls.map((c) => c.join(" "));
+      assert.ok(joined.some((c) => c.startsWith("network create") && c.includes("runpi.credproxy=stage1") && c.includes("runpi.credproxy-start=")));
+      const runCall = joined.find((c) => c.startsWith("run -d"));
+      assert.ok(runCall, "sidecar run call missing");
+      assert.ok(runCall.includes("--network rpi-proxy-"), "sidecar must join the per-run network");
+      assert.ok(runCall.includes("--network-alias llmproxy"));
+      assert.ok(runCall.includes("--add-host host.docker.internal:host-gateway"));
+      assert.ok(runCall.includes("--env-file"));
+      assert.ok(runCall.includes(`${HAPROXY_IMAGE} haproxy -f /usr/local/etc/haproxy/haproxy.cfg -db`));
+      const volMatch = /-v ([^ ]+):\/usr\/local\/etc\/haproxy\/haproxy\.cfg:ro/.exec(runCall);
+      assert.ok(volMatch, "sidecar must ro-mount the generated config");
+      const cfgPath = volMatch[1];
+      const cfg = readFileSync(cfgPath, "utf8");
+      assert.ok(cfg.includes("listen p_greenpt"));
+      assert.ok(cfg.includes('set-header Authorization "Bearer ${GREENPT_API_KEY}"'));
+      assert.equal(life.network.startsWith("rpi-proxy-"), true);
+      assert.equal(life.container.startsWith("rpi-proxy-"), true);
+      assert.equal(life.baseUrlFor("kapitsa"), "http://llmproxy:8082/v1");
+      assert.throws(() => life.baseUrlFor("nope"), /no proxy route/);
+      const preTeardown = docker.calls.length;
+      await life.teardown();
+      await life.teardown();
+      const post = docker.calls.slice(preTeardown).map((c) => c.join(" "));
+      assert.equal(post.filter((c) => c.startsWith("rm -f rpi-proxy-")).length, 1, "teardown must be idempotent");
+      assert.ok(post.some((c) => c.startsWith("network rm rpi-proxy-")));
+      assert.ok(!existsSync(cfgPath), "temp config dir must be removed on teardown");
+    } catch (e) {
+      await life.teardown();
+      throw e;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("startProxyLifecycle: failed sidecar start cleans up network and container", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const docker = fakeDocker([["run -d", new Error("docker: image not found")]]);
+    await assert.rejects(() => startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }), /image not found/);
+    const joined = docker.calls.map((c) => c.join(" "));
+    assert.ok(joined.some((c) => c.startsWith("network create") && c.includes("rpi-proxy-")));
+    assert.ok(joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "failed start must remove the container if created");
+    assert.ok(joined.some((c) => c.startsWith("network rm rpi-proxy-")), "failed start must remove the network");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI: migrate, check, print-config, reap, usage", () => {
+  const dir = tempDir("pl-cli-");
+  const storeDir = tempDir("pl-cli-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    let r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("store created"));
+    assert.ok(r.stdout.includes("GREENPT_API_KEY, KAPITSA_API_KEY, TENSORX_API_KEY"));
+    r = spawnSync("node", [MODULE, "check", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("check OK: 4 provider"));
+    r = spawnSync("node", [MODULE, "print-config", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("listen p_greenpt"));
+    r = spawnSync("node", [MODULE, "reap"], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("reap: removed"));
+    r = spawnSync("node", [MODULE], { encoding: "utf8" });
+    assert.equal(r.status, 2);
+    r = spawnSync("node", [MODULE, "check", "--store-dir", join(tmpdir(), "pl-nope")], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("run bin/migrate-proxy-stage1.sh"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});

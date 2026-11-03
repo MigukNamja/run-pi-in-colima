@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
+import { startProxyLifecycle } from "./proxylifecycle.mjs";
 
 delete process.env.GREENPT_API_KEY;
 delete process.env.KAPITSA_API_KEY;
@@ -27,12 +28,14 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
+const PROXY = await startProxyLifecycle();
 const queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: configMounts }),
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: configMounts, network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
 });
+await PROXY.teardown();
 process.exit(queueResult.exitCode);

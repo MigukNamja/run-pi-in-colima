@@ -1,0 +1,500 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+
+export const PROXY_LABEL = "runpi.credproxy";
+export const PROXY_LABEL_STAGE = "stage1";
+export const PROXY_LABEL_START = "runpi.credproxy-start";
+export const NETWORK_ALIAS = "llmproxy";
+export const KEYLESS_SENTINEL = "no key required";
+export const HAPROXY_IMAGE = "haproxy:3.4-alpine";
+export const DEFAULT_STORE_DIR = join(homedir(), ".sandcastle-secrets");
+export const DEFAULT_PORT_BASE = 8081;
+export const REAP_MIN_AGE_MS = 15 * 60_000;
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.internal"]);
+
+const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions"];
+const ALLOWED_GET_PATHS = ["/v1/models"];
+const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
+
+export class ProxyConfigError extends Error {}
+
+export function parseEnvText(text) {
+  const out = {};
+  for (const rawLine of String(text ?? "").split("\n")) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.slice(1, -1);
+    }
+    if (key) out[key] = value;
+  }
+  return out;
+}
+
+export function isLocalUpstream(upstreamUrl) {
+  let host = "";
+  try {
+    host = new URL(upstreamUrl).hostname.toLowerCase();
+  } catch {
+    throw new ProxyConfigError(`upstream '${upstreamUrl}' is not a valid URL`);
+  }
+  if (LOCAL_HOSTNAMES.has(host)) return true;
+  return /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host);
+}
+
+export function assignPorts(providerNames, portBase = DEFAULT_PORT_BASE) {
+  const sorted = [...providerNames].sort();
+  const ports = {};
+  sorted.forEach((name, i) => {
+    ports[name] = portBase + i;
+  });
+  return ports;
+}
+
+export function deriveStoreFromModels(modelsDoc, opts = {}) {
+  const providers = modelsDoc?.providers;
+  if (!providers || typeof providers !== "object" || Array.isArray(providers)) {
+    throw new ProxyConfigError("models.json has no providers object");
+  }
+  const names = Object.keys(providers);
+  if (names.length === 0) throw new ProxyConfigError("models.json declares zero providers — nothing to proxy");
+  const ports = assignPorts(names, opts.portBase ?? DEFAULT_PORT_BASE);
+  const entries = {};
+  for (const name of names) {
+    const p = providers[name] ?? {};
+    if (typeof p.baseUrl !== "string" || !p.baseUrl) {
+      throw new ProxyConfigError(`provider '${name}' has no baseUrl — cannot pin an upstream`);
+    }
+    const apiKey = typeof p.apiKey === "string" ? p.apiKey : "";
+    let upstreamHost = "";
+    try {
+      upstreamHost = new URL(p.baseUrl).hostname;
+    } catch {
+      throw new ProxyConfigError(`provider '${name}' baseUrl '${p.baseUrl}' is not a valid URL`);
+    }
+    if (upstreamHost === NETWORK_ALIAS) {
+      throw new ProxyConfigError(`provider '${name}' baseUrl already points at the proxy (${NETWORK_ALIAS}) — models.json is already migrated; restore the original baseUrl or delete the store and re-derive from a pre-migration models.json`);
+    }
+    let apiKeyEnv = null;
+    if (apiKey && apiKey !== KEYLESS_SENTINEL) {
+      const m = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(apiKey);
+      if (!m) {
+        throw new ProxyConfigError(`provider '${name}' apiKey is neither an env reference nor the keyless sentinel — refusing (literal keys must never be copied)`);
+      }
+      apiKeyEnv = m[1];
+    }
+    entries[name] = {
+      port: ports[name],
+      upstream: p.baseUrl,
+      apiKeyEnv,
+      local: isLocalUpstream(p.baseUrl),
+    };
+  }
+  return {
+    version: 1,
+    image: opts.image ?? HAPROXY_IMAGE,
+    portBase: opts.portBase ?? DEFAULT_PORT_BASE,
+    providers: entries,
+  };
+}
+
+export function proxyModelsDoc(modelsDoc, store) {
+  const out = JSON.parse(JSON.stringify(modelsDoc));
+  for (const [name, p] of Object.entries(out.providers)) {
+    const entry = store.providers[name];
+    if (!entry) {
+      throw new ProxyConfigError(`store has no entry for provider '${name}' — re-derive the store or add the provider to it, then re-run migrate`);
+    }
+    p.baseUrl = `http://${NETWORK_ALIAS}:${entry.port}/v1`;
+    if (entry.apiKeyEnv) p.apiKey = KEYLESS_SENTINEL;
+  }
+  return out;
+}
+
+export function loadStore(storeDir = DEFAULT_STORE_DIR) {
+  const file = join(storeDir, "providers.json");
+  if (!existsSync(file)) {
+    throw new ProxyConfigError(`no provider store at ${file} — run bin/migrate-proxy-stage1.sh once (it moves the provider keys out of .sandcastle/.env into the store and pins the upstreams)`);
+  }
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new ProxyConfigError(`${file} is not valid JSON (${e.message})`);
+  }
+  if (!doc || typeof doc !== "object" || doc.version !== 1 || !doc.providers || typeof doc.providers !== "object") {
+    throw new ProxyConfigError(`${file} is not a version-1 provider store — re-derive it with bin/migrate-proxy-stage1.sh`);
+  }
+  const names = Object.keys(doc.providers);
+  if (names.length === 0) throw new ProxyConfigError(`${file} declares zero providers`);
+  for (const [name, entry] of Object.entries(doc.providers)) {
+    if (typeof entry?.upstream !== "string" || !entry.upstream) {
+      throw new ProxyConfigError(`${file}: provider '${name}' has no upstream`);
+    }
+    if (!Number.isInteger(entry?.port) || entry.port < 1024 || entry.port > 65535) {
+      throw new ProxyConfigError(`${file}: provider '${name}' has an invalid port`);
+    }
+  }
+  return doc;
+}
+
+export function loadKeys(storeDir = DEFAULT_STORE_DIR) {
+  const file = join(storeDir, "provider-keys.env");
+  if (!existsSync(file)) {
+    throw new ProxyConfigError(`no provider key file at ${file} — run bin/migrate-proxy-stage1.sh (it writes the keys there, 0600, outside the repo tree)`);
+  }
+  const mode = statSync(file).mode & 0o777;
+  if (mode !== 0o600) {
+    throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+  }
+  const keys = parseEnvText(readFileSync(file, "utf8"));
+  for (const [k, v] of Object.entries(keys)) {
+    if (!v) throw new ProxyConfigError(`${file}: ${k} has an empty value`);
+  }
+  return keys;
+}
+
+export function haproxyConfig(store, keys) {
+  const lines = [];
+  lines.push("global");
+  lines.push("  log stdout format raw local0");
+  lines.push("  maxconn 256");
+  lines.push("");
+  lines.push("defaults");
+  lines.push("  log global");
+  lines.push("  mode http");
+  lines.push("  option httplog");
+  lines.push("  option dontlognull");
+  lines.push("  timeout http-request 10s");
+  lines.push("  timeout connect 10s");
+  lines.push("  timeout client 10m");
+  lines.push("  timeout server 10m");
+  for (const [name, entry] of Object.entries(store.providers)) {
+    const upstream = new URL(entry.upstream);
+    const upstreamHost = upstream.hostname;
+    const upstreamPort = upstream.port || (upstream.protocol === "https:" ? "443" : "80");
+    const hostHeaderValue = upstream.port ? `${upstreamHost}:${upstream.port}` : upstreamHost;
+    const listenName = `p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+    const getPaths = entry.local ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS;
+    lines.push("");
+    lines.push(`listen ${listenName}`);
+    lines.push(`  bind *:${entry.port}`);
+    lines.push("  http-request normalize-uri percent-decode-unreserved");
+    lines.push("  http-request normalize-uri merge-slashes dot-segment");
+    lines.push("  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }");
+    lines.push("  http-request deny deny_status 403 if !METH_POST !METH_GET");
+    lines.push(`  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
+    lines.push(`  http-request deny deny_status 403 if METH_GET ${getPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
+    lines.push("  http-request del-header X-Forwarded-*");
+    lines.push(`  http-request set-header Host ${hostHeaderValue}`);
+    if (entry.apiKeyEnv) {
+      if (!keys || !keys[entry.apiKeyEnv]) {
+        throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
+      }
+      lines.push(`  http-request set-header Authorization "Bearer \${${entry.apiKeyEnv}}"`);
+    } else {
+      lines.push("  http-request del-header Authorization");
+      lines.push("  http-request del-header x-api-key");
+    }
+    if (entry.local) {
+      lines.push(`  server upstream ${upstreamHost}:${upstreamPort}`);
+    } else {
+      lines.push(`  server upstream ${upstreamHost}:${upstreamPort} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${upstreamHost})`);
+    }
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+function dockerCli(args) {
+  const r = spawnSync("docker", args, { encoding: "utf8" });
+  if (r.status !== 0) {
+    const err = new ProxyConfigError(`docker ${args[0]} failed: ${(r.stderr || r.stdout || "").trim()}`);
+    err.dockerArgs = args;
+    throw err;
+  }
+  return r.stdout ?? "";
+}
+
+function dockerOut(runDocker, args) {
+  try {
+    return runDocker(args);
+  } catch (e) {
+    return "";
+  }
+}
+
+function labelValue(runDocker, inspectArgs, labelPath, label) {
+  const out = dockerOut(runDocker, [...inspectArgs, "--format", `{{index ${labelPath} "${label}"}}`]).trim();
+  if (out === "") return Number.NaN;
+  const n = Number(out);
+  return Number.isFinite(n) ? n : Number.NaN;
+}
+
+export function reapOrphans(opts = {}) {
+  const runDocker = opts.docker ?? dockerCli;
+  const minAgeMs = opts.minAgeMs ?? REAP_MIN_AGE_MS;
+  const now = Date.now();
+  const removed = { containers: [], networks: [] };
+  const ps = dockerOut(runDocker, ["ps", "-a", "--filter", `label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--format", "{{.ID}}|{{.State}}"]);
+  for (const line of ps.split("\n")) {
+    if (!line.trim()) continue;
+    const [id, state] = line.split("|");
+    if (state === "running") continue;
+    const started = labelValue(runDocker, ["inspect", id], ".Config.Labels", PROXY_LABEL_START);
+    if (!Number.isFinite(started) || now / 1000 - started < minAgeMs / 1000) continue;
+    try {
+      runDocker(["rm", "-f", id]);
+      removed.containers.push(id);
+    } catch {
+    }
+  }
+  const nets = dockerOut(runDocker, ["network", "ls", "--filter", `label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--format", "{{.Name}}"]);
+  for (const name of nets.split("\n")) {
+    if (!name.trim()) continue;
+    const started = labelValue(runDocker, ["network", "inspect", name], ".Labels", PROXY_LABEL_START);
+    if (!Number.isFinite(started) || now / 1000 - started < minAgeMs / 1000) continue;
+    const members = dockerOut(runDocker, ["network", "inspect", name, "--format", "{{len .Containers}}"]).trim();
+    if (members === "0") {
+      try {
+        runDocker(["network", "rm", name]);
+        removed.networks.push(name);
+      } catch {
+      }
+    }
+  }
+  return removed;
+}
+
+function writeStore(storeDir, store, keys) {
+  mkdirSync(storeDir, { recursive: true });
+  chmodSync(storeDir, 0o700);
+  writeFileSync(join(storeDir, "providers.json"), JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
+  const keyLines = Object.entries(keys).map(([k, v]) => `${k}=${v}`);
+  writeFileSync(join(storeDir, "provider-keys.env"), keyLines.join("\n") + "\n", { mode: 0o600 });
+}
+
+export async function startProxyLifecycle(opts = {}) {
+  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const runDocker = opts.docker ?? dockerCli;
+  const store = loadStore(storeDir);
+  const keys = loadKeys(storeDir);
+  for (const [name, entry] of Object.entries(store.providers)) {
+    if (entry.apiKeyEnv && !keys[entry.apiKeyEnv]) {
+      throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${join(storeDir, "provider-keys.env")} — re-run bin/migrate-proxy-stage1.sh`);
+    }
+  }
+  const runId = randomUUID().slice(0, 8);
+  const networkName = `rpi-proxy-${runId}`;
+  const containerName = `rpi-proxy-${runId}`;
+  const started = String(Math.floor(Date.now() / 1000));
+  const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
+  chmodSync(configDir, 0o700);
+  const cfgPath = join(configDir, "haproxy.cfg");
+  writeFileSync(cfgPath, haproxyConfig(store, keys), { mode: 0o600 });
+
+  let tornDown = false;
+  const teardown = async () => {
+    if (tornDown) return;
+    tornDown = true;
+    try {
+      runDocker(["rm", "-f", containerName]);
+    } catch (e) {
+      process.stderr.write(`credproxy: sidecar removal failed (${e.message}) — the reaper collects it\n`);
+    }
+    try {
+      runDocker(["network", "rm", networkName]);
+    } catch (e) {
+      process.stderr.write(`credproxy: network removal failed (${e.message}) — the reaper collects it\n`);
+    }
+    try {
+      rmSync(configDir, { recursive: true, force: true });
+    } catch {
+    }
+  };
+
+  runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  try {
+    runDocker([
+      "run", "-d",
+      "--name", containerName,
+      "--network", networkName,
+      "--network-alias", NETWORK_ALIAS,
+      "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`,
+      "--label", `${PROXY_LABEL_START}=${started}`,
+      "--add-host", "host.docker.internal:host-gateway",
+      "-v", `${cfgPath}:/usr/local/etc/haproxy/haproxy.cfg:ro`,
+      "--env-file", join(storeDir, "provider-keys.env"),
+      store.image ?? HAPROXY_IMAGE,
+      "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
+    ]);
+    await waitUntilRunning(runDocker, containerName);
+  } catch (e) {
+    try {
+      runDocker(["rm", "-f", containerName]);
+    } catch {
+    }
+    try {
+      runDocker(["network", "rm", networkName]);
+    } catch {
+    }
+    try {
+      rmSync(configDir, { recursive: true, force: true });
+    } catch {
+    }
+    throw e;
+  }
+
+  if (!opts.noSignalHandlers && !process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) {
+    for (const sig of ["SIGINT", "SIGTERM"]) {
+      process.on(sig, () => {
+        void teardown();
+      });
+    }
+  }
+
+  return {
+    runId,
+    network: networkName,
+    container: containerName,
+    configDir,
+    ports: Object.fromEntries(Object.entries(store.providers).map(([name, entry]) => [name, entry.port])),
+    baseUrlFor: (name) => {
+      const entry = store.providers[name];
+      if (!entry) throw new ProxyConfigError(`no proxy route for provider '${name}'`);
+      return `http://${NETWORK_ALIAS}:${entry.port}/v1`;
+    },
+    teardown,
+  };
+}
+
+async function waitUntilRunning(runDocker, containerName, attempts = 6) {
+  for (let i = 0; i < attempts; i++) {
+    const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Running}}", containerName]).trim();
+    if (state === "true") return;
+    await sleep(500);
+  }
+  const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Status}}", containerName]).trim();
+  const logs = dockerOut(runDocker, ["logs", containerName]).slice(-2000);
+  throw new ProxyConfigError(`credproxy sidecar did not stay up (state: ${state || "unknown"}) — haproxy config or image problem:\n${logs}`);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function migrate(opts = {}) {
+  const modelsPath = opts.modelsPath;
+  const envPath = opts.envPath;
+  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const dryRun = !!opts.dryRun;
+  if (!modelsPath || !envPath) throw new ProxyConfigError("migrate needs --models and --env paths");
+  const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
+  const envText = readFileSync(envPath, "utf8");
+  const envMap = parseEnvText(envText);
+  const storeFile = join(storeDir, "providers.json");
+  let store;
+  let fresh = false;
+  let keys = {};
+  if (existsSync(storeFile)) {
+    store = loadStore(storeDir);
+    const storedKeys = loadKeys(storeDir);
+    for (const name of Object.keys(modelsDoc.providers ?? {})) {
+      if (!store.providers[name]) {
+        throw new ProxyConfigError(`provider '${name}' exists in models.json but not in the store — add it to ${storeFile} (upstream, port, apiKeyEnv, local) and re-run, or delete the store and re-derive`);
+      }
+    }
+    keys = storedKeys;
+  } else {
+    store = deriveStoreFromModels(modelsDoc, { image: opts.image, portBase: opts.portBase });
+    for (const [name, entry] of Object.entries(store.providers)) {
+      if (entry.apiKeyEnv && !envMap[entry.apiKeyEnv]) {
+        throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${envPath} — paste the real key (unquoted) first, then re-run`);
+      }
+      if (entry.apiKeyEnv) keys[entry.apiKeyEnv] = envMap[entry.apiKeyEnv];
+    }
+    fresh = true;
+  }
+  const proxiedModels = proxyModelsDoc(modelsDoc, store);
+  const envKeyNames = Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
+  const scopedEnvLines = envText.split("\n").filter((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) return true;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) return true;
+    const key = trimmed.slice(0, eq).trim();
+    return !envKeyNames.includes(key);
+  });
+  const plan = {
+    storeDir,
+    fresh,
+    dryRun,
+    providers: Object.keys(store.providers),
+    removedEnvKeys: envKeyNames.filter((k) => Boolean(envMap[k])),
+    modelsRewritten: JSON.stringify(proxiedModels) !== JSON.stringify(modelsDoc),
+  };
+  if (dryRun) return plan;
+  if (fresh) {
+    writeStore(storeDir, store, keys);
+  }
+  const envBackup = join(storeDir, ".env.pre-proxy.bak");
+  if (!existsSync(envBackup)) {
+    writeFileSync(envBackup, envText, { mode: 0o600 });
+  }
+  writeFileSync(modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(modelsPath).mode & 0o777 });
+  writeFileSync(envPath, scopedEnvLines.join("\n"), { mode: statSync(envPath).mode & 0o777 });
+  return plan;
+}
+
+function cli(argv) {
+  const [cmd, ...rest] = argv;
+  const flag = (name) => {
+    const i = rest.indexOf(`--${name}`);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  switch (cmd) {
+    case "migrate": {
+      const plan = migrate({
+        modelsPath: flag("models"),
+        envPath: flag("env"),
+        storeDir: flag("store-dir"),
+        dryRun: rest.includes("--dry-run"),
+        image: flag("image"),
+      });
+      process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
+      return 0;
+    }
+    case "check": {
+      const store = loadStore(flag("store-dir"));
+      loadKeys(flag("store-dir"));
+      process.stdout.write(`check OK: ${Object.keys(store.providers).length} provider(s) [${Object.keys(store.providers).join(", ")}]\n`);
+      return 0;
+    }
+    case "print-config": {
+      const store = loadStore(flag("store-dir"));
+      const keys = loadKeys(flag("store-dir"));
+      process.stdout.write(haproxyConfig(store, keys));
+      return 0;
+    }
+    case "reap": {
+      const removed = reapOrphans({});
+      process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
+      return 0;
+    }
+    default:
+      process.stderr.write("usage: proxylifecycle.mjs <migrate|check|print-config|reap> [--models PATH --env PATH --store-dir DIR --dry-run]\n");
+      return 2;
+  }
+}
+
+if (process.argv[1] && (process.argv[1].endsWith("proxylifecycle.mjs") || process.argv[1].endsWith("proxylifecycle"))) {
+  const rc = cli(process.argv.slice(2));
+  if (rc !== 0) process.exitCode = rc;
+}

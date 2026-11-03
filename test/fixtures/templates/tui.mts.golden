@@ -8,6 +8,7 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
+import { startProxyLifecycle } from "./proxylifecycle.mjs";
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -265,17 +266,19 @@ const tsPoll = () => {
 try { rmSync(TS_STATUS_FILE, { force: true }); } catch {  }
 tsPoll();
 
+const proxyLifecycle = await startProxyLifecycle();
 try {
   await interactive({
   name: "pi-tui",
   agent,
   branchStrategy: { type: "head" },
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts] }),
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts], network: proxyLifecycle.network }),
     hooks: piSyncHooks,
     env: passthroughEnv,
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
   });
 } finally {
+  await proxyLifecycle.teardown();
   herdrLadder?.stop();
   herdrBroker?.stop();
   if (tsPoller) clearTimeout(tsPoller);

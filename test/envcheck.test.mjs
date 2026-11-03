@@ -342,17 +342,19 @@ test("#126: env_assert_key_agreement refuses explicitly when node is absent (fai
 test("#126: both launcher templates call the shared preflight, which owns the module-check order — no hand-copied blocks", () => {
   const seq = [
     /env_check_permissions "\$ENVF"/,
+    /\[\[ -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
+    /node \.sandcastle\/proxylifecycle\.mjs check/,
     /env_require_provider_keys "\$ENVF" "\$@"/,
-    /env_require_key "\$ENVF" GH_TOKEN/,
     /env_assert_key_agreement "\$MODELS" "\$@"/,
   ];
   const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
   let last = -1;
   for (const re of seq) {
     const i = lib.search(re);
-    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → env_require_provider_keys → env_require_key GH_TOKEN → env_assert_key_agreement, in that order (missing: ${re})`);
+    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → proxy-store gate → proxylifecycle check → env_require_provider_keys → env_assert_key_agreement, in that order (missing: ${re})`);
     last = i;
   }
+  assert.ok((lib.match(/env_require_key "\$ENVF" GH_TOKEN/g) ?? []).length === 2, "GH_TOKEN must be required in both the proxy-store branch and the legacy branch");
   for (const tpl of [TPL_AFK, TPL_TUI]) {
     const src = readFileSync(tpl, "utf8");
     assert.ok(/launcher_preflight __PROVIDER_KEY_NAMES__/.test(src), `${tpl} must delegate the preflight to launcherlib (launcher_preflight __PROVIDER_KEY_NAMES__)`);
@@ -588,8 +590,9 @@ test("AFK launcher preflight gates via the module — the four module-owned chec
   let last = -1;
   for (const re of [
     /env_check_permissions "\$ENVF"/,
+    /\[\[ -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
+    /node \.sandcastle\/proxylifecycle\.mjs check/,
     /env_require_provider_keys "\$ENVF" "\$@"/,
-    /env_require_key "\$ENVF" GH_TOKEN/,
     /env_assert_key_agreement "\$MODELS" "\$@"/,
   ]) {
     const i = lib.search(re);

@@ -39,6 +39,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
+import { startProxyLifecycle } from "./proxylifecycle.mjs";
 
 delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
@@ -63,14 +64,16 @@ export const template = true;
 
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
+const PROXY = await startProxyLifecycle();
 const queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
-  sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts }),
+  sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts, network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
 });
+await PROXY.teardown();
 process.exit(queueResult.exitCode);
 `;
 
@@ -254,7 +257,7 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/prompt\.md/, "the secret gate must cover prompt.md");
     assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
     assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs"]) {
       assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
@@ -376,7 +379,7 @@ test("#218 T1: destination closure — the ship step lands both modules and the 
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs"]) {
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
         `the ship step must land .sandcastle/${mod} as the installer clone's bytes`,

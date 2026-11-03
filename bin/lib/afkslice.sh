@@ -21,6 +21,7 @@ afkslice_write_wiring_awk_prologue() {
   print "import { resolve } from \"node:path\";"
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
+  print "import { startProxyLifecycle } from \"./proxylifecycle.mjs\";"
   imports_done=1
   next
 }
@@ -44,10 +45,19 @@ afkslice_write_wiring_awk_queue_loop() {
   cat >> "$AFK_TMP/wiring.awk" <<'AFK_WIRING_LOOP_EOF'
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
+  print "const PROXY = await startProxyLifecycle();"
   print "const queueResult = await runQueue({"
   print "  repoRoot: resolve(import.meta.dirname, \"..\"),"
   print "  run,"
   inrun=1
+  proxy_done=1
+  next
+}
+inrun && /^  sandbox: docker\(\{ imageName: "[^"]+", mounts: configMounts \}\),$/ {
+  line=$0
+  sub(/ mounts: configMounts \}\)/, " mounts: configMounts, network: PROXY.network })", line)
+  print line
+  net_done=1
   next
 }
 inrun && /^  branchStrategy: \{ type: "merge-to-head" \},$/ {
@@ -62,9 +72,11 @@ inrun && /^\}\);$/ {
   print "  maxIterations: 20,"
   print "  ghToken: AFK_GH_TOKEN,"
   print "});"
+  print "await PROXY.teardown();"
   print "process.exit(queueResult.exitCode);"
   inrun=0
   close_done=1
+  teardown_done=1
   next
 }
 inrun && /^  maxIterations: 20,$/ { next }
@@ -76,9 +88,12 @@ END {
   if (!token_done) missing = missing " GH_TOKEN-capture"
   if (!guard_done) missing = missing " startupGuard"
   if (!run_done) missing = missing " run-line"
+  if (!proxy_done) missing = missing " proxy-start"
+  if (!net_done) missing = missing " sandbox-network"
   if (!branch_done) missing = missing " branchStrategy"
   if (!promptfile_done) missing = missing " promptFile"
   if (!close_done) missing = missing " run-close"
+  if (!teardown_done) missing = missing " proxy-teardown"
   if (missing != "") {
     print "wiring pass incomplete — post-parameterization main.mts shape drifted; anchors missing:" missing > "/dev/stderr"
     exit 3
@@ -105,6 +120,7 @@ AFK_MODULES_SHIPPED=(
   "afklock.mjs"
   "afksync.mjs"
   "afkqueue.mjs"
+  "proxylifecycle.mjs"
 )
 
 afkslice_ship_modules() {
@@ -175,6 +191,10 @@ phase_afk_slice() {
              "ghToken: AFK_GH_TOKEN," \
              'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
              'import { runQueue } from "./afkqueue.mjs";' \
+             'import { startProxyLifecycle } from "./proxylifecycle.mjs";' \
+             "const PROXY = await startProxyLifecycle();" \
+             "network: PROXY.network" \
+             "await PROXY.teardown();" \
              "process.exit(queueResult.exitCode);" \
              "imageName: \"$IMAGE_AFK\", mounts: configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
              'if (!existsSync(".sandcastle/models.json"))' \
@@ -187,7 +207,7 @@ phase_afk_slice() {
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/prompt.md
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/prompt.md
 
   [[ -f .sandcastle/prompt.md ]] || cp "$STOCK_SC/prompt.md" .sandcastle/prompt.md
   if [[ -f "$STOCK_SC/SETUP_ISSUE_TRACKER.md" && ! -f .sandcastle/SETUP_ISSUE_TRACKER.md ]]; then
