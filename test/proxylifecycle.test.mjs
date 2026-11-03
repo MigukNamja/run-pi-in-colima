@@ -539,6 +539,34 @@ test("startProxyLifecycle: dead sidecar throws the post-mortem and keeps the cor
   }
 });
 
+test("startProxyLifecycle: generated config is world-readable before docker cp", async () => {
+  const storeDir = tempDir("pl-store-");
+  const configDirSeen = [];
+  let captured;
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+    const base = fakeDocker([
+      ["network create", ""],
+      ["create --name", ""],
+      ["haproxy.cfg -", tarOf(cfgText)],
+      ["cp", ""],
+      ["inspect", "true"],
+    ]);
+    const docker = (args) => {
+      if (args.join(" ").startsWith("cp /") && args.length >= 3 && !captured) captured = statSync(args[1]);
+      return base(args);
+    };
+    await startProxyLifecycle({ storeDir, docker, noSignalHandlers: true });
+    assert.ok(captured, "the lifecycle cp'd a generated config file");
+    assert.equal(captured.mode & 0o044, 0o044, "the config must be readable by other uids — the image runs haproxy as the non-root haproxy user, and docker cp preserves the source mode");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("startProxyLifecycle: config verify survives pax-prefixed tar streams", async () => {
   const storeDir = tempDir("pl-store-");
   try {

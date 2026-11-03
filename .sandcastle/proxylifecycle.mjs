@@ -368,7 +368,7 @@ export async function startProxyLifecycle(opts = {}) {
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
   const cfgText = haproxyConfig(store, keys);
-  writeFileSync(cfgPath, cfgText, { mode: 0o600 });
+  writeFileSync(cfgPath, cfgText, { mode: 0o644 });
 
   let tornDown = false;
   const teardown = async () => {
