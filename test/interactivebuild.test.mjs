@@ -274,6 +274,40 @@ test("the interactive secret gate runs BEFORE any build or probe (moved call sit
   }
 });
 
+test("the in-image loose-extension assertion covers exactly what the packaging dir baked (presence-filtered)", () => {
+  const repo = fixtureRepo();
+  try {
+    mkdirSync(join(repo, ".sandcastle", ".pi", "extensions"), { recursive: true });
+    writeFileSync(join(repo, ".sandcastle", ".pi", "extensions", "ext.js"), "export default 1;\n");
+    const r = runPhase(repo);
+    assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
+    const probe = dockerCalls(repo).find((l) => l.includes("npm/node_modules"));
+    assert.ok(probe, "the extensions probe must run");
+    assert.match(probe, /LOOSE_IMG_LIST=ext\.js /, "a packaged loose item is asserted in the image");
+    assert.match(r.stdout, /extensions verified in image \(\d+ npm packages \+ 1 loose items/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a loose extension absent from the packaging dir is not asserted — the scaffold warned-skipped it, so the image honestly lacks it", () => {
+  const repo = fixtureRepo();
+  try {
+    mkdirSync(join(repo, ".sandcastle", ".pi", "extensions"), { recursive: true });
+    const r = runPhase(repo);
+    assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
+    const probe = dockerCalls(repo).find((l) => l.includes("npm/node_modules"));
+    assert.ok(probe, "the extensions probe must run");
+    assert.ok(
+      !probe.includes("LOOSE_IMG_LIST=ext.js"),
+      "the absent item must not reach the probe's assertion list — LOOSE_EXTENSIONS are host-sourced (~/.pi/agent/extensions), so a throwaway-HOME e2e run or a fresh host has none, and demanding the full list in-image hard-fails provisioning right after the scaffold promised 'skipped'",
+    );
+    assert.match(r.stdout, /extensions verified in image \(\d+ npm packages \+ 0 loose items/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("#150 shape carried over: the pi-list probe captures its path via mktemp with the TMPDIR fallback", () => {
   const src = readFileSync(MODULE, "utf8");
   assert.ok(

@@ -22,6 +22,16 @@ smoke_stop_path() {
   docker rm "$HOLD_PROBE_CT" >/dev/null 2>&1 || true
 }
 
+loose_packaged_scan() {
+  local ext_dir="${EXT_DIR:-.sandcastle/.pi/extensions}" item
+  LOOSE_PACKAGED=()
+  for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
+    if [[ -e "$ext_dir/$item" ]]; then
+      LOOSE_PACKAGED+=("$item")
+    fi
+  done
+}
+
 smoke_interactive() {
   local pi_list_out item NPM_IMG_LIST LOOSE_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES
   info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
@@ -48,7 +58,8 @@ smoke_interactive() {
   Evidence: the write probe's output is printed above."
   fi
   NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
-  LOOSE_IMG_LIST=$(printf '%s ' ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"})
+  loose_packaged_scan
+  LOOSE_IMG_LIST=$(printf '%s ' ${LOOSE_PACKAGED[@]+"${LOOSE_PACKAGED[@]}"})
   PI_MD_IMG_LIST=""
   PI_MD_SIZES=""
   for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
@@ -86,7 +97,7 @@ smoke_interactive() {
         owner=$(stat -c %U /home/agent/.pi/agent/extensions 2>/dev/null)
         [ "$owner" = "agent" ] || { echo "extensions dir owner is $owner, expected agent" >&2; exit 1; }
       '; then
-    info "extensions verified in image (${#NPM_EXTENSIONS[@]} npm packages + ${#LOOSE_EXTENSIONS[@]} loose items, agent-owned; fd/rg/uv tools run)."
+    info "extensions verified in image (${#NPM_EXTENSIONS[@]} npm packages + ${#LOOSE_PACKAGED[@]} loose items, agent-owned; fd/rg/uv tools run)."
   else
     die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'
   Steps: 1) read the smoke-test output above; 2) fix the packaging it names; 3) re-run bin/init-repo.sh.
