@@ -19,6 +19,7 @@ import {
   loadKeys,
   loadStore,
   migrate,
+  proxySmoke,
   parseEnvText,
   proxyModelsDoc,
   reapOrphans,
@@ -231,6 +232,45 @@ exit 0
   }
 });
 
+test("haproxyValidate: env-file vars reach the local haproxy process env", () => {
+  const stubDir = tempDir("pl-stub-env-");
+  const envDir = tempDir("pl-env-");
+  try {
+    writeFileSync(
+      join(stubDir, "haproxy"),
+      '#!/bin/sh\ncase "$1" in\n  -v) echo "HAProxy version 3.4.7 envcheck" ;;\n  -c) if [ "$GREENPT_API_KEY" = "sk-greenpt-real-from-envfile" ]; then echo "Configuration file is valid"; else echo "env not expanded" >&2; exit 1; fi ;;\nesac\nexit 0\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(join(envDir, "keys.env"), "GREENPT_API_KEY=sk-greenpt-real-from-envfile\n", { mode: 0o600 });
+    const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+    const config = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real-from-envfile" });
+    assert.deepEqual(haproxyValidate(config, { path: stubDir, envFile: join(envDir, "keys.env") }), { tool: "haproxy", version: "3.4.7" });
+    assert.throws(() => haproxyValidate(config, { path: stubDir }), /env not expanded/);
+  } finally {
+    rmSync(stubDir, { recursive: true, force: true });
+    rmSync(envDir, { recursive: true, force: true });
+  }
+});
+
+test("haproxyValidate: docker branch passes --env-file to the certifying run", () => {
+  const stubDir = tempDir("pl-stub-dkr-");
+  const envDir = tempDir("pl-env-dkr-");
+  try {
+    writeFileSync(
+      join(stubDir, "docker"),
+      '#!/bin/sh\nif [ "$3" = "-i" ]; then\n  found=0\n  for a in "$@"; do [ "$a" = "--env-file" ] && found=1; done\n  if [ "$found" = "0" ]; then echo "env-file missing" >&2; exit 1; fi\n  exit 0\nfi\necho "HAProxy version 3.4.7 stub"\nexit 0\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(join(envDir, "keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+    const config = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" });
+    assert.deepEqual(haproxyValidate(config, { path: stubDir, envFile: join(envDir, "keys.env") }), { tool: "docker", version: "3.4.7" });
+  } finally {
+    rmSync(stubDir, { recursive: true, force: true });
+    rmSync(envDir, { recursive: true, force: true });
+  }
+});
+
 function fakeDocker(pairs = []) {
   const calls = [];
   const fn = (args) => {
@@ -246,6 +286,17 @@ function fakeDocker(pairs = []) {
   };
   fn.calls = calls;
   return fn;
+}
+
+function tarOf(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
+  const header = Buffer.alloc(512);
+  header.write(name, 0);
+  header.write(content.length.toString(8).padStart(11, "0") + " ", 124, "ascii");
+  header.write("ustar", 257, "ascii");
+  header.write("00", 263, "ascii");
+  const data = Buffer.from(content, "utf8");
+  const pad = Buffer.alloc((512 - (data.length % 512)) % 512);
+  return Buffer.concat([header, data, pad]).toString("latin1");
 }
 
 test("loadStore/loadKeys: refusal shapes", () => {
@@ -403,7 +454,8 @@ test("startProxyLifecycle: create, run, verify, teardown sequence", async () => 
     mkdirSync(storeDir, { recursive: true, mode: 0o700 });
     writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels(FIXTURE_MODELS), null, 2), { mode: 0o600 });
     writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\nKAPITSA_API_KEY=sk-kapitsa-real\nTENSORX_API_KEY=sk-tensorx-real\n", { mode: 0o600 });
-    const docker = fakeDocker([["inspect", "true"]]);
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "true"]]);
     const life = await startProxyLifecycle({ storeDir, docker, noSignalHandlers: true });
     try {
       const joined = docker.calls.map((c) => c.join(" "));
@@ -419,6 +471,7 @@ test("startProxyLifecycle: create, run, verify, teardown sequence", async () => 
       const cpCall = joined.find((c) => c.startsWith("cp "));
       assert.ok(cpCall, "sidecar config cp call missing");
       assert.match(cpCall, /cp [^ ]+haproxy\.cfg rpi-proxy-\S+:\/usr\/local\/etc\/haproxy\/haproxy\.cfg$/);
+      assert.ok(joined.some((c) => c.startsWith("cp rpi-proxy-") && c.endsWith(" -")), "the copy must be verified byte-for-byte before start");
       const cfgPath = cpCall.split(" ")[1];
       const cfg = readFileSync(cfgPath, "utf8");
       assert.ok(cfg.includes("listen p_greenpt"));
@@ -451,13 +504,32 @@ test("startProxyLifecycle: dead sidecar throws the post-mortem and keeps the cor
     mkdirSync(storeDir, { recursive: true, mode: 0o700 });
     writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
     writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
-    const docker = fakeDocker([["inspect", "false"], ["logs", "haproxy banner"], ["cp", ""]]);
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "false"], ["logs", "haproxy banner"]]);
     await assert.rejects(() => startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }), /did not stay up/);
     const joined = docker.calls.map((c) => c.join(" "));
     assert.ok(joined.some((c) => c.includes("exit={{.State.ExitCode}}")), "post-mortem must capture exit code, OOM flag and State.Error");
     assert.ok(joined.some((c) => c.startsWith("cp rpi-proxy-")), "post-mortem must copy the config back out of the dead container");
+    assert.ok(joined.some((c) => c.startsWith("events --filter")), "post-mortem must capture the docker events trail");
+    assert.ok(joined.some((c) => c.includes("entrypoint={{json .Config.Entrypoint}}")), "post-mortem must capture the entrypoint/argv the container actually ran");
     assert.ok(!joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "dead sidecar must be left for the reaper");
     assert.ok(!joined.some((c) => c.startsWith("network rm rpi-proxy-")), "dead network must be left for the reaper");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("startProxyLifecycle: config copy that does not match is caught before start", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf("TAMPERED")], ["cp", ""]]);
+    await assert.rejects(() => startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }), /config copy verification failed/);
+    const joined = docker.calls.map((c) => c.join(" "));
+    assert.ok(!joined.some((c) => c.startsWith("start rpi-proxy-")), "a mismatched copy must never be started");
+    assert.ok(!joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "corpse stays for the reaper");
   } finally {
     rmSync(storeDir, { recursive: true, force: true });
   }
@@ -476,6 +548,41 @@ test("startProxyLifecycle: failed sidecar start leaves the corpse for the reaper
     assert.ok(!joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "failed start must NOT remove the container — the corpse is the post-mortem evidence");
     assert.ok(!joined.some((c) => c.startsWith("network rm rpi-proxy-")), "failed start must NOT remove the network — the reaper collects both");
     assert.ok(!joined.some((c) => c.startsWith("cp rpi-proxy-")), "a pre-start failure must not attempt the config copy-back");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("proxySmoke: reachability pass, 401-aware pass, unreachable fail with evidence", async () => {
+  const storeDir = tempDir("pl-smoke-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels(FIXTURE_MODELS), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\nKAPITSA_API_KEY=sk-kapitsa-real\nTENSORX_API_KEY=sk-tensorx-real\n", { mode: 0o600 });
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+    const stubValidate = () => ({ tool: "fake", version: "0" });
+    const base = (probeOut) => [["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "true"], ["run --rm", probeOut]];
+    let docker = fakeDocker(base('{"object":"list","data":[]}'));
+    let r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
+    assert.equal(r.ok, true);
+    assert.equal(r.provider, "greenpt");
+    assert.equal(r.url, "http://llmproxy:8081/v1/models");
+    let joined = docker.calls.map((c) => c.join(" "));
+    assert.ok(joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "smoke tears the sidecar down by default");
+    assert.ok(joined.some((c) => c.startsWith("network rm rpi-proxy-")));
+    const probe = joined.find((c) => c.startsWith("run --rm"));
+    assert.ok(probe.includes("--network rpi-proxy-"), "probe rides the per-run network");
+    assert.ok(probe.includes("http://llmproxy:8081/v1/models"), "probe hits the first provider through the llmproxy alias");
+    assert.ok(!probe.includes("--publish"), "probe must not publish host ports");
+    docker = fakeDocker(base("wget: server returned error: HTTP/1.1 401 Unauthorized"));
+    r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
+    assert.equal(r.ok, true, "an HTTP error status still proves routing — the sidecar answered");
+    docker = fakeDocker(base("wget: can't connect to remote host (172.18.0.2): Connection refused"));
+    r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
+    assert.equal(r.ok, false);
+    assert.ok(r.sidecarState !== undefined && r.sidecarLogs !== undefined, "a failed smoke captures the sidecar's state and logs");
+    joined = docker.calls.map((c) => c.join(" "));
+    assert.ok(joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "failed smoke still tears down by default");
   } finally {
     rmSync(storeDir, { recursive: true, force: true });
   }
@@ -508,7 +615,7 @@ test("CLI: migrate, check, print-config, reap, usage", () => {
     assert.ok(r.stdout.includes("listen p_greenpt"));
     r = spawnSync("node", [MODULE, "validate", "--store-dir", storeDir], { encoding: "utf8", env: { ...process.env, PATH: `${stubDir}:${process.env.PATH}` } });
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(r.stdout.includes("validate OK via haproxy (HAProxy 3.4.7)"), r.stdout);
+    assert.ok(r.stdout.includes("validate OK via haproxy (HAProxy 3.4.7, env-file expansion exercised)"), r.stdout);
     rmSync(stubDir, { recursive: true, force: true });
     r = spawnSync("node", [MODULE, "reap"], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);

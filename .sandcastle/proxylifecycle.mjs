@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 export const PROXY_LABEL = "runpi.credproxy";
 export const PROXY_LABEL_STAGE = "stage1";
@@ -14,6 +14,7 @@ export const HAPROXY_MIN_VERSION = "2.5";
 export const DEFAULT_STORE_DIR = join(homedir(), ".sandcastle-secrets");
 export const DEFAULT_PORT_BASE = 8081;
 export const REAP_MIN_AGE_MS = 15 * 60_000;
+const STATE_PROBE_FMT = "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}";
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.internal"]);
 
 const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions"];
@@ -252,7 +253,8 @@ export function haproxyValidate(configText, opts = {}) {
     const dir = mkdtempSync(join(tmpdir(), "rpi-proxy-validate-"));
     const file = join(dir, "haproxy.cfg");
     writeFileSync(file, configText, { mode: 0o600 });
-    const r = spawnSync("haproxy", ["-c", "-f", file], { encoding: "utf8", env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
+    const extraEnv = opts.envFile ? parseEnvText(readFileSync(opts.envFile, "utf8")) : {};
+    const r = spawnSync("haproxy", ["-c", "-f", file], { encoding: "utf8", env: { ...(pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env), ...extraEnv } });
     rmSync(dir, { recursive: true, force: true });
     if (r.status !== 0) {
       throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
@@ -265,7 +267,10 @@ export function haproxyValidate(configText, opts = {}) {
     if (haproxyVersionAtLeast(dockerVersion) !== true) {
       throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
     }
-    const r = spawnSync("docker", ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway", HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin"], { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
+    const runArgs = ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway"];
+    if (opts.envFile) runArgs.push("--env-file", opts.envFile);
+    runArgs.push(HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin");
+    const r = spawnSync("docker", runArgs, { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
     if (r.status !== 0) {
       throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
     }
@@ -276,13 +281,15 @@ export function haproxyValidate(configText, opts = {}) {
 }
 
 function dockerCli(args) {
-  const r = spawnSync("docker", args, { encoding: "utf8" });
+  const binary = args[0] === "cp" && args[args.length - 1] === "-";
+  const r = spawnSync("docker", args, binary ? {} : { encoding: "utf8" });
   if (r.status !== 0) {
-    const err = new ProxyConfigError(`docker ${args[0]} failed: ${(r.stderr || r.stdout || "").trim()}`);
+    const detail = binary ? (r.stderr || Buffer.alloc(0)).toString("utf8") : (r.stderr || r.stdout || "").trim();
+    const err = new ProxyConfigError(`docker ${args[0]} failed: ${detail}`);
     err.dockerArgs = args;
     throw err;
   }
-  return r.stdout ?? "";
+  return binary ? r.stdout.toString("latin1") : (r.stdout ?? "");
 }
 
 function dockerOut(runDocker, args) {
@@ -360,7 +367,8 @@ export async function startProxyLifecycle(opts = {}) {
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
-  writeFileSync(cfgPath, haproxyConfig(store, keys), { mode: 0o600 });
+  const cfgText = haproxyConfig(store, keys);
+  writeFileSync(cfgPath, cfgText, { mode: 0o600 });
 
   let tornDown = false;
   const teardown = async () => {
@@ -397,6 +405,11 @@ export async function startProxyLifecycle(opts = {}) {
       "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
     ]);
     runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
+    const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
+    const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
+    if (!entry || entry.sha !== createHash("sha256").update(cfgText).digest("hex")) {
+      throw new ProxyConfigError(`config copy verification failed: bytes inside ${containerName} do not match the generated config (container ${entry ? `${entry.name}: ${entry.bytes} bytes` : "tar stream unreadable"})`);
+    }
     runDocker(["start", containerName]);
     const verdict = await waitUntilRunning(runDocker, containerName);
     if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict));
@@ -437,9 +450,17 @@ async function waitUntilRunning(runDocker, containerName, attempts = 6) {
     if (state === "true") return;
     await sleep(500);
   }
-  const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}", containerName]).trim();
+  const state = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, containerName]).trim();
   const logs = dockerOut(runDocker, ["logs", containerName]).slice(-2000);
   return { state, logs };
+}
+
+function tarEntrySha256(buf) {
+  if (buf.length < 512 || buf.toString("ascii", 257, 262) !== "ustar") return undefined;
+  const size = parseInt(buf.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(), 8);
+  if (!Number.isFinite(size) || size < 0 || 512 + size > buf.length) return undefined;
+  const name = buf.toString("utf8", 0, 100).replace(/\0.*$/, "");
+  return { name, bytes: size, sha: createHash("sha256").update(buf.subarray(512, 512 + size)).digest("hex") };
 }
 
 async function describeFailedStart(runDocker, containerName, configDir, verdict) {
@@ -451,7 +472,9 @@ async function describeFailedStart(runDocker, containerName, configDir, verdict)
   } catch (e) {
     cfgProof = `config inside container: UNREADABLE (${e.message.split("\n")[0]})`;
   }
-  return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
+  const argvProof = dockerOut(runDocker, ["inspect", "-f", "entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}", containerName]).trim();
+  const events = dockerOut(runDocker, ["events", "--filter", `container=${containerName}`, "--since", `${Math.floor(Date.now() / 1000) - 600}`, "--until", `${Math.floor(Date.now() / 1000)}`]).slice(-800);
+  return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\n${argvProof}\ndocker events:\n${events}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
 }
 
 function sleep(ms) {
@@ -521,7 +544,34 @@ export function migrate(opts = {}) {
   return plan;
 }
 
-function cli(argv) {
+export async function proxySmoke(opts = {}) {
+  const store = loadStore(opts.storeDir);
+  const keys = loadKeys(opts.storeDir);
+  const envFile = opts.envFile ?? join(opts.storeDir, "provider-keys.env");
+  const validateFn = opts.validateFn ?? ((s, k) => haproxyValidate(haproxyConfig(s, k), { envFile }));
+  const cert = validateFn(store, keys);
+  const runDocker = opts.docker ?? dockerCli;
+  const life = await startProxyLifecycle({ storeDir: opts.storeDir, docker: opts.docker, noSignalHandlers: opts.noSignalHandlers });
+  try {
+    const [provider] = Object.keys(store.providers);
+    const entry = store.providers[provider];
+    const url = `http://${NETWORK_ALIAS}:${entry.port}/v1/models`;
+    const out = String(runDocker(["run", "--rm", "--network", life.network, store.image ?? HAPROXY_IMAGE, "sh", "-c", `wget -T 5 -O - ${url} 2>&1 || true`]));
+    const unreachable = /can'?t connect|refused|timed out|bad address|i\/o error|error sending/i.test(out);
+    const ok = !unreachable && out.trim() !== "";
+    let sidecarState;
+    let sidecarLogs;
+    if (!ok) {
+      sidecarState = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, life.container]).trim();
+      sidecarLogs = dockerOut(runDocker, ["logs", life.container]).slice(-1000);
+    }
+    return { ok, provider, port: entry.port, url, output: out, sidecarState, sidecarLogs, cert };
+  } finally {
+    if (!opts.keep) await life.teardown();
+  }
+}
+
+async function cli(argv) {
   const [cmd, ...rest] = argv;
   const flag = (name) => {
     const i = rest.indexOf(`--${name}`);
@@ -563,8 +613,17 @@ function cli(argv) {
         store = loadStore(flag("store-dir"));
         keys = loadKeys(flag("store-dir"));
       }
-      const res = haproxyValidate(haproxyConfig(store, keys));
-      process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
+      const res = haproxyValidate(haproxyConfig(store, keys), { envFile: flag("env-file") ?? (modelsPath ? undefined : join(flag("store-dir") ?? DEFAULT_STORE_DIR, "provider-keys.env")) });
+      process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}${flag("env-file") || !modelsPath ? ", env-file expansion exercised" : ""}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
+      return 0;
+    }
+    case "smoke": {
+      const r = await proxySmoke({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
+      process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\nprobe ${r.url} → ${r.ok ? "PASS" : "FAIL"}\n${r.output.trim() || "(no probe output)"}\n`);
+      if (!r.ok) {
+        process.stdout.write(`sidecar state: ${r.sidecarState || "unknown"}\nsidecar logs:\n${r.sidecarLogs || "(empty)"}\n`);
+        return 1;
+      }
       return 0;
     }
     case "reap": {
@@ -573,12 +632,18 @@ function cli(argv) {
       return 0;
     }
     default:
-      process.stderr.write("usage: proxylifecycle.mjs <migrate|check|validate|print-config|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
+      process.stderr.write("usage: proxylifecycle.mjs <migrate|check|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
       return 2;
   }
 }
 
 if (process.argv[1] && (process.argv[1].endsWith("proxylifecycle.mjs") || process.argv[1].endsWith("proxylifecycle"))) {
-  const rc = cli(process.argv.slice(2));
-  if (rc !== 0) process.exitCode = rc;
+  cli(process.argv.slice(2))
+    .then((rc) => {
+      if (rc !== 0) process.exitCode = rc;
+    })
+    .catch((e) => {
+      process.stderr.write(`${e.message}\n`);
+      process.exitCode = 1;
+    });
 }
