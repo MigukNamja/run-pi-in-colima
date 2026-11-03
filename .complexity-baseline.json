@@ -14,7 +14,6 @@
       "envcheck": 0,
       "envexample": 0,
       "errtrap": 0,
-      "feed-capture": 0,
       "herdrrelease": 0,
       "humantmp": 0,
       "imagebuild": 1,
@@ -25,7 +24,6 @@
       "launcherlib": 5,
       "launchers": 4,
       "modelsfile": 2,
-      "mux-capture": 0,
       "nodedeps": 0,
       "pimirror": 0,
       "providerkeys": 1,
@@ -74,9 +72,6 @@
       "errtrap": {
         "loc_per_fn": 10
       },
-      "feed-capture": {
-        "loc": 36
-      },
       "herdrrelease": {
         "loc_per_fn": 12
       },
@@ -106,9 +101,6 @@
       },
       "modelsfile": {
         "loc_per_fn": 48
-      },
-      "mux-capture": {
-        "loc": 99
       },
       "nodedeps": {
         "loc_per_fn": 13

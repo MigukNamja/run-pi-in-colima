@@ -118,7 +118,7 @@ cut -f1 "$NORM_PAIRS" | sort -u >"$FILES_WITH_HITS"
 find "$ROOT/bin" -name '*.sh' -type f | sed "s|^$ROOT/||" | sort >"$TRACE_DIR/allbin.tmp"
 sort -u "$FILES_WITH_HITS" "$TRACE_DIR/allbin.tmp" -o "$TRACE_DIR/measured.tmp"
 
-TRACER_BLIND_FILES="bin/feed-capture.sh bin/lib/afklogrotate.sh bin/lib/afkreport.sh bin/lib/afkrunlog.sh bin/lib/humantmp.sh bin/lib/imagebuild.sh bin/lib/interactivebuild.sh bin/mux-capture.sh"
+TRACER_BLIND_FILES="bin/lib/afklogrotate.sh bin/lib/afkreport.sh bin/lib/afkrunlog.sh bin/lib/humantmp.sh bin/lib/imagebuild.sh bin/lib/interactivebuild.sh"
 
 TABLE="$TRACE_DIR/table.tmp"
 : >"$TABLE"
