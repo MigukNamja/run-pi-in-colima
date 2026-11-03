@@ -122,8 +122,21 @@ test("haproxyConfig: unconditional normalize first, then encoded-separator deny,
   const store = deriveStoreFromModels(FIXTURE_MODELS);
   const cfg = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
   const lines = cfg.split("\n").map((l) => l.trim());
-  const decodeIdx = lines.findIndex((l) => l === "http-request normalize-uri percent-decode-unreserved");
-  const structIdx = lines.findIndex((l) => l === "http-request normalize-uri merge-slashes dot-segment");
+  const expectedNormalize = [
+    "http-request normalize-uri fragment-strip",
+    "http-request normalize-uri percent-decode-unreserved strict",
+    "http-request normalize-uri path-merge-slashes",
+    "http-request normalize-uri path-strip-dot",
+    "http-request normalize-uri path-strip-dotdot full",
+  ];
+  const listenBlocks = ("\n" + cfg).split(/\n(?=listen )/).slice(1);
+  assert.equal(listenBlocks.length, 4);
+  for (const block of listenBlocks) {
+    const normalize = block.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("http-request normalize-uri"));
+    assert.deepEqual(normalize, expectedNormalize, "normalizer names + order are parser-pinned (haproxy 3.4 rejected 'merge-slashes'/'dot-segment' live); fragment first, decode strict before dot-strippers, merge before dotdot");
+  }
+  const decodeIdx = lines.findIndex((l) => l === "http-request normalize-uri percent-decode-unreserved strict");
+  const structIdx = lines.findIndex((l) => l === "http-request normalize-uri path-strip-dotdot full");
   const encDenyIdx = lines.findIndex((l) => l.startsWith("http-request deny") && l.includes("(%2f|%5c)"));
   assert.ok(decodeIdx >= 0, "percent-decode rule missing");
   assert.ok(structIdx > decodeIdx, "structural normalize must run after decode");

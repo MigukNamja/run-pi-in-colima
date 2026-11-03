@@ -188,8 +188,11 @@ export function haproxyConfig(store, keys) {
     lines.push("");
     lines.push(`listen ${listenName}`);
     lines.push(`  bind *:${entry.port}`);
-    lines.push("  http-request normalize-uri percent-decode-unreserved");
-    lines.push("  http-request normalize-uri merge-slashes dot-segment");
+    lines.push("  http-request normalize-uri fragment-strip");
+    lines.push("  http-request normalize-uri percent-decode-unreserved strict");
+    lines.push("  http-request normalize-uri path-merge-slashes");
+    lines.push("  http-request normalize-uri path-strip-dot");
+    lines.push("  http-request normalize-uri path-strip-dotdot full");
     lines.push("  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }");
     lines.push("  http-request deny deny_status 403 if !METH_POST !METH_GET");
     lines.push(`  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
