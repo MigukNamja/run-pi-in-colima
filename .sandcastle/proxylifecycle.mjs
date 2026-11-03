@@ -383,6 +383,7 @@ export async function startProxyLifecycle(opts = {}) {
   };
 
   runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  let containerCreated = false;
   try {
     runDocker([
       "create",
@@ -396,23 +397,23 @@ export async function startProxyLifecycle(opts = {}) {
       store.image ?? HAPROXY_IMAGE,
       "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
     ]);
+    containerCreated = true;
     runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
     runDocker(["start", containerName]);
     await waitUntilRunning(runDocker, containerName);
   } catch (e) {
-    try {
-      runDocker(["rm", "-f", containerName]);
-    } catch {
-    }
-    try {
-      runDocker(["network", "rm", networkName]);
-    } catch {
+    let message = e.message;
+    if (containerCreated) {
+      try {
+        message = `${e.message}\n${describeFailedStart(runDocker, containerName, configDir)}`;
+      } catch {
+      }
     }
     try {
       rmSync(configDir, { recursive: true, force: true });
     } catch {
     }
-    throw e;
+    throw new ProxyConfigError(message);
   }
 
   if (!opts.noSignalHandlers && !process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) {
@@ -444,9 +445,22 @@ async function waitUntilRunning(runDocker, containerName, attempts = 6) {
     if (state === "true") return;
     await sleep(500);
   }
-  const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Status}}", containerName]).trim();
+  const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}", containerName]).trim();
   const logs = dockerOut(runDocker, ["logs", containerName]).slice(-2000);
-  throw new ProxyConfigError(`credproxy sidecar did not stay up (state: ${state || "unknown"}) — haproxy config or image problem:\n${logs}`);
+  return { state, logs };
+}
+
+function describeFailedStart(runDocker, containerName, configDir) {
+  const verdict = waitUntilRunning(runDocker, containerName);
+  let cfgProof = "";
+  try {
+    runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, join(configDir, "copied-back.cfg")]);
+    const back = readFileSync(join(configDir, "copied-back.cfg"), "utf8");
+    cfgProof = `config inside container: ${back.length} bytes, starts: ${JSON.stringify(back.slice(0, 120))}`;
+  } catch (e) {
+    cfgProof = `config inside container: UNREADABLE (${e.message.split("\n")[0]})`;
+  }
+  return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
 }
 
 function sleep(ms) {

@@ -445,7 +445,7 @@ test("startProxyLifecycle: create, run, verify, teardown sequence", async () => 
   }
 });
 
-test("startProxyLifecycle: failed sidecar start cleans up network and container", async () => {
+test("startProxyLifecycle: failed sidecar start leaves the corpse for the reaper and reports evidence", async () => {
   const storeDir = tempDir("pl-store-");
   try {
     mkdirSync(storeDir, { recursive: true, mode: 0o700 });
@@ -455,8 +455,9 @@ test("startProxyLifecycle: failed sidecar start cleans up network and container"
     await assert.rejects(() => startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }), /image not found/);
     const joined = docker.calls.map((c) => c.join(" "));
     assert.ok(joined.some((c) => c.startsWith("network create") && c.includes("rpi-proxy-")));
-    assert.ok(joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "failed start must remove the container if created");
-    assert.ok(joined.some((c) => c.startsWith("network rm rpi-proxy-")), "failed start must remove the network");
+    assert.ok(!joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "failed start must NOT remove the container — the corpse is the post-mortem evidence");
+    assert.ok(!joined.some((c) => c.startsWith("network rm rpi-proxy-")), "failed start must NOT remove the network — the reaper collects both");
+    assert.ok(!joined.some((c) => c.startsWith("cp rpi-proxy-")), "a pre-start failure must not attempt the config copy-back");
   } finally {
     rmSync(storeDir, { recursive: true, force: true });
   }
