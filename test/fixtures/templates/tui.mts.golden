@@ -138,9 +138,10 @@ delete process.env.TENSORX_API_KEY;
 delete process.env.GH_TOKEN;
 delete process.env.TAILSCALE_AUTHKEY;
 
+const HERDR_CLI_TIMEOUT_MS = 1500;
 const HERDR_PANE_ID = process.env.HERDR_PANE_ID || "";
 const herdrActive =
-  process.env.HERDR_ENV === "1" && !!HERDR_PANE_ID && spawnSync("herdr", ["--version"], { encoding: "utf8" }).status === 0;
+  process.env.HERDR_ENV === "1" && !!HERDR_PANE_ID && spawnSync("herdr", ["--version"], { encoding: "utf8", timeout: HERDR_CLI_TIMEOUT_MS }).status === 0;
 
 const TMUX_SOCKET_ARGS = ["tmux", "-L", "pi-work"];
 let attachTarget = "";
@@ -200,7 +201,8 @@ if (herdrBroker) {
 }
 
 const herdrRun = (args: string[]): string => {
-  const r = spawnSync("herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const r = spawnSync("herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: HERDR_CLI_TIMEOUT_MS });
+  if (r.error) throw r.error;
   return r.status === 0 ? r.stdout || "" : "";
 };
 if (herdrActive) {

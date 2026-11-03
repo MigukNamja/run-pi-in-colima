@@ -233,6 +233,19 @@ test("#244: every tmux client path grants the utf8 terminal feature (glyph corru
   );
 });
 
+test("#332: every herdr CLI invocation in tui.mts carries a timeout (wedged-CLI session-freeze regression guard)", () => {
+  const tui = readFileSync(join(TPL_DIR, "tui.mts.tpl"), "utf8");
+  assert.ok(tui.includes("const HERDR_CLI_TIMEOUT_MS = "), "the shared herdr CLI timeout constant must be defined in tui.mts.tpl");
+  const sites = tui.match(/spawnSync\("herdr"[^\n]*/g) ?? [];
+  assert.ok(sites.length >= 2, `expected the startup probe and the ladder's herdrRun call site, found ${sites.length}`);
+  for (const site of sites) {
+    assert.ok(
+      site.includes("timeout: HERDR_CLI_TIMEOUT_MS"),
+      `herdr CLI call without a timeout — a wedged CLI would freeze the whole interactive session: ${site}`,
+    );
+  }
+});
+
 test("every template file has a frozen golden (and vice versa)", () => {
   const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
