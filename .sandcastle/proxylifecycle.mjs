@@ -197,13 +197,14 @@ export function haproxyConfig(store, keys) {
     lines.push("  http-request deny deny_status 403 if !METH_POST !METH_GET");
     lines.push(`  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
     lines.push(`  http-request deny deny_status 403 if METH_GET ${getPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
-    lines.push("  http-request del-header X-Forwarded-*");
+    lines.push("  http-request del-header X-Forwarded- -m beg");
     lines.push(`  http-request set-header Host ${hostHeaderValue}`);
     if (entry.apiKeyEnv) {
       if (!keys || !keys[entry.apiKeyEnv]) {
         throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
       }
       lines.push(`  http-request set-header Authorization "Bearer \${${entry.apiKeyEnv}}"`);
+      lines.push("  http-request del-header x-api-key");
     } else {
       lines.push("  http-request del-header Authorization");
       lines.push("  http-request del-header x-api-key");

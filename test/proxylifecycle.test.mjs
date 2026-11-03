@@ -160,11 +160,15 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
     blocks[section.split("\n")[0].replace("listen ", "")] = section;
   }
   assert.deepEqual(Object.keys(blocks).sort(), ["p_greenpt", "p_kapitsa", "p_splash", "p_tensorx"]);
+  for (const [name, block] of Object.entries(blocks)) {
+    assert.ok(block.includes("http-request del-header X-Forwarded- -m beg"), `${name} must strip client X-Forwarded-* (prefix match — the wildcard form is an exact name and matches nothing; caught in the offline 3.4-doc audit)`);
+  }
   const globalBlock = cfg.split("\n\n").find((b) => b.startsWith("global"));
   assert.ok(globalBlock.includes("expose-experimental-directives"), "normalize-uri is an experimental directive — without the global flag every haproxy -c run rejects the config (caught live on haproxy 3.4.7)");
   const greenpt = blocks.p_greenpt;
   assert.ok(greenpt.includes("bind *:8081"));
   assert.ok(greenpt.includes('http-request set-header Authorization "Bearer ${GREENPT_API_KEY}"'));
+  assert.ok(greenpt.includes("http-request del-header x-api-key"), "keyed listeners strip client-supplied x-api-key so only the injected Bearer leaves");
   assert.ok(!greenpt.includes("del-header Authorization"));
   assert.ok(greenpt.includes("http-request set-header Host api.eu.greenpt.ai"));
   assert.ok(greenpt.includes("ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(api.eu.greenpt.ai)"));
