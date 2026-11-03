@@ -1,6 +1,6 @@
 # ADR-0012: The fine-grained PAT is the sandbox's only git credential
 
-**Status:** Accepted · 2026-10-21 · supersedes [ADR-0008](0008-deploy-key-in-sandbox.md) (the in-sandbox SSH deploy key — removed whole: asset set, preflight module, transport) · amends [ADR-0002](0002-env-single-source-no-inheritance.md) (the `.env` carrier now feeds git too, not just the API) · resolves the provisioning blocker where the ADR-0008 SSH identity probe (`dk_host_identity`) refused to provision whenever SSH to github.com was unavailable or misconfigured — a failure mode with no remaining purpose, since nothing consumes SSH any more.
+**Status:** Accepted · 2026-10-21 · supersedes [ADR-0008](0008-deploy-key-in-sandbox.md) (the in-sandbox SSH deploy key — removed whole: asset set, preflight module, transport) · amends [ADR-0002](0002-env-single-source-no-inheritance.md) (the `.env` carrier now feeds git too, not just the API) · resolves the provisioning blocker where the ADR-0008 SSH identity probe (`dk_host_identity`) refused to provision whenever SSH to github.com was unavailable or misconfigured — a failure mode with no remaining purpose, since nothing consumes SSH any more · [amended by ADR-0020](0020-sandbox-credentials-behind-credential-proxy.md) (git moves behind the per-sandbox credential proxy via `url.insteadOf`; the baked helper retires at ADR-0020 stage 2 — until then this ADR remains the operating git-credential mechanism)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-0002: `.env` single source with active no-inheritance guards
 
-**Status:** Accepted · 2026-10-17 · map #1, tickets #6/#9 · amended 2026-10-18, issue #24 (single provisioning), issue #38 (GH_TOKEN always required) · amended 2026-10-19, spec provider-generic-scaffold #89, docs #94 (the one exemption from derivation)
+**Status:** Accepted · 2026-10-17 · map #1, tickets #6/#9 · amended 2026-10-18, issue #24 (single provisioning), issue #38 (GH_TOKEN always required) · amended 2026-10-19, spec provider-generic-scaffold #89, docs #94 (the one exemption from derivation) · [amended by ADR-0020](0020-sandbox-credentials-behind-credential-proxy.md) (the carrier's key material moves host-side behind the credential proxy — `.env` ends up holding no secrets)
 
 ## Context
 

@@ -1,0 +1,52 @@
+# ADR-0020: Sandbox credentials move behind a per-sandbox credential proxy
+
+**Status:** Accepted · 2026-11-04 · issue #326 (secrets-hardening roadmap; owner decision 2026-11-04 after the credential-broker survey) · amends [ADR-0012](0012-pat-is-the-sandbox-git-credential.md) (the PAT ceases to be the sandbox's git credential once git rides the proxy) · amends [ADR-0002](0002-env-single-source-no-inheritance.md) (the `.env` carrier shrinks: its key material moves host-side; `.env` ends up holding no secrets) · supersedes nothing else — vault-style issuance was evaluated and rejected, not previously adopted.
+
+## Context
+
+Every credential the sandbox needs — three LLM provider keys, `GH_TOKEN`, `TAILSCALE_AUTHKEY`, and whatever cloud keys come later — enters the container as env from the host `.env` (ADR-0002), and the interactive slice additionally has the `.env` file itself readable on disk through the rw repo-dir mount (#327). The threat model this ADR addresses: a prompt-injected or malicious agent with arbitrary code execution in-container can read every credential and exfiltrate it over the unrestricted network; the macOS host is trusted. The #326 survey found the industry answer (Docker Sandboxes, Claude Code remote sessions, Codex Cloud) is a **credential proxy**: real credentials live outside the sandbox; a proxy attaches them to requests at the network boundary; the sandbox holds nothing or a worthless stand-in.
+
+The owner chose this shape over **vault-style issuance** (HashiCorp Vault, Infisical, cloud STS distribution to workloads — the client requests a credential and holds it) for one reason that decides it: anything in-container that holds a credential can share it.
+
+**Trust boundary, stated honestly:** minting runs on macOS; injection happens in the VM. The real credentials transit and rest in the colima VM — the boundary this architecture defends is *the VM, not the container*. "Host-side" in earlier #326 discussion means this.
+
+**The honest claim, scoped per credential:** for keyless injection — *no path to the secret itself; paths to its use remain, bounded by the proxy's allowlist, listener scoping, and vendor-side limits*. For a minted token that must enter the container — *steal becomes a bounded, revocable borrow, including by a third party within the token's TTL* (egress lockdown reduces this; it cannot reach zero while the token exists). For Tailscale — the weakest claim: the token is in-container by necessity at `tailscale up`, mitigated to be already-spent by the time it leaks. Injection converts permanent, exfiltratable, unrecoverable theft into bounded, attributable, cuttable borrowing.
+
+## Decision
+
+Sandbox credentials move behind a **per-sandbox credential-proxy sidecar**. Each run gets a dedicated Docker network; the sandbox and its proxy sidecar are the only members; the proxy injects credentials on the way out. The architecture's invariants, which implementation tickets may not weaken:
+
+1. **One sidecar per sandbox, one network, never multi-homed.** A shared multi-homed proxy must guess which run's credential to inject (source-IP mapping is brittle) and can be made to route between networks by an `ip_forward`-enabled container. A per-sandbox sidecar on a single dedicated network dissolves both: the token is that run's token, upstream pinning is trivially per-run, and revocation is destroying the container. Never attach the sidecar to the default bridge.
+2. **No credential secret under any mounted path.** The TUI slice rw-mounts the repo dir (#327); a GitHub App private key or LLM key placed in `.sandcastle/` would be readable in-container — a strict regression against today's PAT. App keys, proxy-managed LLM keys, and any config carrying their expanded values live outside the repo tree (macOS keychain, `~/.config`, or a VM-root-only path). This is the rule that makes "the credential never enters the container" true rather than aspirational.
+3. **Deny-by-default method+path allowlist per service.** Vendor key-management endpoints live on the same host as the API — calling `create key`/`whoami` *through* the proxy is the most likely extraction path. The allowlist must cover path-normalization evasions (`//`, `%2e%2e`, `%2F`, case, trailing dots, query strings), provider file/upload/fine-tune endpoints (not just key management), and the proxy must force the upstream `Host` header rather than forward the client's. Upstream TLS verification stays on — the pinned upstream's cert is what defeats ARP-level spoofing on the bridge.
+4. **Git rides the proxy by URL rewrite, not by helper.** A git credential helper can only supply a credential; it cannot make git talk to the proxy — helper-only designs leave the token in the container. The mechanism is `url.<proxy>.insteadOf = https://github.com/` with the proxy speaking git smart-HTTP to the pinned upstream and injecting the minted token itself. ADR-0012's baked helper stays only until this stage lands, then becomes dead code to remove.
+5. **Tailscale is the accepted exception.** The tailnet token is consumed once by the in-container daemon; no proxy can intercept that. Mitigation, not elimination: Tailscale OAuth client (auth_keys scope) minting per-run, ephemeral, tag-scoped, short-expiry keys — a captured key is already spent by the time it leaks.
+6. **Proxy hygiene.** Access logs must not capture `Authorization` headers or request bodies; the proxy's admin API stays loopback-only or disabled; upstream TLS verification is never skipped.
+7. **The LLM-as-exfiltration-channel is inherent.** Granting inference access means granting a channel that can carry data out in prompts. This ADR does not solve it; egress policy (stage 4) and vendor-side caps bound it. Acknowledged so no later ticket claims otherwise.
+
+### The `.env` end state
+
+Every current key is classified: **minted** (GH_TOKEN → App installation tokens; TAILSCALE_AUTHKEY → OAuth-minted ephemeral keys), **injected** (the three LLM provider keys → proxy-managed, referenced by `models.json` `baseUrl` pointing at the per-run proxy address), **removed** (nothing else). No sentinel value is added to `.env` — under the sidecar model there is nothing for a sentinel to authenticate *to* that the network attachment doesn't already do. Once this lands, `.env` holds no secrets, and the #327 **read** hole is closed by de-keying rather than by fixing the mount. The #327 **write** hole is *not* closed by this ADR: a compromised run with rw access can still write `.env` values that shape the next run's `docker run -e` (`HTTPS_PROXY`, `GIT_SSH_COMMAND`, `GIT_CONFIG_*`) — persistence across the sandbox boundary without any credential. That repair (relocate `.env` out of the mounted tree, or ro-mount) is tracked on #327 separately.
+
+### Stages (each a ticket; order is deliberate)
+
+1. **Substrate + LLM keys first**: per-sandbox network + proxy sidecar lifecycle; the three long-lived, highest-value keys through it, keyless. Simplest protocol (HTTP JSON/SSE, `baseUrl` override already in `models.json`), largest risk cut.
+2. **GitHub App mint-and-inject for git/gh**: App private key outside every mounted path (invariant 2), installed on **exactly** the target repo(s) with minimal permissions — an installation covers every repo it is installed on, so a broadly-installed App is *wider* than today's repo-scoped PAT, merely shorter. Overnight runs outlive the 1-hour installation token, so this stage needs a re-mint path (the substrate's sidecar makes re-minting a proxy-internal refresh). ADR-0012's helper retires here.
+3. **Tailscale**: OAuth client → per-run ephemeral key (invariant 5).
+4. **VM egress lockdown**: a data-exfiltration/supply-chain control, **not** a credential prerequisite — under keyless injection, bypassing the proxy gets an unauthenticated failure because no key exists to bypass with; the chokepoint holds because no key exists, not because traffic is forced. Egress policy still matters for the minted-token exfiltration residual and for general data channels.
+
+### Rejected alternatives
+
+- **Vault-style issuance** (Vault, Infisical-as-issuer): the client receives and holds the credential — the exact property the owner rejected. LiteLLM virtual keys are this shape with caps; they remain the named **fallback** if spend control becomes a real problem before the proxy can grow budgeting: a deliberately container-held bearer, but capped and revocable.
+- **One shared multi-homed proxy instance**: credential multiplexing and routing risk (invariant 1).
+- **Host-side Caddy with host unix sockets**: unix sockets cannot cross the macOS→VM boundary (virtiofs); a VM-local named volume *can* carry a socket between containers on one kernel, but it buys nothing over the per-sandbox network — plain TCP on a dedicated network is simpler.
+- **Sentinel constants in `.env`**: under per-sandbox networks there is nothing for a sentinel to do; adding one would put a value in the very file whose de-keying is the point.
+
+## Consequences
+
+- **Launcher/lifecycle work is real but bounded:** create network → run sidecar → run sandbox → tear down, plus a reaper for orphaned networks/containers after crashed overnight runs, and attention to Docker's default address-pool exhaustion across many short-lived networks. Whether the `@ai-hero/sandcastle` lib's `docker run` generation accepts a custom network is unverified — first repo-verification item of the stage-1 ticket (a launcher wrapper is the fallback).
+- **The proxy is a fail-closed dependency:** broker down = runs fail visibly. Accepted; it is the same posture the roadmap already chose.
+- **Provisioning changes:** the App registration (stage 2) and Tailscale OAuth client (stage 3) are human dashboard steps and ship as `wizard` scripts; the credentials they produce land outside the mounted tree (invariant 2).
+- **Rotation story improves:** provider keys rotate in one host-side place; a compromised run costs at most the current run's minted tokens and zero long-lived secrets.
+- **Engine choice is ticket-level, not ADR-level.** Caddy and HAProxy both satisfy the invariants (HAProxy's deny-by-default ACLs audit better and its logs don't carry headers by default; Caddy's config is smaller and it needs explicit log redaction, loopback-only admin API, and forced upstream `Host`). The ADR pins the invariants; the ticket picks the binary.
+- **The LLM inference channel remains a data-exfil channel by design** (invariant 7) — bounded by stage 4 and vendor caps, not eliminated.
