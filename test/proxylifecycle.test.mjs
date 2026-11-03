@@ -162,7 +162,9 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
   assert.deepEqual(Object.keys(blocks).sort(), ["p_greenpt", "p_kapitsa", "p_splash", "p_tensorx"]);
   for (const [name, block] of Object.entries(blocks)) {
     assert.ok(block.includes("http-request del-header X-Forwarded- -m beg"), `${name} must strip client X-Forwarded-* (prefix match — the wildcard form is an exact name and matches nothing; caught in the offline 3.4-doc audit)`);
+    assert.ok(block.includes("http-request del-header Forwarded"), `${name} must strip the RFC 7239 Forwarded header too`);
   }
+  assert.ok(!/^\s*capture/m.test(cfg), "no capture directives — a future capture line would log credential-bearing headers");
   const globalBlock = cfg.split("\n\n").find((b) => b.startsWith("global"));
   assert.ok(globalBlock.includes("expose-experimental-directives"), "normalize-uri is an experimental directive — without the global flag every haproxy -c run rejects the config (caught live on haproxy 3.4.7)");
   const greenpt = blocks.p_greenpt;
@@ -190,7 +192,8 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
 
 test("haproxyConfig: missing key value refuses before generation", () => {
   const store = deriveStoreFromModels(FIXTURE_MODELS);
-  assert.throws(() => haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" }), /needs KAPITSA_API_KEY/);
+  assert.throws(() => haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" }), /needs a non-empty KAPITSA_API_KEY/);
+  assert.throws(() => haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "  " }), /non-empty KAPITSA_API_KEY/, "whitespace-only key must refuse — haproxy expands a missing var to an empty Bearer");
 });
 
 test("haproxyValidate: local haproxy happy path, version floor, parse failure, no-tool refusal", () => {

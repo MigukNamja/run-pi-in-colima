@@ -198,10 +198,11 @@ export function haproxyConfig(store, keys) {
     lines.push(`  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
     lines.push(`  http-request deny deny_status 403 if METH_GET ${getPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
     lines.push("  http-request del-header X-Forwarded- -m beg");
+    lines.push("  http-request del-header Forwarded");
     lines.push(`  http-request set-header Host ${hostHeaderValue}`);
     if (entry.apiKeyEnv) {
-      if (!keys || !keys[entry.apiKeyEnv]) {
-        throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
+      if (!keys || !keys[entry.apiKeyEnv] || !String(keys[entry.apiKeyEnv]).trim()) {
+        throw new ProxyConfigError(`provider '${name}' needs a non-empty ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
       }
       lines.push(`  http-request set-header Authorization "Bearer \${${entry.apiKeyEnv}}"`);
       lines.push("  http-request del-header x-api-key");
@@ -264,7 +265,7 @@ export function haproxyValidate(configText, opts = {}) {
     if (haproxyVersionAtLeast(dockerVersion) !== true) {
       throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
     }
-    const r = spawnSync("docker", ["run", "--rm", "-i", HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin"], { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
+    const r = spawnSync("docker", ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway", HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin"], { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
     if (r.status !== 0) {
       throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
     }
