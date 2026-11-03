@@ -322,6 +322,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
       sessionsDir,
       containerIdPath: join(dir, "sandbox-id"),
       sessionPollMs: 30,
+      containerRemovalPollMs: 0,
     });
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "s1.jsonl"), "{}\n");
@@ -819,6 +820,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
       sessionsDir,
       containerIdPath: join(dir, "sandbox-id"),
       sessionPollMs: 30,
+      containerRemovalPollMs: 0,
     });
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
@@ -897,6 +899,7 @@ test("tier controls: pause between the session forward's send and its resolution
       sessionsDir,
       containerIdPath,
       sessionPollMs: 20,
+      containerRemovalPollMs: 0,
       log: (line) => logLines.push(line),
     });
     assert.ok(broker, "broker must start with a socket path and a pane id");
@@ -952,6 +955,7 @@ test("tier controls: pause AND resume both land inside the session ack's window 
       sessionsDir,
       containerIdPath,
       sessionPollMs: 20,
+      containerRemovalPollMs: 0,
       log: (line) => logLines.push(line),
     });
     assert.ok(broker, "broker must start with a socket path and a pane id");
@@ -1001,6 +1005,7 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
       sessionsDir,
       containerIdPath,
       sessionPollMs: 20,
+      containerRemovalPollMs: 0,
       log: (line) => logLines.push(line),
     });
     assert.ok(broker, "broker must start with a socket path and a pane id");
@@ -1435,4 +1440,341 @@ test("the fork is never host-synced — the installer cannot clobber the transpo
   assert.match(slice, /no fork to provision/, "a fork-less installer checkout refuses to provision (#184)");
   assert.match(slice, /! grep -q "REPO-OWNED FORK"/, "the installer asserts the fork's review-gate header survived");
   assert.match(slice, /checkout -- \$FORK_REL/, "and names the restore command");
+});
+
+const WD_A = "abcdef123456";
+const WD_B = "1234567890ab";
+const WD_C = "fedcba987654";
+const WD_EXISTS = { code: 0, stderr: "" };
+const WD_DAEMON_DOWN = {
+  code: 1,
+  stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+};
+const wdRemoved = (id) => ({ code: 1, stderr: `Error: No such object: ${id}` });
+
+function fakeInspect(respond) {
+  const calls = [];
+  const fn = async (id) => {
+    calls.push(id);
+    if (typeof respond === "function") return respond(calls.length, id);
+    return respond.shift() ?? { code: null, stderr: "probe script exhausted" };
+  };
+  return { calls, fn };
+}
+
+async function waitFor(cond, { timeoutMs = 2000, step = 5 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (!cond() && Date.now() < deadline) await sleep(step);
+  return cond();
+}
+
+function removalFixture(dir, id) {
+  const idPath = join(dir, "sandbox-id");
+  if (id !== undefined) writeFileSync(idPath, `${id}\n`);
+  return idPath;
+}
+
+test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed, everything else (daemon down, spawn failure, timeout, junk) is error", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    assert.equal(mod.classifyInspectOutcome({ code: 0, stderr: "" }), "exists");
+    assert.equal(mod.classifyInspectOutcome({ code: 0, stderr: "junk noise on stderr" }), "exists");
+    assert.equal(mod.classifyInspectOutcome({ code: 1, stderr: `Error: No such object: ${WD_A}` }), "removed");
+    assert.equal(mod.classifyInspectOutcome(WD_DAEMON_DOWN), "error");
+    assert.equal(mod.classifyInspectOutcome({ code: null, stderr: "" }), "error");
+    assert.equal(mod.classifyInspectOutcome({ code: 1, stderr: "No such object", timedOut: true }), "error");
+    assert.equal(mod.classifyInspectOutcome(undefined), "error");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: two consecutive No-such-object inspections stop the broker once, then quiet (timer cleared, no further probes)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect((n, id) => wdRemoved(id));
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      assert.ok(await waitFor(() => !broker.isListening()), "the second consecutive removal verdict stops the broker");
+      assert.equal(fake.calls.length, 2, "exactly two probes fired");
+      assert.deepEqual(fake.calls, [WD_A, WD_A]);
+      assert.equal(logLines.filter((l) => l.includes("confirmed removed")).length, 1, "one loud stop line");
+      await sleep(90);
+      assert.equal(fake.calls.length, 2, "no probes after the stop — the watchdog timer is cleared");
+      assert.equal(broker.isListening(), false);
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: removed then daemon-unreachable stays kept after one strike — only consecutive removals count", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect([wdRemoved(WD_A), WD_DAEMON_DOWN, wdRemoved(WD_A), wdRemoved(WD_A)]);
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      assert.ok(await waitFor(() => fake.calls.length >= 2));
+      assert.equal(broker.isListening(), true, "removed + ambiguous error = kept (the strike must be consecutive)");
+      assert.ok(await waitFor(() => !broker.isListening()), "the next two consecutive removals stop it");
+      assert.equal(fake.calls.length, 4, "the stop lands exactly on the fourth probe");
+      assert.ok(logLines.some((l) => l.includes("confirmed removed")));
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: an existing container keeps the broker and the polling alive", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect(() => WD_EXISTS);
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      await sleep(120);
+      assert.equal(broker.isListening(), true);
+      assert.ok(fake.calls.length >= 3, `probes continue while the container exists (got ${fake.calls.length})`);
+      assert.equal(logLines.filter((l) => l.includes("STOPPED")).length, 0);
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: daemon-unreachable keeps the broker (absence of proof is not removal — a stopped container stays resumable)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect(() => WD_DAEMON_DOWN);
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      await sleep(120);
+      assert.equal(broker.isListening(), true);
+      assert.ok(fake.calls.length >= 3, `probing continues through ambiguity (got ${fake.calls.length})`);
+      assert.equal(logLines.filter((l) => l.includes("STOPPED")).length, 0);
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: the sandbox id file naming a different container stops a confirmed broker (replacement, faster than two strikes)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect(() => WD_EXISTS);
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      assert.ok(await waitFor(() => fake.calls.length >= 1));
+      writeFileSync(idPath, `${WD_B}\n`);
+      assert.ok(await waitFor(() => !broker.isListening()), "a different id in the file = confirmed replacement → stop");
+      assert.equal(fake.calls.length, 1, "no probe of the new id — the replacement verdict needs none");
+      assert.ok(logLines.some((l) => l.includes("confirmed replaced") && l.includes(WD_B)));
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: an unreadable id file keeps probing the captured id", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect(() => WD_EXISTS);
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      assert.ok(await waitFor(() => fake.calls.length >= 1));
+      rmSync(idPath);
+      await sleep(100);
+      assert.equal(broker.isListening(), true);
+      assert.ok(fake.calls.length >= 3, `probing continues on the captured id (got ${fake.calls.length})`);
+      assert.ok(fake.calls.every((id) => id === WD_A), "every probe targets the captured id");
+      assert.equal(logLines.filter((l) => l.includes("STOPPED")).length, 0);
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: containerRemovalPollMs 0 disables the poll — zero probes with a valid id on file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect(() => WD_EXISTS);
+    const { broker, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 0,
+      inspectContainer: fake.fn,
+    });
+    try {
+      await sleep(120);
+      assert.equal(fake.calls.length, 0, "the disabled watchdog never probes");
+      assert.equal(broker.isListening(), true);
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: no valid container id — missing file, junk file, or no path configured — never arms a probe", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const fake = fakeInspect(() => WD_EXISTS);
+    const { broker, cleanup } = await startBroker(mod, {
+      containerIdPath: join(dir, "absent-sandbox-id"),
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      await sleep(100);
+      assert.equal(fake.calls.length, 0, "a missing id file spawns nothing");
+      assert.equal(broker.isListening(), true);
+      writeFileSync(join(dir, "absent-sandbox-id"), "not-a-container-id\n");
+      await sleep(100);
+      assert.equal(fake.calls.length, 0, "a junk id file spawns nothing");
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+    const fake2 = fakeInspect(() => WD_EXISTS);
+    const { broker: broker2, cleanup: cleanup2 } = await startBroker(mod, {
+      containerRemovalPollMs: 20,
+      inspectContainer: fake2.fn,
+    });
+    try {
+      await sleep(100);
+      assert.equal(fake2.calls.length, 0, "no containerIdPath configured spawns nothing");
+      assert.equal(broker2.isListening(), true);
+    } finally {
+      broker2.stop();
+      cleanup2();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: a stale capture re-captures when the id file moves before any confirmation — the current session's own id arriving never stops a fresh broker; after confirmation a change is a replacement", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const idPath = removalFixture(dir, WD_A);
+    const fake = fakeInspect((n, id) => (id === WD_A ? wdRemoved(id) : WD_EXISTS));
+    const { broker, logLines, cleanup } = await startBroker(mod, {
+      containerIdPath: idPath,
+      containerRemovalPollMs: 20,
+      inspectContainer: fake.fn,
+    });
+    try {
+      assert.ok(await waitFor(() => fake.calls.length >= 1), "first tick probes the stale id (removed — never confirmed)");
+      writeFileSync(idPath, `${WD_B}\n`);
+      await sleep(120);
+      assert.equal(broker.isListening(), true, "stale capture + change = re-capture, never a stop");
+      assert.equal(fake.calls[0], WD_A);
+      assert.ok(fake.calls.length >= 2, `probing moved on (got ${JSON.stringify(fake.calls)})`);
+      assert.ok(fake.calls.slice(1).every((id) => id === WD_B), "probing moved to the current id");
+      writeFileSync(idPath, `${WD_C}\n`);
+      assert.ok(await waitFor(() => !broker.isListening()), "after confirmation a change is a replacement → stop");
+      assert.ok(logLines.some((l) => l.includes("confirmed replaced") && l.includes(WD_C)));
+    } finally {
+      broker.stop();
+      cleanup();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#329 watchdog: the poll timer is unref'd — a bare process holding a started broker with an armed watchdog exits promptly", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const modPath = shippedModule(dir);
+    const script = `
+      const m = await import(${JSON.stringify(pathToFileURL(modPath).href)});
+      const fs = await import("node:fs");
+      const os = await import("node:os");
+      const path = await import("node:path");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wd-unref-"));
+      fs.writeFileSync(path.join(dir, "sandbox-id"), "${WD_A}\\n");
+      await m.startHerdrBroker({
+        socketPath: path.join(dir, "herdr.sock"),
+        paneId: "pane-wd",
+        containerIdPath: path.join(dir, "sandbox-id"),
+        containerRemovalPollMs: 20,
+        inspectContainer: async () => ({ code: 0, stderr: "" }),
+        log: () => {},
+      });
+    `;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (d) => {
+      stderr += d.toString();
+    });
+    const exited = await Promise.race([
+      new Promise((res) => child.on("close", (code) => res(code))),
+      sleep(2500).then(() => null),
+    ]);
+    if (exited === null) child.kill("SIGKILL");
+    assert.notEqual(exited, null, `a ref'd watchdog interval would hang the launcher process (stderr: ${stderr.slice(0, 400)})`);
+    assert.equal(exited, 0, `clean exit (stderr: ${stderr.slice(0, 400)})`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
