@@ -147,6 +147,8 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
     blocks[section.split("\n")[0].replace("listen ", "")] = section;
   }
   assert.deepEqual(Object.keys(blocks).sort(), ["p_greenpt", "p_kapitsa", "p_splash", "p_tensorx"]);
+  const globalBlock = cfg.split("\n\n").find((b) => b.startsWith("global"));
+  assert.ok(globalBlock.includes("expose-experimental-directives"), "normalize-uri is an experimental directive — without the global flag every haproxy -c run rejects the config (caught live on haproxy 3.4.7)");
   const greenpt = blocks.p_greenpt;
   assert.ok(greenpt.includes("bind *:8081"));
   assert.ok(greenpt.includes('http-request set-header Authorization "Bearer ${GREENPT_API_KEY}"'));

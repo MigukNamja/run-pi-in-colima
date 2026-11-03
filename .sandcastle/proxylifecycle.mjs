@@ -167,6 +167,7 @@ export function haproxyConfig(store, keys) {
   lines.push("global");
   lines.push("  log stdout format raw local0");
   lines.push("  maxconn 256");
+  lines.push("  expose-experimental-directives");
   lines.push("");
   lines.push("defaults");
   lines.push("  log global");
