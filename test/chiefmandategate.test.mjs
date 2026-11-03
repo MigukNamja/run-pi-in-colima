@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,6 +18,7 @@ import {
   MANDATE_REVOKE_METHOD,
   startChiefProxy,
 } from "../bin/lib/chief-proxy.mjs";
+import { appendLedgerEntry } from "../bin/lib/chief-mandate.mjs";
 
 const TOKEN_A = "a".repeat(64);
 const TOKEN_D = "d".repeat(64);
@@ -127,7 +128,7 @@ function feedClient(port, token) {
   return api;
 }
 
-function gateHarness(t, { upstreamReply } = {}) {
+function gateHarness(t, { upstreamReply, censusRef = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "chiefgate-"));
   const root = join(dir, "sessions");
   mkdirSync(root, { recursive: true });
@@ -154,7 +155,10 @@ function gateHarness(t, { upstreamReply } = {}) {
       token: TOKEN_A,
       driverToken: TOKEN_D,
       sessionsDir: root,
-      samplePanes: async () => ({ ok: true, panes }),
+      samplePanes: async () => {
+        if (censusRef?.fail) return censusRef.fail();
+        return { ok: true, panes };
+      },
       mandateDir,
       ledgerPath,
       allowlistRoots: [root],
@@ -420,6 +424,156 @@ test("the feed carries the mandate section: active mandates with their last verd
     assert.ok(m, "the adopted mandate rides the feed");
     assert.equal(m.status, "active");
   } finally {
+    chief.destroy();
+    driver.destroy();
+    await h.cleanup(proxy, up);
+  }
+});
+
+const PANE_1 = (sessionPath) => ({
+  pane_id: "pane-1",
+  workspace: "ws-foreign",
+  tab: "tab-1",
+  agent_session_path: sessionPath,
+  process_info: { pid: process.pid, argv: PI_ARGV },
+});
+
+test("a refused grant keeps the proposal pending, traces the refusal in ledger and audit, and a retry after the scene recovers succeeds", async (t) => {
+  const h = gateHarness(t);
+  const { proxy, up } = await h.ready;
+  const chief = feedClient(proxy.port, TOKEN_A);
+  await chief.connect();
+  const driver = feedClient(proxy.port, TOKEN_D);
+  await driver.connect();
+  try {
+    const prop = await chief.request("p1", MANDATE_PROPOSE_METHOD, { pane_id: "pane-1", scope: ["prompt", "read"], crew_name: "chief-crew-fx" });
+    assert.equal(prop.result?.ok, true, `propose: ${JSON.stringify(prop)}`);
+    const proposalId = prop.result.proposal.proposal_id;
+    const movedPath = join(h.root, "b.jsonl");
+    writeFileSync(movedPath, "reincarnated-session\n");
+    h.setPanes([PANE_1(movedPath)]);
+    const grantParams = { proposal_id: proposalId, decision: "grant", dialog_id: "dlg-1", request_id: "req-1", response_id: "resp-1" };
+    const refused = await driver.request("r1", MANDATE_RESOLVE_METHOD, grantParams);
+    assert.equal(refused.error?.code, "facts-changed", `refused: ${JSON.stringify(refused)}`);
+    const ledger = readFileSync(h.ledgerPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const trace = ledger.find((e) => e.type === "grant-refused");
+    assert.ok(trace, "the failed grant leaves a ledger trace");
+    assert.equal(trace.proposal_id, proposalId);
+    assert.equal(trace.reason, "facts-changed");
+    assert.equal(trace.dialog.request_id, "req-1");
+    assert.equal(trace.dialog.response_id, "resp-1");
+    const audit = readFileSync(join(h.dir, "chief-audit.log"), "utf8");
+    assert.ok(audit.includes("mandate:grant-refused:facts-changed"), "the audit trail records the human's refused grant");
+    assert.ok(audit.includes(`"actor":"human"`));
+    assert.ok(audit.includes(`"target":"${h.sessionPath}"`));
+    assert.ok(existsSync(join(h.mandateDir, "proposals", `${proposalId}.json`)), "the proposal file survives a refused grant");
+    const pending = await driver.request("r2", MANDATE_PENDING_METHOD, {});
+    assert.ok(pending.result?.proposals.some((p) => p.proposal_id === proposalId), "the proposal is still pending and retriable");
+    h.setPanes([PANE_1(h.sessionPath)]);
+    const retried = await driver.request("r3", MANDATE_RESOLVE_METHOD, grantParams);
+    assert.equal(retried.result?.ok, true, `retry: ${JSON.stringify(retried)}`);
+    assert.ok(retried.result.mandate_id);
+    const after = readFileSync(h.ledgerPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.ok(after.some((e) => e.type === "grant" && e.proposal_id === proposalId), "the retry lands the grant");
+    assert.ok(!existsSync(join(h.mandateDir, "proposals", `${proposalId}.json`)), "the proposal is consumed only once the grant is durable");
+    const drained = await driver.request("r4", MANDATE_PENDING_METHOD, {});
+    assert.equal(drained.result?.proposals.length, 0, "the consumed proposal leaves the pending list");
+  } finally {
+    chief.destroy();
+    driver.destroy();
+    await h.cleanup(proxy, up);
+  }
+});
+
+test("a census outage refuses the grant without consuming the proposal and still records the refusal in ledger and audit", async (t) => {
+  const census = { fail: null };
+  const h = gateHarness(t, { censusRef: census });
+  const { proxy, up } = await h.ready;
+  const chief = feedClient(proxy.port, TOKEN_A);
+  await chief.connect();
+  const driver = feedClient(proxy.port, TOKEN_D);
+  await driver.connect();
+  try {
+    const prop = await chief.request("p1", MANDATE_PROPOSE_METHOD, { pane_id: "pane-1", scope: ["read"] });
+    assert.equal(prop.result?.ok, true);
+    const proposalId = prop.result.proposal.proposal_id;
+    census.fail = () => ({ ok: false, reason: "census-unavailable" });
+    const refused = await driver.request("r1", MANDATE_RESOLVE_METHOD, { proposal_id: proposalId, decision: "grant", dialog_id: "d", request_id: "q", response_id: "s" });
+    assert.equal(refused.error?.code, "census-unavailable");
+    census.fail = null;
+    const ledger = readFileSync(h.ledgerPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.ok(ledger.some((e) => e.type === "grant-refused" && e.proposal_id === proposalId && e.reason === "census-unavailable"));
+    const audit = readFileSync(join(h.dir, "chief-audit.log"), "utf8");
+    assert.ok(audit.includes("mandate:grant-refused:census-unavailable"));
+    const pending = await driver.request("r2", MANDATE_PENDING_METHOD, {});
+    assert.ok(pending.result?.proposals.some((p) => p.proposal_id === proposalId), "the proposal survived the outage");
+  } finally {
+    chief.destroy();
+    driver.destroy();
+    await h.cleanup(proxy, up);
+  }
+});
+
+test("a proposal already resolved in the ledger is refused, never granted twice", async (t) => {
+  const h = gateHarness(t);
+  const { proxy, up } = await h.ready;
+  const chief = feedClient(proxy.port, TOKEN_A);
+  await chief.connect();
+  const driver = feedClient(proxy.port, TOKEN_D);
+  await driver.connect();
+  try {
+    const prop = await chief.request("p1", MANDATE_PROPOSE_METHOD, { pane_id: "pane-1", scope: ["read"] });
+    assert.equal(prop.result?.ok, true);
+    const proposalId = prop.result.proposal.proposal_id;
+    const ghost = appendLedgerEntry(
+      h.ledgerPath,
+      { type: "grant", mandate_id: "mandate-ghost", proposal_id: proposalId, offset: 1, digest: "x", session: { dev: 1, ino: 1 }, dialog: { dialog_id: "d0", request_id: "q0", response_id: "s0" } },
+      { now: Date.now() },
+    );
+    assert.ok(ghost.ok, "synthetic prior grant appended");
+    const again = await driver.request("r1", MANDATE_RESOLVE_METHOD, { proposal_id: proposalId, decision: "grant", dialog_id: "d1", request_id: "q1", response_id: "s1" });
+    assert.equal(again.error?.code, "already-resolved");
+    const ledger = readFileSync(h.ledgerPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(ledger.length, 1, "the refused retry writes no ledger entry");
+    const pending = await driver.request("r2", MANDATE_PENDING_METHOD, {});
+    assert.ok(pending.result?.proposals.some((p) => p.proposal_id === proposalId), "the proposal stays pending for an explicit deny");
+  } finally {
+    chief.destroy();
+    driver.destroy();
+    await h.cleanup(proxy, up);
+  }
+});
+
+test("a duplicate resolve while a grant is being validated is refused resolution-in-flight, and the winner grants exactly once", async (t) => {
+  let releaseScene;
+  const census = { fail: null };
+  const h = gateHarness(t, { censusRef: census });
+  const { proxy, up } = await h.ready;
+  const chief = feedClient(proxy.port, TOKEN_A);
+  await chief.connect();
+  const driver = feedClient(proxy.port, TOKEN_D);
+  await driver.connect();
+  try {
+    const prop = await chief.request("p1", MANDATE_PROPOSE_METHOD, { pane_id: "pane-1", scope: ["read"] });
+    assert.equal(prop.result?.ok, true);
+    const proposalId = prop.result.proposal.proposal_id;
+    census.fail = () =>
+      new Promise((res) => {
+        releaseScene = () => res({ ok: true, panes: [PANE_1(h.sessionPath)] });
+      });
+    driver.writeLine({ id: "gA", method: MANDATE_RESOLVE_METHOD, params: { proposal_id: proposalId, decision: "grant", dialog_id: "d1", request_id: "q1", response_id: "s1" } });
+    const b = await driver.request("gB", MANDATE_RESOLVE_METHOD, { proposal_id: proposalId, decision: "grant", dialog_id: "d2", request_id: "q2", response_id: "s2" });
+    assert.equal(b.error?.code, "resolution-in-flight", `b: ${JSON.stringify(b)}`);
+    releaseScene();
+    await driver.waitForCount(3);
+    const a = driver.replies[2];
+    assert.equal(a.result?.ok, true, `a: ${JSON.stringify(a)}`);
+    const ledger = readFileSync(h.ledgerPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(ledger.filter((e) => e.type === "grant" && e.proposal_id === proposalId).length, 1, "exactly one grant for the proposal");
+    const consumed = await driver.request("gC", MANDATE_RESOLVE_METHOD, { proposal_id: proposalId, decision: "grant", dialog_id: "d3", request_id: "q3", response_id: "s3" });
+    assert.equal(consumed.error?.code, "unknown-proposal", "the durable grant consumed the proposal");
+  } finally {
+    releaseScene?.();
     chief.destroy();
     driver.destroy();
     await h.cleanup(proxy, up);
