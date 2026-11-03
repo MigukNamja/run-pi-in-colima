@@ -79,6 +79,51 @@ test("the smoke seeds one real loose extension into the throwaway HOME — the i
   );
 });
 
+test("the step 2/6 summary surfaces the in-image loose-extension verified count from provision.log (#323) — cp success is not proof the probe counted the seed", () => {
+  const s = smoke();
+  const redirectAt = s.indexOf(">\"$PROVISION_LOG\"");
+  const grepAt = s.indexOf("grep -o 'extensions verified in image .*'");
+  const echoAt = s.indexOf('step "    $LOOSE_LINE"');
+  const nextStepAt = s.indexOf('step "3/6');
+  assert.ok(redirectAt > -1, "step 2/6 redirects provisioning output into provision.log");
+  assert.ok(grepAt > redirectAt, "the count line is grepped from provision.log after provisioning — it is the probe's own in-image report, emitted during the build battery");
+  assert.match(
+    s,
+    /fail "provision\.log has no 'extensions verified in image/,
+    "a missing count line is a named failure — the count line is the only direct signal that the probe counted the seeded item",
+  );
+  assert.match(
+    s,
+    /\*" 1 loose items,"\*\) ;;/,
+    "the surfaced count is pinned to 1 — the smoke seeds exactly one loose extension, so a 0 must fail the smoke rather than pass visibly (the vacuous-pass window: seeding lost, presence-filter broken, wholesale COPY dropped)",
+  );
+  assert.ok(echoAt > grepAt && echoAt < nextStepAt, "the summary echoes the line into the step 2/6 output, before the next step");
+  const pattern = s.match(/grep -o '([^']*)' "\$PROVISION_LOG"/)?.[1];
+  assert.ok(pattern, "the grep pattern is extractable from the smoke source");
+  const work = mkdtempSync(join(tmpdir(), "e2esmoke-looseline-"));
+  try {
+    const log = join(work, "provision.log");
+    writeFileSync(log, [
+      "==> Ensuring npm package.json + devDependencies (/repo)…",
+      "WARNING: extension 'subagent' not found in ~/.pi/agent/extensions — skipped",
+      "\x1b[32m==>\x1b[0m extensions verified in image (7 npm packages + 1 loose items, agent-owned; fd/rg/uv tools run).",
+      "==> tailscale verified in image (binaries + pidfile-guarded single daemon).",
+    ].join("\n") + "\n");
+    const r = spawnSync("bash", ["-c", `grep -o '${pattern}' "$LOG" | tail -n 1`], {
+      encoding: "utf8",
+      env: { ...process.env, LOG: log },
+    });
+    assert.equal(r.status, 0, `the extraction pipeline exits 0; stderr: ${r.stderr}`);
+    assert.equal(
+      r.stdout.trim(),
+      "extensions verified in image (7 npm packages + 1 loose items, agent-owned; fd/rg/uv tools run).",
+      "the same pipeline the smoke runs lifts the probe's report out of a provision.log shaped like the real one (ANSI-colored ==> prefix included) — the summary line is derived from the probe's report, not from the seed",
+    );
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("the smoke invokes the re-provision scenario as its final step, handing over fixture, HOME, and both image tags", () => {
   const s = smoke();
   assert.match(

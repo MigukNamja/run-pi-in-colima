@@ -106,6 +106,14 @@ if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$SMOKE_HOME" bash "$INSTALLER" "$
   fail "provisioning failed — full log: $PROVISION_LOG"
 fi
 
+LOOSE_LINE="$(grep -o 'extensions verified in image .*' "$PROVISION_LOG" | tail -n 1 || true)"
+[[ -n "$LOOSE_LINE" ]] || fail "provision.log has no 'extensions verified in image (...)' line — the in-image extension probe never reported; cp success is not proof the probe counted the seeded loose extension, the count line is the only direct signal. Full log: $PROVISION_LOG"
+case "$LOOSE_LINE" in
+  *" 1 loose items,"*) ;;
+  *) fail "the verified count is not '1 loose items' ('$LOOSE_LINE') — the smoke seeds exactly one loose extension (prompt-history.ts) into the throwaway HOME, so a 0 means the seed-to-probe chain (host mirror, presence filter, Dockerfile COPY) dropped it and the probe passed vacuously." ;;
+esac
+step "    $LOOSE_LINE"
+
 for artifact in bin/tui.sh bin/afk.sh .sandcastle/Dockerfile .sandcastle/Dockerfile.afk \
   .sandcastle/main.mts .sandcastle/tui.mts .sandcastle/entrypoint.sh .sandcastle/models.json \
   .sandcastle/afklock.mjs .sandcastle/afksync.mjs \
