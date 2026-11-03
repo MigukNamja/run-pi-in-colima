@@ -468,7 +468,7 @@ test("printRefusal: a merge failure carries git's real captured output — never
 test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync live in afkqueue", () => {
   const src = readFileSync(MAIN_MTS, "utf8");
   const queueSrc = readFileSync(QUEUE_MTS, "utf8");
-  assert.match(src, /const queueResult = await runQueue\(\{/, "main.mts must hand the loop over to afkqueue.mjs");
+  assert.match(src, /queueResult = await runQueue\(\{/, "main.mts must hand the loop over to afkqueue.mjs");
   assert.match(src, /process\.exit\(queueResult\.exitCode\);/, "main.mts must exit with runQueue's exit code");
   assert.match(queueSrc, /branchStrategy: \{ type: "branch", branch: STAGING_BRANCH \}/, "sandcastle must commit onto afk/staging in its worktree, never merge-to-head");
   assert.doesNotMatch(src + "\n" + queueSrc, /merge-to-head/, "the upstream merge-to-head strategy must be gone (#1053's SyncError wall)");
@@ -491,7 +491,7 @@ test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the s
 test("main.mts wiring: the launch guard (#189) still runs before the queue loop", () => {
   const src = readFileSync(MAIN_MTS, "utf8");
   const guardAt = src.indexOf("await startupGuard(");
-  const runAt = src.indexOf("const queueResult = await runQueue({");
+  const runAt = src.indexOf("queueResult = await runQueue({");
   assert.ok(guardAt > -1 && runAt > -1 && guardAt < runAt, "the #189 guard (shared preflight + single-flight lock) must run BEFORE the queue loop");
 });
 

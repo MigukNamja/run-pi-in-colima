@@ -8,11 +8,13 @@ import { join, resolve } from "node:path";
 import {
   DEFAULT_PORT_BASE,
   HAPROXY_IMAGE,
+  HAPROXY_MIN_VERSION,
   KEYLESS_SENTINEL,
   NETWORK_ALIAS,
   assignPorts,
   deriveStoreFromModels,
   haproxyConfig,
+  haproxyValidate,
   isLocalUpstream,
   loadKeys,
   loadStore,
@@ -170,6 +172,41 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
 test("haproxyConfig: missing key value refuses before generation", () => {
   const store = deriveStoreFromModels(FIXTURE_MODELS);
   assert.throws(() => haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" }), /needs KAPITSA_API_KEY/);
+});
+
+test("haproxyValidate: local haproxy happy path, version floor, parse failure, no-tool refusal", () => {
+  const stubDir = tempDir("pl-stub-");
+  const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+  const config = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" });
+  try {
+    const stub = (versionLine, checkStatus) =>
+      writeFileSync(
+        join(stubDir, "haproxy"),
+        `#!/bin/sh
+case "$1" in
+  -v) echo "${versionLine}" ;;
+  -c) if [ "${checkStatus}" = "fail" ]; then echo "configuration file has errors" >&2; exit 1; fi
+      echo "Configuration file is valid" ;;
+esac
+exit 0
+`,
+        { mode: 0o755 },
+      );
+    stub("HAProxy version 3.4.7-a1b2c3 2025/11/25");
+    let res = haproxyValidate(config, { path: stubDir });
+    assert.deepEqual(res, { tool: "haproxy", version: "3.4.7-a1b2c3" });
+    stub(`HAProxy version ${HAPROXY_MIN_VERSION}.9 floor-ok`);
+    assert.deepEqual(haproxyValidate(config, { path: stubDir }), { tool: "haproxy", version: `${HAPROXY_MIN_VERSION}.9` });
+    stub("HAProxy version 2.4.25 old");
+    assert.throws(() => haproxyValidate(config, { path: stubDir }), new RegExp(`normalize-uri needs >= ${HAPROXY_MIN_VERSION.replace(".", "\\.")}`));
+    stub("HAProxy version 3.4.7", "fail");
+    assert.throws(() => haproxyValidate(config, { path: stubDir }), /rejected the generated config[\s\S]*configuration file has errors/);
+    stub("not a version banner at all");
+    assert.throws(() => haproxyValidate(config, { path: stubDir }), /could not read the local haproxy version/);
+    assert.throws(() => haproxyValidate(config, { path: join(stubDir, "empty") }), /no haproxy on PATH and docker unavailable/);
+  } finally {
+    rmSync(stubDir, { recursive: true, force: true });
+  }
 });
 
 function fakeDocker(pairs = []) {
@@ -406,7 +443,16 @@ test("CLI: migrate, check, print-config, reap, usage", () => {
   try {
     const modelsPath = writeModels(dir);
     const envPath = writeEnv(dir);
-    let r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    const stubDir = tempDir("pl-cli-haproxy-");
+    writeFileSync(
+      join(stubDir, "haproxy"),
+      '#!/bin/sh\ncase "$1" in\n  -v) echo "HAProxy version 3.4.7 test" ;;\n  -c) echo "Configuration file is valid" ;;\nesac\nexit 0\n',
+      { mode: 0o755 },
+    );
+    let r = spawnSync("node", [MODULE, "validate", "--models", modelsPath, "--env", envPath], { encoding: "utf8", env: { ...process.env, PATH: `${stubDir}:${process.env.PATH}` } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("validate OK via haproxy"), "derive-mode must certify the pre-migration candidate before any store exists");
+    r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(r.stdout.includes("store created"));
     assert.ok(r.stdout.includes("GREENPT_API_KEY, KAPITSA_API_KEY, TENSORX_API_KEY"));
@@ -416,6 +462,10 @@ test("CLI: migrate, check, print-config, reap, usage", () => {
     r = spawnSync("node", [MODULE, "print-config", "--store-dir", storeDir], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(r.stdout.includes("listen p_greenpt"));
+    r = spawnSync("node", [MODULE, "validate", "--store-dir", storeDir], { encoding: "utf8", env: { ...process.env, PATH: `${stubDir}:${process.env.PATH}` } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("validate OK via haproxy (HAProxy 3.4.7)"), r.stdout);
+    rmSync(stubDir, { recursive: true, force: true });
     r = spawnSync("node", [MODULE, "reap"], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(r.stdout.includes("reap: removed"));

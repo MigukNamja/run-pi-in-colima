@@ -65,15 +65,19 @@ export const template = true;
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
 const PROXY = await startProxyLifecycle();
-const queueResult = await runQueue({
+let queueResult;
+try {
+  queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
   sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts, network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
-});
-await PROXY.teardown();
+  });
+} finally {
+  await PROXY.teardown();
+}
 process.exit(queueResult.exitCode);
 `;
 
@@ -214,13 +218,15 @@ test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #260/#189 wiring");
     const guardAt = main.indexOf("await startupGuard(");
-    const loopAt = main.indexOf("const queueResult = await runQueue({");
+    const loopAt = main.indexOf("queueResult = await runQueue({");
+    const finallyAt = main.indexOf("} finally {");
+    const teardownAt = main.indexOf("await PROXY.teardown();");
     const tokenAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
     const delAt = main.indexOf("delete process.env.GH_TOKEN;");
     const exitAt = main.indexOf("process.exit(queueResult.exitCode);");
     assert.ok(guardAt > -1 && guardAt < loopAt, "the #189 guard must be wired BEFORE the queue loop");
     assert.ok(tokenAt > -1 && delAt > -1 && tokenAt < delAt, "GH_TOKEN must be captured BEFORE the ADR-0002 delete (#260)");
-    assert.ok(loopAt > -1 && exitAt > -1, "the queue loop and its exit must exist");
+    assert.ok(loopAt > -1 && finallyAt > loopAt && teardownAt > finallyAt && exitAt > teardownAt, "the queue loop, its teardown-in-finally and its exit must exist in order (#328: a crashed run still tears the sidecar down)");
     assert.ok(!/runResult|erroredTurn|endOfRunSync\(/.test(main),
       "per-session boundary logic lives in afkqueue.mjs — main.mts stays a thin launcher of runQueue");
   } finally {

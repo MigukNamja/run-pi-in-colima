@@ -46,7 +46,9 @@ afkslice_write_wiring_awk_queue_loop() {
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
   print "const PROXY = await startProxyLifecycle();"
-  print "const queueResult = await runQueue({"
+  print "let queueResult;"
+  print "try {"
+  print "  queueResult = await runQueue({"
   print "  repoRoot: resolve(import.meta.dirname, \"..\"),"
   print "  run,"
   inrun=1
@@ -71,8 +73,10 @@ inrun && /^  promptFile: "\.\/\.sandcastle\/prompt\.md",$/ {
 inrun && /^\}\);$/ {
   print "  maxIterations: 20,"
   print "  ghToken: AFK_GH_TOKEN,"
-  print "});"
-  print "await PROXY.teardown();"
+  print "  });"
+  print "} finally {"
+  print "  await PROXY.teardown();"
+  print "}"
   print "process.exit(queueResult.exitCode);"
   inrun=0
   close_done=1
@@ -185,7 +189,7 @@ phase_afk_slice() {
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
   AFK_GUARD_PATS=()
   for GK in $PK_REQUIRED_LIST GH_TOKEN; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
-  for PAT in "const queueResult = await runQueue({" "const AFK_AGENT = pi(" \
+  for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
              "maxIterations: 20" \
              "await startupGuard(" \
              "ghToken: AFK_GH_TOKEN," \
@@ -194,6 +198,7 @@ phase_afk_slice() {
              'import { startProxyLifecycle } from "./proxylifecycle.mjs";' \
              "const PROXY = await startProxyLifecycle();" \
              "network: PROXY.network" \
+             "} finally {" \
              "await PROXY.teardown();" \
              "process.exit(queueResult.exitCode);" \
              "imageName: \"$IMAGE_AFK\", mounts: configMounts" "pi(\"$MODEL_REF:$THINKING\")" \

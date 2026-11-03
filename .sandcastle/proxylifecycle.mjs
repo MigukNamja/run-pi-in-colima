@@ -10,6 +10,7 @@ export const PROXY_LABEL_START = "runpi.credproxy-start";
 export const NETWORK_ALIAS = "llmproxy";
 export const KEYLESS_SENTINEL = "no key required";
 export const HAPROXY_IMAGE = "haproxy:3.4-alpine";
+export const HAPROXY_MIN_VERSION = "2.5";
 export const DEFAULT_STORE_DIR = join(homedir(), ".sandcastle-secrets");
 export const DEFAULT_PORT_BASE = 8081;
 export const REAP_MIN_AGE_MS = 15 * 60_000;
@@ -211,6 +212,61 @@ export function haproxyConfig(store, keys) {
   }
   lines.push("");
   return lines.join("\n");
+}
+
+function haproxyVersionText(tool, pathOverride) {
+  const cmd = tool === "docker" ? "docker" : "haproxy";
+  const args = tool === "docker" ? ["run", "--rm", HAPROXY_IMAGE, "haproxy", "-v"] : ["-v"];
+  const env = pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env;
+  const r = spawnSync(cmd, args, { encoding: "utf8", env });
+  if (r.error || r.status !== 0) return undefined;
+  return `${r.stdout ?? ""}${r.stderr ?? ""}`;
+}
+
+function haproxyVersionAtLeast(versionText) {
+  const m = /version\s+(\d+)\.(\d+)/i.exec(versionText ?? "");
+  if (!m) return undefined;
+  const [minMajor, minMinor] = HAPROXY_MIN_VERSION.split(".").map(Number);
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  return major > minMajor || (major === minMajor && minor >= minMinor);
+}
+
+export function haproxyValidate(configText, opts = {}) {
+  const pathOverride = opts.path;
+  const localVersion = haproxyVersionText("haproxy", pathOverride);
+  if (localVersion !== undefined) {
+    const parsed = haproxyVersionAtLeast(localVersion);
+    if (parsed === undefined) {
+      throw new ProxyConfigError(`could not read the local haproxy version — refusing to certify (normalize-uri needs >= ${HAPROXY_MIN_VERSION}); output was: ${localVersion.trim().split("\n")[0]}`);
+    }
+    if (parsed === false) {
+      throw new ProxyConfigError(`local haproxy is too old for this config: found ${(/version\s+\S+/i.exec(localVersion) ?? ["unknown version"])[0]} — normalize-uri needs >= ${HAPROXY_MIN_VERSION}; upgrade haproxy or re-run validate with colima running so the pinned ${HAPROXY_IMAGE} image validates instead`);
+    }
+    const dir = mkdtempSync(join(tmpdir(), "rpi-proxy-validate-"));
+    const file = join(dir, "haproxy.cfg");
+    writeFileSync(file, configText, { mode: 0o600 });
+    const r = spawnSync("haproxy", ["-c", "-f", file], { encoding: "utf8", env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
+    rmSync(dir, { recursive: true, force: true });
+    if (r.status !== 0) {
+      throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
+    }
+    const version = (/version\s+([^\s,]+)/i.exec(localVersion) ?? ["", "?"])[1];
+    return { tool: "haproxy", version };
+  }
+  const dockerVersion = haproxyVersionText("docker", pathOverride);
+  if (dockerVersion !== undefined) {
+    if (haproxyVersionAtLeast(dockerVersion) !== true) {
+      throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
+    }
+    const r = spawnSync("docker", ["run", "--rm", "-i", HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin"], { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
+    if (r.status !== 0) {
+      throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
+    }
+    const version = (/version\s+([^\s,]+)/i.exec(dockerVersion) ?? ["", "?"])[1];
+    return { tool: "docker", version };
+  }
+  throw new ProxyConfigError("cannot validate the proxy config: no haproxy on PATH and docker unavailable — install haproxy (brew install haproxy) or start colima, then re-run validate (validate is an explicit acceptance step; the launcher preflight never needs it)");
 }
 
 function dockerCli(args) {
@@ -483,13 +539,29 @@ function cli(argv) {
       process.stdout.write(haproxyConfig(store, keys));
       return 0;
     }
+    case "validate": {
+      const modelsPath = flag("models");
+      let store;
+      let keys;
+      if (modelsPath) {
+        if (!flag("env")) throw new ProxyConfigError("derive-mode validate needs --env alongside --models (the candidate config injects keys from the env text)");
+        store = deriveStoreFromModels(JSON.parse(readFileSync(modelsPath, "utf8")), { image: flag("image") });
+        keys = parseEnvText(readFileSync(flag("env"), "utf8"));
+      } else {
+        store = loadStore(flag("store-dir"));
+        keys = loadKeys(flag("store-dir"));
+      }
+      const res = haproxyValidate(haproxyConfig(store, keys));
+      process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
+      return 0;
+    }
     case "reap": {
       const removed = reapOrphans({});
       process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
       return 0;
     }
     default:
-      process.stderr.write("usage: proxylifecycle.mjs <migrate|check|print-config|reap> [--models PATH --env PATH --store-dir DIR --dry-run]\n");
+      process.stderr.write("usage: proxylifecycle.mjs <migrate|check|validate|print-config|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
       return 2;
   }
 }

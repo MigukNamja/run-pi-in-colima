@@ -29,13 +29,17 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
 const PROXY = await startProxyLifecycle();
-const queueResult = await runQueue({
+let queueResult;
+try {
+  queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
   sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: configMounts, network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
-});
-await PROXY.teardown();
+  });
+} finally {
+  await PROXY.teardown();
+}
 process.exit(queueResult.exitCode);
