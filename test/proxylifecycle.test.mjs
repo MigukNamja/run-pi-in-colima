@@ -445,6 +445,24 @@ test("startProxyLifecycle: create, run, verify, teardown sequence", async () => 
   }
 });
 
+test("startProxyLifecycle: dead sidecar throws the post-mortem and keeps the corpse", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const docker = fakeDocker([["inspect", "false"], ["logs", "haproxy banner"], ["cp", ""]]);
+    await assert.rejects(() => startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }), /did not stay up/);
+    const joined = docker.calls.map((c) => c.join(" "));
+    assert.ok(joined.some((c) => c.includes("exit={{.State.ExitCode}}")), "post-mortem must capture exit code, OOM flag and State.Error");
+    assert.ok(joined.some((c) => c.startsWith("cp rpi-proxy-")), "post-mortem must copy the config back out of the dead container");
+    assert.ok(!joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "dead sidecar must be left for the reaper");
+    assert.ok(!joined.some((c) => c.startsWith("network rm rpi-proxy-")), "dead network must be left for the reaper");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("startProxyLifecycle: failed sidecar start leaves the corpse for the reaper and reports evidence", async () => {
   const storeDir = tempDir("pl-store-");
   try {

@@ -383,7 +383,6 @@ export async function startProxyLifecycle(opts = {}) {
   };
 
   runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
-  let containerCreated = false;
   try {
     runDocker([
       "create",
@@ -397,23 +396,16 @@ export async function startProxyLifecycle(opts = {}) {
       store.image ?? HAPROXY_IMAGE,
       "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
     ]);
-    containerCreated = true;
     runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
     runDocker(["start", containerName]);
-    await waitUntilRunning(runDocker, containerName);
+    const verdict = await waitUntilRunning(runDocker, containerName);
+    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict));
   } catch (e) {
-    let message = e.message;
-    if (containerCreated) {
-      try {
-        message = `${e.message}\n${describeFailedStart(runDocker, containerName, configDir)}`;
-      } catch {
-      }
-    }
     try {
       rmSync(configDir, { recursive: true, force: true });
     } catch {
     }
-    throw new ProxyConfigError(message);
+    throw e;
   }
 
   if (!opts.noSignalHandlers && !process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) {
@@ -450,8 +442,7 @@ async function waitUntilRunning(runDocker, containerName, attempts = 6) {
   return { state, logs };
 }
 
-function describeFailedStart(runDocker, containerName, configDir) {
-  const verdict = waitUntilRunning(runDocker, containerName);
+async function describeFailedStart(runDocker, containerName, configDir, verdict) {
   let cfgProof = "";
   try {
     runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, join(configDir, "copied-back.cfg")]);
