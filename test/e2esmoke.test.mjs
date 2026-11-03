@@ -62,6 +62,23 @@ test("the HOME-swapping provision calls pin DOCKER_CONFIG — the docker context
   }
 });
 
+test("the smoke seeds one real loose extension into the throwaway HOME — the in-image probe must exercise a packaged item, not pass vacuously", () => {
+  const s = smoke();
+  const seed = s.indexOf('mkdir -p "$SMOKE_HOME/.pi/agent/extensions"');
+  const installerAt = s.indexOf('bash "$INSTALLER"');
+  assert.ok(seed > -1, "the seeding mkdir must exist");
+  assert.ok(installerAt > seed, "the seed must land before the installer runs under the throwaway HOME");
+  assert.match(
+    s.slice(seed, installerAt),
+    /cp "\$ROOT\/\.sandcastle\/\.pi\/extensions\/prompt-history\.ts"/,
+    "the seeded item must be the repo's tracked real extension (host-mirror flow, loadable by pi in the image)",
+  );
+  assert.ok(
+    !s.slice(seed, installerAt).includes("subagent"),
+    "subagent/ must stay unseeded — its absent-half (warn-skipped, unasserted) is the exact shape that crashed provisioning, and the smoke keeps covering it",
+  );
+});
+
 test("the smoke invokes the re-provision scenario as its final step, handing over fixture, HOME, and both image tags", () => {
   const s = smoke();
   assert.match(

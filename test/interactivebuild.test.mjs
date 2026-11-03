@@ -302,6 +302,8 @@ test("a loose extension absent from the packaging dir is not asserted — the sc
       !probe.includes("LOOSE_IMG_LIST=ext.js"),
       "the absent item must not reach the probe's assertion list — LOOSE_EXTENSIONS are host-sourced (~/.pi/agent/extensions), so a throwaway-HOME e2e run or a fresh host has none, and demanding the full list in-image hard-fails provisioning right after the scaffold promised 'skipped'",
     );
+    assert.match(probe, /LOOSE_IMG_LIST= /, "the env must reach the probe EMPTY — the loose loop no-ops instead of asserting an empty token");
+    assert.match(r.stderr, /loose extensions not packaged/, "the end-state warn must name the degradation plainly, not only mid-scaffold");
     assert.match(r.stdout, /extensions verified in image \(\d+ npm packages \+ 0 loose items/);
   } finally {
     rmSync(repo, { recursive: true, force: true });

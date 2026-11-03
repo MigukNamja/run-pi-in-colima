@@ -87,6 +87,10 @@ JSON
 git config --file "$SMOKE_HOME/.gitconfig" user.email e2e-smoke@example.invalid
 git config --file "$SMOKE_HOME/.gitconfig" user.name "E2E Smoke"
 
+mkdir -p "$SMOKE_HOME/.pi/agent/extensions"
+[[ -f "$ROOT/.sandcastle/.pi/extensions/prompt-history.ts" ]] || { printf 'ERROR: %s not found — the smoke copies it into the throwaway HOME as one real loose extension (host-mirror flow; without it the in-image loose probe has nothing to assert and passes vacuously).\n' "$ROOT/.sandcastle/.pi/extensions/prompt-history.ts" >&2; exit 1; }
+cp "$ROOT/.sandcastle/.pi/extensions/prompt-history.ts" "$SMOKE_HOME/.pi/agent/extensions/prompt-history.ts"
+
 E2E_KEY="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 E2E_TOKEN="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 mkdir -p "$FIXTURE/.sandcastle"

@@ -23,13 +23,16 @@ smoke_stop_path() {
 }
 
 loose_packaged_scan() {
-  local ext_dir="${EXT_DIR:-.sandcastle/.pi/extensions}" item
-  LOOSE_PACKAGED=()
+  declare -g LOOSE_PACKAGED=()
+  local ext_dir="${EXT_DIR:-.sandcastle/.pi/extensions}" item missing=""
   for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
     if [[ -e "$ext_dir/$item" ]]; then
       LOOSE_PACKAGED+=("$item")
+    else
+      missing+="$item "
     fi
   done
+  [[ -z "$missing" ]] || warn "loose extensions not packaged (absent from $ext_dir): $missing — the image will run pi without them"
 }
 
 smoke_interactive() {
