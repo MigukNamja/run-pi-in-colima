@@ -539,6 +539,27 @@ test("startProxyLifecycle: dead sidecar throws the post-mortem and keeps the cor
   }
 });
 
+test("haproxyConfig: placeholder-only — real key bytes never reach the config file", async () => {
+  const secret = "sk-greenpt-VERYREAL-abc123XYZ";
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), `GREENPT_API_KEY=${secret}\n`, { mode: 0o600 });
+    process.env.GREENPT_API_KEY = secret;
+    try {
+      const cfg = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+      assert.ok(!cfg.includes(secret), "the real key value must not appear in the generated config");
+      assert.ok(!cfg.includes(`Bearer ${secret}`), "no Bearer-inlined key either");
+      assert.ok(cfg.includes("${GREENPT_API_KEY}"), "the config references the env placeholder instead");
+    } finally {
+      delete process.env.GREENPT_API_KEY;
+    }
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("startProxyLifecycle: generated config is world-readable before docker cp", async () => {
   const storeDir = tempDir("pl-store-");
   const configDirSeen = [];
