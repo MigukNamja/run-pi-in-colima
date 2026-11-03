@@ -50,6 +50,7 @@ const MAP = {
   "bin/chief.sh": { mode: "direct", owner: "chiefsh", note: "#319: chief v2 verbs over faked docker/proxy (status probe, rpc/prompt surface, mandate gate, reconcile)" },
   "bin/tui.sh": { mode: "direct", owner: "launcherexit", note: "#319: passthrough exec, --attach/-- verbatim forwarding, and the launcher-owned refusals" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
+  "bin/migrate-proxy-stage1.sh": { mode: "direct", owner: "proxylifecycle", note: "#328: host-side migration to proxy mode (dry-run first, store outside the repo, models.json to llmproxy, .env trimmed); refusalshape holds the refusal-site re-freeze" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
 };
 
