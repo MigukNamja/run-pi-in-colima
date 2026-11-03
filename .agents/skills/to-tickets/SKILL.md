@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # To Tickets
 
+> Project fork of `~/.agents/skills/to-tickets` (read-only mount), byte-identical except the plain-English title rule in step 2 — see `docs/agents/issue-tracker.md`. Re-sync when upstream changes.
+
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
 The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
