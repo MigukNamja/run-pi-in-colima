@@ -456,11 +456,23 @@ async function waitUntilRunning(runDocker, containerName, attempts = 6) {
 }
 
 function tarEntrySha256(buf) {
-  if (buf.length < 512 || buf.toString("ascii", 257, 262) !== "ustar") return undefined;
-  const size = parseInt(buf.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(), 8);
-  if (!Number.isFinite(size) || size < 0 || 512 + size > buf.length) return undefined;
-  const name = buf.toString("utf8", 0, 100).replace(/\0.*$/, "");
-  return { name, bytes: size, sha: createHash("sha256").update(buf.subarray(512, 512 + size)).digest("hex") };
+  let off = 0;
+  let result;
+  while (off + 512 <= buf.length) {
+    const header = buf.subarray(off, off + 512);
+    if (header.toString("ascii", 257, 262) !== "ustar") return result;
+    const size = parseInt(header.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(), 8);
+    if (!Number.isFinite(size) || size < 0) return result;
+    const dataEnd = off + 512 + size;
+    if (dataEnd > buf.length) return result;
+    const type = header.toString("ascii", 156, 157);
+    const name = header.toString("utf8", 0, 100).replace(/\0.*$/, "");
+    if ((type === "0" || type === "\0") && (name === "haproxy.cfg" || name.endsWith("/haproxy.cfg")) && !result) {
+      result = { name, bytes: size, sha: createHash("sha256").update(buf.subarray(off + 512, dataEnd)).digest("hex") };
+    }
+    off = dataEnd + ((512 - (size % 512)) % 512);
+  }
+  return result;
 }
 
 async function describeFailedStart(runDocker, containerName, configDir, verdict) {
@@ -556,16 +568,19 @@ export async function proxySmoke(opts = {}) {
     const [provider] = Object.keys(store.providers);
     const entry = store.providers[provider];
     const url = `http://${NETWORK_ALIAS}:${entry.port}/v1/models`;
-    const out = String(runDocker(["run", "--rm", "--network", life.network, store.image ?? HAPROXY_IMAGE, "sh", "-c", `wget -T 5 -O - ${url} 2>&1 || true`]));
-    const unreachable = /can'?t connect|refused|timed out|bad address|i\/o error|error sending/i.test(out);
-    const ok = !unreachable && out.trim() !== "";
+    const out = String(runDocker(["run", "--rm", "--network", life.network, store.image ?? HAPROXY_IMAGE, "sh", "-c", `wget -T 5 -O - -S ${url} 2>&1 || true`]));
+    const codeMatch = /HTTP\/1\.[01] (\d{3})/.exec(out);
+    const code = codeMatch ? Number(codeMatch[1]) : undefined;
+    const unreachable = code === undefined && /can'?t connect|refused|timed out|bad address|i\/o error|error sending/i.test(out);
+    const ok = code !== undefined && code < 500;
+    const degraded = code !== undefined && code >= 500;
     let sidecarState;
     let sidecarLogs;
     if (!ok) {
       sidecarState = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, life.container]).trim();
       sidecarLogs = dockerOut(runDocker, ["logs", life.container]).slice(-1000);
     }
-    return { ok, provider, port: entry.port, url, output: out, sidecarState, sidecarLogs, cert };
+    return { ok, degraded, code, provider, port: entry.port, url, output: out, sidecarState, sidecarLogs, cert };
   } finally {
     if (!opts.keep) await life.teardown();
   }
@@ -619,8 +634,10 @@ async function cli(argv) {
     }
     case "smoke": {
       const r = await proxySmoke({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
-      process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\nprobe ${r.url} → ${r.ok ? "PASS" : "FAIL"}\n${r.output.trim() || "(no probe output)"}\n`);
+      const verdict = r.ok ? "PASS" : r.degraded ? "DEGRADED" : "FAIL";
+      process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\nprobe ${r.url} → ${verdict}${r.code !== undefined ? ` (HTTP ${r.code})` : ""}\n${r.output.trim() || "(no probe output)"}\n`);
       if (!r.ok) {
+        if (r.degraded) process.stdout.write("the sidecar answered 5xx — a listener is up but its upstream path is broken; do NOT proceed to the TUI\n");
         process.stdout.write(`sidecar state: ${r.sidecarState || "unknown"}\nsidecar logs:\n${r.sidecarLogs || "(empty)"}\n`);
         return 1;
       }

@@ -299,6 +299,26 @@ function tarOf(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
   return Buffer.concat([header, data, pad]).toString("latin1");
 }
 
+function tarOfWithPax(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
+  const paxBody = Buffer.from(`30 path=${name}\n`, "utf8");
+  const paxHeader = Buffer.alloc(512);
+  paxHeader.write("pax", 0);
+  paxHeader.write(paxBody.length.toString(8).padStart(11, "0") + " ", 124, "ascii");
+  paxHeader.write("x", 156, "ascii");
+  paxHeader.write("ustar", 257, "ascii");
+  paxHeader.write("00", 263, "ascii");
+  const paxPad = Buffer.alloc((512 - (paxBody.length % 512)) % 512);
+  const fileHeader = Buffer.alloc(512);
+  fileHeader.write(name, 0);
+  fileHeader.write(content.length.toString(8).padStart(11, "0") + " ", 124, "ascii");
+  fileHeader.write("0", 156, "ascii");
+  fileHeader.write("ustar", 257, "ascii");
+  fileHeader.write("00", 263, "ascii");
+  const data = Buffer.from(content, "utf8");
+  const pad = Buffer.alloc((512 - (data.length % 512)) % 512);
+  return Buffer.concat([paxHeader, paxBody, paxPad, fileHeader, data, pad]).toString("latin1");
+}
+
 test("loadStore/loadKeys: refusal shapes", () => {
   const dir = tempDir("pl-store-");
   try {
@@ -519,6 +539,21 @@ test("startProxyLifecycle: dead sidecar throws the post-mortem and keeps the cor
   }
 });
 
+test("startProxyLifecycle: config verify survives pax-prefixed tar streams", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOfWithPax(cfgText)], ["cp", ""], ["inspect", "true"]]);
+    const life = await startProxyLifecycle({ storeDir, docker, noSignalHandlers: true });
+    assert.ok(life.container.startsWith("rpi-proxy-"));
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("startProxyLifecycle: config copy that does not match is caught before start", async () => {
   const storeDir = tempDir("pl-store-");
   try {
@@ -562,7 +597,7 @@ test("proxySmoke: reachability pass, 401-aware pass, unreachable fail with evide
     const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
     const stubValidate = () => ({ tool: "fake", version: "0" });
     const base = (probeOut) => [["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "true"], ["run --rm", probeOut]];
-    let docker = fakeDocker(base('{"object":"list","data":[]}'));
+    let docker = fakeDocker(base('HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"object":"list","data":[]}'));
     let r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, true);
     assert.equal(r.provider, "greenpt");
@@ -577,6 +612,14 @@ test("proxySmoke: reachability pass, 401-aware pass, unreachable fail with evide
     docker = fakeDocker(base("wget: server returned error: HTTP/1.1 401 Unauthorized"));
     r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, true, "an HTTP error status still proves routing — the sidecar answered");
+    docker = fakeDocker(base("HTTP/1.1 503 Service Unavailable\n\n<html>no server</html>"));
+    r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
+    assert.equal(r.ok, false);
+    assert.equal(r.degraded, true, "a 5xx through the sidecar is DEGRADED — listener up, upstream path broken");
+    docker = fakeDocker(base("some output with no status line at all"));
+    r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
+    assert.equal(r.ok, false);
+    assert.equal(r.degraded, false, "unparseable output is a FAIL, not a pass");
     docker = fakeDocker(base("wget: can't connect to remote host (172.18.0.2): Connection refused"));
     r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, false);
