@@ -23,18 +23,18 @@ if [[ -f "$ENVFILE" ]] && [[ "$(stat -f '%Lp' "$ENVFILE" 2>/dev/null || stat -c 
   echo "note: fixed $ENVFILE permissions to 0600"
 fi
 
-DRY_RUN=()
+DRY_RUN_FLAG=""
 if [[ "${1:-}" == "--dry-run" ]]; then
-  DRY_RUN=(--dry-run)
+  DRY_RUN_FLAG="--dry-run"
 fi
 
 node "$REPO_ROOT/.sandcastle/proxylifecycle.mjs" migrate \
   --models "$MODELS" \
   --env "$ENVFILE" \
   --store-dir "$STORE_DIR" \
-  "${DRY_RUN[@]}"
+  $DRY_RUN_FLAG
 
-if [[ ${#DRY_RUN[@]} -gt 0 ]]; then
+if [[ -n "$DRY_RUN_FLAG" ]]; then
   echo
   echo "dry-run complete — nothing written. Re-run without --dry-run to perform the migration."
   exit 0
