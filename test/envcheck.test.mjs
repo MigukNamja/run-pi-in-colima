@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
@@ -618,7 +619,7 @@ test("AFK launcher preflight gates via the module — the four module-owned chec
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
   const root = resolve(import.meta.dirname, "..");
-  const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  const modelsFiles = renderableModelsFiles(root);
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
   for (const models of modelsFiles) {
     const r = spawnSync(

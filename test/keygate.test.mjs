@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -459,7 +460,7 @@ function templateBody() {
 }
 
 function modelsCandidates(root) {
-  return [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  return renderableModelsFiles(root);
 }
 
 test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
