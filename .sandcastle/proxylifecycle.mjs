@@ -557,13 +557,14 @@ export function migrate(opts = {}) {
 }
 
 export async function proxySmoke(opts = {}) {
-  const store = loadStore(opts.storeDir);
-  const keys = loadKeys(opts.storeDir);
-  const envFile = opts.envFile ?? join(opts.storeDir, "provider-keys.env");
+  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const store = loadStore(storeDir);
+  const keys = loadKeys(storeDir);
+  const envFile = opts.envFile ?? join(storeDir, "provider-keys.env");
   const validateFn = opts.validateFn ?? ((s, k) => haproxyValidate(haproxyConfig(s, k), { envFile }));
   const cert = validateFn(store, keys);
   const runDocker = opts.docker ?? dockerCli;
-  const life = await startProxyLifecycle({ storeDir: opts.storeDir, docker: opts.docker, noSignalHandlers: opts.noSignalHandlers });
+  const life = await startProxyLifecycle({ storeDir, docker: opts.docker, noSignalHandlers: opts.noSignalHandlers });
   try {
     const [provider] = Object.keys(store.providers);
     const entry = store.providers[provider];
