@@ -23,7 +23,7 @@ smoke_stop_path() {
 }
 
 loose_packaged_scan() {
-  declare -g LOOSE_PACKAGED=()
+  LOOSE_PACKAGED=()
   local ext_dir="${EXT_DIR:-.sandcastle/.pi/extensions}" item missing=""
   for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
     if [[ -e "$ext_dir/$item" ]]; then
