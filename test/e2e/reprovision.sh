@@ -62,7 +62,8 @@ printf '%s=%s\n' "$CANARY_KEY" "$CANARY_VALUE" >> "$SNAP/env-with-canary"
 printf '%s=%s\n' "$CANARY_KEY" "$CANARY_VALUE" >> "$ENVF"
 
 step "3/4 re-run bin/init-repo.sh over the same fixture + throwaway HOME (no image rebuild expected)"
-if ! HOME="$E2E_HOME" bash "$INSTALLER" "$E2E_FIXTURE" >"$LOG" 2>&1; then
+REAL_DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
+if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$E2E_HOME" bash "$INSTALLER" "$E2E_FIXTURE" >"$LOG" 2>&1; then
   tail -n 40 "$LOG" >&2 || true
   fail "re-provisioning failed — full log: $LOG"
 fi

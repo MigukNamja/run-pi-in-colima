@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -46,6 +46,20 @@ test("the smoke runs the REAL installer, both slices, never --skip-build", () =>
   assert.match(s, /\.sandcastle\/Dockerfile\.afk/, "the AFK image is part of the contract (both slices)");
   assert.match(s, /image_tag_from_runner .sandcastle\/tui\.mts/, "interactive tag parsed from its runner file");
   assert.match(s, /image_tag_from_runner .sandcastle\/main\.mts/, "AFK tag parsed from its runner file");
+});
+
+test("the HOME-swapping provision calls pin DOCKER_CONFIG — the docker context lives in ~/.docker, which the throwaway HOME hides", () => {
+  const pin = 'DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"';
+  for (const [s, swap, label] of [
+    [smoke(), 'HOME="$SMOKE_HOME" bash "$INSTALLER"', "test/e2e/smoke.sh"],
+    [reprovision(), 'HOME="$E2E_HOME" bash "$INSTALLER"', "test/e2e/reprovision.sh"],
+  ]) {
+    const pinAt = s.indexOf(pin);
+    const swapAt = s.indexOf(swap);
+    assert.ok(pinAt >= 0, `${label}: the provision call must pin DOCKER_CONFIG to the caller's docker config dir — on a colima/Docker-Desktop host the CLI resolves its endpoint from ~/.docker, so a HOME-swapped 'docker info' falls back to the default socket and dies 'docker daemon unreachable' on a healthy daemon (the wizard had verified it seconds earlier)`);
+    assert.ok(swapAt >= 0, `${label}: the HOME-swapping installer call is expected`);
+    assert.ok(pinAt < swapAt, `${label}: the pin must be evaluated before the HOME-swapped call (while $HOME is still the caller's)`);
+  }
 });
 
 test("the smoke invokes the re-provision scenario as its final step, handing over fixture, HOME, and both image tags", () => {
@@ -209,5 +223,46 @@ test("the re-provision scenario without the chain env is a named failure, exit 1
     assert.match(r.stderr ?? "", /E2E_FIXTURE is empty/, "the missing variable, named");
   } finally {
     rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("the pin mechanism: docker resolution under a throwaway HOME dies unpinned and is rescued by the caller's config dir", () => {
+  const work = mkdtempSync(join(tmpdir(), "e2esmoke-dockercfg-"));
+  try {
+    const realHome = join(work, "realhome");
+    const throwaway = join(work, "throwaway");
+    mkdirSync(join(realHome, ".docker", "contexts"), { recursive: true });
+    mkdirSync(throwaway, { recursive: true });
+    writeFileSync(join(realHome, ".docker", "config.json"), JSON.stringify({ currentContext: "colima" }));
+    const bin = join(work, "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, "docker"),
+      [
+        "#!/usr/bin/env bash",
+        'cfg="${DOCKER_CONFIG:-$HOME/.docker}"',
+        '[ -f "$cfg/config.json" ] && grep -q currentContext "$cfg/config.json" 2>/dev/null || exit 1',
+        '[ "$1" = info ] && exit 0',
+        "exit 42",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "docker"), 0o755);
+    const env = (extra) => ({ PATH: `${bin}:/usr/bin:/bin`, ...extra });
+    const unpinned = spawnSync("docker", ["info"], {
+      env: env({ HOME: throwaway }),
+      encoding: "utf8",
+    });
+    assert.ok(unpinned.status !== 0, "unpinned: the throwaway HOME hides the context store — docker info fails on a healthy daemon (the reported bug's mechanism)");
+    const pinned = spawnSync(
+      "/bin/bash",
+      ["-c", 'pin="${DOCKER_CONFIG:-$HOME/.docker}"; DOCKER_CONFIG="$pin" HOME="$tw" docker info', "e2esmoke-dockercfg"],
+      {
+        env: { PATH: `${bin}:/usr/bin:/bin`, HOME: realHome, tw: throwaway },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(pinned.status, 0, `the caller's config dir, computed before the swap and handed through, resolves the context; stderr: ${pinned.stderr}`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
 });

@@ -95,8 +95,9 @@ printf 'GREENPT_API_KEY=%s\nGH_TOKEN=%s\n' "$E2E_KEY" "$E2E_TOKEN" > "$FIXTURE/.
 umask 022
 
 step "2/6 bin/init-repo.sh full provisioning (both image builds — minutes on first run)"
+REAL_DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
 PROVISION_LOG="$WORK/provision.log"
-if ! HOME="$SMOKE_HOME" bash "$INSTALLER" "$FIXTURE" >"$PROVISION_LOG" 2>&1; then
+if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$SMOKE_HOME" bash "$INSTALLER" "$FIXTURE" >"$PROVISION_LOG" 2>&1; then
   tail -n 40 "$PROVISION_LOG" >&2 || true
   fail "provisioning failed — full log: $PROVISION_LOG"
 fi
