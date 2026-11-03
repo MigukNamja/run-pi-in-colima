@@ -369,6 +369,7 @@ export async function startProxyLifecycle(opts = {}) {
   const cfgPath = join(configDir, "haproxy.cfg");
   const cfgText = haproxyConfig(store, keys);
   writeFileSync(cfgPath, cfgText, { mode: 0o644 });
+  chmodSync(cfgPath, 0o644);
 
   let tornDown = false;
   const teardown = async () => {
@@ -401,14 +402,18 @@ export async function startProxyLifecycle(opts = {}) {
       "--label", `${PROXY_LABEL_START}=${started}`,
       "--add-host", "host.docker.internal:host-gateway",
       "--env-file", join(storeDir, "provider-keys.env"),
+      "--entrypoint", "haproxy",
       store.image ?? HAPROXY_IMAGE,
-      "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
+      "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
     ]);
     runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
     const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
     const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
     if (!entry || entry.sha !== createHash("sha256").update(cfgText).digest("hex")) {
       throw new ProxyConfigError(`config copy verification failed: bytes inside ${containerName} do not match the generated config (container ${entry ? `${entry.name}: ${entry.bytes} bytes` : "tar stream unreadable"})`);
+    }
+    if ((entry.mode & 0o004) !== 0o004) {
+      throw new ProxyConfigError(`config copy inside ${containerName} is not other-readable (mode ${entry.mode ? entry.mode.toString(8) : "?"}, uid ${entry.uid}, gid ${entry.gid}) — the image runs haproxy as a non-root user; regenerate rather than hand-patch`);
     }
     runDocker(["start", containerName]);
     const verdict = await waitUntilRunning(runDocker, containerName);
@@ -451,7 +456,7 @@ async function waitUntilRunning(runDocker, containerName, attempts = 6) {
     await sleep(500);
   }
   const state = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, containerName]).trim();
-  const logs = dockerOut(runDocker, ["logs", containerName]).slice(-2000);
+  const logs = dockerOut(runDocker, ["logs", containerName]);
   return { state, logs };
 }
 
@@ -467,8 +472,11 @@ function tarEntrySha256(buf) {
     if (dataEnd > buf.length) return result;
     const type = header.toString("ascii", 156, 157);
     const name = header.toString("utf8", 0, 100).replace(/\0.*$/, "");
+    const mode = parseInt(header.toString("ascii", 100, 108).replace(/\0.*$/, "").trim() || "0", 8);
+    const uid = parseInt(header.toString("ascii", 108, 116).replace(/\0.*$/, "").trim() || "0", 8);
+    const gid = parseInt(header.toString("ascii", 116, 124).replace(/\0.*$/, "").trim() || "0", 8);
     if ((type === "0" || type === "\0") && (name === "haproxy.cfg" || name.endsWith("/haproxy.cfg")) && !result) {
-      result = { name, bytes: size, sha: createHash("sha256").update(buf.subarray(off + 512, dataEnd)).digest("hex") };
+      result = { name, bytes: size, mode, uid, gid, sha: createHash("sha256").update(buf.subarray(off + 512, dataEnd)).digest("hex") };
     }
     off = dataEnd + ((512 - (size % 512)) % 512);
   }
@@ -476,17 +484,22 @@ function tarEntrySha256(buf) {
 }
 
 async function describeFailedStart(runDocker, containerName, configDir, verdict, imageRef) {
-  let cfgProof = "";
-  try {
-    runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, join(configDir, "copied-back.cfg")]);
-    const back = readFileSync(join(configDir, "copied-back.cfg"), "utf8");
-    cfgProof = `config inside container: ${back.length} bytes, starts: ${JSON.stringify(back.slice(0, 120))}`;
-  } catch (e) {
-    cfgProof = `config inside container: UNREADABLE (${e.message.split("\n")[0]})`;
-  }
-  const argvProof = dockerOut(runDocker, ["inspect", "-f", "entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}", containerName]).trim();
-  const imageUser = dockerOut(runDocker, ["inspect", "-f", "image={{.RepoTags}} user='{{.Config.User}}' entrypoint={{json .Config.Entrypoint}}", imageRef]).trim();
-  const events = dockerOut(runDocker, ["events", "--filter", `container=${containerName}`, "--since", `${Math.floor(Date.now() / 1000) - 600}`, "--until", `${Math.floor(Date.now() / 1000)}`]).slice(-800);
+  const probe = (label, fn) => {
+    try {
+      return fn();
+    } catch (e) {
+      return `${label}: UNREADABLE (${String(e.message).split("\n")[0]})`;
+    }
+  };
+  const cfgProof = probe("config inside container", () => {
+    const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
+    const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
+    if (!entry) return "config inside container: tar stream unreadable";
+    return `config inside container: ${entry.name} ${entry.bytes} bytes mode=${entry.mode ? entry.mode.toString(8) : "?"} uid=${entry.uid} gid=${entry.gid}`;
+  });
+  const argvProof = probe("container argv", () => dockerOut(runDocker, ["inspect", "-f", "entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}", containerName]).trim());
+  const imageUser = probe("image", () => dockerOut(runDocker, ["inspect", "-f", "image={{.RepoTags}} user='{{.Config.User}}' entrypoint={{json .Config.Entrypoint}}", imageRef]).trim());
+  const events = probe("docker events", () => dockerOut(runDocker, ["events", "--filter", `container=${containerName}`, "--since", `${Math.floor(Date.now() / 1000) - 600}`, "--until", `${Math.floor(Date.now() / 1000)}`]));
   return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\n${argvProof}\n${imageUser}\ndocker events:\n${events}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
 }
 
@@ -580,7 +593,7 @@ export async function proxySmoke(opts = {}) {
     let sidecarLogs;
     if (!ok) {
       sidecarState = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, life.container]).trim();
-      sidecarLogs = dockerOut(runDocker, ["logs", life.container]).slice(-1000);
+      sidecarLogs = dockerOut(runDocker, ["logs", life.container]);
     }
     return { ok, degraded, code, provider, port: entry.port, url, output: out, sidecarState, sidecarLogs, cert };
   } finally {

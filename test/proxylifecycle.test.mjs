@@ -288,9 +288,10 @@ function fakeDocker(pairs = []) {
   return fn;
 }
 
-function tarOf(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
+function tarOf(content, name = "usr/local/etc/haproxy/haproxy.cfg", mode = 0o644) {
   const header = Buffer.alloc(512);
   header.write(name, 0);
+  header.write(mode.toString(8).padStart(7, "0") + "\0", 100, "ascii");
   header.write(content.length.toString(8).padStart(11, "0") + " ", 124, "ascii");
   header.write("ustar", 257, "ascii");
   header.write("00", 263, "ascii");
@@ -310,6 +311,7 @@ function tarOfWithPax(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
   const paxPad = Buffer.alloc((512 - (paxBody.length % 512)) % 512);
   const fileHeader = Buffer.alloc(512);
   fileHeader.write(name, 0);
+  fileHeader.write((0o644).toString(8).padStart(7, "0") + "\0", 100, "ascii");
   fileHeader.write(content.length.toString(8).padStart(11, "0") + " ", 124, "ascii");
   fileHeader.write("0", 156, "ascii");
   fileHeader.write("ustar", 257, "ascii");
@@ -486,7 +488,7 @@ test("startProxyLifecycle: create, run, verify, teardown sequence", async () => 
       assert.ok(createCall.includes("--network-alias llmproxy"));
       assert.ok(createCall.includes("--add-host host.docker.internal:host-gateway"));
       assert.ok(createCall.includes("--env-file"));
-      assert.ok(createCall.includes(`${HAPROXY_IMAGE} haproxy -f /usr/local/etc/haproxy/haproxy.cfg -db`));
+      assert.ok(createCall.includes(`--entrypoint haproxy ${HAPROXY_IMAGE} -f /usr/local/etc/haproxy/haproxy.cfg -db`));
       assert.ok(!joined.some((c) => c.includes("-v ") || c.startsWith("run ")), "no host bind mounts — config is copied in (host paths may be outside the docker VM mounts)");
       const cpCall = joined.find((c) => c.startsWith("cp "));
       assert.ok(cpCall, "sidecar config cp call missing");
@@ -555,6 +557,25 @@ test("haproxyConfig: placeholder-only — real key bytes never reach the config 
     } finally {
       delete process.env.GREENPT_API_KEY;
     }
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("startProxyLifecycle: an unreadable cp'd config is rejected before start", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText, undefined, 0o600)], ["cp", ""], ["inspect", "true"]]);
+    await assert.rejects(
+      () => startProxyLifecycle({ storeDir, docker, noSignalHandlers: true }),
+      /not other-readable/,
+      "a 0600 config inside the container must be caught before docker start",
+    );
+    assert.ok(!docker.calls.map((c) => c.join(" ")).some((c) => c.startsWith("start ")), "no docker start may follow an unreadable config");
   } finally {
     rmSync(storeDir, { recursive: true, force: true });
   }
