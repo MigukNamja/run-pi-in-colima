@@ -412,7 +412,7 @@ export async function startProxyLifecycle(opts = {}) {
     }
     runDocker(["start", containerName]);
     const verdict = await waitUntilRunning(runDocker, containerName);
-    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict));
+    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
   } catch (e) {
     try {
       rmSync(configDir, { recursive: true, force: true });
@@ -475,7 +475,7 @@ function tarEntrySha256(buf) {
   return result;
 }
 
-async function describeFailedStart(runDocker, containerName, configDir, verdict) {
+async function describeFailedStart(runDocker, containerName, configDir, verdict, imageRef) {
   let cfgProof = "";
   try {
     runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, join(configDir, "copied-back.cfg")]);
@@ -485,8 +485,9 @@ async function describeFailedStart(runDocker, containerName, configDir, verdict)
     cfgProof = `config inside container: UNREADABLE (${e.message.split("\n")[0]})`;
   }
   const argvProof = dockerOut(runDocker, ["inspect", "-f", "entrypoint={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}}", containerName]).trim();
+  const imageUser = dockerOut(runDocker, ["inspect", "-f", "image={{.RepoTags}} user='{{.Config.User}}' entrypoint={{json .Config.Entrypoint}}", imageRef]).trim();
   const events = dockerOut(runDocker, ["events", "--filter", `container=${containerName}`, "--since", `${Math.floor(Date.now() / 1000) - 600}`, "--until", `${Math.floor(Date.now() / 1000)}`]).slice(-800);
-  return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\n${argvProof}\ndocker events:\n${events}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
+  return `sidecar ${containerName} did not stay up (state: ${verdict.state || "unknown"}) — haproxy logs:\n${verdict.logs}\n${cfgProof}\n${argvProof}\n${imageUser}\ndocker events:\n${events}\ncontainer and network left in place for post-mortem — the age-gated reaper (node .sandcastle/proxylifecycle.mjs reap) collects them`;
 }
 
 function sleep(ms) {
