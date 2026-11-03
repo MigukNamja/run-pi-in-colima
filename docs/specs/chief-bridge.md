@@ -73,6 +73,7 @@ Map #48's upstream research (#50) found per-pane report credentials **unshipped 
 - **The audit log** (`.sandcastle/logs/chief-audit.log`, on the `chief-home` volume so it survives restarts; mirrored to container stdout for `chief.sh logs`):
   - one ISO-timestamped JSONL line per action: `{ts, actor, action_class, target, decision: ALLOW|DENY, origin: spawned-crew|observation|self}` — including every proxy refusal and every feed pull;
   - retention: size-capped keep-last-N rotation (1000 lines per segment, previous segment kept);
+  - seq allocation is serialized: both writers (`chief.sh` lifecycle + the proxy) mint the next seq and append under the same `.lock` file (`chief-audit.log.lock`, pid-stamped, dead-holder/age-based steal, bounded wait → unlocked append with a warning) — an unlocked second writer would mint duplicate seqs and the heartbeat's audit probe would read spurious `seq discontinuity` DEGRADED (#331);
   - tamper-evidence class, v1: **detection, not prevention** — append-only by the writer, line-sequence continuity checked on read; host root can always rewrite the file (same accepted class as `herdr-broker.log`). Hash-chaining is the named upgrade, not v1.
 
 ## 7. The universe feed (v1 shape — chosen here)

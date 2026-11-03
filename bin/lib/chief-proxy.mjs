@@ -61,6 +61,8 @@ export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
 export const DEFAULT_MAX_BUFFER_BYTES = 1024 * 1024;
 export const AUDIT_SEGMENT_LINES = 1000;
+export const AUDIT_LOCK_WAIT_MS = 5000;
+export const AUDIT_LOCK_STALE_MS = 2000;
 export const FEED_TAIL_LINES = 40;
 export const FEED_TAIL_BYTES = 8 * 1024;
 export const FEED_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -733,30 +735,105 @@ export function defaultCensus(command = process.env.CHIEF_CENSUS_CMD || "") {
 }
 
 
+const AUDIT_LOCK_TICK_MS = 20;
+const AUDIT_LOCK_CELL = new Int32Array(new SharedArrayBuffer(4));
+
+function auditLockPath(auditPath) {
+  return `${auditPath}.lock`;
+}
+
+function auditHolderAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
+  }
+}
+
+function auditLockStale(auditPath, staleMs) {
+  let mtimeMs = 0;
+  try {
+    mtimeMs = statSync(auditLockPath(auditPath)).mtimeMs;
+  } catch {
+    return true;
+  }
+  let holder = Number.NaN;
+  try {
+    holder = Number.parseInt(readFileSync(auditLockPath(auditPath), "utf8").trim(), 10);
+  } catch {
+  }
+  if (Number.isInteger(holder) && holder > 0 && !auditHolderAlive(holder)) return true;
+  return Date.now() - mtimeMs > staleMs;
+}
+
+export function auditLockAcquire(auditPath, { waitMs = AUDIT_LOCK_WAIT_MS, staleMs = AUDIT_LOCK_STALE_MS } = {}) {
+  const lock = auditLockPath(auditPath);
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      const fd = openSync(lock, "wx", 0o600);
+      try {
+        writeSync(fd, `${process.pid}\n`);
+      } finally {
+        closeSync(fd);
+      }
+      return true;
+    } catch (e) {
+      if (e?.code !== "EEXIST") return true;
+      if (auditLockStale(auditPath, staleMs)) {
+        try {
+          rmSync(lock);
+        } catch {
+        }
+        continue;
+      }
+      if (Date.now() >= deadline) return false;
+      try {
+        Atomics.wait(AUDIT_LOCK_CELL, 0, 0, AUDIT_LOCK_TICK_MS);
+      } catch {
+      }
+    }
+  }
+}
+
+export function auditLockRelease(auditPath) {
+  try {
+    rmSync(auditLockPath(auditPath));
+  } catch {
+  }
+}
+
 export function chiefAuditAppend(auditPath, { actor, action_class, target, decision, origin }) {
   mkdirSync(dirname(auditPath), { recursive: true });
-  const last = chiefAuditLast(auditPath);
-  let seq = 1;
-  let lines = 0;
-  if (last) {
-    seq = last.seq + 1;
-    lines = chiefAuditCount(auditPath);
+  const locked = auditLockAcquire(auditPath);
+  try {
+    const last = chiefAuditLast(auditPath);
+    let seq = 1;
+    let lines = 0;
+    if (last) {
+      seq = last.seq + 1;
+      lines = chiefAuditCount(auditPath);
+    }
+    if (lines >= AUDIT_SEGMENT_LINES) {
+      renameSync(auditPath, `${auditPath}.1`);
+      seq = 1;
+    }
+    const line = JSON.stringify({
+      ts: new Date().toISOString(),
+      seq,
+      actor: String(actor ?? "unknown"),
+      action_class: String(action_class ?? "unknown"),
+      target: String(target ?? "-"),
+      decision: decision === "ALLOW" ? "ALLOW" : "DENY",
+      origin: String(origin ?? "spawned-crew"),
+    });
+    appendFileSync(auditPath, `${line}\n`);
+    return line;
+  } finally {
+    if (locked) auditLockRelease(auditPath);
   }
-  if (lines >= AUDIT_SEGMENT_LINES) {
-    renameSync(auditPath, `${auditPath}.1`);
-    seq = 1;
-  }
-  const line = JSON.stringify({
-    ts: new Date().toISOString(),
-    seq,
-    actor: String(actor ?? "unknown"),
-    action_class: String(action_class ?? "unknown"),
-    target: String(target ?? "-"),
-    decision: decision === "ALLOW" ? "ALLOW" : "DENY",
-    origin: String(origin ?? "spawned-crew"),
-  });
-  appendFileSync(auditPath, `${line}\n`);
-  return line;
 }
 
 export function chiefAuditLast(auditPath) {

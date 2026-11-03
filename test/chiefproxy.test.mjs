@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import net from "node:net";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   AUDIT_SEGMENT_LINES,
@@ -16,6 +18,8 @@ import {
   chiefAuditAppend,
   chiefAuditLast,
   chiefAuditVerify,
+  auditLockAcquire,
+  auditLockRelease,
   buildUniverseFeed,
   chiefProbe,
   constantTimeEqual,
@@ -410,6 +414,69 @@ test("audit rotation: at 1000 lines the segment rotates to .1 (keep-previous) an
     assert.match(v.reason, /seq discontinuity/);
     writeFileSync(auditPath, JSON.stringify({ ...last, seq: 1 }) + "\ngarbage{\n");
     assert.match(chiefAuditVerify(auditPath, 20).reason, /unparseable/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const CHIEF_PROXY_MJS = fileURLToPath(new URL("../bin/lib/chief-proxy.mjs", import.meta.url));
+
+function auditWorkerScript(appends) {
+  return `const m = await import(${JSON.stringify(CHIEF_PROXY_MJS)});
+const p = process.env.CHIEF_AUDIT_PATH;
+for (let i = 0; i < ${appends}; i++) m.chiefAuditAppend(p, { actor: "w" + process.pid, action_class: "test.race", target: "-", decision: "ALLOW", origin: "self" });
+`;
+}
+
+test("#331: concurrent audit writers (separate processes) mint unique seqs — the audit lock serializes the read-modify-write", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefauditlock-"));
+  const auditPath = join(dir, "chief-audit.log");
+  try {
+    const workers = [1, 2, 3, 4].map(() =>
+      spawnSync(process.execPath, ["--input-type=module", "-e", auditWorkerScript(100)], {
+        env: { ...process.env, CHIEF_AUDIT_PATH: auditPath },
+        encoding: "utf8",
+        timeout: 60000,
+      }),
+    );
+    for (const w of workers) {
+      assert.equal(w.status, 0, `audit writer exited clean: ${w.stderr}`);
+    }
+    const lines = auditLines(auditPath);
+    assert.equal(lines.length, 400, "every append landed, from all four processes");
+    const seqs = lines.map((l) => l.seq).sort((a, b) => a - b);
+    assert.deepEqual(seqs, Array.from({ length: 400 }, (_, i) => i + 1), "seqs are a unique 1..400 permutation — no duplicates, no gaps");
+    assert.equal(new Set(lines.map((l) => l.actor)).size, 4, "all four writer processes contributed");
+    assert.equal(chiefAuditVerify(auditPath, 400).ok, true, "the interleaved segment verifies");
+    assert.ok(!existsSync(`${auditPath}.lock`), "the lock file never outlives an append");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#331: audit lock lifecycle — stale (dead-holder) locks are stolen, live or young-unparseable locks are never destroyed, release cleans up", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefauditsteal-"));
+  const auditPath = join(dir, "chief-audit.log");
+  try {
+    const dead = spawnSync("true");
+    writeFileSync(`${auditPath}.lock`, `${dead.pid}\n`);
+    const line = JSON.parse(chiefAuditAppend(auditPath, { actor: "t", action_class: "after.stale", target: "-", decision: "ALLOW", origin: "self" }));
+    assert.equal(line.seq, 1, "the dead-holder lock was stolen and the append proceeded");
+    assert.ok(!existsSync(`${auditPath}.lock`), "the stolen lock did not outlive the append");
+
+    writeFileSync(`${auditPath}.lock`, "not-a-pid\n");
+    assert.equal(auditLockAcquire(auditPath, { waitMs: 200 }), false, "a young unparseable lock is contended, not stale — the waiter backs off");
+    assert.equal(readFileSync(`${auditPath}.lock`, "utf8"), "not-a-pid\n", "a waiting reader never destroys a lock it does not own");
+    rmSync(`${auditPath}.lock`);
+
+    writeFileSync(`${auditPath}.lock`, `${process.pid}\n`);
+    assert.equal(auditLockAcquire(auditPath, { waitMs: 200 }), false, "a live holder blocks the waiter (bounded, then unlocked fallthrough)");
+    assert.equal(readFileSync(`${auditPath}.lock`, "utf8"), `${process.pid}\n`, "the live holder's lock survives the waiter");
+    rmSync(`${auditPath}.lock`);
+
+    assert.equal(auditLockAcquire(auditPath), true, "a free lock acquires immediately");
+    auditLockRelease(auditPath);
+    assert.ok(!existsSync(`${auditPath}.lock`), "release removes the lock");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -23,6 +23,8 @@ CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}"
 CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}"
 CHIEF_START_LIVENESS_SECS="${CHIEF_START_LIVENESS_SECS:-2}"
 CHIEF_AUDIT_FRESHNESS_MS="${CHIEF_AUDIT_FRESHNESS_MS:-86400000}"
+CHIEF_AUDIT_LOCK_WAIT_SECS="${CHIEF_AUDIT_LOCK_WAIT_SECS:-5}"
+CHIEF_AUDIT_LOCK_STALE_SECS="${CHIEF_AUDIT_LOCK_STALE_SECS:-2}"
 
 chief_info()  { printf '%s\n' "[chief] $*"; }
 chief_warn()  { printf '%s\n' "[chief] WARNING: $*" >&2; }
@@ -43,10 +45,52 @@ chief_audit_seq() {
   printf '%s' "$(( ${seq:-0} + 1 ))"
 }
 
+chief_audit_lock_acquire() {
+  local lock="$1" holder="" mtime="" stale=0
+  local deadline=$(( $(date +%s) + CHIEF_AUDIT_LOCK_WAIT_SECS ))
+  while :; do
+    if ( set -o noclobber; : >"$lock" ) 2>/dev/null; then
+      if printf '%s\n' "$$" >"$lock" 2>/dev/null; then
+        return 0
+      fi
+      rm -f "$lock" 2>/dev/null || true
+      return 1
+    fi
+    stale=0
+    holder="$(head -n 1 "$lock" 2>/dev/null || true)"
+    if [[ $holder =~ ^[0-9]+$ ]] && ! kill -0 "$holder" 2>/dev/null; then
+      stale=1
+    fi
+    if [[ $stale -eq 0 ]]; then
+      mtime="$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null || echo 0)"
+      [[ $mtime -gt 0 ]] && (( $(date +%s) - mtime >= CHIEF_AUDIT_LOCK_STALE_SECS )) && stale=1
+    fi
+    if [[ $stale -eq 1 ]]; then
+      rm -f "$lock" 2>/dev/null || true
+      continue
+    fi
+    [[ $(date +%s) -lt $deadline ]] || return 1
+    sleep 0.02
+  done
+}
+
+chief_audit_lock_release() {
+  rm -f "$1" 2>/dev/null || true
+}
+
 chief_audit() { # chief_audit ACTION_CLASS TARGET DECISION [ORIGIN]
   local action_class="$1" target="$2" decision="$3" origin="${4:-self}"
+  local lock="$CHIEF_AUDIT.lock" held=0
   mkdir -p "$CHIEF_LOGS_DIR"
+  if chief_audit_lock_acquire "$lock"; then
+    held=1
+  else
+    chief_warn "audit lock contested after ${CHIEF_AUDIT_LOCK_WAIT_SECS}s — appending unlocked (evidence over ordering)"
+  fi
   printf '%s\n' "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"seq\":$(chief_audit_seq),\"actor\":\"chief.sh\",\"action_class\":\"$action_class\",\"target\":\"$target\",\"decision\":\"$decision\",\"origin\":\"$origin\"}" >>"$CHIEF_AUDIT"
+  if [[ $held -eq 1 ]]; then
+    chief_audit_lock_release "$lock"
+  fi
 }
 
 # ─── The .env value loader (ADR-0002: values come ONLY from the gate file)
