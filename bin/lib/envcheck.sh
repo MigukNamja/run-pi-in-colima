@@ -85,13 +85,24 @@ env_require_launcher_keys() {
 }
 
 env_forward_empty_names() {
-  local envf="$1" line name val
+  local envf="$1" line trimmed key val
+  [[ -f "$envf" ]] || return 0
   while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    name="${line%%=*}"
-    val="$(normalize_env_value "${line#*=}")"
-    if [[ -z "$val" ]]; then printf '%s\n' "$name"; fi
-  done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$envf" 2>/dev/null)
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -n "$trimmed" && "$trimmed" != \#* && "$trimmed" == *=* ]] || continue
+    key="${trimmed%%=*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    case "$key" in
+      [A-Za-z_]*) ;;
+      *) continue ;;
+    esac
+    case "$key" in
+      *[!A-Za-z0-9_]*) continue ;;
+    esac
+    val="$(normalize_env_value "${trimmed#*=}")"
+    if [[ -z "$val" ]]; then printf '%s\n' "$key"; fi
+  done < "$envf"
 }
 
 env_forward_supplied() {
@@ -165,14 +176,30 @@ env_models_env_ref_names() {
   ' 2>/dev/null
 }
 
+env_declared_value() {
+  local envf="$1" k="$2" line trimmed key val found="" result=""
+  [[ -f "$envf" ]] || return 1
+  while IFS= read -r line; do
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -n "$trimmed" && "$trimmed" != \#* && "$trimmed" == *=* ]] || continue
+    key="${trimmed%%=*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    [[ "$key" == "$k" ]] || continue
+    result="$(normalize_env_value "${trimmed#*=}")"
+    found=1
+  done < "$envf"
+  [[ -n "$found" ]] || return 1
+  printf '%s' "$result"
+}
+
 env_refuse_proxy_provider_env_entries() {
   local envf="$1" models="$2"; shift 2
   local k raw n=0 valued="" declared="" names="" refs="" shape_ok=0
   for k in "$@"; do
-    grep -qE "^${k}=" "$envf" 2>/dev/null || continue
-    raw="$(grep -E "^${k}=" "$envf" | tail -n 1 | cut -d= -f2-)"
+    raw="$(env_declared_value "$envf" "$k")" || continue
     names+="${names:+, }$k"
-    if [[ -n "$(normalize_env_value "$raw")" ]]; then
+    if [[ -n "$raw" ]]; then
       valued+="${valued:+, }$k"
     else
       declared+="${declared:+, }$k"
@@ -207,7 +234,7 @@ env_warn_legacy_provider_keys() {
   local envf="$1"; shift
   local k names="" n=0
   for k in "$@"; do
-    grep -qE "^${k}=" "$envf" 2>/dev/null || continue
+    env_declared_value "$envf" "$k" >/dev/null || continue
     names+="${names:+, }$k"
     n=$((n+1))
   done

@@ -227,7 +227,11 @@ RUN printf '%s\n' \
       'set -a' \
       '. "$envf"' \
       'set +a' \
-      'if grep -q "no key required" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then unset __PROVIDER_KEY_NAMES__; fi' \
+      'if [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\"apiKey\": *\"no key required\"" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
+      '  unset __PROVIDER_KEY_NAMES__' \
+      'elif [ ! -r /home/agent/workspace/.sandcastle/models.json ]; then' \
+      '  echo "pi-work: no readable /home/agent/workspace/.sandcastle/models.json — cannot confirm the credential-proxy shape; provider-key names left as-is (fix the workspace or re-provision)" >&2' \
+      'fi' \
       'rm -f "$envf"' \
       'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
       'export TERM="${TERM:-xterm-256color}"' \

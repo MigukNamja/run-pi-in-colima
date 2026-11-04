@@ -955,3 +955,116 @@ test("#334: env_warn_legacy_provider_keys is silent with no provider lines", () 
     assert.match(r.stdout, /CAPTURE:UNSET/);
   });
 });
+
+test("#334: the refusal matcher mirrors the runner's parseEnvFile semantics (whitespace, CRLF, quotes, last-wins), and only those", () => {
+  const models = () => JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } });
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-334-shapes-"));
+  const modelsPath = join(dir, "models.json");
+  writeFileSync(modelsPath, models());
+  const refuser = (content) => {
+    const f = join(dir, ".env");
+    writeFileSync(f, content);
+    chmodSync(f, 0o600);
+    const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${modelsPath}" GREENPT_API_KEY KAPITSA_API_KEY`);
+    rmSync(f, { force: true });
+    return r;
+  };
+  try {
+    const ambientShapes = [
+      ["leading spaces", "  GREENPT_API_KEY=\n"],
+      ["leading tab", "\tGREENPT_API_KEY=\n"],
+      ["space before =", "GREENPT_API_KEY =\n"],
+      ["whitespace-only value", "GREENPT_API_KEY=   \n"],
+      ["double-quoted empty", 'GREENPT_API_KEY=""\n'],
+      ["single-quoted empty", "GREENPT_API_KEY=''\n"],
+      ["CRLF empty line", "GREENPT_API_KEY=\r\n"],
+      ["duplicate lines, last wins (valued then empty)", "GREENPT_API_KEY=sk-FAKE-first\nGREENPT_API_KEY=\n"],
+    ];
+    for (const [label, content] of ambientShapes) {
+      const r = refuser(content);
+      assert.equal(r.status, 1, `must refuse: ${label}`);
+      assert.match(r.stderr, /ambient host shell env/, `${label}: parsed as an EMPTY declaration — the ambient channel must be named`);
+      assert.ok(!r.stderr.includes("sk-FAKE-first"), `${label}: no value echoed`);
+    }
+    const valuedShapes = [
+      ["CRLF valued", "GREENPT_API_KEY=sk-FAKE-valued\r\n"],
+      ["padded value", "GREENPT_API_KEY=  sk-FAKE-valued  \n"],
+      ["quoted value", 'GREENPT_API_KEY="sk-FAKE-valued"\n'],
+      ["duplicate lines, last wins (empty then valued)", "GREENPT_API_KEY=\nGREENPT_API_KEY=sk-FAKE-valued\n"],
+      ["value containing =", "GREENPT_API_KEY=sk-FAKE-valued==suffix\n"],
+    ];
+    for (const [label, content] of valuedShapes) {
+      const r = refuser(content);
+      assert.equal(r.status, 1, `must refuse: ${label}`);
+      assert.match(r.stderr, /valued:/, `${label}: parsed as a VALUED declaration`);
+      assert.ok(!r.stderr.includes("sk-FAKE-valued"), `${label}: no value echoed`);
+    }
+    const passShapes = [
+      ["export prefix is NOT a declaration (the runner's key would be literally 'export GREENPT_API_KEY')", "export GREENPT_API_KEY=sk-FAKE-x\n"],
+      ["comment lines are skipped", "# GREENPT_API_KEY=sk-FAKE-x\n"],
+      ["different name sharing the prefix", "GREENPT_API_KEY_FALLBACK=sk-FAKE-x\n"],
+    ];
+    for (const [label, content] of passShapes) {
+      const r = refuser(content);
+      assert.equal(r.status, 0, `must pass (${label}): ${r.stderr}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#334: env_warn_legacy_provider_keys uses the same runner-parse semantics (whitespace/quote shapes warn)", () => {
+  const SECRET = "FAKE-legacy-SHAPE-4c7d";
+  for (const [label, content] of [
+    ["leading spaces", `  GREENPT_API_KEY=${SECRET}\n`],
+    ["space before =", `GREENPT_API_KEY = ${SECRET}\n`],
+    ["CRLF", `GREENPT_API_KEY=${SECRET}\r\n`],
+  ]) {
+    withEnvFile(content, (f) => {
+      chmodSync(f, 0o600);
+      const r = runLib(`env_warn_legacy_provider_keys "${f}" GREENPT_API_KEY; printf '%s' "CAPTURE:\${ENV_LEGACY_KEY_WARNING:-UNSET}"`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stderr, /WARNING: legacy credential mode/, `${label}: must warn`);
+      assert.match(r.stdout, /CAPTURE:legacy/, `${label}: run-log line captured`);
+    });
+  }
+  withEnvFile(`export GREENPT_API_KEY=${SECRET}\n`, (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_warn_legacy_provider_keys "${f}" GREENPT_API_KEY; printf '%s' "CAPTURE:\${ENV_LEGACY_KEY_WARNING:-UNSET}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "", "an export-prefixed line is not a runner declaration — no warning");
+    assert.match(r.stdout, /CAPTURE:UNSET/);
+  });
+});
+
+test("#334: env_forward_empty_names reports runner-declared empty names only (parser semantics)", () => {
+  const cases = [
+    ["  GREENPT_API_KEY=\n", "GREENPT_API_KEY"],
+    ["KAPITSA_API_KEY = \n", "KAPITSA_API_KEY"],
+    ["GREENPT_API_KEY=\r\n", "GREENPT_API_KEY"],
+  ];
+  for (const [content, want] of cases) {
+    withEnvFile(content, (f) => {
+      const r = runLib(`env_forward_empty_names "${f}"`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.trim(), want);
+    });
+  }
+  withEnvFile("export GREENPT_API_KEY=\n# GREENPT_API_KEY=\nGREENPT_API_KEY=  valued  \n", (f) => {
+    const r = runLib(`env_forward_empty_names "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "", "export-prefixed, commented, and valued lines are not empty declarations");
+  });
+});
+
+test("#334: canary — the runner's resolveEnv ambient fallback shape is still the installed one (documented, not patched)", () => {
+  const distPath = resolve(import.meta.dirname, "..", "node_modules", "@ai-hero", "sandcastle", "dist", "index.js");
+  assert.ok(existsSync(distPath), "@ai-hero/sandcastle dist not found — locate the new env construction before trusting the #334 ambient-fallback premises");
+  const dist = readFileSync(distPath, "utf8");
+  const i = dist.indexOf("var resolveEnv");
+  assert.ok(i > -1, "resolveEnv not found in the installed dist — if it was renamed or moved, re-verify the refusal's empty-line premise and the smoke's approximation posture against the new code");
+  const body = dist.slice(i, i + 2000);
+  assert.match(body, /parseEnvFile\(/, "resolveEnv must still read the parsed .env file");
+  assert.match(body, /Object\.keys\(sandcastleEnv\)/, "resolveEnv must still iterate DECLARED keys only — the any-line refusal's premise");
+  assert.match(body, /\|\|\s*process\.env\[/, "the ambient fallback (sandcastleEnv[key] || process.env[key]) is the #334 carrier — if this shape changed, the empty-line refusal may over- or under-refuse; re-verify");
+});
