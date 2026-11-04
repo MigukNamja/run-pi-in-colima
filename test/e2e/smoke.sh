@@ -139,6 +139,63 @@ step "3/6 launcher preflight matrix (envcheck + nodedeps, module-owned — same 
 ) || fail "launcher preflight matrix failed on the provisioned fixture"
 step "    preflight passes (0600 .env, provider keys, GH_TOKEN, agreement, node_modules platform)"
 
+step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy store, then refusal + ambient-net probes"
+(
+  cd "$FIXTURE" || exit 1
+  STORE="$WORK/store"
+  export RPI_PROXY_STORE_DIR="$STORE"
+  cp .sandcastle/.env "$WORK/.env.premigrate"
+  bash bin/migrate-proxy-stage1.sh || exit 1
+  umask 077
+  printf 'GH_TOKEN=%s\n' "$E2E_TOKEN" > "$STORE/forwards.env"
+  chmod 600 "$STORE/forwards.env"
+  umask 022
+  source bin/lib/launcherlib.sh || exit 1
+  launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
+) || fail "#334 proxy-mode preflight failed on the migrated fixture (its ERROR lines name the violated gate)"
+step "    migrated fixture: store check + #334 refusal + GH_TOKEN forward all pass in proxy mode"
+(
+  cd "$FIXTURE" || exit 1
+  export RPI_PROXY_STORE_DIR="$WORK/store"
+  source bin/lib/launcherlib.sh || exit 1
+  cp .sandcastle/.env "$WORK/.env.clean"
+  printf 'GREENPT_API_KEY=\n' >> .sandcastle/.env
+  if launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY >/dev/null 2>"$WORK/refusal.err"; then
+    printf 'ERROR: re-adding an empty GREENPT_API_KEY= line did not refuse the launch — the #334 ambient channel is open through the runner env fallback\n' >&2
+    exit 1
+  fi
+  grep -q "GREENPT_API_KEY" "$WORK/refusal.err" || { printf 'ERROR: refusal does not name the offending key\n' >&2; exit 1; }
+  cp "$WORK/.env.clean" .sandcastle/.env
+  cmp -s .sandcastle/.env "$WORK/.env.premigrate" || { printf 'ERROR: .env not restored byte-identical after the refusal probe — the 5/6 drift guard would fail\n' >&2; exit 1; }
+) || fail "#334 refusal probe failed (its ERROR lines name the contract: an empty re-added provider line must refuse, and .env must be restored)"
+step "    refusal probe: empty re-added provider line refuses the launch; .env restored byte-identical"
+( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
+IMG_TUI_334="$(tr -d '[:space:]' < "$WORK/img_tui_334")"
+[[ -n "$IMG_TUI_334" ]] || fail "empty interactive image tag for the #334 ambient-net probe"
+UID_GID="$(id -u):$(id -g)"
+mkdir -p "$WORK/fakebin"
+printf '#!/bin/sh\nenv\n' > "$WORK/fakebin/pi"
+chmod 755 "$WORK/fakebin/pi"
+umask 077
+printf 'GREENPT_API_KEY=\nAMBIENTPROBE_SENTINEL=\n' > "$WORK/probe.env"
+chmod 600 "$WORK/probe.env"
+umask 022
+printf '[e2e]     ambient-net probe hand-builds the runner -e injection (resolveEnv approximation: file keys with ambient fallback; resolveEnv is unexported)\n'
+docker run --rm --entrypoint /usr/local/bin/pi-work --user "$UID_GID" -e HOME=/home/agent -e TMUX=probe \
+  -e PATH=/tmp/fakebin:/usr/local/bin:/usr/bin:/bin \
+  -e GREENPT_API_KEY=ambient-sentinel -e AMBIENTPROBE_SENTINEL=here \
+  -v "$WORK/fakebin:/tmp/fakebin:ro" \
+  -v "$FIXTURE:/home/agent/workspace" \
+  -v "$WORK/probe.env:/home/agent/workspace/.sandcastle/.env:ro" \
+  "$IMG_TUI_334" > "$WORK/ambient.out" 2>"$WORK/ambient.err" \
+  || fail "#334 ambient-net probe: pi-work run failed: $(cat "$WORK/ambient.err")"
+grep -q '^AMBIENTPROBE_SENTINEL=here$' "$WORK/ambient.out" \
+  || fail "#334 ambient-net probe: positive control absent — the harness cannot demonstrate the ambient fill (probe invalid, not a pass)"
+if grep -q 'ambient-sentinel' "$WORK/ambient.out"; then
+  fail "#334 ambient-net probe: provider key leaked from the ambient env through the baked pi-work (the conditional unset did not fire)"
+fi
+step "    ambient-net: baked pi-work unsets the re-added provider name; sentinel control survives"
+
 step "4/6 entrypoint probes (interactive + AFK images, runtime UID, no secrets mounted)"
 # shellcheck disable=SC1091
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui" || fail "cannot parse the interactive image tag from .sandcastle/tui.mts"

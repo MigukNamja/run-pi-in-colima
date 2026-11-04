@@ -191,6 +191,49 @@ test("the smoke carries no key material — runtime-generated hex, nothing to al
   assert.match(s, /never stored, never echoed/, "the header states the key-material posture");
 });
 
+test("the #334 step migrates the fixture and runs the proxy-mode preflight against a store in the throwaway WORK — store-only check, never a live daemon", () => {
+  const s = smoke();
+  assert.match(s, /step "3b\/6 proxy-mode matrix \(#334\)/, "the sweep has its own named step between the legacy matrix and the entrypoint probes");
+  assert.match(s, /RPI_PROXY_STORE_DIR="\$STORE"/, "the store lives in the smoke's throwaway WORK, never the real \/~/.sandcastle-secrets");
+  assert.match(s, /bash bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the migration is the sanctioned stage-1 path, run from the fixture");
+  assert.match(s, /source bin\/lib\/launcherlib\.sh \|\| exit 1/, "the preflight is the launcher's own — the smoke must not re-implement the gate");
+  assert.match(s, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the same preflight call bin/tui.sh makes, now in proxy mode");
+  assert.ok(!/node \.sandcastle\/proxylifecycle\.mjs (start|run)/.test(s), "the smoke never starts a live proxy daemon — preflight's check is store-only");
+  const migrateAt = s.indexOf("migrate-proxy-stage1.sh");
+  const entryAt = s.indexOf('step "4/6');
+  assert.ok(migrateAt > -1 && entryAt > migrateAt, "the proxy-mode matrix runs before the entrypoint probes");
+});
+
+test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusal to name it, and restores .env byte-identical before the 5/6 snapshot", () => {
+  const s = smoke();
+  assert.match(s, /printf 'GREENPT_API_KEY=\\n' >> \.sandcastle\/.env/, "the empty declaration — not a valued one — is the #334 ambient vector under test");
+  assert.match(s, /if launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight must be invoked negated — it must REFUSE");
+  assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/refusal\.err"/, "the refusal names the offending key (count + names, never values)");
+  assert.match(s, /cmp -s \.sandcastle\/.env "\$WORK\/.env\.premigrate"/, "the restore is byte-compared against the pre-migrate copy — the 5/6 drift guard depends on it");
+  const refusalAt = s.indexOf("refusal.err");
+  const reproAt = s.indexOf("reprovision.sh");
+  assert.ok(refusalAt > -1 && reproAt > refusalAt, "the refusal probe restores .env before the re-provision scenario snapshots it");
+});
+
+test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
+  const s = smoke();
+  assert.match(s, /--entrypoint \/usr\/local\/bin\/pi-work/, "the probe exercises the image-baked pi-work, not a re-rendered copy");
+  assert.match(s, /-e TMUX=probe/, "TMUX set takes pi-work's exec-pi shortcut — the stubbed binary answers instead of a TUI");
+  assert.match(s, /-e PATH=\/tmp\/fakebin:/, "the stub shadows pi via PATH, never by overwriting the baked binary");
+  assert.match(s, /-e GREENPT_API_KEY=ambient-sentinel -e AMBIENTPROBE_SENTINEL=here/, "ambient exports seed both the vector and its positive control");
+  assert.match(s, /-v "\$FIXTURE:\/home\/agent\/workspace"/, "the fixture mounts as the workspace — the post-migrate proxy-shaped models.json drives the conditional unset");
+  assert.match(s, /-v "\$WORK\/probe\.env:\/home\/agent\/workspace\/\.sandcastle\/.env:ro"/, "the probe .env overlays the real one — the refusal-probe-restored file is never mutated");
+  assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
+  assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
+  assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
+});
+
+test("the #334 handoff reuses the runtime-generated token for forwards.env — no new key material", () => {
+  const s = smoke();
+  assert.match(s, /printf 'GH_TOKEN=%s\\n' "\$E2E_TOKEN" > "\$STORE\/forwards\.env"/, "the forwards handoff carries the smoke's own generated hex, never a literal");
+  assert.match(s, /chmod 600 "\$STORE\/forwards\.env"/, "the forwards file meets the 0600 contract env_require_forward enforces");
+});
+
 test("the smoke documents its offline-contract exemption up front", () => {
   assert.match(smoke(), /NOT offline/, "the header names the exemption — opt-in, never push/PR CI");
 });
