@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
@@ -342,17 +343,21 @@ test("#126: env_assert_key_agreement refuses explicitly when node is absent (fai
 test("#126: both launcher templates call the shared preflight, which owns the module-check order — no hand-copied blocks", () => {
   const seq = [
     /env_check_permissions "\$ENVF"/,
+    /\[\[ -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
+    /node \.sandcastle\/proxylifecycle\.mjs check/,
     /env_require_provider_keys "\$ENVF" "\$@"/,
-    /env_require_key "\$ENVF" GH_TOKEN/,
     /env_assert_key_agreement "\$MODELS" "\$@"/,
+    /env_check_forward_names "\$ENVF" "\$PROXY_STORE_DIR\/forwards\.env"/,
   ];
   const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
   let last = -1;
   for (const re of seq) {
     const i = lib.search(re);
-    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → env_require_provider_keys → env_require_key GH_TOKEN → env_assert_key_agreement, in that order (missing: ${re})`);
+    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → proxy-store gate → proxylifecycle check → env_require_provider_keys → env_assert_key_agreement → env_check_forward_names, in that order (missing: ${re})`);
     last = i;
   }
+  assert.ok((lib.match(/env_require_key "\$ENVF" GH_TOKEN/g) ?? []).length === 1, "legacy branch: GH_TOKEN required from .env");
+  assert.ok((lib.match(/env_require_forward "\$PROXY_STORE_DIR\/forwards\.env" GH_TOKEN/g) ?? []).length === 1, "proxy branch: GH_TOKEN required from the store forward list (#337)");
   for (const tpl of [TPL_AFK, TPL_TUI]) {
     const src = readFileSync(tpl, "utf8");
     assert.ok(/launcher_preflight __PROVIDER_KEY_NAMES__/.test(src), `${tpl} must delegate the preflight to launcherlib (launcher_preflight __PROVIDER_KEY_NAMES__)`);
@@ -588,8 +593,9 @@ test("AFK launcher preflight gates via the module — the four module-owned chec
   let last = -1;
   for (const re of [
     /env_check_permissions "\$ENVF"/,
+    /\[\[ -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
+    /node \.sandcastle\/proxylifecycle\.mjs check/,
     /env_require_provider_keys "\$ENVF" "\$@"/,
-    /env_require_key "\$ENVF" GH_TOKEN/,
     /env_assert_key_agreement "\$MODELS" "\$@"/,
   ]) {
     const i = lib.search(re);
@@ -615,7 +621,7 @@ test("AFK launcher preflight gates via the module — the four module-owned chec
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {
   const root = resolve(import.meta.dirname, "..");
-  const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  const modelsFiles = renderableModelsFiles(root);
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
   for (const models of modelsFiles) {
     const r = spawnSync(
@@ -672,16 +678,145 @@ test("#219: env_require_launcher_keys refuses a quoted/padded placeholder (M8 se
   });
 });
 
-test("#219: launcher-scoped by construction — tui declares TAILSCALE_AUTHKEY, afk never learns the name", () => {
+test("#219: launcher-scoped by construction — tui requires TAILSCALE_AUTHKEY, afk only ever excludes it (#337)", () => {
   const tuiTpl = readFileSync(TPL_TUI, "utf8");
   const tuiLive = readFileSync(resolve(import.meta.dirname, "..", "bin", "tui.sh"), "utf8");
   const afkTpl = readFileSync(TPL_AFK, "utf8");
   const afkLive = readFileSync(AFK, "utf8");
   for (const [name, src] of [["tui.sh.tpl", tuiTpl], ["bin/tui.sh", tuiLive]]) {
-    assert.match(src, /env_require_launcher_keys "\$ENVF" TAILSCALE_AUTHKEY/, `${name} must declare the launcher-scoped key`);
+    assert.match(src, /env_require_launch_credential "\$ENVF" TAILSCALE_AUTHKEY/, `${name} must declare the launcher-scoped credential (mode-aware: store-supplied in proxy mode, .env-supplied in legacy mode)`);
+    assert.ok(!src.includes("env_require_launcher_keys"), `${name} must not use the legacy-only launcher gate — the mode-aware gate owns the requirement (#337)`);
   }
   for (const [name, src] of [["afk.sh.tpl", afkTpl], ["bin/afk.sh", afkLive]]) {
-    assert.ok(!src.includes("TAILSCALE_AUTHKEY"), `${name} must never reference the tui-scoped key (D5: afk.sh excluded)`);
-    assert.ok(!src.includes("env_require_launcher_keys"), `${name} must not use the launcher-scoped gate at all`);
+    const named = src.split("\n").filter((l) => l.includes("TAILSCALE_AUTHKEY"));
+    assert.ok(named.length >= 1 && named.every((l) => /FORWARD_EXCLUDE=/.test(l)),
+      `${name} may name the tui-scoped key only on a FORWARD_EXCLUDE line (D5: afk neither requires nor forwards TAILSCALE, #219/#337)`);
+    for (const gate of ["env_require_launcher_keys", "env_require_launch_credential", "env_require_forward", "env_require_key"]) {
+      assert.ok(!src.includes(gate), `${name} must not call ${gate} — the credential requirement lives in launcher_preflight`);
+    }
+  }
+});
+
+test("#337: env_check_forward_names passes when every empty .env name is supplied by the store", () => {
+  withEnvFile("GREENPT_API_KEY=legacy-valued-line-unchanged\nGH_TOKEN=\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+    const fwd = join(dir, "forwards.env");
+    writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
+    chmodSync(fwd, 0o600);
+    try {
+      const r = runLib(`env_check_forward_names "${f}" "${fwd}"`);
+      assert.equal(r.status, 0, r.stderr);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#337: env_check_forward_names refuses a declared-but-unsupplied name and names both supply paths", () => {
+  withEnvFile("GH_TOKEN=\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+    const fwd = join(dir, "forwards.env");
+    writeFileSync(fwd, "SOMETHING_ELSE=x\n");
+    chmodSync(fwd, 0o600);
+    try {
+      const r = runLib(`env_check_forward_names "${f}" "${fwd}"`);
+      assert.equal(r.status, 1, "unsupplied name must refuse");
+      assert.match(r.stderr, /GH_TOKEN/);
+      assert.match(r.stderr, new RegExp(fwd.replace(/\./g, "\\.")), "the store forward list is named");
+      assert.match(r.stderr, new RegExp(f.replace(/\./g, "\\.")), "the .env file is named");
+      assert.match(r.stderr, /ERROR: /, "the module owns the refusal rendering");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#337: env_check_forward_names refuses an empty value in the forward list itself", () => {
+  withEnvFile("GH_TOKEN=\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+    const fwd = join(dir, "forwards.env");
+    writeFileSync(fwd, "GH_TOKEN=\n");
+    chmodSync(fwd, 0o600);
+    try {
+      const r = runLib(`env_check_forward_names "${f}" "${fwd}"`);
+      assert.equal(r.status, 1, "empty store value is not a supply path");
+      assert.match(r.stderr, /GH_TOKEN/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#337: env_check_forward_names refuses when no forward list exists at all", () => {
+  withEnvFile("GH_TOKEN=\n", (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_check_forward_names "${f}" "${join(tmpdir(), "envcheck-fwd-none", "forwards.env")}"`);
+    assert.equal(r.status, 1, "declared name with no store file must refuse");
+    assert.match(r.stderr, /GH_TOKEN/);
+    assert.match(r.stderr, /forwards\.env/);
+  });
+});
+
+test("#337: env_check_forward_names skips excluded names (afk never carries TAILSCALE, #219 D5)", () => {
+  withEnvFile("GH_TOKEN=\nTAILSCALE_AUTHKEY=\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+    const fwd = join(dir, "forwards.env");
+    writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
+    chmodSync(fwd, 0o600);
+    try {
+      const r = runLib(`env_check_forward_names "${f}" "${fwd}" TAILSCALE_AUTHKEY`);
+      assert.equal(r.status, 0, r.stderr);
+      const r2 = runLib(`env_check_forward_names "${f}" "${fwd}"`);
+      assert.equal(r2.status, 1, "without the exclusion the empty TAILSCALE name still refuses");
+      assert.match(r2.stderr, /TAILSCALE_AUTHKEY/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#337: env_check_forward_names treats quoted-empty and whitespace-only as empty", () => {
+  withEnvFile('GH_TOKEN=""\nTAILSCALE_AUTHKEY=\'\'\nSOME_NAME=   \n', (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_check_forward_names "${f}" "${join(tmpdir(), "envcheck-fwd-none2", "forwards.env")}"`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /GH_TOKEN/);
+    assert.match(r.stderr, /TAILSCALE_AUTHKEY/);
+    assert.match(r.stderr, /SOME_NAME/);
+  });
+});
+
+test("#337: env_require_forward requires the launcher credential from the store list", () => {
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+  const fwd = join(dir, "forwards.env");
+  writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
+  chmodSync(fwd, 0o600);
+  try {
+    const ok = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
+    assert.equal(ok.status, 0, ok.stderr);
+    const no = runLib(`env_require_forward "${fwd}" TAILSCALE_AUTHKEY`);
+    assert.equal(no.status, 1, "missing required forward refuses");
+    assert.match(no.stderr, /TAILSCALE_AUTHKEY/);
+    assert.match(no.stderr, /forwards\.env/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#337: env_require_forward refuses a loose forward list (0600 posture)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+  const fwd = join(dir, "forwards.env");
+  writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
+  chmodSync(fwd, 0o644);
+  try {
+    const r = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
+    assert.equal(r.status, 1, "loose store file must refuse");
+    assert.match(r.stderr, /not 0600/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

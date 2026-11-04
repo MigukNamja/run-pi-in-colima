@@ -39,11 +39,14 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
+import { startProxyLifecycle } from "./proxylifecycle.mjs";
+import { loadForwards } from "./forwards.mjs";
 
 delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
 const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
 delete process.env.GH_TOKEN;
+delete process.env.TAILSCALE_AUTHKEY;
 
 if (!existsSync(".sandcastle/models.json")) {
   console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
@@ -63,14 +66,22 @@ export const template = true;
 
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
-const queueResult = await runQueue({
+const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
+const PROXY = await startProxyLifecycle();
+let queueResult;
+try {
+  queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
-  sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts }),
+  sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts, network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
-});
+  env: AFK_FORWARDS,
+  });
+} finally {
+  await PROXY.teardown();
+}
 process.exit(queueResult.exitCode);
 `;
 
@@ -211,13 +222,18 @@ test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     assert.equal(main, EXPECTED_MAIN, "main.mts drifted from stock init + parameterization pass + #260/#189 wiring");
     const guardAt = main.indexOf("await startupGuard(");
-    const loopAt = main.indexOf("const queueResult = await runQueue({");
+    const loopAt = main.indexOf("queueResult = await runQueue({");
+    const finallyAt = main.indexOf("} finally {");
+    const teardownAt = main.indexOf("await PROXY.teardown();");
     const tokenAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
     const delAt = main.indexOf("delete process.env.GH_TOKEN;");
+    const tsAt = main.indexOf("delete process.env.TAILSCALE_AUTHKEY;");
     const exitAt = main.indexOf("process.exit(queueResult.exitCode);");
     assert.ok(guardAt > -1 && guardAt < loopAt, "the #189 guard must be wired BEFORE the queue loop");
-    assert.ok(tokenAt > -1 && delAt > -1 && tokenAt < delAt, "GH_TOKEN must be captured BEFORE the ADR-0002 delete (#260)");
-    assert.ok(loopAt > -1 && exitAt > -1, "the queue loop and its exit must exist");
+    assert.ok(tokenAt > -1 && delAt > tokenAt, "GH_TOKEN must be captured BEFORE the ADR-0002 delete (#260) — the host-side gh subprocess rides the captured token");
+    assert.ok(delAt > -1 && delAt < loopAt, "the GH_TOKEN delete must precede the queue loop — the dist resolveEnv fallback reads the runner process env for declared-empty names; the delete is what keeps the ambient host value out of the container (#337)");
+    assert.ok(tsAt > delAt && tsAt < loopAt, "the TAILSCALE_AUTHKEY delete must follow the GH_TOKEN delete and precede the queue loop — #219 keeps Tailscale TUI-only, and the loadForwards exclusion alone cannot stop the fallback re-importing the ambient value");
+    assert.ok(loopAt > -1 && finallyAt > loopAt && teardownAt > finallyAt && exitAt > teardownAt, "the queue loop, its teardown-in-finally and its exit must exist in order (#328: a crashed run still tears the sidecar down)");
     assert.ok(!/runResult|erroredTurn|endOfRunSync\(/.test(main),
       "per-session boundary logic lives in afkqueue.mjs — main.mts stays a thin launcher of runQueue");
   } finally {
@@ -231,10 +247,12 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
     const { r, buckets } = runPhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const pats = readBucket(readFileSync(buckets, "utf8"), "guard_pats");
-    for (const k of [...KEYS.split(" "), "GH_TOKEN"]) {
+    for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
       assert.ok(pats.includes(`delete process.env.${k}`), `AFK_GUARD_PATS must carry the ${k} delete pattern (got: ${pats})`);
     }
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
+    assert.ok(main.includes('import { loadForwards } from "./forwards.mjs";'), "the forwards import must be in main.mts (#337)");
+    assert.ok(main.includes("env: AFK_FORWARDS,"), "the forwards env line must be in main.mts (#337)");
     assert.ok(main.includes("ghToken: AFK_GH_TOKEN,"), "the #260 token-capture anchor must be in main.mts");
     assert.ok(main.includes(`imageName: "${IMAGE}"`), "the imageName anchor must be in main.mts");
   } finally {
@@ -254,7 +272,7 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/prompt\.md/, "the secret gate must cover prompt.md");
     assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
     assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs"]) {
       assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
@@ -376,7 +394,7 @@ test("#218 T1: destination closure — the ship step lands both modules and the 
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs"]) {
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
         `the ship step must land .sandcastle/${mod} as the installer clone's bytes`,

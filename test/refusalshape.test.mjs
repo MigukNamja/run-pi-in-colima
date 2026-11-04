@@ -180,7 +180,7 @@ function tracePopulation() {
 
 test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 73, "population frozen at #287 re-freeze: 3 (tui) + 7 (afk) + 19 (launcherlib) + 8 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 6 (afksync) refusal sites + 2 README-anchor info lines (the #287 run-pipeline extraction moved the decorated-log mechanics into bin/lib/afkrunlog.sh; the launcher's source guard for it adds one die site — same shape as its five siblings) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
+  assert.equal(population.length, 74, "population frozen at #328 re-freeze: 3 (tui) + 7 (afk) + 20 (launcherlib) + 8 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 6 (afksync) refusal sites + 2 README-anchor info lines (the #287 run-pipeline extraction moved the decorated-log mechanics into bin/lib/afkrunlog.sh; the launcher's source guard for it adds one die site — same shape as its five siblings; #328: the preflight's proxy-store branch adds one die — the store-invalid refusal names bin/migrate-proxy-stage1.sh) — drift here means a conscious re-freeze and a skip-tally update, never a silent skip");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -196,8 +196,8 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
     "bin/afk.sh": 2, "bin/init-repo.sh": 45, "bin/lib/afklog.awk": 1, "bin/lib/afklogrotate.sh": 1, "bin/lib/afkreport.sh": 1, "bin/lib/afkrunlog.sh": 1, "bin/lib/afksync.sh": 2, "bin/lib/envcheck.sh": 1,
     "bin/lib/herdrrelease.sh": 1, "bin/lib/imagebuild.sh": 1, "bin/lib/launcherlib.sh": 5, "bin/lib/nodedeps.sh": 1, "bin/lib/pimirror.sh": 1, "bin/lib/tsname.sh": 1,
     "bin/lib/tpl/SETUP_ISSUE_TRACKER.md.tpl": 1, "bin/lib/tpl/afk.sh.tpl": 1,
-    "bin/lib/tpl/tui.sh.tpl": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
-  }, "19 distinct repo-relative paths, 68 mentions (#287 re-freeze: the new afkrunlog.sh source guard's die names bin/lib/afkrunlog.sh and its re-run sentence names bin/init-repo.sh, both on disk) — all exist on disk (existence-only rule)");
+    "bin/lib/tpl/tui.sh.tpl": 1, "bin/migrate-proxy-stage1.sh": 1, "bin/tui.sh": 2, "docs/specs/install-refactor.md": 1,
+  }, "20 distinct repo-relative paths, 69 mentions (#328 re-freeze: the preflight's proxy-store die names bin/migrate-proxy-stage1.sh — on disk) — all exist on disk (existence-only rule)");
   assert.deepEqual(flat("flag"), { "--afk": 1, "--attach": 2, "--clean": 2, "--help": 3, "--model": 3, "--name": 6, "--preflight": 1, "--thinking": 2, "--yes": 1 },
     "9 distinct repo flags (incl. removed-of-record --afk, the #189 module-CLI --preflight, and the #242 launcher --name/--attach, now grounded from launcherlib.sh's parse arms) (accepted now also spans the module CLI surfaces — parseModuleCliFlags)");
   assert.deepEqual(flat("var"), { "$DF": 1, "$ENV_FILE": 1, "$MODELS_SRC": 4 },
@@ -216,9 +216,9 @@ test("#168 skip tallies are exact equalities — a new silent skip must red", ()
     "external tool surface (docker/git probes; -r is keygate's embedded jq -r; -n is the #219 tailscale-smoke die's tail -n 40; -A3 and -d are the #225 stop-path die's grep -A3 and docker run -d; #283 re-freeze: the afk smoke die's --entrypoint/--rm recipe moved into imagebuild.sh)");
   assert.deepEqual(flat("var-skip"), {
     "$IMAGE": 4, "$NAME_RAW": 1, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1,
-    "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$REPO": 4, "$SCRIPT_DIR": 2,
+    "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$PROXY_STORE_DIR": 1, "$REPO": 4, "$SCRIPT_DIR": 2,
     "$SETUP_DOC": 1, "$THINKING": 1,
-  }, "11 named vars quote runtime state, not targets (work-order list + #242's $NAME_RAW — the raw --name value the user passed, echoed verbatim in the launcherlib refusal; #283 re-freeze: $HASH_INPUTS died with the inline HASH_INPUTS array; #285 re-freeze: $IMG's census entries moved into image_ensure's params and the lib's empty-label die quotes $NAME_RAW once)");
+  }, "12 named vars quote runtime state, not targets (work-order list + #242's $NAME_RAW — the raw --name value the user passed, echoed verbatim in the launcherlib refusal; #283 re-freeze: $HASH_INPUTS died with the inline HASH_INPUTS array; #285 re-freeze: $IMG's census entries moved into image_ensure's params and the lib's empty-label die quotes $NAME_RAW once; #328: $PROXY_STORE_DIR is the resolved store dir echoed verbatim in the store-invalid die)");
   assert.deepEqual(flat("var-shell"), { "$1": 3, "$cid": 2, "$df": 3, "$epi": 1, "$f": 1, "$kind": 1, "$label": 1, "$lock": 1, "$mode": 1, "$models": 1, "$runner": 2, "$tok": 1 }, "positionals/lowercase locals quote state ($cid ×2 is the #225 stop-path die's inspect-with recipe; $df/$runner/$models/… are launcherlib's ensure-refusal locals, #285 re-freeze)");
   assert.deepEqual(flat("path-absolute"), {
     "/home/agent/.pi": 1, "/home/agent/.pi/agent": 1, "/home/agent/.pi/agent/extensions": 1,

@@ -222,9 +222,12 @@ RUN printf '%s\n' \
       '# shadow this session or defeat the key-rotation remedy:' \
       '#   tmux -L pi-work kill-session -t pi-work' \
       '[ -f /home/agent/workspace/.sandcastle/.env ] || { echo "pi-work: no .sandcastle/.env in the workspace repo" >&2; exit 1; }' \
+      'envf="$(mktemp)" || exit 1' \
+      'grep -Ev "^[A-Za-z_][A-Za-z0-9_]*=(\"\")?$" /home/agent/workspace/.sandcastle/.env > "$envf"' \
       'set -a' \
-      '. /home/agent/workspace/.sandcastle/.env' \
+      '. "$envf"' \
       'set +a' \
+      'rm -f "$envf"' \
       'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
       'export TERM="${TERM:-xterm-256color}"' \
       'cd /home/agent/workspace || exit 1' \

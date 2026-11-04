@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -459,7 +460,7 @@ function templateBody() {
 }
 
 function modelsCandidates(root) {
-  return [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  return renderableModelsFiles(root);
 }
 
 test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
@@ -498,7 +499,7 @@ test("template + committed launcher: gate module sourced via the shared prefligh
   assert.match(lib, /env_require_provider_keys "\$ENVF" "\$@"/, "the shared preflight requires every caller-named key");
   assert.match(lib, /env_assert_key_agreement "\$MODELS" "\$@"/, "the shared preflight calls the module-owned agreement check (#126)");
   assert.match(live, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
-  assert.match(live, /env_require_launcher_keys "\$ENVF" TAILSCALE_AUTHKEY/, "the committed launcher must declare the launcher-scoped TAILSCALE_AUTHKEY gate (#219, D3)");
+  assert.match(live, /env_require_launch_credential "\$ENVF" TAILSCALE_AUTHKEY/, "the committed launcher must declare the launcher-scoped TAILSCALE_AUTHKEY gate, mode-aware (#219 D3; store-supplied in proxy mode since #337)");
   assert.match(lib, /source bin\/lib\/envcheck\.sh/, "the shared preflight must source the gate module");
   assert.match(lib, /env_check_permissions "\$ENVF"/, "the shared preflight must gate permissions via the module (#126)");
   assert.match(lib, /env_require_key "\$ENVF" GH_TOKEN/, "the shared preflight must keep GH_TOKEN's separate byte-identical refusal");

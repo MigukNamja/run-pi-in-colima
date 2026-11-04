@@ -14,7 +14,7 @@ launcher_parse_args "attach sep" "$@"
 launcher_stage_name join
 
 launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
-env_require_launcher_keys "$ENVF" TAILSCALE_AUTHKEY
+env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
 
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
 # #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages

@@ -91,8 +91,9 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     assert.ok(tui.includes(`const MODEL_REF = "${MODEL_REF}";`) && tui.includes(`const THINKING = "${THINKING}";`), "tui.mts must bake the qualified model ref + thinking");
     assert.ok(tui.includes(`imageName: "${IMAGE}"`), "tui.mts must bake the interactive image name");
     for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
-      assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91; TAILSCALE_AUTHKEY since #219)`);
+      assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
+    assert.ok(tui.includes("env: { ...passthroughEnv, ...FORWARDS },"), "the forwards map merges over the passthrough env (#337)");
     for (const name of ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"]) {
       const out = readFileSync(join(dir, ".sandcastle", name));
       assert.ok(out.equals(readFileSync(join(TPL_DIR, name.replace(".mjs", "") + ".mjs.tpl"))), `${name} must be the byte-exact template copy`);

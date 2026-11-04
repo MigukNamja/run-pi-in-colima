@@ -471,7 +471,7 @@ test("the guard execs the shared preflight CLI — never a TypeScript reimplemen
 test("main.mts wiring: the import exists and the guard runs before the queue loop", () => {
   const src = readFileSync(MAIN, "utf8");
   const guardAt = src.indexOf("await startupGuard(");
-  const runAt = src.indexOf("const queueResult = await runQueue({");
+  const runAt = src.indexOf("queueResult = await runQueue({");
   assert.ok(src.includes('from "./afklock.mjs"'), "main.mts must import the lock module");
   assert.ok(guardAt > -1, "main.mts must call startupGuard");
   assert.ok(runAt > -1, "main.mts must still launch the queue loop");

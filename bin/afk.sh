@@ -72,6 +72,8 @@ source bin/lib/launcherlib.sh 2>/dev/null \
 launcher_parse_args "help" "$@"
 launcher_stage_name inert
 
+FORWARD_EXCLUDE="TAILSCALE_AUTHKEY"
+
 launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."

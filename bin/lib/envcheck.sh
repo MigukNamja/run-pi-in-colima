@@ -84,6 +84,67 @@ env_require_launcher_keys() {
   done
 }
 
+env_forward_empty_names() {
+  local envf="$1" line name val
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    name="${line%%=*}"
+    val="$(normalize_env_value "${line#*=}")"
+    if [[ -z "$val" ]]; then printf '%s\n' "$name"; fi
+  done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$envf" 2>/dev/null)
+}
+
+env_forward_supplied() {
+  local fwd="$1" name="$2" line val
+  [[ -f "$fwd" ]] || return 1
+  local mode
+  mode=$(stat -c %a "$fwd" 2>/dev/null || stat -f %Lp "$fwd" 2>/dev/null) || return 1
+  [[ "$mode" == "600" ]] || return 1
+  line="$(grep -E "^${name}=" "$fwd" | head -1)"
+  [[ -n "$line" ]] || return 1
+  val="$(normalize_env_value "${line#*=}")"
+  [[ -n "$val" ]]
+}
+
+env_check_forward_names() {
+  local envf="$1" fwd="$2"; shift 2
+  local excluded=" $* "
+  local name bad=0 lines=""
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    if [[ "$excluded" == *" $name "* ]]; then continue; fi
+    if env_forward_supplied "$fwd" "$name"; then continue; fi
+    if [[ -f "$fwd" ]] && grep -qE "^${name}=" "$fwd" 2>/dev/null; then
+      lines+="  $name is declared in $envf (name-only) but $fwd carries it with an empty value — fill $name=value in $fwd (0600), or remove the name from both files."$'\n'
+    else
+      lines+="  $name is declared in $envf (name-only) but has no supply path — declare it in $fwd (0600, $name=value, never the value in $envf), or remove the $name= line from $envf. An empty value would silently fill from the ambient host env — the injection channel #337 closes."$'\n'
+    fi
+    bad=$((bad+1))
+  done < <(env_forward_empty_names "$envf")
+  if [[ $bad -gt 0 ]]; then
+    env_die "credential-proxy gate: $bad declared name(s) in $envf unsupplied:\n$lines"
+  fi
+}
+
+env_require_forward() {
+  local fwd="$1"; shift
+  local k mode
+  if [[ -f "$fwd" ]]; then
+    mode=$(stat -c %a "$fwd" 2>/dev/null || stat -f %Lp "$fwd" 2>/dev/null) || mode=""
+    if [[ "$mode" != "600" ]]; then
+      env_die "$fwd is not 0600 (got ${mode:-unknown}) — chmod 600 $fwd, then re-run"
+    fi
+  fi
+  for k in "$@"; do
+    if env_forward_supplied "$fwd" "$k"; then continue; fi
+    if [[ -f "$fwd" ]]; then
+      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The value never goes in .sandcastle/.env."
+    else
+      env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. The value never goes in .sandcastle/.env."
+    fi
+  done
+}
+
 env_assert_key_agreement() {
   local models="$1"; shift
   local wiref rc=0 empties="" commands="" literals="" declared=""

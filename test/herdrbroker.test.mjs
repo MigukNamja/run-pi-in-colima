@@ -1149,7 +1149,7 @@ test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async (
 const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
 
 const RENDERED_TUI_MTS = (() => {
-  const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"].map((k) => `delete process.env.${k};`).join("\n");
+  const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN", "TAILSCALE_AUTHKEY"].map((k) => `delete process.env.${k};`).join("\n");
   const r = spawnSync(
     "bash",
     [
@@ -1175,9 +1175,11 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
     const text = src();
     assert.match(
       text,
-      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;/,
-      `${name}: the ADR-0002 guard must stay (rendered from the parse owner's names)`,
+      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;\ndelete process\.env\.TAILSCALE_AUTHKEY;/,
+      `${name}: the ADR-0002 guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution)
+`,
     );
+    assert.match(text, /env: \{ \.\.\.passthroughEnv, \.\.\.FORWARDS \},/, `${name}: the forwards map merges over the passthrough env (#337)`);
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");

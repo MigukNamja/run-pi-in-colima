@@ -745,8 +745,10 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
     assert.match(src, /if \(ghToken\) env\.GH_TOKEN = ghToken;/, "makeGh injects the token into the spawned env object only");
     assert.doesNotMatch(src, /process\.env\.GH_TOKEN =/, "the module must never write the token into process.env");
     const main = readFileSync(join(ROOT, ".sandcastle", "main.mts"), "utf8");
-    assert.ok(main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";') < main.indexOf("delete process.env.GH_TOKEN;"),
-      "main.mts captures the token BEFORE the ADR-0002 delete");
+    const captureAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
+    const delAt = main.indexOf("delete process.env.GH_TOKEN;");
+    assert.ok(captureAt > -1 && delAt > captureAt,
+      "main.mts captures the token BEFORE the ADR-0002 delete (#260) — the host-side gh subprocess rides the captured AFK_GH_TOKEN, never the ambient env");
   } finally {
     h.cleanup();
   }

@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
@@ -167,7 +168,7 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
   const live = readFileSync(TUI_SH, "utf8");
   const tpl = readFileSync(TPL_TUI, "utf8");
   const root = resolve(import.meta.dirname, "..");
-  const modelsFiles = [".sandcastle/models.json", "test/fixtures/models.json"].filter((p) => existsSync(join(root, p)));
+  const modelsFiles = renderableModelsFiles(root);
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
   for (const models of modelsFiles) {
     const rendered = spawnSync(

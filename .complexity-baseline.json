@@ -23,6 +23,7 @@
       "keygate": 3,
       "launcherlib": 5,
       "launchers": 4,
+      "migrate-proxy-stage1": 0,
       "modelsfile": 2,
       "nodedeps": 0,
       "pimirror": 0,
@@ -33,11 +34,11 @@
       "shipmanifest": 0,
       "statsize": 0,
       "tsname": 0,
-      "tui": 4
+      "tui": 3
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 142
+        "loc_per_fn": 144
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -49,7 +50,7 @@
         "loc_per_fn": 21
       },
       "afkslice": {
-        "loc_per_fn": 31
+        "loc_per_fn": 36
       },
       "afksync": {
         "loc_per_fn": 18
@@ -64,7 +65,7 @@
         "loc_per_fn": 26
       },
       "envcheck": {
-        "loc_per_fn": 18
+        "loc_per_fn": 17
       },
       "envexample": {
         "loc_per_fn": 38
@@ -98,6 +99,9 @@
       },
       "launchers": {
         "loc_per_fn": 42
+      },
+      "migrate-proxy-stage1": {
+        "loc": 47
       },
       "modelsfile": {
         "loc_per_fn": 48
@@ -344,10 +348,6 @@
       ],
       [
         "providerkeys",
-        "envcheck"
-      ],
-      [
-        "tui",
         "envcheck"
       ],
       [
