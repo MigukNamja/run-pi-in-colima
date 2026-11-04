@@ -233,6 +233,22 @@ test("#244: every tmux client path grants the utf8 terminal feature (glyph corru
   );
 });
 
+test("#337: pi-work sources a filtered .env copy — declared empty-value lines never clobber the forwarded container env", () => {
+  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
+  const piWork = dockerfile.slice(dockerfile.indexOf("# pi-work - SSH-shell entry"), dockerfile.indexOf("> /usr/local/bin/pi-work"));
+  const filterLine = 'grep -Ev "^[A-Za-z_][A-Za-z0-9_]*=(\\"\\")?$" /home/agent/workspace/.sandcastle/.env > "$envf"';
+  assert.ok(
+    piWork.includes(filterLine),
+    "pi-work must source an empty-filtered copy of .env (bare KEY= and KEY=\"\" dropped) — a verbatim source would clobber the forwarded GH_TOKEN/TAILSCALE_AUTHKEY with empties",
+  );
+  assert.ok(!piWork.includes(". /home/agent/workspace/.sandcastle/.env"), "pi-work must not source the raw .env — that is the #337 clobber path");
+  const at = (s) => piWork.indexOf(s);
+  assert.ok(at("'set -a'") > -1 && at("'. \"\$envf\"'") > at("'set -a'") && at("'set +a'") > at("'. \"\$envf\"'"), "the filter source must keep the export-all semantics for kept lines (set -a around . \"$envf\")");
+  assert.ok(at("'rm -f \"\$envf\"'") > at("'set +a'"), "the filtered copy must be removed after sourcing, before exec");
+  const golden = readFileSync(join(FIXTURES, "Dockerfile.golden"), "utf8");
+  assert.ok(golden.includes('grep -Ev "^[A-Za-z_][A-Za-z0-9_]*=(\\"\\")?$"'), "the frozen golden must carry the same filter");
+});
+
 test("every template file has a frozen golden (and vice versa)", () => {
   const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
