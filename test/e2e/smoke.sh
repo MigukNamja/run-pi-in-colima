@@ -147,6 +147,7 @@ step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy
   cp .sandcastle/.env "$WORK/.env.premigrate"
   cp "$ROOT/bin/migrate-proxy-stage1.sh" bin/migrate-proxy-stage1.sh || exit 1
   bash bin/migrate-proxy-stage1.sh || exit 1
+  rm -f bin/migrate-proxy-stage1.sh
   umask 077
   printf 'GH_TOKEN=%s\n' "$E2E_TOKEN" > "$STORE/forwards.env"
   chmod 600 "$STORE/forwards.env"
