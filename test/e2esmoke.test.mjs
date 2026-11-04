@@ -233,8 +233,23 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
   assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
-  const rendered = readFileSync(join(ROOT, ".sandcastle", "Dockerfile"), "utf8");
-  assert.match(rendered, /unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the rendered Dockerfile bakes the four-state unset against the ACTUAL key names \u2014 the template's __PROVIDER_KEY_NAMES__ placeholder is substituted at render time, so the baked pi-work drops the ambient export the probe seeds");
+  const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
+  const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
+  const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
+  try {
+    const dst = join(dir, "rendered");
+    const r = spawnSync("bash", ["-c",
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"))} "$@" "\${SENTENCE_ARGS[@]}"`,
+      "render_template",
+      'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
+      "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",
+      "PROVIDER_KEY_NAMES=GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY",
+    ], { encoding: "utf8" });
+    assert.equal(r.status, 0, `Dockerfile render failed: ${r.stderr}`);
+    assert.match(readFileSync(dst, "utf8"), /unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the rendered Dockerfile bakes the four-state unset against the ACTUAL key names \u2014 the template's __PROVIDER_KEY_NAMES__ placeholder is substituted at render time, so the baked pi-work drops the ambient export the probe seeds");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the #334 handoff reuses the runtime-generated token for forwards.env — no new key material", () => {
