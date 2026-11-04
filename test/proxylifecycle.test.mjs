@@ -252,6 +252,40 @@ test("haproxyValidate: env-file vars reach the local haproxy process env", () =>
   }
 });
 
+test("haproxyValidate: a parse-failure message echoing an expanded key value is redacted", () => {
+  const stubDir = tempDir("pl-stub-redact-");
+  const envDir = tempDir("pl-env-redact-");
+  try {
+    const sentinel = "SK-LEAKY-EXPANDED-VALUE-12345";
+    writeFileSync(
+      join(stubDir, "haproxy"),
+      `#!/bin/sh
+case "$1" in
+  -v) echo "HAProxy version 3.4.7 redact-probe" ;;
+  -c) echo "parsing [haproxy.cfg:12]: 'http-request set-header Authorization Bearer ${sentinel}' : unknown argument" >&2; exit 1 ;;
+esac
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(join(envDir, "keys.env"), `GREENPT_API_KEY=${sentinel}\n`, { mode: 0o600 });
+    const store = deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+    const config = haproxyConfig(store, { GREENPT_API_KEY: sentinel });
+    try {
+      haproxyValidate(config, { path: stubDir, envFile: join(envDir, "keys.env") });
+      assert.fail("expected the parse failure to throw");
+    } catch (e) {
+      const msg = String(e.message);
+      assert.ok(!msg.includes(sentinel), "the thrown message must not carry the expanded key value");
+      assert.ok(msg.includes("<redacted:GREENPT_API_KEY>"), "the thrown message must carry the redacted marker");
+      assert.ok(msg.includes("parsing [haproxy.cfg:12]"), "diagnostic context must survive redaction");
+    }
+  } finally {
+    rmSync(stubDir, { recursive: true, force: true });
+    rmSync(envDir, { recursive: true, force: true });
+  }
+});
+
 test("haproxyValidate: docker branch passes --env-file to the certifying run", () => {
   const stubDir = tempDir("pl-stub-dkr-");
   const envDir = tempDir("pl-env-dkr-");

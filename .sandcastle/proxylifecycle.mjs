@@ -239,6 +239,16 @@ function haproxyVersionAtLeast(versionText) {
   return major > minMajor || (major === minMajor && minor >= minMinor);
 }
 
+function redactExpandedValues(text, envMap) {
+  let out = text ?? "";
+  for (const [name, value] of Object.entries(envMap)) {
+    if (typeof value === "string" && value.length >= 8) {
+      out = out.split(value).join(`<redacted:${name}>`);
+    }
+  }
+  return out;
+}
+
 export function haproxyValidate(configText, opts = {}) {
   const pathOverride = opts.path;
   const localVersion = haproxyVersionText("haproxy", pathOverride);
@@ -257,7 +267,7 @@ export function haproxyValidate(configText, opts = {}) {
     const r = spawnSync("haproxy", ["-c", "-f", file], { encoding: "utf8", env: { ...(pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env), ...extraEnv } });
     rmSync(dir, { recursive: true, force: true });
     if (r.status !== 0) {
-      throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
+      throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, extraEnv)}`);
     }
     const version = (/version\s+([^\s,]+)/i.exec(localVersion) ?? ["", "?"])[1];
     return { tool: "haproxy", version };
@@ -272,7 +282,8 @@ export function haproxyValidate(configText, opts = {}) {
     runArgs.push(HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin");
     const r = spawnSync("docker", runArgs, { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
     if (r.status !== 0) {
-      throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${(r.stdout ?? "")}${r.stderr ?? ""}`);
+      const dockerEnv = opts.envFile ? parseEnvText(readFileSync(opts.envFile, "utf8")) : {};
+      throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, dockerEnv)}`);
     }
     const version = (/version\s+([^\s,]+)/i.exec(dockerVersion) ?? ["", "?"])[1];
     return { tool: "docker", version };
