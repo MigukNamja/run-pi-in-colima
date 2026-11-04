@@ -345,9 +345,13 @@ export function reapOrphans(opts = {}) {
 function writeStore(storeDir, store, keys) {
   mkdirSync(storeDir, { recursive: true });
   chmodSync(storeDir, 0o700);
-  writeFileSync(join(storeDir, "providers.json"), JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
+  const storeFile = join(storeDir, "providers.json");
+  const keysFile = join(storeDir, "provider-keys.env");
+  writeFileSync(storeFile, JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
+  chmodSync(storeFile, 0o600);
   const keyLines = Object.entries(keys).map(([k, v]) => `${k}=${v}`);
-  writeFileSync(join(storeDir, "provider-keys.env"), keyLines.join("\n") + "\n", { mode: 0o600 });
+  writeFileSync(keysFile, keyLines.join("\n") + "\n", { mode: 0o600 });
+  chmodSync(keysFile, 0o600);
 }
 
 export async function startProxyLifecycle(opts = {}) {
@@ -523,6 +527,8 @@ export function migrate(opts = {}) {
   if (existsSync(storeFile)) {
     store = loadStore(storeDir);
     const storedKeys = loadKeys(storeDir);
+    chmodSync(storeFile, 0o600);
+    chmodSync(join(storeDir, "provider-keys.env"), 0o600);
     for (const name of Object.keys(modelsDoc.providers ?? {})) {
       if (!store.providers[name]) {
         throw new ProxyConfigError(`provider '${name}' exists in models.json but not in the store — add it to ${storeFile} (upstream, port, apiKeyEnv, local) and re-run, or delete the store and re-derive`);
@@ -564,6 +570,7 @@ export function migrate(opts = {}) {
   const envBackup = join(storeDir, ".env.pre-proxy.bak");
   if (!existsSync(envBackup)) {
     writeFileSync(envBackup, envText, { mode: 0o600 });
+    chmodSync(envBackup, 0o600);
   }
   writeFileSync(modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(modelsPath).mode & 0o777 });
   writeFileSync(envPath, scopedEnvLines.join("\n"), { mode: statSync(envPath).mode & 0o777 });

@@ -387,6 +387,43 @@ test("migrate: fresh migration moves keys into the store, proxies models.json, s
   }
 });
 
+test("migrate: re-run over a loose store refuses loudly, keeps the check posture", () => {
+  const dir = tempDir("pl-harden-");
+  const storeDir = tempDir("pl-store-harden-");
+  try {
+    mkdirSync(storeDir, { recursive: true });
+    const looseStore = { version: 1, providers: { greenpt: { upstream: "https://api.eu.greenpt.ai/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY" } } };
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(looseStore, null, 2), { mode: 0o644 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o644 });
+    const modelsPath = writeModels(dir, { providers: { greenpt: FIXTURE_MODELS.providers.greenpt } });
+    const envPath = writeEnv(dir);
+    assert.throws(() => migrate({ modelsPath, envPath, storeDir }), /not 0600/);
+    assert.equal(statSync(join(storeDir, "provider-keys.env")).mode & 0o777, 0o644, "a loose store file must not be silently rewritten by a refused re-run");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("migrate: fresh migration over a pre-existing loose key file hardens it to 0600", () => {
+  const dir = tempDir("pl-harden-fresh-");
+  const storeDir = tempDir("pl-store-harden-fresh-");
+  try {
+    mkdirSync(storeDir, { recursive: true });
+    writeFileSync(join(storeDir, "provider-keys.env"), "STALE=stale\n", { mode: 0o644 });
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    const plan = migrate({ modelsPath, envPath, storeDir });
+    assert.equal(plan.fresh, true);
+    for (const f of ["providers.json", "provider-keys.env"]) {
+      assert.equal(statSync(join(storeDir, f)).mode & 0o777, 0o600, `${f} must be 0600 after a fresh migration over a pre-existing loose file`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("migrate: dry-run touches nothing", () => {
   const dir = tempDir("pl-dry-");
   const storeDir = tempDir("pl-store-");
