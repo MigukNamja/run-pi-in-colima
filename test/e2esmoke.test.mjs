@@ -222,6 +222,8 @@ test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusa
 
 test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
   const s = smoke();
+  assert.match(s, /mktemp -d "\$\{RPI_E2E_WORK_DIR:-\$HOME\}\/e2e-smoke\.XXXXXX"/, "the smoke's temp tree lives under the user home \u2014 colima bind-mounts only its configured paths (default: the home dir), so a macOS TMPDIR fixture would present an EMPTY workspace to the daemon and the first bind-mounted run would fail with pi-work's no-.env error");
+  assert.match(s, /docker run --rm --entrypoint sh --user "\$UID_GID" -v "\$FIXTURE:\/home\/agent\/workspace" "\$IMG_TUI_334" -c 'test -f \/home\/agent\/workspace\/.sandcastle\/.env'/, "the first bind-mounted run is preceded by a daemon-visibility guard \u2014 an invisible fixture path must fail with the RPI_E2E_WORK_DIR remedy, not pi-work's generic no-.env error");
   assert.match(s, /--entrypoint \/usr\/local\/bin\/pi-work/, "the probe exercises the image-baked pi-work, not a re-rendered copy");
   assert.match(s, /-e TMUX=probe/, "TMUX set takes pi-work's exec-pi shortcut — the stubbed binary answers instead of a TUI");
   assert.match(s, /-e PATH=\/tmp\/fakebin:/, "the stub shadows pi via PATH, never by overwriting the baked binary");
@@ -231,6 +233,8 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
   assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
   assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
+  const rendered = readFileSync(join(ROOT, ".sandcastle", "Dockerfile"), "utf8");
+  assert.match(rendered, /unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the rendered Dockerfile bakes the four-state unset against the ACTUAL key names \u2014 the template's __PROVIDER_KEY_NAMES__ placeholder is substituted at render time, so the baked pi-work drops the ambient export the probe seeds");
 });
 
 test("the #334 handoff reuses the runtime-generated token for forwards.env — no new key material", () => {

@@ -49,7 +49,7 @@ done
 [[ -f "$INSTALLER" ]] || { printf 'ERROR: %s missing — run the smoke from a checkout of this repo.\n' "$INSTALLER" >&2; exit 1; }
 
 START=$SECONDS
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/e2e-smoke.XXXXXX")"
+WORK="$(mktemp -d "${RPI_E2E_WORK_DIR:-$HOME}/e2e-smoke.XXXXXX")"
 FIXTURE="$WORK/e2e-smoke"
 SMOKE_HOME="$WORK/home"
 IMG_TUI=""
@@ -193,6 +193,8 @@ printf 'GREENPT_API_KEY=\nAMBIENTPROBE_SENTINEL=\n' > "$WORK/probe.env"
 chmod 600 "$WORK/probe.env"
 umask 022
 printf '[e2e]     ambient-net probe hand-builds the runner -e injection (resolveEnv approximation: file keys with ambient fallback; resolveEnv is unexported)\n'
+docker run --rm --entrypoint sh --user "$UID_GID" -v "$FIXTURE:/home/agent/workspace" "$IMG_TUI_334" -c 'test -f /home/agent/workspace/.sandcastle/.env' 2>"$WORK/vis.err" \
+  || fail "#334 ambient-net probe: the docker daemon cannot see $FIXTURE (colima bind-mounts only its configured paths — default: your home dir). Re-run with RPI_E2E_WORK_DIR set to a daemon-visible directory, or add this path to colima's mounts (colima start --mount …). Daemon said: $(cat "$WORK/vis.err")"
 docker run --rm --entrypoint /usr/local/bin/pi-work --user "$UID_GID" -e HOME=/home/agent -e TMUX=probe \
   -e PATH=/tmp/fakebin:/usr/local/bin:/usr/bin:/bin \
   -e GREENPT_API_KEY=ambient-sentinel -e AMBIENTPROBE_SENTINEL=here \
