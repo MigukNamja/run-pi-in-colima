@@ -7,6 +7,9 @@ import { runQueue } from "./afkqueue.mjs";
 import { startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards } from "./forwards.mjs";
 
+delete process.env.GREENPT_API_KEY;
+delete process.env.KAPITSA_API_KEY;
+delete process.env.TENSORX_API_KEY;
 const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
 delete process.env.GH_TOKEN;
 delete process.env.TAILSCALE_AUTHKEY;
