@@ -33,6 +33,22 @@ env_die() { printf '%s\n' "ERROR: $*" >&2; exit 1; }
 
 ENV_KEYLESS_SENTINEL="no key required"
 
+env_proxy_store_dir() {
+  printf '%s\n' "${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"
+}
+
+env_proxy_store_live() {
+  [[ -f "$(env_proxy_store_dir)/providers.json" ]]
+}
+
+env_proxy_store_has_keys() {
+  local k
+  [[ -f "$(env_proxy_store_dir)/provider-keys.env" ]] || return 1
+  for k in "$@"; do
+    grep -q "^${k}=." "$(env_proxy_store_dir)/provider-keys.env" || return 1
+  done
+}
+
 env_check_permissions() {
   if [[ ! -f "$1" ]]; then
     env_die "$1 missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."

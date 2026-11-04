@@ -4,10 +4,14 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 MODELSFILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$MODELSFILE_DIR/providerkeys.sh" || return 1
 source "$MODELSFILE_DIR/secretgate.sh" || return 1
+source "$MODELSFILE_DIR/envcheck.sh" || return 1
 
 phase_models_file() {
 local P_TR P_LL_NAME P_LL_ADDR RR_LINE
 MODELS_FILE=".sandcastle/models.json"
+if env_proxy_store_live; then
+  info "$MODELS_FILE preserved — the credential-proxy store is live (ADR-0020); the migration owns this file and the host config was not copied. Provider or model changes reach the sandbox by re-running bin/migrate-proxy-stage1.sh."
+else
 pk_translate "$MODELS_SRC" "$MODELS_FILE.new" \
   || { rm -f "$MODELS_FILE.new"; die "provider translation failed on $MODELS_SRC (unreadable or not JSON)"; }
 jq '{providers: .providers}' "$MODELS_FILE.new" > "$MODELS_FILE.new.picked" \
@@ -40,6 +44,7 @@ fi
 if git ls-files --error-unmatch "$MODELS_FILE" >/dev/null 2>&1; then
   git rm --cached --quiet "$MODELS_FILE"
   info "$MODELS_FILE untracked (ADR-0007: it is regenerated from your host config every provision) — commit the untracking."
+fi
 fi
 if [[ -f .sandcastle/greenpt-models.json ]]; then
   rm -f .sandcastle/greenpt-models.json

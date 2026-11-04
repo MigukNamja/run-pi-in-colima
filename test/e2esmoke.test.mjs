@@ -52,7 +52,7 @@ test("the HOME-swapping provision calls pin DOCKER_CONFIG — the docker context
   const pin = 'DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"';
   for (const [s, swap, label] of [
     [smoke(), 'HOME="$SMOKE_HOME" bash "$INSTALLER"', "test/e2e/smoke.sh"],
-    [reprovision(), 'HOME="$E2E_HOME" bash "$INSTALLER"', "test/e2e/reprovision.sh"],
+    [reprovision(), 'HOME="$E2E_HOME" RPI_PROXY_STORE_DIR', "test/e2e/reprovision.sh"],
   ]) {
     const pinAt = s.indexOf(pin);
     const swapAt = s.indexOf(swap);
@@ -140,13 +140,17 @@ test("the smoke invokes the re-provision scenario as its final step, handing ove
 
 test("the re-provision scenario asserts the full idempotency byte-contract", () => {
   const s = reprovision();
-  assert.match(s, /HOME="\$E2E_HOME" bash "\$INSTALLER" "\$E2E_FIXTURE"/, "the same installer re-runs under the same throwaway HOME");
+  assert.match(s, /HOME="\$E2E_HOME" RPI_PROXY_STORE_DIR="\$E2E_PROXY_STORE_DIR" bash "\$INSTALLER" "\$E2E_FIXTURE"/, "the same installer re-runs under the same throwaway HOME + the migrated store (the smoke's 3b store, handed over)");
   assert.match(s, /E2E_REPROVISION_CANARY/, "the create-once canary is injected into .env");
   assert.match(s, /cmp -s "\$SNAP\/\$artifact" "\$E2E_FIXTURE\/\$artifact"/, "every snapshotted artifact is byte-compared");
   assert.match(s, /diff -u "\$SNAP\//, "the first violation prints a diff naming the artifact");
   assert.ok(
     s.includes("models\\.json: unchanged — provider set still"),
-    "the re-provisioning report must identify the provider set as unchanged",
+    "the legacy branch of the re-provisioning report still expects the collapsed unchanged line",
+  );
+  assert.ok(
+    s.includes("preserved — the credential-proxy store is live") && s.includes("proxy mode (ADR-0020): provider values live in the store"),
+    "the proxy branch of the re-provisioning report expects models.json preserved + the installer's proxy-mode line — 5/6 must pass in proxy mode, not by legacy fall-through",
   );
   assert.match(s, /is up to date — skipping build/, "both image builds must be skipped on re-provision (log-asserted)");
   assert.match(s, /E2E REPROVISION: PASS — idempotent re-provision/, "a named pass line in the smoke's house style");
@@ -374,6 +378,7 @@ test("the re-provision scenario's docker-absent path: chain env present + scrubb
         HOME: tmpdir(),
         E2E_FIXTURE: empty,
         E2E_HOME: empty,
+        E2E_PROXY_STORE_DIR: empty,
         E2E_IMG_TUI: "sandcastle:e2e",
         E2E_IMG_AFK: "sandcastle:e2e-afk",
       },

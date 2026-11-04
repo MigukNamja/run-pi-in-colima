@@ -24,7 +24,7 @@
       "launcherlib": 5,
       "launchers": 4,
       "migrate-proxy-stage1": 0,
-      "modelsfile": 2,
+      "modelsfile": 3,
       "nodedeps": 0,
       "pimirror": 0,
       "providerkeys": 1,
@@ -65,7 +65,7 @@
         "loc_per_fn": 26
       },
       "envcheck": {
-        "loc_per_fn": 19
+        "loc_per_fn": 17
       },
       "envexample": {
         "loc_per_fn": 38
@@ -92,7 +92,7 @@
         "loc_per_fn": 56
       },
       "keygate": {
-        "loc_per_fn": 45
+        "loc_per_fn": 49
       },
       "launcherlib": {
         "loc_per_fn": 20
@@ -104,7 +104,7 @@
         "loc": 47
       },
       "modelsfile": {
-        "loc_per_fn": 48
+        "loc_per_fn": 53
       },
       "nodedeps": {
         "loc_per_fn": 13
@@ -337,6 +337,10 @@
       [
         "launchers",
         "shipmanifest"
+      ],
+      [
+        "modelsfile",
+        "envcheck"
       ],
       [
         "modelsfile",

@@ -92,7 +92,20 @@ grep -q '^\.pi-state-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.
 grep -q '^models\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'models.json' >> "$ENV_DIR/.gitignore"
 grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'advisor.json' >> "$ENV_DIR/.gitignore"
 
-env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST
+if env_proxy_store_live; then
+  PROXY_STORE_DIR="$(env_proxy_store_dir)"
+  if ! STORE_CHECK="$(node "$REPO/.sandcastle/proxylifecycle.mjs" check --store-dir "$PROXY_STORE_DIR" 2>&1)"; then
+    die "credential-proxy store invalid at $PROXY_STORE_DIR — Steps: 1) re-run bin/migrate-proxy-stage1.sh (it validates or rebuilds the store); 2) re-run this installer. Evidence: the store check output above."
+  fi
+  printf '%s\n' "$STORE_CHECK" >&2
+  env_proxy_store_has_keys $PK_REQUIRED_LIST \
+    || die "credential-proxy store at $PROXY_STORE_DIR is missing one or more provider keys ($PK_REQUIRED_LIST) — the store's provider-keys.env (0600, outside the repo) holds the provider credentials (ADR-0020). Steps: 1) paste the missing key(s) into $PROXY_STORE_DIR/provider-keys.env as KEY=value unquoted; 2) re-run this installer. Evidence: provider-keys.env under $PROXY_STORE_DIR lacks the named key(s)."
+  env_refuse_proxy_provider_env_entries "$ENV_FILE" "$REPO/.sandcastle/models.json" $PK_REQUIRED_LIST
+  env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN
+  info "proxy mode (ADR-0020): provider values live in the store at $PROXY_STORE_DIR — the .env provider-key gate is skipped (the launcher refuses provider key lines in .env in proxy mode)."
+else
+  env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST
+fi
 env_require_key "$ENV_FILE" GH_TOKEN
 kg_gh_token_posture "$ENV_FILE"
 info "key check OK: $ENV_FILE has all required keys (values not shown)."

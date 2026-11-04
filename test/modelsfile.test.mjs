@@ -27,7 +27,7 @@ function fixtureRepo({ host = HOST_CLEAN, baseline = false, legacy = false } = {
   return dir;
 }
 
-function runPhase(repo, { host = "host-models.json" } = {}) {
+function runPhase(repo, { host = "host-models.json", store = "no-store" } = {}) {
   const script = [
     "set -euo pipefail",
     `cd ${JSON.stringify(repo)}`,
@@ -40,7 +40,7 @@ function runPhase(repo, { host = "host-models.json" } = {}) {
     'printf "MODELS_FILE=%s\\n" "$MODELS_FILE"',
     'if [[ -n "${MODELS_BUILD_INVALIDATED+x}" ]]; then echo "BUILD-VERDICT-PRESENT"; fi',
   ].join("\n");
-  const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+  const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: join(repo, store) } });
   return { r };
 }
 
@@ -138,4 +138,17 @@ test("#130: legacy .sandcastle/greenpt-models.json migrates (removed, with the r
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("#334 run-4: the store is live — phase_models_file preserves the migrated models.json, writes nothing", () => {
+  const repo = fixtureRepo({ baseline: true });
+  mkdirSync(join(repo, "live-store"), { recursive: true });
+  writeFileSync(join(repo, "live-store", "providers.json"), JSON.stringify({ version: 1, providers: {} }));
+  const before = readFileSync(join(repo, ".sandcastle", "models.json"), "utf8");
+  const { r } = runPhase(repo, { store: "live-store" });
+  assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+  assert.match(r.stdout, /preserved — the credential-proxy store is live/, "the named preserve line (reprovision 4/4 greps it)");
+  assert.match(r.stdout, /bin\/migrate-proxy-stage1\.sh/, "the line routes host-config changes to the migration");
+  assert.equal(readFileSync(join(repo, ".sandcastle", "models.json"), "utf8"), before, "byte-identical — the migration is not undone");
+  assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy");
 });

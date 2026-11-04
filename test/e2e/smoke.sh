@@ -247,7 +247,7 @@ probe "$IMG_AFK" 'printf "protocol=https\nhost=example.com\n\n" | GH_TOKEN=e2e-p
 step "    probes pass on $IMG_TUI and $IMG_AFK"
 
 step "5/6 re-provision scenario (the installer re-runs over the same fixture — the idempotency byte-contract)"
-E2E_FIXTURE="$FIXTURE" E2E_HOME="$SMOKE_HOME" E2E_IMG_TUI="$IMG_TUI" E2E_IMG_AFK="$IMG_AFK" \
+E2E_FIXTURE="$FIXTURE" E2E_HOME="$SMOKE_HOME" E2E_IMG_TUI="$IMG_TUI" E2E_IMG_AFK="$IMG_AFK" E2E_PROXY_STORE_DIR="$WORK/store" \
   bash "$ROOT/test/e2e/reprovision.sh" || fail "re-provision scenario failed — its ERROR lines name the violated contract"
 
 step "6/6 cleanup (images rmi'd, fixture + throwaway HOME removed)"

@@ -440,7 +440,7 @@ test("MODELS_FILE survives the models-file phase: downstream reads still work af
       {
         encoding: "utf8",
         cwd: dir,
-        env: { ...process.env, BINLIB: resolve(ROOT, "bin", "lib") },
+        env: { ...process.env, BINLIB: resolve(ROOT, "bin", "lib"), RPI_PROXY_STORE_DIR: join(dir, "no-store") },
       },
     );
     assert.equal(
