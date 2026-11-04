@@ -229,8 +229,10 @@ RUN printf '%s\n' \
       'set +a' \
       'if [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\"apiKey\": *\"no key required\"" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
       '  unset __PROVIDER_KEY_NAMES__' \
-      'elif [ ! -r /home/agent/workspace/.sandcastle/models.json ]; then' \
-      '  echo "pi-work: no readable /home/agent/workspace/.sandcastle/models.json — cannot confirm the credential-proxy shape; provider-key names left as-is (fix the workspace or re-provision)" >&2' \
+      'elif [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\\\"apiKey\\\": *\\\"\\\$" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
+      '  :' \
+      'else' \
+      '  echo "pi-work: /home/agent/workspace/.sandcastle/models.json is unreadable or neither proxy-shaped nor a variable-ref models file — cannot confirm the credential-proxy shape; provider-key names left as-is (re-provision or run bin/migrate-proxy-stage1.sh)" >&2' \
       'fi' \
       'rm -f "$envf"' \
       'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \

@@ -956,12 +956,31 @@ test("#334: env_warn_legacy_provider_keys is silent with no provider lines", () 
   });
 });
 
-test("#334: the refusal matcher mirrors the runner's parseEnvFile semantics (whitespace, CRLF, quotes, last-wins), and only those", () => {
-  const models = () => JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } });
-  const dir = mkdtempSync(join(tmpdir(), "envcheck-334-shapes-"));
+const PARSER_SHAPES_334 = [
+  { label: "leading spaces", content: "  GREENPT_API_KEY=\n", expect: "ambient" },
+  { label: "leading tab", content: "\tGREENPT_API_KEY=\n", expect: "ambient" },
+  { label: "space before =", content: "GREENPT_API_KEY =\n", expect: "ambient" },
+  { label: "whitespace-only value", content: "GREENPT_API_KEY=   \n", expect: "ambient" },
+  { label: "double-quoted empty", content: 'GREENPT_API_KEY=""\n', expect: "ambient" },
+  { label: "single-quoted empty", content: "GREENPT_API_KEY=''\n", expect: "ambient" },
+  { label: "CRLF empty line", content: "GREENPT_API_KEY=\r\n", expect: "ambient" },
+  { label: "duplicate lines, last wins (valued then empty)", content: "GREENPT_API_KEY=sk-FAKE-first\nGREENPT_API_KEY=\n", expect: "ambient" },
+  { label: "CRLF valued", content: "GREENPT_API_KEY=sk-FAKE-valued\r\n", expect: "valued" },
+  { label: "padded value", content: "GREENPT_API_KEY=  sk-FAKE-valued  \n", expect: "valued" },
+  { label: "quoted value", content: 'GREENPT_API_KEY="sk-FAKE-valued"\n', expect: "valued" },
+  { label: "duplicate lines, last wins (empty then valued)", content: "GREENPT_API_KEY=\nGREENPT_API_KEY=sk-FAKE-valued\n", expect: "valued" },
+  { label: "value containing =", content: "GREENPT_API_KEY=sk-FAKE-valued==suffix\n", expect: "valued" },
+  { label: "escaped double-quoted value", content: 'GREENPT_API_KEY="\\n"\n', expect: "valued" },
+  { label: "export prefix is NOT a declaration (the runner's key would be literally 'export GREENPT_API_KEY')", content: "export GREENPT_API_KEY=sk-FAKE-x\n", expect: "pass" },
+  { label: "comment lines are skipped", content: "# GREENPT_API_KEY=sk-FAKE-x\n", expect: "pass" },
+  { label: "different name sharing the prefix", content: "GREENPT_API_KEY_FALLBACK=sk-FAKE-x\n", expect: "pass" },
+  { label: "line without = is skipped", content: "GREENPT_API_KEY without equals\n", expect: "pass" },
+];
+
+function makeProxyRefuser(dir) {
   const modelsPath = join(dir, "models.json");
-  writeFileSync(modelsPath, models());
-  const refuser = (content) => {
+  writeFileSync(modelsPath, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
+  return (content) => {
     const f = join(dir, ".env");
     writeFileSync(f, content);
     chmodSync(f, 0o600);
@@ -969,44 +988,56 @@ test("#334: the refusal matcher mirrors the runner's parseEnvFile semantics (whi
     rmSync(f, { force: true });
     return r;
   };
+}
+
+function shellVerdict334(r) {
+  if (r.status === 0) return "pass";
+  if (/ambient host shell env/.test(r.stderr)) return "ambient";
+  if (/valued:/.test(r.stderr)) return "valued";
+  return `unknown refusal shape: ${r.stderr.slice(0, 120)}`;
+}
+
+test("#334: the refusal matcher mirrors the runner's parseEnvFile semantics (whitespace, CRLF, quotes, last-wins), and only those", () => {
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-334-shapes-"));
+  const refuser = makeProxyRefuser(dir);
   try {
-    const ambientShapes = [
-      ["leading spaces", "  GREENPT_API_KEY=\n"],
-      ["leading tab", "\tGREENPT_API_KEY=\n"],
-      ["space before =", "GREENPT_API_KEY =\n"],
-      ["whitespace-only value", "GREENPT_API_KEY=   \n"],
-      ["double-quoted empty", 'GREENPT_API_KEY=""\n'],
-      ["single-quoted empty", "GREENPT_API_KEY=''\n"],
-      ["CRLF empty line", "GREENPT_API_KEY=\r\n"],
-      ["duplicate lines, last wins (valued then empty)", "GREENPT_API_KEY=sk-FAKE-first\nGREENPT_API_KEY=\n"],
-    ];
-    for (const [label, content] of ambientShapes) {
+    for (const { label, content, expect } of PARSER_SHAPES_334) {
       const r = refuser(content);
-      assert.equal(r.status, 1, `must refuse: ${label}`);
-      assert.match(r.stderr, /ambient host shell env/, `${label}: parsed as an EMPTY declaration — the ambient channel must be named`);
-      assert.ok(!r.stderr.includes("sk-FAKE-first"), `${label}: no value echoed`);
+      assert.equal(shellVerdict334(r), expect, `must ${expect === "pass" ? "pass" : `refuse as ${expect}`}: ${label} — got: ${r.stderr.slice(0, 160)}`);
+      assert.ok(!r.stderr.includes("sk-FAKE"), `${label}: no value echoed`);
     }
-    const valuedShapes = [
-      ["CRLF valued", "GREENPT_API_KEY=sk-FAKE-valued\r\n"],
-      ["padded value", "GREENPT_API_KEY=  sk-FAKE-valued  \n"],
-      ["quoted value", 'GREENPT_API_KEY="sk-FAKE-valued"\n'],
-      ["duplicate lines, last wins (empty then valued)", "GREENPT_API_KEY=\nGREENPT_API_KEY=sk-FAKE-valued\n"],
-      ["value containing =", "GREENPT_API_KEY=sk-FAKE-valued==suffix\n"],
-    ];
-    for (const [label, content] of valuedShapes) {
-      const r = refuser(content);
-      assert.equal(r.status, 1, `must refuse: ${label}`);
-      assert.match(r.stderr, /valued:/, `${label}: parsed as a VALUED declaration`);
-      assert.ok(!r.stderr.includes("sk-FAKE-valued"), `${label}: no value echoed`);
-    }
-    const passShapes = [
-      ["export prefix is NOT a declaration (the runner's key would be literally 'export GREENPT_API_KEY')", "export GREENPT_API_KEY=sk-FAKE-x\n"],
-      ["comment lines are skipped", "# GREENPT_API_KEY=sk-FAKE-x\n"],
-      ["different name sharing the prefix", "GREENPT_API_KEY_FALLBACK=sk-FAKE-x\n"],
-    ];
-    for (const [label, content] of passShapes) {
-      const r = refuser(content);
-      assert.equal(r.status, 0, `must pass (${label}): ${r.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#334: semantic cross-pin — the shell matcher's verdict equals the INSTALLED parseEnvFile's verdict on every shape", async () => {
+  const distPath = resolve(import.meta.dirname, "..", "node_modules", "@ai-hero", "sandcastle", "dist", "index.js");
+  const dist = readFileSync(distPath, "utf8");
+  const m = dist.match(/var parseEnvFile = \(filePath\) => Effect_exports\.gen\(function\* \(\) \{([\s\S]*?)\n\}\);/);
+  assert.ok(m, "parseEnvFile source not found in the installed dist — re-derive this cross-pin against the new source (the textual canary alone cannot catch a semantics change)");
+  const body = m[1]
+    .replace(/^\s*const fs = yield\* FileSystem_exports\.FileSystem;\s*$/m, "")
+    .replace(/const content = yield\* fs\.readFileString\(filePath\)\.pipe\(Effect_exports\.catchAll\(\(\) => Effect_exports\.succeed\(null\)\)\);/, "const content = existsSync(filePath) ? readFileSync(filePath, 'utf8') : null;");
+  assert.ok(body.includes("existsSync(filePath)"), "the Effect-to-fs adaptation did not apply — the dist shape changed; re-derive the cross-pin");
+  const adapted = new Function("existsSync", "readFileSync", `"use strict";\nreturn async function* (filePath) {${body}};`)(existsSync, readFileSync);
+  const runGen = async (gen) => {
+    let r = await gen.next();
+    while (!r.done) r = await gen.next();
+    return r.value;
+  };
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-334-crosspin-"));
+  const refuser = makeProxyRefuser(dir);
+  const envf = join(dir, "crosspin.env");
+  try {
+    for (const { label, content, expect } of PARSER_SHAPES_334) {
+      if (content === null) rmSync(envf, { force: true });
+      else writeFileSync(envf, content);
+      const vars = await runGen(adapted(envf));
+      const distClass = !("GREENPT_API_KEY" in vars) ? "pass" : (vars.GREENPT_API_KEY === "" ? "ambient" : "valued");
+      assert.equal(distClass, expect, `the installed parser itself must classify ${label} as ${expect} — the shape list's expectation drifted from the real parser`);
+      const shell = shellVerdict334(refuser(content));
+      assert.equal(shell, distClass, `shell matcher and installed parser disagree on: ${label} (shell: ${shell}, parser: ${distClass}) — the refusal's 'any line a runner-style parse declares' premise is broken`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
