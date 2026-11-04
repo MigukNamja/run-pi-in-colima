@@ -61,6 +61,8 @@ export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
 export const DEFAULT_MAX_BUFFER_BYTES = 1024 * 1024;
 export const AUDIT_SEGMENT_LINES = 1000;
+export const AUDIT_LOCK_WAIT_MS = 5000;
+export const AUDIT_LOCK_STALE_MS = 2000;
 export const FEED_TAIL_LINES = 40;
 export const FEED_TAIL_BYTES = 8 * 1024;
 export const FEED_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -288,6 +290,7 @@ export function createMandateBroker({
   const nonceState = new Map();
   const cmdState = new Map();
   const pending = new Map();
+  const resolvingProposals = new Set();
   const lastVerdicts = new Map();
 
   const persistProposal = (proposal) => {
@@ -438,54 +441,73 @@ export function createMandateBroker({
       response_id: String(params.response_id ?? ""),
     };
     if (!dialog.dialog_id || !dialog.request_id || !dialog.response_id) return { ok: false, code: "bad-dialog-binding" };
-    dropProposal(proposalId);
-    if (decision === "deny") {
-      appendLedgerEntry(ledgerPath, { type: "deny", proposal_id: proposalId, dialog }, { now: now() });
-      audit({ actor: "human", action_class: "mandate:deny", target: proposal.path, decision: "DENY", origin: "self" });
-      return { ok: true, decision };
+    if (ledgerLive.entries.some((e) => (e.type === "grant" || e.type === "deny") && e.proposal_id === proposalId)) {
+      return { ok: false, code: "already-resolved" };
     }
-    const scene = await buildScene();
-    if (!scene.ok) return { ok: false, code: scene.reason };
-    const policy = proposePolicy(scene, proposal.pane_id);
-    if (!policy.ok || policy.path !== proposal.path) return { ok: false, code: policy.ok ? "facts-changed" : policy.code };
-    const anchor = await sampleProcessStart(policy.pane.process_info.pid);
-    if (!anchor.ok) return { ok: false, code: "anchor-unavailable" };
-    const prefix = readPrefixNoFollow(policy.path, GRANT_PREFIX_CAP);
-    if (!prefix.ok) return { ok: false, code: `transcript-${prefix.reason}` };
-    const digest = prefixDigest(prefix.bytes, prefix.bytes.length);
-    if (!digest.ok) return { ok: false, code: `digest-${digest.reason}` };
-    const mandateId = `mandate-${crypto.randomBytes(4).toString("hex")}`;
-    const grantEntry = appendLedgerEntry(
-      ledgerPath,
-      {
-        type: "grant",
+    if (resolvingProposals.has(proposalId)) return { ok: false, code: "resolution-in-flight" };
+    resolvingProposals.add(proposalId);
+    try {
+      if (decision === "deny") {
+        const denyEntry = appendLedgerEntry(ledgerPath, { type: "deny", proposal_id: proposalId, dialog }, { now: now() });
+        if (!denyEntry.ok) return { ok: false, code: denyEntry.reason };
+        dropProposal(proposalId);
+        audit({ actor: "human", action_class: "mandate:deny", target: proposal.path, decision: "DENY", origin: "self" });
+        return { ok: true, decision };
+      }
+      const refuse = (code) => {
+        try {
+          appendLedgerEntry(ledgerPath, { type: "grant-refused", proposal_id: proposalId, reason: code, dialog }, { now: now() });
+        } catch {
+        }
+        audit({ actor: "human", action_class: `mandate:grant-refused:${code}`, target: proposal.path, decision: "DENY", origin: "self" });
+        return { ok: false, code };
+      };
+      const scene = await buildScene();
+      if (!scene.ok) return refuse(scene.reason);
+      const policy = proposePolicy(scene, proposal.pane_id);
+      if (!policy.ok || policy.path !== proposal.path) return refuse(policy.ok ? "facts-changed" : policy.code);
+      const anchor = await sampleProcessStart(policy.pane.process_info.pid);
+      if (!anchor.ok) return refuse("anchor-unavailable");
+      const prefix = readPrefixNoFollow(policy.path, GRANT_PREFIX_CAP);
+      if (!prefix.ok) return refuse(`transcript-${prefix.reason}`);
+      const digest = prefixDigest(prefix.bytes, prefix.bytes.length);
+      if (!digest.ok) return refuse(`digest-${digest.reason}`);
+      const mandateId = `mandate-${crypto.randomBytes(4).toString("hex")}`;
+      const grantEntry = appendLedgerEntry(
+        ledgerPath,
+        {
+          type: "grant",
+          mandate_id: mandateId,
+          proposal_id: proposalId,
+          offset: prefix.bytes.length,
+          digest: digest.digest,
+          session: { dev: prefix.dev, ino: prefix.ino },
+          dialog,
+        },
+        { now: now() },
+      );
+      if (!grantEntry.ok) return refuse(grantEntry.reason);
+      const record = newMandate({
         mandate_id: mandateId,
-        proposal_id: proposalId,
-        offset: prefix.bytes.length,
-        digest: digest.digest,
-        session: { dev: prefix.dev, ino: prefix.ino },
-        dialog,
-      },
-      { now: now() },
-    );
-    if (!grantEntry.ok) return { ok: false, code: grantEntry.reason };
-    const record = newMandate({
-      mandate_id: mandateId,
-      workspace: policy.pane.workspace,
-      tab: policy.pane.tab,
-      pane: policy.pane.pane_id,
-      agent_session_path: policy.path,
-      liveness_anchor: { pid: anchor.pid, kind: anchor.kind, boot: anchor.boot, start: anchor.start, argv: policy.pane.process_info.argv },
-      transcript_offset: prefix.bytes.length,
-      prefix_digest: digest.digest,
-      crew_name: proposal.crew_name,
-      scope: proposal.scope,
-      grant: { at: new Date(now()).toISOString(), client: "driver", dialog_id: dialog.dialog_id, request_id: dialog.request_id, response_id: dialog.response_id, audit_seq: grantEntry.entry.seq },
-    }, now());
-    writeMandateRecord(mandateDir, record);
-    records.set(mandateId, record);
-    audit({ actor: "human", action_class: "mandate:grant", target: mandateId, decision: "ALLOW", origin: "self" });
-    return { ok: true, decision, mandate_id: mandateId };
+        workspace: policy.pane.workspace,
+        tab: policy.pane.tab,
+        pane: policy.pane.pane_id,
+        agent_session_path: policy.path,
+        liveness_anchor: { pid: anchor.pid, kind: anchor.kind, boot: anchor.boot, start: anchor.start, argv: policy.pane.process_info.argv },
+        transcript_offset: prefix.bytes.length,
+        prefix_digest: digest.digest,
+        crew_name: proposal.crew_name,
+        scope: proposal.scope,
+        grant: { at: new Date(now()).toISOString(), client: "driver", dialog_id: dialog.dialog_id, request_id: dialog.request_id, response_id: dialog.response_id, audit_seq: grantEntry.entry.seq },
+      }, now());
+      writeMandateRecord(mandateDir, record);
+      records.set(mandateId, record);
+      dropProposal(proposalId);
+      audit({ actor: "human", action_class: "mandate:grant", target: mandateId, decision: "ALLOW", origin: "self" });
+      return { ok: true, decision, mandate_id: mandateId };
+    } finally {
+      resolvingProposals.delete(proposalId);
+    }
   }
 
   function gateFailure(mandateId, code, decision) {
@@ -713,30 +735,105 @@ export function defaultCensus(command = process.env.CHIEF_CENSUS_CMD || "") {
 }
 
 
+const AUDIT_LOCK_TICK_MS = 20;
+const AUDIT_LOCK_CELL = new Int32Array(new SharedArrayBuffer(4));
+
+function auditLockPath(auditPath) {
+  return `${auditPath}.lock`;
+}
+
+function auditHolderAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
+  }
+}
+
+function auditLockStale(auditPath, staleMs) {
+  let mtimeMs = 0;
+  try {
+    mtimeMs = statSync(auditLockPath(auditPath)).mtimeMs;
+  } catch {
+    return true;
+  }
+  let holder = Number.NaN;
+  try {
+    holder = Number.parseInt(readFileSync(auditLockPath(auditPath), "utf8").trim(), 10);
+  } catch {
+  }
+  if (Number.isInteger(holder) && holder > 0 && !auditHolderAlive(holder)) return true;
+  return Date.now() - mtimeMs > staleMs;
+}
+
+export function auditLockAcquire(auditPath, { waitMs = AUDIT_LOCK_WAIT_MS, staleMs = AUDIT_LOCK_STALE_MS } = {}) {
+  const lock = auditLockPath(auditPath);
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      const fd = openSync(lock, "wx", 0o600);
+      try {
+        writeSync(fd, `${process.pid}\n`);
+      } finally {
+        closeSync(fd);
+      }
+      return true;
+    } catch (e) {
+      if (e?.code !== "EEXIST") return true;
+      if (auditLockStale(auditPath, staleMs)) {
+        try {
+          rmSync(lock);
+        } catch {
+        }
+        continue;
+      }
+      if (Date.now() >= deadline) return false;
+      try {
+        Atomics.wait(AUDIT_LOCK_CELL, 0, 0, AUDIT_LOCK_TICK_MS);
+      } catch {
+      }
+    }
+  }
+}
+
+export function auditLockRelease(auditPath) {
+  try {
+    rmSync(auditLockPath(auditPath));
+  } catch {
+  }
+}
+
 export function chiefAuditAppend(auditPath, { actor, action_class, target, decision, origin }) {
   mkdirSync(dirname(auditPath), { recursive: true });
-  const last = chiefAuditLast(auditPath);
-  let seq = 1;
-  let lines = 0;
-  if (last) {
-    seq = last.seq + 1;
-    lines = chiefAuditCount(auditPath);
+  const locked = auditLockAcquire(auditPath);
+  try {
+    const last = chiefAuditLast(auditPath);
+    let seq = 1;
+    let lines = 0;
+    if (last) {
+      seq = last.seq + 1;
+      lines = chiefAuditCount(auditPath);
+    }
+    if (lines >= AUDIT_SEGMENT_LINES) {
+      renameSync(auditPath, `${auditPath}.1`);
+      seq = 1;
+    }
+    const line = JSON.stringify({
+      ts: new Date().toISOString(),
+      seq,
+      actor: String(actor ?? "unknown"),
+      action_class: String(action_class ?? "unknown"),
+      target: String(target ?? "-"),
+      decision: decision === "ALLOW" ? "ALLOW" : "DENY",
+      origin: String(origin ?? "spawned-crew"),
+    });
+    appendFileSync(auditPath, `${line}\n`);
+    return line;
+  } finally {
+    if (locked) auditLockRelease(auditPath);
   }
-  if (lines >= AUDIT_SEGMENT_LINES) {
-    renameSync(auditPath, `${auditPath}.1`);
-    seq = 1;
-  }
-  const line = JSON.stringify({
-    ts: new Date().toISOString(),
-    seq,
-    actor: String(actor ?? "unknown"),
-    action_class: String(action_class ?? "unknown"),
-    target: String(target ?? "-"),
-    decision: decision === "ALLOW" ? "ALLOW" : "DENY",
-    origin: String(origin ?? "spawned-crew"),
-  });
-  appendFileSync(auditPath, `${line}\n`);
-  return line;
 }
 
 export function chiefAuditLast(auditPath) {

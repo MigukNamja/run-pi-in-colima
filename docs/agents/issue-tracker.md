@@ -12,6 +12,14 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
+### Titles are plain English
+
+Write the title as one plain sentence a human understands without reading the body: the observable problem — what someone would see go wrong. Name components the way a person speaks of them (`herdr command`, not `spawnSync`); mechanism detail, internal codenames, and parenthetical asides belong in the body, where there is room to explain them. Test: read the title alone — if it needs the body to make sense, rewrite it.
+
+Example: "If the herdr command hangs, the whole interactive session freezes with no way to recover", not "Interactive TUI freezes without recovery if the herdr CLI hangs (un-timeout'd spawnSync on every ladder tick)".
+
+This section outranks other guidance: where a skill, template, or hunt output suggests title phrasing that conflicts with it, this section wins.
+
 ### Close-implies-merged (trunk-based dev, #260)
 
 An issue is closed only when its work is reachable from `main`. The AFK launcher owns closure: at each ticket's landed boundary it parses the `#<n>:` commit subjects that reached the host branch and closes those issues with the merge evidence; the agent never closes (`gh issue close` is forbidden in session prompts — `gh` is for reading and commenting only). A closure that fails (tracker unavailable, gh error) is fail-soft: the issue stays open, and the **push-straggler check** (`.github/workflows/straggler-close.yml`, on every push to `main`) closes landed-but-open issues by rescanning the landed range — one push later at worst. Two consequences for humans and agents:

@@ -1,7 +1,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -645,6 +645,48 @@ test("chief.sh: the full cycle keeps the audit continuous across BOTH writers (p
     if (i > 0) assert.equal(o.seq, lines[i - 1].seq + 1, "seq increments across writers");
     assert.ok(["chief.sh", "chief-proxy"].includes(o.actor), "both writers identify themselves");
   }
+});
+
+test("#331: chief.sh and the proxy append concurrently — the audit lock keeps seq unique across both writers, no spurious discontinuity", async (t) => {
+  const sb = makeSandbox(t);
+  const auditPath = join(sb.logs, "chief-audit.log");
+  const proxyModule = resolve(ROOT, "bin", "lib", "chief-proxy.mjs");
+  const bashWriter = spawn(
+    "bash",
+    [
+      "-c",
+      `source ${JSON.stringify(CHIEF_SH)}; for i in $(seq 1 100); do chief_audit "test.chiefsh" "i:$i" "ALLOW"; done`,
+    ],
+    { env: sb.env, encoding: "utf8", timeout: 60000 },
+  );
+  const proxyWriter = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const m = await import(${JSON.stringify(proxyModule)});\nfor (let i = 0; i < 100; i++) m.chiefAuditAppend(${JSON.stringify(auditPath)}, { actor: "chief-proxy", action_class: "test.proxy", target: "-", decision: "DENY", origin: "self" });`,
+    ],
+    { env: sb.env, encoding: "utf8", timeout: 60000 },
+  );
+  const bashOut = [];
+  const proxyOut = [];
+  bashWriter.stdout.on("data", (d) => bashOut.push(d));
+  bashWriter.stderr.on("data", (d) => bashOut.push(d));
+  proxyWriter.stderr.on("data", (d) => proxyOut.push(d));
+  const [bashCode, proxyCode] = await Promise.all([
+    new Promise((r) => bashWriter.on("close", (c) => r(c))),
+    new Promise((r) => proxyWriter.on("close", (c) => r(c))),
+  ]);
+  assert.equal(bashCode, 0, `chief.sh writer exited clean: ${bashOut.join("")}`);
+  assert.equal(proxyCode, 0, `proxy writer exited clean: ${proxyOut.join("")}`);
+  const lines = readFileSync(auditPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.length, 200, "both writers' 100 appends landed");
+  const seqs = lines.map((l) => l.seq).sort((a, b) => a - b);
+  assert.deepEqual(seqs, Array.from({ length: 200 }, (_, i) => i + 1), "no duplicate seq across the two writers — a unique 1..200 permutation");
+  assert.ok(lines.some((l) => l.actor === "chief.sh") && lines.some((l) => l.actor === "chief-proxy"), "both writers present in the trail");
+  const mod = await import("file://" + proxyModule);
+  assert.equal(mod.chiefAuditVerify(auditPath, 200).ok, true, "the heartbeat's audit probe reads continuity, not a spurious DEGRADED");
+  assert.ok(!existsSync(`${auditPath}.lock`), "no lock file outlives the writers");
 });
 
 test("chief.sh status: the ref-drift probe (seventh probe) — a checkout at the image pin reads UP with both refs visible; stale/dirty/unlabeled/unreadable checkouts read DEGRADED naming ref-drift (#304)", (t) => {

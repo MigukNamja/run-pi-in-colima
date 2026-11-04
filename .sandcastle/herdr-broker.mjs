@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
+import { spawn } from "node:child_process";
 
 export const HELLO_METHOD = "broker.hello";
 export const ALLOWED_METHODS = new Set(["pane.report_agent", "pane.release_agent"]);
@@ -12,6 +13,8 @@ export const DEFAULT_MAX_CONNECTIONS = 16;
 export const DEFAULT_MAX_FRAMES_PER_CONNECTION = 128;
 export const DEFAULT_MAX_BUFFER_BYTES = 1024 * 1024;
 export const UPSTREAM_TIMEOUT_MS = 5000;
+export const CONTAINER_REMOVAL_POLL_MS = 10000;
+export const CONTAINER_INSPECT_TIMEOUT_MS = 5000;
 
 
 export const CONTAINER_SESSION_DIR = "/home/agent/workspace/.sandcastle/pi-sessions";
@@ -129,6 +132,49 @@ export function sanitizeReport(raw, { paneId, source, agent, nextSeq, requireSta
   return { ok: true, params };
 }
 
+export function classifyInspectOutcome(outcome) {
+  const { code = null, stderr = "", timedOut = false } = outcome || {};
+  if (timedOut) return "error";
+  if (code === 0) return "exists";
+  if (/No such object/i.test(String(stderr))) return "removed";
+  return "error";
+}
+
+function inspectContainerOnce(containerId, timeoutMs = CONTAINER_INSPECT_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let stderr = "";
+    let timedOut = false;
+    let child = null;
+    const finish = (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(guard);
+      resolve({ code, stderr, timedOut });
+    };
+    const guard = setTimeout(() => {
+      timedOut = true;
+      try {
+        child?.kill("SIGKILL");
+      } catch {
+      }
+      finish(null);
+    }, timeoutMs);
+    guard.unref?.();
+    try {
+      child = spawn("docker", ["inspect", String(containerId)], { stdio: ["ignore", "ignore", "pipe"] });
+    } catch {
+      finish(null);
+      return;
+    }
+    child.stderr?.on("data", (d) => {
+      stderr += d.toString();
+    });
+    child.on("error", () => finish(null));
+    child.on("close", (code) => finish(code));
+  });
+}
+
 export function startHerdrBroker(options) {
   const {
     socketPath,
@@ -142,6 +188,8 @@ export function startHerdrBroker(options) {
     term,
     colorterm,
     sessionPollMs = 2000,
+    containerRemovalPollMs = CONTAINER_REMOVAL_POLL_MS,
+    inspectContainer,
     maxConnections = DEFAULT_MAX_CONNECTIONS,
     maxFramesPerConnection = DEFAULT_MAX_FRAMES_PER_CONNECTION,
     maxBufferBytes = DEFAULT_MAX_BUFFER_BYTES,
@@ -149,6 +197,7 @@ export function startHerdrBroker(options) {
     onUpstreamFailure,
     log = () => {},
   } = options || {};
+  const inspectProbe = inspectContainer ?? inspectContainerOnce;
 
   return new Promise((resolve) => {
     if (!socketPath || !paneId) {
@@ -305,6 +354,61 @@ export function startHerdrBroker(options) {
       } finally {
         metaInFlight = false;
       }
+    }
+    let watchdogTimer = null;
+    let watchdogCapturedId = null;
+    let watchdogConfirmed = false;
+    let watchdogStrikes = 0;
+    let watchdogProbeInFlight = false;
+    let watchdogDone = false;
+    async function watchdogTick() {
+      if (watchdogDone || watchdogProbeInFlight || watchdogTimer === null) return;
+      const filed = readContainerId();
+      if (watchdogCapturedId && filed && filed !== watchdogCapturedId) {
+        if (!watchdogConfirmed) {
+          watchdogCapturedId = filed;
+          watchdogStrikes = 0;
+        } else {
+          watchdogDone = true;
+          log(
+            `broker STOPPED: sandbox container ${watchdogCapturedId} confirmed replaced — the sandbox id file now names ${filed} (an old container id never comes back)`,
+          );
+          stop();
+          return;
+        }
+      }
+      if (!watchdogCapturedId) {
+        if (!filed) return;
+        watchdogCapturedId = filed;
+        watchdogStrikes = 0;
+      }
+      watchdogProbeInFlight = true;
+      let outcome;
+      try {
+        outcome = await inspectProbe(watchdogCapturedId);
+      } catch {
+        outcome = { code: null, stderr: "", timedOut: false };
+      }
+      watchdogProbeInFlight = false;
+      if (watchdogTimer === null) return;
+      const verdict = classifyInspectOutcome(outcome);
+      if (verdict === "exists") {
+        watchdogConfirmed = true;
+        watchdogStrikes = 0;
+        return;
+      }
+      if (verdict === "removed") {
+        watchdogStrikes += 1;
+        if (watchdogStrikes >= 2) {
+          watchdogDone = true;
+          log(
+            `broker STOPPED: sandbox container ${watchdogCapturedId} confirmed removed — docker inspect returned No such object twice consecutively (one interval apart)`,
+          );
+          stop();
+        }
+        return;
+      }
+      watchdogStrikes = 0;
     }
     if (resumeEnabled) {
       sessionTimer = setInterval(() => {
@@ -506,6 +610,12 @@ export function startHerdrBroker(options) {
       if (!resolved) {
         resolved = true;
         log(`listening on 127.0.0.1:${boundPort} (pane ${paneId}, upstream ${socketPath})`);
+        if (containerRemovalPollMs > 0 && containerIdPath !== undefined) {
+          watchdogTimer = setInterval(() => {
+            void watchdogTick();
+          }, containerRemovalPollMs);
+          watchdogTimer.unref?.();
+        }
         resolve({
           port: boundPort,
           addr: `${dialHost}:${boundPort}`,
@@ -536,6 +646,7 @@ export function startHerdrBroker(options) {
       }
     });
     function rebind() {
+      if (watchdogDone) return Promise.resolve(false);
       if (listening) return Promise.resolve(true);
       return new Promise((res) => {
         const ok = () => {
@@ -564,6 +675,10 @@ export function startHerdrBroker(options) {
       if (sessionTimer) {
         clearInterval(sessionTimer);
         sessionTimer = null;
+      }
+      if (watchdogTimer) {
+        clearInterval(watchdogTimer);
+        watchdogTimer = null;
       }
       listening = false;
       try {
