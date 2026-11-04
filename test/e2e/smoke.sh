@@ -55,7 +55,14 @@ SMOKE_HOME="$WORK/home"
 IMG_TUI=""
 IMG_AFK=""
 cleanup() {
-  local rc=$?
+  local rc=$? f
+  if [[ "$rc" -ne 0 ]]; then
+    for f in "$WORK"/*.err; do
+      [[ -f "$f" ]] || continue
+      printf '[e2e] ---- captured %s (tail) ----\n' "${f##*/}" >&2
+      tail -n 15 "$f" >&2
+    done
+  fi
   # tag from a crashed run would be silently REUSED by docker, not rebuilt —
   # the freshness check keys on the hash file inside the fixture, which dies
   # with it, so a leftover image must not survive the run).
@@ -144,7 +151,6 @@ step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy
   cd "$FIXTURE" || exit 1
   STORE="$WORK/store"
   export RPI_PROXY_STORE_DIR="$STORE"
-  cp .sandcastle/.env "$WORK/.env.premigrate"
   cp "$ROOT/bin/migrate-proxy-stage1.sh" bin/migrate-proxy-stage1.sh || exit 1
   bash bin/migrate-proxy-stage1.sh || exit 1
   rm -f bin/migrate-proxy-stage1.sh
@@ -162,13 +168,13 @@ step "    migrated fixture: store check + #334 refusal + GH_TOKEN forward all pa
   source bin/lib/launcherlib.sh || exit 1
   cp .sandcastle/.env "$WORK/.env.clean"
   printf 'GREENPT_API_KEY=\n' >> .sandcastle/.env
-  if launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY >/dev/null 2>"$WORK/refusal.err"; then
+  if ( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY ) >/dev/null 2>"$WORK/refusal.err"; then
     printf 'ERROR: re-adding an empty GREENPT_API_KEY= line did not refuse the launch — the #334 ambient channel is open through the runner env fallback\n' >&2
     exit 1
   fi
   grep -q "GREENPT_API_KEY" "$WORK/refusal.err" || { printf 'ERROR: refusal does not name the offending key\n' >&2; exit 1; }
   cp "$WORK/.env.clean" .sandcastle/.env
-  cmp -s .sandcastle/.env "$WORK/.env.premigrate" || { printf 'ERROR: .env not restored byte-identical after the refusal probe — the 5/6 drift guard would fail\n' >&2; exit 1; }
+  cmp -s .sandcastle/.env "$WORK/.env.clean" || { printf 'ERROR: the refusal probe left its empty-line edit in .env — restore failed (the 5/6 re-provision would snapshot the polluted file)\n' >&2; exit 1; }
 ) || fail "#334 refusal probe failed (its ERROR lines name the contract: an empty re-added provider line must refuse, and .env must be restored)"
 step "    refusal probe: empty re-added provider line refuses the launch; .env restored byte-identical"
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"

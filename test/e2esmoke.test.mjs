@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -209,9 +209,10 @@ test("the #334 step migrates the fixture and runs the proxy-mode preflight again
 test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusal to name it, and restores .env byte-identical before the 5/6 snapshot", () => {
   const s = smoke();
   assert.match(s, /printf 'GREENPT_API_KEY=\\n' >> \.sandcastle\/.env/, "the empty declaration — not a valued one — is the #334 ambient vector under test");
-  assert.match(s, /if launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight must be invoked negated — it must REFUSE");
+  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight is invoked inside a ( ) subshell — envcheck's env_die refuses by exit 1, and an exit inside a bare if-condition kills the probe before it can branch (the 2nd smoke run's silent failure)");
   assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/refusal\.err"/, "the refusal names the offending key (count + names, never values)");
-  assert.match(s, /cmp -s \.sandcastle\/.env "\$WORK\/.env\.premigrate"/, "the restore is byte-compared against the pre-migrate copy — the 5/6 drift guard depends on it");
+  assert.match(s, /cmp -s \.sandcastle\/.env "\$WORK\/.env\.clean"/, "the restore is byte-compared against the pre-append copy — the migration legitimately rewrote .env, so the pre-migrate snapshot is the wrong residue baseline");
+  assert.ok(!/\.env\.premigrate/.test(s), "the pre-migrate .env snapshot is gone — it had zero consumers after the baseline fix and read as load-bearing");
   const refusalAt = s.indexOf("refusal.err");
   const reproAt = s.indexOf("reprovision.sh");
   assert.ok(refusalAt > -1 && reproAt > refusalAt, "the refusal probe restores .env before the re-provision scenario snapshots it");
@@ -234,6 +235,47 @@ test("the #334 handoff reuses the runtime-generated token for forwards.env — n
   const s = smoke();
   assert.match(s, /printf 'GH_TOKEN=%s\\n' "\$E2E_TOKEN" > "\$STORE\/forwards\.env"/, "the forwards handoff carries the smoke's own generated hex, never a literal");
   assert.match(s, /chmod 600 "\$STORE\/forwards\.env"/, "the forwards file meets the 0600 contract env_require_forward enforces");
+});
+
+test("the #334 refusal probe's control flow survives the exit-based refusal — executed, not grep-pinned", () => {
+  const s = smoke();
+  const cpMark = 'cp .sandcastle/.env "$WORK/.env.clean"';
+  const closerMark = ') || fail "#334 refusal probe failed';
+  const cpAt = s.indexOf(cpMark);
+  const closerAt = s.indexOf(closerMark);
+  assert.ok(cpAt > -1 && closerAt > cpAt, "the probe block is extractable between its .env.clean capture and its fail line");
+  const srcAt = s.lastIndexOf('source bin/lib/launcherlib.sh || exit 1', cpAt);
+  assert.ok(srcAt > -1, "the probe sources the launcher's own preflight before probing it");
+  const block = s.slice(srcAt, closerAt);
+  const refusalDie = 'launcher_preflight() { env_die "credential-proxy gate: 1 provider key line(s) for [GREENPT_API_KEY] in .sandcastle/.env — in proxy mode the runner must never see these names"; }';
+  const run = (stub) => {
+    const dir = mkdtempSync(join(tmpdir(), "refusal-probe-"));
+    try {
+      mkdirSync(join(dir, "bin/lib"), { recursive: true });
+      mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+      copyFileSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(dir, "bin", "lib", "envcheck.sh"));
+      writeFileSync(join(dir, "bin", "lib", "launcherlib.sh"), `source "$(dirname "\${BASH_SOURCE[0]}")/envcheck.sh"\n${stub}\n`);
+      writeFileSync(join(dir, ".sandcastle", ".env"), "GH_TOKEN=e2e-hex\n");
+      chmodSync(join(dir, ".sandcastle", ".env"), 0o600);
+      const harness = `fail() { printf 'ERROR: %s\\n' "$*" >&2; exit 1; }\n${block}\nexit $?`;
+      const r = spawnSync("bash", ["-c", harness], { env: { ...process.env, WORK: dir, FIXTURE: dir }, cwd: dir, encoding: "utf8" });
+      return {
+        status: r.status,
+        stderr: r.stderr,
+        refusalErr: readFileSync(join(dir, "refusal.err"), "utf8"),
+        envAfter: readFileSync(join(dir, ".sandcastle", ".env"), "utf8"),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const refused = run(refusalDie);
+  assert.equal(refused.status, 0, `the probe must survive the refusal (env_die exits; the ( ) wrap contains it) and reach the restore+cmp assertions — stderr: ${refused.stderr}`);
+  assert.match(refused.refusalErr, /GREENPT_API_KEY/, "the refusal names the offending key (count + names, never values)");
+  assert.equal(refused.envAfter, "GH_TOKEN=e2e-hex\n", "the probe's empty-line edit is restored byte-identical against the .env.clean baseline");
+  const notRefused = run("launcher_preflight() { return 0; }");
+  assert.equal(notRefused.status, 1, "a preflight that fails to refuse must fail the probe");
+  assert.match(notRefused.stderr, /did not refuse/, "the did-not-refuse branch names the open ambient channel loudly");
 });
 
 test("the smoke documents its offline-contract exemption up front", () => {
