@@ -195,7 +195,9 @@ test("the #334 step migrates the fixture and runs the proxy-mode preflight again
   const s = smoke();
   assert.match(s, /step "3b\/6 proxy-mode matrix \(#334\)/, "the sweep has its own named step between the legacy matrix and the entrypoint probes");
   assert.match(s, /RPI_PROXY_STORE_DIR="\$STORE"/, "the store lives in the smoke's throwaway WORK, never the real \/~/.sandcastle-secrets");
+  assert.match(s, /cp "\$ROOT\/bin\/migrate-proxy-stage1\.sh" bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the fixture is installer-provisioned, not a clone — it lacks the tracked migration tool, so the smoke copies it in from the repo (a real checkout carries it; the copy anchors REPO_ROOT to the fixture, never the host repo)" );
   assert.match(s, /bash bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the migration is the sanctioned stage-1 path, run from the fixture");
+  assert.ok(!/bash "\$ROOT"\/bin\/migrate-proxy-stage1\.sh/.test(s), "the repo copy must never be invoked in place from the fixture cwd — migrate-proxy-stage1.sh anchors REPO_ROOT to its own location and would migrate the host's real .sandcastle");
   assert.match(s, /source bin\/lib\/launcherlib\.sh \|\| exit 1/, "the preflight is the launcher's own — the smoke must not re-implement the gate");
   assert.match(s, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the same preflight call bin/tui.sh makes, now in proxy mode");
   assert.ok(!/node \.sandcastle\/proxylifecycle\.mjs (start|run)/.test(s), "the smoke never starts a live proxy daemon — preflight's check is store-only");
