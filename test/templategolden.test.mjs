@@ -249,6 +249,57 @@ test("#337: pi-work sources a filtered .env copy — declared empty-value lines 
   assert.ok(golden.includes('grep -Ev "^[A-Za-z_][A-Za-z0-9_]*=(\\"\\")?$"'), "the frozen golden must carry the same filter");
 });
 
+test("#337: the pi-work filter drops exactly the two declared-empty forms; neighbor syntax sources as-is (ADR-0002: outside the manifest form)", () => {
+  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
+  const piWork = dockerfile.slice(dockerfile.indexOf("# pi-work - SSH-shell entry"), dockerfile.indexOf("> /usr/local/bin/pi-work"));
+  const bodies = piWork.split("\n").map((line) => {
+    const m = line.match(/^ +'(.*)' \\?$/);
+    return m ? m[1] : null;
+  }).filter((body) => body !== null);
+  const start = bodies.findIndex((body) => body.startsWith("[ -f /home/agent/workspace/.sandcastle/.env ]"));
+  const end = bodies.findIndex((body) => body === 'rm -f "$envf"');
+  assert.ok(start > -1 && end > start, "could not extract the pi-work filter block from Dockerfile.tpl");
+  const block = bodies.slice(start, end + 1).join("\n");
+  const dir = mkdtempSync(join(tmpdir(), "piwork-filter-"));
+  const envPath = join(dir, ".env");
+  const forwarded = "SK-LEAKY-EXPANDED-VALUE-12345";
+  writeFileSync(envPath, [
+    "GREENPT_API_KEY=" + forwarded,
+    "GH_TOKEN=",
+    'TAILSCALE_AUTHKEY=""',
+    "KAPITSA_API_KEY=''",
+    "TENSORX_API_KEY= ",
+    "TABFORM_CANARY=\t",
+    "export EXPORTED_CANARY=",
+  ].join("\n") + "\n");
+  const probe = block.replaceAll("/home/agent/workspace/.sandcastle/.env", envPath)
+    + '\nprintf "%s=%s\\n" GREENPT_API_KEY "$GREENPT_API_KEY" GH_TOKEN "$GH_TOKEN" TAILSCALE_AUTHKEY "$TAILSCALE_AUTHKEY" KAPITSA_API_KEY "$KAPITSA_API_KEY" TENSORX_API_KEY "$TENSORX_API_KEY" TABFORM_CANARY "$TABFORM_CANARY" EXPORTED_CANARY "$EXPORTED_CANARY"\n';
+  const run = spawnSync("sh", ["-c", probe], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      GH_TOKEN: "FWD-GH-SENTINEL",
+      TAILSCALE_AUTHKEY: "FWD-TS-SENTINEL",
+      KAPITSA_API_KEY: "FWD-KP-SENTINEL",
+      TENSORX_API_KEY: "FWD-TX-SENTINEL",
+      TABFORM_CANARY: "FWD-TAB-SENTINEL",
+      EXPORTED_CANARY: "FWD-EXP-SENTINEL",
+    },
+  });
+  assert.equal(run.status, 0, `pi-work filter block failed to parse or run: ${run.stderr}`);
+  const out = Object.fromEntries(
+    run.stdout.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+  );
+  assert.equal(out.GH_TOKEN, "FWD-GH-SENTINEL", "bare KEY= must be filtered out so the forwarded value survives the source");
+  assert.equal(out.TAILSCALE_AUTHKEY, "FWD-TS-SENTINEL", 'KEY="" must be filtered out so the forwarded value survives the source');
+  assert.equal(out.GREENPT_API_KEY, forwarded, "valued lines must survive the filter and source over the preset");
+  assert.equal(out.KAPITSA_API_KEY, "", "single-quoted KEY='' is outside the declared manifest form — it is kept and clobbers (documented boundary, ADR-0002)");
+  assert.equal(out.TENSORX_API_KEY, "", "trailing-whitespace KEY= is outside the declared manifest form — the shell tokenizes the space away, so it sources as empty (documented boundary)");
+  assert.equal(out.TABFORM_CANARY, "", "tab-valued KEY= is outside the declared manifest form — the shell tokenizes the tab away, so it sources as empty (documented boundary)");
+  assert.equal(out.EXPORTED_CANARY, "", "export-prefixed KEY= is outside the declared manifest form — it is kept and re-exports empty (documented boundary)");
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("every template file has a frozen golden (and vice versa)", () => {
   const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
