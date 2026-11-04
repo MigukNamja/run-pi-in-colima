@@ -442,7 +442,7 @@ test("pi_state_packages parses the committed template's render — template drif
       "set -euo pipefail",
       `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "render.sh"))}`,
       `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh"))}`,
-      `render_template ${JSON.stringify(rendered)} ${JSON.stringify(tpl)} "NPM_EXTENSIONS=${synList}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9"`,
+      `render_template ${JSON.stringify(rendered)} ${JSON.stringify(tpl)} "NPM_EXTENSIONS=${synList}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "PROVIDER_KEY_NAMES=GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY"`,
       `pimirror_stamp_append ${JSON.stringify(rendered)} Dockerfile.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE"`,
     ].join("\n")],
     { encoding: "utf8" },

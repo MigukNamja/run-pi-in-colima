@@ -70,11 +70,13 @@ launcher_preflight() {
   if [[ -f "$PROXY_STORE_DIR/providers.json" ]]; then
     node .sandcastle/proxylifecycle.mjs check --store-dir "$PROXY_STORE_DIR" \
       || launcher_die "credential-proxy store invalid at $PROXY_STORE_DIR — re-run bin/migrate-proxy-stage1.sh (it repairs or rebuilds the store)"
+    env_refuse_proxy_provider_env_entries "$ENVF" "$MODELS" "$@"
     env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN
   else
     env_require_provider_keys "$ENVF" "$@"
     env_require_key "$ENVF" GH_TOKEN
     env_assert_key_agreement "$MODELS" "$@"
+    env_warn_legacy_provider_keys "$ENVF" "$@"
   fi
   env_check_forward_names "$ENVF" "$PROXY_STORE_DIR/forwards.env" ${FORWARD_EXCLUDE:-}
 }

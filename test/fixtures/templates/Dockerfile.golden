@@ -227,6 +227,7 @@ RUN printf '%s\n' \
       'set -a' \
       '. "$envf"' \
       'set +a' \
+      'if grep -q "no key required" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY; fi' \
       'rm -f "$envf"' \
       'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
       'export TERM="${TERM:-xterm-256color}"' \
@@ -288,4 +289,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:24b720d42fcd1828f690f40e3954cb90bd6e0dc40c0c18497c650a3ae4d3d6af — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:b3c73f4709b20712e4c3256072bf780fb1745de128c22cef58b95fc2e18613d3 — template changed? run bin/init-repo.sh

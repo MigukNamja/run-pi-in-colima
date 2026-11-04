@@ -38,7 +38,7 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 144
+        "loc_per_fn": 147
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -65,7 +65,7 @@
         "loc_per_fn": 26
       },
       "envcheck": {
-        "loc_per_fn": 17
+        "loc_per_fn": 19
       },
       "envexample": {
         "loc_per_fn": 38

@@ -180,6 +180,7 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
     `NPM_EXTENSIONS=${PINNED_NPM_LIST}`,
     `PI_CLI_PKG=${PINNED_CLI}`,
+    `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
   ]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
@@ -194,6 +195,7 @@ test("Dockerfile tracks the live provisioned copy through the real host pins (fr
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
     `NPM_EXTENSIONS=${list}`,
     `PI_CLI_PKG=${cli}`,
+    `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
   ]);
   try {
     assert.ok(
@@ -311,6 +313,63 @@ test("#337: the pi-work filter drops exactly the two declared-empty forms; neigh
   assert.equal(out.TABFORM_CANARY, "", "tab-valued KEY= is outside the declared manifest form — the shell tokenizes the tab away, so it sources as empty (documented boundary)");
   assert.equal(out.EXPORTED_CANARY, "", "export-prefixed KEY= is outside the declared manifest form — it is kept and re-exports empty (documented boundary)");
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("#334: pi-work unsets the rendered provider-key names only when models.json is proxy-shaped — legacy keeps them", () => {
+  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
+  const piWork = dockerfile.slice(dockerfile.indexOf("# pi-work - SSH-shell entry"), dockerfile.indexOf("> /usr/local/bin/pi-work"))
+  const bodies = piWork.split("\n").map((line) => {
+    const m = line.match(/^ +'(.*)' \\?$/);
+    return m ? m[1] : null;
+  }).filter((body) => body !== null);
+  const start = bodies.findIndex((body) => body.startsWith("[ -f /home/agent/workspace/.sandcastle/.env ]"));
+  const end = bodies.findIndex((body) => body === 'rm -f "$envf"');
+  assert.ok(start > -1 && end > start, "could not extract the pi-work block from Dockerfile.tpl");
+  const block = bodies.slice(start, end + 1).join("\n");
+  const unsetLine = bodies.find((body) => body.includes("unset "));
+  assert.ok(unsetLine && unsetLine.includes("grep -q \"no key required\""), "the unset must be conditional on the proxy-shape sentinel in models.json — an unconditional unset would strip the keys legacy pi needs");
+  assert.ok(unsetLine.includes("__PROVIDER_KEY_NAMES__"), "the unset list must be rendered from the launcher's provider-key names");
+  const dir = mkdtempSync(join(tmpdir(), "piwork-unset-"));
+  const envPath = join(dir, ".env");
+  const modelsPath = join(dir, "models.json");
+  writeFileSync(envPath, "GREENPT_API_KEY=SK-READDED-LEAK\nTRACKER_CONTROL=keepme\n");
+  const sentinelModels = JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } });
+  const legacyModels = JSON.stringify({ providers: { greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [] } } });
+  const probe = (models) => {
+    writeFileSync(modelsPath, models);
+    const script = block.replaceAll("__PROVIDER_KEY_NAMES__", PROVIDER_KEY_NAMES)
+      .replaceAll("/home/agent/workspace/.sandcastle/.env", envPath)
+      .replaceAll("/home/agent/workspace/.sandcastle/models.json", modelsPath)
+      + '\nprintf "%s=%s\\n" GREENPT_API_KEY "$GREENPT_API_KEY" TRACKER_CONTROL "$TRACKER_CONTROL"\n';
+    const run = spawnSync("sh", ["-c", script], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, GREENPT_API_KEY: "FWD-AMBIENT-SENTINEL", TRACKER_CONTROL: "FWD-CONTROL" },
+    });
+    assert.equal(run.status, 0, `pi-work block failed to run: ${run.stderr}`);
+    return Object.fromEntries(
+      run.stdout.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+    );
+  };
+  const proxied = probe(sentinelModels);
+  assert.equal(proxied.GREENPT_API_KEY, "", "proxy-shaped models.json → the re-added key must be unset before pi execs (the last-resort net under the launcher refusal)");
+  assert.equal(proxied.TRACKER_CONTROL, "keepme", "the .env source must keep non-provider vars (the unset is surgical)");
+  const legacy = probe(legacyModels);
+  assert.equal(legacy.GREENPT_API_KEY, "SK-READDED-LEAK", "legacy-shaped models.json → the unset must not fire: legacy pi resolves ${GREENPT_API_KEY} from its env and would break");
+  rmSync(dir, { recursive: true, force: true });
+  const golden = readFileSync(join(FIXTURES, "Dockerfile.golden"), "utf8");
+  assert.ok(golden.includes('then unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY; fi'), "the frozen golden must bake the same conditional unset with the same rendered names");
+});
+
+test("#334: the baked pi-work unset set equals the launcher preflight set across goldens (cross-pin)", () => {
+  const goldenUnset = readFileSync(join(FIXTURES, "Dockerfile.golden"), "utf8")
+    .split("\n").find((l) => l.includes("then unset ") && l.includes("; fi"));
+  assert.ok(goldenUnset, "Dockerfile.golden lost the #334 conditional unset");
+  const baked = goldenUnset.slice(goldenUnset.indexOf("unset ") + 6, goldenUnset.indexOf("; fi")).trim().split(/\s+/).sort();
+  const preflightLine = readFileSync(join(FIXTURES, "afk.sh.golden"), "utf8")
+    .split("\n").find((l) => l.includes("launcher_preflight "));
+  assert.ok(preflightLine, "afk.sh.golden lost the launcher_preflight line");
+  const preflight = preflightLine.trim().replace(/^launcher_preflight /, "").trim().split(/\s+/).sort();
+  assert.deepEqual(baked, preflight, "the image-baked unset names must equal the launcher preflight names — one renders the container, the other gates the launch");
 });
 
 test("every template file has a frozen golden (and vice versa)", () => {
