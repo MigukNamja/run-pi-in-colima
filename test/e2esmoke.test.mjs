@@ -211,6 +211,8 @@ test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusa
   assert.match(s, /printf 'GREENPT_API_KEY=\\n' >> \.sandcastle\/.env/, "the empty declaration — not a valued one — is the #334 ambient vector under test");
   assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight is invoked inside a ( ) subshell — envcheck's env_die refuses by exit 1, and an exit inside a bare if-condition kills the probe before it can branch (the 2nd smoke run's silent failure)");
   assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/refusal\.err"/, "the refusal names the offending key (count + names, never values)");
+  assert.match(s, /grep -q '\^GREENPT_API_KEY=\$' \.sandcastle\/.env \|\| \{ printf 'ERROR: the refusal path edited \.env in place/, "the gate must refuse, never repair — the probe asserts .env untouched between refusal and undo");
+  assert.match(s, /grep -v '\^GREENPT_API_KEY=\$' \.sandcastle\/.env > "\$WORK\/\.env\.undo"/, "the undo recomputes .env from its post-append state — a blind cp back from .env.clean would make the byte-compare tautological");
   assert.match(s, /cmp -s \.sandcastle\/.env "\$WORK\/.env\.clean"/, "the restore is byte-compared against the pre-append copy — the migration legitimately rewrote .env, so the pre-migrate snapshot is the wrong residue baseline");
   assert.ok(!/\.env\.premigrate/.test(s), "the pre-migrate .env snapshot is gone — it had zero consumers after the baseline fix and read as load-bearing");
   const refusalAt = s.indexOf("refusal.err");
@@ -272,6 +274,7 @@ test("the #334 refusal probe's control flow survives the exit-based refusal — 
   const refused = run(refusalDie);
   assert.equal(refused.status, 0, `the probe must survive the refusal (env_die exits; the ( ) wrap contains it) and reach the restore+cmp assertions — stderr: ${refused.stderr}`);
   assert.match(refused.refusalErr, /GREENPT_API_KEY/, "the refusal names the offending key (count + names, never values)");
+  assert.ok(!refused.refusalErr.includes("e2e-hex"), "the refusal names the key, never its value — the same contract the failure dump tails into the human's terminal");
   assert.equal(refused.envAfter, "GH_TOKEN=e2e-hex\n", "the probe's empty-line edit is restored byte-identical against the .env.clean baseline");
   const notRefused = run("launcher_preflight() { return 0; }");
   assert.equal(notRefused.status, 1, "a preflight that fails to refuse must fail the probe");

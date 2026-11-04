@@ -173,7 +173,11 @@ step "    migrated fixture: store check + #334 refusal + GH_TOKEN forward all pa
     exit 1
   fi
   grep -q "GREENPT_API_KEY" "$WORK/refusal.err" || { printf 'ERROR: refusal does not name the offending key\n' >&2; exit 1; }
-  cp "$WORK/.env.clean" .sandcastle/.env
+  grep -q '^GREENPT_API_KEY=$' .sandcastle/.env || { printf 'ERROR: the refusal path edited .env in place — the gate must refuse, never repair\n' >&2; exit 1; }
+  umask 077
+  grep -v '^GREENPT_API_KEY=$' .sandcastle/.env > "$WORK/.env.undo" || { printf 'ERROR: could not recompute .env without the appended line\n' >&2; exit 1; }
+  mv "$WORK/.env.undo" .sandcastle/.env
+  umask 022
   cmp -s .sandcastle/.env "$WORK/.env.clean" || { printf 'ERROR: the refusal probe left its empty-line edit in .env — restore failed (the 5/6 re-provision would snapshot the polluted file)\n' >&2; exit 1; }
 ) || fail "#334 refusal probe failed (its ERROR lines name the contract: an empty re-added provider line must refuse, and .env must be restored)"
 step "    refusal probe: empty re-added provider line refuses the launch; .env restored byte-identical"
