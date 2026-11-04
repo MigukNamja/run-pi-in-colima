@@ -476,6 +476,7 @@ export async function runQueue({
   sandbox,
   maxIterations = 20,
   ghToken = "",
+  env = {},
   gh = null,
   ghBin = "gh",
   maxTickets = parseMaxTickets(process.env.AFK_MAX_TICKETS),
@@ -641,6 +642,7 @@ export async function runQueue({
           sandbox,
           maxIterations,
           branchStrategy: { type: "branch", branch: STAGING_BRANCH },
+          env,
           prompt,
         });
       } catch (err) {

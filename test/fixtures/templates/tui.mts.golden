@@ -9,6 +9,7 @@ import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
 import { startProxyLifecycle } from "./proxylifecycle.mjs";
+import { loadForwards } from "./forwards.mjs";
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -136,8 +137,6 @@ const piSyncHooks = {
 delete process.env.GREENPT_API_KEY;
 delete process.env.KAPITSA_API_KEY;
 delete process.env.TENSORX_API_KEY;
-delete process.env.GH_TOKEN;
-delete process.env.TAILSCALE_AUTHKEY;
 
 const HERDR_PANE_ID = process.env.HERDR_PANE_ID || "";
 const herdrActive =
@@ -267,6 +266,7 @@ try { rmSync(TS_STATUS_FILE, { force: true }); } catch {  }
 tsPoll();
 
 const proxyLifecycle = await startProxyLifecycle();
+const FORWARDS = await loadForwards();
 try {
   await interactive({
   name: "pi-tui",
@@ -274,7 +274,7 @@ try {
   branchStrategy: { type: "head" },
   sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts], network: proxyLifecycle.network }),
     hooks: piSyncHooks,
-    env: passthroughEnv,
+    env: { ...passthroughEnv, ...FORWARDS },
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
   });
 } finally {

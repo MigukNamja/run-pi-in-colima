@@ -136,7 +136,7 @@ test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's o
 });
 
 test("tui.mts renders byte-identical to the heredoc generator's output (frozen values)", () => {
-  const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
+  const guardDeletes = [...PROVIDER_KEY_NAMES.split(" ")]
     .map((k) => `delete process.env.${k};`)
     .join("\n");
   const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [

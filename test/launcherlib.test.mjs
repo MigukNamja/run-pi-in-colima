@@ -127,11 +127,14 @@ test("launcher_preflight: docker CLI then daemon, then the module checks in orde
     ["env_require_provider_keys", lib.indexOf('env_require_provider_keys "$ENVF" "$@"')],
     ["env_require_key GH_TOKEN (legacy)", lib.indexOf('env_require_key "$ENVF" GH_TOKEN', lib.indexOf('env_require_provider_keys'))],
     ["env_assert_key_agreement", lib.indexOf('env_assert_key_agreement "$MODELS" "$@"')],
+    ["env_check_forward_names", lib.indexOf('env_check_forward_names "$ENVF" "$PROXY_STORE_DIR/forwards.env"')],
   ];
   assert.ok(order[0][1] >= 0 && order.every(([, i]) => i > 0), "all preflight gates present");
   for (let i = 1; i < order.length; i++) assert.ok(order[i][1] > order[i - 1][1], `${order[i][0]} must follow ${order[i - 1][0]}`);
   const ghTokenChecks = lib.split('env_require_key "$ENVF" GH_TOKEN').length - 1;
-  assert.equal(ghTokenChecks, 2, "GH_TOKEN must be required in both the proxy-store branch and the legacy branch");
+  assert.equal(ghTokenChecks, 1, "legacy branch: GH_TOKEN required from .env");
+  const fwdTokenChecks = lib.split('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN').length - 1;
+  assert.equal(fwdTokenChecks, 1, "proxy branch: GH_TOKEN required from the store forward list (#337)");
   assert.match(lib, /env_require_provider_keys "\$ENVF" "\$@"/, "provider keys flow from the launcher's key list");
   assert.match(lib, /env_assert_key_agreement "\$MODELS" "\$@"/, "agreement checks the same key list");
   assert.match(lib, /proxylifecycle\.mjs check/, "the proxy-store branch must validate the store via the module");

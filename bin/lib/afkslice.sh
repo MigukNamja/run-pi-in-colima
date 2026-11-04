@@ -22,13 +22,13 @@ afkslice_write_wiring_awk_prologue() {
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
   print "import { startProxyLifecycle } from \"./proxylifecycle.mjs\";"
+  print "import { loadForwards } from \"./forwards.mjs\";"
   imports_done=1
   next
 }
 /^delete process\.env\.GH_TOKEN;$/ && !token_done {
   print "const AFK_GH_TOKEN = process.env.GH_TOKEN ?? \"\";"
   token_done=1
-  print
   next
 }
 /^\/\/ Blank template: customize this to build your own orchestration\.$/ && !guard_done {
@@ -45,6 +45,7 @@ afkslice_write_wiring_awk_queue_loop() {
   cat >> "$AFK_TMP/wiring.awk" <<'AFK_WIRING_LOOP_EOF'
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
+  print "const AFK_FORWARDS = await loadForwards({ exclude: [\"TAILSCALE_AUTHKEY\"] });"
   print "const PROXY = await startProxyLifecycle();"
   print "let queueResult;"
   print "try {"
@@ -73,6 +74,7 @@ inrun && /^  promptFile: "\.\/\.sandcastle\/prompt\.md",$/ {
 inrun && /^\}\);$/ {
   print "  maxIterations: 20,"
   print "  ghToken: AFK_GH_TOKEN,"
+  print "  env: AFK_FORWARDS,"
   print "  });"
   print "} finally {"
   print "  await PROXY.teardown();"
@@ -125,6 +127,7 @@ AFK_MODULES_SHIPPED=(
   "afksync.mjs"
   "afkqueue.mjs"
   "proxylifecycle.mjs"
+  "forwards.mjs"
 )
 
 afkslice_ship_modules() {
@@ -188,14 +191,17 @@ phase_afk_slice() {
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
   AFK_GUARD_PATS=()
-  for GK in $PK_REQUIRED_LIST GH_TOKEN; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
+  for GK in $PK_REQUIRED_LIST; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
   for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
              "maxIterations: 20" \
              "await startupGuard(" \
              "ghToken: AFK_GH_TOKEN," \
+             "env: AFK_FORWARDS," \
              'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
              'import { runQueue } from "./afkqueue.mjs";' \
              'import { startProxyLifecycle } from "./proxylifecycle.mjs";' \
+             'import { loadForwards } from "./forwards.mjs";' \
+             'const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });' \
              "const PROXY = await startProxyLifecycle();" \
              "network: PROXY.network" \
              "} finally {" \
@@ -205,8 +211,13 @@ phase_afk_slice() {
              'if (!existsSync(".sandcastle/models.json"))' \
              'import { existsSync } from "node:fs";' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
-    grep -q "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
+    grep -qF "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
+
+  if grep -qF "delete process.env.GH_TOKEN" "$AFK_MAIN"; then
+    rm -rf "$AFK_TMP"
+    die "pass verification failed: main.mts still deletes GH_TOKEN — #337 forwards it from the store (forwards.env) instead; the AFK_GH_TOKEN capture needs it in process.env"
+  fi
 
   mkdir -p bin
   shipmanifest_ship "$SCRIPT_DIR"

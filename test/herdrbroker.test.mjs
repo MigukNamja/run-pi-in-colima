@@ -1144,7 +1144,7 @@ test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async (
 const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
 
 const RENDERED_TUI_MTS = (() => {
-  const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN"].map((k) => `delete process.env.${k};`).join("\n");
+  const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY"].map((k) => `delete process.env.${k};`).join("\n");
   const r = spawnSync(
     "bash",
     [
@@ -1170,9 +1170,12 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
     const text = src();
     assert.match(
       text,
-      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;/,
-      `${name}: the ADR-0002 guard must stay (rendered from the parse owner's names)`,
+      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;/,
+      `${name}: the provider-key guard must stay (rendered from the parse owner's names; retires with #334's checked-keyless gate)`,
     );
+    assert.ok(!text.includes("delete process.env.GH_TOKEN;"), `${name}: GH_TOKEN is no longer deleted — #337 forwards the container copy from the store (forwards.env); the explicit env override beats any resolveEnv fallback`);
+    assert.ok(!text.includes("delete process.env.TAILSCALE_AUTHKEY;"), `${name}: TAILSCALE_AUTHKEY is no longer deleted — forwarded from the store like GH_TOKEN (#337)`);
+    assert.match(text, /env: \{ \.\.\.passthroughEnv, \.\.\.FORWARDS \},/, `${name}: the forwards map merges over the passthrough env (#337)`);
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");

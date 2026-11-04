@@ -34,11 +34,11 @@
       "shipmanifest": 0,
       "statsize": 0,
       "tsname": 0,
-      "tui": 4
+      "tui": 3
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 142
+        "loc_per_fn": 144
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -50,7 +50,7 @@
         "loc_per_fn": 21
       },
       "afkslice": {
-        "loc_per_fn": 35
+        "loc_per_fn": 36
       },
       "afksync": {
         "loc_per_fn": 18
@@ -65,7 +65,7 @@
         "loc_per_fn": 26
       },
       "envcheck": {
-        "loc_per_fn": 18
+        "loc_per_fn": 17
       },
       "envexample": {
         "loc_per_fn": 38
@@ -95,7 +95,7 @@
         "loc_per_fn": 45
       },
       "launcherlib": {
-        "loc_per_fn": 22
+        "loc_per_fn": 20
       },
       "launchers": {
         "loc_per_fn": 42
@@ -348,10 +348,6 @@
       ],
       [
         "providerkeys",
-        "envcheck"
-      ],
-      [
-        "tui",
         "envcheck"
       ],
       [
