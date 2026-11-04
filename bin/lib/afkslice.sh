@@ -28,6 +28,8 @@ afkslice_write_wiring_awk_prologue() {
 }
 /^delete process\.env\.GH_TOKEN;$/ && !token_done {
   print "const AFK_GH_TOKEN = process.env.GH_TOKEN ?? \"\";"
+  print
+  print "delete process.env.TAILSCALE_AUTHKEY;"
   token_done=1
   next
 }
@@ -191,7 +193,7 @@ phase_afk_slice() {
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
   AFK_GUARD_PATS=()
-  for GK in $PK_REQUIRED_LIST; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
+  for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
   for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
              "maxIterations: 20" \
              "await startupGuard(" \
@@ -213,11 +215,6 @@ phase_afk_slice() {
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -qF "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
-
-  if grep -qF "delete process.env.GH_TOKEN" "$AFK_MAIN"; then
-    rm -rf "$AFK_TMP"
-    die "pass verification failed: main.mts still deletes GH_TOKEN — #337 forwards it from the store (forwards.env) instead; the AFK_GH_TOKEN capture needs it in process.env"
-  fi
 
   mkdir -p bin
   shipmanifest_ship "$SCRIPT_DIR"

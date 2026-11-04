@@ -45,6 +45,8 @@ import { loadForwards } from "./forwards.mjs";
 delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
 const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
+delete process.env.GH_TOKEN;
+delete process.env.TAILSCALE_AUTHKEY;
 
 if (!existsSync(".sandcastle/models.json")) {
   console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
@@ -225,10 +227,12 @@ test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#
     const teardownAt = main.indexOf("await PROXY.teardown();");
     const tokenAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
     const delAt = main.indexOf("delete process.env.GH_TOKEN;");
+    const tsAt = main.indexOf("delete process.env.TAILSCALE_AUTHKEY;");
     const exitAt = main.indexOf("process.exit(queueResult.exitCode);");
     assert.ok(guardAt > -1 && guardAt < loopAt, "the #189 guard must be wired BEFORE the queue loop");
-    assert.ok(tokenAt > -1, "GH_TOKEN must be captured for the host-side gh subprocess (#260)");
-    assert.ok(delAt === -1, "main.mts must no longer delete GH_TOKEN — #337 forwards the container copy from the store; the delete would strip the token before the host-side capture reads it");
+    assert.ok(tokenAt > -1 && delAt > tokenAt, "GH_TOKEN must be captured BEFORE the ADR-0002 delete (#260) — the host-side gh subprocess rides the captured token");
+    assert.ok(delAt > -1 && delAt < loopAt, "the GH_TOKEN delete must precede the queue loop — the dist resolveEnv fallback reads the runner process env for declared-empty names; the delete is what keeps the ambient host value out of the container (#337)");
+    assert.ok(tsAt > delAt && tsAt < loopAt, "the TAILSCALE_AUTHKEY delete must follow the GH_TOKEN delete and precede the queue loop — #219 keeps Tailscale TUI-only, and the loadForwards exclusion alone cannot stop the fallback re-importing the ambient value");
     assert.ok(loopAt > -1 && finallyAt > loopAt && teardownAt > finallyAt && exitAt > teardownAt, "the queue loop, its teardown-in-finally and its exit must exist in order (#328: a crashed run still tears the sidecar down)");
     assert.ok(!/runResult|erroredTurn|endOfRunSync\(/.test(main),
       "per-session boundary logic lives in afkqueue.mjs — main.mts stays a thin launcher of runQueue");
@@ -243,10 +247,9 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
     const { r, buckets } = runPhase(repo);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const pats = readBucket(readFileSync(buckets, "utf8"), "guard_pats");
-    for (const k of KEYS.split(" ")) {
+    for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
       assert.ok(pats.includes(`delete process.env.${k}`), `AFK_GUARD_PATS must carry the ${k} delete pattern (got: ${pats})`);
     }
-    assert.ok(!pats.includes("delete process.env.GH_TOKEN"), "AFK_GUARD_PATS must not require the GH_TOKEN delete — #337 forwards it from the store instead");
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     assert.ok(main.includes('import { loadForwards } from "./forwards.mjs";'), "the forwards import must be in main.mts (#337)");
     assert.ok(main.includes("env: AFK_FORWARDS,"), "the forwards env line must be in main.mts (#337)");

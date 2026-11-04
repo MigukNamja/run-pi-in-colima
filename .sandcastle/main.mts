@@ -8,6 +8,8 @@ import { startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards } from "./forwards.mjs";
 
 const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";
+delete process.env.GH_TOKEN;
+delete process.env.TAILSCALE_AUTHKEY;
 
 if (!existsSync(".sandcastle/models.json")) {
   console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");

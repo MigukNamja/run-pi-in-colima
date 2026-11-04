@@ -137,6 +137,8 @@ const piSyncHooks = {
 delete process.env.GREENPT_API_KEY;
 delete process.env.KAPITSA_API_KEY;
 delete process.env.TENSORX_API_KEY;
+delete process.env.GH_TOKEN;
+delete process.env.TAILSCALE_AUTHKEY;
 
 const HERDR_PANE_ID = process.env.HERDR_PANE_ID || "";
 const herdrActive =
