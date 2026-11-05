@@ -74,7 +74,7 @@ The whole install path, clone to launchers, in one picture:
 flowchart TD
     A["Clone the installer repo<br/>(anywhere, even /tmp)"] --> B["Run &lt;clone&gt;/bin/init-repo.sh<br/>against your own repo"]
     B --> C["Run 1 writes .sandcastle/.env from the<br/>canonical template and refuses to provision<br/>(nothing provisioned yet)"]
-    C --> D["Paste the derived provider keys (one per copied<br/>provider: &lt;PROVIDER&gt;_API_KEY) and GH_TOKEN<br/>into .sandcastle/.env (chmod 600, gitignored)"]
+    C --> D["Paste the derived provider keys (one per copied<br/>provider: &lt;PROVIDER&gt;_API_KEY) and GH_TOKEN<br/>into .sandcastle/.env (transient — the stage-1<br/>migration then moves them into the store)"]
     D --> E["Re-run the same command"]
     E --> F{".env valid —<br/>every required key real?"}
     F -->|"no — refuses again"| D

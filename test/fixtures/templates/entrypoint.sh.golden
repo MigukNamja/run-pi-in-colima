@@ -47,7 +47,7 @@ ts_status() {
 if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; then
   (
     case "$TAILSCALE_AUTHKEY" in
-      PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder — paste a real key into .sandcastle/.env and relaunch bin/tui.sh"; exit 0 ;;
+      PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder — add a real TAILSCALE_AUTHKEY=<key> line to the store's forwards.env on the host (~/.sandcastle-secrets/forwards.env, 0600), then relaunch bin/tui.sh"; exit 0 ;;
     esac
     ts_status pending
     TS_LABEL="$(ts_name_label "${TUI_NAME:-}")"

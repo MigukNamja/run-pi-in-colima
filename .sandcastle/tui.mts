@@ -253,8 +253,9 @@ const TS_WARN_DEADLINE = Date.now() + 120_000;
 const tsWarn = (line: string) => {
   console.error(`WARNING: Tailscale is DEGRADED in this sandbox — tailnet access is absent (${line}).`);
   console.error("  The sandbox itself works; only tailnet peers are unreachable (no 100.x interface).");
-  console.error("  Recovery: paste a fresh REUSABLE, EPHEMERAL tag:sandbox-agent-tag key into TAILSCALE_AUTHKEY=");
-  console.error("  in .sandcastle/.env, then relaunch bin/tui.sh (see README, Tailscale section).");
+  console.error("  Recovery: add a fresh REUSABLE, EPHEMERAL tag:sandbox-agent-tag key as TAILSCALE_AUTHKEY=<key> to");
+  console.error("  the store's forwards.env (~/.sandcastle-secrets/forwards.env, 0600 — the ADR-0020 store; in proxy");
+  console.error("  mode the repo's env manifest stays names-only), then relaunch bin/tui.sh.");
   console.error("  If the status line shows an auth/key error, the key may be expired, single-use (already consumed), or wrong-tagged.");
 };
 let tsPoller: ReturnType<typeof setTimeout> | undefined;

@@ -396,11 +396,15 @@ env_assert_key_agreement() {
     esac
   done < "$wiref"
   rm -f "$wiref"
+  local env_key_dest=".sandcastle/.env (the stage-1 migration then moves it into the store)"
+  if env_proxy_store_live; then
+    env_key_dest="$(env_proxy_store_dir)/provider-keys.env"
+  fi
   if [[ -n "$empties" ]]; then
-    env_die "$models has an empty-string apiKey (provider(s): $empties) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in .sandcastle/.env) or remove the field, then re-run."
+    env_die "$models has an empty-string apiKey (provider(s): $empties) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}) or remove the field, then re-run."
   fi
   if [[ -n "$commands" ]]; then
-    env_die "$models has a !command credential (provider(s): $commands) — a command credential would run per request inside the sandbox, where no host secret belongs. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in .sandcastle/.env), then re-run."
+    env_die "$models has a !command credential (provider(s): $commands) — a command credential would run per request inside the sandbox, where no host secret belongs. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}), then re-run."
   fi
   if [[ -n "$literals" ]]; then
     env_die "$models has a provider credential that is neither an env-var reference nor the keyless sentinel (provider(s): $literals) — literal keys and !commands must never be baked or copied. Fix ~/.pi/agent/models.json (re-run bin/init-repo.sh), then re-run."
