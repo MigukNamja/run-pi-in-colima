@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { checkForwards } from "./forwards.mjs";
 
 export const PROXY_LABEL = "runpi.credproxy";
 export const PROXY_LABEL_STAGE = "stage1";
@@ -588,6 +589,68 @@ export function migrate(opts = {}) {
   return plan;
 }
 
+export function bootstrap(opts = {}) {
+  const modelsPath = opts.modelsPath;
+  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const rederive = !!opts.rederive;
+  const printOnly = !!opts.printRequiredKeys;
+  if (!modelsPath) throw new ProxyConfigError("bootstrap needs --models <path> (it derives the provider set from a pre-proxy models.json)");
+  const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
+  const providers = modelsDoc?.providers;
+  if (!providers || typeof providers !== "object" || Array.isArray(providers)) {
+    throw new ProxyConfigError(`${modelsPath} has no providers object — bootstrap derives the store from it; run bin/init-repo.sh once so models.json exists, then re-run`);
+  }
+  const storeFile = join(storeDir, "providers.json");
+  if (existsSync(storeFile) && !rederive) {
+    let proxyShaped = false;
+    for (const p of Object.values(providers)) {
+      try {
+        if (new URL(p?.baseUrl ?? "").hostname === NETWORK_ALIAS) proxyShaped = true;
+      } catch {
+      }
+    }
+    if (proxyShaped) {
+      throw new ProxyConfigError(`the store at ${storeFile} is already live and ${modelsPath} already points at ${NETWORK_ALIAS} — nothing to bootstrap; launch with bin/tui.sh (--rederive is only for re-deriving from a pre-proxy ${modelsPath})`);
+    }
+    throw new ProxyConfigError(`store already exists at ${storeFile} — bootstrap never clobbers an existing store (custody, not stale state). To extend or re-verify it run bin/migrate-proxy-stage1.sh; to re-derive it deliberately re-run with --rederive from a pre-proxy ${modelsPath}`);
+  }
+  for (const [name, p] of Object.entries(providers)) {
+    let host = "";
+    try {
+      host = new URL(p?.baseUrl ?? "").hostname;
+    } catch {
+      host = "";
+    }
+    if (host === NETWORK_ALIAS) {
+      throw new ProxyConfigError(`${modelsPath} is already proxy-shaped (provider '${name}' baseUrl points at ${NETWORK_ALIAS}) — the real upstreams are unrecoverable from the repo once stage 1 has run. Copy the pre-migration provider baseUrls back from your host pi config (~/.pi/agent/models.json — a re-provision re-copies it while no store is live) or re-paste the upstreams into ${modelsPath}, then re-run; bootstrap never guesses an upstream`);
+    }
+  }
+  const store = deriveStoreFromModels(modelsDoc, { image: opts.image, portBase: opts.portBase });
+  const required = Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
+  if (printOnly) {
+    process.stdout.write(required.join("\n") + (required.length ? "\n" : ""));
+    return { storeDir, printOnly, providers: Object.keys(store.providers), requiredKeys: required };
+  }
+  let supplied = {};
+  if (!process.stdin.isTTY) {
+    supplied = parseEnvText(readFileSync(0, "utf8"));
+  }
+  const missing = required.filter((k) => !supplied[k]);
+  if (missing.length) {
+    throw new ProxyConfigError(`bootstrap needs a non-empty value for ${missing.join(", ")} on fd 0 (NAME=value lines) — bin/bootstrap-store.sh prompts for them with hidden input; key values never ride argv and never touch a temp file`);
+  }
+  const keys = {};
+  for (const k of required) keys[k] = supplied[k];
+  const unexpected = Object.keys(supplied).filter((k) => !Object.hasOwn(keys, k));
+  if (unexpected.length) {
+    throw new ProxyConfigError(`stdin carried name(s) the derived store does not require: ${unexpected.join(", ")} — expected exactly ${required.join(", ") || "(every provider is keyless)"}. Forward names (GH_TOKEN and friends) go to forwards.env, never here`);
+  }
+  writeStore(storeDir, store, keys);
+  const proxiedModels = proxyModelsDoc(modelsDoc, store);
+  writeFileSync(modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(modelsPath).mode & 0o777 });
+  return { storeDir, providers: Object.keys(store.providers), requiredKeys: required, rederived: rederive, modelsRewritten: true };
+}
+
 export async function proxySmoke(opts = {}) {
   const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
   const store = loadStore(storeDir);
@@ -637,6 +700,21 @@ async function cli(argv) {
       process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
       return 0;
     }
+    case "bootstrap": {
+      const plan = bootstrap({
+        modelsPath: flag("models"),
+        storeDir: flag("store-dir"),
+        rederive: rest.includes("--rederive"),
+        printRequiredKeys: rest.includes("--print-required-keys"),
+        image: flag("image"),
+      });
+      if (plan.printOnly) {
+        process.stderr.write(`bootstrap pre-check OK: providers [${plan.providers.join(", ")}]; keys needed [${plan.requiredKeys.join(", ") || "none — every provider is keyless"}]\n`);
+      } else {
+        process.stdout.write(`bootstrap${plan.rederived ? " (--rederive)" : ""}: store created at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; keys written [${plan.requiredKeys.join(", ") || "none"}]; models.json rewritten to proxy mode; next step bin/tui.sh\n`);
+      }
+      return 0;
+    }
     case "check": {
       const store = loadStore(flag("store-dir"));
       loadKeys(flag("store-dir"));
@@ -676,13 +754,18 @@ async function cli(argv) {
       }
       return 0;
     }
+    case "check-forwards": {
+      const forwards = checkForwards({ storeDir: flag("store-dir") });
+      process.stdout.write(`forwards OK (${join(flag("store-dir") ?? DEFAULT_STORE_DIR, "forwards.env")}): ${Object.keys(forwards).join(", ")}\n`);
+      return 0;
+    }
     case "reap": {
       const removed = reapOrphans({});
       process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
       return 0;
     }
     default:
-      process.stderr.write("usage: proxylifecycle.mjs <migrate|check|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
+      process.stderr.write("usage: proxylifecycle.mjs <migrate|bootstrap|check|check-forwards|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
       return 2;
   }
 }

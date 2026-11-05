@@ -103,6 +103,13 @@ provision — nothing has been provisioned yet. Then:
      main.mts), then walk away:
      bin/afk.sh                # build-if-needed + headless queue run
 
+No `.sandcastle/.env` at all (fresh host, or the file never came back)?
+`bin/bootstrap-store.sh` creates the credential-proxy store directly — it
+derives the provider set from the generated models.json, prompts for each
+provider key and GH_TOKEN with hidden input, and writes the store 0600
+outside the repo; bootstrap before migrate (`bin/migrate-proxy-stage1.sh`
+stays the path when the keys already sit in `.env`).
+
 ## Interactive mode (pi TUI in the sandbox) — launcher: bin/tui.sh
 
 How a run executes once provisioned — the mode is a run-time choice:

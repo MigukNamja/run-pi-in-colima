@@ -76,6 +76,7 @@ function withProxyFixture(fn, { staged = PROXY_MODELS, env = "GH_TOKEN=github_pa
   }
   const proxylifecycle = resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs");
   copyFileSync(proxylifecycle, join(repo, ".sandcastle", "proxylifecycle.mjs"));
+  copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs"), join(repo, ".sandcastle", "forwards.mjs"));
   try {
     return fn({ root, home, repo, envf: join(repo, ".sandcastle", ".env"), staged: join(repo, ".sandcastle", "models.json") });
   } finally {
@@ -1621,6 +1622,7 @@ test("#347: a name-only declared name supplied OFF the vocabulary dies and names
 
 test("#347: the unsupplied path never demands the vocabulary — extraction is lazy", () => {
   withProxyFixture(({ repo, home, envf }) => {
+    rmSync(join(repo, ".sandcastle", "forwards.mjs"), { force: true });
     writeFileSync(envf, "GH_TOKEN=\n");
     const fwd = join(home, ".sandcastle-secrets", "forwards.env");
     writeFileSync(fwd, "SOMETHING_ELSE=x\n");

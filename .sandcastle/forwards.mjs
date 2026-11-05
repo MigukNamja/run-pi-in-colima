@@ -77,3 +77,37 @@ export function loadForwards(opts = {}) {
   }
   return forwards;
 }
+
+export function checkForwards(opts = {}) {
+  const storeDir = opts.storeDir || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+  const file = join(storeDir, "forwards.env");
+  const required = opts.require ?? ["GH_TOKEN"];
+  if (!existsSync(file)) {
+    throw new ProxyConfigError(
+      `no forwards file at ${file} — create it 0600 with NAME=value lines for the names you forward (required here: ${required.join(", ")}); bin/bootstrap-store.sh writes it as part of the store bootstrap`,
+    );
+  }
+  const mode = statSync(file).mode & 0o777;
+  if (mode !== 0o600) {
+    throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
+  }
+  const forwards = parseEnvText(readFileSync(file, "utf8"));
+  const allow = new Set(FORWARDABLE_NAMES);
+  const offList = Object.keys(forwards).filter((k) => !allow.has(k));
+  if (offList.length) {
+    throw new ProxyConfigError(
+      `${file}: ${offList.join(", ")} not on the forwardable allowlist (${FORWARDABLE_NAMES.join(", ")}) — provider keys belong in provider-keys.env (the per-run sidecar alone holds them); any other forward needs a deliberate allowlist change in .sandcastle/forwards.mjs`,
+    );
+  }
+  const empty = Object.keys(forwards).filter((k) => !forwards[k]);
+  if (empty.length) {
+    throw new ProxyConfigError(
+      `${file}: ${empty.join(", ")} carry an empty value — a forward must carry its value (add NAME=value, or remove the line)`,
+    );
+  }
+  const missing = required.filter((k) => !forwards[k]);
+  if (missing.length) {
+    throw new ProxyConfigError(`${file} is missing the required forward(s): ${missing.join(", ")} — add NAME=value to ${file} (0600), then re-run`);
+  }
+  return forwards;
+}

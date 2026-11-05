@@ -9,6 +9,7 @@
       "afkrunlog": 0,
       "afkslice": 6,
       "afksync": 0,
+      "bootstrap-store": 1,
       "chief": 2,
       "clean": 2,
       "dockerignore": 0,
@@ -24,7 +25,7 @@
       "keygate": 3,
       "launcherlib": 5,
       "launchers": 4,
-      "migrate-proxy-stage1": 0,
+      "migrate-proxy-stage1": 1,
       "modelsfile": 3,
       "nodedeps": 0,
       "pimirror": 0,
@@ -34,6 +35,7 @@
       "sentences": 0,
       "shipmanifest": 0,
       "statsize": 0,
+      "storebootstrap": 1,
       "tsname": 0,
       "tui": 3
     },
@@ -58,6 +60,9 @@
       },
       "afksync": {
         "loc_per_fn": 18
+      },
+      "bootstrap-store": {
+        "loc": 6
       },
       "chief": {
         "loc_per_fn": 21
@@ -105,7 +110,7 @@
         "loc_per_fn": 42
       },
       "migrate-proxy-stage1": {
-        "loc": 47
+        "loc": 56
       },
       "modelsfile": {
         "loc_per_fn": 53
@@ -133,6 +138,9 @@
       },
       "statsize": {
         "loc_per_fn": 7
+      },
+      "storebootstrap": {
+        "loc_per_fn": 19
       },
       "tsname": {
         "loc_per_fn": 10
@@ -185,6 +193,10 @@
       [
         "afkslice",
         "shipmanifest"
+      ],
+      [
+        "bootstrap-store",
+        "storebootstrap"
       ],
       [
         "chief",
@@ -343,6 +355,10 @@
         "shipmanifest"
       ],
       [
+        "migrate-proxy-stage1",
+        "envcheck"
+      ],
+      [
         "modelsfile",
         "envcheck"
       ],
@@ -356,6 +372,10 @@
       ],
       [
         "providerkeys",
+        "envcheck"
+      ],
+      [
+        "storebootstrap",
         "envcheck"
       ],
       [
