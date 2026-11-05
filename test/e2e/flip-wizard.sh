@@ -175,6 +175,9 @@ run_wizard() {
   stage "Verify"
   node .sandcastle/proxylifecycle.mjs check --store-dir "$STORE_DIR" || die "store check failed after migration — paste the output back."
   good "store check OK ($STORE_DIR)"
+  [[ "$(fmode "$STORE_DIR")" == "700" ]] || die "store dir is not 0700 (got $(fmode "$STORE_DIR")) — the migrate tool is expected to set it; paste the store listing back."
+  [[ "$(fmode "$STORE_DIR/provider-keys.env")" == "600" ]] || die "provider-keys.env is not 0600 (got $(fmode "$STORE_DIR/provider-keys.env")) — real keys would be host-readable; chmod 600 it, then paste the store listing back."
+  good "store permissions hold (dir 0700, key file 0600)"
   for k in $PROVIDER_NAMES; do
     grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
   done
