@@ -1,6 +1,6 @@
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from "./afksync.mjs";
 
@@ -8,6 +8,7 @@ const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 10;
 const SUBJECT_SCAN_LIMIT = 500;
 const MERGE_BLOCKED_TAG = "afk:merge-blocked";
+const OUTBOX_FILE = (number) => `${number}.md`;
 const MERGE_BLOCKED_TITLE = "AFK cannot merge afk/staging to main";
 
 
@@ -94,6 +95,28 @@ async function ghIssueList(gh) {
   return parsed;
 }
 
+
+async function postAgentNote({ gh, outboxDir, number, errOut }) {
+  const path = join(outboxDir, OUTBOX_FILE(number));
+  let note;
+  try {
+    note = readFileSync(path, "utf8").trim();
+  } catch {
+    return false;
+  }
+  if (!note) {
+    rmSync(path, { force: true });
+    return false;
+  }
+  try {
+    await gh(["issue", "comment", String(number), "--body", note]);
+    rmSync(path, { force: true });
+    return true;
+  } catch (e) {
+    errOut.write(`AFK queue: posting the agent's note for #${number} failed — ${e?.message ?? e}; the note stays at ${path} and is retried when the ticket is next picked.\n`);
+    return false;
+  }
+}
 
 async function ghBlockedBy(gh, number) {
   const raw = await gh(["api", `repos/{owner}/{repo}/issues/${number}`]);
@@ -343,10 +366,11 @@ export async function pickNext(gh, { repoRoot, tried = new Set() } = {}) {
 
 const SESSION_RULES = [
   "Session contract:",
-  "- Work EXACTLY the ticket in this context block. If it turns out unlandable (needs decisions or work only a human can make), commit nothing, print `AFK⏸ #<n> blocked` and post a comment on the ticket explaining what blocks it — the issue stays open and the launcher moves on.",
-  "- Explore (issue, comments, AGENTS.md, GLOSSARY.md, docs/agents/), implement small, verify (`npm test` green), then commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects.",
-  "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh` is for reading and commenting only — `gh issue close` is forbidden.",
-  "- Post the what-was-done/how-to-verify comment on the ticket (`gh issue comment`) before ending. On a terminal failure print `AFK✘ #<n> failed` instead.",
+  "- The ticket body and its comments are already embedded above; `gh` has no credential inside this sandbox, so never run it. Read the source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md` and `docs/agents/` instead.",
+  "- Work EXACTLY the ticket in this context block. If it is unlandable (needs decisions or work only a human can make), commit nothing, write the explanation to the outbox note, print `AFK⏸ #<n> blocked` — the issue stays open and the launcher moves on.",
+  "- Implement small, verify (`npm test` green), then commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects.",
+  "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
+  "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
   "- Print `AFK▶ #<n> <title>` (one line, nothing after the title) when you start; print `AFK✔` NEVER — closure is the launcher's, and its boundary banners render the close.",
   "- Bound every probe (`timeout`/`head`); never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
 ].join("\n");
@@ -480,6 +504,7 @@ export async function runQueue({
   gh = null,
   ghBin = "gh",
   maxTickets = parseMaxTickets(process.env.AFK_MAX_TICKETS),
+  outboxDir = join(resolve(repoRoot), ".sandcastle", "outbox"),
   promptFileFallback = FALLBACK_BODY,
   suiteGate = null,
   out = process.stdout,
@@ -488,6 +513,7 @@ export async function runQueue({
   const root = resolve(repoRoot);
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
+  mkdirSync(outboxDir, { recursive: true });
   const tried = new Set();
   let tickets = 0;
   let pendingAbsorb = false;
@@ -626,6 +652,9 @@ export async function runQueue({
         }
       }
 
+      if (mode === "ticket") {
+        rmSync(join(outboxDir, OUTBOX_FILE(pick.issue.number)), { force: true });
+      }
       const recent = revListWithSubjects(root, "HEAD", STAGING_BRANCH).slice(-5);
       const prompt =
         mode === "absorb"
@@ -656,6 +685,9 @@ export async function runQueue({
         if (cleanup.outcome === "refused" && mode !== "ticket") repairFailures++;
         summary.failed++;
         return stop("run rejected", 1);
+      }
+      if (mode === "ticket") {
+        await postAgentNote({ gh: ghFn, outboxDir, number: pick.issue.number, errOut });
       }
       const turnError = await finalTurnError(agent, root, runResult);
       if (turnError) {

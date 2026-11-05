@@ -1,5 +1,7 @@
 # Context
 
+The ticket this session works — body, labels and comments — is embedded in the context block the launcher generated above. `gh` has no credential inside this sandbox: every `gh` invocation you run fails, so do not run one. The queue snippet below was expanded on the host before the session started and is the only queue view you get.
+
 ## Ticket queue — issues ready for an agent
 
 !`gh issue list --state open --label ready-for-agent --limit 100 --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`
@@ -16,13 +18,13 @@ You are an autonomous AFK agent working through this repo's ticket queue headles
 
 ## Workflow
 
-1. **Pick** — the lowest-numbered open issue in the queue whose blockers are all closed. Skip any issue with an open GitHub blocked-by dependency (check `gh issue view <number> --json url` output or its parent's sub-issues if unsure); a skipped-but-open blocker comes back on a later iteration once it closes.
-2. **Explore** — read the issue carefully, including comments (`gh issue view <number> --comments`), plus the relevant source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md`, and `docs/agents/` before writing any code.
+1. **Pick** — the launcher already picked the one unblocked ticket this session works and embedded it above; the queue snippet is there for context only. Blocked-by dependencies are checked on the host before the pick, so an issue that reaches you is unblocked.
+2. **Explore** — read the issue body and comments in the context block above, plus the relevant source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md`, and `docs/agents/` before writing any code.
 3. **Implement** — keep the change as small as the issue allows.
 4. **Verify** — run any checks the issue or repo docs define; run `npm test` (node:test suite) and keep it green, then re-read your diff critically before committing.
 5. **Commit** — one commit per issue. The message MUST start with `#<number>:` followed by a summary (e.g. `#42: fix AFK launcher env guard`), matching the existing git log style.
 6. **Merge to Main** — you never merge yourself: the launcher's boundary sync lands your `afk/staging` commits on `main` after each session. Your "best effort" is a clean, fast-forwardable branch — suite green, one commit per issue, nothing stray.
-7. **Close** — post the what-was-done + how-to-verify comment on the issue (`gh issue comment <number> --body "<what was done + how to verify>"`) before ending the session. The launcher closes the issue with the merge sha once your commits land on `main` — `gh issue close` is never yours.
+7. **Report** — before ending the session, write your what-was-done + how-to-verify note to `/home/agent/outbox/<number>.md` (plain Markdown, the ticket number as the filename). The launcher posts it as the ticket comment host-side and closes the issue with the merge sha once your commits land on `main` — `gh issue comment` and `gh issue close` are never yours.
 
 ## Run markers
 
@@ -40,8 +42,9 @@ These are anchors a filter turns into banners — print them verbatim; all visua
 ## Rules
 
 - Work on **one issue per iteration**. Never bundle several issues into one commit.
-- **Blocked** (missing context, failing checks you cannot fix, external dependency)? Leave a comment on the issue explaining why and move on — do NOT close it.
+- **Blocked** (missing context, failing checks you cannot fix, external dependency)? Write the explanation to the outbox note (`/home/agent/outbox/<number>.md`) and move on — do NOT close it.
 - You never close an issue — the launcher closes it once your commits land on `main` (close-implies-merged, #260).
+- Never run `gh` inside the sandbox: it has no credential. The issue text you need is embedded in the context block, and your only outbound channel is the outbox note.
 - Do not leave commented-out code or TODO comments in committed code.
 - **Bound every probe.** Commands that follow, watch, or wait forever when run non-interactively — `tail -f`/`tail -F`, `watch`, long-running servers or dev daemons, anything reading a pipe that never closes — must run as `timeout N cmd …` or with capped output (`| head -c 200`). A bare follower hangs your shell tool with no default timeout, and the runner's idle watchdog rejects the whole run after ~10 minutes of silence. For experiments prefer fixed snapshots (`tail -n k`, `head -c n`, or a `timeout`-bounded follower writing to a temp file); reserve followers for genuinely interactive use.
 

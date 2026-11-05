@@ -52,7 +52,7 @@ try {
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: configMounts, network: PROXY.network }),
+  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: [...configMounts, { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" }], network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
   env: AFK_PLAN.forwarded,

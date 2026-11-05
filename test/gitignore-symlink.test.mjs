@@ -37,6 +37,7 @@ const ENTRIES = new Map([
     "node_modules",
     "logs",
     "worktrees",
+    "outbox",
     "pi-sessions",
     "chief",
     "ssh",

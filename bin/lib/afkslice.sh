@@ -73,9 +73,10 @@ afkslice_write_wiring_awk_queue_loop() {
   next
 }
 inrun && /^  sandbox: docker\(\{ imageName: "[^"]+", mounts: configMounts \}\),$/ {
-  line=$0
-  sub(/ mounts: configMounts \}\)/, " mounts: configMounts, network: PROXY.network })", line)
-  print line
+  img=$0
+  sub(/^  sandbox: docker\(\{ imageName: "/, "", img)
+  sub(/"[,] mounts: configMounts \}\),$/, "", img)
+  print "  sandbox: docker({ imageName: \"" img "\", mounts: [...configMounts, { hostPath: \".sandcastle/outbox\", sandboxPath: \"/home/agent/outbox\" }], network: PROXY.network }),"
   net_done=1
   next
 }
@@ -227,10 +228,11 @@ phase_afk_slice() {
              "const AFK_AMBIENT_SNAPSHOT = { ...process.env };" \
              "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
              "network: PROXY.network" \
+             'sandboxPath: "/home/agent/outbox"' \
              "} finally {" \
              "await PROXY.teardown();" \
              "process.exit(queueResult.exitCode);" \
-             "imageName: \"$IMAGE_AFK\", mounts: configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
+             "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
              'if (!existsSync(".sandcastle/models.json"))' \
              'import { existsSync, readFileSync } from "node:fs";' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
@@ -247,7 +249,7 @@ phase_afk_slice() {
   if [[ -f "$STOCK_SC/SETUP_ISSUE_TRACKER.md" && ! -f .sandcastle/SETUP_ISSUE_TRACKER.md ]]; then
     cp "$STOCK_SC/SETUP_ISSUE_TRACKER.md" .sandcastle/SETUP_ISSUE_TRACKER.md
   fi
-  for gl in 'logs' 'worktrees'; do
+  for gl in 'logs' 'worktrees' 'outbox'; do
     grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
   done
   rm -rf "$AFK_TMP"
