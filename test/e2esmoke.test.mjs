@@ -224,6 +224,17 @@ test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusa
   assert.ok(refusalAt > -1 && reproAt > refusalAt, "the refusal probe restores .env before the re-provision scenario snapshots it");
 });
 
+test("the #343 forwards probe poisons forwards.env with a provider key, requires both layers to hold, and restores byte-identical", () => {
+  const s = smoke();
+  assert.match(s, /printf 'GREENPT_API_KEY=e2e-poison-DO-NOT-SHIP\\n' >> "\$WORK\/store\/forwards\.env"/, "the poison is a VALUED provider line in the forward list — the #343 vector under test");
+  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/fwd-refusal\.err"; then/, "the preflight refusal is invoked in a ( ) subshell, same shape as the #334 probe");
+  assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/fwd-refusal\.err"/, "the refusal names the offending key (never the value)");
+  assert.match(s, /grep -q 'forwards\.env' "\$WORK\/fwd-refusal\.err"/, "the refusal names the offending file");
+  assert.match(s, /FIXTURE_FORWARDS="\$FIXTURE\/.sandcastle\/forwards\.mjs"/, "the choke-point probe imports the provisioned forwards.mjs — the artifact both runners ship, not a re-implementation");
+  assert.match(s, /\[\[ "\$FWD_KEYS" == "GH_TOKEN" \]\]/, "the forward map from a poisoned store is exactly the allowlisted GH_TOKEN — the provider key is dropped, not shipped");
+  assert.match(s, /cmp -s "\$WORK\/store\/forwards\.env" "\$WORK\/forwards\.clean"/, "the poison is undone byte-identical before the 5/6 re-provision consumes the store");
+});
+
 test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
   const s = smoke();
   assert.match(s, /mktemp -d "\$\{RPI_E2E_WORK_DIR:-\$HOME\}\/e2e-smoke\.XXXXXX"/, "the smoke's temp tree lives under the user home \u2014 colima bind-mounts only its configured paths (default: the home dir), so a macOS TMPDIR fixture would present an EMPTY workspace to the daemon and the first bind-mounted run would fail with pi-work's no-.env error");

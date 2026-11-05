@@ -65,7 +65,7 @@
         "loc_per_fn": 26
       },
       "envcheck": {
-        "loc_per_fn": 17
+        "loc_per_fn": 18
       },
       "envexample": {
         "loc_per_fn": 38
@@ -95,7 +95,7 @@
         "loc_per_fn": 49
       },
       "launcherlib": {
-        "loc_per_fn": 20
+        "loc_per_fn": 21
       },
       "launchers": {
         "loc_per_fn": 42
