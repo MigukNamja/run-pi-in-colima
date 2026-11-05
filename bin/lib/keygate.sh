@@ -4,7 +4,6 @@ if shopt -u patsub_replacement 2>/dev/null; then :; fi
 KEYGATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$KEYGATE_DIR/providerkeys.sh" || return 1
 source "$KEYGATE_DIR/envcheck.sh" || return 1
-source "$KEYGATE_DIR/envexample.sh" || return 1
 
 kg_proxy_gate_checks() {
   PROXY_STORE_DIR="$(env_proxy_store_dir)"
@@ -24,7 +23,6 @@ kg_proxy_gate_checks() {
 phase_key_gate() {
 ENV_DIR="$REPO/.sandcastle"
 ENV_FILE="$ENV_DIR/.env"
-ENV_EXAMPLE="$ENV_DIR/.env.example"
 [[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
 
 have jq       || die "jq not found — brew install jq"
@@ -70,33 +68,16 @@ if [[ -n "$PREV_MODEL_REF" && "$PREV_MODEL_REF" == */* && "$MODEL_EXPLICIT" -eq 
   fi
 fi
 
-# Stale provider keys (#93): a key the previous models.json required but the
-# current copied set no longer does. Reported and LEFT — .env is write-once
-# (user-pasted) and is never written to; the canonical .env.example rewrite
-# already drops a removed provider's block. The baseline is the models.json
-# the previous run left on disk; a hand-copied file is a valid baseline
-# (best-effort read: an odd one simply reports nothing).
 if pk_stale_env "$ENV_FILE" "$PK_REQUIRED_LIST" "$REPO/.sandcastle/models.json"; then
   for SK in $PK_STALE_KEYS; do
     warn "$SK is still in $ENV_FILE but no copied provider declares it (the previous models.json required it) — left as-is; remove the line if the provider is gone for good."
   done
 fi
 
-ENV_TEMPLATE="$(canonical_env_template "$PK_REQUIRED_LIST")"
-
 if [[ -f "$ENV_FILE" ]]; then
   info "$ENV_FILE already exists — leaving it untouched (write-once)."
-else
-  printf '%s\n' "$ENV_TEMPLATE" > "$ENV_FILE"
-  info "wrote $ENV_FILE from the canonical template — paste your key(s) there."
 fi
-chmod 600 "$ENV_FILE"
-ENV_EXAMPLE_STATUS="$(write_env_example "$ENV_EXAMPLE" "$ENV_TEMPLATE")"
-case "$ENV_EXAMPLE_STATUS" in
-  preserved)  info "kept your issue-tracker block in $ENV_EXAMPLE (user-owned — survives installer re-runs)" ;;
-  normalized) info "upgraded $ENV_EXAMPLE to the issue-tracker-block format (canonical template enforced)" ;;
-  *)          info "$ENV_EXAMPLE written from the canonical template (issue-tracker block is user-owned and survives re-runs)" ;;
-esac
+chmod 600 "$ENV_FILE" 2>/dev/null || true
 touch "$ENV_DIR/.gitignore"
 grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
 grep -q '^pi-sessions$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions' >> "$ENV_DIR/.gitignore"
@@ -110,11 +91,12 @@ grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'ad
 if env_proxy_store_live; then
   kg_proxy_gate_checks
 else
-  env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST
-  env_require_key "$ENV_FILE" GH_TOKEN
-  kg_gh_token_posture "$ENV_FILE" ".sandcastle/.env"
+  PROXY_STORE_DIR="$(env_proxy_store_dir)"
+  info "no credential-proxy store at $PROXY_STORE_DIR — the store is the one credential source (ADR-0020); provisioning continues, launching does not."
+  info "  Steps: 1) run bin/bootstrap-store.sh (it prompts for the keys and writes the store, 0600, outside the repo; models.json is staged by this run); a host with an old .sandcastle/.env runs bin/migrate-proxy-stage1.sh instead."
+  info "  2) re-run this installer to validate the store; bin/tui.sh / bin/afk.sh refuse to launch until it is live."
 fi
-info "key check OK: $ENV_FILE has all required keys (values not shown)."
+info "key check OK: the credential-proxy store holds the credentials (values not shown)."
 }
 
 
@@ -129,7 +111,7 @@ kg_gh_token_shape() {
 }
 
 kg_gh_token_posture() {
-  local f="$1" where="${2:-.sandcastle/.env}" v shape
+  local f="$1" where="${2:-forwards.env in the credential-proxy store}" v shape
   v="$(env_declared_value "$f" GH_TOKEN 2>/dev/null || true)"
   [[ -n "$v" ]] || return 0
   shape="$(kg_gh_token_shape "$v")"

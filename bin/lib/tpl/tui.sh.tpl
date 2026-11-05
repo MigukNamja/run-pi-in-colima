@@ -15,7 +15,7 @@ launcher_parse_args "attach sep probe" "$@"
 if [[ $PROBE -eq 1 ]]; then
   if [[ ${#ARGS[@]} -eq 0 && $NAME_GIVEN -eq 0 && $ATTACH -eq 0 ]]; then
     launcher_stage_name join
-    launcher_preflight __PROVIDER_KEY_NAMES__
+    launcher_preflight
     env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
     printf '%s\n' "TUI preflight: OK"
     exit 0
@@ -25,7 +25,7 @@ fi
 
 launcher_stage_name join
 
-launcher_preflight __PROVIDER_KEY_NAMES__
+launcher_preflight
 env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
 
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile

@@ -49,9 +49,27 @@ env_proxy_store_has_keys() {
   done
 }
 
+env_store_provider_key_names() {
+  command -v node >/dev/null 2>&1 || return 1
+  [[ -f "$1" ]] || return 1
+  STORE_PROVIDERS_FILE="$1" node -e '
+    const fs = require("fs");
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(process.env.STORE_PROVIDERS_FILE, "utf8")); }
+    catch { process.exit(1); }
+    const provs = doc && typeof doc === "object" && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
+    if (!provs) process.exit(1);
+    const out = [];
+    for (const p of Object.values(provs)) {
+      if (p && typeof p.apiKeyEnv === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p.apiKeyEnv)) out.push(p.apiKeyEnv);
+    }
+    if (out.length) process.stdout.write(out.join("\n") + "\n");
+  ' 2>/dev/null
+}
+
 env_check_permissions() {
   if [[ ! -f "$1" ]]; then
-    env_die "$1 missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
+    env_die "$1 missing — the credential-proxy store at $(env_proxy_store_dir) is the one credential source (ADR-0020); bin/bootstrap-store.sh writes the store (0600, outside the repo), then re-run."
   fi
   local mode
   mode="$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null)" \
@@ -70,34 +88,6 @@ env_require_key() {
     quoted)      env_die "$2 in $1 still carries a quote character after quote stripping — an unbalanced quote is left in the value verbatim and reaches the API as part of the key. Paste the real key after $2= unquoted, then re-run." ;;
     *)           env_die "key gate: unknown classification '$problem' for $2 in $1 — refusing." ;;
   esac
-}
-
-env_require_provider_keys() {
-  local envf="$1"; shift
-  local k problem n=0 lines=""
-  for k in "$@"; do
-    problem="$(env_secret_problem "$envf" "$k")"
-    case "$problem" in
-      ok)          : ;;
-      missing)     lines+="  $k is missing from $envf — paste the real key after $k= unquoted (0600, gitignored)."$'\n'; n=$((n+1)) ;;
-      placeholder) lines+="  $k in $envf is a placeholder — replace it with the real key after $k= unquoted (quoted/padded placeholders like KEY=\"PASTE_…\" are caught too)."$'\n'; n=$((n+1)) ;;
-      quoted)      lines+="  $k in $envf still carries a quote character after quote stripping (unbalanced quote) — paste the real key after $k= unquoted."$'\n'; n=$((n+1)) ;;
-      *)           lines+="  key gate: unknown classification '$problem' for $k in $envf — refusing."$'\n'; n=$((n+1)) ;;
-    esac
-  done
-  if [[ "$n" -eq 0 ]]; then
-    return 0
-  fi
-  env_die "$n provider key(s) missing or placeholder in $envf — every key the copied providers declare must be real before continuing:
-$lines""edit $envf (0600, gitignored), paste one real key per line above, then re-run."
-}
-
-env_require_launcher_keys() {
-  local envf="$1"; shift
-  local k
-  for k in "$@"; do
-    env_require_key "$envf" "$k"
-  done
 }
 
 env_declared_names() {
@@ -226,9 +216,9 @@ env_require_forward() {
   for k in "$@"; do
     if env_forward_supplied "$fwd" "$k"; then continue; fi
     if [[ -f "$fwd" ]]; then
-      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The store's $fwd is the one source of the value in proxy mode: if .sandcastle/.env still carries a valued $k= line, move the value to $fwd and leave the name-only $k= line — a valued line in .env refuses the launch (the manifest is names-only)."
+      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The store's $fwd is the one source of the value in proxy mode (ADR-0020)."
     else
-      env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. The store's $fwd is the one source of the value in proxy mode: if .sandcastle/.env still carries a valued $k= line, move the value to the new $fwd and leave the name-only $k= line — a valued line in .env refuses the launch (the manifest is names-only)."
+      env_die "$k is required for this launch but no forward list exists at $fwd — run bin/bootstrap-store.sh (it writes the store's forwards.env, 0600, outside the repo), then re-run."
     fi
   done
 }
@@ -335,19 +325,6 @@ env_refuse_proxy_provider_forward_entries() {
 $detail"
 }
 
-env_warn_legacy_provider_keys() {
-  local envf="$1"; shift
-  local k names="" n=0
-  for k in "$@"; do
-    env_declared_value "$envf" "$k" >/dev/null || continue
-    names+="${names:+, }$k"
-    n=$((n+1))
-  done
-  [[ "$n" -gt 0 ]] || return 0
-  ENV_LEGACY_KEY_WARNING="legacy credential mode: $n provider key(s) [$names] ride $envf into the container env (docker run -e) on every launch — keyless-first is bin/migrate-proxy-stage1.sh (values move to the ADR-0020 store, 0600, outside the repo; model traffic routes through the per-run sidecar). Until then an agent in-container can read these keys — the accepted, documented residual (ADR-0020, #334)."
-  printf '%s\n' "WARNING: $ENV_LEGACY_KEY_WARNING" >&2
-}
-
 env_assert_key_agreement() {
   local models="$1"; shift
   local wiref rc=0 empties="" commands="" literals="" declared=""
@@ -396,10 +373,8 @@ env_assert_key_agreement() {
     esac
   done < "$wiref"
   rm -f "$wiref"
-  local env_key_dest=".sandcastle/.env (the stage-1 migration then moves it into the store)"
-  if env_proxy_store_live; then
-    env_key_dest="$(env_proxy_store_dir)/provider-keys.env"
-  fi
+  local env_key_dest
+  env_key_dest="$(env_proxy_store_dir)/provider-keys.env"
   if [[ -n "$empties" ]]; then
     env_die "$models has an empty-string apiKey (provider(s): $empties) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}) or remove the field, then re-run."
   fi

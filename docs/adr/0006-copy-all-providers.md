@@ -27,3 +27,7 @@ This ADR is separate from ADR-0002 because copy-all is separately reversible fro
 - Re-provisioning becomes readable: the provider set, its keys and the build cost are stated every run instead of discovered at request time.
 - The installer stays offline and fast: parsing, translation, validation and the report are pure string work; nothing dials a provider.
 - The launchers never compute a model reference at run time: qualified `provider/id` references are resolved once, at install time, and baked; a bad reference fails the run, not the request.
+
+## Amendment (2026-11-05, #357): derived key names land in the store, not `.env`
+
+The derived `<PROVIDER>_API_KEY` names (and `GH_TOKEN`) are no longer `.env` names — the credential-proxy store's `provider-keys.env` holds their values (ADR-0020). The derivation, the keyless sentinel, and the report's stale-key note (now "the store still carries a key for a removed provider — reported, left") are unchanged; `.env.example` no longer exists.

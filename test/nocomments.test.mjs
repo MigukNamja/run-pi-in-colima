@@ -581,7 +581,7 @@ function readAllowlist() {
   const end = src.indexOf("\n];", start);
   assert.ok(end > start, "the ALLOWLIST literal must close");
   const rules = new Function(`return ${src.slice(src.indexOf("[", start), end + 2)}`)();
-  assert.ok(rules.length >= 90, `allowlist data looks truncated: ${rules.length}`);
+  assert.ok(rules.length >= 82, `allowlist data looks truncated: ${rules.length}`);
   return rules;
 }
 
@@ -618,7 +618,7 @@ test("allowlist: the filter drops exactly the listed spans, never whole files", 
   assert.equal(r.status, 0, "check --all on the stripped tree must be clean — any finding is residue the strip missed or an allowlist leak");
   const findings = JSON.parse(r.stdout || "[]");
   assert.equal(findings.length, 0, "zero findings outside the allowlist on the stripped tree");
-  assert.ok(rules.length >= 90, "the allowlist data must survive the strip (it is the restore record)");
+  assert.ok(rules.length >= 82, "the allowlist data must survive the strip (it is the restore record)");
 });
 
 test("allowlist: fix offers zero removals on the stripped tree, pinned content intact", () => {
@@ -631,5 +631,5 @@ test("allowlist: fix offers zero removals on the stripped tree, pinned content i
   const herdr = readFileSync(join(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"), "utf8").split("\n");
   assert.equal(herdr[5], "// @ts-nocheck", "the @ts-nocheck directive must survive the strip");
   const initRepo = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8").split("\n");
-  assert.ok(initRepo.slice(0, 131).some((l) => l.trim().startsWith("#")), "the init-repo pinned header must survive the strip");
+  assert.ok(initRepo.slice(0, 133).some((l) => l.trim().startsWith("#")), "the init-repo pinned header must survive the strip");
 });

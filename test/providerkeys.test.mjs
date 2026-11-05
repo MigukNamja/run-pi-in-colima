@@ -397,38 +397,39 @@ test("the owner classifies through envcheck.sh and never re-implements the ref s
 });
 
 
-test("the installer parses EVERY provider and refuses in ONE message", () => {
+test("the installer parses EVERY provider and the store gate consumes the derived names in ONE call (#357)", () => {
   const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
   assert.match(phase, /^source "\$KEYGATE_DIR\/providerkeys\.sh"/m, "the key-gate phase must source the parse owner");
   assert.match(phase, /pk_parse "\$MODELS_SRC" \\/, "the parse must be unscoped — every provider (copy-all)");
-  assert.match(phase, /env_require_provider_keys "\$ENV_FILE" \$PK_REQUIRED_LIST/, "one combined gate call");
-  assert.match(phase, /env_require_key "\$ENV_FILE" GH_TOKEN/, "GH_TOKEN's demand survives — legacy-branch-only now, conditioned on store custody (#337 stage 2)");
+  assert.match(phase, /env_proxy_store_has_keys \$PK_REQUIRED_LIST/, "one combined store-gate call (#357: the store's provider-keys.env is the value source)");
+  assert.ok(!phase.includes("env_require_provider_keys") && !phase.includes("env_require_key"), "#357: no .env demand remains in the key-gate phase");
   assert.ok(!src.includes("pk_parse \"$MODELS_SRC\" greenpt"), "no greenpt-scoped parse may remain (installer)");
   assert.ok(!phase.includes('pk_parse "$MODELS_SRC" greenpt'), "no greenpt-scoped parse may remain (phase)");
 });
 
-test("the env template is assembled from the parse-derived names", () => {
+test("no credential template is written anywhere (#357: canonical_env_template is retired)", () => {
   const phase = readFileSync(KEYGATE, "utf8");
   const src = readFileSync(INSTALLER, "utf8");
-  assert.match(phase, /canonical_env_template "\$PK_REQUIRED_LIST"/, "the writer consumes the owner's name list");
-  assert.ok(!src.includes("ENV_TEMPLATE_EOF"), "the static heredoc must be gone");
-  assert.ok(!phase.includes("ENV_TEMPLATE_EOF"), "the static heredoc must be gone from the phase");
+  assert.ok(!phase.includes("canonical_env_template") && !src.includes("canonical_env_template"), "the template writer is gone from both installer and phase");
+  assert.ok(!src.includes("ENV_TEMPLATE_EOF") && !phase.includes("ENV_TEMPLATE_EOF"), "the static heredoc is gone");
+  assert.ok(!existsSync(resolve(import.meta.dirname, "..", "bin", "lib", "envexample.sh")), "#357: envexample.sh is deleted from the shipped lib");
 });
 
-test("both launcher renders receive the derived names (PROVIDER_KEY_NAMES)", () => {
+test("both launcher renders take no key-name argument (#357: the store derives the names)", () => {
   const src = readFileSync(LAUNCHERS, "utf8");
   const renderCall = (launcher) =>
     src.match(new RegExp(`render_template bin/${launcher}\\.sh[\\s\\S]*?\\|\\| die`))?.[0] ?? "";
   const afk = renderCall("afk");
   const tui = renderCall("tui");
-  assert.match(afk, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "afk.sh render must bake the derived names");
-  assert.match(tui, /"PROVIDER_KEY_NAMES=\$PK_REQUIRED_LIST"/, "tui.sh render must bake the derived names");
+  assert.ok(!afk.includes("PROVIDER_KEY_NAMES"), "afk.sh render must not bake a name list");
+  assert.ok(!tui.includes("PROVIDER_KEY_NAMES"), "tui.sh render must not bake a name list");
   for (const [name, tpl] of [["afk.sh.tpl", readFileSync(TPL_AFK, "utf8")], ["tui.sh.tpl", readFileSync(TPL_TUI, "utf8")]]) {
-    assert.match(tpl, /launcher_preflight __PROVIDER_KEY_NAMES__/, `${name} must take the names from the render value`);
-    assert.ok(!tpl.includes("launcher_preflight GREENPT_API_KEY"), `${name} must not hardcode the credential-name list`);
+    assert.match(tpl, /^launcher_preflight$/m, `${name} must call the shared preflight with no arguments`);
+    assert.ok(!tpl.includes("__PROVIDER_KEY_NAMES__") && !tpl.includes("launcher_preflight GREENPT_API_KEY"), `${name} must not carry a key-name render arg`);
   }
-  assert.match(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8"), /env_require_provider_keys "\$ENVF" "\$@"/, "launcherlib.sh must forward the caller's names to the gate module");
+  const lib = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh"), "utf8");
+  assert.match(lib, /env_store_provider_key_names "\$PROXY_STORE_DIR\/providers\.json"/, "launcherlib.sh derives the sweep names from the store (#357)");
 });
 
 const pkRefusal = (fixtureJson, ...scope) => {

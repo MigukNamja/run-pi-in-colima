@@ -197,13 +197,13 @@ test("the smoke carries no key material — runtime-generated hex, nothing to al
 
 test("the #334 step migrates the fixture and runs the proxy-mode preflight against a store in the throwaway WORK — store-only check, never a live daemon", () => {
   const s = smoke();
-  assert.match(s, /step "3b\/6 proxy-mode matrix \(#334\)/, "the sweep has its own named step between the legacy matrix and the entrypoint probes");
+  assert.match(s, /step "3b\/6 proxy-mode matrix \(#334\/#357\)/, "the sweep has its own named step between the store-absent refusal and the entrypoint probes");
   assert.match(s, /RPI_PROXY_STORE_DIR="\$STORE"/, "the store lives in the smoke's throwaway WORK, never the real \/~/.sandcastle-secrets");
   assert.match(s, /cp "\$ROOT\/bin\/migrate-proxy-stage1\.sh" bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the fixture is installer-provisioned, not a clone — it lacks the tracked migration tool, so the smoke copies it in from the repo (a real checkout carries it; the copy anchors REPO_ROOT to the fixture, never the host repo)" );
   assert.match(s, /bash bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the migration is the sanctioned stage-1 path, run from the fixture");
   assert.ok(!/bash "\$ROOT"\/bin\/migrate-proxy-stage1\.sh/.test(s), "the repo copy must never be invoked in place from the fixture cwd — migrate-proxy-stage1.sh anchors REPO_ROOT to its own location and would migrate the host's real .sandcastle");
   assert.match(s, /source bin\/lib\/launcherlib\.sh \|\| exit 1/, "the preflight is the launcher's own — the smoke must not re-implement the gate");
-  assert.match(s, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the same preflight call bin/tui.sh makes, now in proxy mode");
+  assert.match(s, /launcher_preflight \|\| exit 1/, "the bare no-argument preflight call (#357: the store providers.json derives the names) — the same call bin/tui.sh makes, now in proxy mode");
   assert.ok(!/node \.sandcastle\/proxylifecycle\.mjs (start|run)/.test(s), "the smoke never starts a live proxy daemon — preflight's check is store-only");
   const migrateAt = s.indexOf("migrate-proxy-stage1.sh");
   const entryAt = s.indexOf('step "4/6');
@@ -213,7 +213,7 @@ test("the #334 step migrates the fixture and runs the proxy-mode preflight again
 test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusal to name it, and restores .env byte-identical before the 5/6 snapshot", () => {
   const s = smoke();
   assert.match(s, /printf 'GREENPT_API_KEY=\\n' >> \.sandcastle\/.env/, "the empty declaration — not a valued one — is the #334 ambient vector under test");
-  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight is invoked inside a ( ) subshell — envcheck's env_die refuses by exit 1, and an exit inside a bare if-condition kills the probe before it can branch (the 2nd smoke run's silent failure)");
+  assert.match(s, /if \( launcher_preflight \) >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight is invoked inside a ( ) subshell — envcheck's env_die refuses by exit 1, and an exit inside a bare if-condition kills the probe before it can branch (the 2nd smoke run's silent failure)");
   assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/refusal\.err"/, "the refusal names the offending key (count + names, never values)");
   assert.match(s, /grep -q '\^GREENPT_API_KEY=\$' \.sandcastle\/.env \|\| \{ printf 'ERROR: the refusal path edited \.env in place/, "the gate must refuse, never repair — the probe asserts .env untouched between refusal and undo");
   assert.match(s, /grep -v '\^GREENPT_API_KEY=\$' \.sandcastle\/.env > "\$WORK\/\.env\.undo"/, "the undo recomputes .env from its post-append state — a blind cp back from .env.clean would make the byte-compare tautological");
@@ -227,7 +227,7 @@ test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusa
 test("the #343 forwards probe poisons forwards.env with a provider key, requires both layers to hold, and restores byte-identical", () => {
   const s = smoke();
   assert.match(s, /printf 'GREENPT_API_KEY=e2e-poison-DO-NOT-SHIP\\n' >> "\$WORK\/store\/forwards\.env"/, "the poison is a VALUED provider line in the forward list — the #343 vector under test");
-  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/fwd-refusal\.err"; then/, "the preflight refusal is invoked in a ( ) subshell, same shape as the #334 probe");
+  assert.match(s, /if \( launcher_preflight \) >\/dev\/null 2>"\$WORK\/fwd-refusal\.err"; then/, "the preflight refusal is invoked in a ( ) subshell, same shape as the #334 probe");
   assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/fwd-refusal\.err"/, "the refusal names the offending key (never the value)");
   assert.match(s, /grep -q 'forwards\.env' "\$WORK\/fwd-refusal\.err"/, "the refusal names the offending file");
   assert.match(s, /FIXTURE_FORWARDS="\$FIXTURE\/.sandcastle\/forwards\.mjs"/, "the choke-point probe imports the provisioned forwards.mjs — the artifact both runners ship, not a re-implementation");
@@ -239,7 +239,7 @@ test("the #347 supply probe seeds a name-only line supplied off the forwardable 
   const s = smoke();
   assert.match(s, /printf 'ZZPROBE_CANARY=\\n' >> \.sandcastle\/\.env/, "the vector is a NAME-ONLY line in .env — no value ever enters the manifest");
   assert.match(s, /printf 'ZZPROBE_CANARY=e2e-poison-DO-NOT-SHIP\\n' >> "\$WORK\/store\/forwards\.env"/, "the supply is off the forwardable vocabulary — the #347 pass-then-discard vector");
-  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/fwd-vocab-refusal\.err"; then/, "the refusal runs in a ( ) subshell, same shape as the #334/#343 probes");
+  assert.match(s, /if \( launcher_preflight \) >\/dev\/null 2>"\$WORK\/fwd-vocab-refusal\.err"; then/, "the refusal runs in a ( ) subshell, same shape as the #334/#343 probes");
   assert.match(s, /grep -q "ZZPROBE_CANARY" "\$WORK\/fwd-vocab-refusal\.err"/, "the refusal names the offending name (never the value)");
   assert.match(s, /grep -q "FORWARDABLE_NAMES" "\$WORK\/fwd-vocab-refusal\.err"/, "the refusal names the deliberate-vocabulary remedy");
   assert.match(s, /grep -q "GH_TOKEN" "\$WORK\/fwd-vocab-refusal\.err"/, "the refusal lists the current vocabulary — the positive control proving GH_TOKEN itself stays forwardable");
@@ -254,7 +254,7 @@ test("the re-provision scenario drops the create-once canary before its launcher
   const s = reprovision();
   const canaryAt = s.indexOf('printf \'%s=%s\\n\' "$CANARY_KEY" "$CANARY_VALUE" >> "$ENVF"');
   const dropAt = s.indexOf('grep -v "^${CANARY_KEY}=" "$ENVF"');
-  const preflightAt = s.indexOf("launcher_preflight $KEYS");
+  const preflightAt = s.indexOf("launcher_preflight || exit 1");
   assert.ok(canaryAt > -1, "the canary injection is expected (write-once proof)");
   assert.ok(dropAt > canaryAt, "the canary drop must come after the injection");
   assert.ok(preflightAt > dropAt, "the launcher preflight runs on the canary-free .env — a valued non-provider line would refuse (#347)");

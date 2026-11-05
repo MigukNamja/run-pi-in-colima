@@ -15,7 +15,7 @@ const PROXY_MODELS = JSON.stringify({
   },
 });
 
-const TOOLS = ["bash", "sh", "env", "date", "stat", "awk", "sed", "grep", "mktemp", "rm", "mv", "cp", "cat", "sleep", "mkdir", "chmod", "head", "tr", "node", "uname", "id", "dirname"];
+const TOOLS = ["bash", "sh", "env", "date", "stat", "awk", "sed", "grep", "mktemp", "rm", "mv", "cp", "cat", "sleep", "mkdir", "chmod", "head", "tr", "sort", "node", "uname", "id", "dirname"];
 
 function linkTool(binDir, t) {
   for (const base of ["/usr/bin", "/bin", "/usr/local/bin"]) {

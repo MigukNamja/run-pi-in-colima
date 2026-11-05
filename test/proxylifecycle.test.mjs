@@ -358,14 +358,14 @@ function tarOfWithPax(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
 test("loadStore/loadKeys: refusal shapes", () => {
   const dir = tempDir("pl-store-");
   try {
-    assert.throws(() => loadStore(dir), /run bin\/migrate-proxy-stage1\.sh/);
+    assert.throws(() => loadStore(dir), /bin\/bootstrap-store\.sh once[\s\S]*bin\/migrate-proxy-stage1\.sh/);
     writeFileSync(join(dir, "providers.json"), "{not json");
     assert.throws(() => loadStore(dir), /not valid JSON/);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 2, providers: { a: { upstream: "https://x/v1", port: 8081 } } }));
     assert.throws(() => loadStore(dir), /version-1 provider store/);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 80 } } }));
     assert.throws(() => loadStore(dir), /invalid port/);
-    assert.throws(() => loadKeys(dir), /run bin\/migrate-proxy-stage1\.sh/);
+    assert.throws(() => loadKeys(dir), /no provider key file at .*provider-keys\.env — run bin\/migrate-proxy-stage1\.sh/);
     const keysFile = join(dir, "provider-keys.env");
     writeFileSync(keysFile, "K=v\n", { mode: 0o644 });
     assert.throws(() => loadKeys(dir), /not 0600/);
@@ -808,7 +808,8 @@ test("CLI: migrate, check, print-config, reap, usage", () => {
     assert.equal(r.status, 2);
     r = spawnSync("node", [MODULE, "check", "--store-dir", join(tmpdir(), "pl-nope")], { encoding: "utf8" });
     assert.equal(r.status, 1);
-    assert.ok(r.stderr.includes("run bin/migrate-proxy-stage1.sh"));
+    assert.ok(r.stderr.includes("bin/migrate-proxy-stage1.sh"), "#357: the store-absent check refusal names both remedies");
+    assert.ok(r.stderr.includes("bin/bootstrap-store.sh"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(storeDir, { recursive: true, force: true });

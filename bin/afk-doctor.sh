@@ -534,7 +534,7 @@ afkdoctor_runbook() {
 "      expect: AFK queue OK — … preflight passes … (this run writes the OK cache;" \
 "      a re-run within the TTL serves the same line verbatim)" \
 "" \
-"  printf 'ZZPROBE_CANARY=dummy\n' >> .sandcastle/.env && chmod 600 .sandcastle/.env && bin/afk-doctor.sh check && grep -v '^ZZPROBE_CANARY=' .sandcastle/.env > .sandcastle/.env.undo && mv .sandcastle/.env.undo .sandcastle/.env && chmod 600 .sandcastle/.env && bin/afk-doctor.sh check" \
+"  f=$HOME/.sandcastle-secrets/forwards.env && printf 'ZZPROBE_CANARY=dummy\\n' >> \$f && bin/afk-doctor.sh check && grep -v '^ZZPROBE_CANARY=' \$f > \$f.undo && chmod 600 \$f.undo && mv \$f.undo \$f && bin/afk-doctor.sh check" \
 "      expect: AFK QUEUE BLOCKED — … ZZPROBE_CANARY …, then AFK queue OK again" \
 "" \
 "  open a fresh terminal" \

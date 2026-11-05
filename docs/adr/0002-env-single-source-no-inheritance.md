@@ -1,6 +1,6 @@
 # ADR-0002: `.env` single source with active no-inheritance guards
 
-**Status:** Accepted · 2026-10-17 · map #1, tickets #6/#9 · amended 2026-10-18, issue #24 (single provisioning), issue #38 (GH_TOKEN always required) · amended 2026-10-19, spec provider-generic-scaffold #89, docs #94 (the one exemption from derivation) · [amended by ADR-0020](0020-sandbox-credentials-behind-credential-proxy.md) (the carrier's key material moves host-side behind the credential proxy — `.env` ends up holding no secrets) · amended 2026-11-04, #337 (declared-name forwarding; the deletes and the forwards compose)
+**Status:** Accepted · 2026-10-17 · map #1, tickets #6/#9 · amended 2026-10-18, issue #24 (single provisioning), issue #38 (GH_TOKEN always required) · amended 2026-10-19, spec provider-generic-scaffold #89, docs #94 (the one exemption from derivation) · [amended by ADR-0020](0020-sandbox-credentials-behind-credential-proxy.md) (the carrier's key material moves host-side behind the credential proxy — `.env` ends up holding no secrets) · amended 2026-11-04, #337 (declared-name forwarding; the deletes and the forwards compose) · amended 2026-11-05, #357 (the `.env` files are deleted outright — the store is the one manifest and value source)
 
 ## Context
 
@@ -61,3 +61,7 @@ The #337 deletes left the AFK prompt ordering a call the sandbox can no longer m
 - **Why not re-supply the token:** ADR-0020 keeps `GH_TOKEN` host-side for the git credential path only; handing it to the agent process would re-create the in-container secret #337 and #343 removed, and the tracker write is one scalar operation the host can do without delegating the credential.
 
 Pinned by `test/afkqueue.test.mjs` (post-on-land, post-on-skip, no-note-no-comment, failure retains, stale cleared) and the prompt/queue-rule assertions that no `gh issue comment`/`gh issue view` instruction survives in either prompt source.
+
+## Amendment (2026-11-05, #357): the `.env` files are deleted outright — the store is the one manifest and value source
+
+The two-stage credential story this ADR anchored (gate file → stage-1 migration → store) is collapsed: `.sandcastle/.env` and `.sandcastle/.env.example` are deleted from the scaffold, and every value path this ADR described now terminates at the credential-proxy store (ADR-0020). The store's `forwards.env` is both manifest and value source — the names it carries are the launch vocabulary, the values ride the same lines — and `provider-keys.env` holds the provider credentials. The no-inheritance invariant is unchanged and stronger: the runner deletes every forward name from `process.env` (ADR-0022's mechanism, unchanged in shape — the declared set is now the forward set), the launch preflight refuses a store-absent host by naming `bin/bootstrap-store.sh`, and a stray `.env` that reappears in a checkout is refused by name (the straggler gates), never read. A host carrying a legacy `.env` migrates it with `bin/migrate-proxy-stage1.sh`; a fresh host runs `bin/bootstrap-store.sh`. The installer no longer writes any credential file — provisioning never touches the store.

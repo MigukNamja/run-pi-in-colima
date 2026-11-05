@@ -39,7 +39,10 @@ Work out, together with the user, the shell commands for:
 
   with your **list** command. In the prompt file the sentinel sits inside a Sandcastle **shell expression** — a leading `!` followed by the command in backticks — whose output is injected into the prompt before each run. Keep that `!` and the surrounding backticks; replace only the command between them, and **remove the `exit 1`** (leaving it keeps every run hard-failing). Then replace the `<view command — see .sandcastle/SETUP_ISSUE_TRACKER.md>` and `<close command — see .sandcastle/SETUP_ISSUE_TRACKER.md>` markers with your **view** and **close** commands.
 
-- **`.env.example`** — replace the `# TODO` block with the real env var(s) your tracker needs, then tell the user to set them in `.sandcastle/.env`.
+- **tracker credentials** — set the real env var(s) your tracker needs in
+  the credential-proxy store's forwards.env (`~/.sandcastle-secrets/forwards.env`,
+  0600, ADR-0020); names beyond the forwardable allowlist also need a
+  deliberate `FORWARDABLE_NAMES` change in `.sandcastle/forwards.mjs`.
 
 ## 4. Build the image
 

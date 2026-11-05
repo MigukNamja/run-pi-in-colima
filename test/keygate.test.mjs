@@ -43,13 +43,13 @@ const DF_AFK =
 const EPI = "#!/bin/sh\nexec \"$@\"\n";
 const MODELS = JSON.stringify({
   providers: {
-    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
-    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
-    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
   },
 });
 
-function sandbox(envContent) {
+function sandbox(envContent, storeOpts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "keygate-"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
@@ -88,6 +88,8 @@ function sandbox(envContent) {
   for (const mod of ["afklock.mjs", "afksync.mjs"]) {
     copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", mod), join(dir, ".sandcastle", mod));
   }
+  copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
+  copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
   const home = join(dir, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access", "package.json"), JSON.stringify({ name: "pi-web-access", version: "9.9.9" }) + "\n");
@@ -109,8 +111,26 @@ function sandbox(envContent) {
     ],
     { cwd: dir, env: { ...process.env, LIB: IMAGEBUILD, PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
-  if (typeof envContent === "string" && !/^TAILSCALE_AUTHKEY=/m.test(envContent)) {
-    envContent += "TAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n";
+  if (storeOpts.store !== null) {
+    const storeDir = join(home, ".sandcastle-secrets");
+    mkdirSync(storeDir, { recursive: true });
+    writeFileSync(
+      join(storeDir, "providers.json"),
+      JSON.stringify({
+        version: 1,
+        providers: {
+          greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY" },
+          kapitsa: { upstream: "https://api.kapitsa.invalid/v1", port: 8082, apiKeyEnv: "KAPITSA_API_KEY" },
+          tensorx: { upstream: "https://api.tensorx.invalid/v1", port: 8083, apiKeyEnv: "TENSORX_API_KEY" },
+        },
+      }, null, 2) + "\n",
+    );
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n");
+    chmodSync(join(storeDir, "provider-keys.env"), 0o600);
+    if (storeOpts.forwards !== null) {
+      writeFileSync(join(storeDir, "forwards.env"), storeOpts.forwards ?? "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n");
+      chmodSync(join(storeDir, "forwards.env"), 0o600);
+    }
   }
   setEnv(dir, envContent);
   return dir;
@@ -153,43 +173,45 @@ const npxLog = (dir) => (existsSync(join(dir, "npx.log")) ? readFileSync(join(di
 
 const CASES = [
   {
-    name: "missing GREENPT_API_KEY",
-    env: "GH_TOKEN=ghp_valid_token\n",
-    key: "GREENPT_API_KEY", reason: "missing",
+    name: "store absent (#357: launching fails closed)",
+    store: { store: null },
+    key: "no credential-proxy store at", reason: "bin/bootstrap-store.sh", extra: ["bin/migrate-proxy-stage1.sh", "the store is the one credential source (ADR-0020)"],
   },
   {
-    name: "quoted placeholder GREENPT_API_KEY (the bug the naive grep let through)",
-    env: 'GREENPT_API_KEY="PASTE_DEDICATED_GREENPT_KEY_HERE"\nGH_TOKEN=ghp_valid_token\n',
-    key: "GREENPT_API_KEY", reason: "placeholder",
+    name: "GH_TOKEN missing from the store's forwards.env",
+    store: { forwards: "TAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n" },
+    key: "GH_TOKEN", reason: "not supplied by", extra: ["add GH_TOKEN=value to", "the one source of the value in proxy mode (ADR-0020)"],
   },
   {
-    name: "missing GH_TOKEN",
-    env: "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n",
-    key: "GH_TOKEN", reason: "missing",
+    name: "provider key line pasted into .env (proxy mode is names-only)",
+    env: "GREENPT_API_KEY=sk_valid_key\n",
+    key: "GREENPT_API_KEY", reason: "in proxy mode the runner must never see these names", extra: ["keys belong in the credential-proxy store", "delete the line(s) from .sandcastle/.env"],
   },
   {
-    name: "padded+quoted placeholder GH_TOKEN",
-    env: 'GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=  "PASTE_DEDICATED_GREENPT_KEY_HERE"  \n',
-    key: "GH_TOKEN", reason: "placeholder",
+    name: "provider key value pasted into forwards.env (#343)",
+    store: { forwards: "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\nGREENPT_API_KEY=sk_valid_key\n" },
+    key: "GREENPT_API_KEY", reason: "provider key line(s) for [GREENPT_API_KEY] in", extra: ["nothing that names a provider key may ride the declared-name forward list", "provider keys never forward (ADR-0020)"],
   },
 ];
 
 for (const c of CASES) {
   for (const script of ["afk.sh", "tui.sh"]) {
     test(`refusal matrix / ${c.name} → ${script} refuses, build never invoked`, () => {
-      const dir = sandbox(c.env);
+      const dir = sandbox(c.env ?? null, c.store ?? {});
       try {
         const r = launch(dir, script);
         assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
         const line = refusalLine(r);
         assert.ok(line, "refusal must go to stderr as an ERROR line");
-        assert.ok(line.includes(c.key), `refusal must name the key: ${line}`);
+        assert.ok(line.includes(c.key), `refusal must name the violated gate: ${line}`);
         assert.ok(line.includes(c.reason), `refusal must state the reason (${c.reason}): ${line}`);
-        assert.ok(line.includes("unquoted"), `refusal must state the fix: ${line}`);
+        for (const frag of c.extra) {
+          assert.ok(line.includes(frag), `refusal must carry: ${frag}: ${line}`);
+        }
         assert.ok(line.includes("re-run"), `refusal must state the fix: ${line}`);
-        const secret = c.env.match(/ghp_valid_token|sk_valid_key/);
+        const secret = (c.env ?? c.store?.forwards ?? "").match(/ghp_valid_token|sk_valid_key/);
         if (secret) assert.ok(!r.stderr.includes(secret[0]) && !r.stdout.includes(secret[0]), "the value must never be echoed");
-        assert.deepEqual(npxLog(dir), [], "the image build must never be invoked on a bad .env");
+        assert.deepEqual(npxLog(dir), [], "the image build must never be invoked on a refused launch");
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -199,12 +221,13 @@ for (const c of CASES) {
 
 for (const c of CASES) {
   test(`refusal text is identical between the AFK and interactive launchers / ${c.name}`, () => {
-    const a = sandbox(c.env);
-    const t = sandbox(c.env);
+    const a = sandbox(c.env ?? null, c.store ?? {});
+    const t = sandbox(c.env ?? null, c.store ?? {});
     try {
       const la = launch(a, "afk.sh");
       const lt = launch(t, "tui.sh");
-      assert.equal(refusalLine(la), refusalLine(lt), "refusal wording must be single-sourced in the module");
+      const norm = (r) => (refusalLine(r) ?? "").replace(/keygate-[A-Za-z0-9]+\/home/g, "<FIXTURE>/home");
+      assert.equal(norm(la), norm(lt), "refusal wording must be single-sourced in the module");
       assert.match(refusalLine(la), /ERROR: /, "the module owns the refusal rendering in both launchers");
     } finally {
       rmSync(a, { recursive: true, force: true });
@@ -213,12 +236,38 @@ for (const c of CASES) {
   });
 }
 
+test("#126: an absent .env is FINE since #357 — the store is the one source, both launchers exec", () => {
+  for (const script of ["afk.sh", "tui.sh"]) {
+    const dir = sandbox(null);
+    try {
+      assert.ok(!existsSync(join(dir, ".sandcastle", ".env")), "the fixture ships no .env at all");
+      const r = launch(dir, script);
+      assert.equal(r.status, 0, `${script} must launch with no .env (the store's forwards.env is the one manifest): ${r.stderr}`);
+      assert.ok(!refusalLine(r), "no refusal for a store-only launch");
+      assert.deepEqual(npxLog(dir), [`--yes tsx .sandcastle/${script === "afk.sh" ? "main" : "tui"}.mts`], "the runner is exec'd");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("#357: a stray .env from the pre-#357 era is the user's file — names-only lines pass, valued provider lines refuse, values never echoed", () => {
+  const dir = sandbox("GH_TOKEN=\nTAILSCALE_AUTHKEY=\n");
+  try {
+    const r = launch(dir, "afk.sh");
+    assert.equal(r.status, 0, `a names-only .env must not refuse the launch: ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for the de-keyed legacy file");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 const MODELS_EMPTY_ZETA = JSON.stringify({
   providers: {
-    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
-    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
-    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
     zeta: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
   },
 });
@@ -226,23 +275,23 @@ const MODELS_EMPTY_ZETA = JSON.stringify({
 const MODELS_EMPTY_GREENPT = JSON.stringify({
   providers: {
     greenpt: { baseUrl: "https://example.invalid", apiKey: "", models: [] },
-    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
-    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
   },
 });
 
 const MODELS_SOFT_SHAPES = JSON.stringify({
   providers: {
-    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
-    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
-    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
     zeta: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
     omega: { baseUrl: "https://example.invalid", models: [] },
   },
 });
 
 test("#113: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at run start)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
@@ -263,7 +312,7 @@ test("#113: empty-string apiKey on a third provider refuses BEFORE any build (re
 });
 
 test("#113: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
     const r = launch(dir, "afk.sh");
@@ -278,7 +327,7 @@ test("#113: empty-string apiKey on an expected provider refuses with the empty-s
 });
 
 test("#113: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
@@ -293,7 +342,7 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
 
 
 test("#124: empty-string apiKey on a third provider refuses BEFORE any build (red: it baked and failed at TUI start)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_ZETA);
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
@@ -314,7 +363,7 @@ test("#124: empty-string apiKey on a third provider refuses BEFORE any build (re
 });
 
 test("#124: empty-string apiKey on an expected provider refuses with the empty-string message, not the three-way drift one", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_EMPTY_GREENPT);
     const r = launch(dir, "tui.sh");
@@ -329,7 +378,7 @@ test("#124: empty-string apiKey on an expected provider refuses with the empty-s
 });
 
 test("#124: keyless sentinel and absent-field providers stay non-fatal — gate passes, runner execs", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS_SOFT_SHAPES);
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
@@ -343,9 +392,10 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
 });
 
 
-test("#126: a non-0600 .env refuses the launch at BOTH launchers (was warn-only, #114)", () => {
+test("#126: a non-0600 .env (the user's stray file) still refuses the launch at BOTH launchers (was warn-only, #114)", () => {
   for (const script of ["afk.sh", "tui.sh"]) {
-    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    const dir = sandbox(null);
+    writeFileSync(join(dir, ".sandcastle", ".env"), "GH_TOKEN=\n");
     try {
       chmodSync(join(dir, ".sandcastle", ".env"), 0o644);
       const r = launch(dir, script);
@@ -362,9 +412,10 @@ test("#126: a non-0600 .env refuses the launch at BOTH launchers (was warn-only,
 });
 
 test("#126: the two launchers' 0600 refusals are word-identical (module-owned, cannot drift)", () => {
-  const env = "GREENPT_API_KEY=sk_valid_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n";
-  const a = sandbox(env);
-  const t = sandbox(env);
+  const a = sandbox(null);
+  const t = sandbox(null);
+  writeFileSync(join(a, ".sandcastle", ".env"), "GH_TOKEN=\n");
+  writeFileSync(join(t, ".sandcastle", ".env"), "GH_TOKEN=\n");
   try {
     chmodSync(join(a, ".sandcastle", ".env"), 0o644);
     chmodSync(join(t, ".sandcastle", ".env"), 0o644);
@@ -381,17 +432,17 @@ test("#126: the two launchers' 0600 refusals are word-identical (module-owned, c
 });
 
 
-test("#219: missing TAILSCALE_AUTHKEY refuses bin/tui.sh BEFORE any build — value never echoed", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+test("#219/#357: missing TAILSCALE_AUTHKEY from the store's forwards.env refuses bin/tui.sh BEFORE any build — value never echoed", () => {
+  const dir = sandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
   try {
-    setEnv(dir, "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), "stale\n");
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 1, `expected refusal, got rc=${r.status}; stderr: ${r.stderr}`);
     const line = refusalLine(r);
     assert.ok(line, "refusal must go to stderr as an ERROR line");
-    assert.match(line, /TAILSCALE_AUTHKEY is missing from/);
-    assert.match(line, /paste the real key/);
+    assert.match(line, /TAILSCALE_AUTHKEY is required for this launch but not supplied by .*forwards\.env/);
+    assert.match(line, /add TAILSCALE_AUTHKEY=value to/);
+    assert.match(line, /the one source of the value in proxy mode \(ADR-0020\)/);
     assert.match(line, /re-run/, "refusal must state the fix");
     const dlog = existsSync(join(dir, "docker.log")) ? readFileSync(join(dir, "docker.log"), "utf8") : "";
     assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on a missing launcher key: ${dlog}`);
@@ -401,8 +452,8 @@ test("#219: missing TAILSCALE_AUTHKEY refuses bin/tui.sh BEFORE any build — va
   }
 });
 
-test("#219: the SAME .env launches bin/afk.sh — the key is required by the tui launcher alone (D5)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+test("#219/#357: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh — the key is required by the tui launcher alone (D5)", () => {
+  const dir = sandbox(null, { forwards: "GH_TOKEN=ghp_valid_token\n" });
   try {
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `afk.sh must launch without TAILSCALE_AUTHKEY: ${r.stderr}`);
@@ -415,7 +466,7 @@ test("#219: the SAME .env launches bin/afk.sh — the key is required by the tui
 
 
 test("valid keys → afk.sh passes the gate and execs the runner (no build)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -427,7 +478,7 @@ test("valid keys → afk.sh passes the gate and execs the runner (no build)", ()
 });
 
 test("valid keys → tui.sh passes the gate and execs the runner (no build)", () => {
-  const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+  const dir = sandbox(null);
   try {
     const r = launch(dir, "tui.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -437,23 +488,6 @@ test("valid keys → tui.sh passes the gate and execs the runner (no build)", ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test("#126: an absent .env refuses the launch at BOTH launchers with the module's absent-file wording", () => {
-  const expected = /missing — copy \.sandcastle\/\.env\.example/;
-  for (const script of ["afk.sh", "tui.sh"]) {
-    const dir = sandbox(null);
-    try {
-      const r = launch(dir, script);
-      assert.equal(r.status, 1, `${script} must refuse without .env`);
-      assert.match(refusalLine(r), expected);
-      assert.match(refusalLine(r), /re-run/, "the refusal must state the fix");
-      assert.deepEqual(npxLog(dir), [], "no build on a missing .env");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-});
-
 
 function templateBody() {
   return readFileSync(TPL_TUI_SH, "utf8");
@@ -490,30 +524,32 @@ test("committed bin/tui.sh stays byte-identical to the RENDERED installer templa
   }
 });
 
-test("template + committed launcher: gate module sourced via the shared preflight, every copied key required, naive grep gone", () => {
+test("template + committed launcher: the no-arg shared preflight gates via the module — the store owns the names (#357), naive grep gone", () => {
   const body = templateBody();
   const live = readFileSync(TUI_SH, "utf8");
   const lib = readFileSync(LAUNCHERLIB, "utf8");
-  assert.match(body, /launcher_preflight __PROVIDER_KEY_NAMES__/, "the template must hand the rendered names to the shared preflight");
+  assert.match(body, /^launcher_preflight$/m, "the template must call the shared preflight with no arguments (the store derives the names, #357)");
+  assert.ok(!/__PROVIDER_KEY_NAMES__/.test(body), "the template must not receive a key-name render arg (#357)");
   assert.ok(!body.includes("launcher_preflight GREENPT_API_KEY"), "the template must not hardcode the credential-name list");
-  assert.match(lib, /env_require_provider_keys "\$ENVF" "\$@"/, "the shared preflight requires every caller-named key");
-  assert.match(lib, /env_assert_key_agreement "\$MODELS" "\$@"/, "the shared preflight calls the module-owned agreement check (#126)");
-  assert.match(live, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the committed launcher must carry the rendered names");
-  assert.match(live, /env_require_launch_credential "\$ENVF" TAILSCALE_AUTHKEY/, "the committed launcher must declare the launcher-scoped TAILSCALE_AUTHKEY gate, mode-aware (#219 D3; store-supplied in proxy mode since #337)");
+  assert.match(lib, /env_assert_key_agreement "\$MODELS"/, "the shared preflight calls the module-owned agreement check (#126)");
+  assert.match(live, /^launcher_preflight$/m, "the committed launcher must call the no-arg shared preflight");
+  assert.match(live, /env_require_launch_credential "\$ENVF" TAILSCALE_AUTHKEY/, "the committed launcher must declare the launcher-scoped TAILSCALE_AUTHKEY gate, store-supplied since #357");
   assert.match(lib, /source bin\/lib\/envcheck\.sh/, "the shared preflight must source the gate module");
   assert.match(lib, /env_check_permissions "\$ENVF"/, "the shared preflight must gate permissions via the module (#126)");
-  assert.match(lib, /env_require_key "\$ENVF" GH_TOKEN/, "the shared preflight must keep GH_TOKEN's separate byte-identical refusal");
+  assert.match(lib, /env_require_forward "\$FWD" GH_TOKEN/, "the shared preflight keeps GH_TOKEN's separate byte-identical refusal, store-shaped (#357)");
   for (const [name, src] of [["template", body], ["committed tui.sh", live], ["launcherlib.sh", lib]]) {
     assert.ok(!src.includes("for k in"), `${name} must not keep the die-on-first key loop (#126: collect-all + separate GH_TOKEN)`);
     assert.ok(!src.includes("grep -q '^GREENPT_API_KEY"), `${name} must not carry the naive grep`);
     assert.ok(!src.includes("has no key"), `${name} must not carry the old warn-only block`);
+    assert.ok(!src.includes("env_require_provider_keys"), `${name} must not carry the deleted .env provider gate (#357)`);
   }
 });
 
-test("committed bin/afk.sh (the other adapter) also requires every copied key via the module", () => {
+test("committed bin/afk.sh (the other adapter) also calls the no-arg shared preflight (#357)", () => {
   const src = readFileSync(AFK_SH, "utf8");
-  assert.match(src, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/);
-  assert.match(readFileSync(LAUNCHERLIB, "utf8"), /env_require_key "\$ENVF" GH_TOKEN/);
+  assert.match(src, /^launcher_preflight$/m);
+  assert.ok(!src.includes("launcher_preflight "), "the AFK launcher passes no names — the store derives them (#357)");
+  assert.match(readFileSync(LAUNCHERLIB, "utf8"), /env_require_forward "\$FWD" GH_TOKEN/);
   assert.ok(!src.includes("for k in"), "no die-on-first key loop in the AFK launcher (#126)");
 });
 
@@ -522,7 +558,7 @@ test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin 
     ["stale stamp (foreign template hash)", DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64))],
     ["missing stamp (pre-stamp installer render)", DF.replace(stamp("Dockerfile.tpl"), "")],
   ]) {
-    const dir = sandbox("GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\n");
+    const dir = sandbox(null);
     try {
       writeFileSync(join(dir, ".sandcastle", "Dockerfile"), content);
       const r = launch(dir, "tui.sh");

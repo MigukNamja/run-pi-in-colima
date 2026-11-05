@@ -18,12 +18,12 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
   for (const name of declared) {
     if (typeof name !== "string" || !NAME_SHAPE_RE.test(name)) {
       throw new ProxyConfigError(
-        `.sandcastle/.env declares an unparsable name (${JSON.stringify(name)}) — each manifest line is NAME= with an empty value in proxy mode; fix the line or remove it`,
+        `the declared forward list carries an unparsable name (${JSON.stringify(name)}) — each declared name is a NAME-shaped env identifier; fix the name or remove it`,
       );
     }
     if (AMBIENT_DENYLIST.has(name)) {
       throw new ProxyConfigError(
-        `.sandcastle/.env declares ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove the line from the manifest`,
+        `the declared forward list carries ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove it from the declared list`,
       );
     }
     declaredList.push(name);
@@ -34,7 +34,7 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
     if (Object.hasOwn(forwards, name) && !excluded.has(name)) {
       if (!forwards[name]) {
         throw new ProxyConfigError(
-          `${name} is declared and supplied with an empty value — fill ${name}=value in the store's forwards.env, or remove the name from both it and .sandcastle/.env`,
+          `${name} is declared and supplied with an empty value — fill ${name}=value in the store's forwards.env, or remove the name from it`,
         );
       }
       forwarded[name] = forwards[name];
@@ -57,7 +57,7 @@ export function loadForwards(opts = {}) {
   for (const [k, v] of Object.entries(forwards)) {
     if (!v) {
       throw new ProxyConfigError(
-        `${file}: ${k} has an empty value — a declared forward must carry its value in ${file} (add ${k}=value there, or remove the ${k}= line from it and from .sandcastle/.env)`,
+        `${file}: ${k} has an empty value — a declared forward must carry its value in ${file} (add ${k}=value there, or remove the ${k}= line)`,
       );
     }
   }

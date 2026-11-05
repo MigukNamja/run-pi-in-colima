@@ -64,25 +64,29 @@ launcher_stage_name() {
 
 launcher_preflight() {
   ENVF=.sandcastle/.env MODELS=.sandcastle/models.json
-  local PROXY_STORE_DIR="${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"
+  local PROXY_STORE_DIR
+  PROXY_STORE_DIR="$(env_proxy_store_dir)"
+  local FWD="$PROXY_STORE_DIR/forwards.env"
   command -v docker >/dev/null 2>&1 || launcher_die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
   docker info >/dev/null 2>&1 || launcher_die "docker daemon unreachable — is colima running? (colima start)"
   nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/${BASH_SOURCE[1]##*/}"
-  env_check_permissions "$ENVF"
-  if [[ -f "$PROXY_STORE_DIR/providers.json" ]]; then
-    node .sandcastle/proxylifecycle.mjs check --store-dir "$PROXY_STORE_DIR" \
-      || launcher_die "credential-proxy store invalid at $PROXY_STORE_DIR — re-run bin/migrate-proxy-stage1.sh (it repairs or rebuilds the store)"
-    env_refuse_proxy_provider_env_entries "$ENVF" "$MODELS" "$@"
-    env_refuse_proxy_valued_nonprovider_entries "$ENVF" "$PROXY_STORE_DIR/forwards.env" "$@"
-    env_refuse_proxy_provider_forward_entries "$PROXY_STORE_DIR/forwards.env" "$@"
-    env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN
-  else
-    env_require_provider_keys "$ENVF" "$@"
-    env_require_key "$ENVF" GH_TOKEN
-    env_assert_key_agreement "$MODELS" "$@"
-    env_warn_legacy_provider_keys "$ENVF" "$@"
+  if [[ ! -f "$PROXY_STORE_DIR/providers.json" ]]; then
+    launcher_die "no credential-proxy store at $PROXY_STORE_DIR — the store is the one credential source (ADR-0020). Fresh host: run bin/bootstrap-store.sh (it prompts for the keys and writes the store, 0600, outside the repo). Host with an old .sandcastle/.env: run bin/migrate-proxy-stage1.sh. Then re-run."
   fi
-  env_check_forward_names "$ENVF" "$PROXY_STORE_DIR/forwards.env" ${FORWARD_EXCLUDE:-}
+  node .sandcastle/proxylifecycle.mjs check --store-dir "$PROXY_STORE_DIR" \
+    || launcher_die "credential-proxy store invalid at $PROXY_STORE_DIR — re-run bin/migrate-proxy-stage1.sh (it repairs or rebuilds the store)"
+  if [[ -f "$ENVF" ]]; then
+    env_check_permissions "$ENVF"
+  fi
+  local PROVIDER_KEYS
+  PROVIDER_KEYS="$(env_store_provider_key_names "$PROXY_STORE_DIR/providers.json")" \
+    || launcher_die "cannot read the provider key names from $PROXY_STORE_DIR/providers.json — re-run bin/migrate-proxy-stage1.sh (it validates or rebuilds the store), then re-run."
+  env_refuse_proxy_provider_env_entries "$ENVF" "$MODELS" $PROVIDER_KEYS
+  env_refuse_proxy_valued_nonprovider_entries "$ENVF" "$FWD" $PROVIDER_KEYS
+  env_refuse_proxy_provider_forward_entries "$FWD" $PROVIDER_KEYS
+  env_require_forward "$FWD" GH_TOKEN
+  env_check_forward_names "$ENVF" "$FWD"
+  env_assert_key_agreement "$MODELS"
 }
 
 env_require_launch_credential() {

@@ -52,7 +52,7 @@
 # errored-turn exit deferred until after that sync (#198: without it, every
 # regeneration stripped the wiring — 6d55f9e turned main red). No other
 # machinery (ADR-0003). Init runs in a scratch dir and its own
-# files are copied in: the §6 .env gate creates .sandcastle/ before
+# files are copied in: the §6 key gate creates .sandcastle/ before
 # provisioning and stock scaffold refuses when that directory exists, so
 # in-repo init is impossible by design (the §4 fallback, made deterministic).
 # The AFK image (sandcastle:<repo>-afk) is built from Dockerfile.afk = init's
@@ -63,11 +63,12 @@
 # .image-build-hash-afk) then the headless queue run. The installer owns the
 # install-time build (both images); the launcher owns the run-time rebuild.
 #
-# Keys (docs/specs/install-refactor.md §6, copy-all per #91): .sandcastle/.env is the
-# ONLY source. The installer writes it once from the canonical template
-# (0600, gitignored) and validates it BEFORE provisioning anything: every
-# key the copied providers declare (derived from models.json by the parse
-# owner) plus GH_TOKEN are required — every provisioning ships the AFK slice
+# Keys (docs/specs/install-refactor.md §6): the credential-proxy store
+# (~/.sandcastle-secrets, ADR-0020) is the ONLY source. The store is written
+# once by bin/bootstrap-store.sh (0600, outside the repo) and the key gate
+# validates it before provisioning when it is live: every provider key the
+# copied providers declare (derived from models.json by the parse owner)
+# plus GH_TOKEN — every provisioning ships the AFK slice
 # (github-issues tracker + bin/afk.sh). Host env values are NEVER inherited
 # — both runner boundaries delete these vars from the process environment.
 #
@@ -100,9 +101,10 @@
 #          all your pi skills and agent definitions work (ADR-0009)) and
 #          bin/tui.sh (launcher). Re-running with new
 #          --model/--thinking rewrites both — no image rebuild needed.
-#   4. .sandcastle/.env: the gate creates it from the canonical template with
-#      EMPTY values (0600, gitignored) and refuses to provision until the keys
-#      are real — run 1 writes the template, run 2 provisions.
+#   4. Key gate: validates the credential-proxy store when it is live
+#      (bin/bootstrap-store.sh writes it, 0600, outside the repo); absent,
+#      provisioning continues and bin/tui.sh / bin/afk.sh refuse to launch
+#      until the store exists.
 #   5. Build BOTH images (sandcastle docker build-image) + smoke-test pi inside
 #      each — skipped automatically when an image's inputs (its Dockerfile and
 #      the entrypoint script) did not change since the last successful build
@@ -188,7 +190,7 @@ while [[ $# -gt 0 ]]; do
     --template)        need_value "$@"; TEMPLATE="$2"; shift 2 ;;
     --issue-tracker)   need_value "$@"; TRACKER="$2"; shift 2 ;;
     --gh-cli|--greenpt-key|--use-host-key)
-                       die "$1 was removed — gh is baked into the image and keys come only from .sandcastle/.env (docs/specs/install-refactor.md)" ;;
+                       die "$1 was removed — gh is baked into the image and keys come only from the credential-proxy store (docs/specs/install-refactor.md)" ;;
     --afk)             die "--afk was removed (#24): one installer run provisions both slices (interactive + AFK) — re-run without it. The mode choice is bin/tui.sh vs bin/afk.sh at run time." ;;
     --skip-build)      SKIP_BUILD=1; shift ;;
     --clean)           CLEAN=1; shift ;;
@@ -413,11 +415,11 @@ Both slices:
     only when its own inputs (Dockerfile[.afk] or entrypoint.sh) changed, or
     the host's pi versions drifted (ADR-0010 re-pin at launch; ADR-0007:
     config is mounted, not baked — provider/advisor edits never rebuild).
-  - Keys come only from .sandcastle/.env (every key the copied providers
-    declare, plus GH_TOKEN — 0600, gitignored). Host env values are never
-    inherited.
+  - Keys come only from the credential-proxy store (~/.sandcastle-secrets,
+    ADR-0020 — every key the copied providers declare, plus GH_TOKEN; 0600,
+    outside the repo). Host env values are never inherited.
   - The container's ONE git credential is the repo-scoped fine-grained PAT
-    (GH_TOKEN from .sandcastle/.env) over HTTPS (ADR-0012): the credential
+    (GH_TOKEN from the store's forwards.env) over HTTPS (ADR-0012): the credential
     helper + SSH→HTTPS URL rewrites are baked into the images. Nothing
     account-wide rides along — keep the PAT scoped to this repo only.
   - You still review and push deliberately — the review step is procedural

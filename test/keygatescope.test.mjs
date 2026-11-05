@@ -77,13 +77,12 @@ test("an account-wide token is named, explained, and repaired in the output — 
   assert.ok(!/gh[opsu]_[A-Za-z0-9]{10,}/.test(r.out), "no token-SHAPED string is echoed — the prefix alone is the point");
 });
 
-test("the template asks for a fine-grained PAT and states why a token is still needed", async () => {
+test("the README security posture asks for a fine-grained PAT and states why a token is still needed (#357: the .env.example template is gone)", async () => {
   const { readFileSync } = await import("node:fs");
-  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "envexample.sh"), "utf8");
-  assert.match(tpl, /FINE-GRAINED PAT/);
-  assert.match(tpl, /Issues = Read and write, Contents = Read AND write \(git push\)/);
-  assert.match(tpl, /Actions = Read-only/, "workflow runs are readable from the sandbox (#138, #139)");
-  assert.match(tpl, /the only credential the sandbox holds/, "ADR-0012: the PAT is the ONE credential — git rides it too");
+  const readme = readFileSync(resolve(ROOT, "README.md"), "utf8");
+  assert.match(readme, /fine-grained PAT/);
+  assert.match(readme, /issues:read-write \+\s*contents:read-write \(git push\) \+ actions:read/, "the exact permission set (#138, #139)");
+  assert.match(readme, /the\s*sandbox's ONE credential/, "ADR-0012: the PAT is the ONE credential — git rides it too");
 });
 
 test("the README token bullet names the repository selection — the half the installer cannot see (#140)", async () => {
@@ -99,14 +98,14 @@ test("the README token bullet names the repository selection — the half the in
   );
 });
 
-test("the template's selection line is pinned so it cannot disappear in a reword (#140 regression pin)", async () => {
+test("the README's selection line is pinned so it cannot disappear in a reword (#140 regression pin, #357 retarget)", async () => {
   const { readFileSync } = await import("node:fs");
-  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "envexample.sh"), "utf8");
+  const readme = readFileSync(resolve(ROOT, "README.md"), "utf8");
   assert.match(
-    tpl,
-    /Repository access: only this repository/,
-    "the .env.example template must keep naming the repository selection — the README " +
-      "assertion is the red-first half of #140; this pin is green by construction and " +
-      "exists so a later reword cannot silently drop the line",
+    readme,
+    /Only select repositories → this repo/,
+    "the security-posture bullet must keep naming the repository selection — the installer " +
+      "classifies the token's kind but cannot see the selection, so the instruction is " +
+      "where the requirement has to survive (#140)",
   );
 });

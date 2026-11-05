@@ -9,7 +9,7 @@ CHIEF_AUDIT="$CHIEF_LOGS_DIR/chief-audit.log"
 CHIEF_PROXY_LOG="$CHIEF_LOGS_DIR/chief-proxy.log"
 CHIEF_PROXY_MODULE="$CHIEF_ROOT/bin/lib/chief-proxy.mjs"
 CHIEF_DOCKERFILE="$CHIEF_ROOT/Dockerfile.chief"
-CHIEF_ENVF="${CHIEF_ROOT}/.sandcastle/.env"
+CHIEF_ENVF="${CHIEF_PROXY_STORE_DIR:-${HOME}/.sandcastle-secrets}/forwards.env"
 CHIEF_MODELS="${CHIEF_ROOT}/.sandcastle/models.json"
 CHIEF_IMAGE="${CHIEF_IMAGE:-sandcastle-chief:v1}"
 CHIEF_HASH_FILE="$CHIEF_STATE_DIR/image-hash"
@@ -94,11 +94,11 @@ chief_audit() { # chief_audit ACTION_CLASS TARGET DECISION [ORIGIN]
   fi
 }
 
-# ─── The .env value loader (ADR-0002: values come ONLY from the gate file)
+# ─── The forward value loader (ADR-0002: values come ONLY from the store's forwards.env)
 chief_env_get() { # chief_env_get KEY — normalized value (quotes stripped once)
   local key="$1" line value
   if [[ -e $CHIEF_ENVF && ! -r $CHIEF_ENVF ]]; then
-    chief_die "$CHIEF_ENVF is not readable — fix its permissions (0600, gitignored), then re-run."
+    chief_die "$CHIEF_ENVF is not readable — fix its permissions (0600), then re-run."
   fi
   line="$(grep -E "^${key}=" "$CHIEF_ENVF" 2>/dev/null | head -n 1 || true)"
   value="${line#*=}"
@@ -107,29 +107,6 @@ chief_env_get() { # chief_env_get KEY — normalized value (quotes stripped once
     value="${value:1:${#value}-2}"
   fi
   printf '%s' "$value"
-}
-
-# chief_provider_key_names — the key names models.json references. ONE owner
-# (#59 pattern): the container's -e set derives from the same references the
-chief_provider_key_names() {
-  command -v node >/dev/null 2>&1 || chief_die "node not found — the chief launcher needs node (it runs the proxy and the models.json walk); install node (https://nodejs.org), then re-run."
-  [[ -f $CHIEF_MODELS ]] || chief_die "$CHIEF_MODELS missing — run bin/init-repo.sh to provision, then re-run."
-  node --input-type=module -e '
-    import { readFileSync } from "node:fs";
-    const models = JSON.parse(readFileSync(process.argv[1], "utf8"));
-    const names = new Set();
-    const walk = (o) => {
-      if (!o || typeof o !== "object") return;
-      for (const v of Object.values(o)) {
-        if (typeof v === "string") {
-          const m = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(v.trim());
-          if (m) names.add(m[1]);
-        } else if (v && typeof v === "object") walk(v);
-      }
-    };
-    walk(models);
-    console.log([...names].sort().join("\n"));
-  ' "$CHIEF_MODELS"
 }
 
 chief_preflight() {
@@ -141,20 +118,11 @@ chief_preflight() {
 
   source "$CHIEF_ROOT/bin/lib/envcheck.sh" || chief_die "bin/lib/envcheck.sh missing — run bin/init-repo.sh to provision, then re-run."
   env_check_permissions "$CHIEF_ENVF"
-  local key_names keys=""
-  key_names="$(chief_provider_key_names)" || chief_die "models.json unreadable as JSON — repair $CHIEF_MODELS, then re-run."
-  if [[ -n $key_names ]]; then
-    while IFS= read -r k; do [[ -n $k ]] && keys+=" $k"; done <<<"$key_names"
-    # shellcheck disable=SC2086
-    env_require_provider_keys "$CHIEF_ENVF" $keys
-    env_assert_key_agreement "$CHIEF_MODELS" $keys
-  fi
-
-  env_require_launcher_keys "$CHIEF_ENVF" TAILSCALE_AUTHKEY
+  env_require_forward "$CHIEF_ENVF" TAILSCALE_AUTHKEY
 
   CHIEF_SOCKET_PATH="${CHIEF_SOCKET_PATH:-$(chief_env_get HERDR_SOCKET_PATH)}"
   CHIEF_SOCKET_PATH="${CHIEF_SOCKET_PATH:-${HERDR_SOCKET_PATH:-}}"
-  [[ -n $CHIEF_SOCKET_PATH ]] || chief_die "herdr socket path unresolved — set HERDR_SOCKET_PATH in .sandcastle/.env (or the environment) to herdr.sock's absolute path, then re-run."
+  [[ -n $CHIEF_SOCKET_PATH ]] || chief_die "herdr socket path unresolved — set CHIEF_SOCKET_PATH (or HERDR_SOCKET_PATH) in the environment to herdr.sock's absolute path, then re-run."
   [[ -S $CHIEF_SOCKET_PATH || "${CHIEF_DOCKER_INFO_SKIP:-0}" == 1 ]] || chief_warn "no socket at $CHIEF_SOCKET_PATH yet — the proxy starts fail-closed if it never appears."
 }
 
@@ -280,15 +248,6 @@ chief_docker_run_args() {
     -e "CHIEF_FORCE_RESEED=${chief_force_reseed:-0}"
     -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
   )
-  local k key_names
-  key_names="$(chief_provider_key_names)" \
-    || chief_die "provider key-name walk failed — check node and $CHIEF_MODELS, then re-run."
-  if [[ -n $key_names ]]; then
-    while IFS= read -r k; do
-      [[ -n $k ]] || continue
-      args+=(-e "$k=$(chief_env_get "$k")")
-    done <<<"$key_names"
-  fi
   args+=("$CHIEF_IMAGE")
   printf '%s\n' "${args[@]}"
 }

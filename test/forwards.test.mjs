@@ -265,14 +265,14 @@ test("planEnv: static contract — both runners wire planEnv after the proxy lif
     } else {
       assert.ok(/delete process\.env\.GREENPT_API_KEY/.test(text), `${file} lost the literal floor deletes`);
     }
-    const dieAt = text.indexOf(".sandcastle/.env");
+    const dieAt = text.indexOf("no forwards in the credential-proxy store");
     const forwardsAt = text.indexOf("await loadForwards");
     const planAt = text.indexOf("= planEnv(");
     const lifecycleAt = text.indexOf("await startProxyLifecycle()");
     const deleteAt = text.indexOf(`for (const name of ${plan}.toDelete) delete process.env[name];`);
     const envAt = text.indexOf(envLine);
     assert.ok(dieAt > -1 && dieAt < lifecycleAt, `${file}: the missing-manifest die must fail fast before the proxy lifecycle starts (process.exit would leak a running proxy)`);
-    assert.ok(forwardsAt > dieAt && planAt > forwardsAt, `${file}: the plan must be derived from the manifest and the forwards`);
+    assert.ok(dieAt > forwardsAt && planAt > forwardsAt, `${file}: the plan must be derived from the manifest and the forwards`);
     assert.ok(lifecycleAt > planAt, `${file}: the lifecycle must start after the plan (the advisor's fail-fast ordering)`);
     assert.ok(deleteAt > lifecycleAt, `${file}: the ambient delete must follow the plan and bracket only the sandbox window`);
     assert.ok(envAt > deleteAt, `${file}: the sandbox env must consume ${plan}.forwarded`);

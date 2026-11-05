@@ -56,3 +56,7 @@ The kind taxonomy and its source of truth are unchanged: `github_pat_` = fine-gr
 - **One credential to rotate.** Host-side key rotation (docs/specs/deploy-key-rotation.md) is moot for the sandbox; the PAT is rotated on the token page and pasted into `.sandcastle/.env` — a value swap, no key material, no registration ceremony.
 - **AFK smoke test now proves the credential wiring.** `bin/afk.sh`'s post-build smoke test runs the helper matrix inside the image (github.com answered, foreign hosts silent, helper registered, rewrites present) — the integration gate the offline suite cannot perform.
 - **The ADR-0008 record stands.** It is retained unmodified below its supersession banner; this ADR is the correction, not an erasure.
+
+## Amendment (2026-11-05, #357): the PAT's carrier is the store's forwards.env
+
+`.sandcastle/.env` is deleted; `GH_TOKEN` lives in the credential-proxy store's `forwards.env` (`~/.sandcastle-secrets/forwards.env`, 0600, ADR-0020) and reaches the container through the same forwards chain as every other supplied value. Rotation is unchanged in kind: a value swap in `forwards.env`.

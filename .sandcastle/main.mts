@@ -1,10 +1,10 @@
 import { run, pi } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
-import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 
 delete process.env.GREENPT_API_KEY;
@@ -30,19 +30,16 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
-if (!existsSync(".sandcastle/.env")) {
-  console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.");
+const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
+if (!Object.keys(AFK_FORWARDS).length) {
+  console.error("ERROR: no forwards in the credential-proxy store (" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, "forwards.env") + ") — the store is the one credential source (ADR-0020); run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then re-run bin/afk.sh.");
   process.exit(1);
 }
-const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
 const AFK_PLAN = planEnv({
-  declared: Object.keys(parseEnvText(readFileSync(".sandcastle/.env", "utf8"))),
+  declared: Object.keys(AFK_FORWARDS),
   forwards: AFK_FORWARDS,
   exclude: ["TAILSCALE_AUTHKEY"],
 });
-if (AFK_PLAN.undeclared.length) {
-  console.error("credential-proxy: dropping " + AFK_PLAN.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
-}
 const PROXY = await startProxyLifecycle();
 const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];

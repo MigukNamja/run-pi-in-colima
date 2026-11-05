@@ -117,20 +117,16 @@ for (const flag of ["--afk", "--gh-cli", "--greenpt-key", "--use-host-key"]) {
   });
 }
 
-test("#194 a fresh repo gets the §6 gate artifacts and NOTHING else (fail-closed provisioning)", () => {
+test("#194 a fresh repo gets the §6 gate artifacts and NOTHING else (fail-closed provisioning; #357: no credential template is ever written)", () => {
   const repo = fixtureRepo();
   const home = fakeHome();
   try {
     const { status, stderr } = runInstaller([repo], { home });
-    assert.notEqual(status, 0, "empty keys must refuse");
-    assert.match(stderr, /provider key\(s\) missing or placeholder/, "the refusal is the validation matrix's");
+    assert.notEqual(status, 0, "a scrubbed PATH must refuse — docker is the ladder terminus");
+    assert.match(stderr, /docker CLI not found/, "the key gate warns-and-continues with no store (#357); the refusal is the docker probe's");
     const envPath = join(repo, ".sandcastle", ".env");
-    assert.ok(existsSync(envPath), "the template .env must exist");
-    assert.equal(statSync(envPath).mode & 0o777, 0o600, ".env must be 0600");
-    const envBody = readFileSync(envPath, "utf8");
-    assert.match(envBody, /^GREENPT_API_KEY=$/m);
-    assert.match(envBody, /^GH_TOKEN=$/m);
-    assert.ok(existsSync(join(repo, ".sandcastle", ".env.example")), ".env.example written");
+    assert.ok(!existsSync(envPath), "#357: the installer never creates .env — the store is the one credential source (write-once, never write-first)");
+    assert.ok(!existsSync(join(repo, ".sandcastle", ".env.example")), "#357: .env.example is retired repo-wide — no example credential file ships");
     assert.ok(existsSync(join(repo, ".sandcastle", ".gitignore")), "gate .gitignore written in ENV_DIR");
     for (const absent of ["Dockerfile", "Dockerfile.afk", "tui.mts", "main.mts", "SETUP_ISSUE_TRACKER.md"]) {
       assert.ok(!existsSync(join(repo, ".sandcastle", absent)), `nothing else provisioned on refusal (${absent})`);

@@ -35,11 +35,11 @@ await run({
 
 const EXPECTED_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
-import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 
 delete process.env.GREENPT_API_KEY;
@@ -66,19 +66,16 @@ export const template = true;
 
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
-if (!existsSync(".sandcastle/.env")) {
-  console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.");
+const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
+if (!Object.keys(AFK_FORWARDS).length) {
+  console.error("ERROR: no forwards in the credential-proxy store (" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, "forwards.env") + ") — the store is the one credential source (ADR-0020); run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then re-run bin/afk.sh.");
   process.exit(1);
 }
-const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
 const AFK_PLAN = planEnv({
-  declared: Object.keys(parseEnvText(readFileSync(".sandcastle/.env", "utf8"))),
+  declared: Object.keys(AFK_FORWARDS),
   forwards: AFK_FORWARDS,
   exclude: ["TAILSCALE_AUTHKEY"],
 });
-if (AFK_PLAN.undeclared.length) {
-  console.error("credential-proxy: dropping " + AFK_PLAN.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
-}
 const PROXY = await startProxyLifecycle();
 const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
@@ -273,12 +270,12 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
       "the mkdirSync must precede the docker( mount construction — resolveUserMounts fails closed on a missing hostPath, killing the run before the queue's first iteration (the #358 defect's shape)");
     assert.ok(main.indexOf("queueResult = await runQueue({") > mkdirAt,
       "the mkdirSync must precede the runQueue call too — docker() evaluates while building runQueue's argument");
-    assert.match(main, /import \{ existsSync, mkdirSync, readFileSync \} from "node:fs";/,
-      "mkdirSync rides the existing node:fs import — no new dependency");
+    assert.match(main, /import \{ existsSync, mkdirSync \} from "node:fs";/,
+      "mkdirSync rides the existing node:fs import — no new dependency (#357: readFileSync left with the .env manifest read)");
     const slice = readFileSync(MODULE, "utf8");
     assert.ok(slice.includes("'mkdirSync(resolve(import.meta.dirname, \"..\", \".sandcastle\", \"outbox\"), { recursive: true });'"),
       "the pass verification must pin the creation line — a provisioned runner that loses the mkdir fails provisioning loudly, same mechanism as the mount pin");
-    assert.ok(slice.includes("'import { existsSync, mkdirSync, readFileSync } from \"node:fs\";'"),
+    assert.ok(slice.includes("'import { existsSync, mkdirSync } from \"node:fs\";'"),
       "the pass verification must pin the mkdirSync import — the creation line cannot survive without it");
   } finally {
     rmSync(repo, { recursive: true, force: true });

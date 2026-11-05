@@ -78,3 +78,9 @@ fixture, the `.env` is byte-preserved, the models baseline is read not
 clobbered, shipped libraries are current, and the old Dockerfile/launcher
 shapes upgrade in place — and that an old-version mutation (a `MODEL_REF`
 naming a provider no longer in the copied set) fails with that reason named.
+
+#357 note: the pin predates the `.env` deletion, so the fixture still
+carries era-`.env` files (and its own `bin/lib/envexample.sh`). They are
+deliberately NOT modernized: the pin is the version axis. The round-trip
+suite asserts the upgrade consumes the old set as-is and that a live
+`.sandcastle/.env` in the post-upgrade tree is refused by name.

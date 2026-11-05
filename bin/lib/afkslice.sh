@@ -17,11 +17,11 @@ afkslice_write_wiring_awk() {
 afkslice_write_wiring_awk_prologue() {
   cat > "$AFK_TMP/wiring.awk" <<'AFK_WIRING_PROLOGUE_EOF'
 /^import \{ existsSync \} from "node:fs";$/ && !imports_done {
-  print "import { existsSync, mkdirSync, readFileSync } from \"node:fs\";"
-  print "import { resolve } from \"node:path\";"
+  print "import { existsSync, mkdirSync } from \"node:fs\";"
+  print "import { join, resolve } from \"node:path\";"
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
-  print "import { parseEnvText, startProxyLifecycle } from \"./proxylifecycle.mjs\";"
+  print "import { DEFAULT_STORE_DIR, startProxyLifecycle } from \"./proxylifecycle.mjs\";"
   print "import { loadForwards, planEnv } from \"./forwards.mjs\";"
   imports_done=1
   next
@@ -47,19 +47,16 @@ afkslice_write_wiring_awk_queue_loop() {
   cat >> "$AFK_TMP/wiring.awk" <<'AFK_WIRING_LOOP_EOF'
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
-  print "if (!existsSync(\".sandcastle/.env\")) {"
-  print "  console.error(\"ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.\");"
+  print "const AFK_FORWARDS = await loadForwards({ exclude: [\"TAILSCALE_AUTHKEY\"] });"
+  print "if (!Object.keys(AFK_FORWARDS).length) {"
+  print "  console.error(\"ERROR: no forwards in the credential-proxy store (\" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, \"forwards.env\") + \") — the store is the one credential source (ADR-0020); run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then re-run bin/afk.sh.\");"
   print "  process.exit(1);"
   print "}"
-  print "const AFK_FORWARDS = await loadForwards({ exclude: [\"TAILSCALE_AUTHKEY\"] });"
   print "const AFK_PLAN = planEnv({"
-  print "  declared: Object.keys(parseEnvText(readFileSync(\".sandcastle/.env\", \"utf8\"))),"
+  print "  declared: Object.keys(AFK_FORWARDS),"
   print "  forwards: AFK_FORWARDS,"
   print "  exclude: [\"TAILSCALE_AUTHKEY\"],"
   print "});"
-  print "if (AFK_PLAN.undeclared.length) {"
-  print "  console.error(\"credential-proxy: dropping \" + AFK_PLAN.undeclared.join(\", \") + \" from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env\");"
-  print "}"
   print "const PROXY = await startProxyLifecycle();"
   print "const AFK_AMBIENT_SNAPSHOT = { ...process.env };"
   print "for (const name of AFK_PLAN.toDelete) delete process.env[name];"
@@ -220,18 +217,18 @@ phase_afk_slice() {
              "env: AFK_PLAN.forwarded," \
              'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
              'import { runQueue } from "./afkqueue.mjs";' \
-             'import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";' \
+             'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";' \
              'import { loadForwards, planEnv } from "./forwards.mjs";' \
              'const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });' \
              "const PROXY = await startProxyLifecycle();" \
-             'if (!existsSync(".sandcastle/.env")) {' \
+             'if (!Object.keys(AFK_FORWARDS).length) {' \
              "const AFK_PLAN = planEnv({" \
              "const AFK_AMBIENT_SNAPSHOT = { ...process.env };" \
              "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
              "network: PROXY.network" \
              'sandboxPath: "/home/agent/outbox"' \
              'mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });' \
-             'import { existsSync, mkdirSync, readFileSync } from "node:fs";' \
+             'import { existsSync, mkdirSync } from "node:fs";' \
              "} finally {" \
              "await PROXY.teardown();" \
              "process.exit(queueResult.exitCode);" \

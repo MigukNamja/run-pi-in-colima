@@ -124,7 +124,7 @@ export function proxyModelsDoc(modelsDoc, store) {
 export function loadStore(storeDir = DEFAULT_STORE_DIR) {
   const file = join(storeDir, "providers.json");
   if (!existsSync(file)) {
-    throw new ProxyConfigError(`no provider store at ${file} — run bin/migrate-proxy-stage1.sh once (it moves the provider keys out of .sandcastle/.env into the store and pins the upstreams)`);
+    throw new ProxyConfigError(`no provider store at ${file} — run bin/bootstrap-store.sh once (fresh host: it prompts for the provider keys and GH_TOKEN and writes the store) or bin/migrate-proxy-stage1.sh (a host with an old .sandcastle/.env: it moves the provider keys into the store and pins the upstreams)`);
   }
   let doc;
   try {

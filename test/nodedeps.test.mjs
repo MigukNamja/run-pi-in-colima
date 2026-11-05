@@ -158,7 +158,7 @@ test("the shared preflight runs the guard before any launcher execs a runner", (
   assert.ok(guard > 0, "launcherlib.sh must call the guard");
   for (const tpl of ["tui.sh.tpl", "afk.sh.tpl"]) {
     const src = readFileSync(resolve(ROOT, "bin", "lib", "tpl", tpl), "utf8");
-    const pre = src.indexOf("launcher_preflight ");
+    const pre = src.indexOf("launcher_preflight\n");
     assert.ok(pre > 0, `${tpl} must call the shared preflight`);
     const exec = src.indexOf("npx @ai-hero/sandcastle");
     if (exec > 0) assert.ok(pre < exec, `${tpl}: preflight must precede the runner exec`);

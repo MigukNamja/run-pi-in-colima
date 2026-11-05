@@ -14,7 +14,6 @@
       "clean": 2,
       "dockerignore": 0,
       "envcheck": 0,
-      "envexample": 0,
       "errtrap": 0,
       "herdrrelease": 0,
       "humantmp": 0,
@@ -22,7 +21,7 @@
       "init-repo": 16,
       "interactivebuild": 3,
       "interactiveslice": 3,
-      "keygate": 3,
+      "keygate": 2,
       "launcherlib": 5,
       "launchers": 4,
       "migrate-proxy-stage1": 1,
@@ -41,7 +40,7 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 159
+        "loc_per_fn": 155
       },
       "afk-doctor": {
         "loc_per_fn": 20
@@ -56,7 +55,7 @@
         "loc_per_fn": 21
       },
       "afkslice": {
-        "loc_per_fn": 39
+        "loc_per_fn": 38
       },
       "afksync": {
         "loc_per_fn": 18
@@ -68,16 +67,13 @@
         "loc_per_fn": 21
       },
       "clean": {
-        "loc_per_fn": 39
+        "loc_per_fn": 38
       },
       "dockerignore": {
-        "loc_per_fn": 26
+        "loc_per_fn": 25
       },
       "envcheck": {
-        "loc_per_fn": 18
-      },
-      "envexample": {
-        "loc_per_fn": 38
+        "loc_per_fn": 19
       },
       "errtrap": {
         "loc_per_fn": 10
@@ -92,7 +88,7 @@
         "loc_per_fn": 11
       },
       "init-repo": {
-        "loc_per_fn": 215
+        "loc_per_fn": 216
       },
       "interactivebuild": {
         "loc_per_fn": 39
@@ -101,13 +97,13 @@
         "loc_per_fn": 56
       },
       "keygate": {
-        "loc_per_fn": 39
+        "loc_per_fn": 34
       },
       "launcherlib": {
-        "loc_per_fn": 21
+        "loc_per_fn": 22
       },
       "launchers": {
-        "loc_per_fn": 42
+        "loc_per_fn": 40
       },
       "migrate-proxy-stage1": {
         "loc": 56
@@ -309,10 +305,6 @@
       [
         "keygate",
         "envcheck"
-      ],
-      [
-        "keygate",
-        "envexample"
       ],
       [
         "keygate",

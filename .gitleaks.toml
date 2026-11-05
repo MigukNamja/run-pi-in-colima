@@ -51,3 +51,12 @@ description = "PK_VIOLATIONS shell variable in providerkeys.sh"
 paths = ['''^bin/lib/providerkeys\.sh$''', '''^test/fixtures/compatroundtrip/scaffold/bin/lib/providerkeys\.sh$''']
 regexes = ['''PK_VIOLATIONS=''']
 condition = "AND"
+
+# The keygate-phase fixture's dummy provider-keys.env line — the value is the
+# literal word "other" (a wrong-key store used to trip the missing-key gate),
+# never a credential. Scoped to this file only.
+[[allowlists]]
+description = "dummy wrong-key store line in keygatephase fixture"
+paths = ['''^test/keygatephase\.test\.mjs$''']
+regexes = ['''KAPITSA_API_KEY=other''']
+condition = "AND"

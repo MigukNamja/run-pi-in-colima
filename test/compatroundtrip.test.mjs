@@ -152,12 +152,10 @@ function runInstaller(m) {
 
 function launcherPreflightScript(m) {
   const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");
-  const names = /^launcher_preflight (.+)$/m.exec(tuiSh)?.[1]?.trim();
   const spec = /^launcher_parse_args "([^"]+)"/m.exec(tuiSh)?.[1];
-  assert.ok(names, "the upgraded bin/tui.sh must bake launcher_preflight with the provider key names");
+  assert.ok(/^launcher_preflight$/m.test(tuiSh), "the upgraded bin/tui.sh must call the no-arg shared preflight (#357: the store derives the names)");
   assert.ok(spec, "the upgraded bin/tui.sh must bake a launcher_parse_args spec");
   return {
-    names,
     spec,
     script: [
       "set -euo pipefail",
@@ -165,18 +163,26 @@ function launcherPreflightScript(m) {
       `source bin/lib/nodedeps.sh`,
       `source bin/lib/launcherlib.sh`,
       `launcher_parse_args "${spec}" run`,
-      `launcher_preflight ${names}`,
-      `env_require_launcher_keys .sandcastle/.env TAILSCALE_AUTHKEY`,
-      `launcher_parse_args "help" queue-run`,
-      `launcher_preflight ${names}`,
-      `for k in ${names} GH_TOKEN; do`,
-      `  [[ "\$(env_secret_problem .sandcastle/.env "\$k")" == ok ]] || { echo "env_secret_problem not ok for \$k" >&2; exit 1; }`,
-      `done`,
-      `env_assert_key_agreement .sandcastle/models.json ${names}`,
+      `launcher_preflight`,
+      `env_require_launch_credential .sandcastle/.env TAILSCALE_AUTHKEY`,
       `plat=\$(node -p "process.platform + '-' + process.arch")`,
       `nd_require_host_platform node_modules "\$plat" bin/tui.sh`,
     ].join("\n"),
   };
+}
+
+function liveStoreFixture(m) {
+  const storeDir = join(m.home, ".sandcastle-secrets");
+  mkdirSync(storeDir, { recursive: true });
+  writeFileSync(join(storeDir, "providers.json"), JSON.stringify({
+    version: 1,
+    providers: {
+      greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY" },
+      tensorx: { upstream: "https://api.tensorx.invalid/v1", port: 8083, apiKeyEnv: "TENSORX_API_KEY" },
+    },
+  }, null, 2) + "\n");
+  writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=dummy\nTENSORX_API_KEY=dummy\n", { mode: 0o600 });
+  writeFileSync(join(storeDir, "forwards.env"), "GH_TOKEN=dummy\nTAILSCALE_AUTHKEY=dummy\n", { mode: 0o600 });
 }
 
 function runMatrixScript(work, m, script) {
@@ -311,7 +317,7 @@ test("the current installer re-provisions the pinned old scaffold offline and th
   }
 });
 
-test("the post-upgrade preflight matrix refuses the era .env until the host pastes the key the new launcher demands, then passes", () => {
+test("the post-upgrade preflight matrix refuses store-absent, then the era .env's valued lines, then passes once the store is live and .env is names-only", () => {
   const work = mkdtempSync(join(tmpdir(), "compatrt-preflight-"));
   try {
     const m = materialize(work);
@@ -320,15 +326,33 @@ test("the post-upgrade preflight matrix refuses the era .env until the host past
 
     const matrix = launcherPreflightScript(m);
     const before = runMatrixScript(work, m, matrix.script);
-    assert.notEqual(before.status, 0, "the era .env has no TAILSCALE_AUTHKEY: the post-upgrade launcher must refuse");
-    assert.match(before.stderr, /TAILSCALE_AUTHKEY is missing/, "the refusal must name the missing key");
+    assert.notEqual(before.status, 0, "no store on the host: the post-upgrade launcher must refuse (#357: launching fails closed)");
+    assert.match(before.stderr, /no credential-proxy store at .* — the store is the one credential source \(ADR-0020\)/);
+    assert.match(before.stderr, /run bin\/bootstrap-store\.sh/, "the refusal must name the fresh-host remedy");
+    assert.match(before.stderr, /run bin\/migrate-proxy-stage1\.sh/, "the refusal must name the era-.env remedy");
 
-    appendFileSync(join(m.repo, ".sandcastle", ".env"), "TAILSCALE_AUTHKEY=dummy\n");
+    liveStoreFixture(m);
+    const namesOnly = runMatrixScript(work, m, matrix.script);
+    assert.notEqual(namesOnly.status, 0, "the era .env carries valued provider lines: proxy mode is names-only, the preflight must refuse");
+    assert.match(namesOnly.stderr, /2 provider key line\(s\) for \[GREENPT_API_KEY, TENSORX_API_KEY\] in \.sandcastle\/\.env while the store is live and \.sandcastle\/models\.json still declares env refs — the migration is half-done/);
+    assert.match(namesOnly.stderr, /run bin\/migrate-proxy-stage1\.sh — it moves the values into the store and rewrites \.sandcastle\/models\.json to the proxy shape/);
+
+    const envPath = join(m.repo, ".sandcastle", ".env");
+    const migrated = readFileSync(envPath, "utf8")
+      .split("\n")
+      .filter((l) => !/^(GREENPT_API_KEY|TENSORX_API_KEY|GH_TOKEN|COMPAT_CANARY)=/.test(l))
+      .join("\n");
+    writeFileSync(envPath, migrated);
+    chmodSync(envPath, 0o600);
+    const modelsPath = join(m.repo, ".sandcastle", "models.json");
+    const models = JSON.parse(readFileSync(modelsPath, "utf8"));
+    for (const p of Object.values(models.providers)) if (p.apiKey?.startsWith("${")) p.apiKey = "no key required";
+    writeFileSync(modelsPath, JSON.stringify(models, null, 2) + "\n");
     const after = runMatrixScript(work, m, matrix.script);
     assert.equal(
       after.status,
       0,
-      `after the one-line host remedy the preflight matrix must pass\n--- stderr ---\n${after.stderr.slice(-2000)}`,
+      `after the store is live and .env is names-only the preflight matrix must pass\n--- stderr ---\n${after.stderr.slice(-2000)}`,
     );
   } finally {
     rmSync(work, { recursive: true, force: true });

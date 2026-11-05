@@ -22,7 +22,6 @@ const MAP = {
   "bin/lib/clean.sh": { mode: "direct", owner: "clean", note: "executes phase_clean against fixture repos; removal order pinned" },
   "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
   "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },
-  "bin/lib/envexample.sh": { mode: "direct", owner: "envexample", note: "executes the canonical template + .env.example rewrite" },
   "bin/lib/errtrap.sh": { mode: "direct", owner: "errtrap", note: "executes the ERR banner against failing commands" },
   "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" },
   "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdrrelease", note: "executes the release-payload writers on fixture repos" },
