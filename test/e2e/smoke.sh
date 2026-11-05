@@ -205,11 +205,11 @@ step "    refusal probe: empty re-added provider line refuses the launch; .env r
   FWD_KEYS="$(FIXTURE_FORWARDS="$FIXTURE/.sandcastle/forwards.mjs" RPI_PROXY_STORE_DIR="$WORK/store" node --input-type=module -e 'const { loadForwards } = await import(process.env.FIXTURE_FORWARDS); process.stdout.write(Object.keys(loadForwards()).sort().join(",") + "\n");')" \
     || { printf 'ERROR: the runner-side #343 probe could not load the provisioned forwards.mjs\n' >&2; exit 1; }
   [[ "$FWD_KEYS" == "GH_TOKEN" ]] || { printf 'ERROR: the provisioned forwards.mjs forwarded [%s] from a poisoned forwards.env — the allowlist did not drop the provider key (expected exactly GH_TOKEN)\n' "$FWD_KEYS" >&2; exit 1; }
-  cmp -s "$WORK/store/forwards.env" "$WORK/forwards.clean" || { printf 'ERROR: the #343 probe left its poison line in forwards.env — restore failed\n' >&2; exit 1; }
   umask 077
   cp "$WORK/forwards.clean" "$WORK/store/forwards.env"
   chmod 600 "$WORK/store/forwards.env"
   umask 022
+  cmp -s "$WORK/store/forwards.env" "$WORK/forwards.clean" || { printf 'ERROR: the #343 probe left its poison line in forwards.env — restore failed\n' >&2; exit 1; }
 ) || fail "#343 forwards probe failed (its ERROR lines name the contract: a provider key in forwards.env refuses the preflight AND the provisioned runner's forward map drops it)"
 step "    forwards probe: poisoned forwards.env refuses the preflight and the provisioned forwards.mjs drops the key (map = GH_TOKEN only); forwards.env restored byte-identical"
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
