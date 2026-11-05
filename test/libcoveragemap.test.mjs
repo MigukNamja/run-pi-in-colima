@@ -51,6 +51,7 @@ const MAP = {
   "bin/tui.sh": { mode: "direct", owner: "launcherexit", note: "#319: passthrough exec, --attach/-- verbatim forwarding, and the launcher-owned refusals" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
   "bin/migrate-proxy-stage1.sh": { mode: "direct", owner: "proxylifecycle", note: "#328: host-side migration to proxy mode (dry-run first, store outside the repo, models.json to llmproxy, .env trimmed); refusalshape holds the refusal-site re-freeze" },
+  "bin/afk-doctor.sh": { mode: "direct", owner: "afkdoctor", tracerBlind: true, note: "#355: state-machine tests over stubbed launchctl/crontab/probe shims (#317 tracer-blind: the tests spawn bash from fixture-tree cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
 };
 

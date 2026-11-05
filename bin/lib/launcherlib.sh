@@ -18,14 +18,16 @@ launcher_parse_args() {
   local tok
   for tok in $spec; do
     case "$tok" in
-      attach|sep|help) ;;
-      *) launcher_die "launcher_parse_args: unknown SPEC token '$tok' — fix the launcher (bin/lib/launcherlib.sh knows attach, sep, help)." ;;
+      attach|sep|help|probe) ;;
+      *) launcher_die "launcher_parse_args: unknown SPEC token '$tok' — fix the launcher (bin/lib/launcherlib.sh knows attach, sep, help, probe)." ;;
     esac
   done
-  REBUILD=0; ATTACH=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
+  REBUILD=0; ATTACH=0; PROBE=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --rebuild) REBUILD=1 ;;
+      --preflight)
+        if [[ " $spec " == *" probe "* ]]; then PROBE=1; else ARGS+=("$1"); fi ;;
       --attach)
         if [[ " $spec " == *" attach "* ]]; then ATTACH=1; else ARGS+=("$1"); fi ;;
       --name)

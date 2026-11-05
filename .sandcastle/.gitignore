@@ -23,6 +23,12 @@ Dockerfile.afk
 # the next launch for the reconciliation note. Machine-local, never committed.
 last-sync-refused
 
+# AFK scheduler pin (#355): wire mode writes the host's scheduler choice here
+# (0600). Machine-local, never committed — a clone re-wires its own with
+# bin/afk-doctor.sh wire; the doctor cache lives under the ignored logs/.
+afk-scheduler.pin
+afk-scheduler.pin.tmp.*
+
 # Slashless (#351, #353), same reasoning as the host repo's root .gitignore
 # (its top comment carries the full explanation): git never traverses symlinks
 # — it records them as leaf 120000 entries — so a trailing-slash directory

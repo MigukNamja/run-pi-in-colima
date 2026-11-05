@@ -71,7 +71,20 @@ test("launcher_parse_args: --name value contract (missing value, flag-looking va
 test("launcher_parse_args: unknown SPEC token refuses launcher-side (authoring bug, never user-facing)", () => {
   const r = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach bogus" -c');
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /unknown SPEC token 'bogus' — fix the launcher \(bin\/lib\/launcherlib\.sh knows attach, sep, help\)\./);
+  assert.match(r.stderr, /unknown SPEC token 'bogus' — fix the launcher \(bin\/lib\/launcherlib\.sh knows attach, sep, help, probe\)\./);
+});
+
+test("launcher_parse_args: the probe arm is spec-gated — PROBE only with the probe token, else the flag rides as a positional (#355)", () => {
+  const on = bashProbe(`source bin/lib/launcherlib.sh
+launcher_parse_args "help probe" --preflight
+printf 'P=%s ARGS=<%s>\\n' "$PROBE" "${"$"}{ARGS[*]}"`);
+  assert.equal(on.status, 0, on.stderr);
+  assert.match(on.stdout, /P=1 ARGS=<>$/m);
+  const off = bashProbe(`source bin/lib/launcherlib.sh
+launcher_parse_args "help" --preflight
+printf 'P=%s ARGS=<%s>\\n' "$PROBE" "${"$"}{ARGS[*]}"`);
+  assert.equal(off.status, 0, off.stderr);
+  assert.match(off.stdout, /P=0 ARGS=<--preflight>/);
 });
 
 test("launcher_stage_name: join/inert echoes, export, conflict/empty/mode refusals", () => {

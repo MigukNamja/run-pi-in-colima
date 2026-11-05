@@ -3,6 +3,7 @@
     "A1_cycles": [],
     "A2_fanout": {
       "afk": 5,
+      "afk-doctor": 0,
       "afklogrotate": 0,
       "afkreport": 0,
       "afkrunlog": 0,
@@ -38,7 +39,10 @@
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 147
+        "loc_per_fn": 159
+      },
+      "afk-doctor": {
+        "loc_per_fn": 20
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -134,7 +138,7 @@
         "loc_per_fn": 10
       },
       "tui": {
-        "loc": 46
+        "loc": 58
       }
     },
     "A4_edges": [

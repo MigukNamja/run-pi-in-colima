@@ -390,6 +390,37 @@ TUI; the sandbox's one git credential is the repo-scoped fine-grained PAT
 (ADR-0012) — the run can push, so review the branch before you keep it
 (below).
 
+### Is the AFK queue alive? — bin/afk-doctor.sh (ADR-0023)
+
+A scheduled AFK run that never happens is silent by construction: the
+guards all live *inside* a launch, and the launch is the thing that didn't
+happen. The AFK doctor answers from the host side:
+
+  bin/afk-doctor.sh check         # one line + exit code:
+                                  #   AFK queue OK — <kind:target> · preflight passes | last log <age>  (0)
+                                  #   AFK QUEUE DOWN — <reason with the exact repair>   | last log <age>  (1)
+                                  #   AFK QUEUE BLOCKED — <reason with the evidence>    | last log <age>  (1)
+  bin/afk-doctor.sh wire          # interactive: pick the scheduler, write the pin (0600),
+                                  # offer a zsh prompt hook, print a paste-ready evidence runbook
+  bin/afk-doctor.sh wire --unwire # remove the prompt hook (backup kept)
+
+- **The probe is the launcher's own preflight:** OK means the real
+  `bin/afk.sh --preflight` passed — docker up, image fresh, credentials
+  present — with zero side effects. `--preflight` also runs standalone on
+  either launcher (`bin/afk.sh --preflight`, `bin/tui.sh --preflight`) and
+  combines with nothing.
+- **The scheduler pin** (`.sandcastle/afk-scheduler.pin`, written by `wire`)
+  records which launchd plist or crontab line is the real queue. With a
+  stale pin the doctor names both the pin's target and what discovery
+  actually found — never a false OK, never a guess between two loaded
+  schedulers.
+- **`last log <age>`** on every line is the age of the newest
+  `.sandcastle/logs/afk*.log` — how long since the queue last did anything.
+- OK verdicts are cached for 10 minutes (`AFK_DOCTOR_TTL_SECONDS`); DOWN and
+  BLOCKED are always re-evaluated. Every probe is bounded
+  (`AFK_DOCTOR_PROBE_TIMEOUT`, default 5s). Host-only: needs launchctl or
+  crontab (a machine with neither exits 2 "host-only").
+
 ## Recommended flow for large changes (wayfinder → to-spec → to-tickets → implement → code-review)
 
 For work too big for one session, drive pi through the recommended chain

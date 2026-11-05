@@ -69,7 +69,19 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source bin/lib/launcherlib.sh 2>/dev/null \
   || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
-launcher_parse_args "help" "$@"
+launcher_parse_args "help probe" "$@"
+
+if [[ $PROBE -eq 1 ]]; then
+  if [[ ${#ARGS[@]} -eq 0 && $NAME_GIVEN -eq 0 && $REBUILD -eq 0 ]]; then
+    launcher_stage_name inert
+    FORWARD_EXCLUDE="TAILSCALE_AUTHKEY"
+    launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
+    printf '%s\n' "AFK preflight: OK"
+    exit 0
+  fi
+  die "the preflight probe combines with nothing — re-run ./bin/afk.sh --preflight alone; --name and --rebuild belong to a real launch."
+fi
+
 launcher_stage_name inert
 
 FORWARD_EXCLUDE="TAILSCALE_AUTHKEY"
