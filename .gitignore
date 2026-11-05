@@ -3,7 +3,6 @@
 .vscode/
 .DS_Store
 .scratch/
-node_modules/
 tmp/
 
 # AFK single-flight lock (#189): runtime state of a live/past AFK run — the
@@ -31,3 +30,11 @@ docs/specs/*.html
 
 # bashcov coverage output (npm run coverage; #194) — machine-local.
 /coverage/
+
+# Slashless (#351): git never traverses symlinks — it records them as leaf
+# 120000 entries — so the trailing-slash directory form can't match a symlink
+# of this name, and `git add -A` in an offline-validation worktree (which
+# symlinks the host's installed dependency tree in) staged the link. The
+# slashless form matches the directory, the symlink, and a plain file, at
+# any depth.
+node_modules

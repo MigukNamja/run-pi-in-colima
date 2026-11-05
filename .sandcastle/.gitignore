@@ -3,7 +3,6 @@ logs/
 worktrees/
 pi-sessions/
 chief/
-node_modules/
 .image-build-hash
 .image-build-hash-afk
 .pi-state
@@ -22,3 +21,12 @@ Dockerfile.afk
 # #262: the sync-refusal record — written at refusal-report time, read at
 # the next launch for the reconciliation note. Machine-local, never committed.
 last-sync-refused
+
+# Slashless (#351), same reasoning as the host repo's root .gitignore: git
+# never traverses symlinks — it records them as leaf 120000 entries — so the
+# trailing-slash directory form can't match a symlink of this name, and
+# `git add -A` in an offline-validation probe worktree (which symlinks the
+# sandbox's installed dependency tree in) would stage the link. The
+# slashless form matches the directory, the symlink, and a plain file, at
+# any depth.
+node_modules
