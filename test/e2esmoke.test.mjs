@@ -261,6 +261,16 @@ test("the re-provision scenario drops the create-once canary before its launcher
   assert.match(s, /mv "\$ENVF\.namesonly" "\$ENVF"/, "the drop rewrites .env through a temp file under umask 077 — the 0600 contract survives");
 });
 
+test("the #343 forwards probe restores forwards.env before verifying the restore \u2014 the cmp must follow the cp", () => {
+  const s = smoke();
+  const block = s.slice(s.indexOf('step "    refusal probe:'), s.indexOf('step "    forwards probe:'));
+  assert.ok(block.length > 0, "the #343 block is bounded by its refusal-probe and forwards-probe step lines");
+  const restore = block.indexOf('cp "$WORK/forwards.clean" "$WORK/store/forwards.env"');
+  const verify = block.indexOf('cmp -s "$WORK/store/forwards.env" "$WORK/forwards.clean"');
+  assert.ok(restore !== -1 && verify !== -1, "both the restore cp and the verify cmp exist in the #343 block");
+  assert.ok(restore < verify, "the restore runs BEFORE the verify cmp \u2014 cmp-before-restore compares the file the probe just poisoned against its own pre-poison snapshot and can never pass (latent since #343; caught by the 2026-11-05 owner e2e run)");
+});
+
 test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
   const s = smoke();
   assert.match(s, /mktemp -d "\$\{RPI_E2E_WORK_DIR:-\$HOME\}\/e2e-smoke\.XXXXXX"/, "the smoke's temp tree lives under the user home \u2014 colima bind-mounts only its configured paths (default: the home dir), so a macOS TMPDIR fixture would present an EMPTY workspace to the daemon and the first bind-mounted run would fail with pi-work's no-.env error");

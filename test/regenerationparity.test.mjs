@@ -18,10 +18,12 @@ const TEMPLATE = "blank";
 const TRACKER = "github-issues";
 const IMAGE_AFK = "sandcastle:run-pi-in-colima-afk";
 
-const MODELS_SRC = [
-  resolve(ROOT, ".sandcastle", "models.json"),
-  resolve(ROOT, "test", "fixtures", "models.json"),
-].find((p) => existsSync(p));
+const MODELS_SRC = resolve(ROOT, "test", "fixtures", "models.json");
+
+test("#348: the guard's models source is hermetic — the installable fixture, never the tree's rendered artifact", () => {
+  assert.equal(MODELS_SRC, resolve(ROOT, "test", "fixtures", "models.json"),
+    "MODELS_SRC must be the placeholder-keyed fixture unconditionally: on any provisioned tree the gitignored .sandcastle/models.json exists first, its keyless-sentinel apiKeys make pk_parse correctly derive no provider keys, the regeneration then emits no provider deletes, and the #270 guard convicts the tracked bytes of a hand edit that does not exist (#348 — CI cannot see this; the file is untracked)");
+});
 
 function firstDiffLine(tracked, regenerated) {
   const a = tracked.toString("utf8").split("\n");
@@ -43,8 +45,8 @@ function regenerateMain() {
     ".sandcastle/main.mts is missing from the checkout — it is a tracked scaffold artifact; restore it (git checkout -- .sandcastle/main.mts)");
   assert.ok(existsSync(SC_CLI),
     "@ai-hero/sandcastle is not installed — run npm install (or npm ci) first; the guard drives the real stock CLI (#270)");
-  assert.ok(MODELS_SRC,
-    "no models source — neither .sandcastle/models.json nor test/fixtures/models.json exists; the guard derives MODEL_REF/PK_REQUIRED_LIST the way the installer's key gate does");
+  assert.ok(existsSync(MODELS_SRC),
+    "no models source — test/fixtures/models.json is missing; the guard derives MODEL_REF/PK_REQUIRED_LIST from the installable fixture, never the tree's rendered artifact (#348)");
 
   const dir = mkdtempSync(join(tmpdir(), "regenparity-"));
   try {
