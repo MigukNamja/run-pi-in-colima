@@ -47,12 +47,11 @@ afkslice_write_wiring_awk_queue_loop() {
   cat >> "$AFK_TMP/wiring.awk" <<'AFK_WIRING_LOOP_EOF'
 /^const runResult = await run\(\{$/ && !run_done {
   run_done=1
-  print "const AFK_FORWARDS = await loadForwards({ exclude: [\"TAILSCALE_AUTHKEY\"] });"
-  print "const PROXY = await startProxyLifecycle();"
   print "if (!existsSync(\".sandcastle/.env\")) {"
   print "  console.error(\"ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.\");"
   print "  process.exit(1);"
   print "}"
+  print "const AFK_FORWARDS = await loadForwards({ exclude: [\"TAILSCALE_AUTHKEY\"] });"
   print "const AFK_PLAN = planEnv({"
   print "  declared: Object.keys(parseEnvText(readFileSync(\".sandcastle/.env\", \"utf8\"))),"
   print "  forwards: AFK_FORWARDS,"
@@ -61,6 +60,7 @@ afkslice_write_wiring_awk_queue_loop() {
   print "if (AFK_PLAN.undeclared.length) {"
   print "  console.error(\"credential-proxy: dropping \" + AFK_PLAN.undeclared.join(\", \") + \" from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env\");"
   print "}"
+  print "const PROXY = await startProxyLifecycle();"
   print "const AFK_AMBIENT_SNAPSHOT = { ...process.env };"
   print "for (const name of AFK_PLAN.toDelete) delete process.env[name];"
   print "let queueResult;"

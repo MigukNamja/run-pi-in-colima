@@ -30,12 +30,11 @@ await startupGuard({ repoRoot: resolve(import.meta.dirname, "..") });
 
 const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
-const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
-const PROXY = await startProxyLifecycle();
 if (!existsSync(".sandcastle/.env")) {
   console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.");
   process.exit(1);
 }
+const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
 const AFK_PLAN = planEnv({
   declared: Object.keys(parseEnvText(readFileSync(".sandcastle/.env", "utf8"))),
   forwards: AFK_FORWARDS,
@@ -44,6 +43,7 @@ const AFK_PLAN = planEnv({
 if (AFK_PLAN.undeclared.length) {
   console.error("credential-proxy: dropping " + AFK_PLAN.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
 }
+const PROXY = await startProxyLifecycle();
 const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;

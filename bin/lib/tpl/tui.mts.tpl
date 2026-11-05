@@ -266,17 +266,17 @@ const tsPoll = () => {
 try { rmSync(TS_STATUS_FILE, { force: true }); } catch {  }
 tsPoll();
 
-const proxyLifecycle = await startProxyLifecycle();
-const FORWARDS = await loadForwards();
 const envManifestPath = join(dirname(fileURLToPath(import.meta.url)), ".env");
 if (!existsSync(envManifestPath)) {
   console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then relaunch bin/tui.sh.");
   process.exit(1);
 }
+const FORWARDS = await loadForwards();
 const proxyPlan = planEnv({ declared: Object.keys(parseEnvText(readFileSync(envManifestPath, "utf8"))), forwards: FORWARDS });
 if (proxyPlan.undeclared.length) {
   console.error("credential-proxy: dropping " + proxyPlan.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
 }
+const proxyLifecycle = await startProxyLifecycle();
 const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
 for (const name of proxyPlan.toDelete) delete process.env[name];
 try {
