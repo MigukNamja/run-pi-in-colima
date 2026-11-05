@@ -178,6 +178,27 @@ run_wizard() {
   [[ "$(fmode "$STORE_DIR")" == "700" ]] || die "store dir is not 0700 (got $(fmode "$STORE_DIR")) — the migrate tool is expected to set it; paste the store listing back."
   [[ "$(fmode "$STORE_DIR/provider-keys.env")" == "600" ]] || die "provider-keys.env is not 0600 (got $(fmode "$STORE_DIR/provider-keys.env")) — real keys would be host-readable; chmod 600 it, then paste the store listing back."
   good "store permissions hold (dir 0700, key file 0600)"
+  FORWARDS="$STORE_DIR/forwards.env"
+  if [[ ! -f "$FORWARDS" ]]; then
+    gh_line="$(grep -E '^GH_TOKEN=' "$ENVF" 2>/dev/null | tail -1 || true)"
+    gh_val="${gh_line#GH_TOKEN=}"
+    gh_val="${gh_val#\"}"; gh_val="${gh_val%\"}"
+    gh_val="${gh_val#\'}"; gh_val="${gh_val%\'}"
+    if [[ -z "$gh_val" ]]; then
+      die ".env has no GH_TOKEN value to forward — Steps: 1) paste GH_TOKEN=value into $ENVF (stage 1 keeps the value in both .env and forwards.env; the installer and the rollback path still demand the .env copy); 2) re-run this wizard (safe: the migrate already ran and the verify stage re-detects the store). Evidence: $ENVF has no GH_TOKEN line with a non-empty value."
+    fi
+    ( umask 077; printf '%s\n' "$gh_line" > "$FORWARDS.fwtmp" && mv "$FORWARDS.fwtmp" "$FORWARDS" ) || die "could not write $FORWARDS — check the store directory permissions, then re-run."
+    good "bootstrapped $FORWARDS (0600) with the GH_TOKEN forward from .env — stage 1 keeps the value in both places; stage 2 owns moving it out of .env"
+  else
+    fwd_mode="$(fmode "$FORWARDS")"
+    [[ "$fwd_mode" == "600" ]] || note "forwards.env exists but is not 0600 (got $fwd_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
+    if ! grep -qE '^GH_TOKEN=..' "$FORWARDS" 2>/dev/null; then
+      note "forwards.env exists but carries no non-empty GH_TOKEN — add GH_TOKEN=value to it (0600), or the launch will refuse."
+    fi
+    fwd_gh="$(grep -E '^GH_TOKEN=' "$FORWARDS" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+    env_gh="$(grep -E '^GH_TOKEN=' "$ENVF" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+    [[ "$fwd_gh" == "$env_gh" ]] || warn "forwards.env GH_TOKEN differs from .env's — if you rotated the token, update $FORWARDS (the proxy-mode launch uses the forwards copy)."
+  fi
   for k in $PROVIDER_NAMES; do
     grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
   done
