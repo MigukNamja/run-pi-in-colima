@@ -85,6 +85,56 @@ test("loadForwards: the exclude list drops launcher-scoped names (afk never carr
   }
 });
 
+test("#343: a provider name in forwards.env is dropped from the map and warned about by name — the value never ships to the runner env", () => {
+  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_ok\nGREENPT_API_KEY=pk-leak-DO-NOT-ECHO\n" });
+  const chunks = [];
+  const orig = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
+  try {
+    assert.deepEqual(loadForwards({ storeDir: dir }), { GH_TOKEN: "gho_ok" });
+  } finally {
+    process.stderr.write = orig;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const warned = chunks.join("");
+  assert.match(warned, /GREENPT_API_KEY/, "the warning must name the dropped forward");
+  assert.doesNotMatch(warned, /pk-leak-DO-NOT-ECHO/, "the warning must never echo the value");
+  assert.match(warned, /provider-keys\.env/, "the warning must point at the only legitimate supply path for provider keys");
+});
+
+test("#343: default-deny — an unlisted non-provider name is dropped too; the three stage-1 forwardable names survive", () => {
+  const dir = storeFixture({
+    "forwards.env": "GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=tskey_ok\nOBSIDIAN_API_KEY=obs_ok\nMYSERVICE_TOKEN=tok_unknown\n",
+  });
+  const chunks = [];
+  const orig = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
+  try {
+    assert.deepEqual(loadForwards({ storeDir: dir }), {
+      GH_TOKEN: "gho_ok",
+      TAILSCALE_AUTHKEY: "tskey_ok",
+      OBSIDIAN_API_KEY: "obs_ok",
+    });
+  } finally {
+    process.stderr.write = orig;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.match(chunks.join(""), /MYSERVICE_TOKEN/);
+});
+
+test("#343: an empty-valued provider name in forwards.env still refuses (declared-but-unsupplied outranks the drop)", () => {
+  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_ok\nGREENPT_API_KEY=\n" });
+  try {
+    assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
+      assert.ok(e instanceof ProxyConfigError);
+      assert.match(e.message, /GREENPT_API_KEY/);
+      return true;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("loadForwards: RPI_PROXY_STORE_DIR steers the store when storeDir is not passed", () => {
   const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_via_env\n" });
   const prev = process.env.RPI_PROXY_STORE_DIR;

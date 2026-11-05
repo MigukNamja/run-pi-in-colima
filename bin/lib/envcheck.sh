@@ -246,6 +246,34 @@ $detail""run bin/migrate-proxy-stage1.sh — it moves the values into the store 
 $detail""delete the line(s) from $envf (the store owns the values), or re-run bin/migrate-proxy-stage1.sh (it strips them mechanically), then re-run."
 }
 
+env_refuse_proxy_provider_forward_entries() {
+  local fwd="$1"; shift
+  local k line val n=0 valued="" declared="" names=""
+  [[ -f "$fwd" ]] || return 0
+  for k in "$@"; do
+    line="$(grep -E "^${k}=" "$fwd" | head -1)" || continue
+    [[ -n "$line" ]] || continue
+    names+="${names:+, }$k"
+    val="$(normalize_env_value "${line#*=}")"
+    if [[ -n "$val" ]]; then
+      valued+="${valued:+, }$k"
+    else
+      declared+="${declared:+, }$k"
+    fi
+    n=$((n+1))
+  done
+  [[ "$n" -eq 0 ]] && return 0
+  local detail=""
+  if [[ -n "$valued" ]]; then
+    detail+="  valued: $valued — the runner would inject the real key into the sandbox env (docker run -e); provider keys never forward (ADR-0020): the per-run sidecar alone holds them via provider-keys.env. Delete the line(s) from $fwd, then re-run."$'\n'
+  fi
+  if [[ -n "$declared" ]]; then
+    detail+="  empty: $declared — an empty forward value refuses anyway, and the name must never sit in the forward list at all. Delete the line(s) from $fwd, then re-run."$'\n'
+  fi
+  env_die "credential-proxy gate (#343): $n provider key line(s) for [$names] in $fwd — nothing that names a provider key may ride the declared-name forward list:
+$detail"
+}
+
 env_warn_legacy_provider_keys() {
   local envf="$1"; shift
   local k names="" n=0
