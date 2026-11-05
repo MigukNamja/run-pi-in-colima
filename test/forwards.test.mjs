@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadForwards } from "../.sandcastle/forwards.mjs";
 import { ProxyConfigError } from "../.sandcastle/proxylifecycle.mjs";
+import { FORWARDABLE_NAMES } from "../.sandcastle/forwards.mjs";
 
 function storeFixture(files) {
   const dir = join(tmpdir(), "forwards-", `t${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -146,4 +147,31 @@ test("loadForwards: RPI_PROXY_STORE_DIR steers the store when storeDir is not pa
     else process.env.RPI_PROXY_STORE_DIR = prev;
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("#347: the module exports FORWARDABLE_NAMES — the supply gate's vocabulary and loadForwards' allowlist are one literal", () => {
+  assert.ok(Array.isArray(FORWARDABLE_NAMES) && FORWARDABLE_NAMES.length > 0, "the export must exist for bin/lib/envcheck.sh to extract");
+  assert.deepEqual(FORWARDABLE_NAMES, ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"]);
+  for (const n of FORWARDABLE_NAMES) {
+    assert.match(n, /^[A-Za-z_][A-Za-z0-9_]*$/, "every vocabulary entry is a plain NAME the bash gate can pattern-match");
+  }
+});
+
+test("#347: the vocabulary is loadForwards' effective allowlist — every exported name is injected, a name just off it is dropped", () => {
+  const forwards = [...FORWARDABLE_NAMES.map((n) => `${n}=v-${n}`), "ZZZ_OFF_VOCAB=v-off"].join("\n") + "\n";
+  const dir = storeFixture({ "forwards.env": forwards });
+  const chunks = [];
+  const orig = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
+  try {
+    const map = loadForwards({ storeDir: dir });
+    for (const n of FORWARDABLE_NAMES) {
+      assert.equal(map[n], `v-${n}`, `the vocabulary entry ${n} must be injected — the preflight treats it as supplied`);
+    }
+    assert.ok(!("ZZZ_OFF_VOCAB" in map), "a name one step off the vocabulary is dropped runner-side — the gate must not call it supplied");
+  } finally {
+    process.stderr.write = orig;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.match(chunks.join(""), /ZZZ_OFF_VOCAB/, "the off-vocabulary drop names itself on stderr — the silent-residual is observable, not invisible");
 });

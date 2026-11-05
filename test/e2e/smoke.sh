@@ -212,6 +212,37 @@ step "    refusal probe: empty re-added provider line refuses the launch; .env r
   umask 022
 ) || fail "#343 forwards probe failed (its ERROR lines name the contract: a provider key in forwards.env refuses the preflight AND the provisioned runner's forward map drops it)"
 step "    forwards probe: poisoned forwards.env refuses the preflight and the provisioned forwards.mjs drops the key (map = GH_TOKEN only); forwards.env restored byte-identical"
+(
+  cd "$FIXTURE" || exit 1
+  export RPI_PROXY_STORE_DIR="$WORK/store"
+  source bin/lib/launcherlib.sh || exit 1
+  cp .sandcastle/.env "$WORK/.env.clean"
+  cp "$WORK/store/forwards.env" "$WORK/forwards.clean"
+  umask 077
+  printf 'ZZPROBE_CANARY=\n' >> .sandcastle/.env
+  printf 'ZZPROBE_CANARY=e2e-poison-DO-NOT-SHIP\n' >> "$WORK/store/forwards.env"
+  chmod 600 .sandcastle/.env "$WORK/store/forwards.env"
+  umask 022
+  if ( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY ) >/dev/null 2>"$WORK/fwd-vocab-refusal.err"; then
+    printf 'ERROR: a name-only line supplied off the forwardable vocabulary did not refuse the launch — the #347 pass-then-discard hole is open at the preflight (the runner would drop the forward and the name would resolve to an ambient value)\n' >&2
+    exit 1
+  fi
+  grep -q "ZZPROBE_CANARY" "$WORK/fwd-vocab-refusal.err" || { printf 'ERROR: the supply refusal does not name the offending name\n' >&2; exit 1; }
+  grep -q 'forwards.env' "$WORK/fwd-vocab-refusal.err" || { printf 'ERROR: the supply refusal does not name the offending file\n' >&2; exit 1; }
+  grep -q "FORWARDABLE_NAMES" "$WORK/fwd-vocab-refusal.err" || { printf 'ERROR: the supply refusal does not name the deliberate-vocabulary remedy\n' >&2; exit 1; }
+  grep -q "GH_TOKEN" "$WORK/fwd-vocab-refusal.err" || { printf 'ERROR: the supply refusal does not list the current vocabulary — the positive control proving GH_TOKEN itself is still forwardable\n' >&2; exit 1; }
+  umask 077
+  grep -v '^ZZPROBE_CANARY=' .sandcastle/.env > "$WORK/.env.undo" || { printf 'ERROR: could not recompute .env without the canary line\n' >&2; exit 1; }
+  mv "$WORK/.env.undo" .sandcastle/.env
+  grep -v '^ZZPROBE_CANARY=' "$WORK/store/forwards.env" > "$WORK/forwards.undo" || { printf 'ERROR: could not recompute forwards.env without the canary line\n' >&2; exit 1; }
+  mv "$WORK/forwards.undo" "$WORK/store/forwards.env"
+  chmod 600 .sandcastle/.env "$WORK/store/forwards.env"
+  umask 022
+  cmp -s .sandcastle/.env "$WORK/.env.clean" || { printf 'ERROR: the #347 probe left its canary line in .env — restore failed (the 5/6 re-provision would snapshot the polluted file)\n' >&2; exit 1; }
+  cmp -s "$WORK/store/forwards.env" "$WORK/forwards.clean" || { printf 'ERROR: the #347 probe left its canary line in forwards.env — restore failed\n' >&2; exit 1; }
+  launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
+) || fail "#347 supply probe failed (its ERROR lines name the contract: a name-only line supplied off the forwardable vocabulary refuses the preflight; the refusal must name FORWARDABLE_NAMES and list the vocabulary with GH_TOKEN in it)"
+step "    #347 supply probe: name-only .env line + off-vocabulary forwards value refuses pre-launch, remedy names FORWARDABLE_NAMES and the vocabulary (GH_TOKEN visible); files restored byte-identical, preflight passes again (valued GH_TOKEN + supplied forward = tolerated both-copies posture)"
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
 IMG_TUI_334="$(tr -d '[:space:]' < "$WORK/img_tui_334")"
 [[ -n "$IMG_TUI_334" ]] || fail "empty interactive image tag for the #334 ambient-net probe"

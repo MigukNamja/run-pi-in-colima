@@ -235,6 +235,32 @@ test("the #343 forwards probe poisons forwards.env with a provider key, requires
   assert.match(s, /cmp -s "\$WORK\/store\/forwards\.env" "\$WORK\/forwards\.clean"/, "the poison is undone byte-identical before the 5/6 re-provision consumes the store");
 });
 
+test("the #347 supply probe seeds a name-only line supplied off the forwardable vocabulary, requires the remedy to name FORWARDABLE_NAMES with the positive control, and restores byte-identical", () => {
+  const s = smoke();
+  assert.match(s, /printf 'ZZPROBE_CANARY=\\n' >> \.sandcastle\/\.env/, "the vector is a NAME-ONLY line in .env — no value ever enters the manifest");
+  assert.match(s, /printf 'ZZPROBE_CANARY=e2e-poison-DO-NOT-SHIP\\n' >> "\$WORK\/store\/forwards\.env"/, "the supply is off the forwardable vocabulary — the #347 pass-then-discard vector");
+  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/fwd-vocab-refusal\.err"; then/, "the refusal runs in a ( ) subshell, same shape as the #334/#343 probes");
+  assert.match(s, /grep -q "ZZPROBE_CANARY" "\$WORK\/fwd-vocab-refusal\.err"/, "the refusal names the offending name (never the value)");
+  assert.match(s, /grep -q "FORWARDABLE_NAMES" "\$WORK\/fwd-vocab-refusal\.err"/, "the refusal names the deliberate-vocabulary remedy");
+  assert.match(s, /grep -q "GH_TOKEN" "\$WORK\/fwd-vocab-refusal\.err"/, "the refusal lists the current vocabulary — the positive control proving GH_TOKEN itself stays forwardable");
+  assert.match(s, /cmp -s \.sandcastle\/\.env "\$WORK\/\.env\.clean"/, "the canary is undone byte-identical before the 5/6 re-provision consumes the manifest");
+  assert.match(s, /cmp -s "\$WORK\/store\/forwards\.env" "\$WORK\/forwards\.clean"/, "forwards.env restored byte-identical after the probe");
+  const probeAt = s.indexOf("ZZPROBE_CANARY=");
+  const reproAt = s.indexOf("re-provision scenario");
+  assert.ok(probeAt > -1 && reproAt > probeAt, "the #347 probe runs before the 5/6 re-provision — its byte-identical restores are what keep that scenario's snapshot clean");
+});
+
+test("the re-provision scenario drops the create-once canary before its launcher preflight — the #347 names-only gate would otherwise refuse the valued canary line", () => {
+  const s = reprovision();
+  const canaryAt = s.indexOf('printf \'%s=%s\\n\' "$CANARY_KEY" "$CANARY_VALUE" >> "$ENVF"');
+  const dropAt = s.indexOf('grep -v "^${CANARY_KEY}=" "$ENVF"');
+  const preflightAt = s.indexOf("launcher_preflight $KEYS");
+  assert.ok(canaryAt > -1, "the canary injection is expected (write-once proof)");
+  assert.ok(dropAt > canaryAt, "the canary drop must come after the injection");
+  assert.ok(preflightAt > dropAt, "the launcher preflight runs on the canary-free .env — a valued non-provider line would refuse (#347)");
+  assert.match(s, /mv "\$ENVF\.namesonly" "\$ENVF"/, "the drop rewrites .env through a temp file under umask 077 — the 0600 contract survives");
+});
+
 test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
   const s = smoke();
   assert.match(s, /mktemp -d "\$\{RPI_E2E_WORK_DIR:-\$HOME\}\/e2e-smoke\.XXXXXX"/, "the smoke's temp tree lives under the user home \u2014 colima bind-mounts only its configured paths (default: the home dir), so a macOS TMPDIR fixture would present an EMPTY workspace to the daemon and the first bind-mounted run would fail with pi-work's no-.env error");

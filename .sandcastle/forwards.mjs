@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_STORE_DIR, ProxyConfigError, parseEnvText } from "./proxylifecycle.mjs";
 
-const FORWARDABLE_NAMES = ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"];
+export const FORWARDABLE_NAMES = ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"];
 
 export function loadForwards(opts = {}) {
   const storeDir = opts.storeDir || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;

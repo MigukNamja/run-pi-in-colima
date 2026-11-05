@@ -100,8 +100,8 @@ env_require_launcher_keys() {
   done
 }
 
-env_forward_empty_names() {
-  local envf="$1" line trimmed key val
+env_declared_names() {
+  local envf="$1" line trimmed key
   [[ -f "$envf" ]] || return 0
   while IFS= read -r line; do
     trimmed="${line#"${line%%[![:space:]]*}"}"
@@ -116,9 +116,17 @@ env_forward_empty_names() {
     case "$key" in
       *[!A-Za-z0-9_]*) continue ;;
     esac
-    val="$(normalize_env_value "${trimmed#*=}")"
-    if [[ -z "$val" ]]; then printf '%s\n' "$key"; fi
+    printf '%s\n' "$key"
   done < "$envf"
+}
+
+env_forward_empty_names() {
+  local envf="$1" name val
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    val="$(env_declared_value "$envf" "$name")" || true
+    if [[ -z "$val" ]]; then printf '%s\n' "$name"; fi
+  done < <(env_declared_names "$envf")
 }
 
 env_forward_supplied() {
@@ -133,14 +141,45 @@ env_forward_supplied() {
   [[ -n "$val" ]]
 }
 
+env_forwardable_names() {
+  local mjs="$1" out rc=0
+  command -v node >/dev/null 2>&1 \
+    || env_die "node not found — the launcher cannot read the forwardable vocabulary from $mjs; install node (https://nodejs.org), then re-run."
+  [[ -f "$mjs" ]] \
+    || env_die "$mjs missing — the file exports FORWARDABLE_NAMES, the forwardable vocabulary the supply gate enforces; run bin/init-repo.sh to provision it, then re-run."
+  out="$(FORWARDS_MJS="$mjs" node --input-type=module -e '
+import { pathToFileURL } from "node:url";
+const mod = await import(pathToFileURL(process.env.FORWARDS_MJS).href);
+const list = mod.FORWARDABLE_NAMES;
+if (!Array.isArray(list) || list.length === 0) process.exit(1);
+for (const n of list) {
+  if (typeof n !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) process.exit(1);
+}
+process.stdout.write(list.join(" ") + "\n");
+' 2>/dev/null)" || rc=$?
+  [[ "$rc" -eq 0 && -n "$out" ]] \
+    || env_die "cannot read the forwardable vocabulary from $mjs — FORWARDABLE_NAMES must be a non-empty exported array of NAME-style identifiers. Fix the export in $mjs, or re-run bin/init-repo.sh to re-provision it, then re-run. The gate never skips this check."
+  printf '%s\n' "$out"
+}
+
 env_check_forward_names() {
   local envf="$1" fwd="$2"; shift 2
   local excluded=" $* "
+  local mjs vocab=""
   local name bad=0 lines=""
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
     if [[ "$excluded" == *" $name "* ]]; then continue; fi
-    if env_forward_supplied "$fwd" "$name"; then continue; fi
+    if env_forward_supplied "$fwd" "$name"; then
+      if [[ -z "$vocab" ]]; then
+        mjs="$(dirname "$envf")/forwards.mjs"
+        vocab="$(env_forwardable_names "$mjs")" || env_die "cannot read the forwardable vocabulary — the detailed reason is printed above; the supply gate never skips this check."
+      fi
+      if [[ " $vocab " == *" $name "* ]]; then continue; fi
+      lines+="  $name is declared in $envf (name-only) and supplied by $fwd, but it is not on the forwardable vocabulary ($vocab) — the runner drops any forward not on the allowlist, so $name would resolve to an empty or ambient value in the container with no error. Add $name to FORWARDABLE_NAMES deliberately in $mjs — or remove both lines."$'\n'
+      bad=$((bad+1))
+      continue
+    fi
     if [[ -f "$fwd" ]] && grep -qE "^${name}=" "$fwd" 2>/dev/null; then
       lines+="  $name is declared in $envf (name-only) but $fwd carries it with an empty value — fill $name=value in $fwd (0600), or remove the name from both files."$'\n'
     else
@@ -149,7 +188,30 @@ env_check_forward_names() {
     bad=$((bad+1))
   done < <(env_forward_empty_names "$envf")
   if [[ $bad -gt 0 ]]; then
-    env_die "credential-proxy gate: $bad declared name(s) in $envf unsupplied:\n$lines"
+    env_die "credential-proxy gate: $bad declared name(s) in $envf unsupplied or undeliverable:\n$lines"
+  fi
+}
+
+env_refuse_proxy_valued_nonprovider_entries() {
+  local envf="$1" fwd="$2"; shift 2
+  local excluded=" $* "
+  local mjs vocab=""
+  local name val bad=0 lines=""
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    if [[ "$excluded" == *" $name "* ]]; then continue; fi
+    val="$(env_declared_value "$envf" "$name")" || continue
+    [[ -n "$val" ]] || continue
+    if [[ -z "$vocab" ]]; then
+      mjs="$(dirname "$envf")/forwards.mjs"
+      vocab="$(env_forwardable_names "$mjs")" || env_die "cannot read the forwardable vocabulary — the detailed reason is printed above; the valued-line gate never skips this check."
+    fi
+    if [[ " $vocab " == *" $name "* ]] && env_forward_supplied "$fwd" "$name"; then continue; fi
+    lines+="  $name carries a value in $envf — in proxy mode the file holds names only and $fwd does not supply it on the forwardable vocabulary ($vocab). Move the value to $fwd ($name=value; a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
+    bad=$((bad+1))
+  done < <(env_declared_names "$envf")
+  if [[ $bad -gt 0 ]]; then
+    env_die "credential-proxy gate: $bad valued non-provider line(s) in $envf — proxy mode is names-only, the ADR-0020 store is the one source of every container-env value:\n$lines"
   fi
 }
 
