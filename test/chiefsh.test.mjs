@@ -689,6 +689,27 @@ test("#331: chief.sh and the proxy append concurrently — the audit lock keeps 
   assert.ok(!existsSync(`${auditPath}.lock`), "no lock file outlives the writers");
 });
 
+test("#331 hardening: a non-numeric lock mtime (the GNU stat -f fallback window) never crashes the acquire loop and never steals the lock", (t) => {
+  const sb = makeSandbox(t);
+  const stubDir = join(sb.root, "statstub");
+  mkdirSync(stubDir, { recursive: true });
+  const statStub = join(stubDir, "stat");
+  writeFileSync(statStub, "#!/usr/bin/env bash\nif [ \"$1\" = \"-c\" ]; then exit 1; fi\nif [ \"$1\" = \"-f\" ]; then\n  printf '  File: \"%s\"\\n  Size: 4096\\tBlocks: 8\\n' \"$3\"\n  exit 0\nfi\nexit 9\n");
+  chmodSync(statStub, 0o755);
+  const env = { ...sb.env, PATH: `${stubDir}:${sb.env.PATH}`, CHIEF_AUDIT_LOCK_WAIT_SECS: "0" };
+  mkdirSync(sb.logs, { recursive: true });
+  const lock = join(sb.logs, "chief-audit.log.lock");
+  const r = spawnSync(
+    "bash",
+    ["-c", `source ${JSON.stringify(CHIEF_SH)}; printf '%s\\n' "$$" > ${JSON.stringify(lock)}; if chief_audit_lock_acquire ${JSON.stringify(lock)}; then echo rc=0; else echo rc=$?; fi`],
+    { env, encoding: "utf8", timeout: 15000 },
+  );
+  assert.equal(r.status, 0, `acquire must not crash: ${r.stderr}`);
+  assert.ok(!/unbound/.test(r.stderr), `no unbound-variable crash on a multiline mtime: ${r.stderr}`);
+  assert.match(r.stdout, /rc=1/, "an unreadable mtime is treated as NOT stale — the lock is not stolen, acquire reports contested");
+  assert.ok(existsSync(lock), "the contested lock survives the unknown-mtime window");
+});
+
 test("chief.sh status: the ref-drift probe (seventh probe) — a checkout at the image pin reads UP with both refs visible; stale/dirty/unlabeled/unreadable checkouts read DEGRADED naming ref-drift (#304)", (t) => {
   const sb = makeSandbox(t);
   runVerb(sb, "start");

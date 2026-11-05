@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -52,7 +52,7 @@ test("the HOME-swapping provision calls pin DOCKER_CONFIG — the docker context
   const pin = 'DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"';
   for (const [s, swap, label] of [
     [smoke(), 'HOME="$SMOKE_HOME" bash "$INSTALLER"', "test/e2e/smoke.sh"],
-    [reprovision(), 'HOME="$E2E_HOME" bash "$INSTALLER"', "test/e2e/reprovision.sh"],
+    [reprovision(), 'HOME="$E2E_HOME" RPI_PROXY_STORE_DIR', "test/e2e/reprovision.sh"],
   ]) {
     const pinAt = s.indexOf(pin);
     const swapAt = s.indexOf(swap);
@@ -140,13 +140,17 @@ test("the smoke invokes the re-provision scenario as its final step, handing ove
 
 test("the re-provision scenario asserts the full idempotency byte-contract", () => {
   const s = reprovision();
-  assert.match(s, /HOME="\$E2E_HOME" bash "\$INSTALLER" "\$E2E_FIXTURE"/, "the same installer re-runs under the same throwaway HOME");
+  assert.match(s, /HOME="\$E2E_HOME" RPI_PROXY_STORE_DIR="\$E2E_PROXY_STORE_DIR" bash "\$INSTALLER" "\$E2E_FIXTURE"/, "the same installer re-runs under the same throwaway HOME + the migrated store (the smoke's 3b store, handed over)");
   assert.match(s, /E2E_REPROVISION_CANARY/, "the create-once canary is injected into .env");
   assert.match(s, /cmp -s "\$SNAP\/\$artifact" "\$E2E_FIXTURE\/\$artifact"/, "every snapshotted artifact is byte-compared");
   assert.match(s, /diff -u "\$SNAP\//, "the first violation prints a diff naming the artifact");
   assert.ok(
     s.includes("models\\.json: unchanged — provider set still"),
-    "the re-provisioning report must identify the provider set as unchanged",
+    "the legacy branch of the re-provisioning report still expects the collapsed unchanged line",
+  );
+  assert.ok(
+    s.includes("preserved — the credential-proxy store is live") && s.includes("proxy mode (ADR-0020): provider values live in the store"),
+    "the proxy branch of the re-provisioning report expects models.json preserved + the installer's proxy-mode line — 5/6 must pass in proxy mode, not by legacy fall-through",
   );
   assert.match(s, /is up to date — skipping build/, "both image builds must be skipped on re-provision (log-asserted)");
   assert.match(s, /E2E REPROVISION: PASS — idempotent re-provision/, "a named pass line in the smoke's house style");
@@ -189,6 +193,118 @@ test("the smoke carries no key material — runtime-generated hex, nothing to al
   assert.ok(!/sk-[A-Za-z0-9_-]{20,}/.test(s), "no secret-shaped literal in the script");
   assert.ok(!/ghp_[A-Za-z0-9]{20,}/.test(s), "no token-shaped literal in the script");
   assert.match(s, /never stored, never echoed/, "the header states the key-material posture");
+});
+
+test("the #334 step migrates the fixture and runs the proxy-mode preflight against a store in the throwaway WORK — store-only check, never a live daemon", () => {
+  const s = smoke();
+  assert.match(s, /step "3b\/6 proxy-mode matrix \(#334\)/, "the sweep has its own named step between the legacy matrix and the entrypoint probes");
+  assert.match(s, /RPI_PROXY_STORE_DIR="\$STORE"/, "the store lives in the smoke's throwaway WORK, never the real \/~/.sandcastle-secrets");
+  assert.match(s, /cp "\$ROOT\/bin\/migrate-proxy-stage1\.sh" bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the fixture is installer-provisioned, not a clone — it lacks the tracked migration tool, so the smoke copies it in from the repo (a real checkout carries it; the copy anchors REPO_ROOT to the fixture, never the host repo)" );
+  assert.match(s, /bash bin\/migrate-proxy-stage1\.sh \|\| exit 1/, "the migration is the sanctioned stage-1 path, run from the fixture");
+  assert.ok(!/bash "\$ROOT"\/bin\/migrate-proxy-stage1\.sh/.test(s), "the repo copy must never be invoked in place from the fixture cwd — migrate-proxy-stage1.sh anchors REPO_ROOT to its own location and would migrate the host's real .sandcastle");
+  assert.match(s, /source bin\/lib\/launcherlib\.sh \|\| exit 1/, "the preflight is the launcher's own — the smoke must not re-implement the gate");
+  assert.match(s, /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the same preflight call bin/tui.sh makes, now in proxy mode");
+  assert.ok(!/node \.sandcastle\/proxylifecycle\.mjs (start|run)/.test(s), "the smoke never starts a live proxy daemon — preflight's check is store-only");
+  const migrateAt = s.indexOf("migrate-proxy-stage1.sh");
+  const entryAt = s.indexOf('step "4/6');
+  assert.ok(migrateAt > -1 && entryAt > migrateAt, "the proxy-mode matrix runs before the entrypoint probes");
+});
+
+test("the #334 refusal probe re-adds an EMPTY provider line, requires the refusal to name it, and restores .env byte-identical before the 5/6 snapshot", () => {
+  const s = smoke();
+  assert.match(s, /printf 'GREENPT_API_KEY=\\n' >> \.sandcastle\/.env/, "the empty declaration — not a valued one — is the #334 ambient vector under test");
+  assert.match(s, /if \( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY \) >\/dev\/null 2>"\$WORK\/refusal\.err"; then/, "the preflight is invoked inside a ( ) subshell — envcheck's env_die refuses by exit 1, and an exit inside a bare if-condition kills the probe before it can branch (the 2nd smoke run's silent failure)");
+  assert.match(s, /grep -q "GREENPT_API_KEY" "\$WORK\/refusal\.err"/, "the refusal names the offending key (count + names, never values)");
+  assert.match(s, /grep -q '\^GREENPT_API_KEY=\$' \.sandcastle\/.env \|\| \{ printf 'ERROR: the refusal path edited \.env in place/, "the gate must refuse, never repair — the probe asserts .env untouched between refusal and undo");
+  assert.match(s, /grep -v '\^GREENPT_API_KEY=\$' \.sandcastle\/.env > "\$WORK\/\.env\.undo"/, "the undo recomputes .env from its post-append state — a blind cp back from .env.clean would make the byte-compare tautological");
+  assert.match(s, /cmp -s \.sandcastle\/.env "\$WORK\/.env\.clean"/, "the restore is byte-compared against the pre-append copy — the migration legitimately rewrote .env, so the pre-migrate snapshot is the wrong residue baseline");
+  assert.ok(!/\.env\.premigrate/.test(s), "the pre-migrate .env snapshot is gone — it had zero consumers after the baseline fix and read as load-bearing");
+  const refusalAt = s.indexOf("refusal.err");
+  const reproAt = s.indexOf("reprovision.sh");
+  assert.ok(refusalAt > -1 && reproAt > refusalAt, "the refusal probe restores .env before the re-provision scenario snapshots it");
+});
+
+test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi binary, requires a positive control, and asserts the provider sentinel absent", () => {
+  const s = smoke();
+  assert.match(s, /mktemp -d "\$\{RPI_E2E_WORK_DIR:-\$HOME\}\/e2e-smoke\.XXXXXX"/, "the smoke's temp tree lives under the user home \u2014 colima bind-mounts only its configured paths (default: the home dir), so a macOS TMPDIR fixture would present an EMPTY workspace to the daemon and the first bind-mounted run would fail with pi-work's no-.env error");
+  assert.match(s, /\[\[ -f "\$FIXTURE\/.sandcastle\/.env" \]\] \|\| fail "#334 ambient-net probe: the fixture lost \.sandcastle\/\.env before the probe/, "a host-side pre-check confirms the fixture still has .env before the guard runs \u2014 so a guard failure is unambiguously a daemon-sharing problem, never misreported when the fixture itself regressed");
+  assert.match(s, /docker run --rm --entrypoint sh --user "\$UID_GID" -v "\$FIXTURE:\/home\/agent\/workspace" "\$IMG_TUI_334" -c 'test -f \/home\/agent\/workspace\/.sandcastle\/.env'/, "the first bind-mounted run is preceded by a daemon-visibility guard \u2014 an invisible fixture path must fail with the RPI_E2E_WORK_DIR remedy, not pi-work's generic no-.env error");
+  assert.match(s, /RPI_E2E_WORK_DIR=\$RPI_E2E_WORK_DIR is not an existing, writable directory/, "a bad RPI_E2E_WORK_DIR override fails fast with the named remedy \u2014 raw mktemp output must not surface as a confusing code bug");
+  assert.match(s, /"\$WORK" == \*\/e2e-smoke\.\* \]\]; then/, "the cleanup rm -rf fires only on the smoke's own path shape \u2014 with WORK now under the user home, a future edit that leaves WORK unset or repointed must never turn the trap into a home-directory deletion");
+  assert.match(s, /--entrypoint \/usr\/local\/bin\/pi-work/, "the probe exercises the image-baked pi-work, not a re-rendered copy");
+  assert.match(s, /-e TMUX=probe/, "TMUX set takes pi-work's exec-pi shortcut — the stubbed binary answers instead of a TUI");
+  assert.match(s, /-e PATH=\/tmp\/fakebin:/, "the stub shadows pi via PATH, never by overwriting the baked binary");
+  assert.match(s, /-e GREENPT_API_KEY=ambient-sentinel -e AMBIENTPROBE_SENTINEL=here/, "ambient exports seed both the vector and its positive control");
+  assert.match(s, /-v "\$FIXTURE:\/home\/agent\/workspace"/, "the fixture mounts as the workspace — the post-migrate proxy-shaped models.json drives the conditional unset");
+  assert.match(s, /-v "\$WORK\/probe\.env:\/home\/agent\/workspace\/\.sandcastle\/.env:ro"/, "the probe .env overlays the real one — the refusal-probe-restored file is never mutated");
+  assert.match(s, /grep -q '\^AMBIENTPROBE_SENTINEL=here\$' "\$WORK\/ambient\.out"/, "the control must be present first — without it the probe is vacuous");
+  assert.match(s, /if grep -q 'ambient-sentinel' "\$WORK\/ambient\.out"; then/, "the provider sentinel's absence is asserted as a negation, after the control passes");
+  assert.match(s, /resolveEnv approximation/, "the posture is stated in the run log: the probe hand-builds the runner's -e injection because resolveEnv is unexported");
+  const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
+  const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
+  const dir = mkdtempSync(join(tmpdir(), "ambient-unset-"));
+  try {
+    const dst = join(dir, "rendered");
+    const r = spawnSync("bash", ["-c",
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"))} "$@" "\${SENTENCE_ARGS[@]}"`,
+      "render_template",
+      'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
+      "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",
+      "PROVIDER_KEY_NAMES=GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY",
+    ], { encoding: "utf8" });
+    assert.equal(r.status, 0, `Dockerfile render failed: ${r.stderr}`);
+    assert.match(readFileSync(dst, "utf8"), /unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the rendered Dockerfile bakes the four-state unset against the ACTUAL key names \u2014 the template's __PROVIDER_KEY_NAMES__ placeholder is substituted at render time, so the baked pi-work drops the ambient export the probe seeds");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the #334 handoff reuses the runtime-generated token for forwards.env — no new key material", () => {
+  const s = smoke();
+  assert.match(s, /printf 'GH_TOKEN=%s\\n' "\$E2E_TOKEN" > "\$STORE\/forwards\.env"/, "the forwards handoff carries the smoke's own generated hex, never a literal");
+  assert.match(s, /chmod 600 "\$STORE\/forwards\.env"/, "the forwards file meets the 0600 contract env_require_forward enforces");
+});
+
+test("the #334 refusal probe's control flow survives the exit-based refusal — executed, not grep-pinned", () => {
+  const s = smoke();
+  const cpMark = 'cp .sandcastle/.env "$WORK/.env.clean"';
+  const closerMark = ') || fail "#334 refusal probe failed';
+  const cpAt = s.indexOf(cpMark);
+  const closerAt = s.indexOf(closerMark);
+  assert.ok(cpAt > -1 && closerAt > cpAt, "the probe block is extractable between its .env.clean capture and its fail line");
+  const srcAt = s.lastIndexOf('source bin/lib/launcherlib.sh || exit 1', cpAt);
+  assert.ok(srcAt > -1, "the probe sources the launcher's own preflight before probing it");
+  const block = s.slice(srcAt, closerAt);
+  const refusalDie = 'launcher_preflight() { env_die "credential-proxy gate: 1 provider key line(s) for [GREENPT_API_KEY] in .sandcastle/.env — in proxy mode the runner must never see these names"; }';
+  const run = (stub) => {
+    const dir = mkdtempSync(join(tmpdir(), "refusal-probe-"));
+    try {
+      mkdirSync(join(dir, "bin/lib"), { recursive: true });
+      mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+      copyFileSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(dir, "bin", "lib", "envcheck.sh"));
+      writeFileSync(join(dir, "bin", "lib", "launcherlib.sh"), `source "$(dirname "\${BASH_SOURCE[0]}")/envcheck.sh"\n${stub}\n`);
+      writeFileSync(join(dir, ".sandcastle", ".env"), "GH_TOKEN=e2e-hex\n");
+      chmodSync(join(dir, ".sandcastle", ".env"), 0o600);
+      const harness = `fail() { printf 'ERROR: %s\\n' "$*" >&2; exit 1; }\n${block}\nexit $?`;
+      const r = spawnSync("bash", ["-c", harness], { env: { ...process.env, WORK: dir, FIXTURE: dir }, cwd: dir, encoding: "utf8" });
+      return {
+        status: r.status,
+        stderr: r.stderr,
+        refusalErr: readFileSync(join(dir, "refusal.err"), "utf8"),
+        envAfter: readFileSync(join(dir, ".sandcastle", ".env"), "utf8"),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const refused = run(refusalDie);
+  assert.equal(refused.status, 0, `the probe must survive the refusal (env_die exits; the ( ) wrap contains it) and reach the restore+cmp assertions — stderr: ${refused.stderr}`);
+  assert.match(refused.refusalErr, /GREENPT_API_KEY/, "the refusal names the offending key (count + names, never values)");
+  assert.ok(!refused.refusalErr.includes("e2e-hex"), "the refusal names the key, never its value — the same contract the failure dump tails into the human's terminal");
+  assert.equal(refused.envAfter, "GH_TOKEN=e2e-hex\n", "the probe's empty-line edit is restored byte-identical against the .env.clean baseline");
+  const notRefused = run("launcher_preflight() { return 0; }");
+  assert.equal(notRefused.status, 1, "a preflight that fails to refuse must fail the probe");
+  assert.match(notRefused.stderr, /did not refuse/, "the did-not-refuse branch names the open ambient channel loudly");
 });
 
 test("the smoke documents its offline-contract exemption up front", () => {
@@ -262,6 +378,7 @@ test("the re-provision scenario's docker-absent path: chain env present + scrubb
         HOME: tmpdir(),
         E2E_FIXTURE: empty,
         E2E_HOME: empty,
+        E2E_PROXY_STORE_DIR: empty,
         E2E_IMG_TUI: "sandcastle:e2e",
         E2E_IMG_AFK: "sandcastle:e2e-afk",
       },

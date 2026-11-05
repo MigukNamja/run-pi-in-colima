@@ -5,7 +5,7 @@ import { join } from "node:path";
 export const README_HEADING = "Host prerequisites";
 
 export const SKIP_VARS = new Set([
-  "IMAGE", "IMG", "PK_MODEL_ERR", "PK_REFUSAL_TEXT", "PREV_MODEL_REF",
+  "IMAGE", "IMG", "PK_MODEL_ERR", "PK_REFUSAL_TEXT", "PK_REQUIRED_LIST", "PREV_MODEL_REF",
   "PREV_PROVIDER", "P_TR", "PROXY_STORE_DIR", "REPO", "SCRIPT_DIR", "SETUP_DOC", "THINKING",
   "HASH_INPUTS",
   "NAME_RAW",

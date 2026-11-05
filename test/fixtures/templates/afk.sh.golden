@@ -111,6 +111,9 @@ afklog_fetch_titles() {
 mkdir -p .sandcastle/logs
 afklog_fetch_titles "$AFKLOG_TITLEMAP"
 afkrunlog_header "$AFKLOG" "$IMG"
+if [[ -n "${ENV_LEGACY_KEY_WARNING:-}" ]]; then
+  printf '%s\n' "$ENV_LEGACY_KEY_WARNING" >> "$AFKLOG"
+fi
 _recnote="$(afkreport_reconcile "$AFKREPORT_HOSTBRANCH" "$AFKLOG")" || true
 if [[ -n "$_recnote" ]]; then info "$_recnote"; fi
 info "AFK run starting (image $IMG) — human log: $AFKLOG"

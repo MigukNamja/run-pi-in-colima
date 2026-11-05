@@ -63,6 +63,7 @@ chief_audit_lock_acquire() {
     fi
     if [[ $stale -eq 0 ]]; then
       mtime="$(stat -c %Y "$lock" 2>/dev/null || stat -f %m "$lock" 2>/dev/null || echo 0)"
+      [[ $mtime =~ ^[0-9]+$ ]] || mtime=0
       [[ $mtime -gt 0 ]] && (( $(date +%s) - mtime >= CHIEF_AUDIT_LOCK_STALE_SECS )) && stale=1
     fi
     if [[ $stale -eq 1 ]]; then

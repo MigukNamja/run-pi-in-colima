@@ -193,9 +193,11 @@ function renderDockerfile(work, tplName, m) {
     `source ${JSON.stringify(RENDER)}`,
     `source ${JSON.stringify(SENTENCES)}`,
     `source ${JSON.stringify(PIMIRROR)}`,
+    `source ${JSON.stringify(PROVIDERKEYS)}`,
+    `pk_parse ${JSON.stringify(join(m.home, ".pi", "agent", "models.json"))}`,
     `NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS.map((p) => JSON.stringify(p)).join(" ")})`,
     `NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"`,
-    `render_template ${JSON.stringify(dst)} ${JSON.stringify(join(TPL_DIR, tplName))} "NPM_EXTENSIONS=$NPM_LIST" "PI_CLI_PKG=$(pimirror_cli_pkg)"`,
+    `render_template ${JSON.stringify(dst)} ${JSON.stringify(join(TPL_DIR, tplName))} "NPM_EXTENSIONS=$NPM_LIST" "PI_CLI_PKG=$(pimirror_cli_pkg)" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST"`,
     `pimirror_stamp_append ${JSON.stringify(dst)} ${tplName} "$${stampVar}"`,
   ].join("\n");
   const r = sh(script, { cwd: work, home: m.home, path: m.pathDir });

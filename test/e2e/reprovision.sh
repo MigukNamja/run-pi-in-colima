@@ -12,6 +12,7 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [[ -n "${E2E_HOME:-}" ]] || fail "E2E_HOME is empty — the smoke hands over the throwaway HOME the first provisioning ran under"
 [[ -n "${E2E_IMG_TUI:-}" ]] || fail "E2E_IMG_TUI is empty — the smoke hands over the built interactive image tag"
 [[ -n "${E2E_IMG_AFK:-}" ]] || fail "E2E_IMG_AFK is empty — the smoke hands over the built AFK image tag"
+[[ -n "${E2E_PROXY_STORE_DIR:-}" ]] || fail "E2E_PROXY_STORE_DIR is empty — the smoke migrates the fixture to the credential-proxy store (3b) and must hand the store over; in the real world the store lives in the real HOME, the throwaway HOME needs the explicit path"
 if ! have docker; then
   printf 'skip: docker unavailable (CLI or daemon) — the re-provision scenario rides the docker-gated smoke, which gates docker before it; a direct replay on a docker-less host is a named skip (the #191 pattern)\n'
   exit 0
@@ -63,7 +64,7 @@ printf '%s=%s\n' "$CANARY_KEY" "$CANARY_VALUE" >> "$ENVF"
 
 step "3/4 re-run bin/init-repo.sh over the same fixture + throwaway HOME (no image rebuild expected)"
 REAL_DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
-if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$E2E_HOME" bash "$INSTALLER" "$E2E_FIXTURE" >"$LOG" 2>&1; then
+if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$E2E_HOME" RPI_PROXY_STORE_DIR="$E2E_PROXY_STORE_DIR" bash "$INSTALLER" "$E2E_FIXTURE" >"$LOG" 2>&1; then
   tail -n 40 "$LOG" >&2 || true
   fail "re-provisioning failed — full log: $LOG"
 fi
@@ -81,8 +82,15 @@ if ! cmp -s "$SNAP/env-with-canary" "$ENVF"; then
   diff -u "$SNAP/env-with-canary" "$ENVF" 2>/dev/null | head -n 20 >&2 || true
   fail "byte-contract violated: .sandcastle/.env"
 fi
-grep -q 'models\.json: unchanged — provider set still' "$LOG" \
-  || { tail -n 20 "$LOG" >&2 || true; fail "the re-provisioning report does not identify the provider set as unchanged — expected the collapsed 'models.json: unchanged' line (full log: $LOG)"; }
+if [[ -f "$E2E_PROXY_STORE_DIR/providers.json" ]]; then
+  grep -q 'preserved — the credential-proxy store is live' "$LOG" \
+    || { tail -n 20 "$LOG" >&2 || true; fail "the re-provisioning report does not show models.json preserved under the live credential-proxy store — the migration would be silently undone (full log: $LOG)"; }
+  grep -q 'proxy mode (ADR-0020): provider values live in the store' "$LOG" \
+    || { tail -n 20 "$LOG" >&2 || true; fail "the installer's key gate did not report proxy mode — 5/6 must pass in proxy mode, not by falling through to the legacy path (full log: $LOG)"; }
+else
+  grep -q 'models\.json: unchanged — provider set still' "$LOG" \
+    || { tail -n 20 "$LOG" >&2 || true; fail "the re-provisioning report does not identify the provider set as unchanged — expected the collapsed 'models.json: unchanged' line (full log: $LOG)"; }
+fi
 grep -q "image $E2E_IMG_TUI is up to date — skipping build" "$LOG" \
   || fail "the interactive image was rebuilt on re-provision — inputs did not change, expected the skip line (full log: $LOG)"
 grep -q "image $E2E_IMG_AFK is up to date — skipping build" "$LOG" \
@@ -98,15 +106,10 @@ for ignore in .gitignore .sandcastle/.gitignore .dockerignore .sandcastle/.docke
 done
 (
   cd "$E2E_FIXTURE" || exit 1
-  source bin/lib/envcheck.sh || exit 1
-  source bin/lib/nodedeps.sh || exit 1
+  export RPI_PROXY_STORE_DIR="$E2E_PROXY_STORE_DIR"
+  source bin/lib/launcherlib.sh || exit 1
   KEYS="$(node -p 'const d=JSON.parse(require("fs").readFileSync(".sandcastle/models.json","utf8"));const k=[];for(const p of Object.values(d.providers||{})){const m=typeof p.apiKey==="string"?p.apiKey.match(/^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/):null;if(m)k.push(m[1])}k.join(" ")')" || exit 1
-  env_check_permissions .sandcastle/.env || exit 1
-  env_require_provider_keys .sandcastle/.env $KEYS || exit 1
-  env_require_key .sandcastle/.env GH_TOKEN || exit 1
-  env_assert_key_agreement .sandcastle/models.json $KEYS || exit 1
-  nd_require_host_platform node_modules \
-    "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/tui.sh" || exit 1
-) || fail "the launcher preflight matrix failed on the re-provisioned fixture (byte-identical artifacts + unchanged config — investigate the fixture state)"
+  launcher_preflight $KEYS || exit 1
+) || fail "the launcher preflight matrix failed on the re-provisioned fixture — the launcher's own ERROR lines above name the violated gate (byte-identical artifacts + unchanged config — investigate the fixture state)"
 
 printf 'E2E REPROVISION: PASS — idempotent re-provision (%ss)\n' "$((SECONDS - START))"

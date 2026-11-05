@@ -609,7 +609,11 @@ function fakeMandateProxy({ proposals = [], helloOk = true } = {}) {
   const hellos = [];
   const resolves = [];
   let pendingCalls = 0;
+  const clients = new Set();
   const server = net.createServer((client) => {
+    clients.add(client);
+    client.once("close", () => clients.delete(client));
+    client.on("error", () => {});
     let buf = "";
     client.on("data", (d) => {
       buf += d.toString();
@@ -635,7 +639,10 @@ function fakeMandateProxy({ proposals = [], helloOk = true } = {}) {
       port: server.address().port,
       hellos,
       resolves,
-      close: () => server.close(),
+      close: () => {
+        for (const client of clients) client.destroy();
+        server.close();
+      },
     }));
   });
 }

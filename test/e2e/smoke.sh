@@ -49,19 +49,32 @@ done
 [[ -f "$INSTALLER" ]] || { printf 'ERROR: %s missing — run the smoke from a checkout of this repo.\n' "$INSTALLER" >&2; exit 1; }
 
 START=$SECONDS
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/e2e-smoke.XXXXXX")"
+if [[ -n "${RPI_E2E_WORK_DIR:-}" && ( ! -d "$RPI_E2E_WORK_DIR" || ! -w "$RPI_E2E_WORK_DIR" ) ]]; then
+  printf '%s\n' "ERROR: RPI_E2E_WORK_DIR=$RPI_E2E_WORK_DIR is not an existing, writable directory — create it first. It must be a path the docker daemon can bind-mount (colima's default share is your home dir)." >&2
+  exit 1
+fi
+WORK="$(mktemp -d "${RPI_E2E_WORK_DIR:-$HOME}/e2e-smoke.XXXXXX")"
 FIXTURE="$WORK/e2e-smoke"
 SMOKE_HOME="$WORK/home"
 IMG_TUI=""
 IMG_AFK=""
 cleanup() {
-  local rc=$?
+  local rc=$? f
+  if [[ "$rc" -ne 0 ]]; then
+    for f in "$WORK"/*.err; do
+      [[ -f "$f" ]] || continue
+      printf '[e2e] ---- captured %s (tail) ----\n' "${f##*/}" >&2
+      tail -n 15 "$f" >&2
+    done
+  fi
   # tag from a crashed run would be silently REUSED by docker, not rebuilt —
   # the freshness check keys on the hash file inside the fixture, which dies
   # with it, so a leftover image must not survive the run).
   [[ -n "$IMG_TUI" ]] && docker rmi -f "$IMG_TUI" >/dev/null 2>&1 || true
   [[ -n "$IMG_AFK" ]] && docker rmi -f "$IMG_AFK" >/dev/null 2>&1 || true
-  rm -rf "$WORK"
+  if [[ -n "${WORK:-}" && -d "$WORK" && "$WORK" == */e2e-smoke.* ]]; then
+    rm -rf "$WORK"
+  fi
   exit $rc
 }
 trap cleanup EXIT INT TERM
@@ -139,6 +152,71 @@ step "3/6 launcher preflight matrix (envcheck + nodedeps, module-owned — same 
 ) || fail "launcher preflight matrix failed on the provisioned fixture"
 step "    preflight passes (0600 .env, provider keys, GH_TOKEN, agreement, node_modules platform)"
 
+step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy store, then refusal + ambient-net probes"
+(
+  cd "$FIXTURE" || exit 1
+  STORE="$WORK/store"
+  export RPI_PROXY_STORE_DIR="$STORE"
+  cp "$ROOT/bin/migrate-proxy-stage1.sh" bin/migrate-proxy-stage1.sh || exit 1
+  bash bin/migrate-proxy-stage1.sh || exit 1
+  rm -f bin/migrate-proxy-stage1.sh
+  umask 077
+  printf 'GH_TOKEN=%s\n' "$E2E_TOKEN" > "$STORE/forwards.env"
+  chmod 600 "$STORE/forwards.env"
+  umask 022
+  source bin/lib/launcherlib.sh || exit 1
+  launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
+) || fail "#334 proxy-mode preflight failed on the migrated fixture (its ERROR lines name the violated gate)"
+step "    migrated fixture: store check + #334 refusal + GH_TOKEN forward all pass in proxy mode"
+(
+  cd "$FIXTURE" || exit 1
+  export RPI_PROXY_STORE_DIR="$WORK/store"
+  source bin/lib/launcherlib.sh || exit 1
+  cp .sandcastle/.env "$WORK/.env.clean"
+  printf 'GREENPT_API_KEY=\n' >> .sandcastle/.env
+  if ( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY ) >/dev/null 2>"$WORK/refusal.err"; then
+    printf 'ERROR: re-adding an empty GREENPT_API_KEY= line did not refuse the launch — the #334 ambient channel is open through the runner env fallback\n' >&2
+    exit 1
+  fi
+  grep -q "GREENPT_API_KEY" "$WORK/refusal.err" || { printf 'ERROR: refusal does not name the offending key\n' >&2; exit 1; }
+  grep -q '^GREENPT_API_KEY=$' .sandcastle/.env || { printf 'ERROR: the refusal path edited .env in place — the gate must refuse, never repair\n' >&2; exit 1; }
+  umask 077
+  grep -v '^GREENPT_API_KEY=$' .sandcastle/.env > "$WORK/.env.undo" || { printf 'ERROR: could not recompute .env without the appended line\n' >&2; exit 1; }
+  mv "$WORK/.env.undo" .sandcastle/.env
+  umask 022
+  cmp -s .sandcastle/.env "$WORK/.env.clean" || { printf 'ERROR: the refusal probe left its empty-line edit in .env — restore failed (the 5/6 re-provision would snapshot the polluted file)\n' >&2; exit 1; }
+) || fail "#334 refusal probe failed (its ERROR lines name the contract: an empty re-added provider line must refuse, and .env must be restored)"
+step "    refusal probe: empty re-added provider line refuses the launch; .env restored byte-identical"
+( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
+IMG_TUI_334="$(tr -d '[:space:]' < "$WORK/img_tui_334")"
+[[ -n "$IMG_TUI_334" ]] || fail "empty interactive image tag for the #334 ambient-net probe"
+UID_GID="$(id -u):$(id -g)"
+mkdir -p "$WORK/fakebin"
+printf '#!/bin/sh\nenv\n' > "$WORK/fakebin/pi"
+chmod 755 "$WORK/fakebin/pi"
+umask 077
+printf 'GREENPT_API_KEY=\nAMBIENTPROBE_SENTINEL=\n' > "$WORK/probe.env"
+chmod 600 "$WORK/probe.env"
+umask 022
+printf '[e2e]     ambient-net probe hand-builds the runner -e injection (resolveEnv approximation: file keys with ambient fallback; resolveEnv is unexported)\n'
+[[ -f "$FIXTURE/.sandcastle/.env" ]] || fail "#334 ambient-net probe: the fixture lost .sandcastle/.env before the probe (restoration failed) — this is a fixture bug, not a docker problem"
+docker run --rm --entrypoint sh --user "$UID_GID" -v "$FIXTURE:/home/agent/workspace" "$IMG_TUI_334" -c 'test -f /home/agent/workspace/.sandcastle/.env' 2>"$WORK/vis.err" \
+  || fail "#334 ambient-net probe: the daemon mounted an empty or divergent workspace — colima does not share $FIXTURE with the VM (its default share is your home dir; the file exists on your host). Re-run with RPI_E2E_WORK_DIR set to a daemon-visible directory, or add this path to colima's mounts (colima start --mount …). Daemon said: $(cat "$WORK/vis.err")"
+docker run --rm --entrypoint /usr/local/bin/pi-work --user "$UID_GID" -e HOME=/home/agent -e TMUX=probe \
+  -e PATH=/tmp/fakebin:/usr/local/bin:/usr/bin:/bin \
+  -e GREENPT_API_KEY=ambient-sentinel -e AMBIENTPROBE_SENTINEL=here \
+  -v "$WORK/fakebin:/tmp/fakebin:ro" \
+  -v "$FIXTURE:/home/agent/workspace" \
+  -v "$WORK/probe.env:/home/agent/workspace/.sandcastle/.env:ro" \
+  "$IMG_TUI_334" > "$WORK/ambient.out" 2>"$WORK/ambient.err" \
+  || fail "#334 ambient-net probe: pi-work run failed: $(cat "$WORK/ambient.err")"
+grep -q '^AMBIENTPROBE_SENTINEL=here$' "$WORK/ambient.out" \
+  || fail "#334 ambient-net probe: positive control absent — the harness cannot demonstrate the ambient fill (probe invalid, not a pass)"
+if grep -q 'ambient-sentinel' "$WORK/ambient.out"; then
+  fail "#334 ambient-net probe: provider key leaked from the ambient env through the baked pi-work (the conditional unset did not fire)"
+fi
+step "    ambient-net: baked pi-work unsets the re-added provider name; sentinel control survives"
+
 step "4/6 entrypoint probes (interactive + AFK images, runtime UID, no secrets mounted)"
 # shellcheck disable=SC1091
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui" || fail "cannot parse the interactive image tag from .sandcastle/tui.mts"
@@ -169,7 +247,7 @@ probe "$IMG_AFK" 'printf "protocol=https\nhost=example.com\n\n" | GH_TOKEN=e2e-p
 step "    probes pass on $IMG_TUI and $IMG_AFK"
 
 step "5/6 re-provision scenario (the installer re-runs over the same fixture — the idempotency byte-contract)"
-E2E_FIXTURE="$FIXTURE" E2E_HOME="$SMOKE_HOME" E2E_IMG_TUI="$IMG_TUI" E2E_IMG_AFK="$IMG_AFK" \
+E2E_FIXTURE="$FIXTURE" E2E_HOME="$SMOKE_HOME" E2E_IMG_TUI="$IMG_TUI" E2E_IMG_AFK="$IMG_AFK" E2E_PROXY_STORE_DIR="$WORK/store" \
   bash "$ROOT/test/e2e/reprovision.sh" || fail "re-provision scenario failed — its ERROR lines name the violated contract"
 
 step "6/6 cleanup (images rmi'd, fixture + throwaway HOME removed)"

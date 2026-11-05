@@ -33,6 +33,22 @@ env_die() { printf '%s\n' "ERROR: $*" >&2; exit 1; }
 
 ENV_KEYLESS_SENTINEL="no key required"
 
+env_proxy_store_dir() {
+  printf '%s\n' "${RPI_PROXY_STORE_DIR:-$HOME/.sandcastle-secrets}"
+}
+
+env_proxy_store_live() {
+  [[ -f "$(env_proxy_store_dir)/providers.json" ]]
+}
+
+env_proxy_store_has_keys() {
+  local k
+  [[ -f "$(env_proxy_store_dir)/provider-keys.env" ]] || return 1
+  for k in "$@"; do
+    grep -q "^${k}=." "$(env_proxy_store_dir)/provider-keys.env" || return 1
+  done
+}
+
 env_check_permissions() {
   if [[ ! -f "$1" ]]; then
     env_die "$1 missing — copy .sandcastle/.env.example, paste the keys (0600, gitignored), then re-run."
@@ -85,13 +101,24 @@ env_require_launcher_keys() {
 }
 
 env_forward_empty_names() {
-  local envf="$1" line name val
+  local envf="$1" line trimmed key val
+  [[ -f "$envf" ]] || return 0
   while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    name="${line%%=*}"
-    val="$(normalize_env_value "${line#*=}")"
-    if [[ -z "$val" ]]; then printf '%s\n' "$name"; fi
-  done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$envf" 2>/dev/null)
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -n "$trimmed" && "$trimmed" != \#* && "$trimmed" == *=* ]] || continue
+    key="${trimmed%%=*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    case "$key" in
+      [A-Za-z_]*) ;;
+      *) continue ;;
+    esac
+    case "$key" in
+      *[!A-Za-z0-9_]*) continue ;;
+    esac
+    val="$(normalize_env_value "${trimmed#*=}")"
+    if [[ -z "$val" ]]; then printf '%s\n' "$key"; fi
+  done < "$envf"
 }
 
 env_forward_supplied() {
@@ -143,6 +170,93 @@ env_require_forward() {
       env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. The value never goes in .sandcastle/.env."
     fi
   done
+}
+
+env_models_env_ref_names() {
+  command -v node >/dev/null 2>&1 || return 1
+  [[ -f "$1" ]] || return 1
+  MODELS_FILE="$1" ENV_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL" node -e '
+    const fs = require("fs");
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(process.env.MODELS_FILE, "utf8")); }
+    catch { process.exit(1); }
+    const provs = doc && typeof doc === "object" && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
+    if (!provs) process.exit(1);
+    let out = "";
+    for (const p of Object.values(provs)) {
+      if (!p || typeof p.apiKey !== "string" || p.apiKey === process.env.ENV_KEYLESS_SENTINEL) continue;
+      const m = p.apiKey.match(/^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/);
+      if (m) out += m[1] + "\n";
+    }
+    process.stdout.write(out);
+  ' 2>/dev/null
+}
+
+env_declared_value() {
+  local envf="$1" k="$2" line trimmed key val found="" result=""
+  [[ -f "$envf" ]] || return 1
+  while IFS= read -r line; do
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -n "$trimmed" && "$trimmed" != \#* && "$trimmed" == *=* ]] || continue
+    key="${trimmed%%=*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    [[ "$key" == "$k" ]] || continue
+    result="$(normalize_env_value "${trimmed#*=}")"
+    found=1
+  done < "$envf"
+  [[ -n "$found" ]] || return 1
+  printf '%s' "$result"
+}
+
+env_refuse_proxy_provider_env_entries() {
+  local envf="$1" models="$2"; shift 2
+  local k raw n=0 valued="" declared="" names="" refs="" shape_ok=0
+  for k in "$@"; do
+    raw="$(env_declared_value "$envf" "$k")" || continue
+    names+="${names:+, }$k"
+    if [[ -n "$raw" ]]; then
+      valued+="${valued:+, }$k"
+    else
+      declared+="${declared:+, }$k"
+    fi
+    n=$((n+1))
+  done
+  if [[ "$n" -eq 0 ]]; then
+    if refs="$(env_models_env_ref_names "$models")"; then
+      shape_ok=1
+      if [[ -n "$refs" ]]; then
+        env_die "credential-proxy gate: $models still declares env-var key refs ($(printf '%s' "$refs" | tr '\n' ' ' | sed 's/ $//')) while the credential-proxy store is live — model traffic would route to the direct upstreams with no key resolvable. Run bin/migrate-proxy-stage1.sh (a re-provision re-copies your host config), then re-run."
+      fi
+    fi
+    return 0
+  fi
+  local detail=""
+  if [[ -n "$valued" ]]; then
+    detail+="  valued: $valued — the runner injects every $envf name into the container env (docker run -e), so the real key would ship into the sandbox; keys belong in the credential-proxy store (provider-keys.env, 0600, outside the repo) and reach the model only through the per-run sidecar."$'\n'
+  fi
+  if [[ -n "$declared" ]]; then
+    detail+="  empty: $declared — the runner fills a declared name from the ambient host shell env when the file value is empty, so this line re-opens the #334 channel: a shell-exported key would ride into the container."$'\n'
+  fi
+  if refs="$(env_models_env_ref_names "$models")" && [[ -n "$refs" ]]; then
+    env_die "credential-proxy gate: $n provider key line(s) for [$names] in $envf while the store is live and $models still declares env refs — the migration is half-done:
+$detail""run bin/migrate-proxy-stage1.sh — it moves the values into the store and rewrites $models to the proxy shape — then re-run."
+  fi
+  env_die "credential-proxy gate: $n provider key line(s) for [$names] in $envf — in proxy mode the runner must never see these names:
+$detail""delete the line(s) from $envf (the store owns the values), or re-run bin/migrate-proxy-stage1.sh (it strips them mechanically), then re-run."
+}
+
+env_warn_legacy_provider_keys() {
+  local envf="$1"; shift
+  local k names="" n=0
+  for k in "$@"; do
+    env_declared_value "$envf" "$k" >/dev/null || continue
+    names+="${names:+, }$k"
+    n=$((n+1))
+  done
+  [[ "$n" -gt 0 ]] || return 0
+  ENV_LEGACY_KEY_WARNING="legacy credential mode: $n provider key(s) [$names] ride $envf into the container env (docker run -e) on every launch — keyless-first is bin/migrate-proxy-stage1.sh (values move to the ADR-0020 store, 0600, outside the repo; model traffic routes through the per-run sidecar). Until then an agent in-container can read these keys — the accepted, documented residual (ADR-0020, #334)."
+  printf '%s\n' "WARNING: $ENV_LEGACY_KEY_WARNING" >&2
 }
 
 env_assert_key_agreement() {

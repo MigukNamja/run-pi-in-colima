@@ -227,6 +227,13 @@ RUN printf '%s\n' \
       'set -a' \
       '. "$envf"' \
       'set +a' \
+      'if [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\"apiKey\": *\"no key required\"" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
+      '  unset GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY' \
+      'elif [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\\\"apiKey\\\": *\\\"\\\$" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
+      '  :' \
+      'else' \
+      '  echo "pi-work: /home/agent/workspace/.sandcastle/models.json is unreadable or neither proxy-shaped nor a variable-ref models file — cannot confirm the credential-proxy shape; provider-key names left as-is (re-provision or run bin/migrate-proxy-stage1.sh)" >&2' \
+      'fi' \
       'rm -f "$envf"' \
       'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
       'export TERM="${TERM:-xterm-256color}"' \
@@ -288,4 +295,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["/usr/local/bin/sandcastle-hold.sh"]
-# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:24b720d42fcd1828f690f40e3954cb90bd6e0dc40c0c18497c650a3ae4d3d6af — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:efa7403c2588ef4205071ffa2607b332636fb95283387aa8791b659fb21d5e70 — template changed? run bin/init-repo.sh

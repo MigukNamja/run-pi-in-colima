@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
@@ -30,6 +30,79 @@ function withEnvFile(content, fn) {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+const HOST_MODELS = JSON.stringify({
+  providers: {
+    greenpt: {
+      baseUrl: "https://api.greenpt.invalid/v1",
+      apiKey: "${GREENPT_API_KEY}",
+      models: [{ id: "glm-test" }],
+    },
+  },
+});
+const PROXY_MODELS = JSON.stringify({
+  providers: {
+    greenpt: {
+      baseUrl: "https://api.greenpt.invalid/v1",
+      apiKey: "no key required",
+      models: [{ id: "glm-test" }],
+    },
+  },
+});
+
+function withProxyFixture(fn, { staged = PROXY_MODELS, env = "GH_TOKEN=github_pat_e2e\n", store = { "GREENPT_API_KEY": "sk-store-e2e" }, forwards = "GH_TOKEN=github_pat_e2e\n" } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "keygate-proxy-"));
+  const home = join(root, "home");
+  const repo = join(root, "repo");
+  mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+  mkdirSync(join(repo, ".sandcastle"), { recursive: true });
+  mkdirSync(join(home, ".sandcastle-secrets"), { recursive: true });
+  writeFileSync(join(home, ".pi", "agent", "models.json"), HOST_MODELS);
+  writeFileSync(join(repo, ".sandcastle", "models.json"), staged);
+  writeFileSync(join(repo, ".sandcastle", ".env"), env);
+  chmodSync(join(repo, ".sandcastle", ".env"), 0o600);
+  writeFileSync(join(repo, ".sandcastle", ".gitignore"), ".env\nmodels.json\n");
+  if (store !== null) {
+    let pk = "";
+    for (const [k, v] of Object.entries(store)) pk += `${k}=${v}\n`;
+    writeFileSync(join(home, ".sandcastle-secrets", "provider-keys.env"), pk);
+    chmodSync(join(home, ".sandcastle-secrets", "provider-keys.env"), 0o600);
+    writeFileSync(join(home, ".sandcastle-secrets", "providers.json"), JSON.stringify({ version: 1, providers: { greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 18434, apiKeyEnv: "GREENPT_API_KEY" } } }));
+    if (forwards !== null) {
+      writeFileSync(join(home, ".sandcastle-secrets", "forwards.env"), forwards);
+      chmodSync(join(home, ".sandcastle-secrets", "forwards.env"), 0o600);
+    }
+  }
+  const proxylifecycle = resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs");
+  copyFileSync(proxylifecycle, join(repo, ".sandcastle", "proxylifecycle.mjs"));
+  try {
+    return fn({ root, home, repo, envf: join(repo, ".sandcastle", ".env"), staged: join(repo, ".sandcastle", "models.json") });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const KEYGATE_PRELUDE = [
+  'info() { printf "%s\\n" "$*"; }',
+  'warn() { printf "%s\\n" "WARNING: $*" >&2; }',
+  'die() { printf "%s\\n" "ERROR: $*" >&2; exit 1; }',
+  'have() { command -v "$1" >/dev/null 2>&1; }',
+].join("\n");
+
+function runKeyGatePhase(repo, home) {
+  return spawnSync("bash", ["-c", [
+    KEYGATE_PRELUDE,
+    `source ${JSON.stringify(KEYGATE)} || exit 9`,
+    `REPO=${JSON.stringify(repo)}`,
+    "MODEL=greenpt/glm-test",
+    "MODEL_EXPLICIT=1",
+    "THINKING=medium",
+    "phase_key_gate",
+  ].join("\n"), "run"], {
+    encoding: "utf8",
+    env: { ...process.env, HOME: home },
+  });
 }
 
 
@@ -819,4 +892,475 @@ test("#337: env_require_forward refuses a loose forward list (0600 posture)", ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("#334: env_refuse_proxy_provider_env_entries passes a clean .env with a sentinel-shaped models file", () => {
+  withEnvFile("GH_TOKEN=gho_test_value\nTRACKER_BLOCK=keep\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-334-"));
+    const models = join(dir, "models.json");
+    writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
+    try {
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY KAPITSA_API_KEY`);
+      assert.equal(r.status, 0, r.stderr);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#334: env_refuse_proxy_provider_env_entries refuses a valued provider line and never echoes the value", () => {
+  const SECRET = "sk-test-DO-NOT-ECHO-9f3a2b";
+  withEnvFile(`GREENPT_API_KEY=${SECRET}\nGH_TOKEN=gho_test_value\n`, (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-334-"));
+    const models = join(dir, "models.json");
+    writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
+    try {
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY KAPITSA_API_KEY`);
+      assert.equal(r.status, 1, "a valued provider line must refuse in proxy mode");
+      assert.match(r.stderr, /GREENPT_API_KEY/);
+      assert.match(r.stderr, /docker run -e/, "the carrier is named");
+      assert.match(r.stderr, /migrate-proxy-stage1\.sh/, "the remedy is named");
+      assert.ok(!r.stderr.includes(SECRET) && !r.stdout.includes(SECRET), "the refusal must never echo the key value");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#334: env_refuse_proxy_provider_env_entries refuses an EMPTY provider line as the ambient channel", () => {
+  withEnvFile("KAPITSA_API_KEY=\nGH_TOKEN=gho_test_value\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-334-"));
+    const models = join(dir, "models.json");
+    writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
+    try {
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY KAPITSA_API_KEY`);
+      assert.equal(r.status, 1, "an empty declaration re-opens the ambient channel and must refuse");
+      assert.match(r.stderr, /KAPITSA_API_KEY/);
+      assert.match(r.stderr, /ambient host shell env/, "the #334 channel is named");
+      assert.match(r.stderr, /#334/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#334: env_refuse_proxy_provider_env_entries refuses the keyless sentinel itself in .env (no flow may park it there)", () => {
+  withEnvFile("GREENPT_API_KEY=no key required\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-334-"));
+    const models = join(dir, "models.json");
+    writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
+    try {
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
+      assert.equal(r.status, 1, "a sentinel-valued provider line is still a provider line in .env");
+      assert.match(r.stderr, /GREENPT_API_KEY/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#334: env_refuse_proxy_provider_env_entries names the half-migrated remedy when models.json still declares refs", () => {
+  withEnvFile("GREENPT_API_KEY=sk-still-legacy\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-334-"));
+    const models = join(dir, "models.json");
+    writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [] } } }));
+    try {
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /half-done/);
+      assert.match(r.stderr, /migrate-proxy-stage1\.sh/, "the migrate remedy wins while models.json still declares refs");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#334: env_refuse_proxy_provider_env_entries refuses refs-models + store + clean .env (re-provision reverted the proxy shape)", () => {
+  withEnvFile("GH_TOKEN=gho_test_value\n", (f) => {
+    chmodSync(f, 0o600);
+    const dir = mkdtempSync(join(tmpdir(), "envcheck-334-"));
+    const models = join(dir, "models.json");
+    writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", apiKey: "${GREENPT_API_KEY}", models: [] } } }));
+    try {
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
+      assert.equal(r.status, 1, "store live + direct-upstream models is an incoherent launch");
+      assert.match(r.stderr, /direct upstreams/);
+      assert.match(r.stderr, /migrate-proxy-stage1\.sh/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#334: env_refuse_proxy_provider_env_entries passes clean .env when the models file is missing (undetermined shape)", () => {
+  withEnvFile("GH_TOKEN=gho_test_value\n", (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${join(tmpdir(), "envcheck-334-none", "models.json")}" GREENPT_API_KEY`);
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("#334: env_warn_legacy_provider_keys warns with names + remedy, captures the run-log line, never echoes values", () => {
+  const SECRET = "FAKE-legacy-QUIET-4c7d";
+  withEnvFile(`GREENPT_API_KEY=${SECRET}\nGH_TOKEN=gho_x\n`, (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_warn_legacy_provider_keys "${f}" GREENPT_API_KEY KAPITSA_API_KEY; printf '%s' "CAPTURE:\${ENV_LEGACY_KEY_WARNING:-}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /WARNING: legacy credential mode/);
+    assert.match(r.stderr, /GREENPT_API_KEY/);
+    assert.match(r.stderr, /migrate-proxy-stage1\.sh/);
+    assert.ok(!r.stderr.includes(SECRET) && !r.stdout.includes(SECRET), "the warning must never echo the key value");
+    assert.match(r.stdout, /CAPTURE:legacy credential mode/, "ENV_LEGACY_KEY_WARNING is set for the AFK run log");
+  });
+});
+
+test("#334: env_warn_legacy_provider_keys is silent with no provider lines", () => {
+  withEnvFile("GH_TOKEN=gho_x\n", (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_warn_legacy_provider_keys "${f}" GREENPT_API_KEY; printf '%s' "CAPTURE:\${ENV_LEGACY_KEY_WARNING:-UNSET}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    assert.match(r.stdout, /CAPTURE:UNSET/);
+  });
+});
+
+const PARSER_SHAPES_334 = [
+  { label: "leading spaces", content: "  GREENPT_API_KEY=\n", expect: "ambient" },
+  { label: "leading tab", content: "\tGREENPT_API_KEY=\n", expect: "ambient" },
+  { label: "space before =", content: "GREENPT_API_KEY =\n", expect: "ambient" },
+  { label: "whitespace-only value", content: "GREENPT_API_KEY=   \n", expect: "ambient" },
+  { label: "double-quoted empty", content: 'GREENPT_API_KEY=""\n', expect: "ambient" },
+  { label: "single-quoted empty", content: "GREENPT_API_KEY=''\n", expect: "ambient" },
+  { label: "CRLF empty line", content: "GREENPT_API_KEY=\r\n", expect: "ambient" },
+  { label: "duplicate lines, last wins (valued then empty)", content: "GREENPT_API_KEY=sk-FAKE-first\nGREENPT_API_KEY=\n", expect: "ambient" },
+  { label: "CRLF valued", content: "GREENPT_API_KEY=sk-FAKE-valued\r\n", expect: "valued" },
+  { label: "padded value", content: "GREENPT_API_KEY=  sk-FAKE-valued  \n", expect: "valued" },
+  { label: "quoted value", content: 'GREENPT_API_KEY="sk-FAKE-valued"\n', expect: "valued" },
+  { label: "duplicate lines, last wins (empty then valued)", content: "GREENPT_API_KEY=\nGREENPT_API_KEY=sk-FAKE-valued\n", expect: "valued" },
+  { label: "value containing =", content: "GREENPT_API_KEY=sk-FAKE-valued==suffix\n", expect: "valued" },
+  { label: "escaped double-quoted value", content: 'GREENPT_API_KEY="\\n"\n', expect: "valued" },
+  { label: "export prefix is NOT a declaration (the runner's key would be literally 'export GREENPT_API_KEY')", content: "export GREENPT_API_KEY=sk-FAKE-x\n", expect: "pass" },
+  { label: "comment lines are skipped", content: "# GREENPT_API_KEY=sk-FAKE-x\n", expect: "pass" },
+  { label: "different name sharing the prefix", content: "GREENPT_API_KEY_FALLBACK=sk-FAKE-x\n", expect: "pass" },
+  { label: "line without = is skipped", content: "GREENPT_API_KEY without equals\n", expect: "pass" },
+];
+
+function makeProxyRefuser(dir) {
+  const modelsPath = join(dir, "models.json");
+  writeFileSync(modelsPath, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
+  return (content) => {
+    const f = join(dir, ".env");
+    writeFileSync(f, content);
+    chmodSync(f, 0o600);
+    const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${modelsPath}" GREENPT_API_KEY KAPITSA_API_KEY`);
+    rmSync(f, { force: true });
+    return r;
+  };
+}
+
+function shellVerdict334(r) {
+  if (r.status === 0) return "pass";
+  if (/ambient host shell env/.test(r.stderr)) return "ambient";
+  if (/valued:/.test(r.stderr)) return "valued";
+  return `unknown refusal shape: ${r.stderr.slice(0, 120)}`;
+}
+
+test("#334: the refusal matcher mirrors the runner's parseEnvFile semantics (whitespace, CRLF, quotes, last-wins), and only those", () => {
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-334-shapes-"));
+  const refuser = makeProxyRefuser(dir);
+  try {
+    for (const { label, content, expect } of PARSER_SHAPES_334) {
+      const r = refuser(content);
+      assert.equal(shellVerdict334(r), expect, `must ${expect === "pass" ? "pass" : `refuse as ${expect}`}: ${label} — got: ${r.stderr.slice(0, 160)}`);
+      assert.ok(!r.stderr.includes("sk-FAKE"), `${label}: no value echoed`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#334: semantic cross-pin — the shell matcher's verdict equals the INSTALLED parseEnvFile's verdict on every shape", async () => {
+  const distPath = resolve(import.meta.dirname, "..", "node_modules", "@ai-hero", "sandcastle", "dist", "index.js");
+  const dist = readFileSync(distPath, "utf8");
+  const m = dist.match(/var parseEnvFile = \(filePath\) => Effect_exports\.gen\(function\* \(\) \{([\s\S]*?)\n\}\);/);
+  assert.ok(m, "parseEnvFile source not found in the installed dist — re-derive this cross-pin against the new source (the textual canary alone cannot catch a semantics change)");
+  const body = m[1]
+    .replace(/^\s*const fs = yield\* FileSystem_exports\.FileSystem;\s*$/m, "")
+    .replace(/const content = yield\* fs\.readFileString\(filePath\)\.pipe\(Effect_exports\.catchAll\(\(\) => Effect_exports\.succeed\(null\)\)\);/, "const content = existsSync(filePath) ? readFileSync(filePath, 'utf8') : null;");
+  assert.ok(body.includes("existsSync(filePath)"), "the Effect-to-fs adaptation did not apply — the dist shape changed; re-derive the cross-pin");
+  const adapted = new Function("existsSync", "readFileSync", `"use strict";\nreturn async function* (filePath) {${body}};`)(existsSync, readFileSync);
+  const runGen = async (gen) => {
+    let r = await gen.next();
+    while (!r.done) r = await gen.next();
+    return r.value;
+  };
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-334-crosspin-"));
+  const refuser = makeProxyRefuser(dir);
+  const envf = join(dir, "crosspin.env");
+  try {
+    for (const { label, content, expect } of PARSER_SHAPES_334) {
+      if (content === null) rmSync(envf, { force: true });
+      else writeFileSync(envf, content);
+      const vars = await runGen(adapted(envf));
+      const distClass = !("GREENPT_API_KEY" in vars) ? "pass" : (vars.GREENPT_API_KEY === "" ? "ambient" : "valued");
+      assert.equal(distClass, expect, `the installed parser itself must classify ${label} as ${expect} — the shape list's expectation drifted from the real parser`);
+      const shell = shellVerdict334(refuser(content));
+      assert.equal(shell, distClass, `shell matcher and installed parser disagree on: ${label} (shell: ${shell}, parser: ${distClass}) — the refusal's 'any line a runner-style parse declares' premise is broken`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#334: env_warn_legacy_provider_keys uses the same runner-parse semantics (whitespace/quote shapes warn)", () => {
+  const SECRET = "FAKE-legacy-SHAPE-4c7d";
+  for (const [label, content] of [
+    ["leading spaces", `  GREENPT_API_KEY=${SECRET}\n`],
+    ["space before =", `GREENPT_API_KEY = ${SECRET}\n`],
+    ["CRLF", `GREENPT_API_KEY=${SECRET}\r\n`],
+  ]) {
+    withEnvFile(content, (f) => {
+      chmodSync(f, 0o600);
+      const r = runLib(`env_warn_legacy_provider_keys "${f}" GREENPT_API_KEY; printf '%s' "CAPTURE:\${ENV_LEGACY_KEY_WARNING:-UNSET}"`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stderr, /WARNING: legacy credential mode/, `${label}: must warn`);
+      assert.match(r.stdout, /CAPTURE:legacy/, `${label}: run-log line captured`);
+    });
+  }
+  withEnvFile(`export GREENPT_API_KEY=${SECRET}\n`, (f) => {
+    chmodSync(f, 0o600);
+    const r = runLib(`env_warn_legacy_provider_keys "${f}" GREENPT_API_KEY; printf '%s' "CAPTURE:\${ENV_LEGACY_KEY_WARNING:-UNSET}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "", "an export-prefixed line is not a runner declaration — no warning");
+    assert.match(r.stdout, /CAPTURE:UNSET/);
+  });
+});
+
+test("#334: env_forward_empty_names reports runner-declared empty names only (parser semantics)", () => {
+  const cases = [
+    ["  GREENPT_API_KEY=\n", "GREENPT_API_KEY"],
+    ["KAPITSA_API_KEY = \n", "KAPITSA_API_KEY"],
+    ["GREENPT_API_KEY=\r\n", "GREENPT_API_KEY"],
+  ];
+  for (const [content, want] of cases) {
+    withEnvFile(content, (f) => {
+      const r = runLib(`env_forward_empty_names "${f}"`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.trim(), want);
+    });
+  }
+  withEnvFile("export GREENPT_API_KEY=\n# GREENPT_API_KEY=\nGREENPT_API_KEY=  valued  \n", (f) => {
+    const r = runLib(`env_forward_empty_names "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "", "export-prefixed, commented, and valued lines are not empty declarations");
+  });
+});
+
+test("#334: canary — the runner's resolveEnv ambient fallback shape is still the installed one (documented, not patched)", () => {
+  const distPath = resolve(import.meta.dirname, "..", "node_modules", "@ai-hero", "sandcastle", "dist", "index.js");
+  assert.ok(existsSync(distPath), "@ai-hero/sandcastle dist not found — locate the new env construction before trusting the #334 ambient-fallback premises");
+  const dist = readFileSync(distPath, "utf8");
+  const i = dist.indexOf("var resolveEnv");
+  assert.ok(i > -1, "resolveEnv not found in the installed dist — if it was renamed or moved, re-verify the refusal's empty-line premise and the smoke's approximation posture against the new code");
+  const body = dist.slice(i, i + 2000);
+  assert.match(body, /parseEnvFile\(/, "resolveEnv must still read the parsed .env file");
+  assert.match(body, /Object\.keys\(sandcastleEnv\)/, "resolveEnv must still iterate DECLARED keys only — the any-line refusal's premise");
+  assert.match(body, /\|\|\s*process\.env\[/, "the ambient fallback (sandcastleEnv[key] || process.env[key]) is the #334 carrier — if this shape changed, the empty-line refusal may over- or under-refuse; re-verify");
+});
+
+test("#334 run-4: env_proxy_store_live and env_proxy_store_has_keys honor RPI_PROXY_STORE_DIR and require non-empty values", () => {
+  const r = runLib('env_proxy_store_dir');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), join(process.env.HOME ?? "", ".sandcastle-secrets"), "the default store path is $HOME/.sandcastle-secrets (launcher-consistent trigger)");
+  withProxyFixture(({ home }) => {
+    const rLive = spawnSync("bash", ["-c", `source "$LIB" || exit 9; env_proxy_store_live`, "run"], {
+      encoding: "utf8", env: { ...process.env, LIB, RPI_PROXY_STORE_DIR: join(home, ".sandcastle-secrets") },
+    });
+    assert.equal(rLive.status, 0, "providers.json present → the store is live");
+    const rHas = spawnSync("bash", ["-c", `source "$LIB" || exit 9; env_proxy_store_has_keys GREENPT_API_KEY KAPITSA_API_KEY`, "run"], {
+      encoding: "utf8", env: { ...process.env, LIB, RPI_PROXY_STORE_DIR: join(home, ".sandcastle-secrets") },
+    });
+    assert.equal(rHas.status, 1, "a missing named key fails (KAPITSA_API_KEY is not in the store)");
+    const rEmpty = spawnSync("bash", ["-c", `source "$LIB" || exit 9; env_proxy_store_has_keys GREENPT_API_KEY`, "run"], {
+      encoding: "utf8", env: { ...process.env, LIB, HOME: home, RPI_PROXY_STORE_DIR: "" },
+    });
+    assert.equal(rEmpty.status, 0, "RPI_PROXY_STORE_DIR='' falls back to the default path (store live there)");
+  });
+  const dir = mkdtempSync(join(tmpdir(), "empty-store-"));
+  try {
+    const rNone = spawnSync("bash", ["-c", `source "$LIB" || exit 9; env_proxy_store_live`, "run"], {
+      encoding: "utf8", env: { ...process.env, LIB, RPI_PROXY_STORE_DIR: dir },
+    });
+    assert.equal(rNone.status, 1, "no providers.json → not live (the legacy path owns the gate)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#334 run-4: phase_key_gate passes in proxy mode — store valid + keys present, provider .env demand skipped, forwards GH_TOKEN required", () => {
+  withProxyFixture(({ repo, envf, staged, home }) => {
+    const before = readFileSync(staged, "utf8");
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `phase_key_gate refused in proxy mode: ${r.stderr}`);
+    assert.match(r.stdout, /proxy mode \(ADR-0020\): provider values live in the store/, "the proxy-mode info line names the store ownership (reprovision 4/4 greps it)");
+    assert.ok(!r.stdout.includes("provider key(s) missing"), "the .env provider-key demand must not fire in proxy mode");
+    assert.equal(readFileSync(staged, "utf8"), before, "the key gate never writes");
+    assert.ok(readFileSync(envf, "utf8").includes("GH_TOKEN="), ".env untouched");
+  });
+});
+
+test("#334 run-4: phase_key_gate dies in proxy mode when the store lacks a key — names the store path + the migrate remedy", () => {
+  withProxyFixture(({ repo, home }) => {
+    const r = spawnSync("bash", ["-c", [
+      KEYGATE_PRELUDE,
+      `source ${JSON.stringify(KEYGATE)} || exit 9`,
+      `REPO=${JSON.stringify(repo)}`,
+      "MODEL=greenpt/glm-test",
+      "MODEL_EXPLICIT=1",
+      "THINKING=medium",
+      "phase_key_gate",
+    ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    assert.equal(r.status, 0, r.stderr);
+  });
+  withProxyFixture(({ repo, home, staged }) => {
+    const before = readFileSync(staged, "utf8");
+    const r = spawnSync("bash", ["-c", [
+      KEYGATE_PRELUDE,
+      `source ${JSON.stringify(KEYGATE)} || exit 9`,
+      `REPO=${JSON.stringify(repo)}`,
+      "MODEL=greenpt/glm-test",
+      "MODEL_EXPLICIT=1",
+      "THINKING=medium",
+      `printf '' > ${JSON.stringify(join(home, ".sandcastle-secrets", "provider-keys.env"))}`,
+      "phase_key_gate",
+    ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    assert.equal(r.status, 1, "an empty provider-keys.env must die");
+    assert.match(r.stderr, /credential-proxy store at .* is missing one or more provider keys \(GREENPT_API_KEY\)/, "the die names the store path and the missing key");
+    assert.match(r.stderr, /paste the missing key\(s\) into .*provider-keys\.env as KEY=value unquoted/, "the die names the honest remedy (the store file is the user's 0600 file; migrate cannot restore a lost key)");
+    assert.ok(!r.stderr.includes("sk-store-e2e"), "the store value is never echoed");
+    assert.equal(readFileSync(staged, "utf8"), before, "the key gate never writes");
+  });
+});
+
+test("#334 run-4: phase_key_gate's proxy branch runs the D1 refusal — a pasted provider line in .env dies at install time, closing the contradiction", () => {
+  withProxyFixture(({ repo, envf, home }) => {
+    writeFileSync(envf, "GH_TOKEN=github_pat_e2e\nGREENPT_API_KEY=sk-pasted\n");
+    chmodSync(envf, 0o600);
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 1, "a pasted provider key line must be refused at install time");
+    assert.match(r.stderr, /credential-proxy gate: .*provider key line/, "the D1 refusal fires from the installer's proxy branch");
+    assert.ok(!r.stderr.includes("sk-pasted"), "the pasted value is never echoed");
+  });
+});
+
+test("#334 run-4: phase_key_gate's proxy branch requires forwards.env GH_TOKEN — the installer is a superset of the launcher", () => {
+  withProxyFixture(
+    ({ repo, home }) => {
+      const r = spawnSync("bash", ["-c", [
+        `source ${JSON.stringify(KEYGATE)} || exit 9`,
+        `REPO=${JSON.stringify(repo)}`,
+        "MODEL=greenpt/glm-test",
+        "MODEL_EXPLICIT=1",
+        "THINKING=medium",
+        `rm -f ${JSON.stringify(join(home, ".sandcastle-secrets", "forwards.env"))}`,
+        "phase_key_gate",
+      ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, HOME: home } });
+      assert.equal(r.status, 1, "forwards.env GH_TOKEN missing must die at install time");
+      assert.match(r.stderr, /forwards\.env/, "the die names forwards.env");
+    },
+    { forwards: null },
+  );
+});
+
+test("#334 run-4: phase_key_gate keeps the legacy path when no store is live — the canonical missing-key demand stands", () => {
+  withProxyFixture(({ repo, home }) => {
+    const r = spawnSync("bash", ["-c", [
+      KEYGATE_PRELUDE,
+      `source ${JSON.stringify(KEYGATE)} || exit 9`,
+      `REPO=${JSON.stringify(repo)}`,
+      "MODEL=greenpt/glm-test",
+      "MODEL_EXPLICIT=1",
+      "THINKING=medium",
+      "phase_key_gate",
+    ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    assert.equal(r.status, 0, r.stderr);
+  });
+  withProxyFixture(({ repo, home, staged }) => {
+    rmSync(join(home, ".sandcastle-secrets"), { recursive: true, force: true });
+    const r = spawnSync("bash", ["-c", [
+      KEYGATE_PRELUDE,
+      `source ${JSON.stringify(KEYGATE)} || exit 9`,
+      `REPO=${JSON.stringify(repo)}`,
+      "MODEL=greenpt/glm-test",
+      "MODEL_EXPLICIT=1",
+      "THINKING=medium",
+      "phase_key_gate",
+    ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, HOME: home } });
+    assert.equal(r.status, 1, "no store + no provider keys in .env → the legacy demand fires");
+    assert.match(r.stderr, /1 provider key\(s\) missing or placeholder/, "the canonical combined demand (module-owned wording)");
+    assert.match(r.stderr, /GREENPT_API_KEY is missing/, "the missing key is named");
+    assert.equal(readFileSync(staged, "utf8"), PROXY_MODELS, "the key gate never writes models.json");
+  });
+});
+
+test("#334 run-4: phase_models_file preserves a proxy-shaped models.json when the store is live — the migration owns the file", () => {
+  withProxyFixture(({ repo, staged, home }) => {
+    const before = readFileSync(staged, "utf8");
+    const r = spawnSync("bash", ["-c", [
+      KEYGATE_PRELUDE,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh"))} || exit 9`,
+      `REPO=${JSON.stringify(repo)}`,
+      `MODELS_SRC=${JSON.stringify(join(home, ".pi", "agent", "models.json"))}`,
+      "cd \"$REPO\" || exit 9",
+      "phase_models_file",
+    ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: join(home, ".sandcastle-secrets") } });
+    assert.equal(r.status, 0, `phase_models_file failed: ${r.stderr}`);
+    assert.match(r.stdout, /preserved — the credential-proxy store is live/, "the preserve line is named (reprovision 4/4 greps it)");
+    assert.equal(readFileSync(staged, "utf8"), before, "the staged proxy-shaped models.json is byte-identical — the migration is not undone");
+    assert.ok(!existsSync(join(repo, ".sandcastle", "models.json.new")), "no pending copy is left behind");
+  });
+});
+
+test("#334 run-4: phase_models_file still writes when no store is live — the legacy copy-all path stands", () => {
+  withProxyFixture(({ repo, staged, home }) => {
+    const r = spawnSync("bash", ["-c", [
+      KEYGATE_PRELUDE,
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh"))} || exit 9`,
+      `REPO=${JSON.stringify(repo)}`,
+      `MODELS_SRC=${JSON.stringify(join(home, ".pi", "agent", "models.json"))}`,
+      "cd \"$REPO\" || exit 9",
+      "phase_models_file",
+    ].join("\n"), "run"], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: join(home, "nowhere") } });
+    assert.equal(r.status, 0, `phase_models_file failed: ${r.stderr}`);
+    assert.match(readFileSync(staged, "utf8"), /api\.greenpt\.invalid/, "the legacy path copies the host set (translated)");
+    assert.match(readFileSync(staged, "utf8"), /host\.docker\.internal|api\.greenpt\.invalid/, "translation ran or the URL passed through");
+  });
+});
+
+test("#334 run-4: structural pins — the store-presence trigger precedes the demand; modelsfile preserves; reprovision hands the store over", () => {
+  const keygate = readFileSync(KEYGATE, "utf8");
+  const live = keygate.indexOf("if env_proxy_store_live;");
+  const demand = keygate.indexOf('env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST');
+  const fwd = keygate.indexOf('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN');
+  const refuse = keygate.indexOf("env_refuse_proxy_provider_env_entries");
+  assert.ok(live > -1, "the store-presence branch is missing from phase_key_gate");
+  assert.ok(demand > live, "the legacy demand must live INSIDE the else — the trigger precedes it");
+  assert.ok(refuse > live && refuse < demand, "the D1 refusal must fire in the proxy branch (a pasted provider line dies at install time)");
+  assert.ok(fwd > live && fwd < demand, "forwards.env GH_TOKEN is required in the proxy branch (the installer is a superset of the launcher)");
+  assert.ok(!keygate.includes("PROXY_GATE_STORE"), "the key-gate local reuses the launcherlib store-var name (the refusal census waives $PROXY_STORE_DIR as runtime state)");
+  const modelsfile = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh"), "utf8");
+  assert.match(modelsfile, /if env_proxy_store_live; then/, "phase_models_file branches on the same store-presence trigger");
+  assert.match(modelsfile, /preserved — the credential-proxy store is live/, "the preserve line is pinned (reprovision 4/4 greps it)");
+  const reprovision = readFileSync(resolve(import.meta.dirname, "..", "test", "e2e", "reprovision.sh"), "utf8");
+  assert.match(reprovision, /E2E_PROXY_STORE_DIR is empty/, "the reprovision scenario fail-fasts without the store handoff");
+  assert.match(reprovision, /RPI_PROXY_STORE_DIR="\$E2E_PROXY_STORE_DIR" bash "\$INSTALLER"/, "the installer re-run receives the store");
+  assert.match(reprovision, /launcher_preflight \$KEYS/, "the 4/4 matrix is the module-owned launcher_preflight (auto-branches proxy/legacy)");
+  assert.match(reprovision, /proxy mode \(ADR-0020\): provider values live in the store/, "5/6 asserts it passed in proxy mode, not by legacy fall-through");
+  const smoke = readFileSync(resolve(import.meta.dirname, "..", "test", "e2e", "smoke.sh"), "utf8");
+  assert.match(smoke, /E2E_PROXY_STORE_DIR="\$WORK\/store"/, "the smoke hands the 3b store to 5/6");
 });
