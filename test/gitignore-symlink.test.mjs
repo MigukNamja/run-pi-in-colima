@@ -14,19 +14,30 @@ import { join, resolve } from "node:path";
  * (live or dangling target) must be ignored, real directories of that name
  * must stay ignored at depth, and the ignore machinery must stay live (a
  * plain file must still be proposed). Re-adding the trailing slash fails
- * here instead of in a landed commit.
+ * here instead of in a landed commit. Git invocations run with global/system
+ * config neutralized so a host core.excludesFile cannot make a pin pass
+ * vacuously (or fail) differently on another machine.
  */
 const ROOT = resolve(import.meta.dirname, "..");
 
 function materialize(gitignoreSource) {
   const dir = mkdtempSync(join(tmpdir(), "gitignore-symlink-"));
-  spawnSync("git", ["init", "-q"], { cwd: dir });
+  git(["init", "-q"], dir);
   writeFileSync(join(dir, ".gitignore"), readFileSync(gitignoreSource));
   return dir;
 }
 
 function git(args, cwd) {
-  return spawnSync("git", args, { cwd, encoding: "utf8" });
+  return spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+  });
 }
 
 for (const ignoreFile of [".gitignore", join(".sandcastle", ".gitignore")]) {
