@@ -164,10 +164,16 @@ step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy
   printf 'GH_TOKEN=%s\n' "$E2E_TOKEN" > "$STORE/forwards.env"
   chmod 600 "$STORE/forwards.env"
   umask 022
+  umask 077
+  sed 's/^GH_TOKEN=.*/GH_TOKEN=/' "$FIXTURE/.sandcastle/.env" > "$WORK/.env.dekey" || { printf 'ERROR: the stage-2 de-key sed failed on the fixture .env\n' >&2; exit 1; }
+  mv "$WORK/.env.dekey" "$FIXTURE/.sandcastle/.env"
+  chmod 600 "$FIXTURE/.sandcastle/.env"
+  umask 022
+  grep -q '^GH_TOKEN=$' "$FIXTURE/.sandcastle/.env" || { printf 'ERROR: the stage-2 de-key did not leave the name-only GH_TOKEN= marker in the fixture .env\n' >&2; exit 1; }
   source bin/lib/launcherlib.sh || exit 1
   launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
 ) || fail "#334 proxy-mode preflight failed on the migrated fixture (its ERROR lines name the violated gate)"
-step "    migrated fixture: store check + #334 refusal + GH_TOKEN forward all pass in proxy mode"
+step "    migrated fixture: store check + stage-2 de-key (.env names-only, value only in forwards.env) + GH_TOKEN forward all pass in proxy mode"
 (
   cd "$FIXTURE" || exit 1
   export RPI_PROXY_STORE_DIR="$WORK/store"
@@ -242,7 +248,7 @@ step "    forwards probe: poisoned forwards.env refuses the preflight and the pr
   cmp -s "$WORK/store/forwards.env" "$WORK/forwards.clean" || { printf 'ERROR: the #347 probe left its canary line in forwards.env — restore failed\n' >&2; exit 1; }
   launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
 ) || fail "#347 supply probe failed (its ERROR lines name the contract: a name-only line supplied off the forwardable vocabulary refuses the preflight; the refusal must name FORWARDABLE_NAMES and list the vocabulary with GH_TOKEN in it)"
-step "    #347 supply probe: name-only .env line + off-vocabulary forwards value refuses pre-launch, remedy names FORWARDABLE_NAMES and the vocabulary (GH_TOKEN visible); files restored byte-identical, preflight passes again (valued GH_TOKEN + supplied forward = tolerated both-copies posture)"
+step "    #347 supply probe: name-only .env line + off-vocabulary forwards value refuses pre-launch, remedy names FORWARDABLE_NAMES and the vocabulary (GH_TOKEN visible); files restored byte-identical, preflight passes again (names-only manifest — the store's forwards.env is the one source, stage 2)"
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"
 IMG_TUI_334="$(tr -d '[:space:]' < "$WORK/img_tui_334")"
 [[ -n "$IMG_TUI_334" ]] || fail "empty interactive image tag for the #334 ambient-net probe"

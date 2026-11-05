@@ -11,7 +11,10 @@ at run time. Both share the same
 Docker sandbox (colima) and key posture: one key per copied provider, derived
 from the provider's name (`<PROVIDER>_API_KEY`), plus `GH_TOKEN`, live in
 `.sandcastle/.env` (chmod 600, gitignored) — never exported on the host, never
-inherited from host env.
+inherited from host env. If you migrated to the credential-proxy store
+(`bin/migrate-proxy-stage1.sh`), those values live in the store's
+`forwards.env` instead and `.sandcastle/.env` keeps only name-only markers;
+`bin/flip-wizard.sh` moves existing values over.
 
 ## Host prerequisites (all needed before any install command)
 
@@ -90,7 +93,8 @@ provision — nothing has been provisioned yet. Then:
      derived from a provider). A keyless provider (sentinel "no key
      required") asks for nothing. The installer refuses to provision until
      every required key is real, naming all of them at once. File is
-     chmod 600 and gitignored.
+     chmod 600 and gitignored. (After the credential-proxy migration the
+     values move to the store's forwards.env — bin/flip-wizard.sh does it.)
   2. Re-run the same command — it validates .env and finishes provisioning
      in one shot (docs/specs/install-refactor.md, #24): the .sandcastle/
      scaffold for BOTH slices, both launchers, and both images.

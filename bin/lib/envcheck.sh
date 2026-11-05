@@ -206,8 +206,7 @@ env_refuse_proxy_valued_nonprovider_entries() {
       mjs="$(dirname "$envf")/forwards.mjs"
       vocab="$(env_forwardable_names "$mjs")" || env_die "cannot read the forwardable vocabulary — the detailed reason is printed above; the valued-line gate never skips this check."
     fi
-    if [[ " $vocab " == *" $name "* ]] && env_forward_supplied "$fwd" "$name"; then continue; fi
-    lines+="  $name carries a value in $envf — in proxy mode the file holds names only and $fwd does not supply it on the forwardable vocabulary ($vocab). Move the value to $fwd ($name=value; a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
+    lines+="  $name carries a value in $envf — in proxy mode the file holds names only: the ADR-0020 store is the one source of every container-env value, so $fwd (not $envf) must carry $name=value if the name forwards at all. The forwardable vocabulary is: $vocab. Move the value to $fwd (a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
     bad=$((bad+1))
   done < <(env_declared_names "$envf")
   if [[ $bad -gt 0 ]]; then
@@ -227,9 +226,9 @@ env_require_forward() {
   for k in "$@"; do
     if env_forward_supplied "$fwd" "$k"; then continue; fi
     if [[ -f "$fwd" ]]; then
-      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. Stage 1 (ADR-0020) keeps the value in both $fwd and .sandcastle/.env (the installer and the legacy rollback path still demand the .env copy); stage 2 owns removing it from .env."
+      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The store's $fwd is the one source of the value in proxy mode: if .sandcastle/.env still carries a valued $k= line, move the value to $fwd and leave the name-only $k= line — a valued line in .env refuses the launch (the manifest is names-only)."
     else
-      env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. Stage 1 (ADR-0020) keeps the value in both $fwd and .sandcastle/.env (the installer and the legacy rollback path still demand the .env copy); stage 2 owns removing it from .env."
+      env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. The store's $fwd is the one source of the value in proxy mode: if .sandcastle/.env still carries a valued $k= line, move the value to the new $fwd and leave the name-only $k= line — a valued line in .env refuses the launch (the manifest is names-only)."
     fi
   done
 }

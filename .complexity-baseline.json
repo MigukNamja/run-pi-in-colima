@@ -92,7 +92,7 @@
         "loc_per_fn": 56
       },
       "keygate": {
-        "loc_per_fn": 49
+        "loc_per_fn": 39
       },
       "launcherlib": {
         "loc_per_fn": 21

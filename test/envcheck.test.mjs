@@ -1418,10 +1418,12 @@ test("#334 run-4: structural pins — the store-presence trigger precedes the de
   const demand = keygate.indexOf('env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST');
   const fwd = keygate.indexOf('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN');
   const refuse = keygate.indexOf("env_refuse_proxy_provider_env_entries");
+  const helper = keygate.indexOf("kg_proxy_gate_checks() {");
   assert.ok(live > -1, "the store-presence branch is missing from phase_key_gate");
+  assert.ok(helper > -1 && helper < live, "the proxy-branch checks live in kg_proxy_gate_checks, defined before the phase that branches to it");
   assert.ok(demand > live, "the legacy demand must live INSIDE the else — the trigger precedes it");
-  assert.ok(refuse > live && refuse < demand, "the D1 refusal must fire in the proxy branch (a pasted provider line dies at install time)");
-  assert.ok(fwd > live && fwd < demand, "forwards.env GH_TOKEN is required in the proxy branch (the installer is a superset of the launcher)");
+  assert.ok(refuse > helper && refuse < demand, "the D1 refusal must fire in the proxy branch (a pasted provider line dies at install time)");
+  assert.ok(fwd > helper && fwd < demand, "forwards.env GH_TOKEN is required in the proxy branch (the installer is a superset of the launcher)");
   assert.ok(!keygate.includes("PROXY_GATE_STORE"), "the key-gate local reuses the launcherlib store-var name (the refusal census waives $PROXY_STORE_DIR as runtime state)");
   const modelsfile = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh"), "utf8");
   assert.match(modelsfile, /if env_proxy_store_live; then/, "phase_models_file branches on the same store-presence trigger");
@@ -1435,7 +1437,7 @@ test("#334 run-4: structural pins — the store-presence trigger precedes the de
   assert.match(smoke, /E2E_PROXY_STORE_DIR="\$WORK\/store"/, "the smoke hands the 3b store to 5/6");
 });
 
-test("#334 stage-1 posture: the forward gates pass with the GH_TOKEN value in BOTH .env and forwards.env", () => {
+test("#337 stage 2: the forward gates never read the .env value — the valued-line gate owns the both-copies refusal", () => {
   withProxyFixture(({ home, envf }) => {
     const fwd = join(home, ".sandcastle-secrets", "forwards.env");
     const r1 = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
@@ -1445,24 +1447,81 @@ test("#334 stage-1 posture: the forward gates pass with the GH_TOKEN value in BO
   });
 });
 
-test("#334: env_require_forward's die names the stage-1 both-copies remedy (the old text misdirected stage-1 humans)", () => {
+test("#337 stage 2: env_require_forward's die names the store-as-one-source remedy (the stage-1 both-copies sentence is retired)", () => {
   withProxyFixture(({ home, envf }) => {
     const fwd = join(home, ".sandcastle-secrets", "forwards.env");
     assert.ok(!existsSync(fwd), "the forwards:null fixture means no forward list exists");
     const r = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
     assert.equal(r.status, 1, "a missing forward list must refuse");
-    assert.match(r.stderr, /Stage 1 \(ADR-0020\) keeps the value in both/);
-    assert.match(r.stderr, /stage 2 owns removing it from \.env/);
-    assert.doesNotMatch(r.stderr, /The value never goes in/);
+    assert.match(r.stderr, /The store's .*forwards\.env is the one source of the value in proxy mode/);
+    assert.match(r.stderr, /move the value to the new .*forwards\.env and leave the name-only GH_TOKEN= line/);
+    assert.doesNotMatch(r.stderr, /Stage 1 \(ADR-0020\) keeps the value in both/);
+    assert.doesNotMatch(r.stderr, /stage 2 owns removing it from \.env/);
   }, { forwards: null });
 });
 
-test("#334 stage-2 landmine: the installer still demands .env GH_TOKEN unconditionally — stage 2 must condition this call first", () => {
+test("#337 stage 2: the installer's .env GH_TOKEN demand is legacy-branch-only — exactly once, after the proxy branch's last statement", () => {
   const keygate = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh"), "utf8");
-  const uncond = keygate.indexOf('env_require_key "$ENV_FILE" GH_TOKEN');
-  assert.ok(uncond > -1, "the unconditional .env GH_TOKEN demand is the stage-2 prerequisite — it must be visible in the source");
+  const demand = 'env_require_key "$ENV_FILE" GH_TOKEN';
+  const uncond = keygate.indexOf(demand);
+  assert.ok(uncond > -1, "the legacy-branch .env GH_TOKEN demand must be visible in the source");
+  assert.equal(keygate.split(demand).length - 1, 1, "exactly once — a second (unconditional) demand would re-create the stage-1 landmine");
   const fwd = keygate.indexOf('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN');
-  assert.ok(uncond > fwd, "the .env demand sits AFTER the proxy branch (unconditional) — stage 2 cannot remove .env GH_TOKEN until this call is conditioned on store-live vs legacy");
+  const proxyInfo = keygate.indexOf("proxy mode (ADR-0020)");
+  const legacyDemand = keygate.indexOf('env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST', keygate.indexOf("else"));
+  const legacyPosture = keygate.indexOf('kg_gh_token_posture "$ENV_FILE"');
+  assert.ok(fwd > -1 && proxyInfo > -1 && fwd < proxyInfo && proxyInfo < uncond, "the proxy branch (forward demand, then the proxy-mode info) precedes the legacy .env demand in the source — store-custody-conditioned");
+  assert.ok(legacyDemand > -1 && uncond > legacyDemand && uncond < legacyPosture, "the .env demand lives inside the legacy else — between the provider demand and the legacy posture call (the behavior pins are the functional phase tests below)");
+});
+
+test("#337 stage 2: phase_key_gate passes in proxy mode with the names-only manifest — the conditioned demand never fires", () => {
+  withProxyFixture(({ repo, envf, home, staged }) => {
+    const before = readFileSync(staged, "utf8");
+    writeFileSync(envf, "GH_TOKEN=\nTAILSCALE_AUTHKEY=\n");
+    chmodSync(envf, 0o600);
+    const rNameOnly = runKeyGatePhase(repo, home);
+    assert.equal(rNameOnly.status, 0, `a names-only manifest must pass the installer in proxy mode: ${rNameOnly.stderr}`);
+    assert.match(rNameOnly.stdout, /key check OK/);
+    assert.ok(!rNameOnly.stderr.includes("WARNING"), "no stale-copy warning on the de-keyed state");
+    writeFileSync(envf, "TAILSCALE_AUTHKEY=\n");
+    chmodSync(envf, 0o600);
+    const rAbsent = runKeyGatePhase(repo, home);
+    assert.equal(rAbsent.status, 0, `an absent GH_TOKEN line must pass in proxy mode — the demand is store-custody-conditioned: ${rAbsent.stderr}`);
+    assert.equal(readFileSync(staged, "utf8"), before, "the key gate never writes");
+  });
+});
+
+test("#337 stage 2: phase_key_gate warns (never refuses) when a stale valued .env GH_TOKEN survives in proxy mode — the launcher owns the refusal", () => {
+  withProxyFixture(({ repo, envf, home }) => {
+    writeFileSync(envf, "GH_TOKEN=github_pat_e2e\n");
+    chmodSync(envf, 0o600);
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `the installer must not refuse the stale both-copies state — the valued-line gate refuses at launch: ${r.stderr}`);
+    assert.match(r.stderr, /GH_TOKEN still carries a value in .*\.env/);
+    assert.match(r.stderr, /move the value to .*forwards\.env and leave the name-only GH_TOKEN= line/);
+    assert.ok(!r.stderr.includes("github_pat_e2e"), "the stale value is never echoed");
+  });
+});
+
+test("#337 stage 2: the scope advisory follows custody — the account-wide warn reads the store's forwards.env in proxy mode, .env in legacy", () => {
+  withProxyFixture(({ repo, envf, home }) => {
+    const storeDir = join(home, ".sandcastle-secrets");
+    writeFileSync(join(storeDir, "forwards.env"), `GH_TOKEN=${"gh" + "o_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}\n`);
+    chmodSync(join(storeDir, "forwards.env"), 0o600);
+    writeFileSync(envf, "GH_TOKEN=\n");
+    chmodSync(envf, 0o600);
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `proxy mode must pass the key gate on a supplied forward: ${r.stderr}`);
+    assert.match(r.stderr, /ACCOUNT-WIDE/, "the scope advisory survives the de-key — it reads the custody source, not .env");
+    assert.match(r.stderr, /paste it into the store's forwards\.env as GH_TOKEN/, "the remedy names the proxy-mode target");
+    assert.ok(!r.stderr.includes("A1b2C3d4E5f6"), "the token value is never echoed");
+  });
+  withProxyFixture(({ repo, envf, home }) => {
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `legacy mode passes on a present .env GH_TOKEN: ${r.stderr}`);
+    assert.match(r.stderr, /ACCOUNT-WIDE/);
+    assert.match(r.stderr, /paste it into \.sandcastle\/\.env as GH_TOKEN/, "the legacy remedy names .env");
+  }, { store: null, env: `GREENPT_API_KEY=skv\nGH_TOKEN=${"gh" + "o_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}\n` });
 });
 
 const FORWARDS_MJS = resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs");
@@ -1606,13 +1665,18 @@ test("#347: a valued non-provider line with no forward supply dies in proxy mode
   });
 });
 
-test("#347: the stage-1 both-copies posture — valued on-vocabulary AND supplied by forwards.env — is tolerated until stage 2 conditions the installer", () => {
+test("#337 stage 2: the both-copies posture is refused — valued on-vocabulary AND supplied by forwards.env dies (the store is the one source)", () => {
   withForwardsFixture(({ envf, fwd }) => {
     writeFileSync(envf, "GH_TOKEN=github_pat_e2e\n");
     writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
     chmodSync(fwd, 0o600);
     const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
-    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.status, 1, "the stage-1 tolerance is dropped — a valued .env line refuses even when the forward supplies the same name");
+    assert.match(r.stderr, /valued non-provider/);
+    assert.match(r.stderr, /GH_TOKEN/);
+    assert.match(r.stderr, /Move the value to/);
+    assert.match(r.stderr, /or delete the line/);
+    assert.ok(!r.stderr.includes("github_pat_e2e"), "the value is never echoed");
   });
 });
 

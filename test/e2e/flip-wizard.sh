@@ -179,25 +179,57 @@ run_wizard() {
   [[ "$(fmode "$STORE_DIR/provider-keys.env")" == "600" ]] || die "provider-keys.env is not 0600 (got $(fmode "$STORE_DIR/provider-keys.env")) — real keys would be host-readable; chmod 600 it, then paste the store listing back."
   good "store permissions hold (dir 0700, key file 0600)"
   FORWARDS="$STORE_DIR/forwards.env"
-  if [[ ! -f "$FORWARDS" ]]; then
-    gh_line="$(grep -E '^GH_TOKEN=' "$ENVF" 2>/dev/null | tail -1 || true)"
-    gh_val="${gh_line#GH_TOKEN=}"
-    gh_val="${gh_val#\"}"; gh_val="${gh_val%\"}"
-    gh_val="${gh_val#\'}"; gh_val="${gh_val%\'}"
-    if [[ -z "$gh_val" ]]; then
-      die ".env has no GH_TOKEN value to forward — Steps: 1) paste GH_TOKEN=value into $ENVF (stage 1 keeps the value in both .env and forwards.env; the installer and the rollback path still demand the .env copy); 2) re-run this wizard (safe: the migrate already ran and the verify stage re-detects the store). Evidence: $ENVF has no GH_TOKEN line with a non-empty value."
+  trap 'rm -f "$FORWARDS.fwtmp"' EXIT
+  source bin/lib/envcheck.sh
+  VOCAB="$(env_forwardable_names .sandcastle/forwards.mjs)" \
+    || die "cannot read the forwardable vocabulary from .sandcastle/forwards.mjs — the de-key move only touches names the vocabulary sanctions; re-provision (bin/init-repo.sh), then paste the output back. Evidence: the extractor's own error is printed above."
+  good "forwardable vocabulary: $VOCAB"
+  valued=""
+  for k in $VOCAB; do
+    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
+    [[ -z "$k_val" ]] || valued="$valued $k"
+  done
+  if [[ -z "$valued" ]] && [[ ! -f "$FORWARDS" ]]; then
+    die "no valued GH_TOKEN/TAILSCALE_AUTHKEY in $ENVF to source the forwards from — paste the value(s) directly into $FORWARDS as NAME=value (0600), then run bin/tui.sh --preflight to verify. Evidence: $ENVF declares no valued line from: $VOCAB."
+  fi
+  if [[ -n "$valued" ]]; then
+    ext_names=""
+    for k in $valued; do
+      if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
+        fwd_val="$(env_declared_value "$FORWARDS" "$k")"
+        env_val="$(env_declared_value "$ENVF" "$k")"
+        [[ "$fwd_val" == "$env_val" ]] || warn "$FORWARDS already supplies $k with a different value — the store copy is authoritative; .env's old value stays in the backup."
+      else
+        ext_names="$ext_names $k"
+      fi
+    done
+    if [[ -n "$ext_names" ]]; then
+      sed_exprs=""
+      for k in $ext_names; do sed_exprs="$sed_exprs -e /^${k}=/d"; done
+      if [[ -f "$FORWARDS" ]]; then
+        ( umask 077; sed $sed_exprs "$FORWARDS" > "$FORWARDS.fwtmp" ) || die "could not stage $FORWARDS.fwtmp from the existing forwards.env — check the store directory permissions, then paste the output back."
+        fw_mode="$(fmode "$FORWARDS")"
+        [[ "$fw_mode" == "600" ]] || note "forwards.env exists but is not 0600 (got $fw_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
+      else
+        ( umask 077; : > "$FORWARDS.fwtmp" ) || die "could not stage $FORWARDS.fwtmp — check the store directory permissions, then paste the output back."
+      fi
+      appended=""
+      for k in $ext_names; do
+        k_val="$(env_declared_value "$ENVF" "$k")"
+        ( umask 077; printf '%s=%s\n' "$k" "$k_val" >> "$FORWARDS.fwtmp" ) || die "could not append $k to $FORWARDS.fwtmp — check the store directory permissions, then paste the output back."
+        appended="$appended $k"
+      done
+      mv "$FORWARDS.fwtmp" "$FORWARDS"
+      chmod 600 "$FORWARDS"
+      good "wrote the missing forward(s) into $FORWARDS (0600):$appended"
     fi
-    ( umask 077; printf '%s\n' "$gh_line" > "$FORWARDS.fwtmp" && mv "$FORWARDS.fwtmp" "$FORWARDS" ) || die "could not write $FORWARDS — check the store directory permissions, then re-run."
-    good "bootstrapped $FORWARDS (0600) with the GH_TOKEN forward from .env — stage 1 keeps the value in both places; stage 2 owns moving it out of .env"
-  else
-    fwd_mode="$(fmode "$FORWARDS")"
-    [[ "$fwd_mode" == "600" ]] || note "forwards.env exists but is not 0600 (got $fwd_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
-    if ! grep -qE '^GH_TOKEN=..' "$FORWARDS" 2>/dev/null; then
-      note "forwards.env exists but carries no non-empty GH_TOKEN — add GH_TOKEN=value to it (0600), or the launch will refuse."
-    fi
-    fwd_gh="$(grep -E '^GH_TOKEN=' "$FORWARDS" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
-    env_gh="$(grep -E '^GH_TOKEN=' "$ENVF" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
-    [[ "$fwd_gh" == "$env_gh" ]] || warn "forwards.env GH_TOKEN differs from .env's — if you rotated the token, update $FORWARDS (the proxy-mode launch uses the forwards copy)."
+  fi
+  if [[ -f "$FORWARDS" ]]; then
+    fw_mode="$(fmode "$FORWARDS")"
+    [[ "$fw_mode" == "600" ]] || note "forwards.env is not 0600 (got $fw_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
+    for k in $KEEP_NAMES; do
+      grep -Eq "^${k}=.+" "$FORWARDS" 2>/dev/null || note "forwards.env carries no non-empty ${k} — add ${k}=value to it (0600), or the launch will refuse."
+    done
   fi
   for k in $PROVIDER_NAMES; do
     grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
@@ -208,6 +240,24 @@ run_wizard() {
     [[ "$(line_sha "$k" "$ENVF")" == "$(line_sha "$k" "$BACKUP_DIR/env")" ]] || die "$k changed in .env — the migrate must only move provider keys. Restore: cp -p $BACKUP_DIR/env $ENVF, then paste the migrate output back."
   done
   good "non-provider credentials byte-identical in .env:$PRE_KEEP"
+  dekeyed=""
+  shadowed=""
+  for k in $VOCAB; do
+    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
+    [[ -z "$k_val" ]] && continue
+    if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
+      tmpf="$ENVF.stage2move"
+      ( umask 077; sed "s/^[[:space:]]*${k}=.*/${k}=/" "$ENVF" > "$tmpf" && mv "$tmpf" "$ENVF" ) || die "could not rewrite $ENVF for the $k move — paste the output back."
+      chmod 600 "$ENVF"
+      dekeyed="$dekeyed $k"
+    else
+      shadowed="$shadowed $k"
+    fi
+  done
+  [[ -z "$dekeyed" ]] || good "moved$dekeyed value(s) out of .env — the manifest is names-only; $FORWARDS is the one source (stage 2, #337)"
+  for k in $shadowed; do
+    warn "$k still carries a value in .env but $FORWARDS does not supply it — the launcher's valued-line gate refuses this state at launch; add ${k}=value to $FORWARDS (0600) or delete the line from .env, then run bin/tui.sh --preflight."
+  done
   for k in $PROVIDER_NAMES; do
     grep -qE "^${k}=" "$ENVF" && die "$k is still declared in .env after the migrate — unexpected; paste the migrate output back."
   done
@@ -226,10 +276,11 @@ run_wizard() {
 
   stage "Summary + rollback recipe"
   say "FLIPPED: this checkout now routes LLM traffic through the per-run proxy"
-  say "sidecar (ADR-0020 stage 1). Provider values live only in the store."
+  say "sidecar (ADR-0020). Provider values and the forwarded credentials live"
+  say "only in the store — .env is a names-only manifest (stage 2, #337)."
   say ""
   note "store      $STORE_DIR (0600 files, outside the repo)"
-  note "backup     $BACKUP_DIR (0700 dir, 0600 files — keep it until stage 2/3 land)"
+  note "backup     $BACKUP_DIR (0700 dir, 0600 files — the rollback anchor; keep it until the flip is verified)"
   note "env hash   $(sha "$ENVF")"
   note "models     $(sha "$MODELSF")"
   note ""

@@ -6,6 +6,21 @@ source "$KEYGATE_DIR/providerkeys.sh" || return 1
 source "$KEYGATE_DIR/envcheck.sh" || return 1
 source "$KEYGATE_DIR/envexample.sh" || return 1
 
+kg_proxy_gate_checks() {
+  PROXY_STORE_DIR="$(env_proxy_store_dir)"
+  if ! STORE_CHECK="$(node "$REPO/.sandcastle/proxylifecycle.mjs" check --store-dir "$PROXY_STORE_DIR" 2>&1)"; then
+    die "credential-proxy store invalid at $PROXY_STORE_DIR — Steps: 1) re-run bin/migrate-proxy-stage1.sh (it validates or rebuilds the store); 2) re-run this installer. Evidence: the store check output above."
+  fi
+  printf '%s\n' "$STORE_CHECK" >&2
+  env_proxy_store_has_keys $PK_REQUIRED_LIST \
+    || die "credential-proxy store at $PROXY_STORE_DIR is missing one or more provider keys ($PK_REQUIRED_LIST) — the store's provider-keys.env (0600, outside the repo) holds the provider credentials (ADR-0020). Steps: 1) paste the missing key(s) into $PROXY_STORE_DIR/provider-keys.env as KEY=value unquoted; 2) re-run this installer. Evidence: provider-keys.env under $PROXY_STORE_DIR lacks the named key(s)."
+  env_refuse_proxy_provider_env_entries "$ENV_FILE" "$REPO/.sandcastle/models.json" $PK_REQUIRED_LIST
+  env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN
+  if [[ -n "$(env_declared_value "$ENV_FILE" GH_TOKEN)" ]]; then warn "GH_TOKEN still carries a value in $ENV_FILE — in proxy mode the store's forwards.env is the one source and the launcher refuses valued lines in .env at launch; move the value to $PROXY_STORE_DIR/forwards.env and leave the name-only GH_TOKEN= line."; fi
+  info "proxy mode (ADR-0020): provider values live in the store at $PROXY_STORE_DIR — the .env provider-key gate is skipped (the launcher refuses provider key lines in .env in proxy mode)."
+  kg_gh_token_posture "$PROXY_STORE_DIR/forwards.env" "the store's forwards.env"
+}
+
 phase_key_gate() {
 ENV_DIR="$REPO/.sandcastle"
 ENV_FILE="$ENV_DIR/.env"
@@ -93,23 +108,15 @@ grep -q '^models\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'mod
 grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'advisor.json' >> "$ENV_DIR/.gitignore"
 
 if env_proxy_store_live; then
-  PROXY_STORE_DIR="$(env_proxy_store_dir)"
-  if ! STORE_CHECK="$(node "$REPO/.sandcastle/proxylifecycle.mjs" check --store-dir "$PROXY_STORE_DIR" 2>&1)"; then
-    die "credential-proxy store invalid at $PROXY_STORE_DIR — Steps: 1) re-run bin/migrate-proxy-stage1.sh (it validates or rebuilds the store); 2) re-run this installer. Evidence: the store check output above."
-  fi
-  printf '%s\n' "$STORE_CHECK" >&2
-  env_proxy_store_has_keys $PK_REQUIRED_LIST \
-    || die "credential-proxy store at $PROXY_STORE_DIR is missing one or more provider keys ($PK_REQUIRED_LIST) — the store's provider-keys.env (0600, outside the repo) holds the provider credentials (ADR-0020). Steps: 1) paste the missing key(s) into $PROXY_STORE_DIR/provider-keys.env as KEY=value unquoted; 2) re-run this installer. Evidence: provider-keys.env under $PROXY_STORE_DIR lacks the named key(s)."
-  env_refuse_proxy_provider_env_entries "$ENV_FILE" "$REPO/.sandcastle/models.json" $PK_REQUIRED_LIST
-  env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN
-  info "proxy mode (ADR-0020): provider values live in the store at $PROXY_STORE_DIR — the .env provider-key gate is skipped (the launcher refuses provider key lines in .env in proxy mode)."
+  kg_proxy_gate_checks
 else
   env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST
+  env_require_key "$ENV_FILE" GH_TOKEN
+  kg_gh_token_posture "$ENV_FILE" ".sandcastle/.env"
 fi
-env_require_key "$ENV_FILE" GH_TOKEN
-kg_gh_token_posture "$ENV_FILE"
 info "key check OK: $ENV_FILE has all required keys (values not shown)."
 }
+
 
 kg_gh_token_shape() {
   case "$1" in
@@ -122,10 +129,9 @@ kg_gh_token_shape() {
 }
 
 kg_gh_token_posture() {
-  local f="$1" raw v shape
-  raw="$(grep -E '^GH_TOKEN=' "$f" 2>/dev/null | tail -n 1 | cut -d= -f2- || true)"
-  [[ -n "$raw" ]] || return 0
-  v="$(normalize_env_value "$raw")"
+  local f="$1" where="${2:-.sandcastle/.env}" v shape
+  v="$(env_declared_value "$f" GH_TOKEN 2>/dev/null || true)"
+  [[ -n "$v" ]] || return 0
   shape="$(kg_gh_token_shape "$v")"
   case "$shape" in
     fine-grained)
@@ -137,9 +143,9 @@ kg_gh_token_posture() {
       warn "  It can act as you on every repo you can reach: push, rename, delete."
       warn "  Fix: https://github.com/settings/personal-access-tokens/new → only this repo,"
       warn "  Issues: Read and write + Contents: Read and write (git push) + Actions:"
-      warn "  Read-only (workflow runs); paste it into .sandcastle/.env as GH_TOKEN."
-      warn "  (A gho_ token is normally gh CLI's own login — replacing the .env copy does not"
-      warn "  affect gh on your host.)" ;;
+      warn "  Read-only (workflow runs); paste it into $where as GH_TOKEN."
+      warn "  (A gho_ token is normally gh CLI's own login — replacing the copy at $where does"
+      warn "  not affect gh on your host.)" ;;
     *)
       warn "  GH_TOKEN has an unrecognized prefix — cannot tell its scope. Fine-grained PATs"
       warn "  start with github_pat_; see https://github.com/settings/personal-access-tokens/new" ;;

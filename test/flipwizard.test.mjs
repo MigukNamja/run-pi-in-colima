@@ -59,11 +59,20 @@ test("the migrate failure path prints state + rollback without auto-restoring", 
   assert.match(s, /paste the migrate output back/, "the human is told to paste evidence back");
 });
 
-test("verification: store check, per-key presence, non-provider credentials byte-identical, preflight, final clean tree", () => {
+test("verification: store check, per-key presence, non-provider credentials byte-identical, stage-2 de-key move, preflight, final clean tree", () => {
   const s = flip();
   assert.match(s, /proxylifecycle\.mjs check --store-dir "\$STORE_DIR"/, "the store is checked with the shipped tool");
   assert.match(s, /provider-keys\.env/, "per-key presence is asserted in the store");
   assert.match(s, /non-provider credentials byte-identical in \.env/, "GH_TOKEN\/TAILSCALE_AUTHKEY lines are hash-compared against the backup");
+  assert.match(s, /env_forwardable_names \.sandcastle\/forwards\.mjs/, "the de-key move reads the shipped forwardable vocabulary (never a hardcoded name list)");
+  assert.match(s, /sed "s\/\^\[\[:space:\]\]\*\$\{k\}=\.\*\/\$\{k\}=\/"/, "the stage-2 move empties the .env copy in place (name-only marker stays; leading-whitespace valued lines the parser sees are covered too)");
+  assert.match(s, /trap 'rm -f "\$FORWARDS\.fwtmp"' EXIT/, "the fwtmp staging file is removed on every exit path — no half-written secrets file survives a mid-run failure");
+  assert.match(s, /sed_exprs="\$sed_exprs -e \/\^\$\{k\}=\/d"/, "the extend drops any existing line for a name it appends — no duplicate keys (the runtime's parseEnvText is last-wins, so a duplicate would silently override the store copy)");
+  assert.match(s, /the manifest is names-only; \$FORWARDS is the one source \(stage 2, #337\)/, "the move says what it did and who owns the value now");
+  assert.match(s, /the launcher's valued-line gate refuses this state at launch/, "a valued-but-unsupplied name is warned, with the exact remedy");
+  const byteAt = s.indexOf("byte-identical in .env");
+  const moveAt = s.indexOf(".stage2move");
+  assert.ok(byteAt > -1 && moveAt > -1 && byteAt < moveAt, "the byte-identical-vs-backup check runs BEFORE the stage-2 move — it validates the migrate, not the wizard's own edit");
   assert.match(s, /launcher_preflight \$PROVIDER_NAMES/, "the launcher preflight runs in proxy mode as the launch-readiness gate");
   const tail = s.slice(s.indexOf("launcher_preflight"));
   assert.ok(tail.indexOf("git status --porcelain") > -1, "the tracked tree is asserted clean AFTER the migrate");
@@ -83,18 +92,18 @@ test("rollback moves the store aside first — restoring files alone would stran
   );
 });
 
-test("forwards.env bootstrap: create-only-when-missing, atomic 0600, refuse-without-source, exists-case never writes", () => {
+test("forwards.env bootstrap: vocabulary-scoped, per-name extend, atomic 0600 fwtmp rename, refuse-without-source, store copy wins on divergence", () => {
   const s = flip();
   assert.match(s, /FORWARDS="\$STORE_DIR\/forwards\.env"/, "the forwards path is the store's forwards.env");
-  assert.match(s, /\[\[ ! -f "\$FORWARDS" \]\]/, "create-only-when-missing — an existing forwards.env is never rewritten");
-  assert.match(s, /env_require_forward's die is stage-accurate|bootstrapped \$FORWARDS \(0600\) with the GH_TOKEN forward from \.env/, "the bootstrap says what it did and who owns the next move");
-  assert.match(s, /\( umask 077; printf/, "the write is atomic-shaped: 0600 from birth (umask 077), not write-then-chmod");
-  assert.match(s, /> "\$FORWARDS\.fwtmp" && mv "\$FORWARDS\.fwtmp" "\$FORWARDS"/, "tmp-then-rename inside the 0700 store dir — no window where the token sits world-readable");
+  assert.match(s, /\[\[ ! -f "\$FORWARDS" \]\]/, "create-only-when-missing is still expressed (the extend path appends missing names)");
+  assert.match(s, /no valued GH_TOKEN\/TAILSCALE_AUTHKEY in \$ENVF to source the forwards from/, "a named refusal when .env cannot source the forwards — the remedy pastes into forwards.env directly (the wizard cannot re-run post-migrate)");
+  assert.match(s, /run bin\/tui\.sh --preflight to verify/, "the refusal's remedy ends at the launcher's own gate, not a wizard re-run");
+  assert.match(s, /\( umask 077; : > "\$FORWARDS\.fwtmp" \)/, "the write is atomic-shaped: 0600 from birth (umask 077), staged in fwtmp");
+  assert.match(s, /mv "\$FORWARDS\.fwtmp" "\$FORWARDS"/, "tmp-then-rename inside the 0700 store dir — no window where a token sits world-readable");
   assert.equal((s.match(/> "\$FORWARDS"/g) || []).length, 0, "no direct redirect into $FORWARDS anywhere — the only write path is the fwtmp rename");
-  assert.match(s, /\.env has no GH_TOKEN value to forward/, "a named refusal when .env cannot source the forward — the wizard never asks for the value on stdin");
-  assert.match(s, /stage 1 keeps the value in both places; stage 2 owns moving it out of \.env/, "the both-copies posture is stated — GH_TOKEN stays in .env (installer + rollback demand it)");
-  assert.match(s, /forwards\.env GH_TOKEN differs from \.env's/, "the exists-case warns on divergence without printing either value");
-  assert.ok(!/printf '%s' "\$gh_|echo "\$gh_/.test(s), "the token value is never echoed or passed on argv — only redirected into the fwtmp file");
+  assert.match(s, /already supplies \$k with a different value — the store copy is authoritative/, "the exists-case warns on divergence without printing either value and never overwrites the store copy");
+  assert.match(s, /forwards\.env carries no non-empty \$\{k\}/, "the launcher-demanded names (KEEP_NAMES) get an explicit supply note when forwards.env lacks them");
+  assert.ok(!/\b(?:say|good|note|warn|die|echo)[\s(][^\n]*\$(?:k_val|env_val|fwd_val|gh_val|ts_val)/.test(s), "no credential value is ever echoed — values only flow file-to-file through the fwtmp redirect");
 });
 
 test("the rehearsal overrides are named and self-describing", () => {
