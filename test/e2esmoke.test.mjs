@@ -306,6 +306,50 @@ test("the #334 ambient-net probe runs the REAL baked pi-work with a stubbed pi b
   }
 });
 
+test("the ambient-unset cross-pin's key list is the PRODUCTION derivation — pk_parse over the installable fixture, not a literal (#340)", () => {
+  const RENDER = resolve(import.meta.dirname, "..", "bin", "lib", "render.sh");
+  const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh");
+  const PROVIDERKEYS = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
+  const MODELS_SRC = resolve(import.meta.dirname, "..", "test", "fixtures", "models.json");
+  const dir = mkdtempSync(join(tmpdir(), "ambient-unset-derived-"));
+  try {
+    const dst = join(dir, "rendered");
+    const r = spawnSync("bash", ["-c",
+      `set -euo pipefail
+source ${JSON.stringify(RENDER)} || exit 2
+source ${JSON.stringify(SENTENCES)} || exit 2
+source ${JSON.stringify(PROVIDERKEYS)} || exit 2
+pk_parse ${JSON.stringify(MODELS_SRC)} || exit 3
+[[ -z "$PK_REFUSAL_TEXT" ]] || { printf '%s\\n' "$PK_REFUSAL_TEXT" >&2; exit 4; }
+[[ -n "$PK_REQUIRED_LIST" ]] || { echo "pk_parse derived an EMPTY PK_REQUIRED_LIST from the installable fixture" >&2; exit 5; }
+printf 'KEYS=%s\\n' "$PK_REQUIRED_LIST"
+render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"))} "$@" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \${SENTENCE_ARGS[@]+"\${SENTENCE_ARGS[@]}"}`,
+      "render_template",
+      'NPM_EXTENSIONS="synthetic-pkg@1.0.0" ',
+      "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9",
+    ], { encoding: "utf8" });
+    assert.equal(r.status, 0, `derived Dockerfile render failed: ${r.stderr}`);
+    const keys = /^KEYS=(.*)$/m.exec(r.stdout)?.[1];
+    assert.equal(keys, "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY", "pk_parse over the installable fixture (the same models source the #348 guard derives from) must produce exactly the vector the cross-pin and the ambient probe pin — a rename, reorder or source-change in the production key derivation fails HERE, loudly, instead of drifting the baked unset behind a green literal");
+    assert.match(readFileSync(dst, "utf8"), new RegExp(`unset ${keys}`), "the rendered Dockerfile bakes the four-state unset against the list the PRODUCTION derivation produced — pk_parse (bin/lib/providerkeys.sh) is where PK_REQUIRED_LIST comes from (phase_key_gate sets it, bin/lib/interactiveslice.sh renders it), so template+renderer are proven against the real derivation, not a hand-copied literal");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the shipped interactive-slice render derives PROVIDER_KEY_NAMES from PK_REQUIRED_LIST — the invocation the cross-pin must mirror (#340)", () => {
+  const s = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  const callAt = s.indexOf('render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl"');
+  assert.ok(callAt > -1, "the interactive slice renders .sandcastle/Dockerfile from Dockerfile.tpl");
+  const block = s.slice(callAt, s.indexOf("|| die", callAt));
+  assert.ok(block.length > 0, "the shipped render call is extractable up to its die guard");
+  assert.match(
+    block,
+    /"PROVIDER_KEY_NAMES=\$\{PK_REQUIRED_LIST:-\}"/,
+    "the shipped render must pass the pk_parse-derived PK_REQUIRED_LIST as PROVIDER_KEY_NAMES — the ambient-unset cross-pin exercises only template+renderer, so if this invocation ever stops consuming PK_REQUIRED_LIST (renamed var, different source, hard-coded list) the baked pi-work would unset the wrong names while every pin stays green (#340)",
+  );
+});
+
 test("the #334 handoff reuses the runtime-generated token for forwards.env — no new key material", () => {
   const s = smoke();
   assert.match(s, /printf 'GH_TOKEN=%s\\n' "\$E2E_TOKEN" > "\$STORE\/forwards\.env"/, "the forwards handoff carries the smoke's own generated hex, never a literal");
