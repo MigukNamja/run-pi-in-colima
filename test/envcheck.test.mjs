@@ -1364,3 +1364,33 @@ test("#334 run-4: structural pins — the store-presence trigger precedes the de
   const smoke = readFileSync(resolve(import.meta.dirname, "..", "test", "e2e", "smoke.sh"), "utf8");
   assert.match(smoke, /E2E_PROXY_STORE_DIR="\$WORK\/store"/, "the smoke hands the 3b store to 5/6");
 });
+
+test("#334 stage-1 posture: the forward gates pass with the GH_TOKEN value in BOTH .env and forwards.env", () => {
+  withProxyFixture(({ home, envf }) => {
+    const fwd = join(home, ".sandcastle-secrets", "forwards.env");
+    const r1 = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
+    assert.equal(r1.status, 0, `the proxy-branch forward demand must pass with both copies non-empty: ${r1.stderr}`);
+    const r2 = runLib(`env_check_forward_names "${envf}" "${fwd}"`);
+    assert.equal(r2.status, 0, `a valued .env GH_TOKEN is not a name-only declaration — no forward supply needed beyond the demand gate: ${r2.stderr}`);
+  });
+});
+
+test("#334: env_require_forward's die names the stage-1 both-copies remedy (the old text misdirected stage-1 humans)", () => {
+  withProxyFixture(({ home, envf }) => {
+    const fwd = join(home, ".sandcastle-secrets", "forwards.env");
+    assert.ok(!existsSync(fwd), "the forwards:null fixture means no forward list exists");
+    const r = runLib(`env_require_forward "${fwd}" GH_TOKEN`);
+    assert.equal(r.status, 1, "a missing forward list must refuse");
+    assert.match(r.stderr, /Stage 1 \(ADR-0020\) keeps the value in both/);
+    assert.match(r.stderr, /stage 2 owns removing it from \.env/);
+    assert.doesNotMatch(r.stderr, /The value never goes in/);
+  }, { forwards: null });
+});
+
+test("#334 stage-2 landmine: the installer still demands .env GH_TOKEN unconditionally — stage 2 must condition this call first", () => {
+  const keygate = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh"), "utf8");
+  const uncond = keygate.indexOf('env_require_key "$ENV_FILE" GH_TOKEN');
+  assert.ok(uncond > -1, "the unconditional .env GH_TOKEN demand is the stage-2 prerequisite — it must be visible in the source");
+  const fwd = keygate.indexOf('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN');
+  assert.ok(uncond > fwd, "the .env demand sits AFTER the proxy branch (unconditional) — stage 2 cannot remove .env GH_TOKEN until this call is conditioned on store-live vs legacy");
+});

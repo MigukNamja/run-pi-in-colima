@@ -83,6 +83,20 @@ test("rollback moves the store aside first — restoring files alone would stran
   );
 });
 
+test("forwards.env bootstrap: create-only-when-missing, atomic 0600, refuse-without-source, exists-case never writes", () => {
+  const s = flip();
+  assert.match(s, /FORWARDS="\$STORE_DIR\/forwards\.env"/, "the forwards path is the store's forwards.env");
+  assert.match(s, /\[\[ ! -f "\$FORWARDS" \]\]/, "create-only-when-missing — an existing forwards.env is never rewritten");
+  assert.match(s, /env_require_forward's die is stage-accurate|bootstrapped \$FORWARDS \(0600\) with the GH_TOKEN forward from \.env/, "the bootstrap says what it did and who owns the next move");
+  assert.match(s, /\( umask 077; printf/, "the write is atomic-shaped: 0600 from birth (umask 077), not write-then-chmod");
+  assert.match(s, /> "\$FORWARDS\.fwtmp" && mv "\$FORWARDS\.fwtmp" "\$FORWARDS"/, "tmp-then-rename inside the 0700 store dir — no window where the token sits world-readable");
+  assert.equal((s.match(/> "\$FORWARDS"/g) || []).length, 0, "no direct redirect into $FORWARDS anywhere — the only write path is the fwtmp rename");
+  assert.match(s, /\.env has no GH_TOKEN value to forward/, "a named refusal when .env cannot source the forward — the wizard never asks for the value on stdin");
+  assert.match(s, /stage 1 keeps the value in both places; stage 2 owns moving it out of \.env/, "the both-copies posture is stated — GH_TOKEN stays in .env (installer + rollback demand it)");
+  assert.match(s, /forwards\.env GH_TOKEN differs from \.env's/, "the exists-case warns on divergence without printing either value");
+  assert.ok(!/printf '%s' "\$gh_|echo "\$gh_/.test(s), "the token value is never echoed or passed on argv — only redirected into the fwtmp file");
+});
+
 test("the rehearsal overrides are named and self-describing", () => {
   const s = flip();
   assert.match(s, /FLIP_WIZARD_HEAD_PIN/, "the head pin is overridable for rehearsals");

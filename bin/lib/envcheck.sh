@@ -165,9 +165,9 @@ env_require_forward() {
   for k in "$@"; do
     if env_forward_supplied "$fwd" "$k"; then continue; fi
     if [[ -f "$fwd" ]]; then
-      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. The value never goes in .sandcastle/.env."
+      env_die "$k is required for this launch but not supplied by $fwd — add $k=value to $fwd (0600, outside the repo tree), then re-run. Stage 1 (ADR-0020) keeps the value in both $fwd and .sandcastle/.env (the installer and the legacy rollback path still demand the .env copy); stage 2 owns removing it from .env."
     else
-      env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. The value never goes in .sandcastle/.env."
+      env_die "$k is required for this launch but no forward list exists at $fwd — create it (0600) with $k=value, then re-run. Stage 1 (ADR-0020) keeps the value in both $fwd and .sandcastle/.env (the installer and the legacy rollback path still demand the .env copy); stage 2 owns removing it from .env."
     fi
   done
 }
