@@ -104,6 +104,11 @@ for ignore in .gitignore .sandcastle/.gitignore .dockerignore .sandcastle/.docke
   dups="$(sort "$E2E_FIXTURE/$ignore" | uniq -d | head -n 3 || true)"
   [[ -z "$dups" ]] || fail "re-provisioning appended duplicate lines to $ignore: $(printf '%s' "$dups" | tr '\n' ' ')"
 done
+step "drop the create-once canary before the preflight matrix — its write-once proof is complete, and the launcher's names-only gate (#347) refuses valued non-provider lines"
+umask 077
+grep -v "^${CANARY_KEY}=" "$ENVF" > "$ENVF.namesonly" || fail "could not recompute .env without the canary"
+mv "$ENVF.namesonly" "$ENVF"
+umask 022
 (
   cd "$E2E_FIXTURE" || exit 1
   export RPI_PROXY_STORE_DIR="$E2E_PROXY_STORE_DIR"

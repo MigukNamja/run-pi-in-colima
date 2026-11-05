@@ -418,6 +418,8 @@ test("#126: both launcher templates call the shared preflight, which owns the mo
     /env_check_permissions "\$ENVF"/,
     /\[\[ -f "\$PROXY_STORE_DIR\/providers\.json" \]\]/,
     /node \.sandcastle\/proxylifecycle\.mjs check/,
+    /env_refuse_proxy_provider_env_entries "\$ENVF" "\$MODELS"/,
+    /env_refuse_proxy_valued_nonprovider_entries "\$ENVF" "\$PROXY_STORE_DIR\/forwards\.env"/,
     /env_require_provider_keys "\$ENVF" "\$@"/,
     /env_assert_key_agreement "\$MODELS" "\$@"/,
     /env_check_forward_names "\$ENVF" "\$PROXY_STORE_DIR\/forwards\.env"/,
@@ -426,7 +428,7 @@ test("#126: both launcher templates call the shared preflight, which owns the mo
   let last = -1;
   for (const re of seq) {
     const i = lib.search(re);
-    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → proxy-store gate → proxylifecycle check → env_require_provider_keys → env_assert_key_agreement → env_check_forward_names, in that order (missing: ${re})`);
+    assert.ok(i > last, `launcherlib.sh must call env_check_permissions → proxy-store gate → proxylifecycle check → provider-env refusal → valued-non-provider refusal (#347) → env_require_provider_keys → env_assert_key_agreement → env_check_forward_names, in that order (missing: ${re})`);
     last = i;
   }
   assert.ok((lib.match(/env_require_key "\$ENVF" GH_TOKEN/g) ?? []).length === 1, "legacy branch: GH_TOKEN required from .env");
@@ -773,6 +775,8 @@ test("#219: launcher-scoped by construction — tui requires TAILSCALE_AUTHKEY, 
 test("#337: env_check_forward_names passes when every empty .env name is supplied by the store", () => {
   withEnvFile("GREENPT_API_KEY=legacy-valued-line-unchanged\nGH_TOKEN=\n", (f) => {
     chmodSync(f, 0o600);
+    copyFileSync(FORWARDS_MJS, join(f, "..", "forwards.mjs"));
+    copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs"), join(f, "..", "proxylifecycle.mjs"));
     const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
     const fwd = join(dir, "forwards.env");
     writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
@@ -836,6 +840,8 @@ test("#337: env_check_forward_names refuses when no forward list exists at all",
 test("#337: env_check_forward_names skips excluded names (afk never carries TAILSCALE, #219 D5)", () => {
   withEnvFile("GH_TOKEN=\nTAILSCALE_AUTHKEY=\n", (f) => {
     chmodSync(f, 0o600);
+    copyFileSync(FORWARDS_MJS, join(f, "..", "forwards.mjs"));
+    copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs"), join(f, "..", "proxylifecycle.mjs"));
     const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
     const fwd = join(dir, "forwards.env");
     writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
@@ -1457,4 +1463,200 @@ test("#334 stage-2 landmine: the installer still demands .env GH_TOKEN unconditi
   assert.ok(uncond > -1, "the unconditional .env GH_TOKEN demand is the stage-2 prerequisite — it must be visible in the source");
   const fwd = keygate.indexOf('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN');
   assert.ok(uncond > fwd, "the .env demand sits AFTER the proxy branch (unconditional) — stage 2 cannot remove .env GH_TOKEN until this call is conditioned on store-live vs legacy");
+});
+
+const FORWARDS_MJS = resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs");
+
+function withForwardsFixture(fn, opts = {}) {
+  withProxyFixture(({ repo, home, envf }) => {
+    copyFileSync(FORWARDS_MJS, join(repo, ".sandcastle", "forwards.mjs"));
+    return fn({ repo, home, envf, fwd: join(home, ".sandcastle-secrets", "forwards.env") });
+  }, opts);
+}
+
+test("#347: the tracked forwards.mjs exports FORWARDABLE_NAMES and the bash extraction reads it exactly — one literal, two readers, atomic drift", () => {
+  const src = readFileSync(FORWARDS_MJS, "utf8");
+  const m = src.match(/export const FORWARDABLE_NAMES = \[([^\]]*)\]/);
+  assert.ok(m, "forwards.mjs must carry the exported FORWARDABLE_NAMES literal");
+  const literal = m[1].split(",").map((s) => s.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  const r = runLib(`env_forwardable_names "${FORWARDS_MJS}"`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\s+/), literal);
+  assert.ok(literal.includes("GH_TOKEN"), "GH_TOKEN is forwardable — the store is its one proxy-mode source");
+  assert.ok(!literal.includes("GREENPT_API_KEY"), "a provider key is never on the forwardable vocabulary");
+});
+
+test("#347: env_forwardable_names refuses when node is absent (fail-closed, no silent pass)", () => {
+  const r = spawnSync("/bin/bash", ["-c", 'source "$LIB" || exit 9\nenv_forwardable_names "$1"', "run", "--", FORWARDS_MJS], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: "/nonexistent-envcheck-stub", LIB },
+  });
+  assert.equal(r.status, 1, "a missing node must refuse, never pass");
+  assert.match(r.stderr, /node not found/);
+});
+
+test("#347: env_forwardable_names refuses when forwards.mjs is missing", () => {
+  withEnvFile("GH_TOKEN=\n", (f) => {
+    const mjs = join(f, "..", "forwards.mjs");
+    const r = runLib(`env_forwardable_names "${mjs}"`);
+    assert.equal(r.status, 1, "a missing vocabulary file must refuse, never pass");
+    assert.match(r.stderr, /forwards\.mjs missing/);
+    assert.match(r.stderr, /bin\/init-repo\.sh/);
+  });
+});
+
+test("#347: env_forwardable_names refuses a forwards.mjs without a usable FORWARDABLE_NAMES export", () => {
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+  const mjs = join(dir, "forwards.mjs");
+  writeFileSync(mjs, "export const OTHER = [];\n");
+  try {
+    const r = runLib(`env_forwardable_names "${mjs}"`);
+    assert.equal(r.status, 1, "a module without the export must refuse, never pass");
+    assert.match(r.stderr, /FORWARDABLE_NAMES/);
+    assert.match(r.stderr, /never skips this check/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#347: env_forwardable_names refuses a syntactically broken forwards.mjs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
+  const mjs = join(dir, "forwards.mjs");
+  writeFileSync(mjs, "export const FORWARDABLE_NAMES = ;\n");
+  try {
+    const r = runLib(`env_forwardable_names "${mjs}"`);
+    assert.equal(r.status, 1, "an unparseable module must refuse, never pass");
+    assert.match(r.stderr, /cannot read the forwardable vocabulary/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#347: a name-only declared name supplied on the forwardable vocabulary passes the supply gate", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GH_TOKEN=\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_check_forward_names "${envf}" "${fwd}"`);
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("#347: a name-only declared name supplied OFF the vocabulary dies and names the deliberate-vocabulary remedy", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "ZZPROBE_EXTRA=\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\nZZPROBE_EXTRA=supplied\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_check_forward_names "${envf}" "${fwd}"`);
+    assert.equal(r.status, 1, "an off-vocabulary supply is the #347 pass-then-discard hole — the gate must refuse");
+    assert.match(r.stderr, /ZZPROBE_EXTRA/);
+    assert.match(r.stderr, /not on the forwardable vocabulary/);
+    assert.match(r.stderr, /FORWARDABLE_NAMES/);
+    assert.match(r.stderr, /or remove both lines/);
+    assert.match(r.stderr, /GH_TOKEN TAILSCALE_AUTHKEY OBSIDIAN_API_KEY/, "the refusal lists the current vocabulary");
+  }, { env: "GH_TOKEN=\n" });
+});
+
+test("#347: the unsupplied path never demands the vocabulary — extraction is lazy", () => {
+  withProxyFixture(({ repo, home, envf }) => {
+    writeFileSync(envf, "GH_TOKEN=\n");
+    const fwd = join(home, ".sandcastle-secrets", "forwards.env");
+    writeFileSync(fwd, "SOMETHING_ELSE=x\n");
+    chmodSync(fwd, 0o600);
+    assert.ok(!existsSync(join(repo, ".sandcastle", "forwards.mjs")), "the fixture ships no forwards.mjs — extraction must not run");
+    const r = runLib(`env_check_forward_names "${envf}" "${fwd}"`);
+    assert.equal(r.status, 1, "declared-but-unsupplied still refuses (#337)");
+    assert.match(r.stderr, /no supply path/);
+    assert.doesNotMatch(r.stderr, /forwardable vocabulary/, "the vocabulary file is absent — a lazy gate must not demand it here");
+  }, { env: "GH_TOKEN=\n" });
+});
+
+test("#347: the supply gate evaluates declared manifest names only — an off-vocabulary forwards line with no declared counterpart is never scanned (accepted residual: loadForwards drops it runner-side)", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GH_TOKEN=\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\nZZORPHAN=never-shipped\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_check_forward_names "${envf}" "${fwd}"`);
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("#347: the supply gate never scans ambient-only names — a host that declares nothing launches", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = spawnSync("bash", ["-c", `source "$LIB" || exit 9\nZZAMBIENT=ambient env_check_forward_names "${envf}" "${fwd}"`, "run"], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.status, 0, r.stderr);
+  }, { env: "" });
+});
+
+test("#347: a valued non-provider line with no forward supply dies in proxy mode and names the migration", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GH_TOKEN=github_pat_e2e\n");
+    writeFileSync(fwd, "TAILSCALE_AUTHKEY=tskey-e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
+    assert.equal(r.status, 1, "a valued line is a second source for a store value — names-only proxy mode refuses it");
+    assert.match(r.stderr, /valued non-provider/);
+    assert.match(r.stderr, /Move the value to/);
+    assert.match(r.stderr, /or delete the line/);
+  });
+});
+
+test("#347: the stage-1 both-copies posture — valued on-vocabulary AND supplied by forwards.env — is tolerated until stage 2 conditions the installer", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GH_TOKEN=github_pat_e2e\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("#347: a valued on-vocabulary line NOT supplied by forwards.env still dies (a stray shadow value, supply never rescues it)", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GH_TOKEN=shadow-value\n");
+    writeFileSync(fwd, "TAILSCALE_AUTHKEY=tskey-e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
+    assert.equal(r.status, 1, "a valued vocabulary name without a forward supply is exactly the re-paste drift — refuse");
+    assert.match(r.stderr, /GH_TOKEN/);
+  });
+});
+
+test("#347: a valued OFF-vocabulary line dies even when supplied — the remedy names the vocabulary change", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "ZZPROBE_CANARY=seed\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\nZZPROBE_CANARY=seed\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /ZZPROBE_CANARY/);
+    assert.match(r.stderr, /FORWARDABLE_NAMES/);
+  });
+});
+
+test("#347: a names-only .env passes the valued gate — the manifest is the only surface, ambient vars are invisible", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GH_TOKEN=\nTAILSCALE_AUTHKEY=\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = spawnSync("bash", ["-c", `source "$LIB" || exit 9\nZZAMBIENT=ambient env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}"`, "run"], {
+      encoding: "utf8", env: { ...process.env, LIB },
+    });
+    assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+test("#347: valued provider-named lines stay the provider gate's business — the valued gate skips them", () => {
+  withForwardsFixture(({ envf, fwd }) => {
+    writeFileSync(envf, "GREENPT_API_KEY=sk-store-e2e\n");
+    writeFileSync(fwd, "GH_TOKEN=github_pat_e2e\n");
+    chmodSync(fwd, 0o600);
+    const r = runLib(`env_refuse_proxy_valued_nonprovider_entries "${envf}" "${fwd}" GREENPT_API_KEY`);
+    assert.equal(r.status, 0, r.stderr);
+  });
 });
