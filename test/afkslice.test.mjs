@@ -35,7 +35,7 @@ await run({
 
 const EXPECTED_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
@@ -84,6 +84,7 @@ const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;
 try {
+  mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });
   queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
@@ -253,6 +254,32 @@ test("#198: main.mts is the deterministic stock+pass+wiring shape — the #260/#
     assert.ok(loopAt > -1 && finallyAt > loopAt && teardownAt > finallyAt && exitAt > teardownAt, "the queue loop, its teardown-in-finally and its exit must exist in order (#328: a crashed run still tears the sidecar down)");
     assert.ok(!/runResult|erroredTurn|endOfRunSync\(/.test(main),
       "per-session boundary logic lives in afkqueue.mjs — main.mts stays a thin launcher of runQueue");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("#358: the outbox mount's owner creates the hostPath before the sandbox is constructed — fresh-tree render, order-pin, guard pins", () => {
+  const repo = fixtureRepo();
+  try {
+    const { r } = runPhase(repo);
+    assert.equal(r.status, 0, `fresh-tree phase must succeed offline: ${r.stderr}`);
+    const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
+    const mkdirAt = main.indexOf('mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });');
+    const dockerAt = main.indexOf("sandbox: docker({");
+    assert.ok(mkdirAt > -1, "the rendered runner must create .sandcastle/outbox (the path runQueue derives) — nothing else creates it before the mount");
+    assert.ok(dockerAt > -1, "the rendered runner must still construct the docker sandbox carrying the outbox mount");
+    assert.ok(mkdirAt < dockerAt,
+      "the mkdirSync must precede the docker( mount construction — resolveUserMounts fails closed on a missing hostPath, killing the run before the queue's first iteration (the #358 defect's shape)");
+    assert.ok(main.indexOf("queueResult = await runQueue({") > mkdirAt,
+      "the mkdirSync must precede the runQueue call too — docker() evaluates while building runQueue's argument");
+    assert.match(main, /import \{ existsSync, mkdirSync, readFileSync \} from "node:fs";/,
+      "mkdirSync rides the existing node:fs import — no new dependency");
+    const slice = readFileSync(MODULE, "utf8");
+    assert.ok(slice.includes("'mkdirSync(resolve(import.meta.dirname, \"..\", \".sandcastle\", \"outbox\"), { recursive: true });'"),
+      "the pass verification must pin the creation line — a provisioned runner that loses the mkdir fails provisioning loudly, same mechanism as the mount pin");
+    assert.ok(slice.includes("'import { existsSync, mkdirSync, readFileSync } from \"node:fs\";'"),
+      "the pass verification must pin the mkdirSync import — the creation line cannot survive without it");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

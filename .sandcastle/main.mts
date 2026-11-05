@@ -1,6 +1,6 @@
 import { run, pi } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
@@ -48,6 +48,7 @@ const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;
 try {
+  mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });
   queueResult = await runQueue({
   repoRoot: resolve(import.meta.dirname, ".."),
   run,

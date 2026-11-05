@@ -17,7 +17,7 @@ afkslice_write_wiring_awk() {
 afkslice_write_wiring_awk_prologue() {
   cat > "$AFK_TMP/wiring.awk" <<'AFK_WIRING_PROLOGUE_EOF'
 /^import \{ existsSync \} from "node:fs";$/ && !imports_done {
-  print "import { existsSync, readFileSync } from \"node:fs\";"
+  print "import { existsSync, mkdirSync, readFileSync } from \"node:fs\";"
   print "import { resolve } from \"node:path\";"
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
@@ -65,6 +65,7 @@ afkslice_write_wiring_awk_queue_loop() {
   print "for (const name of AFK_PLAN.toDelete) delete process.env[name];"
   print "let queueResult;"
   print "try {"
+  print "  mkdirSync(resolve(import.meta.dirname, \"..\", \".sandcastle\", \"outbox\"), { recursive: true });"
   print "  queueResult = await runQueue({"
   print "  repoRoot: resolve(import.meta.dirname, \"..\"),"
   print "  run,"
@@ -229,12 +230,13 @@ phase_afk_slice() {
              "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
              "network: PROXY.network" \
              'sandboxPath: "/home/agent/outbox"' \
+             'mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });' \
+             'import { existsSync, mkdirSync, readFileSync } from "node:fs";' \
              "} finally {" \
              "await PROXY.teardown();" \
              "process.exit(queueResult.exitCode);" \
              "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
              'if (!existsSync(".sandcastle/models.json"))' \
-             'import { existsSync, readFileSync } from "node:fs";' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -qF "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done
