@@ -1179,7 +1179,7 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
       `${name}: the ADR-0002 guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution)
 `,
     );
-    assert.match(text, /env: \{ \.\.\.passthroughEnv, \.\.\.FORWARDS \},/, `${name}: the forwards map merges over the passthrough env (#337)`);
+    assert.match(text, /env: \{ \.\.\.passthroughEnv, \.\.\.proxyPlan\.forwarded \},/, `${name}: the planEnv forwards map merges over the passthrough env (#337, #327)`);
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");

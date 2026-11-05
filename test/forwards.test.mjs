@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadForwards } from "../.sandcastle/forwards.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { loadForwards, planEnv } from "../.sandcastle/forwards.mjs";
+import { parseEnvText } from "../.sandcastle/proxylifecycle.mjs";
 import { ProxyConfigError } from "../.sandcastle/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES } from "../.sandcastle/forwards.mjs";
 
@@ -174,4 +176,106 @@ test("#347: the vocabulary is loadForwards' effective allowlist — every export
     rmSync(dir, { recursive: true, force: true });
   }
   assert.match(chunks.join(""), /ZZZ_OFF_VOCAB/, "the off-vocabulary drop names itself on stderr — the silent-residual is observable, not invisible");
+});
+
+test("planEnv: a declared-but-unsupplied name is deleted from ambient and never forwarded (the defect-B foot-gun)", () => {
+  const plan = planEnv({ declared: ["GH_TOKEN", "OBSIDIAN_API_KEY"], forwards: { GH_TOKEN: "gho_supply" } });
+  assert.deepEqual(plan.toDelete.sort(), ["GH_TOKEN", "OBSIDIAN_API_KEY"]);
+  assert.deepEqual(plan.forwarded, { GH_TOKEN: "gho_supply" });
+});
+
+test("planEnv: full-declared delete — every declared name lands in toDelete even when supplied", () => {
+  const plan = planEnv({ declared: ["GH_TOKEN", "TAILSCALE_AUTHKEY"], forwards: { GH_TOKEN: "gho_supply", TAILSCALE_AUTHKEY: "tskey_supply" } });
+  assert.deepEqual(plan.toDelete.sort(), ["GH_TOKEN", "TAILSCALE_AUTHKEY"]);
+  assert.deepEqual(plan.forwarded, { GH_TOKEN: "gho_supply", TAILSCALE_AUTHKEY: "tskey_supply" });
+});
+
+test("planEnv: AFK exclude interplay — an excluded forward is deleted from ambient and not injected", () => {
+  const plan = planEnv({
+    declared: ["GH_TOKEN", "TAILSCALE_AUTHKEY"],
+    forwards: { GH_TOKEN: "gho_a", TAILSCALE_AUTHKEY: "tskey_a" },
+    exclude: ["TAILSCALE_AUTHKEY"],
+  });
+  assert.ok(!("TAILSCALE_AUTHKEY" in plan.forwarded), "the excluded name must not be injected");
+  assert.ok(plan.toDelete.includes("TAILSCALE_AUTHKEY"), "the excluded name must still be deleted from ambient");
+  assert.deepEqual(plan.forwarded, { GH_TOKEN: "gho_a" });
+  assert.deepEqual(plan.undeclared, [], "an excluded name is governed by the exclude decision, not the manifest");
+});
+
+test("planEnv: closed manifest — a supplied name absent from the declaration is reported, not forwarded", () => {
+  const plan = planEnv({ declared: ["GH_TOKEN"], forwards: { GH_TOKEN: "gho_a", OBSIDIAN_API_KEY: "obs_a" } });
+  assert.deepEqual(plan.forwarded, { GH_TOKEN: "gho_a" });
+  assert.deepEqual(plan.undeclared, ["OBSIDIAN_API_KEY"]);
+});
+
+test("planEnv: empty declaration and missing forwards degrade to an empty plan", () => {
+  assert.deepEqual(planEnv({}), { forwarded: {}, toDelete: [], undeclared: [] });
+  assert.deepEqual(planEnv({ declared: [], forwards: {} }), { forwarded: {}, toDelete: [], undeclared: [] });
+  assert.deepEqual(planEnv({ declared: ["GH_TOKEN"], forwards: {} }), { forwarded: {}, toDelete: ["GH_TOKEN"], undeclared: [] });
+});
+
+test("planEnv: process-critical names in the manifest are refused, not deleted", () => {
+  assert.throws(() => planEnv({ declared: ["PATH"], forwards: {} }), /process-critical/);
+  assert.throws(() => planEnv({ declared: ["DOCKER_HOST"], forwards: {} }), /process-critical/);
+});
+
+test("planEnv: unparsable manifest names are refused (shape check)", () => {
+  assert.throws(() => planEnv({ declared: ["export GH_TOKEN"] }), /unparsable name/);
+  assert.throws(() => planEnv({ declared: ["BAD NAME"] }), /unparsable name/);
+});
+
+test("planEnv: a declared name supplied empty is refused, never silently dropped", () => {
+  assert.throws(() => planEnv({ declared: ["GH_TOKEN"], forwards: { GH_TOKEN: "" } }), /empty value/);
+});
+
+test("planEnv: does not mutate its inputs and returns fresh objects", () => {
+  const forwards = { GH_TOKEN: "gho_a", OBSIDIAN_API_KEY: "obs_a" };
+  const frozen = { ...forwards };
+  const plan = planEnv({ declared: ["GH_TOKEN"], forwards, exclude: [] });
+  assert.deepEqual(forwards, frozen);
+  assert.notEqual(plan.forwarded, forwards);
+  plan.forwarded.GH_TOKEN = "mutated";
+  assert.equal(forwards.GH_TOKEN, "gho_a");
+});
+
+test("planEnv: is pure — no I/O, no process.env access", () => {
+  const before = { ...process.env };
+  planEnv({ declared: ["GH_TOKEN"], forwards: { GH_TOKEN: "gho_x" } });
+  assert.deepEqual({ ...process.env }, before);
+});
+
+test("planEnv: the real host manifest parses into a full delete list without echoing values", () => {
+  const envPath = join(import.meta.dirname, "..", ".sandcastle", ".env");
+  if (!existsSync(envPath)) return;
+  const manifest = parseEnvText(readFileSync(envPath, "utf8"));
+  const plan = planEnv({ declared: Object.keys(manifest), forwards: {} });
+  assert.deepEqual(plan.toDelete.sort(), Object.keys(manifest).sort());
+  assert.deepEqual(plan.forwarded, {});
+});
+
+test("planEnv: static contract — both runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", () => {
+  for (const [file, plan, envLine] of [
+    [".sandcastle/tui.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    ["bin/lib/tpl/tui.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
+  ]) {
+    const text = readFileSync(join(import.meta.dirname, "..", file), "utf8");
+    if (file.endsWith(".tpl")) {
+      assert.ok(text.includes("GUARD_DELETES"), `${file} lost the GUARD_DELETES placeholder that renders the literal floor deletes`);
+    } else {
+      assert.ok(/delete process\.env\.GREENPT_API_KEY/.test(text), `${file} lost the literal floor deletes`);
+    }
+    const lifecycle = Math.max(text.indexOf("await startProxyLifecycle()"), text.indexOf("await loadForwards"));
+    const planAt = text.indexOf("= planEnv(");
+    const deleteAt = text.indexOf(`for (const name of ${plan}.toDelete) delete process.env[name];`);
+    const envAt = text.indexOf(envLine);
+    assert.ok(planAt > lifecycle, `${file}: planEnv must be derived after the proxy lifecycle/loadForwards`);
+    assert.ok(deleteAt > planAt, `${file}: the ambient delete must follow the plan`);
+    assert.ok(envAt > deleteAt, `${file}: the sandbox env must consume ${plan}.forwarded`);
+    assert.ok(
+      !text.includes("...FORWARDS }") && !text.includes("env: AFK_FORWARDS,"),
+      `${file}: the env assembly still injects raw forwards — a planEnv revert would pass every presence guard`,
+    );
+    assert.ok(text.includes(`${plan}.toDelete) {`), `${file}: the finally must restore the ambient snapshot`);
+  }
 });

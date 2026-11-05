@@ -35,12 +35,12 @@ await run({
 
 const EXPECTED_MAIN = `import { run, pi } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
-import { startProxyLifecycle } from "./proxylifecycle.mjs";
-import { loadForwards } from "./forwards.mjs";
+import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { loadForwards, planEnv } from "./forwards.mjs";
 
 delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
@@ -68,6 +68,20 @@ const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");
 
 const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });
 const PROXY = await startProxyLifecycle();
+if (!existsSync(".sandcastle/.env")) {
+  console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.");
+  process.exit(1);
+}
+const AFK_PLAN = planEnv({
+  declared: Object.keys(parseEnvText(readFileSync(".sandcastle/.env", "utf8"))),
+  forwards: AFK_FORWARDS,
+  exclude: ["TAILSCALE_AUTHKEY"],
+});
+if (AFK_PLAN.undeclared.length) {
+  console.error("credential-proxy: dropping " + AFK_PLAN.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
+}
+const AFK_AMBIENT_SNAPSHOT = { ...process.env };
+for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;
 try {
   queueResult = await runQueue({
@@ -77,10 +91,13 @@ try {
   sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: configMounts, network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
-  env: AFK_FORWARDS,
+  env: AFK_PLAN.forwarded,
   });
 } finally {
   await PROXY.teardown();
+  for (const name of AFK_PLAN.toDelete) {
+    if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];
+  }
 }
 process.exit(queueResult.exitCode);
 `;
@@ -251,8 +268,8 @@ test("#127: the no-inheritance guard patterns ride the verdict bucket — PK_REQ
       assert.ok(pats.includes(`delete process.env.${k}`), `AFK_GUARD_PATS must carry the ${k} delete pattern (got: ${pats})`);
     }
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
-    assert.ok(main.includes('import { loadForwards } from "./forwards.mjs";'), "the forwards import must be in main.mts (#337)");
-    assert.ok(main.includes("env: AFK_FORWARDS,"), "the forwards env line must be in main.mts (#337)");
+    assert.ok(main.includes('import { loadForwards, planEnv } from "./forwards.mjs";'), "the forwards import must be in main.mts (#337, #327)");
+    assert.ok(main.includes("env: AFK_PLAN.forwarded,"), "the forwards env line must be in main.mts (#337, #327)");
     assert.ok(main.includes("ghToken: AFK_GH_TOKEN,"), "the #260 token-capture anchor must be in main.mts");
     assert.ok(main.includes(`imageName: "${IMAGE}"`), "the imageName anchor must be in main.mts");
   } finally {

@@ -17,12 +17,12 @@ afkslice_write_wiring_awk() {
 afkslice_write_wiring_awk_prologue() {
   cat > "$AFK_TMP/wiring.awk" <<'AFK_WIRING_PROLOGUE_EOF'
 /^import \{ existsSync \} from "node:fs";$/ && !imports_done {
-  print
+  print "import { existsSync, readFileSync } from \"node:fs\";"
   print "import { resolve } from \"node:path\";"
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
-  print "import { startProxyLifecycle } from \"./proxylifecycle.mjs\";"
-  print "import { loadForwards } from \"./forwards.mjs\";"
+  print "import { parseEnvText, startProxyLifecycle } from \"./proxylifecycle.mjs\";"
+  print "import { loadForwards, planEnv } from \"./forwards.mjs\";"
   imports_done=1
   next
 }
@@ -49,6 +49,20 @@ afkslice_write_wiring_awk_queue_loop() {
   run_done=1
   print "const AFK_FORWARDS = await loadForwards({ exclude: [\"TAILSCALE_AUTHKEY\"] });"
   print "const PROXY = await startProxyLifecycle();"
+  print "if (!existsSync(\".sandcastle/.env\")) {"
+  print "  console.error(\"ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then re-run bin/afk.sh.\");"
+  print "  process.exit(1);"
+  print "}"
+  print "const AFK_PLAN = planEnv({"
+  print "  declared: Object.keys(parseEnvText(readFileSync(\".sandcastle/.env\", \"utf8\"))),"
+  print "  forwards: AFK_FORWARDS,"
+  print "  exclude: [\"TAILSCALE_AUTHKEY\"],"
+  print "});"
+  print "if (AFK_PLAN.undeclared.length) {"
+  print "  console.error(\"credential-proxy: dropping \" + AFK_PLAN.undeclared.join(\", \") + \" from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env\");"
+  print "}"
+  print "const AFK_AMBIENT_SNAPSHOT = { ...process.env };"
+  print "for (const name of AFK_PLAN.toDelete) delete process.env[name];"
   print "let queueResult;"
   print "try {"
   print "  queueResult = await runQueue({"
@@ -76,10 +90,13 @@ inrun && /^  promptFile: "\.\/\.sandcastle\/prompt\.md",$/ {
 inrun && /^\}\);$/ {
   print "  maxIterations: 20,"
   print "  ghToken: AFK_GH_TOKEN,"
-  print "  env: AFK_FORWARDS,"
+  print "  env: AFK_PLAN.forwarded,"
   print "  });"
   print "} finally {"
   print "  await PROXY.teardown();"
+  print "  for (const name of AFK_PLAN.toDelete) {"
+  print "    if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];"
+  print "  }"
   print "}"
   print "process.exit(queueResult.exitCode);"
   inrun=0
@@ -198,20 +215,24 @@ phase_afk_slice() {
              "maxIterations: 20" \
              "await startupGuard(" \
              "ghToken: AFK_GH_TOKEN," \
-             "env: AFK_FORWARDS," \
+             "env: AFK_PLAN.forwarded," \
              'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
              'import { runQueue } from "./afkqueue.mjs";' \
-             'import { startProxyLifecycle } from "./proxylifecycle.mjs";' \
-             'import { loadForwards } from "./forwards.mjs";' \
+             'import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";' \
+             'import { loadForwards, planEnv } from "./forwards.mjs";' \
              'const AFK_FORWARDS = await loadForwards({ exclude: ["TAILSCALE_AUTHKEY"] });' \
              "const PROXY = await startProxyLifecycle();" \
+             'if (!existsSync(".sandcastle/.env")) {' \
+             "const AFK_PLAN = planEnv({" \
+             "const AFK_AMBIENT_SNAPSHOT = { ...process.env };" \
+             "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
              "network: PROXY.network" \
              "} finally {" \
              "await PROXY.teardown();" \
              "process.exit(queueResult.exitCode);" \
              "imageName: \"$IMAGE_AFK\", mounts: configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
              'if (!existsSync(".sandcastle/models.json"))' \
-             'import { existsSync } from "node:fs";' \
+             'import { existsSync, readFileSync } from "node:fs";' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -qF "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
   done

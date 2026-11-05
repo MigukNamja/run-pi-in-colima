@@ -8,8 +8,8 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
-import { startProxyLifecycle } from "./proxylifecycle.mjs";
-import { loadForwards } from "./forwards.mjs";
+import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { loadForwards, planEnv } from "./forwards.mjs";
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -272,6 +272,17 @@ tsPoll();
 
 const proxyLifecycle = await startProxyLifecycle();
 const FORWARDS = await loadForwards();
+const envManifestPath = join(dirname(fileURLToPath(import.meta.url)), ".env");
+if (!existsSync(envManifestPath)) {
+  console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then relaunch bin/tui.sh.");
+  process.exit(1);
+}
+const proxyPlan = planEnv({ declared: Object.keys(parseEnvText(readFileSync(envManifestPath, "utf8"))), forwards: FORWARDS });
+if (proxyPlan.undeclared.length) {
+  console.error("credential-proxy: dropping " + proxyPlan.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
+}
+const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
+for (const name of proxyPlan.toDelete) delete process.env[name];
 try {
   await interactive({
   name: "pi-tui",
@@ -279,11 +290,14 @@ try {
   branchStrategy: { type: "head" },
   sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts], network: proxyLifecycle.network }),
     hooks: piSyncHooks,
-    env: { ...passthroughEnv, ...FORWARDS },
+    env: { ...passthroughEnv, ...proxyPlan.forwarded },
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
   });
 } finally {
   await proxyLifecycle.teardown();
+  for (const name of proxyPlan.toDelete) {
+    if (ambientSnapshot[name] !== undefined) process.env[name] = ambientSnapshot[name];
+  }
   herdrLadder?.stop();
   herdrBroker?.stop();
   if (tsPoller) clearTimeout(tsPoller);

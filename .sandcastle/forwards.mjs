@@ -4,6 +4,47 @@ import { DEFAULT_STORE_DIR, ProxyConfigError, parseEnvText } from "./proxylifecy
 
 export const FORWARDABLE_NAMES = ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"];
 
+const AMBIENT_DENYLIST = new Set([
+  "PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "OLDPWD", "SHLVL",
+  "TMPDIR", "TERM", "COLORTERM", "LANG", "LC_ALL",
+  "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",
+  "PI_CODING_AGENT",
+]);
+const NAME_SHAPE_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
+  const excluded = new Set(exclude);
+  const declaredList = [];
+  for (const name of declared) {
+    if (typeof name !== "string" || !NAME_SHAPE_RE.test(name)) {
+      throw new ProxyConfigError(
+        `.sandcastle/.env declares an unparsable name (${JSON.stringify(name)}) — each manifest line is NAME= with an empty value in proxy mode; fix the line or remove it`,
+      );
+    }
+    if (AMBIENT_DENYLIST.has(name)) {
+      throw new ProxyConfigError(
+        `.sandcastle/.env declares ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove the line from the manifest`,
+      );
+    }
+    declaredList.push(name);
+  }
+  const forwarded = {};
+  const toDelete = [];
+  for (const name of declaredList) {
+    if (Object.hasOwn(forwards, name) && !excluded.has(name)) {
+      if (!forwards[name]) {
+        throw new ProxyConfigError(
+          `${name} is declared and supplied with an empty value — fill ${name}=value in the store's forwards.env, or remove the name from both it and .sandcastle/.env`,
+        );
+      }
+      forwarded[name] = forwards[name];
+    }
+    toDelete.push(name);
+  }
+  const undeclared = Object.keys(forwards).filter((name) => !declaredList.includes(name) && !excluded.has(name));
+  return { forwarded, toDelete, undeclared };
+}
+
 export function loadForwards(opts = {}) {
   const storeDir = opts.storeDir || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
   const file = join(storeDir, "forwards.env");
