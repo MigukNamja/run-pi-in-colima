@@ -1415,15 +1415,18 @@ test("#334 run-4: phase_models_file still writes when no store is live — the l
 test("#334 run-4: structural pins — the store-presence trigger precedes the demand; modelsfile preserves; reprovision hands the store over", () => {
   const keygate = readFileSync(KEYGATE, "utf8");
   const live = keygate.indexOf("if env_proxy_store_live;");
+  const branchElse = keygate.indexOf("\nelse", live);
   const demand = keygate.indexOf('env_require_provider_keys "$ENV_FILE" $PK_REQUIRED_LIST');
   const fwd = keygate.indexOf('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN');
   const refuse = keygate.indexOf("env_refuse_proxy_provider_env_entries");
   const helper = keygate.indexOf("kg_proxy_gate_checks() {");
+  const helperEnd = keygate.indexOf("\n}", helper);
   assert.ok(live > -1, "the store-presence branch is missing from phase_key_gate");
   assert.ok(helper > -1 && helper < live, "the proxy-branch checks live in kg_proxy_gate_checks, defined before the phase that branches to it");
+  assert.ok(branchElse > live && keygate.slice(live, branchElse).includes("kg_proxy_gate_checks"), "the proxy branch CALLS kg_proxy_gate_checks — the helper is wired into the store-live path, not dead code beside it");
   assert.ok(demand > live, "the legacy demand must live INSIDE the else — the trigger precedes it");
-  assert.ok(refuse > helper && refuse < demand, "the D1 refusal must fire in the proxy branch (a pasted provider line dies at install time)");
-  assert.ok(fwd > helper && fwd < demand, "forwards.env GH_TOKEN is required in the proxy branch (the installer is a superset of the launcher)");
+  assert.ok(refuse > helper && refuse < helperEnd, "the D1 refusal fires inside the helper's body (a pasted provider line dies at install time)");
+  assert.ok(fwd > helper && fwd < helperEnd, "forwards.env GH_TOKEN is required inside the helper's body (the installer is a superset of the launcher)");
   assert.ok(!keygate.includes("PROXY_GATE_STORE"), "the key-gate local reuses the launcherlib store-var name (the refusal census waives $PROXY_STORE_DIR as runtime state)");
   const modelsfile = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh"), "utf8");
   assert.match(modelsfile, /if env_proxy_store_live; then/, "phase_models_file branches on the same store-presence trigger");
