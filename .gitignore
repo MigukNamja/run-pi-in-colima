@@ -1,20 +1,28 @@
-# Not part of the repo
-.venv/
-.vscode/
+# Not part of the repo.
+#
+# Slashless (#351, #353): git never traverses symlinks — it records them as
+# leaf 120000 entries — so a trailing-slash directory pattern can't match a
+# symlink of the same name, and `git add -A` stages the link (check-ignore
+# exits 1; a symlink's staged content is just its target path, so both commit
+# gates pass). Every directory entry below is written slashless: a strict
+# superset that also matches the symlink and a plain file of that name, with
+# identical anchoring and depth semantics for real directories.
+.venv
+.vscode
 .DS_Store
-.scratch/
-tmp/
+.scratch
+tmp
 
 # AFK single-flight lock (#189): runtime state of a live/past AFK run — the
 # lock dir (holder.json + mtime heartbeat) and the stale-takeover note. Like
 # the logs: machine-local, never committed. Gitignored un-prefixed to match
 # the file's existing any-directory patterns.
-afk.lock/
+afk.lock
 afk.lock.stale-note.json
 
 # Research notes live on the host only (md + md2html twins). The code comments
 # and README that cite them are written for this checkout, not for a clone.
-docs/research/
+docs/research
 
 # Generated md2html twins of tracked specs follow the same host-only posture
 # (#247 audit → phase 2, #268): the .md source is tracked, the .html twin is
@@ -26,15 +34,13 @@ docs/specs/*.html
 # ADR-0009 mount, so hunts fall back to this project-scope path. Per-run
 # instances with machine-resolved model refs — the durable template lives in
 # the skill, so these are never versioned here (ADR-0009 §5).
-/.pi/agents/
+/.pi/agents
 
 # bashcov coverage output (npm run coverage; #194) — machine-local.
-/coverage/
+/coverage
 
-# Slashless (#351): git never traverses symlinks — it records them as leaf
-# 120000 entries — so the trailing-slash directory form can't match a symlink
-# of this name, and `git add -A` in an offline-validation worktree (which
-# symlinks the host's installed dependency tree in) staged the link. The
-# slashless form matches the directory, the symlink, and a plain file, at
-# any depth.
+# node_modules is the original incident (#351): an offline-validation worktree
+# symlinks the host's installed dependency tree in, and `git add -A` staged
+# the link past the `node_modules/` pattern — the slashless note at the top is
+# the #353 treatment every directory entry in this file now gets.
 node_modules

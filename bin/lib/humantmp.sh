@@ -13,10 +13,10 @@ ensure_human_tmp() {
     if [[ -s .gitignore ]] && [[ "$(tail -c 1 .gitignore)" != "" ]]; then
       printf '\n' >> .gitignore || return 1
     fi
-    { printf '%s\n' "$HUMANTMP_MARKER"; printf '%s\n' 'tmp/'; } >> .gitignore || return 1
+    { printf '%s\n' "$HUMANTMP_MARKER"; printf '%s\n' 'tmp'; } >> .gitignore || return 1
     printf 'appended\n'
   else
-    { printf '%s\n' "$HUMANTMP_MARKER"; printf '%s\n' 'tmp/'; } > .gitignore || return 1
+    { printf '%s\n' "$HUMANTMP_MARKER"; printf '%s\n' 'tmp'; } > .gitignore || return 1
     printf 'created\n'
   fi
 }

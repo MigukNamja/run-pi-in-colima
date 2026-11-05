@@ -1,15 +1,15 @@
 .env
-logs/
-worktrees/
-pi-sessions/
-chief/
+logs
+worktrees
+pi-sessions
+chief
 .image-build-hash
 .image-build-hash-afk
 .pi-state
 .pi-state-afk
 models.json
 advisor.json
-ssh/
+ssh
 
 # prototype/run artifacts (never commit; evidence lives in ticket comments)
 channel-state
@@ -22,11 +22,12 @@ Dockerfile.afk
 # the next launch for the reconciliation note. Machine-local, never committed.
 last-sync-refused
 
-# Slashless (#351), same reasoning as the host repo's root .gitignore: git
-# never traverses symlinks — it records them as leaf 120000 entries — so the
-# trailing-slash directory form can't match a symlink of this name, and
-# `git add -A` in an offline-validation probe worktree (which symlinks the
-# sandbox's installed dependency tree in) would stage the link. The
-# slashless form matches the directory, the symlink, and a plain file, at
-# any depth.
+# Slashless (#351, #353), same reasoning as the host repo's root .gitignore
+# (its top comment carries the full explanation): git never traverses symlinks
+# — it records them as leaf 120000 entries — so a trailing-slash directory
+# pattern can't match a symlink of the same name, and `git add -A` in an
+# offline-validation probe worktree (which symlinks the sandbox's installed
+# dependency tree in) would stage the link. Every directory entry in this file
+# is written slashless — matching the directory, the symlink, and a plain
+# file, at any depth.
 node_modules

@@ -99,7 +99,7 @@ case "$ENV_EXAMPLE_STATUS" in
 esac
 touch "$ENV_DIR/.gitignore"
 grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
-grep -q '^pi-sessions/$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions/' >> "$ENV_DIR/.gitignore"
+grep -q '^pi-sessions$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
 grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
 grep -q '^\.pi-state$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.pi-state' >> "$ENV_DIR/.gitignore"

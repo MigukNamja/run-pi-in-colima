@@ -12,7 +12,7 @@ const CLEAN_LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const COMMITTED_GITIGNORE = resolve(import.meta.dirname, "..", ".gitignore");
 
 const MARKER = "# --- added by bin/init-repo.sh: ephemeral shared human location (GLOSSARY) ---";
-const MARKED_BLOCK = `${MARKER}\ntmp/\n`;
+const MARKED_BLOCK = `${MARKER}\ntmp\n`;
 
 function ensure(dir) {
   return spawnSync("bash", ["-c", 'source "$LIB" && ensure_human_tmp', "ensure_human_tmp"], {
@@ -54,7 +54,7 @@ test("existing .gitignore without tmp/ (trailing newline): user lines verbatim, 
     const out = readFileSync(join(dir, ".gitignore"), "utf8");
     assert.ok(out.startsWith(user), "user lines must survive verbatim as a byte-prefix");
     assert.equal(out, user + MARKED_BLOCK, "the appended block must be exactly marker + tmp/");
-    assert.equal(out.split("\n").filter((l) => l === "tmp/").length, 1, "exactly one tmp/ line");
+    assert.equal(out.split("\n").filter((l) => l === "tmp").length, 1, "exactly one tmp line");
   });
 });
 
