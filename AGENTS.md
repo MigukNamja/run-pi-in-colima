@@ -13,6 +13,19 @@ When work requires steps only the human can run, hand over a **runbook** — and
 - **Budget every handoff: ≤4 steps, ~3 minutes of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. One step may chain several commands in one block; expected output is one line. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
 - Multi-stage manual procedures (provisioning, credentials, third-party dashboards, migrations) → generate a fresh `wizard` script instead of prose.
 
+## An interactive session ends at merge
+
+**End an interactive session at its first landed merge.** The merge is the deliverable; host validation — full-suite runs, CI watch, fix waves on the host — is new work and opens a new session. AFK runs are exempt: their own prompt already bounds each one-ticket session.
+
+- **The brief is a handoff, not a farewell.** Produced with the `handoff` skill and posted as a ticket comment — durable, it survives this session — it carries what landed (shas), what to run, and what "green" means, so the next session starts from evidence instead of this transcript.
+- **The next task belongs to the next session**, however small it looks from inside the context that merged. One session ran exploration, a relocation, its PR, its merge, then eight host-validation waves over 18 reds — five compactions in one transcript.
+
+## The advisor trigger counts failure density
+
+**Consult the advisor when one evidence bundle shows more than one distinct root cause** — a human paste-back, a CI run the agent reads in full, a test log under analysis. The narrow clause stands unchanged: two consecutive materially equivalent failed attempts, or a fix that recreates an earlier failure, still triggers the consultation.
+
+- **Equivalence is not the count.** Failures tracing to two distinct roots trip the trigger even when no two of them are equivalent. One wave's failures were distinct symptoms of a single root, no two equivalent — the literal rule never fired, and the advisor was consulted 3 of 8 times, each on the human's nudge.
+
 ## HITL decision prompts
 
 When a decision goes to the user, lead with a **plain-language framing** before any options: name the situation in domain terms, show the collision concretely (a concrete example from this run), state what the decision changes — then present the options, each worded as the change the user will observe. An option label naming an exception class, a config key, or an internal phase name needs either the framing in front of it or a rewrite as the observable change. The framing earns its length when the decision depends on run context the user doesn't have; otherwise one sentence is enough. Compose the framing before the options, never as a recovery after the user replies. Round format: the `grilling` skill.
