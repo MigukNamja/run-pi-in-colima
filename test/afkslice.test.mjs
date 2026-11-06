@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "afkslice.sh");
+const SHIPMANIFEST = resolve(ROOT, "bin", "lib", "shipmanifest.sh");
 const GOLDEN = resolve(ROOT, "test", "fixtures", "templates", "Dockerfile.afk.golden");
 const TPL = resolve(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl");
 
@@ -452,9 +453,9 @@ test("#218 T1: destination closure — the ship step lands both modules and the 
 });
 
 test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's source list", () => {
-  const slice = readFileSync(MODULE, "utf8");
-  const listMatch = slice.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
-  assert.ok(listMatch, "afkslice.sh must define AFK_MODULES_SHIPPED (the ship step's single source list)");
+  const authority = readFileSync(SHIPMANIFEST, "utf8");
+  const listMatch = authority.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
+  assert.ok(listMatch, "shipmanifest.sh must define AFK_MODULES_SHIPPED (the ship step's single source list, per #363)");
   const shipped = [...listMatch[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
   const importLines = EXPECTED_MAIN.split("\n").filter((l) => /^\s*(import|export)\s/.test(l) || /from\s+["']/.test(l));
   const imports = [...importLines.join("\n").matchAll(/["'](\.\.?\/[^"']+)['"]/g)].map((m) => m[1].replace(/^\.\//, ""));

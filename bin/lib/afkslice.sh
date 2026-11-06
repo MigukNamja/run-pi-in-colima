@@ -140,14 +140,6 @@ afkslice_ensure_sandcastle_label() {
   fi
 }
 
-AFK_MODULES_SHIPPED=(
-  "afklock.mjs"
-  "afksync.mjs"
-  "afkqueue.mjs"
-  "proxylifecycle.mjs"
-  "forwards.mjs"
-)
-
 afkslice_ship_modules() {
   local mod src
   for mod in ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}; do
