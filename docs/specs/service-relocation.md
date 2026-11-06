@@ -2,7 +2,7 @@
 
 The mechanical recipe behind ADR-0024. First executed on #366 for `credential-proxy/`; every later move repeats these steps and nothing else. The guards named in each step are the ones that go red when the step is missed, so a missed step fails in the agent's sandbox rather than on the human's Mac.
 
-Read ADR-0024 first. It holds the ruling (what moves, what deliberately stays, what the boundary is); this file holds the order of operations.
+Read ADR-0024 first. It holds the ruling (what moves, what deliberately stays, what the boundary is); this file holds the order of operations. Read ADR-0026 second: it holds the tree-level rule every later move rides — four trees stand, and the folder is earned only by passing the deletion test defined there — and the move's own ADR names that pass.
 
 ## Before any file moves
 
