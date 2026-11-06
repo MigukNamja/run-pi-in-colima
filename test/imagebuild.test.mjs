@@ -21,7 +21,7 @@ function stubs(dir, { withShasum = true } = {}) {
       'if [ "$1" = "image" ] && [ "$2" = "inspect" ]; then',
       '  if [ -n "${DOCKER_INSPECT_IDFILE:-}" ] && [ -s "$DOCKER_INSPECT_IDFILE" ]; then',
       '    sed -n "1p" "$DOCKER_INSPECT_IDFILE"',
-      '    sed -i "1d" "$DOCKER_INSPECT_IDFILE"',
+      '    tail -n +2 "$DOCKER_INSPECT_IDFILE" > "$DOCKER_INSPECT_IDFILE.tmp" && mv "$DOCKER_INSPECT_IDFILE.tmp" "$DOCKER_INSPECT_IDFILE"',
       "  fi",
       '  exit "${DOCKER_INSPECT_EXIT:-0}"',
       "fi",
@@ -39,11 +39,11 @@ function stubs(dir, { withShasum = true } = {}) {
       'printf \'%s\\n\' "${PI_VERSION:-1.2.3}"',
     ].join("\n"),
   );
-  if (withShasum) {
+  if (withShasum && existsSync("/usr/bin/shasum")) {
     symlinkSync("/usr/bin/shasum", join(bin, "shasum"));
   }
   for (const b of ["bash", "cat", "awk", "sha256sum", "sed", "head"]) {
-    symlinkSync(`/usr/bin/${b}`, join(bin, b));
+    if (existsSync(`/usr/bin/${b}`)) symlinkSync(`/usr/bin/${b}`, join(bin, b));
   }
   for (const f of ["docker", "npx", "pi"]) chmodSync(join(bin, f), 0o755);
   return bin;

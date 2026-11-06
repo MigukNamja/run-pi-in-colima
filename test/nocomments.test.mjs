@@ -16,7 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -574,8 +574,8 @@ test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (order
 
 /** ----- allowlist (issue #278): the phase-2 strip's restored load-bearing set ----- */
 
-function readAllowlist() {
-  const src = readFileSync(TOOL, "utf8");
+function readAllowlist(base = ROOT) {
+  const src = readFileSync(join(base, "bin", "lib", "nocomments.mjs"), "utf8");
   const start = src.indexOf("const ALLOWLIST = [");
   assert.ok(start >= 0, "the module must own an ALLOWLIST");
   const end = src.indexOf("\n];", start);
@@ -612,24 +612,50 @@ test("allowlist: text rules still match a line in their file (staleness pin)", (
   }
 });
 
+function pristineWorktree() {
+  const dir = mkdtempSync(join(tmpdir(), "nocomments-head-"));
+  const r = spawnSync("git", ["worktree", "add", "--detach", dir, "HEAD"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `worktree add failed: ${r.stderr}`);
+  return dir;
+}
+
+function dropWorktree(dir) {
+  spawnSync("git", ["worktree", "remove", "--force", dir], { cwd: ROOT, encoding: "utf8" });
+  rmSync(dir, { recursive: true, force: true });
+}
+
 test("allowlist: the filter drops exactly the listed spans, never whole files", () => {
-  const rules = readAllowlist();
-  const r = spawnSync(process.execPath, [TOOL, "check", "--all", "--json"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(r.status, 0, "check --all on the stripped tree must be clean — any finding is residue the strip missed or an allowlist leak");
-  const findings = JSON.parse(r.stdout || "[]");
-  assert.equal(findings.length, 0, "zero findings outside the allowlist on the stripped tree");
-  assert.ok(rules.length >= 82, "the allowlist data must survive the strip (it is the restore record)");
+  const dir = pristineWorktree();
+  const rules = readAllowlist(dir);
+  try {
+    const r = spawnSync(process.execPath, [TOOL, "check", "--all", "--json"], { encoding: "utf8", cwd: dir, maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(r.status, 0, "check --all on the committed tree must be clean — any finding is residue the strip missed or an allowlist leak");
+    const findings = JSON.parse(r.stdout || "[]");
+    assert.deepEqual(
+      findings.map((f) => `${f.file}:${f.line}: ${f.text}`),
+      [],
+      "zero findings outside the allowlist on the committed tree",
+    );
+    assert.ok(rules.length >= 82, "the allowlist data must survive the strip (it is the restore record)");
+  } finally {
+    dropWorktree(dir);
+  }
 });
 
-test("allowlist: fix offers zero removals on the stripped tree, pinned content intact", () => {
-  const r = spawnSync(process.execPath, [TOOL, "fix", "--dry-run", "--all"], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(r.status, 0, `dry-run must succeed on the stripped tree:\n${r.stderr.slice(0, 400)}`);
-  const lines = r.stdout.split("\n").filter((l) => l.startsWith("would remove "));
-  assert.equal(lines.length, 0, "the stripped tree must offer zero removals — allowlisted spans survive in place");
-  const skill = readFileSync(join(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts"), "utf8");
-  assert.ok(skill.includes("REPO-OWNED SKILL-TOOL SHIM"), "the skill-tool contract line must survive the strip");
-  const herdr = readFileSync(join(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"), "utf8").split("\n");
-  assert.equal(herdr[5], "// @ts-nocheck", "the @ts-nocheck directive must survive the strip");
-  const initRepo = readFileSync(join(ROOT, "bin", "init-repo.sh"), "utf8").split("\n");
-  assert.ok(initRepo.slice(0, 133).some((l) => l.trim().startsWith("#")), "the init-repo pinned header must survive the strip");
+test("allowlist: fix offers zero removals on the committed tree, pinned content intact", () => {
+  const dir = pristineWorktree();
+  try {
+    const r = spawnSync(process.execPath, [TOOL, "fix", "--dry-run", "--all"], { encoding: "utf8", cwd: dir, maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(r.status, 0, `dry-run must succeed on the committed tree:\n${r.stderr.slice(0, 400)}`);
+    const lines = r.stdout.split("\n").filter((l) => l.startsWith("would remove ") || l.startsWith("would skip "));
+    assert.deepEqual(lines, [], "the committed tree must offer zero removals — allowlisted spans survive in place");
+    const skill = readFileSync(join(dir, ".sandcastle", ".pi", "extensions", "skill-tool.ts"), "utf8");
+    assert.ok(skill.includes("REPO-OWNED SKILL-TOOL SHIM"), "the skill-tool contract line must survive the strip");
+    const herdr = readFileSync(join(dir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"), "utf8").split("\n");
+    assert.equal(herdr[5], "// @ts-nocheck", "the @ts-nocheck directive must survive the strip");
+    const initRepo = readFileSync(join(dir, "bin", "init-repo.sh"), "utf8").split("\n");
+    assert.ok(initRepo.slice(0, 133).some((l) => l.trim().startsWith("#")), "the init-repo pinned header must survive the strip");
+  } finally {
+    dropWorktree(dir);
+  }
 });
