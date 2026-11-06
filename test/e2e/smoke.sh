@@ -142,6 +142,8 @@ step "    artifacts present (launchers, both Dockerfiles, runner files, staged m
 step "3/6 store-absent launcher refusal (fail-closed launch, #357): the preflight must refuse and name bin/bootstrap-store.sh"
 (
   cd "$FIXTURE" || exit 1
+  export HOME="$SMOKE_HOME"
+  unset RPI_PROXY_STORE_DIR
   # shellcheck disable=SC1091
   source bin/lib/launcherlib.sh || exit 1
   if ( launcher_preflight ) >/dev/null 2>"$WORK/storeabsent.err"; then
@@ -153,7 +155,7 @@ step "3/6 store-absent launcher refusal (fail-closed launch, #357): the prefligh
   nd_require_host_platform node_modules \
     "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/tui.sh" || exit 1
 ) || fail "store-absent launcher refusal probe failed (its ERROR lines name the contract: launching refuses without the store and names both remedies)"
-step "    store-absent preflight refuses, naming bin/bootstrap-store.sh + bin/migrate-proxy-stage1.sh; node_modules platform check passes"
+step "    store-absent preflight refuses, naming bin/bootstrap-store.sh + bin/migrate-proxy-stage1.sh; node_modules platform check passes; the probe runs under the throwaway HOME with RPI_PROXY_STORE_DIR scrubbed (a proxy-mode host's live store must not leak into the store-absent posture)"
 
 step "3b/6 proxy-mode matrix (#334/#357): migrate the fixture to the credential-proxy store, then refusal + ambient-net probes"
 (

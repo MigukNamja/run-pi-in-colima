@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -116,7 +116,10 @@ test("execute matrix: grilling loads from the user root, naming the file so rela
     assert.match(result.content[0].text, new RegExp(`Loaded skill 'grilling' from .*/\\.agents/skills/grilling/SKILL\\.md`));
     assert.ok(result.content[0].text.includes(userPath), "the result names the exact file it loaded");
     assert.ok(result.content[0].text.includes("Grill the caller until the requirement is sharp."), "the SKILL.md contents are returned");
-    assert.deepEqual(result.details, { name: "grilling", path: userPath });
+    assert.deepEqual(
+      { name: result.details.name, path: realpathSync(result.details.path) },
+      { name: "grilling", path: realpathSync(userPath) },
+    );
   } finally {
     rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -130,7 +133,10 @@ test("execute matrix: a hyphenated skill resolves from the PROJECT root (project
     const projectPath = join(fx.project, ".agents", "skills", "probe-skill", "SKILL.md");
     assert.ok(result.content[0].text.includes(projectPath), `must load the project-root copy: ${result.content[0].text}`);
     assert.ok(result.content[0].text.includes("Probe the project tree"), "the project SKILL.md contents are returned");
-    assert.deepEqual(result.details, { name: "probe-skill", path: projectPath });
+    assert.deepEqual(
+      { name: result.details.name, path: realpathSync(result.details.path) },
+      { name: "probe-skill", path: realpathSync(projectPath) },
+    );
   } finally {
     rmSync(fx.dir, { recursive: true, force: true });
   }

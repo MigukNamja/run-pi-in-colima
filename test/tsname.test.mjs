@@ -110,7 +110,7 @@ test("ts_name_label (sh floor, extracted from the RENDERED entrypoint) matches t
   for (const [input, expected] of MATRIX) {
     const r = floorSanitize(fnFile, input);
     assert.equal(r.status, 0, `input ${JSON.stringify(input)}: floor must not fail`);
-    assert.equal(r.stdout, expected ? `${expected}\n` : "", `input ${JSON.stringify(input)}`);
+    assert.equal(r.stdout.replace(/\n+$/, ""), expected, `input ${JSON.stringify(input)} — the trailing newline is sed-implementation-dependent (BSD sed keeps the printf's missing newline off; GNU adds one) and the command-substitution caller strips it anyway`);
   }
 });
 

@@ -45,7 +45,7 @@ function scrubbedPath({ withNpm = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "initbh-path-"));
   for (const tool of TOOLS) {
     if (tool === "npm" && !withNpm) continue;
-    for (const base of ["/usr/bin", "/bin", "/usr/local/bin"]) {
+    for (const base of ["/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin"]) {
       const src = join(base, tool);
       if (existsSync(src)) {
         symlinkSync(src, join(dir, tool));
