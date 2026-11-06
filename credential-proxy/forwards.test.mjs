@@ -4,10 +4,10 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
-import { loadForwards, planEnv } from "../.sandcastle/forwards.mjs";
-import { parseEnvText } from "../.sandcastle/proxylifecycle.mjs";
-import { ProxyConfigError } from "../.sandcastle/proxylifecycle.mjs";
-import { FORWARDABLE_NAMES } from "../.sandcastle/forwards.mjs";
+import { loadForwards, planEnv } from "./forwards.mjs";
+import { parseEnvText } from "./proxylifecycle.mjs";
+import { ProxyConfigError } from "./proxylifecycle.mjs";
+import { FORWARDABLE_NAMES } from "./forwards.mjs";
 
 function storeFixture(files) {
   const dir = join(tmpdir(), "forwards-", `t${Date.now()}-${Math.random().toString(16).slice(2)}`);

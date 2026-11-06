@@ -434,7 +434,11 @@ test("the workflow keeps the manual trigger plus a nightly schedule and never le
 
 test("isolation: the npm-test glob cannot pick up the e2e tree, and no .test.mjs lives there", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.scripts.test, 'node --test "test/*.test.mjs"', "top-level glob only (this file is the e2e tree's offline sentinel)");
+  assert.equal(
+    pkg.scripts.test,
+    'node --test "test/*.test.mjs" "credential-proxy/*.test.mjs"',
+    "explicit globs only — the e2e tree stays unswept (this file is the e2e tree's offline sentinel) and each service folder (ADR-0024) joins by name",
+  );
   const e2e = readdirSync(join(ROOT, "test", "e2e"));
   assert.ok(!e2e.some((f) => f.endsWith(".test.mjs")), `no offline-suite tests inside test/e2e (found: ${e2e})`);
   assert.ok(

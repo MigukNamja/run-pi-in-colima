@@ -24,9 +24,9 @@ import {
   proxyModelsDoc,
   reapOrphans,
   startProxyLifecycle,
-} from "../.sandcastle/proxylifecycle.mjs";
+} from "./proxylifecycle.mjs";
 
-const MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs");
+const MODULE = resolve(import.meta.dirname, "proxylifecycle.mjs");
 
 const FIXTURE_MODELS = {
   providers: {
@@ -927,6 +927,15 @@ test("CLI check-forwards: 0600 + allowlist + required-name validation", () => {
   }
 });
 
+test("ADR-0024: the tracked .sandcastle copies are rendered artifacts byte-equal to the service-folder sources", () => {
+  for (const mod of ["proxylifecycle.mjs", "forwards.mjs"]) {
+    assert.ok(
+      readFileSync(resolve(import.meta.dirname, "..", ".sandcastle", mod)).equals(readFileSync(resolve(import.meta.dirname, mod))),
+      `.sandcastle/${mod} drifted from credential-proxy/${mod} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy`,
+    );
+  }
+});
+
 test("bin/migrate-proxy-stage1.sh: no .env with a live store is a clean no-op; no .env and no store names the bootstrap", () => {
   const dir = mkdtempSync(join(tmpdir(), "pl-migrate-"));
   const storeDir = tempDir("pl-migrate-store-");
@@ -936,7 +945,7 @@ test("bin/migrate-proxy-stage1.sh: no .env with a live store is a clean no-op; n
     copyFileSync(resolve(import.meta.dirname, "..", "bin", "migrate-proxy-stage1.sh"), join(dir, "bin", "migrate-proxy-stage1.sh"));
     copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh"), join(dir, "bin", "lib", "envcheck.sh"));
     copyFileSync(MODULE, join(dir, ".sandcastle", "proxylifecycle.mjs"));
-    copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
+    copyFileSync(resolve(import.meta.dirname, "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
     writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
     writeFileSync(join(dir, ".sandcastle", ".env"), FIXTURE_ENV, { mode: 0o600 });
     let r = spawnSync("bash", [join(dir, "bin", "migrate-proxy-stage1.sh")], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: storeDir } });
@@ -957,7 +966,7 @@ test("bin/migrate-proxy-stage1.sh: no .env with a live store is a clean no-op; n
       copyFileSync(resolve(import.meta.dirname, "..", "bin", "migrate-proxy-stage1.sh"), join(dir2, "bin", "migrate-proxy-stage1.sh"));
       copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh"), join(dir2, "bin", "lib", "envcheck.sh"));
       copyFileSync(MODULE, join(dir2, ".sandcastle", "proxylifecycle.mjs"));
-      copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs"), join(dir2, ".sandcastle", "forwards.mjs"));
+      copyFileSync(resolve(import.meta.dirname, "forwards.mjs"), join(dir2, ".sandcastle", "forwards.mjs"));
       writeFileSync(join(dir2, ".sandcastle", "models.json"), JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
       const emptyStore = tempDir("pl-migrate-empty-");
       r = spawnSync("bash", [join(dir2, "bin", "migrate-proxy-stage1.sh")], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: emptyStore } });

@@ -430,16 +430,17 @@ function moduleShipHarness(repoDir, ...tail) {
   return spawnSync("bash", ["-c", script], { encoding: "utf8" });
 }
 
-test("#218 T1: destination closure — the ship step lands both modules and the verify passes; a missing module dies naming it (T3)", () => {
+test("#218 T1: destination closure — the ship step lands the shipped modules from their authority-named sources and the verify passes; a missing module dies naming it (T3)", () => {
   const repo = mkdtempSync(join(tmpdir(), "afkslice-ship-"));
   try {
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs"]) {
+    const SOURCE_ROOT = { "proxylifecycle.mjs": "credential-proxy", "forwards.mjs": "credential-proxy" };
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
       assert.ok(
-        readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
-        `the ship step must land .sandcastle/${mod} as the installer clone's bytes`,
+        readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, SOURCE_ROOT[mod] ?? ".sandcastle", mod))),
+        `the ship step must land .sandcastle/${mod} as the installer checkout's source bytes`,
       );
     }
     rmSync(join(repo, ".sandcastle", "afkqueue.mjs"));

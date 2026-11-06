@@ -51,7 +51,7 @@ const MAP = {
   "bin/tui.sh": { mode: "direct", owner: "launcherexit", note: "#319: passthrough exec, --attach/-- verbatim forwarding, and the launcher-owned refusals" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },
   "bin/bootstrap-store.sh": { mode: "direct", owner: "storebootstrap", note: "#359: thin entrypoint (arg parsing + REPO_ROOT anchor) — the behavior lives in the lib module; the owner suite spawns it from a fixture repo while keeping the suite cwd, so the copy the tracer sees is the fixture's" },
-  "bin/migrate-proxy-stage1.sh": { mode: "direct", owner: "proxylifecycle", note: "#328: host-side migration to proxy mode (dry-run first, store outside the repo, models.json to llmproxy, .env trimmed); refusalshape holds the refusal-site re-freeze; #359: no .env + live store is a clean nothing-to-migrate, no .env + no store names bin/bootstrap-store.sh" },
+  "bin/migrate-proxy-stage1.sh": { mode: "direct", owner: "credential-proxy/proxylifecycle", note: "#328: host-side migration to proxy mode (dry-run first, store outside the repo, models.json to llmproxy, .env trimmed); refusalshape holds the refusal-site re-freeze; #359: no .env + live store is a clean nothing-to-migrate, no .env + no store names bin/bootstrap-store.sh; owner moved to the service folder per ADR-0024" },
   "bin/afk-doctor.sh": { mode: "direct", owner: "afkdoctor", tracerBlind: true, note: "#355: state-machine tests over stubbed launchctl/crontab/probe shims (#317 tracer-blind: the tests spawn bash from fixture-tree cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
 };
@@ -76,8 +76,10 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
 
 test("#194 every entry's owner test file exists and references the module", () => {
   for (const [mod, entry] of Object.entries(MAP)) {
-    const owner = resolve(ROOT, "test", `${entry.owner}.test.mjs`);
-    assert.ok(existsSync(owner), `${mod}: owner test/${entry.owner}.test.mjs must exist`);
+    const owner = entry.owner.includes("/")
+      ? resolve(ROOT, `${entry.owner}.test.mjs`)
+      : resolve(ROOT, "test", `${entry.owner}.test.mjs`);
+    assert.ok(existsSync(owner), `${mod}: owner ${entry.owner}.test.mjs must exist`);
     const bytes = readFileSync(owner, "utf8");
     const needle = mod.startsWith("bin/") ? mod.split("/").pop() : mod;
     assert.ok(

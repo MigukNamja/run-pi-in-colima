@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { KEYLESS_SENTINEL } from "../.sandcastle/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL } from "../credential-proxy/proxylifecycle.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = join(ROOT, "bin", "lib", "storebootstrap.sh");

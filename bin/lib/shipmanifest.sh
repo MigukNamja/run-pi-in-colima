@@ -29,6 +29,13 @@ shipmanifest_afk_entries() {
   printf '%s\n' ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}
 }
 
+shipmanifest_afk_source() {
+  case "$1" in
+    proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
+    *) printf '.sandcastle\n' ;;
+  esac
+}
+
 shipmanifest_entries() {
   printf '%s\n' ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}
 }

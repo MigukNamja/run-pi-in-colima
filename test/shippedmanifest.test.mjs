@@ -87,6 +87,24 @@ test("#363: the ship loop's #218 die text and -ef/cp semantics stay pinned in af
   );
 });
 
+test("#363/ADR-0024: the ship mapping names each module's source root — service folders render into .sandcastle/", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shipmanifest-src-"));
+  try {
+    const r = runModule({
+      cwd: dir,
+      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_afk_source \"$m\")\"; done",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(
+      r.stdout,
+      "afklock.mjs .sandcastle\nafksync.mjs .sandcastle\nafkqueue.mjs .sandcastle\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\n",
+      "the two proxy modules ship from the service folder (ADR-0024); the rest keep the .sandcastle source root",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {
   const src = readFileSync(MODULE, "utf8");
   const defs = [...src.matchAll(/^SHIPMANIFEST_ENTRIES=\(/gm)];

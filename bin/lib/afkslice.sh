@@ -141,9 +141,10 @@ afkslice_ensure_sandcastle_label() {
 }
 
 afkslice_ship_modules() {
-  local mod src
+  local mod src srcroot
   for mod in ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}; do
-    src="$SCRIPT_DIR/../.sandcastle/$mod"
+    srcroot="$(shipmanifest_afk_source "$mod")"
+    src="$SCRIPT_DIR/../$srcroot/$mod"
     if [[ ! -f "$src" ]]; then
       die "the installer checkout has no AFK runtime module to provision: $src is missing.
     .sandcastle/$mod is imported by the generated main.mts (#218) — without it
