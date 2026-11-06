@@ -402,7 +402,7 @@ test("phase matrix: command legs run pane+path+process only — an advanced tran
   assert.ok(PHASE_LEGS.adopt.includes("transcript") && PHASE_LEGS.reconcile.includes("transcript"));
 
   const withScene = (fn) => {
-    const dir = mkdtempSync(join(tmpdir(), "chiefmand-cmd-"));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "chiefmand-cmd-")));
     try {
       const root = join(dir, "sessions");
       mkdirSync(root, { recursive: true });

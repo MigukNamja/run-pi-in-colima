@@ -4,23 +4,45 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const TOOL = resolve(ROOT, "test", "lib", "bashcov.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const HUMANTMP = resolve(ROOT, "bin", "lib", "humantmp.sh");
 
+function resolveBash() {
+  const candidates = [process.env.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"];
+  for (const candidate of candidates) {
+    if (!candidate || (candidate.includes("/") && !existsSync(candidate))) continue;
+    const probe = spawnSync(candidate, ["-c", 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'], { encoding: "utf8" });
+    if (probe.status !== 0) continue;
+    const [major, minor] = (probe.stdout || "0.0").split(".").map(Number);
+    if (major > 4 || (major === 4 && minor >= 2)) return candidate;
+  }
+  return null;
+}
+
+const BASH = resolveBash();
+const BASH_RUNNER = BASH ?? "bash";
+const TRACED = BASH && BASH.includes("/")
+  ? { PATH: `${dirname(BASH)}:${process.env.PATH ?? ""}` }
+  : {};
+const NO_TRACER = BASH
+  ? {}
+  : { skip: "bashcov needs bash >= 4.2 (BASH_XTRACEFD); this host's bash is older and no 4.2+ bash was found — CI covers the tracer on bash 5" };
+
 function run(outDir, cmd, { status = 0 } = {}) {
-  const r = spawnSync("bash", [TOOL, "--out", outDir, "--", ...cmd], {
+  const r = spawnSync(BASH_RUNNER, [TOOL, "--out", outDir, "--", ...cmd], {
     encoding: "utf8",
     cwd: ROOT,
+    env: { ...process.env, ...TRACED },
   });
   assert.equal(r.status, status, `bashcov must exit ${status}; stderr: ${r.stderr}`);
   return r;
 }
 
-test("#194 the tracer measures sourcing a bin/lib module end-to-end", () => {
+test("#194 the tracer measures sourcing a bin/lib module end-to-end", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
     const r = run(out, ["bash", "-c", `source ${JSON.stringify(SENTENCES)}`]);
@@ -45,7 +67,7 @@ test("#194 the tracer measures sourcing a bin/lib module end-to-end", () => {
   }
 });
 
-test("#194 the tracer is observationally inert: traced stdout/stderr are byte-identical", () => {
+test("#194 the tracer is observationally inert: traced stdout/stderr are byte-identical", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
     const r = run(out, [
@@ -59,13 +81,13 @@ test("#194 the tracer is observationally inert: traced stdout/stderr are byte-id
   }
 });
 
-test("#194 set -u safety: a bash -u -c body traces without unbound-variable deaths", () => {
+test("#194 set -u safety: a bash -u -c body traces without unbound-variable deaths", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
     const r = spawnSync(
-      "bash",
+      BASH,
       [TOOL, "--out", out, "--", "bash", "-u", "-c", `source ${JSON.stringify(SENTENCES)}; echo U-OK`],
-      { encoding: "utf8", cwd: ROOT },
+      { encoding: "utf8", cwd: ROOT, env: { ...process.env, ...TRACED } },
     );
     assert.equal(r.status, 0, `stderr: ${r.stderr}`);
     assert.ok(!r.stderr.includes("unbound variable"), "no unbound-variable leakage from the tracerc");
@@ -103,7 +125,7 @@ test("#194 usage errors exit 2", () => {
   }
 });
 
-test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows stay unmarked", () => {
+test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows stay unmarked", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
     const r = run(out, ["bash", "-c", `source ${JSON.stringify(SENTENCES)}`]);
@@ -127,7 +149,7 @@ test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows s
   }
 });
 
-test("#317 the marker marks the mechanism, not the number — a listed module tracing non-zero stays marked", () => {
+test("#317 the marker marks the mechanism, not the number — a listed module tracing non-zero stays marked", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
     const r = run(out, ["bash", "-c", `source ${JSON.stringify(HUMANTMP)}`]);

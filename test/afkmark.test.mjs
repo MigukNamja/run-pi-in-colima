@@ -10,6 +10,15 @@ const AWKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function waitFor(predicate, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await sleep(10);
+  }
+  return Boolean(predicate());
+}
+
 function reader() {
   const p = spawn(process.execPath, [AFKMARK], { stdio: ["pipe", "pipe", "pipe"] });
   let out = "";
@@ -34,9 +43,8 @@ test("#266 core: an unterminated marker re-chunks on arrival — no newline is e
   try {
     const t0 = Date.now();
     await r.write("AFK▶ #264 Local workaround for #258's copy hazard");
-    await sleep(150);
     assert.ok(
-      r.out().includes("AFK▶ #264 Local workaround for #258's copy hazard\n"),
+      await waitFor(() => r.out().includes("AFK▶ #264 Local workaround for #258's copy hazard\n")),
       `the marker must be cut free and newline-terminated on arrival, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
     );
     assert.ok(Date.now() - t0 < 2000, "the re-chunk must land in a bounded window while the input is still open");
@@ -53,11 +61,10 @@ test("#266 criterion 3: a close marker fused mid-record still renders — the re
   const r = reader();
   try {
     await r.write("AFK▶ #200 working the ticket");
-    await sleep(120);
+    assert.ok(await waitFor(() => r.out().includes("AFK▶ #200 working the ticket\n")), `the pick is cut free on arrival, got: ${JSON.stringify(r.out())}`);
     await r.write(" — prose continues");
-    await sleep(120);
     await r.write(" AFK✔ #200 closed");
-    await sleep(150);
+    assert.ok(await waitFor(() => r.out().includes("AFK✔ #200 closed\n")), `the fused close is cut free on arrival, got: ${JSON.stringify(r.out())}`);
     const out = r.out();
     assert.equal(out.split("AFK▶ #200").length - 1, 1, "the pick is cut free exactly once");
     assert.ok(out.includes("AFK✔ #200 closed\n"), `the fused close is cut free and newline-terminated on arrival, got: ${JSON.stringify(out)}`);
@@ -70,9 +77,9 @@ test("#266 ⏸ and ✘ re-chunk too; a newline-terminated marker passes whole �
   const r = reader();
   try {
     await r.write("AFK⏸ #169 blocked");
-    await sleep(120);
+    assert.ok(await waitFor(() => r.out().includes("AFK⏸ #169 blocked\n")), `got: ${JSON.stringify(r.out())}`);
     await r.write("AFK✘ #42 failed\n");
-    await sleep(120);
+    assert.ok(await waitFor(() => r.out().includes("AFK✘ #42 failed\n")));
     const out = r.out();
     assert.ok(out.includes("AFK⏸ #169 blocked\n"), `got: ${JSON.stringify(out)}`);
     assert.ok(out.includes("AFK✘ #42 failed\n"));
