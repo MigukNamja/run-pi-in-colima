@@ -53,13 +53,6 @@ An AFK run may be in flight at any moment — the queue is launched repeatedly �
 - **"Inert for the in-flight run" is an invalid judgment.** No session can know which files a future sync will need to rewrite; a tracked edit that looks unrelated today is tomorrow's merge refusal.
 - If the preflight refuses, follow its named repair on stderr (same vocabulary as `bash bin/lib/afksync.sh --preflight`): commit, stash, or discard the named files — never mid-merge, never force.
 
-## Host environment
-
-The host Mac runs a scheduled `docker image prune`. Images on the daemon are ephemeral: never assume an image persists between runs, expect cold-cache first-build latency in any launch procedure or test, and never assert image presence, IDs, or counts as evidence. Containers are *not* pruned — residue persists until explicit stop/remove, which matters for credential-custody reasoning (#337).
-
-## Research notes
-
-Research notes (`docs/research/*.md` and their `.html` twins) are ephemeral, host-only artifacts: gitignored, never committed. They feed the same run's wayfinder work; the durable record is the map, spec, or story that consumes the findings — quote findings there rather than referencing the files.
 
 ## Session logs
 
