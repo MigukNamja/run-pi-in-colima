@@ -600,8 +600,11 @@ function clientMode() {
     socket.pipe(process.stdout, { end: false });
   });
   socket.on("close", () => {
-    process.stdout.write("", () => process.exit(0));
+    const finish = () => process.exit(0);
+    process.stdout.write("", finish);
+    setTimeout(finish, 2000).unref();
   });
+  process.stdout.on("error", () => process.exit(0));
   socket.on("error", (error) => {
     driverLog(`cannot reach the chief rpc driver at ${path}: ${error.message} — is the container up? 'bin/chief.sh status' is the heartbeat.`);
     process.exit(1);
