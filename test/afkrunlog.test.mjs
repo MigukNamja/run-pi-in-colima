@@ -325,8 +325,8 @@ test("#287 afkrunlog_header truncates and writes the deterministic run header; a
     ].join("\n");
     const r = run(dir, script);
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
-    assert.equal(r.stdout.match(/^lines=(\d+)$/m)?.[1], "7", "the header is exactly seven lines");
     const log = readFileSync(join(dir, "l"), "utf8");
+    assert.equal(log.split("\n").length - 1, 7, `the header is exactly seven lines — the artifact says it, not the shell's echo (stdout: ${JSON.stringify(r.stdout)} stderr: ${JSON.stringify(r.stderr)})`);
     assert.ok(!log.includes("stale"), "the header must truncate the log");
     assert.match(log, /^▶ AFK RUN — image sandcastle:fixture$/m);
     assert.match(log, /^  started \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4} · human log: tail -F l \(this file\)$/m);

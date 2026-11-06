@@ -597,9 +597,11 @@ function clientMode() {
   const socket = net.connect(path);
   socket.on("connect", () => {
     process.stdin.pipe(socket);
-    socket.pipe(process.stdout);
+    socket.pipe(process.stdout, { end: false });
   });
-  socket.on("close", () => process.exit(0));
+  socket.on("close", () => {
+    process.stdout.write("", () => process.exit(0));
+  });
   socket.on("error", (error) => {
     driverLog(`cannot reach the chief rpc driver at ${path}: ${error.message} — is the container up? 'bin/chief.sh status' is the heartbeat.`);
     process.exit(1);

@@ -591,15 +591,21 @@ test("stdin EOF from a client verb is a disconnect, not pi's shutdown (A1.4.1, t
         stdio: ["pipe", "pipe", "pipe"],
       });
       let out = "";
+      let err = "";
       child.stdout.on("data", (d) => (out += d));
-      child.once("exit", (code) => resolve({ code, out }));
+      child.stderr.on("data", (d) => (err += d));
+      child.once("exit", (code, signal) => resolve({ code, signal, out, err }));
       child.stdin.write(`{"id":"${id}","type":"get_state"}\n`);
       setTimeout(() => child.stdin.end(), 200);
     });
   const first = await oneShot("one-shot");
-  assert.match(first.out, /"id":"one-shot"/, "the one-shot frame is answered");
+  assert.match(
+    first.out,
+    /"id":"one-shot"/,
+    `the one-shot frame is answered (exit ${first.code}, signal ${first.signal}, stdout ${JSON.stringify(first.out)}, stderr ${JSON.stringify(first.err)}) — empty stdout with a signal means the client was torn down before its reply arrived, empty stdout with code 1 means it could not reach the socket`,
+  );
   const second = await oneShot("still-alive");
-  assert.match(second.out, /"id":"still-alive"/, "pi outlived the first client's EOF");
+  assert.match(second.out, /"id":"still-alive"/, `pi outlived the first client's EOF (exit ${second.code}, signal ${second.signal}, stderr ${JSON.stringify(second.err)})`);
   assert.ok(!drv.piLogText().includes("EOF"), "the driver never relayed a client EOF to pi");
   drv.stop();
   rmSync(dir, { recursive: true, force: true });

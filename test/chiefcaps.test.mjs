@@ -133,6 +133,7 @@ test("connection cap: 16 connections authenticate, the 17th is destroyed pre-aut
       assert.equal(holders.length, DEFAULT_MAX_CONNECTIONS);
       const refusal = net.createConnection({ host: "127.0.0.1", port: proxy.port });
       refusal.setNoDelay(true);
+      refusal.on("error", () => {});
       const refusalReplies = collectLines(refusal);
       send(refusal, "hello", HELLO_METHOD, { token: TOKEN_A });
       const refusalOutcome = await Promise.race([

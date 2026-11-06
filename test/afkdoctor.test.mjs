@@ -18,13 +18,14 @@ const PROXY_MODELS = JSON.stringify({
 const TOOLS = ["bash", "sh", "env", "date", "stat", "awk", "sed", "grep", "mktemp", "rm", "mv", "cp", "cat", "sleep", "mkdir", "chmod", "head", "tr", "sort", "node", "uname", "id", "dirname"];
 
 function linkTool(binDir, t) {
-  for (const base of ["/usr/bin", "/bin", "/usr/local/bin"]) {
+  for (const base of ["/opt/homebrew/bin", "/opt/homebrew/opt/node/bin", "/usr/local/bin", "/usr/bin", "/bin"]) {
     const p = join(base, t);
     if (existsSync(p)) {
       symlinkSync(p, join(binDir, t));
       return;
     }
   }
+  if (t === "node") symlinkSync(process.execPath, join(binDir, "node"));
 }
 
 function stubScript(dir, name, body) {

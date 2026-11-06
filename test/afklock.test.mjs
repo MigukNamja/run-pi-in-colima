@@ -49,6 +49,7 @@ function lockChild(dir, mode) {
     `});`,
     `if (!r.acquired) { console.error(r.message); process.exit(9); }`,
     `installTrapCleanup(r.release);`,
+    `if (process.env.LOCK_CHILD_READY) (await import("node:fs")).writeFileSync(process.env.LOCK_CHILD_READY, "ready");`,
     mode === "normal" ? `process.exit(0);` :
     mode === "exitcode" ? `process.exit(3);` :
     mode === "uncaught" ? `throw new Error("boom");` :
@@ -56,7 +57,10 @@ function lockChild(dir, mode) {
     mode === "stalled" ? `spawnSync("sleep", ["1"]); process.exit(0);` :
     `setInterval(() => {}, 500); // park: the parent delivers a signal after confirming the lock exists`,
   ].join("\n");
-  return spawn("node", ["--input-type=module", "-e", script], { encoding: "utf8" });
+  return spawn("node", ["--input-type=module", "-e", script], {
+    encoding: "utf8",
+    env: { ...process.env, LOCK_CHILD_READY: join(dir, "child-ready") },
+  });
 }
 
 function awaitExit(child) {
@@ -411,7 +415,10 @@ for (const row of TRAP_MODES) {
       const child = lockChild(h.dir, row.mode);
       const done = awaitExit(child);
       if (row.signal) {
-        assert.ok(until(() => existsSync(lockPath(h.dir))), `${row.mode}: the child never acquired the lock`);
+        assert.ok(
+          until(() => existsSync(join(h.dir, "child-ready"))),
+          `${row.mode}: the child never finished acquiring the lock AND installing the trap — a signal delivered before installTrapCleanup runs cannot be caught, so the row measures the trap, not the gap`,
+        );
         child.kill(row.signal);
       }
       const r = await done;
