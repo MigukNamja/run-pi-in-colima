@@ -150,12 +150,18 @@ reach provisioned repos exactly as they did, as rendered bytes, so the provision
 1. One new leaf module (Ca 3: interactiveslice, afkslice, chief; Ce 0) + three A4 edges — a
    deliberate complexity rebaseline, recorded.
 2. Placeholder-ization of four templates + `parameterize.awk` — all renders byte-identical, so
-   **zero golden re-freezes**; verified by diffing rendered outputs before/after.
+   zero render re-freezes; verified by diffing rendered outputs before/after. The two Dockerfile
+   goldens re-stamp their one render-stamp sha line each (the stamp pins the tpl bytes by design,
+   ADR-0010), and `pimirror.sh`'s two tracked tpl-sha constants move with them; the render bytes
+   are identical, and a live provisioned copy whose render predates the edit re-renders through
+   the stamp-refresh path exactly as any other tpl edit would.
 3. Test re-points, all deliberate and recorded: the #358 heredoc-content test reads `-v`
    references instead of literals; the #334 probe resolves placeholders via the contract before
    composing the pi-work path; `chiefsh.test`'s `makeSandbox` copies the contract into stubbed
    sandboxes (its arg assertions are byte-identical and unchanged); the refusal census is
-   untouched (chief is not a census family; no family file gains a die).
+   untouched (chief is not a census family; no family file gains a die). Direct-render test
+   harnesses (templategolden, herdrbroker, scaffoldjs, compatroundtrip, imagebuild, e2esmoke)
+   source the contract and pass its render values, as any other consumer would.
 4. The interactive mount block's *conditionality* stays runner-side — the contract owns paths,
    not the `existsSync` policy; the design does not move runner logic into bash.
 
@@ -175,7 +181,7 @@ consumer classes, not a pass-through — the facts exist nowhere else executable
 | Seam placement | The contract rides into provisioned repos; the runner becomes a contract host | The contract stays installer-side; runners stay plain provisioned artifacts |
 | Shipped surface | +1 module (+ pinned-render copy, + ship/clean/parity pins), chief section dead weight in runner-only repos | +0 files shipped |
 | Failure mode in provisioned repos | `ERR_MODULE_NOT_FOUND` class (new) | unchanged (bytes baked at provision, as today) |
-| Pin churn | ~5 surfaces (tui.mts.golden, #334/#357 pins, chiefsh sandbox, ship list, census risk) | 0 golden re-freezes; 3 test re-points, each recorded |
+| Pin churn | ~5 surfaces (tui.mts.golden, #334/#357 pins, chiefsh sandbox, ship list, census risk) | zero render re-freezes (two Dockerfile goldens re-stamp their sha line; see costs item 2); 4 test re-points, each recorded |
 | Deletion test | passes (import/anchor/helper all die) | passes (source guard/render refusal/chief die) |
 | Enforcement artifact | test imports the module, greps consumers | test sources the module, greps consumers + positive render/inject pins |
 
