@@ -66,6 +66,42 @@ provision_skill_tool() {
   fi
 }
 
+# --- 2c-quater) the repo-owned prompt-history.ts + subagent/ pair: provision, then guard ---
+provision_repo_extensions() {
+  local item rel src drift differs
+  for item in prompt-history.ts subagent; do
+    rel="$EXT_DIR/$item"
+    src="$SCRIPT_DIR/../.sandcastle/.pi/extensions/$item"
+    if [[ ! -e "$rel" ]]; then
+      if [[ ! -e "$src" ]]; then
+        warn "the installer checkout has no $item to provision: $src is missing.
+      $rel is repo-owned (git-tracked; a host mirror would overwrite it on
+      every provisioning run, #374) and the sandbox degrades without it — no
+      prompt history retains your last 5 prompts / no subagent tool, agent rows
+      fall back to the driving session. Copy $item from the run-pi-in-colima
+      checkout into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run
+      bin/init-repo.sh."
+      else
+        cp -RL "$src" "$rel"
+        info "Provisioned the repo-owned $item into $rel (from the installer checkout; #374)."
+      fi
+    elif [[ -e "$src" ]]; then
+      drift=""; differs=0
+      if [[ -d "$rel" ]]; then
+        drift="$(diff -rq "$src" "$rel" 2>&1 | tr '\n' ';')" || differs=1
+      else
+        cmp -s "$src" "$rel" || differs=1
+      fi
+      if [[ "$differs" -eq 1 ]]; then
+        warn "$rel differs from the installer's $item copy ($src).${drift:+ Drift: $drift}
+      Repo-owned by design — expected if you have deliberately customized it;
+      a local edit stays. If the difference is unintentional, copy the
+      installer's $item over it and re-run bin/init-repo.sh."
+      fi
+    fi
+  done
+}
+
 phase_interactive_scaffold() {
   local DF=".sandcastle/Dockerfile"
 EXT_DIR=".sandcastle/.pi/extensions"
@@ -90,6 +126,7 @@ $DANGLING
 
 provision_herdr_fork
 provision_skill_tool
+provision_repo_extensions
 
 PI_CFG_DIR=".sandcastle/.pi/agent"
 mkdir -p "$PI_CFG_DIR"

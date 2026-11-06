@@ -1435,7 +1435,8 @@ test("#118: an unparseable hello logs its rejection before the destroy", async (
 
 test("the fork is never host-synced — the installer cannot clobber the transport diff", () => {
   const installer = readFileSync(resolve(import.meta.dirname, "..", "bin", "init-repo.sh"), "utf8");
-  const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf(")", installer.indexOf("LOOSE_EXTENSIONS=(")));
+  const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")));
+  assert.match(installer.slice(installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")) + 1), /^\)\n/, "sanity: the slice ends at the array's own closing paren (the \\n) boundary), not a paren inside the comment block — a first-')' slice would land mid-comment and inspect nothing");
   assert.ok(!/"herdr-agent-state\.ts"/.test(loose.replace(/#.*$/gm, "")), "the fork must not be listed in LOOSE_EXTENSIONS (host sync would overwrite it)");
 
   const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");

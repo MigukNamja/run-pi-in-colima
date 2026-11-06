@@ -92,10 +92,10 @@
         "loc_per_fn": 216
       },
       "interactivebuild": {
-        "loc_per_fn": 39
+        "loc_per_fn": 35
       },
       "interactiveslice": {
-        "loc_per_fn": 57
+        "loc_per_fn": 52
       },
       "keygate": {
         "loc_per_fn": 34

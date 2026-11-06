@@ -62,28 +62,33 @@ test("the HOME-swapping provision calls pin DOCKER_CONFIG — the docker context
   }
 });
 
-test("the smoke seeds one real loose extension into the throwaway HOME — the in-image probe must exercise a packaged item, not pass vacuously", () => {
+test("the smoke seeds no loose extension — production LOOSE_EXTENSIONS is empty (#374), so the probe's anti-vacuous object is the repo-provisioned set", () => {
   const s = smoke();
-  const seed = s.indexOf('mkdir -p "$SMOKE_HOME/.pi/agent/extensions"');
   const installerAt = s.indexOf('bash "$INSTALLER"');
-  assert.ok(seed > -1, "the seeding mkdir must exist");
-  assert.ok(installerAt > seed, "the seed must land before the installer runs under the throwaway HOME");
-  assert.match(
-    s.slice(seed, installerAt),
-    /cp "\$ROOT\/\.sandcastle\/\.pi\/extensions\/prompt-history\.ts"/,
-    "the seeded item must be the repo's tracked real extension (host-mirror flow, loadable by pi in the image)",
-  );
+  assert.ok(installerAt > -1, "the installer call must exist");
   assert.ok(
-    !s.slice(seed, installerAt).includes("subagent"),
-    "subagent/ must stay unseeded — its absent-half (warn-skipped, unasserted) is the exact shape that crashed provisioning, and the smoke keeps covering it",
+    !s.slice(0, installerAt).includes(".pi/agent/extensions"),
+    "the throwaway HOME must not seed any loose extension — the mirror list is empty in production (both entries became repo-owned, #374), so a host-side seed would prove nothing",
   );
+  const grepAt = s.indexOf("grep -o 'extensions verified in image .*'");
+  const nextStepAt = s.indexOf('step "3/6');
+  const echoAt = s.indexOf('step "    $EXT_LINE"');
+  assert.ok(grepAt > installerAt, "the count line is grepped from provision.log after the installer runs — it is the probe's own in-image report");
+  const caseAt = s.indexOf('*"4 repo-owned extensions + 0 loose items,"*)');
+  assert.ok(caseAt > grepAt && caseAt < nextStepAt, "the count pin expects exactly the four repo-owned extensions (herdr fork, skill-tool, prompt-history.ts, subagent/) and no loose items — 4 is what the fresh fixture's installer checkout provisions, 0 pins the empty mirror list (#374)");
+  assert.match(
+    s.slice(grepAt, nextStepAt),
+    /fail "the verified count is not '4 repo-owned extensions \+ 0 loose items'[\s\S]*vacuously/,
+    "a divergent count is a named failure that keeps the vacuous-pass terminology — a dropped provisioned item must fail the smoke rather than pass visibly (#323's window, now over the repo-provisioned set)",
+  );
+  assert.ok(echoAt > grepAt && echoAt < nextStepAt, "the summary echoes the line into the step 2/6 output, before the next step");
 });
 
-test("the step 2/6 summary surfaces the in-image loose-extension verified count from provision.log (#323) — cp success is not proof the probe counted the seed", () => {
+test("the step 2/6 summary surfaces the in-image extension verified count from provision.log (#323) — provisioning success is not proof the probe counted the repo-provisioned set", () => {
   const s = smoke();
   const redirectAt = s.indexOf(">\"$PROVISION_LOG\"");
   const grepAt = s.indexOf("grep -o 'extensions verified in image .*'");
-  const echoAt = s.indexOf('step "    $LOOSE_LINE"');
+  const echoAt = s.indexOf('step "    $EXT_LINE"');
   const nextStepAt = s.indexOf('step "3/6');
   assert.ok(redirectAt > -1, "step 2/6 redirects provisioning output into provision.log");
   assert.ok(grepAt > redirectAt, "the count line is grepped from provision.log after provisioning — it is the probe's own in-image report, emitted during the build battery");
@@ -94,8 +99,8 @@ test("the step 2/6 summary surfaces the in-image loose-extension verified count 
   );
   assert.match(
     s,
-    /\*" 1 loose items,"\*\) ;;/,
-    "the surfaced count is pinned to 1 — the smoke seeds exactly one loose extension, so a 0 must fail the smoke rather than pass visibly (the vacuous-pass window: seeding lost, presence-filter broken, wholesale COPY dropped)",
+    /\*"4 repo-owned extensions \+ 0 loose items,"\*\) ;;/,
+    "the surfaced count is pinned to the four repo-owned extensions (#374) with the mirror list empty — so a smaller count must fail the smoke rather than pass visibly (the vacuous-pass window: a provision helper dropped, presence-filter broken, wholesale COPY dropped)",
   );
   assert.ok(echoAt > grepAt && echoAt < nextStepAt, "the summary echoes the line into the step 2/6 output, before the next step");
   const pattern = s.match(/grep -o '([^']*)' "\$PROVISION_LOG"/)?.[1];
@@ -105,8 +110,7 @@ test("the step 2/6 summary surfaces the in-image loose-extension verified count 
     const log = join(work, "provision.log");
     writeFileSync(log, [
       "==> Ensuring npm package.json + devDependencies (/repo)…",
-      "WARNING: extension 'subagent' not found in ~/.pi/agent/extensions — skipped",
-      "\x1b[32m==>\x1b[0m extensions verified in image (7 npm packages + 1 loose items, agent-owned; fd/rg/uv tools run).",
+      "\x1b[32m==>\x1b[0m extensions verified in image (7 npm packages + 4 repo-owned extensions + 0 loose items, agent-owned; fd/rg/uv tools run).",
       "==> tailscale verified in image (binaries + pidfile-guarded single daemon).",
     ].join("\n") + "\n");
     const r = spawnSync("bash", ["-c", `grep -o '${pattern}' "$LOG" | tail -n 1`], {
@@ -116,7 +120,7 @@ test("the step 2/6 summary surfaces the in-image loose-extension verified count 
     assert.equal(r.status, 0, `the extraction pipeline exits 0; stderr: ${r.stderr}`);
     assert.equal(
       r.stdout.trim(),
-      "extensions verified in image (7 npm packages + 1 loose items, agent-owned; fd/rg/uv tools run).",
+      "extensions verified in image (7 npm packages + 4 repo-owned extensions + 0 loose items, agent-owned; fd/rg/uv tools run).",
       "the same pipeline the smoke runs lifts the probe's report out of a provision.log shaped like the real one (ANSI-colored ==> prefix included) — the summary line is derived from the probe's report, not from the seed",
     );
   } finally {

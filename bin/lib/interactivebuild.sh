@@ -35,8 +35,23 @@ loose_packaged_scan() {
   [[ -z "$missing" ]] || warn "loose extensions not packaged (absent from $ext_dir): $missing — the image will run pi without them"
 }
 
+REPO_EXTENSIONS=(prompt-history.ts subagent skill-tool.ts herdr-agent-state.ts)
+
+repo_owned_scan() {
+  REPO_PACKAGED=()
+  local ext_dir="${EXT_DIR:-.sandcastle/.pi/extensions}" item missing=""
+  for item in ${REPO_EXTENSIONS[@]+"${REPO_EXTENSIONS[@]}"}; do
+    if [[ -e "$ext_dir/$item" ]]; then
+      REPO_PACKAGED+=("$item")
+    else
+      missing+="$item "
+    fi
+  done
+  [[ -z "$missing" ]] || warn "repo-owned extensions not packaged (absent from $ext_dir): $missing — provisioning sources them from the installer checkout (#374/#184/#185); the image will run pi without them"
+}
+
 smoke_interactive() {
-  local pi_list_out item NPM_IMG_LIST LOOSE_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES
+  local pi_list_out item NPM_IMG_LIST LOOSE_IMG_LIST REPO_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES
   info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json'; then
@@ -63,6 +78,8 @@ smoke_interactive() {
   NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
   loose_packaged_scan
   LOOSE_IMG_LIST=$(printf '%s ' ${LOOSE_PACKAGED[@]+"${LOOSE_PACKAGED[@]}"})
+  repo_owned_scan
+  REPO_IMG_LIST=$(printf '%s ' ${REPO_PACKAGED[@]+"${REPO_PACKAGED[@]}"})
   PI_MD_IMG_LIST=""
   PI_MD_SIZES=""
   for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
@@ -73,11 +90,15 @@ smoke_interactive() {
   done
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent \
       -e NPM_IMG_LIST="$NPM_IMG_LIST" -e LOOSE_IMG_LIST="$LOOSE_IMG_LIST" \
+      -e REPO_IMG_LIST="$REPO_IMG_LIST" \
       -e PI_MD_IMG_LIST="$PI_MD_IMG_LIST" -e PI_MD_SIZES="$PI_MD_SIZES" "$IMAGE" \
       -c '
         set -e
         for p in $NPM_IMG_LIST; do
           test -d "/home/agent/.pi/agent/npm/node_modules/$p" || { echo "MISSING npm package: $p" >&2; exit 1; }
+        done
+        for f in $REPO_IMG_LIST; do
+          test -e "/home/agent/.pi/agent/extensions/$f" || { echo "MISSING repo-owned extension: $f" >&2; exit 1; }
         done
         for f in $LOOSE_IMG_LIST; do
           test -e "/home/agent/.pi/agent/extensions/$f" || { echo "MISSING extension file: $f" >&2; exit 1; }
@@ -100,7 +121,7 @@ smoke_interactive() {
         owner=$(stat -c %U /home/agent/.pi/agent/extensions 2>/dev/null)
         [ "$owner" = "agent" ] || { echo "extensions dir owner is $owner, expected agent" >&2; exit 1; }
       '; then
-    info "extensions verified in image (${#NPM_EXTENSIONS[@]} npm packages + ${#LOOSE_PACKAGED[@]} loose items, agent-owned; fd/rg/uv tools run)."
+    info "extensions verified in image (${#NPM_EXTENSIONS[@]} npm packages + ${#REPO_PACKAGED[@]} repo-owned extensions + ${#LOOSE_PACKAGED[@]} loose items, agent-owned; fd/rg/uv tools run)."
   else
     die "Extension smoke test failed — inspect with: docker run --rm --entrypoint sh $IMAGE -c 'ls -la /home/agent/.pi/agent/extensions /home/agent/.pi/agent/npm/node_modules'
   Steps: 1) read the smoke-test output above; 2) fix the packaging it names; 3) re-run bin/init-repo.sh.

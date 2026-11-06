@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,7 +19,12 @@ test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the excl
   const installer = readFileSync(INSTALLER, "utf8");
   const start = installer.indexOf("LOOSE_EXTENSIONS=(");
   const loose = installer.slice(start, installer.indexOf("\n)", start));
-  assert.match(loose, /"prompt-history\.ts"/, "sanity: the real array entries are inside the slice");
+  assert.match(
+    installer.slice(installer.indexOf("\n)", start) + 1),
+    /^\)\n/,
+    "sanity: the slice ends at the array's own closing paren (the \\n) boundary), not at a paren inside the comment block",
+  );
+  assert.match(loose, /#184 pattern/, "sanity: the real array's pinned explainer block is inside the slice");
   assert.ok(
     !/skill-tool\.ts/.test(loose.replace(/#.*$/gm, "")),
     "skill-tool.ts must not be listed in LOOSE_EXTENSIONS — once repo-owned, a host mirror would silently overwrite repo edits",
@@ -30,6 +35,38 @@ test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the excl
     "the exclusion must be explained in the list itself (the herdr comment block is the model)",
   );
   assert.match(loose, /#184 pattern/, "the comment ties the exclusion to the established repo-owned pattern");
+});
+
+test("LOOSE_EXTENSIONS lists no git-tracked repo extension — #374: a host mirror would overwrite the ADR-0016-stripped source on every provisioning run", () => {
+  const installer = readFileSync(INSTALLER, "utf8");
+  const start = installer.indexOf("LOOSE_EXTENSIONS=(");
+  const loose = installer.slice(start, installer.indexOf("\n)", start));
+  const entries = [...loose.replace(/#.*$/gm, "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const tracked = spawnSync("git", ["-C", ROOT, "ls-files", "--", ".sandcastle/.pi/extensions"], { encoding: "utf8" });
+  assert.equal(tracked.status, 0, `git ls-files failed: ${tracked.stderr}`);
+  const trackedPaths = new Set(tracked.stdout.trim().split("\n").filter(Boolean));
+  for (const entry of entries) {
+    const hit = trackedPaths.has(`.sandcastle/.pi/extensions/${entry}`)
+      || [...trackedPaths].some((p) => p.startsWith(`.sandcastle/.pi/extensions/${entry}/`));
+    assert.ok(
+      !hit,
+      `LOOSE_EXTENSIONS item '${entry}' resolves to a git-tracked repo file — the mirror loop would overwrite the repo's own ADR-0016-stripped copy with the host's version every provisioning run, leaving the tree dirty (#374); make it repo-owned: drop it from the array and provision it from the installer checkout`,
+    );
+  }
+});
+
+test("provision_repo_extensions contract: absent → provisioned, never clobbered, drift warned — file and directory", () => {
+  const slice = readFileSync(SLICE, "utf8");
+  assert.match(slice, /provision_repo_extensions\(\)/, "the pair helper exists (§2c-quater, the skill-tool shape)");
+  const block = slice.slice(slice.indexOf("2c-quater)"), slice.indexOf("phase_interactive_scaffold() {", slice.indexOf("2c-quater)")));
+  assert.ok(block.includes("prompt-history.ts") && block.includes("subagent"), "the pair helper names both extensions");
+  assert.match(block, /cp -RL "\$src" "\$rel"/, "an absent item is provisioned from the installer checkout (cp -RL, symlink-dereferencing like the mirror loop)");
+  assert.match(block, /cmp -s "\$src" "\$rel"/, "file drift is detected byte-wise against the installer copy");
+  assert.match(block, /diff -rq "\$src" "\$rel"/, "directory drift is detected recursively — cmp on a directory is not a compare, a file-only shape would false-warn or silently pass");
+  assert.match(block, /differs from the installer's/, "the drift warn names the comparison");
+  assert.ok(!/\bdie\b/.test(block), "the helper never dies — losing one degrades the sandbox, it does not break provisioning (#374: warn severity)");
+  const phase = slice.slice(slice.indexOf("phase_interactive_scaffold() {"));
+  assert.match(phase, /provision_herdr_fork\nprovision_skill_tool\nprovision_repo_extensions/, "the pair helper is called beside the existing two");
 });
 
 test("the installer provisions the shim when absent, never clobbers, warns on drift (#185)", () => {

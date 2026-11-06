@@ -176,8 +176,8 @@ LOOSE_EXTENSIONS=(
   # checkout when the repo has none (bin/lib/interactiveslice.sh §2c-ter) —
   # the repo copy is the source of truth, so a host mirror would silently
   # overwrite repo edits. Severity is softer than the fork's: a missing shim
-  "prompt-history.ts"
-  "subagent"
+  # merely degrades the ported skills to read-fallbacks. prompt-history.ts
+  # and subagent/ are likewise absent — repo-owned, per §2c-quater (#374).
 )
 
 REPO=""

@@ -128,3 +128,26 @@ Executing this spec (separate build effort) · migrating repos provisioned by th
 ## 12. References
 
 Map [#1](https://github.com/MigukNamja/run-pi-in-colima/issues/1) · decisions #6–#9 (resolution comments) · research #2–#5 (branches) · ADR-0001/0002/0003 · GLOSSARY.md
+
+## Amendment (2026-11-06, issue #374): the extensions set is repo-owned — no loose files remain
+
+§3's scaffold list says `.pi/extensions/` holds "loose files, incl.
+`prompt-history.ts"` — that file (and `subagent/`) was listed in
+`LOOSE_EXTENSIONS` and host-mirrored verbatim onto the repo's tracked copies,
+which the ADR-0016 comment strip owns: every provisioning run overwrote the
+stripped sources with the host's commented versions, leaving the tracked tree
+dirty (the AFK end-of-run sync then refuses, #187) and resurrecting
+comment-gate findings. Amended: both entries are dropped and provisioned like
+the herdr fork (§2c-bis) and skill-tool shim (§2c-ter) — a new §2c-quater
+helper provisions `prompt-history.ts` and `subagent/` from the installer's
+own checkout when the repo has none, never clobbers an existing copy, and
+warns on drift (the drift check is recursive for the directory: `diff -rq`,
+not a file-only `cmp -s`, which cannot compare directories). Severity is the
+shim's warn, not the fork's die: losing one degrades the sandbox (no prompt
+history / no subagent tool), it does not break provisioning, and an installer
+checkout missing a source warns rather than dying. `LOOSE_EXTENSIONS` remains
+as the extension point for genuinely host-mirrored extensions in other
+installed repos — it is empty in this repo's installer, and the in-image
+verification the build battery runs now covers the four repo-owned extension
+paths (herdr fork, skill-tool shim, prompt-history.ts, subagent/) beside the
+loose items it already presence-filtered.

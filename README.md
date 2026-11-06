@@ -259,33 +259,39 @@ docker images live outside the repo; the script prints the `docker rmi`
 commands for both tags.
 
 Extensions: init-repo.sh installs your pi extensions into the sandbox, rooted
-at .sandcastle/.pi/extensions (tracked in git). prompt-history.ts and subagent/
-are copied from ~/.pi/agent/extensions; herdr-agent-state.ts — the repo-owned
-broker transport fork (#65) — is provisioned by the installer from ITS OWN
-checkout when the repo has none (#184), never from the host: herdr's updater
+at .sandcastle/.pi/extensions (tracked in git). Four of them are repo-owned
+(#184/#185/#374): herdr-agent-state.ts — the broker transport fork (#65) —
+skill-tool.ts — the `skill` compatibility shim — prompt-history.ts and
+subagent/. The installer provisions each from ITS OWN checkout when the repo
+has none, never from the host: absent → provisioned, never clobbered, a drift
+from the installer's copy warned. The fork is the hard case (herdr's updater
 writes stock code to ~/.pi/agent/extensions/, and a stock copy cannot reach
-the broker. skill-tool.ts — the repo-owned `skill` compatibility shim (#185,
-the #184 pattern) — is provisioned the same way (absent → provisioned, never
-clobbered, drift warned; a missing source only warns, since without it skills
-merely fall back to `read`): it registers the tool the ported mattpocock
-skills mean when they say "Call the Skill tool with `X`", loading
-<skills-root>/X/SKILL.md from the project's .agents/skills/ first, then
-~/.agents/skills/. It is repo-owned for the fork's reason class — the repo
-copy is the source of truth, and a host mirror would silently overwrite repo
-edits — while the machine-local host copy (if you keep one in
-~/.pi/agent/extensions/) covers every OTHER project on that machine and dies
-with it; only the repo copy survives onto fresh machines. All are synced into
+the broker — the installer refuses instead of provisioning fork-less); a
+missing shim only degrades (the ported skills fall back to `read` — the shim
+registers the `skill` tool they mean when they say "Call the Skill tool with
+`X`", loading <skills-root>/X/SKILL.md from the project's .agents/skills/
+first, then ~/.agents/skills/); a missing
+prompt-history.ts or subagent/ likewise degrades (no prompt history / no
+subagent tool, agent rows fall back to the driving session). The reason class
+is common: the repo copy is the source of truth, and a host mirror would
+silently overwrite repo edits — for prompt-history.ts and subagent/ that
+means the ADR-0016-stripped tracked sources get the host's commented versions
+back on EVERY provisioning run, a dirty tracked file the AFK end-of-run sync
+refuses (#187). The machine-local host copies (if you keep one in
+~/.pi/agent/extensions/) cover every OTHER project on that machine and die
+with it; only the repo copies survive onto fresh machines. All are synced into
 the container at EVERY TUI start — edit them
-in the repo and relaunch, no rebuild. A re-run never clobbers an existing
-fork (repo-owned; a drift from the installer's copy warns instead), while the
-two host-mirrored files refresh every run. Two properties to know: the repo
+in the repo and relaunch, no rebuild. LOOSE_EXTENSIONS, the list of genuinely
+host-mirrored extensions, is EMPTY in this repo (#374) — it stays as the
+extension point an installed repo can use for extensions it genuinely owns on
+the host, wired through the same mirror loop. Two properties to know: the repo
 dir is a SUPERSET (re-runs overwrite the listed items from the host but never
 delete anything else you put there),
 while the container copy is an exact MIRROR of the repo dir at each start — so
-an extension dropped from LOOSE_EXTENSIONS disappears from the container at the
+an extension removed from .sandcastle/.pi/extensions disappears from the container at the
 next launch (the image baseline lingers until a rebuild), and edits made to
 extensions INSIDE the container are overwritten at the next start (persist
-them in the repo/host instead). npm pi-packages (pi-web-access, pi-web-fetch,
+them in the repo instead). npm pi-packages (pi-web-access, pi-web-fetch,
 pi-advisor-flow, pi-agentsmd, pi-context-tools,
 @juicesharp/rpiv-ask-user-question, @shuhaowu/pi-tps-report) are baked into
 the image at build time via `pi install` (their npm deps can't be file-copied);

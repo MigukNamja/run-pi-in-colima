@@ -100,10 +100,6 @@ JSON
 git config --file "$SMOKE_HOME/.gitconfig" user.email e2e-smoke@example.invalid
 git config --file "$SMOKE_HOME/.gitconfig" user.name "E2E Smoke"
 
-mkdir -p "$SMOKE_HOME/.pi/agent/extensions"
-[[ -f "$ROOT/.sandcastle/.pi/extensions/prompt-history.ts" ]] || { printf 'ERROR: %s not found — the smoke copies it into the throwaway HOME as one real loose extension (host-mirror flow; without it the in-image loose probe has nothing to assert and passes vacuously).\n' "$ROOT/.sandcastle/.pi/extensions/prompt-history.ts" >&2; exit 1; }
-cp "$ROOT/.sandcastle/.pi/extensions/prompt-history.ts" "$SMOKE_HOME/.pi/agent/extensions/prompt-history.ts"
-
 E2E_KEY="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 E2E_TOKEN="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 mkdir -p "$FIXTURE/.sandcastle"
@@ -119,13 +115,13 @@ if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$SMOKE_HOME" bash "$INSTALLER" "$
   fail "provisioning failed — full log: $PROVISION_LOG"
 fi
 
-LOOSE_LINE="$(grep -o 'extensions verified in image .*' "$PROVISION_LOG" | tail -n 1 || true)"
-[[ -n "$LOOSE_LINE" ]] || fail "provision.log has no 'extensions verified in image (...)' line — the in-image extension probe never reported; cp success is not proof the probe counted the seeded loose extension, the count line is the only direct signal. Full log: $PROVISION_LOG"
-case "$LOOSE_LINE" in
-  *" 1 loose items,"*) ;;
-  *) fail "the verified count is not '1 loose items' ('$LOOSE_LINE') — the smoke seeds exactly one loose extension (prompt-history.ts) into the throwaway HOME, so a 0 means the seed-to-probe chain (host mirror, presence filter, Dockerfile COPY) dropped it and the probe passed vacuously." ;;
+EXT_LINE="$(grep -o 'extensions verified in image .*' "$PROVISION_LOG" | tail -n 1 || true)"
+[[ -n "$EXT_LINE" ]] || fail "provision.log has no 'extensions verified in image (...)' line — the in-image extension probe never reported; provisioning success is not proof the probe counted the provisioned set, the count line is the only direct signal. Full log: $PROVISION_LOG"
+case "$EXT_LINE" in
+  *"4 repo-owned extensions + 0 loose items,"*) ;;
+  *) fail "the verified count is not '4 repo-owned extensions + 0 loose items' ('$EXT_LINE') — the four repo-owned extensions (herdr fork, skill-tool shim, prompt-history.ts, subagent/) are provisioned from the installer checkout and probed in-image (#374), so a smaller count means the provision-to-probe chain (provision helpers, Dockerfile COPY, presence filter) dropped an item and the probe passed vacuously (#323's window); LOOSE_EXTENSIONS is empty in production (#374), so any loose count above 0 means a seeded host leaked in." ;;
 esac
-step "    $LOOSE_LINE"
+step "    $EXT_LINE"
 
 for artifact in bin/tui.sh bin/afk.sh .sandcastle/Dockerfile .sandcastle/Dockerfile.afk \
   .sandcastle/main.mts .sandcastle/tui.mts .sandcastle/entrypoint.sh .sandcastle/models.json \
