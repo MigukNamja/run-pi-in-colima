@@ -16,6 +16,7 @@ function makeSandbox(t) {
   const state = join(sc, "docker-state");
   for (const d of [bin, lib, sc, stubs, state]) mkdirSync(d, { recursive: true });
   cpSync(resolve(ROOT, "bin", "lib", "envcheck.sh"), join(lib, "envcheck.sh"));
+  cpSync(resolve(ROOT, "bin", "lib", "seamcontract.sh"), join(lib, "seamcontract.sh"));
   cpSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), join(lib, "imagebuild.sh"));
   cpSync(resolve(ROOT, "bin", "lib", "pimirror.sh"), join(lib, "pimirror.sh"));
   cpSync(resolve(ROOT, "bin", "lib", "chief-proxy.mjs"), join(lib, "chief-proxy.mjs"));

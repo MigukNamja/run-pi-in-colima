@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-mkdir -p /home/agent/.pi/agent
-if [ -f /home/agent/.sandcastle-config/models.json ]; then
-  cp -f /home/agent/.sandcastle-config/models.json /home/agent/.pi/agent/models.json
-  chmod 444 /home/agent/.pi/agent/models.json
+mkdir -p __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__
+if [ -f __SEAM_CONFIG_STAGE__/models.json ]; then
+  cp -f __SEAM_CONFIG_STAGE__/models.json __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/models.json
+  chmod 444 __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/models.json
 fi
-if [ -f /home/agent/.sandcastle-config/advisor.json ]; then
-  cp -f /home/agent/.sandcastle-config/advisor.json /home/agent/.pi/agent/advisor.json
+if [ -f __SEAM_CONFIG_STAGE__/advisor.json ]; then
+  cp -f __SEAM_CONFIG_STAGE__/advisor.json __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/advisor.json
 fi
 
 if command -v tmux >/dev/null 2>&1 && [ ! -f /home/agent/.tmux.conf ]; then
@@ -39,7 +39,7 @@ ts_name_label() {
     | LC_ALL=C sed -e 's/-$//'
 }
 TS_DIR=/home/agent/.tailscale
-TS_STATUS_FILE=/home/agent/workspace/.sandcastle/logs/tailscale-status
+TS_STATUS_FILE=__SEAM_WORKSPACE__/.sandcastle/logs/tailscale-status
 ts_status() {
   mkdir -p "$(dirname "$TS_STATUS_FILE")" 2>/dev/null || return 0
   printf "%s\n" "$1" > "$TS_STATUS_FILE" 2>/dev/null || return 0

@@ -135,6 +135,16 @@ test("SETUP_ISSUE_TRACKER.md renders byte-identical to the heredoc generator's o
   }
 });
 
+function seamValues(kind) {
+  const r = spawnSync(
+    "bash",
+    ["-c", `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "seamcontract.sh"))} && ${kind}`],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `seamcontract probe failed: ${r.stderr}`);
+  return r.stdout.split("\n").filter(Boolean);
+}
+
 test("tui.mts renders byte-identical to the heredoc generator's output (frozen values)", () => {
   const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
     .map((k) => `delete process.env.${k};`)
@@ -144,6 +154,7 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
     `THINKING=${THINKING}`,
     `IMAGE=${IMAGE}`,
     `GUARD_DELETES=${guardDeletes}`,
+    ...seamValues("seam_tui_render_values"),
   ]);
   try {
     assert.ok(bytes.equals(goldenBytes("tui.mts.golden")), "tui.mts render drifted from the frozen golden");
@@ -154,7 +165,7 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
 });
 
 test("Dockerfile.afk renders byte-identical to the frozen golden (#127, synthetic pin — determinism)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`]);
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...seamValues("seam_dockerfile_render_values")]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
   } finally {
@@ -165,7 +176,7 @@ test("Dockerfile.afk renders byte-identical to the frozen golden (#127, syntheti
 test("Dockerfile.afk tracks the live provisioned copy through the real host pin (freshness)", () => {
   const live = join(LIVE, "Dockerfile.afk");
   const { cli } = livePinValues();
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`]);
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`, ...seamValues("seam_dockerfile_render_values")]);
   try {
     assert.ok(
       !existsSync(live) || Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(readFileSync(live)),
@@ -181,6 +192,7 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
     `NPM_EXTENSIONS=${PINNED_NPM_LIST}`,
     `PI_CLI_PKG=${PINNED_CLI}`,
     `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
+    ...seamValues("seam_dockerfile_render_values"),
   ]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
@@ -196,6 +208,7 @@ test("Dockerfile tracks the live provisioned copy through the real host pins (fr
     `NPM_EXTENSIONS=${list}`,
     `PI_CLI_PKG=${cli}`,
     `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
+    ...seamValues("seam_dockerfile_render_values"),
   ]);
   try {
     assert.ok(
@@ -207,8 +220,8 @@ test("Dockerfile tracks the live provisioned copy through the real host pins (fr
   }
 });
 
-test("entrypoint.sh renders byte-identical to its golden (ADR-0007; no placeholders)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "entrypoint.sh.tpl"));
+test("entrypoint.sh renders byte-identical to its golden (ADR-0007 + #364 seam-contract placeholders)", () => {
+  const { bytes, cleanup } = render(join(TPL_DIR, "entrypoint.sh.tpl"), seamValues("seam_entrypoint_render_values"));
   try {
     assert.ok(bytes.equals(goldenBytes("entrypoint.sh.golden")), "entrypoint.sh render drifted from the frozen golden");
     assert.ok(bytes.equals(readFileSync(join(LIVE, "entrypoint.sh"))), "entrypoint.sh render diverged from the live provisioned copy");
@@ -264,7 +277,7 @@ test("#334/#357: pi-work unsets the rendered provider-key names only when models
     const m = line.match(/^ +'(.*)' \\?$/);
     return m ? m[1] : null;
   }).filter((body) => body !== null);
-  const start = bodies.findIndex((body) => body.startsWith("if [ -r /home/agent/workspace/.sandcastle/models.json ]"));
+  const start = bodies.findIndex((body) => body.startsWith("if [ -r __SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__ ]"));
   const end = bodies.findIndex((body) => body === "fi");
   assert.ok(start > -1 && end > start, "could not extract the pi-work shape-check block from Dockerfile.tpl");
   const block = bodies.slice(start, end + 1).join("\n");
@@ -293,7 +306,7 @@ test("#334/#357: pi-work unsets the rendered provider-key names only when models
       writeFileSync(modelsPath, models);
     }
     const script = block.replaceAll("__PROVIDER_KEY_NAMES__", PROVIDER_KEY_NAMES)
-      .replaceAll("/home/agent/workspace/.sandcastle/models.json", modelsPath)
+      .replaceAll("__SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__", modelsPath)
       + '\nprintf "%s=%s\\n" GREENPT_API_KEY "$GREENPT_API_KEY"\n';
     const run = spawnSync("sh", ["-c", script], {
       encoding: "utf8",
