@@ -162,9 +162,8 @@ test("#266 end-to-end with the real decorator: ▶ ISSUE banner crosses the pipe
   const write = (s) => new Promise((res) => p.stdin.write(s, "utf8", res));
   try {
     await write("AFK▶ #264 Local workaround for #258's copy hazard");
-    await sleep(200);
     assert.ok(
-      out.includes("▶ ISSUE #264 : Fused-marker banner lands live (tracker)"),
+      await waitFor(() => out.includes("▶ ISSUE #264 : Fused-marker banner lands live (tracker)")),
       `the banner must render while the record is open, got: ${JSON.stringify(out)} stderr: ${err}`,
     );
     await write(" and the prose keeps flowing with no newline");
@@ -174,7 +173,7 @@ test("#266 end-to-end with the real decorator: ▶ ISSUE banner crosses the pipe
     await p.stdin.end();
     await new Promise((res) => p.on("close", (c) => res(c)));
     assert.equal(out.split("▶ ISSUE #264").length - 1, 1, "exactly one banner — the late newline must not double-render");
-    assert.ok(out.includes("▶ ITERATION 1/3"), "the still-flowing firehose keeps decorating (the tail is alive)");
+    assert.ok(await waitFor(() => out.includes("▶ ITERATION 1/3")), "the still-flowing firehose keeps decorating (the tail is alive)");
     assert.ok(!out.includes("prose keeps flowing"), "the fused remainder stays dropped — select admits banners only");
   } finally {
     try { p.kill(); } catch {  }
