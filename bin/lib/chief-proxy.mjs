@@ -14,12 +14,14 @@ import {
   readFileSync,
   readSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEFAULT_SKEW_WINDOW_MS,
   MANDATE_ACTIVE,
@@ -1305,7 +1307,8 @@ export function chiefProbe({ port, token, slaMs = 3000, host = "127.0.0.1" }) {
 
 function isMain() {
   try {
-    return process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+    if (!process.argv[1]) return false;
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
   } catch {
     return false;
   }

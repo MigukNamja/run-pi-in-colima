@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import net from "node:net";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -420,6 +420,23 @@ test("audit rotation: at 1000 lines the segment rotates to .1 (keep-previous) an
 });
 
 const CHIEF_PROXY_MJS = fileURLToPath(new URL("../bin/lib/chief-proxy.mjs", import.meta.url));
+
+test("the module executes as a script through a symlinked path — isMain compares realpaths, so a checkout behind /var → /private/var or any symlink still starts the proxy (#366)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "chiefproxymain-"));
+  try {
+    const entry = join(dir, "chief-proxy.mjs");
+    symlinkSync(CHIEF_PROXY_MJS, entry);
+    const run = spawnSync(process.execPath, [entry], { encoding: "utf8", env: { ...process.env, CHIEF_AUDIT_PATH: "", CHIEF_TOKEN: "" } });
+    assert.match(
+      `${run.stdout}${run.stderr}`,
+      /FAIL CLOSED: chief proxy needs CHIEF_AUDIT_PATH/,
+      "a silent zero-byte run means isMain() compared a realpath'd import.meta.url against the raw argv[1]",
+    );
+    assert.equal(run.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 function auditWorkerScript(appends) {
   return `const m = await import(${JSON.stringify(CHIEF_PROXY_MJS)});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,7 +35,7 @@ import {
 } from "../bin/lib/chief-mandate.mjs";
 
 function tmpRoot() {
-  return mkdtempSync(join(tmpdir(), "chief-mandate-"));
+  return realpathSync(mkdtempSync(join(tmpdir(), "chief-mandate-")));
 }
 
 const PI_ARGV = ["/usr/local/bin/pi", "--session", "/s/a.jsonl"];
@@ -113,10 +113,14 @@ test("prefix digest semantics: prefix-at-offset matches, advancement is legitima
 
 test("process-start discriminator: /proc self-sample binds pid+boot+start; the macOS path is exercised through injected readers", async () => {
   const self = await sampleProcessStart(process.pid);
-  assert.ok(self.ok, `the Linux sandbox samples its own pid via /proc: ${JSON.stringify(self)}`);
-  assert.equal(self.kind, "proc");
-  assert.match(self.boot, /^[0-9a-f-]{36}$/);
-  assert.match(self.start, /^\d+$/);
+  assert.ok(self.ok, `the live process samples itself: ${JSON.stringify(self)}`);
+  if (existsSync("/proc/self/stat")) {
+    assert.equal(self.kind, "proc");
+    assert.match(self.boot, /^[0-9a-f-]{36}$/);
+    assert.match(self.start, /^\d+$/);
+  } else {
+    assert.equal(self.kind, "ps", "without /proc the ps sampler is the default (the macOS path)");
+  }
   const again = await sampleProcessStart(process.pid);
   assert.equal(again.start, self.start, "the same live process samples identically");
   const mac = await sampleProcessStart(999, {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -129,7 +129,7 @@ function feedClient(port, token) {
 }
 
 function gateHarness(t, { upstreamReply, censusRef = null } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "chiefgate-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "chiefgate-")));
   const root = join(dir, "sessions");
   mkdirSync(root, { recursive: true });
   const sessionPath = join(root, "a.jsonl");
