@@ -6,7 +6,13 @@ import { resolve } from "node:path";
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
 
-const AGENTS_BLOCK = [
+const AGENTS_BLOCK_TPL = [
+  "const AGENTS_DIR = `${homedir()}/__SEAM_AGENTS_HOST_TAIL__`;",
+  "const agentsMounts = existsSync(AGENTS_DIR)",
+  '  ? [{ hostPath: AGENTS_DIR, sandboxPath: "__SEAM_SANDBOX_HOME__/__SEAM_AGENTS_HOST_TAIL__", readonly: true }]',
+  "  : [];",
+].join("\n");
+const AGENTS_BLOCK_LIVE = [
   "const AGENTS_DIR = `${homedir()}/.pi/agent/agents`;",
   "const agentsMounts = existsSync(AGENTS_DIR)",
   '  ? [{ hostPath: AGENTS_DIR, sandboxPath: "/home/agent/.pi/agent/agents", readonly: true }]',
@@ -19,16 +25,23 @@ const surfaces = [
 ];
 
 test("both launcher surfaces carry the agents registry mount block", () => {
-  for (const [name, read] of surfaces) {
+  for (const [name, read, block] of [["template", () => readFileSync(TPL, "utf8"), AGENTS_BLOCK_TPL], ["live .sandcastle/tui.mts", () => readFileSync(LIVE, "utf8"), AGENTS_BLOCK_LIVE]]) {
     const src = read();
     assert.ok(
-      src.includes(AGENTS_BLOCK),
-      `${name} must mount the host agents registry read-only at /home/agent/.pi/agent/agents (ADR-0009): the exact 4-line block is missing — re-render ${name === "template" ? ".sandcastle/tui.mts and the golden" : "from bin/lib/tpl/tui.mts.tpl"} if this drifted`,
+      src.includes(block),
+      `${name} must mount the host agents registry read-only at the contract's agents seam (ADR-0009): the exact 4-line block is missing — re-render ${name === "template" ? ".sandcastle/tui.mts and the golden" : "from bin/lib/tpl/tui.mts.tpl"} if this drifted`,
     );
-    assert.ok(
-      !AGENTS_BLOCK.match(/__[A-Z_][A-Z0-9_]*__/),
-      "the pinned block itself must never contain a placeholder",
-    );
+    if (name === "template") {
+      assert.ok(
+        /__[A-Z_][A-Z0-9_]*__/.test(block),
+        "the template-surface block must resolve its paths through the #364 seam-contract placeholders",
+      );
+    } else {
+      assert.ok(
+        !/__[A-Z_][A-Z0-9_]*__/.test(src),
+        "the live tui.mts must be fully rendered — a surviving placeholder means the render step was skipped",
+      );
+    }
   }
 });
 

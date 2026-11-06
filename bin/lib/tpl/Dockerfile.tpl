@@ -221,16 +221,16 @@ RUN printf '%s\n' \
       '# (after the unset), so a stray default-socket server can never' \
       '# shadow this session or defeat the key-rotation remedy:' \
       '#   tmux -L pi-work kill-session -t pi-work' \
-      'if [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\"apiKey\": *\"no key required\"" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
+      'if [ -r __SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__ ] && grep -Eq "\"apiKey\": *\"no key required\"" __SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__ 2>/dev/null; then' \
       '  unset __PROVIDER_KEY_NAMES__' \
-      'elif [ -r /home/agent/workspace/.sandcastle/models.json ] && grep -Eq "\\\"apiKey\\\": *\\\"\\\$" /home/agent/workspace/.sandcastle/models.json 2>/dev/null; then' \
+      'elif [ -r __SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__ ] && grep -Eq "\\\"apiKey\\\": *\\\"\\\$" __SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__ 2>/dev/null; then' \
       '  :' \
       'else' \
-      '  echo "pi-work: /home/agent/workspace/.sandcastle/models.json is unreadable or neither proxy-shaped nor a variable-ref models file — cannot confirm the credential-proxy shape; provider-key names left as-is (re-provision or run bin/migrate-proxy-stage1.sh)" >&2' \
+      '  echo "pi-work: __SEAM_WORKSPACE__/__SEAM_MODELS_HOST_REL__ is unreadable or neither proxy-shaped nor a variable-ref models file — cannot confirm the credential-proxy shape; provider-key names left as-is (re-provision or run bin/migrate-proxy-stage1.sh)" >&2' \
       'fi' \
-      'export PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions' \
+      'export PI_CODING_AGENT_SESSION_DIR=__SEAM_WORKSPACE__/__SEAM_SESSIONS_REL__' \
       'export TERM="${TERM:-xterm-256color}"' \
-      'cd /home/agent/workspace || exit 1' \
+      'cd __SEAM_WORKSPACE__ || exit 1' \
       'if [ -n "${TMUX:-}" ]; then' \
       '  exec pi "$@"' \
       'fi' \
@@ -246,10 +246,10 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 
 RUN npm install -g __PI_CLI_PKG__
 
-RUN mkdir -p /home/agent/.pi/agent /home/agent/.sandcastle-config
+RUN mkdir -p /home/agent/.pi/agent __SEAM_CONFIG_STAGE__
 COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/sandcastle-entrypoint.sh \
- && chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi /home/agent/.sandcastle-config
+ && chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi __SEAM_CONFIG_STAGE__
 
 USER ${AGENT_UID}:${AGENT_GID}
 RUN mkdir -p /home/agent/.pi/agent

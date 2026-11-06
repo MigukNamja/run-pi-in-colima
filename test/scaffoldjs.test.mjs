@@ -22,7 +22,7 @@ function render(tpl, values = []) {
     "bash",
     [
       "-c",
-      `source ${JSON.stringify(RENDER)} && render_template "$1" "$2" "\${@:3}"`,
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "seamcontract.sh"))} && render_template "$1" "$2" "\${@:3}" $(seam_tui_render_values)`,
       "render_template",
       join(tmpdir(), `scaffoldjs-${Date.now()}-${Math.random().toString(36).slice(2)}`),
       tpl,

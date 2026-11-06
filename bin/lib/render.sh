@@ -31,7 +31,7 @@ render_template() {
 render_entrypoint() {
   local tpl_dir
   tpl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tpl"
-  render_template .sandcastle/entrypoint.sh "$tpl_dir/entrypoint.sh.tpl" \
+  render_template .sandcastle/entrypoint.sh "$tpl_dir/entrypoint.sh.tpl" "$@" \
     || die "template render failed: .sandcastle/entrypoint.sh (bin/lib/tpl/entrypoint.sh.tpl missing or corrupt?)"
   chmod 0755 .sandcastle/entrypoint.sh
 }

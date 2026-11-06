@@ -71,32 +71,32 @@ const agent: AgentProvider = {
   },
 };
 
-const SKILLS_DIR = `${homedir()}/.agents/skills`;
+const SKILLS_DIR = `${homedir()}/__SEAM_SKILLS_HOST_TAIL__`;
 const skillsMounts = existsSync(SKILLS_DIR)
-  ? [{ hostPath: SKILLS_DIR, sandboxPath: "/home/agent/.agents/skills", readonly: true }]
+  ? [{ hostPath: SKILLS_DIR, sandboxPath: "__SEAM_SANDBOX_HOME__/__SEAM_SKILLS_HOST_TAIL__", readonly: true }]
   : [];
 
-const AGENTS_DIR = `${homedir()}/.pi/agent/agents`;
+const AGENTS_DIR = `${homedir()}/__SEAM_AGENTS_HOST_TAIL__`;
 const agentsMounts = existsSync(AGENTS_DIR)
-  ? [{ hostPath: AGENTS_DIR, sandboxPath: "/home/agent/.pi/agent/agents", readonly: true }]
+  ? [{ hostPath: AGENTS_DIR, sandboxPath: "__SEAM_SANDBOX_HOME__/__SEAM_AGENTS_HOST_TAIL__", readonly: true }]
   : [];
 if (!existsSync(AGENTS_DIR)) {
   console.error("WARNING: no agent registry at ~/.pi/agent/agents — the subagent tool has nothing to dispatch, so skills that name agents (research, bug-hunter, code-review) degrade to the driving session. Remedy: author pi-shaped agent definitions there (Markdown + name/description/tools/model frontmatter) and relaunch bin/tui.sh (ADR-0009).");
 }
 
-if (!existsSync(".sandcastle/models.json")) {
-  console.error("ERROR: .sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
+if (!existsSync("__SEAM_MODELS_HOST_REL__")) {
+  console.error("ERROR: __SEAM_MODELS_HOST_REL__ missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).");
   process.exit(1);
 }
 const configMounts = [
-  { hostPath: ".sandcastle/models.json", sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true },
-  ...(existsSync(".sandcastle/advisor.json")
-    ? [{ hostPath: ".sandcastle/advisor.json", sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true }]
+  { hostPath: "__SEAM_MODELS_HOST_REL__", sandboxPath: "__SEAM_CONFIG_STAGE__/models.json", readonly: true },
+  ...(existsSync("__SEAM_ADVISOR_HOST_REL__")
+    ? [{ hostPath: "__SEAM_ADVISOR_HOST_REL__", sandboxPath: "__SEAM_CONFIG_STAGE__/advisor.json", readonly: true }]
     : []),
 ];
 
 const passthroughEnv: Record<string, string> = {
-  PI_CODING_AGENT_SESSION_DIR: "/home/agent/workspace/.sandcastle/pi-sessions",
+  PI_CODING_AGENT_SESSION_DIR: "__SEAM_WORKSPACE__/__SEAM_SESSIONS_REL__",
   PI_CLIPBOARD_OSC52: "1",
 };
 if (process.env.TERM) passthroughEnv.TERM = process.env.TERM;
@@ -114,19 +114,19 @@ const piSyncHooks = {
     onSandboxReady: [
       {
         command:
-          "if [ -d /home/agent/workspace/.sandcastle/.pi/extensions ]; then " +
+          "if [ -d __SEAM_WORKSPACE__/.sandcastle/.pi/extensions ]; then " +
           "mkdir -p /home/agent/.pi/agent && " +
           "rm -rf /home/agent/.pi/agent/extensions && " +
-          "cp -a /home/agent/workspace/.sandcastle/.pi/extensions /home/agent/.pi/agent/extensions; fi; " +
-          "for f in /home/agent/workspace/.sandcastle/.pi/agent/*.md; do " +
+          "cp -a __SEAM_WORKSPACE__/.sandcastle/.pi/extensions /home/agent/.pi/agent/extensions; fi; " +
+          "for f in __SEAM_WORKSPACE__/.sandcastle/.pi/agent/*.md; do " +
           '[ -f "$f" ] && cp -f "$f" /home/agent/.pi/agent/ 2>/dev/null; done; ' +
-          "if [ -f /home/agent/workspace/.sandcastle/.pi/agent/settings.json ]; then " +
+          "if [ -f __SEAM_WORKSPACE__/.sandcastle/.pi/agent/settings.json ]; then " +
           "mkdir -p /home/agent/.pi/agent && " +
-          "cp -f /home/agent/workspace/.sandcastle/.pi/agent/settings.json /home/agent/.pi/agent/settings.json || " +
+          "cp -f __SEAM_WORKSPACE__/.sandcastle/.pi/agent/settings.json /home/agent/.pi/agent/settings.json || " +
           'echo "WARNING: settings.json stage copy failed; container pi runs with default settings" >&2; fi; ' +
           "grep -qF 'alias tmx=' /home/agent/.bashrc 2>/dev/null || " +
           "echo \"alias tmx='tmux -L pi-work -u attach -t pi-work'\" >> /home/agent/.bashrc; " +
-          "hostname > /home/agent/workspace/.sandcastle/sandbox-id 2>/dev/null; " +
+          "hostname > __SEAM_WORKSPACE__/.sandcastle/sandbox-id 2>/dev/null; " +
           "true",
         timeoutMs: 30_000,
       },
@@ -192,9 +192,9 @@ if (herdrBroker) {
   passthroughEnv.HERDR_PANE_ID = HERDR_PANE_ID;
   passthroughEnv.HERDR_BROKER_ADDR = herdrBroker.addr;
   passthroughEnv.HERDR_BROKER_TOKEN = herdrBroker.token;
-  passthroughEnv.HERDR_CHANNEL_MARKER = "/home/agent/workspace/.sandcastle/channel-state";
+  passthroughEnv.HERDR_CHANNEL_MARKER = "__SEAM_WORKSPACE__/.sandcastle/channel-state";
   if (process.env.HERDR_FORK_DEBUG) {
-    passthroughEnv.HERDR_FORK_DEBUG = "/home/agent/workspace/.sandcastle/logs/herdr-fork.log";
+    passthroughEnv.HERDR_FORK_DEBUG = "__SEAM_WORKSPACE__/.sandcastle/logs/herdr-fork.log";
   }
 }
 
@@ -229,7 +229,7 @@ if (attachTarget) {
         "-e",
         `TERM=${process.env.TERM || "xterm-256color"}`,
         "-w",
-        "/home/agent/workspace",
+        "__SEAM_WORKSPACE__",
         attachTarget,
         ...TMUX_SOCKET_ARGS,
         "attach",

@@ -7,10 +7,10 @@
       "afklogrotate": 0,
       "afkreport": 0,
       "afkrunlog": 0,
-      "afkslice": 6,
+      "afkslice": 7,
       "afksync": 0,
       "bootstrap-store": 1,
-      "chief": 2,
+      "chief": 3,
       "clean": 2,
       "dockerignore": 0,
       "envcheck": 0,
@@ -20,7 +20,7 @@
       "imagebuild": 1,
       "init-repo": 16,
       "interactivebuild": 3,
-      "interactiveslice": 3,
+      "interactiveslice": 4,
       "keygate": 2,
       "launcherlib": 5,
       "launchers": 4,
@@ -30,6 +30,7 @@
       "pimirror": 0,
       "providerkeys": 1,
       "render": 0,
+      "seamcontract": 0,
       "secretgate": 0,
       "sentences": 0,
       "shipmanifest": 0,
@@ -55,7 +56,7 @@
         "loc_per_fn": 21
       },
       "afkslice": {
-        "loc_per_fn": 37
+        "loc_per_fn": 39
       },
       "afksync": {
         "loc_per_fn": 18
@@ -64,7 +65,7 @@
         "loc": 6
       },
       "chief": {
-        "loc_per_fn": 21
+        "loc_per_fn": 20
       },
       "clean": {
         "loc_per_fn": 38
@@ -94,7 +95,7 @@
         "loc_per_fn": 39
       },
       "interactiveslice": {
-        "loc_per_fn": 56
+        "loc_per_fn": 57
       },
       "keygate": {
         "loc_per_fn": 34
@@ -122,6 +123,9 @@
       },
       "render": {
         "loc_per_fn": 19
+      },
+      "seamcontract": {
+        "loc_per_fn": 5
       },
       "secretgate": {
         "loc_per_fn": 7
@@ -184,6 +188,10 @@
       ],
       [
         "afkslice",
+        "seamcontract"
+      ],
+      [
+        "afkslice",
         "secretgate"
       ],
       [
@@ -201,6 +209,10 @@
       [
         "chief",
         "imagebuild"
+      ],
+      [
+        "chief",
+        "seamcontract"
       ],
       [
         "clean",
@@ -297,6 +309,10 @@
       [
         "interactiveslice",
         "render"
+      ],
+      [
+        "interactiveslice",
+        "seamcontract"
       ],
       [
         "interactiveslice",

@@ -46,10 +46,10 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 
 RUN npm install -g __PI_CLI_PKG__
 
-RUN mkdir -p /home/agent/.pi/agent /home/agent/.sandcastle-config
+RUN mkdir -p /home/agent/.pi/agent __SEAM_CONFIG_STAGE__
 COPY .sandcastle/entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/sandcastle-entrypoint.sh \
- && chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi /home/agent/.sandcastle-config
+ && chown -R "$AGENT_UID:$AGENT_GID" /home/agent/.pi __SEAM_CONFIG_STAGE__
 USER ${AGENT_UID}:${AGENT_GID}
 
 WORKDIR /home/agent

@@ -10,7 +10,7 @@ const MODEL = "glm-5.3-flash";
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:fixture-afk";
-const ARGS = ["-v", `model=${MODEL}`, "-v", `model_ref=${MODEL_REF}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-v", "keys=GREENPT_API_KEY TENSORX_API_KEY", "-f", AWK];
+const ARGS = ["-v", `model=${MODEL}`, "-v", `model_ref=${MODEL_REF}`, "-v", `thinking=${THINKING}`, "-v", `image=${IMAGE}`, "-v", "keys=GREENPT_API_KEY TENSORX_API_KEY", "-v", "models_rel=.sandcastle/models.json", "-v", "advisor_rel=.sandcastle/advisor.json", "-v", "stage_dir=/home/agent/.sandcastle-config", "-f", AWK];
 
 function runPass(body) {
   const dir = mkdtempSync(join(tmpdir(), "parameterize-"));

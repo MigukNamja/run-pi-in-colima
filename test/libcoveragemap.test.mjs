@@ -39,6 +39,7 @@ const MAP = {
   "bin/lib/pimirror.sh": { mode: "direct", owner: "pimirror", note: "executes the mirror refresh with a faked docker CLI" },
   "bin/lib/providerkeys.sh": { mode: "direct", owner: "providerkeys", note: "executes pk_parse/pk_model_ref over fixture models.json" },
   "bin/lib/render.sh": { mode: "direct", owner: "render", note: "executes render_template (placeholder wiring, surviving-placeholder exit 3)" },
+  "bin/lib/seamcontract.sh": { mode: "direct", owner: "seamcontract", note: "#364: the container-boundary seam facts declare once (data emitters, per-template render values, AFK wiring values, the chief docker-run arg vector pinned byte-for-byte); the negative scan re-flags any converted consumer that re-declares a contract-owned literal" },
   "bin/lib/secretgate.sh": { mode: "direct", owner: "secretgate", note: "executes the key-shape matchers over fixture payloads" },
   "bin/lib/sentences.sh": { mode: "direct", owner: "sentences", note: "#194: direct unit tests of the module contract (was refusaltable-only, which is template-side lockstep)" },
   "bin/lib/shipmanifest.sh": { mode: "direct", owner: "shippedmanifest", note: "executes ship/verify/remove over fixture repos" },

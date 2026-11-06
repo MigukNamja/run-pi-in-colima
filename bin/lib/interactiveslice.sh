@@ -5,6 +5,7 @@ INTERACTIVESLICE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$INTERACTIVESLICE_DIR/render.sh" || return 1
 source "$INTERACTIVESLICE_DIR/pimirror.sh" || return 1
 source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1
+source "$INTERACTIVESLICE_DIR/seamcontract.sh" || return 1
 
 
 provision_herdr_fork() {
@@ -106,7 +107,7 @@ for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
 done
 
 
-ADV_STAGED=".sandcastle/advisor.json"
+ADV_STAGED="$(seam_advisor_host_rel)"
 if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
   cp -f "$HOME/.pi/agent/advisor.json" "$ADV_STAGED"
   if secret_literal_in "$ADV_STAGED" || json_apikey_literal_in "$ADV_STAGED"; then
@@ -130,6 +131,7 @@ render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
   "NPM_EXTENSIONS=$NPM_LIST" \
   "PI_CLI_PKG=$(pimirror_cli_pkg)" \
   "PROVIDER_KEY_NAMES=${PK_REQUIRED_LIST:-}" \
+  $(seam_dockerfile_render_values) \
   || die "template render failed: $DF (bin/lib/tpl/Dockerfile.tpl missing or corrupt?)"
 pimirror_stamp_append "$DF" Dockerfile.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE"
 
@@ -141,7 +143,7 @@ for gl in 'Dockerfile' 'Dockerfile.afk'; do
   grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
 done
 
-render_entrypoint
+render_entrypoint $(seam_entrypoint_render_values)
 
 if [[ -f .sandcastle/install-gh-cli.sh || -d .sandcastle/.cache/gh ]]; then
   rm -f .sandcastle/install-gh-cli.sh
@@ -164,5 +166,6 @@ render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/lib/tpl/herdr-ladder.m
 TUI_GUARD_DELETES="$(for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do printf 'delete process.env.%s;\n' "$GK"; done)"
 render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
   "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
+  $(seam_tui_render_values) \
   || die "template render failed: .sandcastle/tui.mts (bin/lib/tpl/tui.mts.tpl missing or corrupt?)"
 }

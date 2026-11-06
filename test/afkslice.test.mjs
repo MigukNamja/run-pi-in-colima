@@ -173,7 +173,7 @@ test("#127: the tpl renders to the golden through the frozen pin value (render p
   const out = join(tmpdir(), "afkslice-parity-" + process.pid + ".rendered");
   const r = spawnSync(
     "bash",
-    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "pimirror.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" && pimirror_stamp_append "${out.replace(/"/g, '\\\"')}" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`],
+    ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "pimirror.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template "${out.replace(/"/g, '\\\"')}" "${TPL.replace(/"/g, '\\\"')}" "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" $(seam_dockerfile_render_values) && pimirror_stamp_append "${out.replace(/"/g, '\\\"')}" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`],
     { encoding: "utf8" },
   );
   try {
@@ -191,8 +191,19 @@ test("#159 fresh-repo init: the phase renders .sandcastle/entrypoint.sh itself b
     assert.equal(r.status, 0, `phase must succeed on a fresh repo (no pre-existing entrypoint.sh): ${r.stderr}`);
     const epi = join(repo, ".sandcastle", "entrypoint.sh");
     assert.ok(existsSync(epi), "the phase must render .sandcastle/entrypoint.sh (hash input + Dockerfile.afk COPY source)");
-    assert.ok(readFileSync(epi).equals(readFileSync(resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl"))),
-      "rendered entrypoint.sh must equal the placeholder-free template's bytes — the interactive slice re-renders the same template later, so the hash input must not move");
+    const parity = join(tmpdir(), "afkslice-epi-parity-" + process.pid + ".rendered");
+    const rr = spawnSync(
+      "bash",
+      ["-c", `source ${JSON.stringify(resolve(ROOT, "bin", "lib", "render.sh"))} && source ${JSON.stringify(resolve(ROOT, "bin", "lib", "seamcontract.sh"))} && render_template "${parity.replace(/"/g, '\\\"')}" "${resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl").replace(/"/g, '\\\"')}" $(seam_entrypoint_render_values)`],
+      { encoding: "utf8" },
+    );
+    try {
+      assert.equal(rr.status, 0, `entrypoint parity render failed: ${rr.stderr}`);
+      assert.ok(readFileSync(epi).equals(readFileSync(parity)),
+        "rendered entrypoint.sh must equal the contract-rendered template's bytes — the interactive slice re-renders the same template later, so the hash input must not move");
+    } finally {
+      rmSync(parity, { force: true });
+    }
     assert.ok(statSync(epi).mode & 0o111, "the rendered entrypoint.sh must be executable (parity with the interactive slice's chmod 0755)");
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -274,7 +285,7 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
     assert.match(main, /import \{ existsSync, mkdirSync \} from "node:fs";/,
       "mkdirSync rides the existing node:fs import — no new dependency (#357: readFileSync left with the .env manifest read)");
     const slice = readFileSync(MODULE, "utf8");
-    assert.ok(slice.includes("'mkdirSync(resolve(import.meta.dirname, \"..\", \".sandcastle\", \"outbox\"), { recursive: true });'"),
+    assert.ok(slice.includes('"mkdirSync(resolve(import.meta.dirname, \\"..\\", $AFK_OUTBOX_MKARGS), { recursive: true });"'),
       "the pass verification must pin the creation line — a provisioned runner that loses the mkdir fails provisioning loudly, same mechanism as the mount pin");
     assert.ok(slice.includes("'import { existsSync, mkdirSync } from \"node:fs\";'"),
       "the pass verification must pin the mkdirSync import — the creation line cannot survive without it");

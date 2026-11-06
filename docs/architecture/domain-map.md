@@ -35,6 +35,8 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 
 Seven contracts. Six carry the four-section shape here; the model proxy has its folder contract and gets a link instead.
 
+The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels, the chief home and its sessions target) declare once in `bin/lib/seamcontract.sh` (ADR-0025; design record `docs/specs/container-seam-contract.md`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
+
 ### 1. Mac host → interactive sandbox container
 
 #### What crosses the seam

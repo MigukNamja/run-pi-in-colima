@@ -10,14 +10,11 @@ CHIEF_PROXY_LOG="$CHIEF_LOGS_DIR/chief-proxy.log"
 CHIEF_PROXY_MODULE="$CHIEF_ROOT/bin/lib/chief-proxy.mjs"
 CHIEF_DOCKERFILE="$CHIEF_ROOT/Dockerfile.chief"
 CHIEF_ENVF="${CHIEF_PROXY_STORE_DIR:-${HOME}/.sandcastle-secrets}/forwards.env"
-CHIEF_MODELS="${CHIEF_ROOT}/.sandcastle/models.json"
 CHIEF_IMAGE="${CHIEF_IMAGE:-sandcastle-chief:v1}"
 CHIEF_HASH_FILE="$CHIEF_STATE_DIR/image-hash"
 
 CHIEF_CONTAINER="${CHIEF_CONTAINER:-chief}"
 CHIEF_VOLUME="${CHIEF_VOLUME:-chief-home}"
-CHIEF_FM_HOME="/home/chief"
-CHIEF_SESSIONS_TARGET="/sandcastle/pi-sessions"
 CHIEF_DIAL_HOST="${CHIEF_DIAL_HOST:-192.168.5.2}"
 CHIEF_STATUS_SLA_MS="${CHIEF_STATUS_SLA_MS:-3000}"
 CHIEF_STOP_TIMEOUT_SECS="${CHIEF_STOP_TIMEOUT_SECS:-15}"
@@ -29,6 +26,12 @@ CHIEF_AUDIT_LOCK_STALE_SECS="${CHIEF_AUDIT_LOCK_STALE_SECS:-2}"
 chief_info()  { printf '%s\n' "[chief] $*"; }
 chief_warn()  { printf '%s\n' "[chief] WARNING: $*" >&2; }
 chief_die()   { printf '%s\n' "ERROR: $*" >&2; exit 1; }
+
+source "$CHIEF_ROOT/bin/lib/seamcontract.sh" \
+  || chief_die "bin/lib/seamcontract.sh missing — run bin/init-repo.sh to provision, then re-run."
+CHIEF_FM_HOME="$(seam_chief_home)"
+CHIEF_SESSIONS_TARGET="$(seam_chief_sessions_target)"
+CHIEF_MODELS="${CHIEF_ROOT}/$(seam_models_host_rel)"
 
 chief_audit_last_seq() {
   [[ -f $CHIEF_AUDIT ]] || { printf '0'; return 0; }
@@ -118,7 +121,7 @@ chief_preflight() {
 
   source "$CHIEF_ROOT/bin/lib/envcheck.sh" || chief_die "bin/lib/envcheck.sh missing — run bin/init-repo.sh to provision, then re-run."
   env_check_permissions "$CHIEF_ENVF"
-  env_require_forward "$CHIEF_ENVF" TAILSCALE_AUTHKEY
+  env_require_forward "$CHIEF_ENVF" $(seam_chief_required_forwards)
 
   CHIEF_SOCKET_PATH="${CHIEF_SOCKET_PATH:-$(chief_env_get HERDR_SOCKET_PATH)}"
   CHIEF_SOCKET_PATH="${CHIEF_SOCKET_PATH:-${HERDR_SOCKET_PATH:-}}"
@@ -159,7 +162,7 @@ chief_proxy_tokenfile="$CHIEF_STATE_DIR/proxy.token"
 chief_proxy_driver_tokenfile="$CHIEF_STATE_DIR/proxy.driver-token"
 chief_mandate_dir="$CHIEF_STATE_DIR/mandates"
 chief_mandate_ledger="$CHIEF_STATE_DIR/mandate-ledger.jsonl"
-chief_allowlist_roots="$CHIEF_ROOT/.sandcastle/pi-sessions:$HOME/.pi/agent/sessions"
+chief_allowlist_roots="$CHIEF_ROOT/$(seam_sessions_rel):$HOME/.pi/agent/sessions"
 chief_token_env=""
 chief_driver_token_env=""
 chief_run_token() {
@@ -182,7 +185,7 @@ chief_proxy_start() {
   ( export CHIEF_SOCKET_PATH="$CHIEF_SOCKET_PATH" CHIEF_AUDIT_PATH="$CHIEF_AUDIT" \
       CHIEF_TOKEN="$chief_token_env" CHIEF_DRIVER_TOKEN="$chief_driver_token_env" CHIEF_DIAL_HOST="$CHIEF_DIAL_HOST" \
       CHIEF_BIND_HOST="${CHIEF_BIND_HOST:-}" \
-      CHIEF_SESSIONS_DIR="$CHIEF_ROOT/.sandcastle/pi-sessions" \
+      CHIEF_SESSIONS_DIR="$CHIEF_ROOT/$(seam_sessions_rel)" \
       CHIEF_MANDATE_DIR="$chief_mandate_dir" CHIEF_LEDGER_PATH="$chief_mandate_ledger" \
       CHIEF_ALLOWLIST_ROOTS="$chief_allowlist_roots" \
       CHIEF_CENSUS_CMD="${CHIEF_CENSUS_CMD:-}" CHIEF_CENSUS_DEFAULT="" \
@@ -227,29 +230,10 @@ chief_container_exists() {
 }
 
 chief_docker_run_args() {
-  local args=(
-    -d --name "$CHIEF_CONTAINER"
-    --restart no
-    --log-driver json-file
-    --log-opt max-size=10m
-    --log-opt max-file=3
-    -v "$CHIEF_VOLUME:$CHIEF_FM_HOME"
-    -v "$CHIEF_ROOT/.sandcastle/pi-sessions:$CHIEF_SESSIONS_TARGET:ro"
-    -e "FM_BACKEND=herdr"
-    -e "FM_HOME=$CHIEF_FM_HOME"
-    -e "PI_CODING_AGENT_SESSION_DIR=$CHIEF_FM_HOME/pi-sessions"
-    -e "HERDR_ENV=1"
-    -e "HERDR_BROKER_ADDR=$CHIEF_DIAL_HOST:$(cat "$chief_proxy_portfile")"
-    -e "HERDR_BROKER_TOKEN=$chief_token_env"
-    -e "CHIEF_PROXY_HOST=$CHIEF_DIAL_HOST"
-    -e "CHIEF_PROXY_PORT=$(cat "$chief_proxy_portfile")"
-    -e "CHIEF_DRIVER_TOKEN=$chief_driver_token_env"
-    -e "TAILSCALE_AUTHKEY=$(chief_env_get TAILSCALE_AUTHKEY)"
-    -e "CHIEF_FORCE_RESEED=${chief_force_reseed:-0}"
-    -v "$CHIEF_MODELS:$CHIEF_FM_HOME/.pi/agent/models.json:ro"
-  )
-  args+=("$CHIEF_IMAGE")
-  printf '%s\n' "${args[@]}"
+  seam_chief_run_args \
+    "$CHIEF_ROOT" "$CHIEF_CONTAINER" "$CHIEF_IMAGE" "$CHIEF_VOLUME" "$CHIEF_DIAL_HOST" \
+    "$(cat "$chief_proxy_portfile")" "$chief_token_env" "$chief_driver_token_env" \
+    "${chief_force_reseed:-0}" "$(chief_env_get "$(seam_chief_required_forwards)")"
 }
 
 chief_start_liveness_gate() {
@@ -383,7 +367,7 @@ chief_pin_firstmate_ref() {
 }
 
 chief_tailnet_probe() {
-  CHIEF_CONTAINER="$CHIEF_CONTAINER" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
+  CHIEF_CONTAINER="$CHIEF_CONTAINER" CHIEF_FM_HOME="$CHIEF_FM_HOME" CHIEF_STATUS_SLA_MS="$CHIEF_STATUS_SLA_MS" \
     node --input-type=module -e '
       const { execFileSync } = await import("node:child_process");
       try {
@@ -392,7 +376,7 @@ chief_tailnet_probe() {
         if (state === "Running" && online === "true") process.stdout.write(JSON.stringify({ ok: true, reason: "" }));
         else if (state === "Running") process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet: backend running but node not online (control plane / DERP unreachable?)" }));
         else if (state === "unknown") process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet: ts-trial could not read tailscale state (daemon down? unsupervised — restart via bin/chief.sh restart)" }));
-        else process.stdout.write(JSON.stringify({ ok: false, reason: `tailnet: not joined (BackendState=${state}) — see /home/chief/.tailscale/up.log in the container` }));
+        else process.stdout.write(JSON.stringify({ ok: false, reason: `tailnet: not joined (BackendState=${state}) — see ${process.env.CHIEF_FM_HOME}/.tailscale/up.log in the container` }));
       } catch (e) {
         const msg = String(e?.stdout || e?.stderr || e?.message || e);
         if (/not found|unknown command|no such file/i.test(msg)) process.stdout.write(JSON.stringify({ ok: false, reason: "tailnet: ts-trial missing in image — re-pin/rebuild via bin/chief.sh restart" }));
@@ -431,7 +415,7 @@ chief_ref_drift_probe() {
       const write = (o) => process.stdout.write(JSON.stringify(o));
       const sla = Number(process.env.CHIEF_STATUS_SLA_MS) || 3000;
       const container = process.env.CHIEF_CONTAINER;
-      const fmHome = process.env.CHIEF_FM_HOME || "/home/chief";
+      const fmHome = process.env.CHIEF_FM_HOME;
       const label = "chief.firstmate-ref";
       const shaOk = (s) => /^[0-9a-f]{40}$/.test(s) || /^[0-9a-f]{64}$/.test(s);
       const short = (s) => String(s).slice(0, 7);
