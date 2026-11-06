@@ -152,6 +152,11 @@ test("#366 bash selection takes the first candidate that CAN TRACE, and refuses 
       "no candidate can trace must be a refusal, not a silent fall-through to one that cannot",
     );
     assert.equal(call("bashcov_first_bash", old41, good52).stdout.trim(), old41, "the fallback for a 3.2-only host is the first that exists, so the suite still runs");
+    assert.equal(
+      call("bashcov_first_bash", old32, old41).stdout.trim(),
+      old32,
+      "when nothing can trace, the fallback still runs the command — honest silence beats refusing to run the suite at all",
+    );
     assert.equal(call("bashcov_select_bash", join(dir, "absent"), good52).stdout.trim(), good52, "a candidate that does not exist is skipped, not an error");
   } finally {
     rmSync(dir, { recursive: true, force: true });

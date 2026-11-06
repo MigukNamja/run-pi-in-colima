@@ -255,6 +255,19 @@ test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)"
       unsetHome === undefined || unsetHome.startsWith("/"),
       `an unset HOME must not read as ./ — a stray .local/bin/gitleaks in the cwd is not an install (got ${unsetHome})`,
     );
+    const cwd = process.cwd();
+    mkdirSync(join(dir, ".local", "bin"), { recursive: true });
+    writeFileSync(join(dir, ".local", "bin", "gitleaks"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    process.chdir(dir);
+    try {
+      assert.notEqual(
+        resolveGitleaks({ ...process.env, GITLEAKS_BIN: "", HOME: "", PATH: "/usr/bin:/bin" }),
+        ".local/bin/gitleaks",
+        "planting the relative path in the cwd makes the unset-HOME bug observable on any host — this is the assertion that fails if the join(\"\", …) candidate comes back",
+      );
+    } finally {
+      process.chdir(cwd);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
