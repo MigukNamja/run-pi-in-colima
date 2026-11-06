@@ -17,9 +17,20 @@ done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 REAL_BASH=""
-for cand in /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash; do
-  if [[ -x "$cand" ]]; then REAL_BASH="$cand"; break; fi
+FALLBACK_BASH=""
+for cand in ${BASHCOV_BASH:-} /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash; do
+  [[ -n "$cand" && -x "$cand" ]] || continue
+  [[ -n "$FALLBACK_BASH" ]] || FALLBACK_BASH="$cand"
+  ver="$("$cand" -c 'printf %s.%s "${BASH_VERSINFO[0]:-0}" "${BASH_VERSINFO[1]:-0}"' 2>/dev/null)" || continue
+  major="${ver%%.*}"
+  minor="${ver#*.}"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || continue
+  if [[ "$major" -gt 4 ]] || { [[ "$major" -eq 4 ]] && [[ "$minor" -ge 2 ]]; }; then
+    REAL_BASH="$cand"
+    break
+  fi
 done
+[[ -n "$REAL_BASH" ]] || REAL_BASH="$FALLBACK_BASH"
 [[ -n "$REAL_BASH" ]] || die "no real bash found (/bin/bash, /usr/bin/bash, /usr/local/bin/bash, /opt/homebrew/bin/bash)"
 
 TRACE_DIR="$OUT/trace"
