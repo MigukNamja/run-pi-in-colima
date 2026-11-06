@@ -116,6 +116,23 @@ function writeFixture(dir) {
   return { fakePiPath, piLog };
 }
 
+function endAfterReply(child, seen, pattern, deadlineMs = 10000) {
+  child.stdin.on("error", () => {});
+  const started = Date.now();
+  const poll = setInterval(() => {
+    if (pattern.test(seen())) {
+      clearInterval(poll);
+      child.stdin.end();
+      return;
+    }
+    if (Date.now() - started > deadlineMs) {
+      clearInterval(poll);
+      child.stdin.end();
+    }
+  }, 10);
+  child.once("exit", () => clearInterval(poll));
+}
+
 function startDriver(dir, extraEnv = {}) {
   const socket = join(dir, "drv.sock");
   const { fakePiPath, piLog } = writeFixture(dir);
@@ -571,7 +588,7 @@ test("client verb: raw pipe bridging — frames in, records out (the chief.sh rp
     child.stderr.on("data", (d) => (err += d));
     child.once("exit", (code) => resolve({ code, out, err }));
     child.stdin.write('{"id":"via-client","type":"get_state"}\n');
-    setTimeout(() => child.stdin.end(), 300);
+    endAfterReply(child, () => out, /"id":"via-client"/);
   });
   assert.equal(r.code, 0, `client verb stderr: ${r.err}`);
   assert.match(r.out, /"id":"via-client"/);
@@ -596,7 +613,7 @@ test("stdin EOF from a client verb is a disconnect, not pi's shutdown (A1.4.1, t
       child.stderr.on("data", (d) => (err += d));
       child.once("exit", (code, signal) => resolve({ code, signal, out, err }));
       child.stdin.write(`{"id":"${id}","type":"get_state"}\n`);
-      setTimeout(() => child.stdin.end(), 200);
+      endAfterReply(child, () => out, new RegExp(`"id":"${id}"`));
     });
   const first = await oneShot("one-shot");
   assert.match(
