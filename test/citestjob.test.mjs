@@ -30,6 +30,23 @@ const PASSED =
   "ok 371 - \\#119: the fixture-file allowlist tolerates only the dummy token literals";
 const SKIPPED =
   "ok 371 - \\#119: the fixture-file allowlist tolerates only the dummy token literals # SKIP gitleaks not installed — the secret-scan CI workflow runs this check for real";
+const AFKDOCTOR_STANZA =
+  "ok 372 - the opt-in E2E stanza skips with a named reason and exit 0 # SKIP skip: launchctl unavailable — the E2E stanza needs a real scheduler host with a running docker (colima)";
+
+function runWithSkips(skipLines) {
+  return `TAP version 13
+ok 370 - context-file check migrates onto the word-bounded token matcher (#62)
+${PASSED}
+${skipLines.join("\n")}
+# tests ${394 + skipLines.length}
+# suites 0
+# pass 394
+# fail 0
+# cancelled 0
+# skipped ${skipLines.length}
+# todo 0
+`;
+}
 
 function verdict(log) {
   const dir = mkdtempSync(join(tmpdir(), "suitelog-"));
@@ -58,6 +75,36 @@ test("the verdict refuses a run whose bite test skipped, and says why", () => {
   assert.notEqual(r.status, 0, "a skipped bite test must not pass this job");
   assert.match(r.stderr, /skipped/i, "the reason must name the skip");
   assert.match(r.stderr, /gitleaks not installed/, "and quote the skip's own line");
+});
+
+test("the verdict tolerates exactly one by-design skip: the #355 afkdoctor opt-in stanza", () => {
+  const r = verdict(runWithSkips([AFKDOCTOR_STANZA]));
+  assert.equal(r.status, 0, `the stanza's named-reason skip is by design (scheduler-only E2E); got ${r.status}: ${r.stderr}`);
+  assert.match(r.stdout, /only the by-design opt-in skip ran/, "the verdict must say what it tolerated");
+});
+
+test("the verdict refuses any other skip alongside the tolerated stanza, and names the foreign one", () => {
+  const foreign = "ok 373 - some other guard # SKIP docker unavailable";
+  const r = verdict(runWithSkips([AFKDOCTOR_STANZA, foreign]));
+  assert.notEqual(r.status, 0, "a foreign skip must not ride in behind the tolerated one");
+  assert.match(r.stderr, /some other guard/, "the foreign skip's own line must surface");
+  assert.ok(!r.stderr.includes("opt-in E2E stanza"), "the tolerated stanza must not be reported as a refusal");
+});
+
+test("the verdict is fail-closed about a summary that counts skips the log never details", () => {
+  const log = `TAP version 13
+${PASSED}
+# tests 394
+# suites 0
+# pass 393
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+`;
+  const r = verdict(log);
+  assert.notEqual(r.status, 0, "a counted-but-undetailed skip must not pass");
+  assert.match(r.stderr, /no skip line was found/, "the mismatch must be named");
 });
 
 test("the verdict refuses a run that never reached the bite test", () => {
