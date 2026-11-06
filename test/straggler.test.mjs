@@ -183,6 +183,47 @@ test("#260 straggler: an all-zeros before (new branch) degrades to the single pu
 });
 
 
+test("#366 a hold label keeps a landed-but-open issue open — three reopens closed by this check were three too many", () => {
+  const { dir, git } = makeRepo();
+  try {
+    const base = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "#366: follow-up work on a ticket the human wants held");
+    const head = git("rev-parse", "HEAD");
+    const gh = makeGhStub(dir, {});
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
+const fs = require("fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.STRAGGLER_RECORD, JSON.stringify(args) + "\\n");
+if (args[0] === "issue" && args[1] === "view") {
+  process.stdout.write(process.env.STRAGGLER_VIEW + "\\n");
+  process.exit(0);
+}
+if (args[0] === "issue" && args[1] === "close") process.exit(0);
+process.stderr.write("fake gh: unexpected call " + JSON.stringify(args) + "\\n");
+process.exit(2);
+`, { mode: 0o755 });
+    for (const [view, closes] of [
+      ["OPEN do-not-close", 0],
+      ["OPEN needs-triage hold", 0],
+      ["OPEN ready-for-agent", 1],
+    ]) {
+      writeFileSync(gh.record, "");
+      const r = runScript(dir, base, head, { ...gh.env, STRAGGLER_VIEW: view });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(closeCalls(gh.record).length, closes, `${JSON.stringify(view)}: ${closes} close call(s) expected`);
+      if (closes === 0) assert.match(r.stderr, /#366 held — a hold label/, `${JSON.stringify(view)} must log the hold, not a mystery skip`);
+    }
+    writeFileSync(gh.record, "");
+    const r = runScript(dir, base, head, { ...gh.env, STRAGGLER_VIEW: "OPEN do-not-close" });
+    assert.equal(r.status, 0, r.stderr);
+    const views = calls(gh.record).filter((c) => c[0] === "issue" && c[1] === "view");
+    assert.equal(views.length, 1, "state and labels ride ONE view call — a second lookup doubles the API traffic for a label nobody usually sets");
+    assert.ok(views[0].includes("state,labels"), `the single view asks for both (got ${JSON.stringify(views[0])})`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#260 straggler workflow: push-to-main trigger, issues:write on the default token, never fails the run", () => {
   const names = readdirSync(WORKFLOWS).sort();
   assert.ok(names.includes("straggler-close.yml"), "the workflow file exists");

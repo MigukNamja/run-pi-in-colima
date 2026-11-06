@@ -8,6 +8,18 @@ MAX_SCAN=200
 
 log() { printf '%s\n' "straggler: $*" >&2; }
 
+HOLD_LABELS=" do-not-close hold "
+
+holds() {
+  local label
+  for label in $1; do
+    case "$HOLD_LABELS" in
+      *" $label "*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 if [[ -z "$AFTER" ]]; then
   log "no head sha given — nothing to scan"
   exit 0
@@ -43,20 +55,27 @@ $num"
   esac
 done
 
-closed=0 failed=0
+closed=0 failed=0 held=0
 while IFS= read -r num; do
   [[ -n "$num" ]] || continue
   sha="${FIRST_SHA[$num]}"
   sha7="$(git rev-parse --short "$sha" 2>/dev/null)" || sha7="${sha:0:7}"
   k="${COUNT[$num]}"
   [[ "$k" -eq 1 ]] && word="commit" || word="commits"
-  state="$(gh issue view "$num" --json state --jq .state 2>/dev/null)" || state=""
+  meta="$(gh issue view "$num" --json state,labels --jq '(.state + " " + ([.labels[].name] | join(" ")))' 2>/dev/null)" || meta=""
+  state="${meta%% *}"
+  labels="${meta#* }"
   if [[ "$state" == "CLOSED" ]]; then
     log "#$num already closed — skipped (idempotent re-push)"
     continue
   fi
   if [[ "$state" != "OPEN" ]]; then
     log "#$num: tracker state unavailable ('${state:-none}') — leaving it open for the next landing"
+    continue
+  fi
+  if [[ -n "$labels" ]] && holds "$labels"; then
+    log "#$num held — a hold label (${HOLD_LABELS% }) says leave it open; every later landing honors it the same way"
+    held=$((held + 1))
     continue
   fi
   if gh issue close "$num" --comment "Closed on merge: $k $word with \`#$num:\` subjects reached main at $sha7 (push-straggler check, #260 — a close must imply merged)."; then
@@ -68,5 +87,5 @@ while IFS= read -r num; do
   fi
 done <<<"$order"
 
-log "done — closed $closed, failed $failed (failures never fail the workflow; the next push retries)"
+log "done — closed $closed, failed $failed, held $held (failures never fail the workflow; the next push retries)"
 exit 0

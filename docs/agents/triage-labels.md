@@ -18,6 +18,14 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 The five rows above are a translation table: each exists because a triage skill says "apply the <role> label." Repo-specific states that no triage skill produces live outside that table, in this section. Same precedent as the `wayfinder:*` family (`docs/agents/issue-tracker.md`) and `Sandcastle`. A triage round never applies these labels as an outcome — it inherits or honors them.
 
+### `do-not-close` (and its alias `hold`) — the close-implies-merged check must leave this ticket open
+
+The push-straggler check (`.github/scripts/straggler-close.sh`, #260) closes any open issue whose `#<n>:` commit subjects land on `main`. That is right for landed work and wrong for a ticket deliberately kept open across follow-up commits — a vertical slice awaiting a retro, a ticket whose acceptance evidence is still arriving. Without the label, the check overrode an explicit human hold three times on #366, each reopen closed within the hour.
+
+- **Which one to apply.** Either name works; `do-not-close` says the rule, `hold` is the shorthand. Both are honored, nothing else is.
+- **Agent rules.** A triage round may APPLY this label when the ticket's own text says it stays open past its next landing (the human's words, quoted). It may REMOVE it only when that condition is gone — the retro done, the evidence landed — and the removal comment names what satisfied it. A close-implies-merged skip is never a reason in itself to remove the label.
+- **What it does not do.** It never blocks work, never affects the AFK queue, and never changes the `#<n>:` subject convention: the commits still land and are still attributed; only the automatic close is withheld.
+
 ### `waiting-on-upstream` — parked: no local work; outcome gated by another repo's response
 
 For tickets whose deliverable is complete and whose next event belongs to an external repo (typically `earendil-works/pi`, which this repo consumes). Deliberately not a canonical role: `ready-for-human` would ping the human for work that doesn't exist, and `wontfix` would resolve the ticket on upstream silence, which is not a decline. Genuine human work stays `ready-for-human` — this label never sweeps those.

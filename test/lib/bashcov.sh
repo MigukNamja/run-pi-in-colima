@@ -16,10 +16,11 @@ done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-REAL_BASH=""
-for cand in /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash; do
-  if [[ -x "$cand" ]]; then REAL_BASH="$cand"; break; fi
-done
+source "$ROOT/test/lib/bashcov-select.sh"
+
+CANDIDATES=("${BASHCOV_BASH:-}" /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash)
+REAL_BASH="$(bashcov_select_bash ${CANDIDATES[@]+"${CANDIDATES[@]}"})" || REAL_BASH=""
+[[ -n "$REAL_BASH" ]] || REAL_BASH="$(bashcov_first_bash ${CANDIDATES[@]+"${CANDIDATES[@]}"})" || REAL_BASH=""
 [[ -n "$REAL_BASH" ]] || die "no real bash found (/bin/bash, /usr/bin/bash, /usr/local/bin/bash, /opt/homebrew/bin/bash)"
 
 TRACE_DIR="$OUT/trace"

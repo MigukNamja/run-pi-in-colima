@@ -13,6 +13,14 @@ const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const MODELS = resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh");
 const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 
+function resolveGitleaks(env = process.env) {
+  if (env.GITLEAKS_BIN) return env.GITLEAKS_BIN;
+  const onPath = spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8", env }).stdout?.trim();
+  const fixed = ["/opt/homebrew/bin/gitleaks", "/usr/local/bin/gitleaks", "/usr/bin/gitleaks"];
+  if (env.HOME) fixed.push(join(env.HOME, ".local/bin/gitleaks"));
+  return [onPath, ...fixed].filter(Boolean).find((p) => existsSync(p));
+}
+
 function literalIn(content) {
   const dir = mkdirSync(join(tmpdir(), "secretgate-"), { recursive: true });
   const f = join(dir, "generated.mts");
@@ -227,10 +235,46 @@ test("migration semantics: the old sk-{20} false positive is now prose; real tok
   assert.equal(ghp.status, 0, "a word-bounded ghp_ token must be caught (broader than the old sk-only check)");
 });
 
+test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gitleaks-path-"));
+  try {
+    const stub = join(dir, "gitleaks");
+    writeFileSync(stub, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    assert.equal(
+      resolveGitleaks({ ...process.env, GITLEAKS_BIN: "", HOME: join(dir, "home"), PATH: `${dir}:/usr/bin:/bin` }),
+      stub,
+      "PATH decides first — the Homebrew prefix differs by arch and the version-managed shim lives in a path no fixed list knows",
+    );
+    assert.equal(
+      resolveGitleaks({ ...process.env, GITLEAKS_BIN: "/opt/homebrew/bin/gitleaks", HOME: dir }),
+      "/opt/homebrew/bin/gitleaks",
+      "an explicit GITLEAKS_BIN wins outright, whatever PATH says",
+    );
+    const unsetHome = resolveGitleaks({ ...process.env, GITLEAKS_BIN: "", HOME: "", PATH: "/usr/bin:/bin" });
+    assert.ok(
+      unsetHome === undefined || unsetHome.startsWith("/"),
+      `an unset HOME must not read as ./ — a stray .local/bin/gitleaks in the cwd is not an install (got ${unsetHome})`,
+    );
+    const cwd = process.cwd();
+    mkdirSync(join(dir, ".local", "bin"), { recursive: true });
+    writeFileSync(join(dir, ".local", "bin", "gitleaks"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    process.chdir(dir);
+    try {
+      assert.notEqual(
+        resolveGitleaks({ ...process.env, GITLEAKS_BIN: "", HOME: "", PATH: "/usr/bin:/bin" }),
+        ".local/bin/gitleaks",
+        "planting the relative path in the cwd makes the unset-HOME bug observable on any host — this is the assertion that fails if the join(\"\", …) candidate comes back",
+      );
+    } finally {
+      process.chdir(cwd);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#119: the fixture-file allowlist tolerates only the dummy token literals", (t) => {
-  const GITLEAKS = process.env.GITLEAKS_BIN ||
-    ["/usr/local/bin/gitleaks", "/usr/bin/gitleaks", join(process.env.HOME ?? "", ".local/bin/gitleaks")]
-      .find((p) => p && existsSync(p));
+  const GITLEAKS = resolveGitleaks();
   if (!GITLEAKS) {
     t.skip("gitleaks not installed — the secret-scan CI workflow runs this check for real");
     return;
