@@ -6,10 +6,7 @@ source "$PROVIDERKEYS_DIR/envcheck.sh"
 PK_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL"
 PK_BLESSED_LITERAL="ollama"
 
-PK_KEY_DEST=".sandcastle/.env (the stage-1 migration then moves it into the store)"
-if env_proxy_store_live; then
-  PK_KEY_DEST="$(env_proxy_store_dir)/provider-keys.env"
-fi
+PK_KEY_DEST="$(env_proxy_store_dir)/provider-keys.env (bin/bootstrap-store.sh writes it; bin/migrate-proxy-stage1.sh migrates an old .sandcastle/.env)"
 
 PK_REF_CHARSET='^[A-Za-z0-9._:@/-]+$'
 PK_PROVIDER_NAME_CHARSET='^[A-Za-z0-9._:@-]+$'

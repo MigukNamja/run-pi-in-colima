@@ -34,3 +34,7 @@ This puts a secret at rest on the host that previously lived only in memory. It 
 - `proxy.token` joins the start-time state trio (`proxy.pid`, `proxy.port`, `proxy.token`); launcher tests pin the whole fail-closed matrix — missing, unusable, stale/refused tokens each read DEGRADED naming `report-channel`, and only an authenticated in-SLA census-ok reply reads UP.
 - The GLOSSARY **chief token** entry's "never written to disk" and "status holds NO copy" statements are obsolete as of this ADR; the entry now records the persisted probe copy.
 - A leaked `proxy.token` is handled by `bin/chief.sh restart` (re-keys; the old copy authenticates to nothing) — the same remediation story as the container env credential it mirrors.
+
+## Amendment (2026-11-05, #357): the 0600 precedent now cites the store
+
+The probe token's 0600-in-gitignored-state posture originally cited `.sandcastle/.env` as the keystore precedent; that file is deleted and the precedent is the credential-proxy store (ADR-0020: host-side secrets live 0600 outside the repo). The token's own home (`.sandcastle/chief/`) is unchanged.

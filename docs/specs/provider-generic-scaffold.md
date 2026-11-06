@@ -68,23 +68,20 @@ The result: a user with any non-empty provider set gets a sandbox where the refe
 
 ### 4.2 Keyless providers and credentials
 
-- **The keyless sentinel is the literal string `"no key required"`** in a provider's `apiKey`, and nothing else: not name-equality, not a `baseUrl` rule, not a scaffold-side declaration. A keyless provider is copied verbatim, contributes **nothing** to the required set, `.env.example` and the launcher guard lists, and is reported as keyless. The README carries the spelling.
+- **The keyless sentinel is the literal string `"no key required"`** in a provider's `apiKey`, and nothing else: not name-equality, not a `baseUrl` rule, not a scaffold-side declaration. A keyless provider is copied verbatim, contributes **nothing** to the required set or the launcher guard lists, and is reported as keyless. The README carries the spelling.
 - pi's own documented dummy (`"apiKey": "ollama"`) is **refused**, with the exact replacement named and a paste-ready `jq` command in the report.
 - **`!command` credentials are refused.** Measured: the command runs once per request, uncached, inside the container, where 1Password/Keychain and host paths do not exist. The message says what to do instead.
 - **An empty string gets its own message**: it makes pi reject the entire `models.json` (`invalid_state`, zero models), which is a different failure from one missing provider.
 - **An absent `apiKey` is soft**: copied verbatim, never fatal, reported as *no credential declared* with both readings spelled out.
-- Required names come **only** from declared `${…}` references in the copied providers. A name that is declared but missing from `.env` is a missing key, never a keyless provider.
+- Required names come **only** from declared `${…}` references in the copied providers. A name whose value is missing from the store's `provider-keys.env` is a missing key, never a keyless provider.
 - The provider set is **parsed once** into `required` / `keyless` / `no_credential` / `violations`, in one structural module (`bin/lib/providerkeys.sh`, node — already required everywhere; jq stays installer-only). The existing provider-blind grep (`json_apikey_literal_in`) survives only for `advisor.json`'s warn site and does not become dead code; the *secret-shape matcher* glossary entry is corrected to say that this file now dies structurally, not by grep.
 
 ### 4.3 The key gate
 
-- **Required key names are derived, not written down:** one name per copied provider that declares a reference, in provider order, deduped, **plus `GH_TOKEN` checked separately** with byte-identical wording. The derivation replaces every hardcoded list; `envcheck.sh` keeps classification, refusal and parsing, and gains an optional provider label for attribution.
+- **Required key names are derived, not written down:** one name per copied provider that declares a reference, in provider order, deduped, **plus `GH_TOKEN` checked separately**. The derivation replaces every hardcoded list; `envcheck.sh` keeps classification, refusal and parsing, and gains an optional provider label for attribution. *(#357: the values live in the credential-proxy store's `provider-keys.env` — ADR-0020 — and `.env`/`.env.example` are deleted.)*
 - **The naming rule is a function of the provider name: `<PROVIDER>_API_KEY`, exactly.** The declared reference's stem is compared ignoring case and `_`/`-`/`.`; a non-canonical reference **fails loudly** and the user fixes `models.json` (the installer never rewrites it); **duplicate names are refused**, so provider→key stays injective. A `${GH_TOKEN}` used as a provider key is refused by the same rule.
-- `models.json` is validated **before** `.env` is gated.
-- `.env.example` gains generated provider lines **above** the `GH_TOKEN=` anchor, leaving `envexample.sh` untouched.
-- **Both launchers assert three-way equality**: `canonical(provider names) == declared references == baked guard names`. The guard list's three hardcodings collapse to one derivation, so only real keys are scrubbed from the sandbox's process environment.
-- **`.env` stays write-once** and is `chmod 600` every run. Missing keys are **reported and left**, with the exact line and a paste-ready command; all missing keys are named in **one** refusal, which runs before provisioning and which `--yes` does not bypass; `GH_TOKEN`'s wording stays separate and byte-identical; a stale key for a removed provider is reported and left, never deleted.
-- `.env.example` is rewritten every run, so new provider lines appear on their own.
+- `models.json` is validated **before** the store gate runs.
+- **The launchers assert two-way equality**: `canonical(provider names) == declared references`. The launcher preflight takes no key-name arguments; it validates the store and the forward vocabulary (`GH_TOKEN` required).
 
 ### 4.4 Model references
 

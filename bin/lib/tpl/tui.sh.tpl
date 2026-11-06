@@ -10,10 +10,22 @@ source bin/lib/herdrrelease.sh 2>/dev/null \
 source bin/lib/launcherlib.sh 2>/dev/null \
   || { echo "ERROR: bin/lib/launcherlib.sh missing — __SENT_REINIT_SHIPS_LIBS__" >&2; exit 1; }
 
-launcher_parse_args "attach sep" "$@"
+launcher_parse_args "attach sep probe" "$@"
+
+if [[ $PROBE -eq 1 ]]; then
+  if [[ ${#ARGS[@]} -eq 0 && $NAME_GIVEN -eq 0 && $ATTACH -eq 0 ]]; then
+    launcher_stage_name join
+    launcher_preflight
+    env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
+    printf '%s\n' "TUI preflight: OK"
+    exit 0
+  fi
+  { printf '%s\n' "ERROR: the preflight probe combines with nothing — re-run ./bin/tui.sh --preflight alone; --name and --attach belong to a real launch." >&2; exit 1; }
+fi
+
 launcher_stage_name join
 
-launcher_preflight __PROVIDER_KEY_NAMES__
+launcher_preflight
 env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
 
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile

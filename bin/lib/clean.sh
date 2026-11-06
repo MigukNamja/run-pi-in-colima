@@ -54,19 +54,18 @@ phase_clean() {
   grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
   if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
     if [[ -t 0 ]]; then
-      warn "--clean deletes .sandcastle/ (including .env keys and pi-sessions/ history — NOT recoverable)"
+      warn "--clean deletes .sandcastle/ (including pi-sessions/ history — NOT recoverable)"
       warn "          and removes the @ai-hero/sandcastle, tsx, zod devDependencies."
       printf 'Type "uninstall" to proceed, anything else to abort: '
       read -r REPLY
       [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; return 0; }
     else
-      die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/)."
+      die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. pi-sessions/)."
     fi
   fi
   info "Uninstalling the sandcastle scaffold from ${REPO}…"
   CLEAN_FAILED=0
   if [[ -d .sandcastle ]]; then
-    [[ -s .sandcastle/.env ]] && warn ".sandcastle/.env is being deleted — if you pasted a dedicated GreenPT key into it, it is gone (retrieve it from your records)."
     [[ -d .sandcastle/pi-sessions ]] && warn ".sandcastle/pi-sessions/ is being deleted — sandbox session history (-c / -r) is not recoverable."
     rm -rf .sandcastle
     info "removed .sandcastle/"

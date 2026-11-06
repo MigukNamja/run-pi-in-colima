@@ -44,3 +44,5 @@ docs/specs/*.html
 # the link past the `node_modules/` pattern — the slashless note at the top is
 # the #353 treatment every directory entry in this file now gets.
 node_modules
+
+.sandcastle/.env

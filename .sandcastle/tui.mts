@@ -8,7 +8,7 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { isSessionWorking, sessionsDir } from "./herdr-working.mjs";
 import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
-import { parseEnvText, startProxyLifecycle } from "./proxylifecycle.mjs";
+import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
@@ -254,8 +254,8 @@ const tsWarn = (line: string) => {
   console.error(`WARNING: Tailscale is DEGRADED in this sandbox — tailnet access is absent (${line}).`);
   console.error("  The sandbox itself works; only tailnet peers are unreachable (no 100.x interface).");
   console.error("  Recovery: add a fresh REUSABLE, EPHEMERAL tag:sandbox-agent-tag key as TAILSCALE_AUTHKEY=<key> to");
-  console.error("  the store's forwards.env (~/.sandcastle-secrets/forwards.env, 0600 — the ADR-0020 store; in proxy");
-  console.error("  mode the repo's env manifest stays names-only), then relaunch bin/tui.sh.");
+  console.error("  the store's forwards.env (~/.sandcastle-secrets/forwards.env, 0600 — the ADR-0020 store), then");
+  console.error("  relaunch bin/tui.sh.");
   console.error("  If the status line shows an auth/key error, the key may be expired, single-use (already consumed), or wrong-tagged.");
 };
 let tsPoller: ReturnType<typeof setTimeout> | undefined;
@@ -270,16 +270,12 @@ const tsPoll = () => {
 try { rmSync(TS_STATUS_FILE, { force: true }); } catch {  }
 tsPoll();
 
-const envManifestPath = join(dirname(fileURLToPath(import.meta.url)), ".env");
-if (!existsSync(envManifestPath)) {
-  console.error("ERROR: .sandcastle/.env missing — the names-only credential manifest is required launch input in proxy mode; run bash test/e2e/flip-wizard.sh or bin/init-repo.sh, then relaunch bin/tui.sh.");
+const FORWARDS = await loadForwards();
+if (!Object.keys(FORWARDS).length) {
+  console.error("ERROR: no forwards in the credential-proxy store (" + join(process.env.RPI_PROXY_STORE_DIR ?? DEFAULT_STORE_DIR, "forwards.env") + ") — the store is the one credential source (ADR-0020); run bin/bootstrap-store.sh (fresh host) or bin/migrate-proxy-stage1.sh (an old .sandcastle/.env), then relaunch bin/tui.sh.");
   process.exit(1);
 }
-const FORWARDS = await loadForwards();
-const proxyPlan = planEnv({ declared: Object.keys(parseEnvText(readFileSync(envManifestPath, "utf8"))), forwards: FORWARDS });
-if (proxyPlan.undeclared.length) {
-  console.error("credential-proxy: dropping " + proxyPlan.undeclared.join(", ") + " from the injection — supplied by the store but not declared in .sandcastle/.env; add NAME= lines to the manifest or remove them from the store's forwards.env");
-}
+const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
 const proxyLifecycle = await startProxyLifecycle();
 const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
 for (const name of proxyPlan.toDelete) delete process.env[name];

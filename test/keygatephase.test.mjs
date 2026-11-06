@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -15,16 +15,31 @@ const HOST = {
   },
 };
 
-function fixtureRepo({ host = HOST, env = null, example = null, tuiRef = null, baseline = null } = {}) {
+function fixtureRepo({ host = HOST, env = null, example = null, tuiRef = null, baseline = null, store = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "keygate-"));
   const home = join(dir, "pihome");
   mkdirSync(join(home, ".pi", "agent"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify(host, null, 2) + "\n");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+  copyFileSync(resolve(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
+  copyFileSync(resolve(ROOT, ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
   if (env !== null) writeFileSync(join(dir, ".sandcastle", ".env"), env);
   if (example !== null) writeFileSync(join(dir, ".sandcastle", ".env.example"), example);
   if (tuiRef !== null) writeFileSync(join(dir, ".sandcastle", "tui.mts"), `const MODEL_REF = "${tuiRef}";\n`);
   if (baseline !== null) writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify(baseline, null, 2) + "\n");
+  if (store !== null) {
+    const storeDir = join(home, ".sandcastle-secrets");
+    mkdirSync(storeDir, { recursive: true });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(store.providers ?? { version: 1, providers: { greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY" } } }, null, 2) + "\n");
+    if (store.keys !== null) {
+      writeFileSync(join(storeDir, "provider-keys.env"), store.keys ?? "GREENPT_API_KEY=real-key-material-1\n");
+      chmodSync(join(storeDir, "provider-keys.env"), 0o600);
+    }
+    if (store.forwards !== null) {
+      writeFileSync(join(storeDir, "forwards.env"), store.forwards ?? "GH_TOKEN=real-token-1\n");
+      chmodSync(join(storeDir, "forwards.env"), 0o600);
+    }
+  }
   return dir;
 }
 
@@ -54,22 +69,18 @@ function runPhase(repo, { model = "greenpt/glm-5.3-flash", explicit = "1" } = {}
   return { r };
 }
 
-test("#131: a fresh repo gets the canonical .env (0600) and then refuses — nothing else is provisioned", () => {
+test("#131/#357: a fresh repo with no store warns-and-continues — no credential file is written, provisioning does not refuse", () => {
   const repo = fixtureRepo();
   try {
     const { r } = runPhase(repo);
-    assert.notEqual(r.status, 0, "empty key values must refuse (nothing is provisioned until keys are pasted)");
-    assert.match(r.stderr, /provider key\(s\) missing or placeholder/, "the refusal must be the validation matrix's one-message form");
-    const envp = join(repo, ".sandcastle", ".env");
-    assert.ok(existsSync(envp), "the template .env must exist (created once, then validated)");
-    assert.equal(statSync(envp).mode & 0o777, 0o600, ".env must be 0600 every run");
-    const body = readFileSync(envp, "utf8");
-    assert.match(body, /^GREENPT_API_KEY=$/m, "the template carries one var line per copied provider's declared reference");
-    assert.match(body, /^GH_TOKEN=$/m, "GH_TOKEN stays demanded separately (the one name exempt from derivation)");
-    assert.match(body, /issue-tracker env vars/, "the canonical template ends with the user-owned block marker");
-    for (const f of ["Dockerfile", "Dockerfile.afk", "tui.mts"]) {
-      assert.ok(!existsSync(join(repo, ".sandcastle", f)), `nothing else may be provisioned on refusal (${f})`);
-    }
+    assert.equal(r.status, 0, `the store-absent posture must not refuse provisioning: ${r.stderr}`);
+    assert.match(r.stdout, /no credential-proxy store at .* — the store is the one credential source \(ADR-0020\); provisioning continues, launching does not\./);
+    assert.match(r.stdout, /run bin\/bootstrap-store\.sh \(it prompts for the keys and writes the store, 0600, outside the repo/);
+    assert.match(r.stdout, /bin\/migrate-proxy-stage1\.sh/, "the legacy-.env remedy is named");
+    assert.match(r.stdout, /bin\/tui\.sh \/ bin\/afk\.sh refuse to launch until it is live/, "the fail-closed launch boundary is stated");
+    assert.match(r.stdout, /key check OK: the credential-proxy store holds the credentials/, "the closing line prints on the store-absent path too");
+    assert.ok(!existsSync(join(repo, ".sandcastle", ".env")), "#357: the key gate must never write a credential file");
+    assert.ok(!existsSync(join(repo, ".sandcastle", ".env.example")), "#357: .env.example is deleted outright — the gate never recreates it");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -175,28 +186,26 @@ test("#131: the stale-key warn — reported and LEFT (.env is never written to)"
   }
 });
 
-test("#131: missing keys refuse via the module-owned gate calls, one message for all provider keys", () => {
-  const repo = fixtureRepo({
-    env: "GREENPT_API_KEY=\nGH_TOKEN=real-token-1\n",
-  });
+test("#131/#357: a missing provider key refuses via the store gate — one message naming the store, the paste remedy, and no values", () => {
+  const repo = fixtureRepo({ store: { keys: "KAPITSA_API_KEY=other\n" } });
   try {
     const { r } = runPhase(repo);
-    assert.notEqual(r.status, 0, "empty values must refuse");
-    assert.match(r.stderr, /GREENPT_API_KEY is missing/, "each missing key gets one line");
-    assert.ok(!r.stderr.includes("GH_TOKEN is missing"), "GH_TOKEN's refusal is separate — the provider matrix reports only provider keys");
+    assert.notEqual(r.status, 0, "a store missing a named provider key must refuse");
+    assert.match(r.stderr, /credential-proxy store at .* is missing one or more provider keys \(GREENPT_API_KEY\)/);
+    assert.match(r.stderr, /paste the missing key\(s\) into .*provider-keys\.env as KEY=value unquoted/, "the paste remedy names the store file");
+    assert.ok(!r.stderr.includes("real-key-material"), "values are never echoed");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
 });
 
-test("#131: GH_TOKEN keeps its separate byte-identical refusal", () => {
-  const repo = fixtureRepo({
-    env: "GREENPT_API_KEY=real-key-material-1\n",
-  });
+test("#131/#357: GH_TOKEN keeps its separate refusal, store-shaped — the forwards.env demand fires when the value is absent", () => {
+  const repo = fixtureRepo({ store: { forwards: "TAILSCALE_AUTHKEY=tskey-auth-x\n" } });
   try {
     const { r } = runPhase(repo);
-    assert.notEqual(r.status, 0, "a missing GH_TOKEN must refuse (every provisioning ships the AFK slice)");
-    assert.match(r.stderr, /GH_TOKEN/, "GH_TOKEN's separate refusal names the one exempt key");
+    assert.notEqual(r.status, 0, "a store without the GH_TOKEN forward must refuse (every provisioning ships the AFK slice)");
+    assert.match(r.stderr, /GH_TOKEN is required for this launch but not supplied by .*forwards\.env/);
+    assert.match(r.stderr, /the one source of the value in proxy mode \(ADR-0020\)/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

@@ -130,29 +130,32 @@ step "    $LOOSE_LINE"
 for artifact in bin/tui.sh bin/afk.sh .sandcastle/Dockerfile .sandcastle/Dockerfile.afk \
   .sandcastle/main.mts .sandcastle/tui.mts .sandcastle/entrypoint.sh .sandcastle/models.json \
   .sandcastle/afklock.mjs .sandcastle/afksync.mjs \
-  .sandcastle/.env.example .sandcastle/SETUP_ISSUE_TRACKER.md package.json; do
+  .sandcastle/SETUP_ISSUE_TRACKER.md package.json; do
   [[ -f "$FIXTURE/$artifact" ]] || fail "provisioning artifact missing: $artifact"
 done
-[[ -f "$FIXTURE/.sandcastle/.env" ]] || fail ".env missing after provisioning (create-once must keep it)"
-step "    artifacts present (launchers, both Dockerfiles, runner files, staged models.json)"
+[[ -f "$FIXTURE/.sandcastle/.env" ]] || fail ".env missing after provisioning (a pre-existing .env is the user's file — the installer must leave it byte-untouched, #357)"
+[[ ! -f "$FIXTURE/.sandcastle/.env.example" ]] || fail ".sandcastle/.env.example exists after provisioning — the installer must never write a credential file (#357: deleted outright; the credential-proxy store is the one source)"
+grep -q 'no credential-proxy store at' "$PROVISION_LOG" \
+  || fail "the installer's key gate did not report the store-absent posture — provisioning must warn-and-continue without a store (#357: fail-open provision), not silently skip the gate"
+step "    artifacts present (launchers, both Dockerfiles, runner files, staged models.json); key gate warned store-absent and provisioning continued; no .env.example written"
 
-step "3/6 launcher preflight matrix (envcheck + nodedeps, module-owned — same calls bin/tui.sh makes)"
+step "3/6 store-absent launcher refusal (fail-closed launch, #357): the preflight must refuse and name bin/bootstrap-store.sh"
 (
   cd "$FIXTURE" || exit 1
   # shellcheck disable=SC1091
-  source bin/lib/envcheck.sh || exit 1
-  # shellcheck disable=SC1091
-  source bin/lib/nodedeps.sh || exit 1
-  env_check_permissions .sandcastle/.env || exit 1
-  env_require_provider_keys .sandcastle/.env GREENPT_API_KEY || exit 1
-  env_require_key .sandcastle/.env GH_TOKEN || exit 1
-  env_assert_key_agreement .sandcastle/models.json GREENPT_API_KEY || exit 1
+  source bin/lib/launcherlib.sh || exit 1
+  if ( launcher_preflight ) >/dev/null 2>"$WORK/storeabsent.err"; then
+    printf 'ERROR: launcher_preflight passed with no credential-proxy store — launching must refuse until the store is live (ADR-0020/#357)\n' >&2
+    exit 1
+  fi
+  grep -q 'bin/bootstrap-store.sh' "$WORK/storeabsent.err" || { printf 'ERROR: the store-absent refusal does not name bin/bootstrap-store.sh (the fresh-host remedy)\n' >&2; exit 1; }
+  grep -q 'bin/migrate-proxy-stage1.sh' "$WORK/storeabsent.err" || { printf 'ERROR: the store-absent refusal does not name bin/migrate-proxy-stage1.sh (the legacy-.env remedy)\n' >&2; exit 1; }
   nd_require_host_platform node_modules \
     "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" "bin/tui.sh" || exit 1
-) || fail "launcher preflight matrix failed on the provisioned fixture"
-step "    preflight passes (0600 .env, provider keys, GH_TOKEN, agreement, node_modules platform)"
+) || fail "store-absent launcher refusal probe failed (its ERROR lines name the contract: launching refuses without the store and names both remedies)"
+step "    store-absent preflight refuses, naming bin/bootstrap-store.sh + bin/migrate-proxy-stage1.sh; node_modules platform check passes"
 
-step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy store, then refusal + ambient-net probes"
+step "3b/6 proxy-mode matrix (#334/#357): migrate the fixture to the credential-proxy store, then refusal + ambient-net probes"
 (
   cd "$FIXTURE" || exit 1
   STORE="$WORK/store"
@@ -171,7 +174,7 @@ step "3b/6 proxy-mode matrix (#334): migrate the fixture to the credential-proxy
   umask 022
   grep -q '^GH_TOKEN=$' "$FIXTURE/.sandcastle/.env" || { printf 'ERROR: the stage-2 de-key did not leave the name-only GH_TOKEN= marker in the fixture .env\n' >&2; exit 1; }
   source bin/lib/launcherlib.sh || exit 1
-  launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
+  launcher_preflight || exit 1
 ) || fail "#334 proxy-mode preflight failed on the migrated fixture (its ERROR lines name the violated gate)"
 step "    migrated fixture: store check + stage-2 de-key (.env names-only, value only in forwards.env) + GH_TOKEN forward all pass in proxy mode"
 (
@@ -180,7 +183,7 @@ step "    migrated fixture: store check + stage-2 de-key (.env names-only, value
   source bin/lib/launcherlib.sh || exit 1
   cp .sandcastle/.env "$WORK/.env.clean"
   printf 'GREENPT_API_KEY=\n' >> .sandcastle/.env
-  if ( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY ) >/dev/null 2>"$WORK/refusal.err"; then
+  if ( launcher_preflight ) >/dev/null 2>"$WORK/refusal.err"; then
     printf 'ERROR: re-adding an empty GREENPT_API_KEY= line did not refuse the launch — the #334 ambient channel is open through the runner env fallback\n' >&2
     exit 1
   fi
@@ -202,7 +205,7 @@ step "    refusal probe: empty re-added provider line refuses the launch; .env r
   printf 'GREENPT_API_KEY=e2e-poison-DO-NOT-SHIP\n' >> "$WORK/store/forwards.env"
   chmod 600 "$WORK/store/forwards.env"
   umask 022
-  if ( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY ) >/dev/null 2>"$WORK/fwd-refusal.err"; then
+  if ( launcher_preflight ) >/dev/null 2>"$WORK/fwd-refusal.err"; then
     printf 'ERROR: a provider key in forwards.env did not refuse the launch — the #343 forward channel is open at the preflight\n' >&2
     exit 1
   fi
@@ -229,7 +232,7 @@ step "    forwards probe: poisoned forwards.env refuses the preflight and the pr
   printf 'ZZPROBE_CANARY=e2e-poison-DO-NOT-SHIP\n' >> "$WORK/store/forwards.env"
   chmod 600 .sandcastle/.env "$WORK/store/forwards.env"
   umask 022
-  if ( launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY ) >/dev/null 2>"$WORK/fwd-vocab-refusal.err"; then
+  if ( launcher_preflight ) >/dev/null 2>"$WORK/fwd-vocab-refusal.err"; then
     printf 'ERROR: a name-only line supplied off the forwardable vocabulary did not refuse the launch — the #347 pass-then-discard hole is open at the preflight (the runner would drop the forward and the name would resolve to an ambient value)\n' >&2
     exit 1
   fi
@@ -246,7 +249,7 @@ step "    forwards probe: poisoned forwards.env refuses the preflight and the pr
   umask 022
   cmp -s .sandcastle/.env "$WORK/.env.clean" || { printf 'ERROR: the #347 probe left its canary line in .env — restore failed (the 5/6 re-provision would snapshot the polluted file)\n' >&2; exit 1; }
   cmp -s "$WORK/store/forwards.env" "$WORK/forwards.clean" || { printf 'ERROR: the #347 probe left its canary line in forwards.env — restore failed\n' >&2; exit 1; }
-  launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY || exit 1
+  launcher_preflight || exit 1
 ) || fail "#347 supply probe failed (its ERROR lines name the contract: a name-only line supplied off the forwardable vocabulary refuses the preflight; the refusal must name FORWARDABLE_NAMES and list the vocabulary with GH_TOKEN in it)"
 step "    #347 supply probe: name-only .env line + off-vocabulary forwards value refuses pre-launch, remedy names FORWARDABLE_NAMES and the vocabulary (GH_TOKEN visible); files restored byte-identical, preflight passes again (names-only manifest — the store's forwards.env is the one source, stage 2)"
 ( cd "$FIXTURE" && source bin/lib/imagebuild.sh && image_tag_from_runner .sandcastle/tui.mts ) > "$WORK/img_tui_334" || fail "cannot parse the interactive image tag for the #334 ambient-net probe"

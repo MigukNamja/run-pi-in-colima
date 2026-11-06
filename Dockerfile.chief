@@ -238,7 +238,7 @@ RUN printf '%s\n' \
       'ts_join() {' \
       '  case "${TAILSCALE_AUTHKEY:-}" in' \
       '    "") ts_status "degraded: TAILSCALE_AUTHKEY absent (injected env lost?) - chief is off-tailnet"; return 0 ;;' \
-      '    PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder - paste a real key into .sandcastle/.env and re-run bin/chief.sh start"; return 0 ;;' \
+      '    PASTE_*) ts_status "degraded: TAILSCALE_AUTHKEY is still a placeholder - paste a real key into the store''s forwards.env (~/.sandcastle-secrets/forwards.env, 0600) and re-run bin/chief.sh start"; return 0 ;;' \
       '  esac' \
       '  ts_status pending' \
       '  TS_HOSTNAME="pi-tui-capt-$(hostname)"' \

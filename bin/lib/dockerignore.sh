@@ -6,7 +6,6 @@ dockerignore_entries() {
       printf '%s\n' \
         'node_modules' \
         '.git' \
-        '.sandcastle/.env' \
         '.sandcastle/pi-sessions/' \
         '.sandcastle/logs/' \
         '.sandcastle/worktrees/' \
@@ -18,7 +17,6 @@ dockerignore_entries() {
       ;;
     interactive)
       printf '%s\n' \
-        '.env' \
         'pi-sessions/' \
         'logs/' \
         'worktrees/' \

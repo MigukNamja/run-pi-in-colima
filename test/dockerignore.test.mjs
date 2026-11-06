@@ -12,7 +12,6 @@ const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".dockerignore");
 const SANDCASTLE_DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".sandcastle", ".dockerignore");
 
 const INTERACTIVE_REQUIRED = [
-  ".env",
   "pi-sessions/",
   "logs/",
   "worktrees/",
@@ -25,7 +24,6 @@ const INTERACTIVE_REQUIRED = [
 const ROOT_REQUIRED = [
   "node_modules",
   ".git",
-  ".sandcastle/.env",
   ".sandcastle/pi-sessions/",
   ".sandcastle/logs/",
   ".sandcastle/worktrees/",

@@ -8,15 +8,27 @@ if [ -z "$log" ] || [ ! -s "$log" ]; then
   exit 1
 fi
 
+AFKDOCTOR_STANZA="the opt-in E2E stanza skips with a named reason and exit 0"
+
 if ! grep -qE '^# tests [0-9]+$' "$log"; then
   printf 'suite-log-verdict: %s has no TAP summary — the suite did not run, or its reporter is no longer TAP\n' "$log" >&2
   exit 1
 fi
 
-if grep -qE '^# skipped [1-9]' "$log"; then
-  printf 'suite-log-verdict: a test skipped — the suite log says:\n' >&2
-  grep -nE 'SKIP|^# skipped' "$log" | sed 's/^/  /' >&2
+skip_report="$(grep -E '# SKIP' "$log" || true)"
+if grep -qE '^# skipped [1-9]' "$log" && [ -z "$skip_report" ]; then
+  printf 'suite-log-verdict: the summary counts skips but no skip line was found in %s\n' "$log" >&2
   exit 1
+fi
+
+if [ -n "$skip_report" ]; then
+  foreign="$(printf '%s\n' "$skip_report" | grep -vF "$AFKDOCTOR_STANZA" || true)"
+  if [ -n "$foreign" ]; then
+    printf 'suite-log-verdict: a test skipped — the suite log says:\n' >&2
+    printf '%s\n' "$foreign" | sed 's/^/  /' >&2
+    exit 1
+  fi
+  printf 'suite-log-verdict: only the by-design opt-in skip ran (%sx): %s\n' "$(printf '%s\n' "$skip_report" | grep -cF "$AFKDOCTOR_STANZA")" "$AFKDOCTOR_STANZA"
 fi
 
 if ! grep -qE '^ok [0-9]+ - \\?#119:' "$log"; then

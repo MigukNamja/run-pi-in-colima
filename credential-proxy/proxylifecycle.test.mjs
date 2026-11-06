@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -24,9 +24,9 @@ import {
   proxyModelsDoc,
   reapOrphans,
   startProxyLifecycle,
-} from "../.sandcastle/proxylifecycle.mjs";
+} from "./proxylifecycle.mjs";
 
-const MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs");
+const MODULE = resolve(import.meta.dirname, "proxylifecycle.mjs");
 
 const FIXTURE_MODELS = {
   providers: {
@@ -358,14 +358,14 @@ function tarOfWithPax(content, name = "usr/local/etc/haproxy/haproxy.cfg") {
 test("loadStore/loadKeys: refusal shapes", () => {
   const dir = tempDir("pl-store-");
   try {
-    assert.throws(() => loadStore(dir), /run bin\/migrate-proxy-stage1\.sh/);
+    assert.throws(() => loadStore(dir), /bin\/bootstrap-store\.sh once[\s\S]*bin\/migrate-proxy-stage1\.sh/);
     writeFileSync(join(dir, "providers.json"), "{not json");
     assert.throws(() => loadStore(dir), /not valid JSON/);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 2, providers: { a: { upstream: "https://x/v1", port: 8081 } } }));
     assert.throws(() => loadStore(dir), /version-1 provider store/);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 80 } } }));
     assert.throws(() => loadStore(dir), /invalid port/);
-    assert.throws(() => loadKeys(dir), /run bin\/migrate-proxy-stage1\.sh/);
+    assert.throws(() => loadKeys(dir), /no provider key file at .*provider-keys\.env — run bin\/migrate-proxy-stage1\.sh/);
     const keysFile = join(dir, "provider-keys.env");
     writeFileSync(keysFile, "K=v\n", { mode: 0o644 });
     assert.throws(() => loadKeys(dir), /not 0600/);
@@ -808,7 +808,175 @@ test("CLI: migrate, check, print-config, reap, usage", () => {
     assert.equal(r.status, 2);
     r = spawnSync("node", [MODULE, "check", "--store-dir", join(tmpdir(), "pl-nope")], { encoding: "utf8" });
     assert.equal(r.status, 1);
-    assert.ok(r.stderr.includes("run bin/migrate-proxy-stage1.sh"));
+    assert.ok(r.stderr.includes("bin/migrate-proxy-stage1.sh"), "#357: the store-absent check refusal names both remedies");
+    assert.ok(r.stderr.includes("bin/bootstrap-store.sh"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI bootstrap: derives from fd 0 keys, rewrites models.json, and refuses the misuse matrix", () => {
+  const dir = tempDir("pl-bootstrap-");
+  const storeDir = tempDir("pl-bootstrap-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const before = readFileSync(modelsPath, "utf8");
+    let r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", storeDir, "--print-required-keys"], { encoding: "utf8", input: "" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "GREENPT_API_KEY\nKAPITSA_API_KEY\nTENSORX_API_KEY\n", "print-only lists exactly the derived key names");
+    assert.ok(r.stderr.includes("bootstrap pre-check OK"), "the pre-check summary rides stderr so stdout stays machine-readable");
+    assert.ok(!existsSync(join(storeDir, "providers.json")), "print-only writes nothing");
+    assert.equal(readFileSync(modelsPath, "utf8"), before, "print-only leaves models.json alone");
+    r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", storeDir], { encoding: "utf8", input: "GREENPT_API_KEY=sk-greenpt-boot\nKAPITSA_API_KEY=sk-kapitsa-boot\nTENSORX_API_KEY=sk-tensorx-boot\n" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("store created"), r.stdout);
+    assert.ok(r.stdout.includes("keys written [GREENPT_API_KEY, KAPITSA_API_KEY, TENSORX_API_KEY]"));
+    assert.ok(r.stdout.includes("models.json rewritten to proxy mode"));
+    const store = loadStore(storeDir);
+    assert.equal(Object.keys(store.providers).length, 4);
+    assert.deepEqual(loadKeys(storeDir), { GREENPT_API_KEY: "sk-greenpt-boot", KAPITSA_API_KEY: "sk-kapitsa-boot", TENSORX_API_KEY: "sk-tensorx-boot" });
+    const after = JSON.parse(readFileSync(modelsPath, "utf8"));
+    assert.ok(after.providers.greenpt.baseUrl.includes(NETWORK_ALIAS), "models.json points at the proxy");
+    r = spawnSync("node", [MODULE, "check", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", storeDir], { encoding: "utf8", input: "a\nb\nc\n" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("nothing to bootstrap"), "a live store plus proxy-shaped models is the already-done state");
+    writeFileSync(modelsPath, before);
+    r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", storeDir, "--rederive"], { encoding: "utf8", input: "GREENPT_API_KEY=sk-greenpt2\nKAPITSA_API_KEY=sk-kapitsa2\nTENSORX_API_KEY=sk-tensorx2\n" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(loadKeys(storeDir), { GREENPT_API_KEY: "sk-greenpt2", KAPITSA_API_KEY: "sk-kapitsa2", TENSORX_API_KEY: "sk-tensorx2" }, "--rederive replaces the keys");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI bootstrap refusals: missing key, unexpected stdin name, clobbered store", () => {
+  const dir = tempDir("pl-bootref-");
+  const storeDir = tempDir("pl-bootref-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    let r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", storeDir], { encoding: "utf8", input: "GREENPT_API_KEY=sk-greenpt\nKAPITSA_API_KEY=sk-kapitsa\n" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("TENSORX_API_KEY"), "the missing key is named");
+    assert.ok(r.stderr.includes("fd 0"), "the supply channel is named");
+    r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", storeDir], { encoding: "utf8", input: "GREENPT_API_KEY=sk-greenpt\nKAPITSA_API_KEY=sk-kapitsa\nTENSORX_API_KEY=sk-tensorx\nGH_TOKEN=not-a-provider-key\n" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("does not require: GH_TOKEN"), "the unexpected stdin name is named");
+    assert.ok(r.stderr.includes("forwards.env"), "forwards are routed to forwards.env");
+    assert.ok(!existsSync(join(storeDir, "providers.json")), "no store is written on refusal");
+    const proxyModels = JSON.parse(JSON.stringify(FIXTURE_MODELS));
+    proxyModels.providers.greenpt.baseUrl = `http://${NETWORK_ALIAS}:8081/v1`;
+    const proxyPath = writeModels(dir, proxyModels);
+    r = spawnSync("node", [MODULE, "bootstrap", "--models", proxyPath, "--store-dir", storeDir], { encoding: "utf8", input: "" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("re-paste the upstreams"), "the proxy-shaped refusal names the paste remedy");
+    assert.ok(r.stderr.includes("~/.pi/agent/models.json"), "the proxy-shaped refusal names the restore source");
+    writeModels(dir);
+    const partialStore = join(storeDir, "partial");
+    mkdirSync(partialStore, { recursive: true });
+    writeFileSync(join(partialStore, "providers.json"), JSON.stringify({ image: HAPROXY_IMAGE, portBase: DEFAULT_PORT_BASE, providers: { greenpt: { baseUrl: "https://api.eu.greenpt.ai/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY", local: false } } }, null, 2) + "\n", { mode: 0o600 });
+    writeFileSync(join(partialStore, "provider-keys.env"), "GREENPT_API_KEY=sk-x\n", { mode: 0o600 });
+    r = spawnSync("node", [MODULE, "bootstrap", "--models", modelsPath, "--store-dir", partialStore], { encoding: "utf8", input: "" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("never clobbers an existing store"), "the clobber refusal");
+    assert.ok(r.stderr.includes("bin/migrate-proxy-stage1.sh"), "the clobber refusal names the migrate remedy");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI check-forwards: 0600 + allowlist + required-name validation", () => {
+  const storeDir = tempDir("pl-fwdchk-");
+  const write = (text, mode = 0o600) => {
+    writeFileSync(join(storeDir, "forwards.env"), text, { mode });
+    chmodSync(join(storeDir, "forwards.env"), mode);
+  };
+  try {
+    let r = spawnSync("node", [MODULE, "check-forwards", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("no forwards file"), "the missing file is named");
+    assert.ok(r.stderr.includes("bin/bootstrap-store.sh"), "the remedy names the bootstrap writer");
+    write("GH_TOKEN=gho-x\nTAILSCALE_AUTHKEY=ts-x\n");
+    r = spawnSync("node", [MODULE, "check-forwards", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("GH_TOKEN, TAILSCALE_AUTHKEY"));
+    write("GH_TOKEN=gho-x\n");
+    chmodSync(join(storeDir, "forwards.env"), 0o644);
+    r = spawnSync("node", [MODULE, "check-forwards", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("not 0600"), "the mode refusal");
+    write("TAILSCALE_AUTHKEY=ts-x\n");
+    r = spawnSync("node", [MODULE, "check-forwards", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("missing the required forward(s): GH_TOKEN"), "the required-name refusal");
+    write("GH_TOKEN=gho-x\nGREENPT_API_KEY=sk-leak\n");
+    r = spawnSync("node", [MODULE, "check-forwards", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("GREENPT_API_KEY not on the forwardable allowlist"), "the provider-key-name refusal");
+    assert.ok(r.stderr.includes("provider-keys.env"), "the refusal routes provider keys to provider-keys.env");
+    write("GH_TOKEN=\n");
+    r = spawnSync("node", [MODULE, "check-forwards", "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes("carry an empty value"), "the empty-value refusal");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("ADR-0024: the tracked .sandcastle copies are rendered artifacts byte-equal to the service-folder sources", () => {
+  for (const mod of ["proxylifecycle.mjs", "forwards.mjs"]) {
+    assert.ok(
+      readFileSync(resolve(import.meta.dirname, "..", ".sandcastle", mod)).equals(readFileSync(resolve(import.meta.dirname, mod))),
+      `.sandcastle/${mod} drifted from credential-proxy/${mod} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy`,
+    );
+  }
+});
+
+test("bin/migrate-proxy-stage1.sh: no .env with a live store is a clean no-op; no .env and no store names the bootstrap", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pl-migrate-"));
+  const storeDir = tempDir("pl-migrate-store-");
+  try {
+    mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+    mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+    copyFileSync(resolve(import.meta.dirname, "..", "bin", "migrate-proxy-stage1.sh"), join(dir, "bin", "migrate-proxy-stage1.sh"));
+    copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh"), join(dir, "bin", "lib", "envcheck.sh"));
+    copyFileSync(MODULE, join(dir, ".sandcastle", "proxylifecycle.mjs"));
+    copyFileSync(resolve(import.meta.dirname, "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
+    writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
+    writeFileSync(join(dir, ".sandcastle", ".env"), FIXTURE_ENV, { mode: 0o600 });
+    let r = spawnSync("bash", [join(dir, "bin", "migrate-proxy-stage1.sh")], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: storeDir } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(existsSync(join(dir, ".sandcastle", ".env")), "the fixture keeps its .env for the next cell");
+    const watched = [join(storeDir, "providers.json"), join(storeDir, "provider-keys.env"), join(storeDir, ".env.pre-proxy.bak")];
+    const before = Object.fromEntries(watched.map((p) => [p, readFileSync(p, "utf8")]));
+    rmSync(join(dir, ".sandcastle", ".env"));
+    r = spawnSync("bash", [join(dir, "bin", "migrate-proxy-stage1.sh")], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: storeDir } });
+    assert.equal(r.status, 0, "a live store with no .env is nothing to migrate, not an error");
+    assert.ok(r.stdout.includes("already live"), r.stdout);
+    assert.ok(r.stdout.includes("nothing to migrate"), r.stdout);
+    assert.deepEqual(Object.fromEntries(watched.map((p) => [p, readFileSync(p, "utf8")])), before, "the already-live path writes nothing");
+    const dir2 = mkdtempSync(join(tmpdir(), "pl-migrate2-"));
+    try {
+      mkdirSync(join(dir2, ".sandcastle"), { recursive: true });
+      mkdirSync(join(dir2, "bin", "lib"), { recursive: true });
+      copyFileSync(resolve(import.meta.dirname, "..", "bin", "migrate-proxy-stage1.sh"), join(dir2, "bin", "migrate-proxy-stage1.sh"));
+      copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh"), join(dir2, "bin", "lib", "envcheck.sh"));
+      copyFileSync(MODULE, join(dir2, ".sandcastle", "proxylifecycle.mjs"));
+      copyFileSync(resolve(import.meta.dirname, "forwards.mjs"), join(dir2, ".sandcastle", "forwards.mjs"));
+      writeFileSync(join(dir2, ".sandcastle", "models.json"), JSON.stringify(FIXTURE_MODELS, null, 2) + "\n");
+      const emptyStore = tempDir("pl-migrate-empty-");
+      r = spawnSync("bash", [join(dir2, "bin", "migrate-proxy-stage1.sh")], { encoding: "utf8", env: { ...process.env, RPI_PROXY_STORE_DIR: emptyStore } });
+      assert.equal(r.status, 1, "no .env and no store must refuse");
+      assert.ok(r.stderr.includes("bin/bootstrap-store.sh"), "the refusal names the fresh-host bootstrap");
+      assert.ok(!existsSync(join(emptyStore, "providers.json")), "nothing is written");
+      rmSync(emptyStore, { recursive: true, force: true });
+    } finally {
+      rmSync(dir2, { recursive: true, force: true });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(storeDir, { recursive: true, force: true });

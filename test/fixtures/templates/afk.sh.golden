@@ -7,12 +7,11 @@
 #                           #   tailscale binaries, #219 — same contract as bin/tui.sh, #242)
 #   npm run afk             alias for ./bin/afk.sh
 #
-# Preflights docker + .sandcastle/.env via the key gate's module
+# Preflights docker + the credential-proxy store via the key gate's module
 # (bin/lib/envcheck.sh — one rule, three thin adapters): permissions (0600,
-# fail-closed, #126), every key the copied providers' models.json declares
-# (collect-all), GH_TOKEN — never echoed — and the module-owned agreement
-# check (models.json's declared references == the key names baked into this
-# launcher; ""/!command/literal refuse; spec §4.3). Builds the AFK image from
+# fail-closed, #126), the forward vocabulary and the module-owned agreement
+# check (models.json's shape gates: ""/!command/literal refuse; spec §4.3).
+# Builds the AFK image from
 # Dockerfile.afk only when its inputs changed (hash: .image-build-hash-afk,
 # the same build-if-needed module (bin/lib/imagebuild.sh) bin/init-repo.sh
 # sources, so the two never disagree) or the host's pi state drifted since
@@ -55,7 +54,7 @@
 # so no launch starts against a previous run's transcript; failure paths
 # rotate nothing (evidence). run() never builds (spec §4) and main.mts pins the image
 # tag, so the tag is parsed FROM main.mts — the launcher cannot build a tag the
-# runner won't use. Keys come only from .sandcastle/.env; host env is never
+# runner won't use. Keys come only from the credential-proxy store (ADR-0020); host env is never
 # inherited (main.mts deletes the leak paths itself).
 set -euo pipefail
 
@@ -69,12 +68,21 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source bin/lib/launcherlib.sh 2>/dev/null \
   || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
-launcher_parse_args "help" "$@"
+launcher_parse_args "help probe" "$@"
+
+if [[ $PROBE -eq 1 ]]; then
+  if [[ ${#ARGS[@]} -eq 0 && $NAME_GIVEN -eq 0 && $REBUILD -eq 0 ]]; then
+    launcher_stage_name inert
+    launcher_preflight
+    printf '%s\n' "AFK preflight: OK"
+    exit 0
+  fi
+  die "the preflight probe combines with nothing — re-run ./bin/afk.sh --preflight alone; --name and --rebuild belong to a real launch."
+fi
+
 launcher_stage_name inert
 
-FORWARD_EXCLUDE="TAILSCALE_AUTHKEY"
-
-launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY
+launcher_preflight
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 

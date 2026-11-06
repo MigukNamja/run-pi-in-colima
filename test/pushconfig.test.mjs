@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CONFIG = resolve(ROOT, "push.config.sh");
-const VARS = ["PUSH_BRANCH", "PUSH_REMOTE", "PUSH_GATES", "PUSH_SUITES", "PUSH_SKIP_PATTERNS", "PUSH_BLOCKLIST"];
+const VARS = ["PUSH_BRANCH", "PUSH_REMOTE", "PUSH_GATES", "PUSH_SUITES", "PUSH_SKIP_PATTERNS"];
 
 const CENSUS = [
   "b=$(compgen -v; compgen -F)",
@@ -39,11 +39,11 @@ test("#194 sourcing defines exactly the six PUSH_* variables — nothing else ch
   }
 });
 
-test("#194 the blocklist keeps the key files; gates are bash -n on existing files; suites compile", () => {
+test("#194 the five config vars hold; gates are bash -n on existing files; suites compile (#357: PUSH_BLOCKLIST retired)", () => {
   const dump = [
     "set -eu",
     'source "$1"',
-    'for v in PUSH_BRANCH PUSH_REMOTE PUSH_GATES PUSH_SUITES PUSH_SKIP_PATTERNS PUSH_BLOCKLIST; do',
+    'for v in PUSH_BRANCH PUSH_REMOTE PUSH_GATES PUSH_SUITES PUSH_SKIP_PATTERNS; do',
     '  eval "val=\\$$v"',
     '  printf \'%s %s\\n\' "$v" "$(printf %s "$val" | base64 | tr -d \'\\n\')"',
     "done",
@@ -59,11 +59,6 @@ test("#194 the blocklist keeps the key files; gates are bash -n on existing file
 
   assert.equal(vars.PUSH_BRANCH, "main", "documented default branch");
   assert.equal(vars.PUSH_REMOTE, "origin", "documented default remote");
-
-  const blocklist = vars.PUSH_BLOCKLIST.split("\n").filter(Boolean);
-  for (const keyFile of [".env", ".sandcastle/.env"]) {
-    assert.ok(blocklist.includes(keyFile), `PUSH_BLOCKLIST must keep ${keyFile} (the fail-closed key default)`);
-  }
 
   const gates = vars.PUSH_GATES.split("\n").filter(Boolean);
   assert.ok(gates.length >= 3, "the three bash entry points must stay gated");

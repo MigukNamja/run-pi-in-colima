@@ -71,7 +71,20 @@ test("launcher_parse_args: --name value contract (missing value, flag-looking va
 test("launcher_parse_args: unknown SPEC token refuses launcher-side (authoring bug, never user-facing)", () => {
   const r = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach bogus" -c');
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /unknown SPEC token 'bogus' — fix the launcher \(bin\/lib\/launcherlib\.sh knows attach, sep, help\)\./);
+  assert.match(r.stderr, /unknown SPEC token 'bogus' — fix the launcher \(bin\/lib\/launcherlib\.sh knows attach, sep, help, probe\)\./);
+});
+
+test("launcher_parse_args: the probe arm is spec-gated — PROBE only with the probe token, else the flag rides as a positional (#355)", () => {
+  const on = bashProbe(`source bin/lib/launcherlib.sh
+launcher_parse_args "help probe" --preflight
+printf 'P=%s ARGS=<%s>\\n' "$PROBE" "${"$"}{ARGS[*]}"`);
+  assert.equal(on.status, 0, on.stderr);
+  assert.match(on.stdout, /P=1 ARGS=<>$/m);
+  const off = bashProbe(`source bin/lib/launcherlib.sh
+launcher_parse_args "help" --preflight
+printf 'P=%s ARGS=<%s>\\n' "$PROBE" "${"$"}{ARGS[*]}"`);
+  assert.equal(off.status, 0, off.stderr);
+  assert.match(off.stdout, /P=0 ARGS=<--preflight>/);
 });
 
 test("launcher_stage_name: join/inert echoes, export, conflict/empty/mode refusals", () => {
@@ -109,11 +122,11 @@ printf 'exported=<%s>\\n' "${"$"}{TUI_NAME-}"`,
 
 test("launcher_preflight: docker CLI then daemon, then the module checks in order", () => {
   const env = stubDocker(mkdtempSync(join(tmpdir(), "launcherlib-pf-")));
-  const noCli = bashProbe("source bin/lib/launcherlib.sh; PATH=/nonexistent-dir launcher_preflight X Y Z");
+  const noCli = bashProbe("source bin/lib/launcherlib.sh; PATH=/nonexistent-dir launcher_preflight");
   assert.equal(noCli.status, 1);
   assert.match(noCli.stderr, /docker CLI not found — is colima installed\? \(brew install colima docker && colima start\)/);
 
-  const deadDaemon = bashProbe("source bin/lib/launcherlib.sh; launcher_preflight X Y Z", { env });
+  const deadDaemon = bashProbe("source bin/lib/launcherlib.sh; launcher_preflight", { env });
   assert.equal(deadDaemon.status, 1);
   assert.match(deadDaemon.stderr, /docker daemon unreachable — is colima running\? \(colima start\)/);
 
@@ -121,25 +134,23 @@ test("launcher_preflight: docker CLI then daemon, then the module checks in orde
   const order = [
     ["docker info", lib.indexOf("docker info")],
     ["nd_require_host_platform", lib.indexOf("nd_require_host_platform")],
-    ["env_check_permissions", lib.indexOf("env_check_permissions")],
-    ["proxy store gate", lib.indexOf('[[ -f "$PROXY_STORE_DIR/providers.json" ]]')],
+    ["proxy store gate", lib.indexOf('[[ ! -f "$PROXY_STORE_DIR/providers.json" ]]')],
     ["proxylifecycle check", lib.indexOf("proxylifecycle.mjs check")],
+    ["env_check_permissions (.env, optional-legacy)", lib.indexOf('env_check_permissions "$ENVF"')],
     ["env_refuse_proxy_provider_env_entries", lib.indexOf('env_refuse_proxy_provider_env_entries "$ENVF"')],
     ["env_refuse_proxy_valued_nonprovider_entries", lib.indexOf('env_refuse_proxy_valued_nonprovider_entries "$ENVF"')],
-    ["env_refuse_proxy_provider_forward_entries", lib.indexOf('env_refuse_proxy_provider_forward_entries')],
-    ["env_require_provider_keys", lib.indexOf('env_require_provider_keys "$ENVF" "$@"')],
-    ["env_require_key GH_TOKEN (legacy)", lib.indexOf('env_require_key "$ENVF" GH_TOKEN', lib.indexOf('env_require_provider_keys'))],
-    ["env_assert_key_agreement", lib.indexOf('env_assert_key_agreement "$MODELS" "$@"')],
-    ["env_check_forward_names", lib.indexOf('env_check_forward_names "$ENVF" "$PROXY_STORE_DIR/forwards.env"')],
+    ["env_refuse_proxy_provider_forward_entries", lib.indexOf('env_refuse_proxy_provider_forward_entries "$FWD"')],
+    ["env_require_forward GH_TOKEN", lib.indexOf('env_require_forward "$FWD" GH_TOKEN')],
+    ["env_check_forward_names", lib.indexOf('env_check_forward_names "$ENVF" "$FWD"')],
+    ["env_assert_key_agreement (store-derived)", lib.indexOf('env_assert_key_agreement "$MODELS"')],
   ];
   assert.ok(order[0][1] >= 0 && order.every(([, i]) => i > 0), "all preflight gates present");
   for (let i = 1; i < order.length; i++) assert.ok(order[i][1] > order[i - 1][1], `${order[i][0]} must follow ${order[i - 1][0]}`);
-  const ghTokenChecks = lib.split('env_require_key "$ENVF" GH_TOKEN').length - 1;
-  assert.equal(ghTokenChecks, 1, "legacy branch: GH_TOKEN required from .env");
-  const fwdTokenChecks = lib.split('env_require_forward "$PROXY_STORE_DIR/forwards.env" GH_TOKEN').length - 1;
+  assert.ok(!/env_require_provider_keys|env_warn_legacy_provider_keys/.test(lib), "#357: the store's providers.json is the one key-name source — the .env key gates are gone");
+  const fwdTokenChecks = lib.split('env_require_forward "$FWD" GH_TOKEN').length - 1;
   assert.equal(fwdTokenChecks, 1, "proxy branch: GH_TOKEN required from the store forward list (#337)");
-  assert.match(lib, /env_require_provider_keys "\$ENVF" "\$@"/, "provider keys flow from the launcher's key list");
-  assert.match(lib, /env_assert_key_agreement "\$MODELS" "\$@"/, "agreement checks the same key list");
+  assert.match(lib, /env_store_provider_key_names "\$PROXY_STORE_DIR\/providers\.json"/, "#357: key names derive from the store's providers.json");
+  assert.match(lib, /env_assert_key_agreement "\$MODELS"/, "agreement checks models.json against the store-derived names");
   assert.match(lib, /proxylifecycle\.mjs check/, "the proxy-store branch must validate the store via the module");
 });
 

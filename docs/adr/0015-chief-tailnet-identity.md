@@ -16,3 +16,7 @@ The Chief container was designed credential-free (chief-bridge spec §6: no push
 - The build now depends on `pkgs.tailscale.com` at build time (the TUI image already did); sha256 verification mitigates supply chain, not version drift — "stable" floats per rebuild.
 - Probe (e) keys off `ts-trial joincheck` (`BackendState == "Running"` and `Self.Online`), not address presence — local daemon state can answer while the node is logged out or unreachable. `tailscaled` runs unsupervised as a PID-1 child: if it dies nothing restarts it, and the probe is the self-reporting surface (DEGRADED names it), not a silent gap.
 - The node name's `<id>` is the docker-default container hostname (the container id). `bin/chief.sh` must never pass `--hostname`: a fixed one would make every chief claim the same tailnet name, and with a reusable key the second start would displace the first (test-guarded).
+
+## Amendment (2026-11-05, #357): the chief's `TAILSCALE_AUTHKEY` comes from the store's forwards.env
+
+`bin/chief.sh` reads `TAILSCALE_AUTHKEY` from the credential-proxy store's `forwards.env` (`CHIEF_PROXY_STORE_DIR`, default `~/.sandcastle-secrets`) instead of `.sandcastle/.env` (deleted). The start-scoped hard requirement and the keyless stop/status/logs/exec posture are unchanged.

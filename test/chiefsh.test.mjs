@@ -21,8 +21,10 @@ function makeSandbox(t) {
   cpSync(resolve(ROOT, "bin", "lib", "chief-proxy.mjs"), join(lib, "chief-proxy.mjs"));
   cpSync(resolve(ROOT, "bin", "lib", "chief-mandate.mjs"), join(lib, "chief-mandate.mjs"));
   cpSync(resolve(ROOT, "Dockerfile.chief"), join(root, "Dockerfile.chief"));
-  writeFileSync(join(sc, ".env"), 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
-  chmodSync(join(sc, ".env"), 0o600);
+  const store = join(root, "chief-store");
+  mkdirSync(store, { recursive: true });
+  writeFileSync(join(store, "forwards.env"), 'TAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  chmodSync(join(store, "forwards.env"), 0o600);
   writeFileSync(join(sc, "models.json"), JSON.stringify({
     providers: { greenpt: { apiKey: "${GREENPT_API_KEY}" } },
     "some-model": { provider: "greenpt", api: "openai-completions", id: "m1" },
@@ -118,10 +120,11 @@ exit 0
     CHIEF_BUILD_ARGS: "",
     CHIEF_CENSUS_CMD: "printf census-ok",
     CHIEF_START_LIVENESS_SECS: "0",
+    CHIEF_PROXY_STORE_DIR: store,
   };
   const cleanup = () => rmSync(root, { recursive: true, force: true });
   t?.after?.(cleanup);
-  return { root, sc, env, state, logs: join(sc, "logs"), chiefDir: join(sc, "chief") };
+  return { root, sc, env, state, logs: join(sc, "logs"), chiefDir: join(sc, "chief"), store };
 }
 
 function runVerb(sandbox, verb, ...args) {
@@ -232,15 +235,14 @@ test("chief.sh start: key gate first, then token + proxy + docker run assembly (
   assert.match(args, /-v [^ ]*\/\.sandcastle\/pi-sessions:\/sandcastle\/pi-sessions:ro/, "sessions mounted READ-ONLY");
   assert.match(args, /models\.json:\/home\/chief\/\.pi\/agent\/models\.json:ro/, "models.json mounts read-only into the chief home");
 
-  assert.match(args, /GREENPT_API_KEY=sk-fixture-greenpt/, "provider key rides the key gate, not host env");
-  assert.ok(!/-e GH_TOKEN/.test(args), "no GH_TOKEN -e — a push-capable credential is absent by construction (§6)");
+  assert.ok(!/-e GREENPT_API_KEY/.test(args) && !/-e GH_TOKEN/.test(args), "no provider key or GH_TOKEN -e — #357: the chief container gets credentials only through the per-run sidecar (§6)");
 
   const m = /-e HERDR_BROKER_TOKEN=([0-9a-f]{64})\b/.exec(args);
   assert.ok(m, "HERDR_BROKER_TOKEN is the chief-scoped 64-hex token");
   const tokenFile = join(sb.chiefDir, "proxy.token");
   assert.ok(existsSync(tokenFile), "the probe credential is persisted for a later status process (#296)");
   assert.equal(readFileSync(tokenFile, "utf8").trim(), m[1], "the persisted credential is the same token the container received");
-  assert.equal(statSync(tokenFile).mode & 0o777, 0o600, "the token file is 0600 — a secret at rest holds the .env protection class");
+  assert.equal(statSync(tokenFile).mode & 0o777, 0o600, "the token file is 0600 — a secret at rest holds the store's protection class");
   const tokenOnDisk = [join(sb.chiefDir, "proxy.pid"), join(sb.chiefDir, "proxy.port")]
     .map((f) => (existsSync(f) ? readFileSync(f, "utf8") : ""));
   assert.ok(!tokenOnDisk.some((s) => s.includes(m[1])), "the token never lands in the pid/port state files");
@@ -356,22 +358,22 @@ test("chief.sh status: DEGRADED on a broken audit log (seq discontinuity) — th
   runVerb(sb, "stop");
 });
 
-test("chief.sh start: the tailnet key is gate-required fail-closed (ADR-0015) — absent/placeholder refuses before any build", (t) => {
+test("chief.sh start: the tailnet key is gate-required fail-closed (ADR-0015) — absent/placeholder refuses before any build (#357: the store's forwards.env is the one source)", (t) => {
   const sb = makeSandbox(t);
-  const envf = join(sb.sc, ".env");
+  const fwd = join(sb.store, "forwards.env");
 
-  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  writeFileSync(fwd, 'HERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
   const absent = runVerb(sb, "start");
   assert.notEqual(absent.status, 0, "a keyless start must refuse — 'always joins' is only honest if keyless cannot happen");
-  assert.match(absent.stderr, /TAILSCALE_AUTHKEY/, "the refusal names the key (module-owned wording, launcher-scoped requirement)");
+  assert.match(absent.stderr, /TAILSCALE_AUTHKEY/, "the refusal names the key (module-owned wording, store-shaped since #357)");
   assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
 
-  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="PASTE_real_key_here"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
-  const placeholder = runVerb(sb, "start");
-  assert.notEqual(placeholder.status, 0, "a placeholder is not a key");
-  assert.match(placeholder.stderr, /TAILSCALE_AUTHKEY/);
+  writeFileSync(fwd, 'TAILSCALE_AUTHKEY=""\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  const empty = runVerb(sb, "start");
+  assert.notEqual(empty.status, 0, "an empty value is not a key — presence means a non-empty value (#357: env_forward_supplied)");
+  assert.match(empty.stderr, /TAILSCALE_AUTHKEY/);
 
-  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  writeFileSync(fwd, 'TAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
   const ok = runVerb(sb, "start");
   assert.equal(ok.status, 0, `start with a real key should pass: ${ok.stderr}`);
   runVerb(sb, "stop");
@@ -379,7 +381,7 @@ test("chief.sh start: the tailnet key is gate-required fail-closed (ADR-0015) �
 
 test("chief.sh start with HERDR_SOCKET_PATH absent everywhere refuses loudly (regression #281: set -e × command-substitution status)", (t) => {
   const sb = makeSandbox(t);
-  writeFileSync(join(sb.sc, ".env"), 'GREENPT_API_KEY="sk-fixture-greenpt"\nTAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\n');
+  writeFileSync(join(sb.store, "forwards.env"), 'TAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\n');
   const env = { ...sb.env };
   delete env.HERDR_SOCKET_PATH;
   delete env.CHIEF_SOCKET_PATH;
@@ -396,8 +398,8 @@ test("chief_env_get contract: absent key and vanished .env both yield empty outp
   const script = [
     `source '${CHIEF_SH}' >/dev/null 2>&1`,
     "out=$(chief_env_get ABSENT_KEY); s1=$?",
-    `rm -f '${join(sb.sc, ".env")}'`,
-    "out2=$(chief_env_get GREENPT_API_KEY); s2=$?",
+    `rm -f '${join(sb.store, "forwards.env")}'`,
+    "out2=$(chief_env_get TAILSCALE_AUTHKEY); s2=$?",
     'printf "s1=%s out=[%s] s2=%s out2=[%s]" "$s1" "$out" "$s2" "$out2"',
   ].join("\n");
   const r = spawnSync("bash", ["-c", script], { env, encoding: "utf8", timeout: 15000 });
@@ -405,19 +407,19 @@ test("chief_env_get contract: absent key and vanished .env both yield empty outp
   assert.equal(r.stdout, "s1=0 out=[] s2=0 out2=[]", "absent key ⇒ 0/empty; vanished file ⇒ 0/empty — a bare assignment under set -e survives");
 });
 
-test("chief_docker_run_args: a post-preflight provider-key walk failure dies named, never silently (#281 sweep)", (t) => {
+test("chief.sh start: an unreadable store forwards.env refuses named (#281 sweep, #357: the store file is the value source)", (t) => {
   const sb = makeSandbox(t);
-  const script = [
-    `source '${CHIEF_SH}' >/dev/null 2>&1`,
-    `printf '{broken' > '${join(sb.sc, "models.json")}'`,
-    `mkdir -p '${sb.chiefDir}'`,
-    `printf '1234' > '${join(sb.chiefDir, "proxy.port")}'`,
-    `chief_token_env=deadbeef`,
-    `chief_docker_run_args >/dev/null`,
-  ].join("\n");
-  const r = spawnSync("bash", ["-c", script], { env: sb.env, encoding: "utf8", timeout: 15000 });
-  assert.notEqual(r.status, 0, "the walk failure must be fatal");
-  assert.match(r.stderr, /provider key-name walk failed/, "the refusal names itself instead of a silent set -e exit");
+  const fwd = join(sb.store, "forwards.env");
+  writeFileSync(fwd, 'TAILSCALE_AUTHKEY="tskey-fixture-reusable-ephemeral"\n');
+  chmodSync(fwd, 0o000);
+  try {
+    const r = runVerb(sb, "start");
+    assert.notEqual(r.status, 0, "an unreadable forwards.env must be fatal at preflight");
+    assert.match(r.stderr, /is not 0600 — chmod 600 .*forwards\.env/, "the refusal names the file and the fix");
+    assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
+  } finally {
+    chmodSync(fwd, 0o600);
+  }
 });
 
 test("chief_build_if_needed: an unreadable Dockerfile.chief dies named at hash time, never silently (#281 sweep)", (t) => {
@@ -432,20 +434,19 @@ test("chief_build_if_needed: an unreadable Dockerfile.chief dies named at hash t
   assert.match(r.stderr, /image hash compute failed/, "the refusal names itself instead of a silent set -e exit");
 });
 
-test("chief.sh start with an unparseable models.json refuses loudly and names it (no docker run)", (t) => {
+test("chief.sh start with an unparseable models.json still assembles docker run (#357: the chief never parses models.json — the container's pi owns model config)", (t) => {
   const sb = makeSandbox(t);
   writeFileSync(join(sb.sc, "models.json"), "{not json");
   const r = runVerb(sb, "start");
-  assert.notEqual(r.status, 0, "a broken models.json is fatal at preflight");
-  assert.match(r.stderr, /models\.json unreadable as JSON/, "the preflight refusal names the file");
-  assert.ok(!existsSync(join(sb.state, "last-run-args")), "nothing reached docker run");
+  assert.equal(r.status, 0, `the chief must not gate on models.json shape: ${r.stderr}`);
+  assert.match(readFileSync(join(sb.state, "last-run-args"), "utf8"), /models\.json:\/home\/chief\/\.pi\/agent\/models\.json:ro/, "the file still bind-mounts read-only — the container resolves its own config");
+  runVerb(sb, "stop");
 });
 
 test("chief.sh: the gate is scoped to start-like paths — stop/status/logs work with NO tailnet key (a rotated key never strands a running chief, ADR-0015)", (t) => {
   const sb = makeSandbox(t);
   runVerb(sb, "start");
-  const envf = join(sb.sc, ".env");
-  writeFileSync(envf, 'GREENPT_API_KEY="sk-fixture-greenpt"\nHERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
+  writeFileSync(join(sb.store, "forwards.env"), 'HERDR_SOCKET_PATH=/nonexistent/herdr.sock\n');
 
   const status = runVerb(sb, "status");
   assert.ok(!/TAILSCALE_AUTHKEY/.test(status.stderr), "status never demands the key");

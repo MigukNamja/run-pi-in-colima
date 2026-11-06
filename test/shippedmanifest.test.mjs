@@ -30,6 +30,81 @@ const EXPECTED_SHIPPED = [
   "bin/lib/afkrunlog.sh",
 ];
 
+const EXPECTED_AFK_MODULES = [
+  "afklock.mjs",
+  "afksync.mjs",
+  "afkqueue.mjs",
+  "proxylifecycle.mjs",
+  "forwards.mjs",
+];
+
+test("#363: the shipped AFK module list has one definition — shipmanifest.sh, not afkslice.sh", () => {
+  const src = readFileSync(MODULE, "utf8");
+  const asrc = readFileSync(AFKSLICE, "utf8");
+  const defs = [...src.matchAll(/^AFK_MODULES_SHIPPED=\(/gm)];
+  assert.equal(defs.length, 1, "the shipped AFK module set must be defined exactly once, in bin/lib/shipmanifest.sh");
+  assert.ok(!/^AFK_MODULES_SHIPPED=\(/m.test(asrc), "afkslice.sh must not define the AFK module list — it consumes the authority");
+  const m = src.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
+  assert.ok(m, "AFK_MODULES_SHIPPED array must be closed by a lone ) at column 0");
+  const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  assert.deepEqual([...entries].sort(), [...EXPECTED_AFK_MODULES].sort(), "AFK module list drifted from the shipped set");
+  assert.equal(new Set(entries).size, entries.length, "AFK module list must not contain duplicate entries");
+  for (const e of entries) {
+    assert.ok(!e.includes("/"), `the AFK module list names bare module filenames shipped into .sandcastle/ — found ${e}`);
+  }
+});
+
+test("#363: shipmanifest_afk_entries prints exactly the shipped AFK module set", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shipmanifest-afk-"));
+  try {
+    const r = runModule({ cwd: dir, call: "shipmanifest_afk_entries" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.trim().split("\n"), EXPECTED_AFK_MODULES);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#363: the two shipped families stay disjoint — one authority, two roots", () => {
+  const src = readFileSync(MODULE, "utf8");
+  const binBlock = src.match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m)[1];
+  const afkBlock = src.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m)[1];
+  const binNames = [...binBlock.matchAll(/"([^"]+)"/g)].map((x) => x[1].split("/").pop());
+  const afkNames = [...afkBlock.matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  const overlap = afkNames.filter((n) => binNames.includes(n));
+  assert.deepEqual(overlap, [], "bin/ shipped set and .sandcastle/ AFK module set must stay disjoint — two roots, one authority");
+});
+
+test("#363: the ship loop's #218 die text and -ef/cp semantics stay pinned in afkslice.sh", () => {
+  const asrc = readFileSync(AFKSLICE, "utf8");
+  assert.match(asrc, /the installer checkout has no AFK runtime module to provision/, "the missing-source die keeps its wording");
+  assert.match(asrc, /#218/, "the die keeps its issue anchor");
+  assert.match(asrc, /ERR_MODULE_NOT_FOUND before pi even starts/, "the die keeps its consequence line");
+  assert.match(
+    asrc,
+    /\[\[ "\$src" -ef "\.sandcastle\/\$mod" \]\] \|\| cp "\$src" "\.sandcastle\/\$mod"/,
+    "same-file self-provision stays a no-op; cross-root sources copy — the -ef/cp semantics are pinned",
+  );
+});
+
+test("#363/ADR-0024: the ship mapping names each module's source root — service folders render into .sandcastle/", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shipmanifest-src-"));
+  try {
+    const r = runModule({
+      cwd: dir,
+      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_afk_source \"$m\")\"; done",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(
+      r.stdout,
+      "afklock.mjs .sandcastle\nafksync.mjs .sandcastle\nafkqueue.mjs .sandcastle\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\n",
+      "the two proxy modules ship from the service folder (ADR-0024); the rest keep the .sandcastle source root",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("manifest is defined exactly once and matches the shipped set (#59, #152 C1)", () => {
   const src = readFileSync(MODULE, "utf8");
   const defs = [...src.matchAll(/^SHIPMANIFEST_ENTRIES=\(/gm)];

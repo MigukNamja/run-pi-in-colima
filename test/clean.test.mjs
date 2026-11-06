@@ -13,7 +13,6 @@ const README = resolve(import.meta.dirname, "..", "README.md");
 const INSTALLER_ENTRIES = [
   "node_modules",
   ".git",
-  ".sandcastle/.env",
   ".sandcastle/pi-sessions/",
   ".sandcastle/logs/",
   ".sandcastle/worktrees/",
@@ -239,7 +238,7 @@ test("characterization lock: non-TTY --clean aborts with the pinned refusal and 
     assert.notEqual(r.status, 0, "non-TTY --clean without --yes must abort");
     assert.equal(
       r.stderr,
-      "\x1b[31mERROR:\x1b[0m --clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. .env + pi-sessions/).\n",
+      "\x1b[31mERROR:\x1b[0m --clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. pi-sessions/).\n",
       "the refusal wording is pinned byte-exact",
     );
     assert.ok(existsSync(join(dir, ".sandcastle")), "abort must remove nothing: .sandcastle/ survives");
@@ -266,7 +265,6 @@ test("characterization lock: --yes removal order — .sandcastle → shipped fil
     assert.equal(r.status, 0, `--clean --yes failed: ${r.stdout}${r.stderr}`);
     const out = r.stdout;
     const markers = [
-      ".sandcastle/.env is being deleted",
       ".sandcastle/pi-sessions/ is being deleted",
       "removed .sandcastle/",
       "removed bin/afk.sh (launcher",

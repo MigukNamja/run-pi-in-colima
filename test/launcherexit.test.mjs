@@ -29,14 +29,13 @@ const DF_AFK =
 const EPI = "#!/bin/sh\nexec \"$@\"\n";
 const MODELS = JSON.stringify({
   providers: {
-    greenpt: { baseUrl: "https://example.invalid", apiKey: "${GREENPT_API_KEY}", models: [] },
-    kapitsa: { baseUrl: "https://example.invalid", apiKey: "${KAPITSA_API_KEY}", models: [] },
-    tensorx: { baseUrl: "https://example.invalid", apiKey: "${TENSORX_API_KEY}", models: [] },
+    greenpt: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    kapitsa: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
+    tensorx: { baseUrl: "https://example.invalid", apiKey: "no key required", models: [] },
   },
 });
-const VALID_ENV = "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\nGH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n";
 
-function sandbox(envContent) {
+function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), "launcherexit-"));
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
@@ -70,7 +69,7 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
-  for (const mod of ["afklock.mjs", "afksync.mjs"]) {
+  for (const mod of ["afklock.mjs", "afksync.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
     copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
   }
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
@@ -79,6 +78,20 @@ function sandbox(envContent) {
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
   const home = join(dir, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
+  const store = join(home, ".sandcastle-secrets");
+  mkdirSync(store, { recursive: true });
+  writeFileSync(join(store, "providers.json"), JSON.stringify({
+    version: 1,
+    providers: {
+      greenpt: { upstream: "https://example.invalid/v1", port: 18434, apiKeyEnv: "GREENPT_API_KEY" },
+      kapitsa: { upstream: "https://example.invalid/v1", port: 18435, apiKeyEnv: "KAPITSA_API_KEY" },
+      tensorx: { upstream: "https://example.invalid/v1", port: 18436, apiKeyEnv: "TENSORX_API_KEY" },
+    },
+  }));
+  writeFileSync(join(store, "provider-keys.env"), "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n");
+  chmodSync(join(store, "provider-keys.env"), 0o600);
+  writeFileSync(join(store, "forwards.env"), "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n");
+  chmodSync(join(store, "forwards.env"), 0o600);
   writeFileSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access", "package.json"), JSON.stringify({ name: "pi-web-access", version: "9.9.9" }) + "\n");
   const seed = spawnSync(
     "bash",
@@ -92,15 +105,7 @@ function sandbox(envContent) {
     { cwd: dir, env: { ...process.env, LIB: resolve(ROOT, "bin", "lib", "imagebuild.sh"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
   assert.equal(seed.status, 0, `pi-state seeding failed: ${seed.stderr}`);
-  setEnv(dir, envContent);
   return dir;
-}
-
-function setEnv(dir, envContent) {
-  const f = join(dir, ".sandcastle", ".env");
-  if (envContent === null) rmSync(f, { force: true });
-  else if (envContent !== undefined) writeFileSync(f, envContent);
-  if (existsSync(f)) chmodSync(f, 0o600);
 }
 
 function launch(dir, script, extraEnv = {}, extraArgs = []) {
@@ -134,7 +139,7 @@ const npxLog = (dir) => (existsSync(join(dir, "npx.log")) ? readFileSync(join(di
 
 
 test("#167 tui passthrough: the runner's status IS the launcher's (exec is load-bearing)", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   try {
     const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
     assert.equal(r.status, 7, `expected the runner's status through exec, got rc=${r.status}; stderr: ${r.stderr}`);
@@ -147,7 +152,7 @@ test("#167 tui passthrough: the runner's status IS the launcher's (exec is load-
 
 
 test("#167 afk launcher-owned refusal exits 1 (main.mts missing — bin/afk.sh's die)", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   try {
     rmSync(join(dir, ".sandcastle", "main.mts"));
     const r = launch(dir, "afk.sh");
@@ -163,7 +168,7 @@ test("#167 afk launcher-owned refusal exits 1 (main.mts missing — bin/afk.sh's
 });
 
 test("#167 tui launcher-owned refusal exits 1 (tui.mts missing — bin/tui.sh's ERROR+exit)", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   try {
     rmSync(join(dir, ".sandcastle", "tui.mts"));
     const r = launch(dir, "tui.sh");
@@ -180,7 +185,7 @@ test("#167 tui launcher-owned refusal exits 1 (tui.mts missing — bin/tui.sh's 
 
 
 test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (gh=2 perms=3 entrypoint=4 git credential=5)", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   try {
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
     const r = launch(dir, "afk.sh");
@@ -223,7 +228,7 @@ test("#167 structural probe→code pin: gh→2, perms→3, entrypoint→4, git c
 });
 
 test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never does (even with a stale ambient export)", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   const dump = join(dir, "env-dump.txt");
   const plain = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump, TUI_ATTACH: "1" });
   assert.equal(plain.status, 0, plain.stderr);
@@ -234,7 +239,7 @@ test("#236 tui: --attach exports TUI_ATTACH=1 to the runner; a plain run never d
 });
 
 test("#236 tui: --attach composes with resume flags — both ride along (flags apply on fallthrough)", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   const dump = join(dir, "env-dump.txt");
   const r = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--attach", "-c"]);
   assert.equal(r.status, 0, r.stderr);
@@ -243,7 +248,7 @@ test("#236 tui: --attach composes with resume flags — both ride along (flags a
 });
 
 test("#236 tui: -- is verbatim — `-- --attach -c` reaches tui.mts as prompt text, not flags", () => {
-  const dir = sandbox(VALID_ENV);
+  const dir = sandbox();
   const dump = join(dir, "env-dump.txt");
   const r = launch(dir, "tui.sh", { NPX_ENV_DUMP: dump }, ["--", "--attach", "-c"]);
   assert.equal(r.status, 0, r.stderr);

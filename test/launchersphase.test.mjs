@@ -67,7 +67,7 @@ test("#129: both launchers render byte-identical to the frozen goldens, executab
       const st = spawnSync("test", ["-x", join(repo, f)]);
       assert.equal(st.status, 0, `${f} must be executable`);
     }
-    assert.match(readFileSync(join(repo, "bin", "afk.sh"), "utf8"), /launcher_preflight GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY/, "the rendered launcher must carry the module-owned key gate");
+    assert.match(readFileSync(join(repo, "bin", "afk.sh"), "utf8"), /^launcher_preflight$/m, "the rendered launcher must carry the module-owned no-argument preflight (#357: the store derives the key names)");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

@@ -41,7 +41,7 @@ ARTIFACTS=(
   bin/tui.sh bin/afk.sh .sandcastle/Dockerfile .sandcastle/Dockerfile.afk \
   .sandcastle/main.mts .sandcastle/tui.mts .sandcastle/entrypoint.sh .sandcastle/models.json \
   .sandcastle/afklock.mjs .sandcastle/afksync.mjs \
-  .sandcastle/.env.example .sandcastle/SETUP_ISSUE_TRACKER.md package.json
+  .sandcastle/SETUP_ISSUE_TRACKER.md package.json
 )
 
 step "1/4 snapshot the provisioned state (every checklist artifact + .env bytes + both image IDs)"
@@ -55,7 +55,7 @@ TUI_ID="$(docker image inspect --format '{{.Id}}' "$E2E_IMG_TUI" 2>/dev/null)" \
 AFK_ID="$(docker image inspect --format '{{.Id}}' "$E2E_IMG_AFK" 2>/dev/null)" \
   || fail "cannot read the AFK image ID: $E2E_IMG_AFK (the smoke built it)"
 
-step "2/4 inject the create-once canary into .env (one benign line — write-once must leave it untouched)"
+step "2/4 inject the create-once canary into .env (one benign line — the installer must never touch it: a stray .env is the user's file, refused at launch, never read or rewritten (#357))"
 CANARY_KEY="E2E_REPROVISION_CANARY"
 CANARY_VALUE="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 cp -p "$ENVF" "$SNAP/env-with-canary"
@@ -70,6 +70,10 @@ if ! DOCKER_CONFIG="$REAL_DOCKER_CONFIG" HOME="$E2E_HOME" RPI_PROXY_STORE_DIR="$
 fi
 
 step "4/4 byte-contract (artifacts + .env with the canary; provider set unchanged; images untouched; preflight matrix)"
+[[ ! -f "$E2E_FIXTURE/.sandcastle/.env.example" ]] \
+  || fail ".sandcastle/.env.example exists after re-provisioning — the installer must never write a credential file (#357: deleted outright; the credential-proxy store is the one source)"
+[[ ! -f "$E2E_FIXTURE/.sandcastle/.env.new" ]] \
+  || fail ".sandcastle/.env.new exists after re-provisioning — the installer must never stage credential material"
 for artifact in ${ARTIFACTS[@]+"${ARTIFACTS[@]}"}; do
   if ! cmp -s "$SNAP/$artifact" "$E2E_FIXTURE/$artifact"; then
     printf 'ERROR: re-provisioning clobbered %s — diff (- snapshot, + re-provisioned):\n' "$artifact" >&2
@@ -105,6 +109,10 @@ for ignore in .gitignore .sandcastle/.gitignore .dockerignore .sandcastle/.docke
   [[ -z "$dups" ]] || fail "re-provisioning appended duplicate lines to $ignore: $(printf '%s' "$dups" | tr '\n' ' ')"
 done
 step "drop the create-once canary before the preflight matrix — its write-once proof is complete, and the launcher's names-only gate (#347) refuses valued non-provider lines"
+if [[ -f "$ENVF" ]] && grep -qE '^[A-Za-z_][A-Za-z0-9_]*_API_KEY=' "$ENVF"; then
+  sed -i.bak -E '/^[A-Za-z_][A-Za-z0-9_]*_API_KEY=/d' "$ENVF" && rm -f "$ENVF.bak"
+  chmod 600 "$ENVF"
+fi
 umask 077
 grep -v "^${CANARY_KEY}=" "$ENVF" > "$ENVF.namesonly" || fail "could not recompute .env without the canary"
 mv "$ENVF.namesonly" "$ENVF"
@@ -113,8 +121,7 @@ umask 022
   cd "$E2E_FIXTURE" || exit 1
   export RPI_PROXY_STORE_DIR="$E2E_PROXY_STORE_DIR"
   source bin/lib/launcherlib.sh || exit 1
-  KEYS="$(node -p 'const d=JSON.parse(require("fs").readFileSync(".sandcastle/models.json","utf8"));const k=[];for(const p of Object.values(d.providers||{})){const m=typeof p.apiKey==="string"?p.apiKey.match(/^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/):null;if(m)k.push(m[1])}k.join(" ")')" || exit 1
-  launcher_preflight $KEYS || exit 1
+  launcher_preflight || exit 1
 ) || fail "the launcher preflight matrix failed on the re-provisioned fixture — the launcher's own ERROR lines above name the violated gate (byte-identical artifacts + unchanged config — investigate the fixture state)"
 
 printf 'E2E REPROVISION: PASS — idempotent re-provision (%ss)\n' "$((SECONDS - START))"

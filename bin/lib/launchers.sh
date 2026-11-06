@@ -15,7 +15,6 @@ phase_launchers() {
     info "removed legacy .sandcastle/pi-tui.sh (launcher moved to bin/tui.sh — commit the deletion)"
   fi
   render_template bin/tui.sh "$SCRIPT_DIR/lib/tpl/tui.sh.tpl" \
-    "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
     "${SENTENCE_ARGS[@]}" \
     || die "template render failed: bin/tui.sh (bin/lib/tpl/tui.sh.tpl missing or corrupt?) — re-run bin/init-repo.sh to re-render."
   chmod +x bin/tui.sh
@@ -26,7 +25,6 @@ phase_launchers() {
     info "removed legacy .sandcastle/afk.sh (launcher moved to bin/afk.sh — commit the deletion)"
   fi
   render_template bin/afk.sh "$SCRIPT_DIR/lib/tpl/afk.sh.tpl" \
-    "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" \
     "${SENTENCE_ARGS[@]}" \
     || die "template render failed: bin/afk.sh (bin/lib/tpl/afk.sh.tpl missing or corrupt?) — re-run bin/init-repo.sh to re-render."
   chmod +x bin/afk.sh

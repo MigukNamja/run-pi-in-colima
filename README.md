@@ -9,12 +9,13 @@ git object): the place where the agent drops finding files and reports for
 you — unlike `/tmp` it survives container restarts. You pick the mode purely
 at run time. Both share the same
 Docker sandbox (colima) and key posture: one key per copied provider, derived
-from the provider's name (`<PROVIDER>_API_KEY`), plus `GH_TOKEN`, live in
-`.sandcastle/.env` (chmod 600, gitignored) — never exported on the host, never
-inherited from host env. If you migrated to the credential-proxy store
-(`bin/migrate-proxy-stage1.sh`), those values live in the store's
-`forwards.env` instead and `.sandcastle/.env` keeps only name-only markers;
-`bin/flip-wizard.sh` moves existing values over.
+from the provider's name (`<PROVIDER>_API_KEY`), plus `GH_TOKEN`, live in the
+credential-proxy store at `~/.sandcastle-secrets` (ADR-0020: `forwards.env`
+for the values the sandbox receives, `provider-keys.env` for the provider
+credentials — chmod 600, outside the repo) — never exported on the host, never
+inherited from host env. `bin/bootstrap-store.sh` writes the store on a fresh
+host; `bin/migrate-proxy-stage1.sh` moves values over from an old
+`.sandcastle/.env`.
 
 ## Host prerequisites (all needed before any install command)
 
@@ -28,7 +29,7 @@ inherited from host env. If you migrated to the credential-proxy store
   non-empty `providers` object. Each provider's `apiKey` must be an env-var
   reference (e.g. `"apiKey": "${GREENPT_API_KEY}"`, never a literal key);
   the key name is derived as `<PROVIDER>_API_KEY` — a provider named
-  `tensorx` wants `TENSORX_API_KEY` in `.sandcastle/.env`. A local server
+  `tensorx` wants `TENSORX_API_KEY` in the store's `provider-keys.env`. A local server
   that needs no key declares the sentinel `"apiKey": "no key required"`
   (that exact string — it is the only spelling) and is copied without any
   key asked for. Optional but picked up when present:
@@ -66,42 +67,37 @@ Then, from anywhere, point the cloned installer at your own repo:
     /tmp/run-pi-in-colima/bin/init-repo.sh /path/to/your-repo
     # (adjust the clone path to wherever you cloned)
 
-## Wire up a repo (the two-run key gate a first-timer sees)
+## Wire up a repo (one installer run + the credential store)
 
 The whole install path, clone to launchers, in one picture:
 
 ```mermaid
 flowchart TD
     A["Clone the installer repo<br/>(anywhere, even /tmp)"] --> B["Run &lt;clone&gt;/bin/init-repo.sh<br/>against your own repo"]
-    B --> C["Run 1 writes .sandcastle/.env from the<br/>canonical template and refuses to provision<br/>(nothing provisioned yet)"]
-    C --> D["Paste the derived provider keys (one per copied<br/>provider: &lt;PROVIDER&gt;_API_KEY) and GH_TOKEN<br/>into .sandcastle/.env (transient — the stage-1<br/>migration then moves them into the store)"]
-    D --> E["Re-run the same command"]
-    E --> F{".env valid —<br/>every required key real?"}
-    F -->|"no — refuses again"| D
-    F -->|"yes"| G["Provisions the .sandcastle/ scaffold<br/>for BOTH slices (interactive + AFK)"]
-    G --> H["Builds both images:<br/>sandcastle:&lt;repo&gt; and sandcastle:&lt;repo&gt;-afk"]
-    H --> I["Both launchers ready:<br/>bin/tui.sh and bin/afk.sh"]
+    B --> C["One run provisions everything: the .sandcastle/<br/>scaffold for BOTH slices (interactive + AFK),<br/>both launchers, both images"]
+    C --> D["No credential-proxy store yet? Run<br/>bin/bootstrap-store.sh — it prompts for the derived<br/>provider keys (one per copied provider:<br/>&lt;PROVIDER&gt;_API_KEY) and GH_TOKEN and writes the<br/>store 0600 outside the repo"]
+    D --> E["bin/tui.sh or bin/afk.sh — the launch preflight<br/>refuses until the store is live; an old<br/>.sandcastle/.env migrates via bin/migrate-proxy-stage1.sh"]
 ```
 
-Run 1 writes `.sandcastle/.env` from the canonical template and REFUSES to
-provision — nothing has been provisioned yet. Then:
+One run of `bin/init-repo.sh` provisions everything (docs/specs/install-refactor.md,
+#24): the .sandcastle/ scaffold for BOTH slices, both launchers, and both
+images. Then the keys — they live in the credential-proxy store, not the repo:
 
-  1. Paste the keys the copied providers derive into .sandcastle/.env —
-     one per provider that declares an env-var reference, named
-     `<PROVIDER>_API_KEY` (e.g. TENSORX_API_KEY=...), plus GH_TOKEN (the
-     AFK slice's github-issues tracker needs it; it is the one key not
-     derived from a provider). A keyless provider (sentinel "no key
-     required") asks for nothing. The installer refuses to provision until
-     every required key is real, naming all of them at once. File is
-     chmod 600 and gitignored. (After the credential-proxy migration the
-     values move to the store's forwards.env — bin/flip-wizard.sh does it.)
-  2. Re-run the same command — it validates .env and finishes provisioning
-     in one shot (docs/specs/install-refactor.md, #24): the .sandcastle/
-     scaffold for BOTH slices, both launchers, and both images.
-  3. Interactive: bin/tui.sh (below). AFK: edit .sandcastle/prompt.md (the
+  1. Run bin/bootstrap-store.sh — one key per provider that declares an
+     env-var reference, named `<PROVIDER>_API_KEY` (e.g. TENSORX_API_KEY=...),
+     plus GH_TOKEN (the AFK slice's github-issues tracker needs it; it is the
+     one key not derived from a provider). A keyless provider (sentinel "no
+     key required") asks for nothing. Prompts are hidden-input; the store is
+     written 0600 outside the repo (`~/.sandcastle-secrets/`).
+  2. Interactive: bin/tui.sh (below). AFK: edit .sandcastle/prompt.md (the
      task description), then dry run first (tiny task, maxIterations: 1 in
      main.mts), then walk away:
      bin/afk.sh                # build-if-needed + headless queue run
+
+The launchers refuse to start until the store is live (bin/bootstrap-store.sh
+names it in the refusal). An old checkout that still holds a valued
+`.sandcastle/.env` migrates it instead: `bin/migrate-proxy-stage1.sh` moves
+the values into the store and rewrites models.json to proxy mode.
 
 ## Interactive mode (pi TUI in the sandbox) — launcher: bin/tui.sh
 
@@ -114,7 +110,7 @@ flowchart TD
     B -->|"overnight"| D["bin/afk.sh — AFK:<br/>image sandcastle:&lt;repo&gt;-afk"]
     C --> E["Working tree bound — edits/commits land on your<br/>current branch; sessions persist in<br/>.sandcastle/pi-sessions/"]
     D --> F["Build-if-needed (hash-gated), then headless<br/>.sandcastle/main.mts queue: reads this repo's GitHub<br/>Issues, works them one at a time, closes each with a<br/>what-was-done comment, merges to head"]
-    E --> G["Same key posture: the derived provider keys live in<br/>.sandcastle/.env and reach the container via env at<br/>request time — never baked into images"]
+    E --> G["Same key posture: the derived provider keys live in<br/>the credential-proxy store and reach the container via<br/>env at request time — never baked into images"]
     F --> G
 ```
 
@@ -238,8 +234,8 @@ config: models.json and advisor.json are mounted at container start and
 copied in by the image's entrypoint wrapper (ADR-0007).
 
 Uninstall: run bin/init-repo.sh --clean to remove everything the installer
-put in the repo: the whole .sandcastle/ tree (including .env — your
-pasted keys — and pi-sessions/ session history, both unrecoverable), the
+put in the repo: the whole .sandcastle/ tree (including pi-sessions/
+session history — unrecoverable), the
 bin/tui.sh + bin/afk.sh launchers and the bin/lib/ launcher helpers they
 ship (the authoritative shipped set lives in bin/lib/shipmanifest.sh;
 that module and bin/init-repo.sh itself are kept — install them and the
@@ -390,6 +386,37 @@ TUI; the sandbox's one git credential is the repo-scoped fine-grained PAT
 (ADR-0012) — the run can push, so review the branch before you keep it
 (below).
 
+### Is the AFK queue alive? — bin/afk-doctor.sh (ADR-0023)
+
+A scheduled AFK run that never happens is silent by construction: the
+guards all live *inside* a launch, and the launch is the thing that didn't
+happen. The AFK doctor answers from the host side:
+
+  bin/afk-doctor.sh check         # one line + exit code:
+                                  #   AFK queue OK — <kind:target> · preflight passes | last log <age>  (0)
+                                  #   AFK QUEUE DOWN — <reason with the exact repair>   | last log <age>  (1)
+                                  #   AFK QUEUE BLOCKED — <reason with the evidence>    | last log <age>  (1)
+  bin/afk-doctor.sh wire          # interactive: pick the scheduler, write the pin (0600),
+                                  # offer a zsh prompt hook, print a paste-ready evidence runbook
+  bin/afk-doctor.sh wire --unwire # remove the prompt hook (backup kept)
+
+- **The probe is the launcher's own preflight:** OK means the real
+  `bin/afk.sh --preflight` passed — docker up, image fresh, credentials
+  present — with zero side effects. `--preflight` also runs standalone on
+  either launcher (`bin/afk.sh --preflight`, `bin/tui.sh --preflight`) and
+  combines with nothing.
+- **The scheduler pin** (`.sandcastle/afk-scheduler.pin`, written by `wire`)
+  records which launchd plist or crontab line is the real queue. With a
+  stale pin the doctor names both the pin's target and what discovery
+  actually found — never a false OK, never a guess between two loaded
+  schedulers.
+- **`last log <age>`** on every line is the age of the newest
+  `.sandcastle/logs/afk*.log` — how long since the queue last did anything.
+- OK verdicts are cached for 10 minutes (`AFK_DOCTOR_TTL_SECONDS`); DOWN and
+  BLOCKED are always re-evaluated. Every probe is bounded
+  (`AFK_DOCTOR_PROBE_TIMEOUT`, default 5s). Host-only: needs launchctl or
+  crontab (a machine with neither exits 2 "host-only").
+
 ## Recommended flow for large changes (wayfinder → to-spec → to-tickets → implement → code-review)
 
 For work too big for one session, drive pi through the recommended chain
@@ -411,8 +438,9 @@ stages, and the TDD seam gate (spec agrees the seams, then red-green per
 ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying).
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
-- What enters the container via Sandcastle's .sandcastle/.env -> container env
-  chain: one key per copied provider that declares an env-var reference
+- What enters the container via the credential-proxy store's forwards.env ->
+  container env chain (ADR-0020): one key per copied provider that declares an
+  env-var reference
   (named `<PROVIDER>_API_KEY` by derivation), plus the GitHub token — the
   sandbox's ONE credential, for the GitHub API AND for git over HTTPS
   (ADR-0012): use a fine-grained PAT with issues:read-write +

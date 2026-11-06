@@ -211,3 +211,9 @@ residue; string/template contents are structurally unreachable.
   subject — that closure means the implementation landed, not that the
   evaluation is over; closed issues stay commentable, but the durable
   friction sink is #280.
+- #355 (2026-11-05) exercised the restore-set rule: the `.sandcastle/.gitignore`
+  entries for the doctor's machine-local state (pin file, cache line)
+  carry explaining comments — gitignore is config, not one of the gate's
+  in-scope languages (js/ts/sh/py/awk/yaml/Dockerfile), so the gate never
+  judged them and nothing needed an allowlist entry. The doctor's own
+  shell stays comment-free per the policy.

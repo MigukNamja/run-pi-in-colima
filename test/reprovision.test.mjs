@@ -365,11 +365,11 @@ test("installer wiring: stale keys are warned and left; the env file is never wr
   const phase = readFileSync(KEYGATE, "utf8");
   assert.match(phase, /pk_stale_env "\$ENV_FILE" "\$PK_REQUIRED_LIST" "\$REPO\/.sandcastle\/models\.json"/);
   assert.match(phase, /is still in \$ENV_FILE but no copied provider declares it \(the previous models\.json required it\) \u2014 left as-is/);
-  const block = phase.slice(phase.indexOf("Stale provider keys (#93)"), phase.indexOf("# Canonical env template"));
+  const block = phase.slice(phase.indexOf("pk_stale_env"), phase.indexOf("if env_proxy_store_live"));
   assert.ok(!/\$\{?ENV_FILE\}?\s*(>|>>)/.test(block), "the stale-report block must never write $ENV_FILE");
-  const staleAt = phase.indexOf("Stale provider keys (#93)");
-  const gateAt = phase.indexOf('env_require_provider_keys "$ENV_FILE"');
-  assert.ok(staleAt > -1 && gateAt > staleAt, "the stale report must precede the missing-key gate");
+  const staleAt = phase.indexOf("pk_stale_env");
+  const gateAt = phase.indexOf("kg_proxy_gate_checks", phase.indexOf("if env_proxy_store_live"));
+  assert.ok(staleAt > -1 && gateAt > staleAt, "the stale report must precede the store gate (#357: the store's provider-keys.env, not .env, is the key source)");
 });
 test("installer wiring: phase_models_file reports via pk_report and honors its verdict", () => {
   const src = readFileSync(PHASE, "utf8");
