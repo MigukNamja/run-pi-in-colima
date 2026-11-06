@@ -16,7 +16,8 @@ const GITLEAKS_CONFIG = resolve(import.meta.dirname, "..", ".gitleaks.toml");
 function resolveGitleaks(env = process.env) {
   if (env.GITLEAKS_BIN) return env.GITLEAKS_BIN;
   const onPath = spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8", env }).stdout?.trim();
-  const fixed = ["/opt/homebrew/bin/gitleaks", "/usr/local/bin/gitleaks", "/usr/bin/gitleaks", join(env.HOME ?? "", ".local/bin/gitleaks")];
+  const fixed = ["/opt/homebrew/bin/gitleaks", "/usr/local/bin/gitleaks", "/usr/bin/gitleaks"];
+  if (env.HOME) fixed.push(join(env.HOME, ".local/bin/gitleaks"));
   return [onPath, ...fixed].filter(Boolean).find((p) => existsSync(p));
 }
 
@@ -234,7 +235,7 @@ test("migration semantics: the old sk-{20} false positive is now prose; real tok
   assert.equal(ghp.status, 0, "a word-bounded ghp_ token must be caught (broader than the old sk-only check)");
 });
 
-test("#366 gitleaks is found through PATH and at Homebrew's arm64 prefix, not only the Intel prefix", () => {
+test("#366 gitleaks is found through PATH (an explicit GITLEAKS_BIN still wins)", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitleaks-path-"));
   try {
     const stub = join(dir, "gitleaks");
@@ -247,7 +248,12 @@ test("#366 gitleaks is found through PATH and at Homebrew's arm64 prefix, not on
     assert.equal(
       resolveGitleaks({ ...process.env, GITLEAKS_BIN: "/opt/homebrew/bin/gitleaks", HOME: dir }),
       "/opt/homebrew/bin/gitleaks",
-      "an explicit GITLEAKS_BIN wins outright",
+      "an explicit GITLEAKS_BIN wins outright, whatever PATH says",
+    );
+    const unsetHome = resolveGitleaks({ ...process.env, GITLEAKS_BIN: "", HOME: "", PATH: "/usr/bin:/bin" });
+    assert.ok(
+      unsetHome === undefined || unsetHome.startsWith("/"),
+      `an unset HOME must not read as ./ — a stray .local/bin/gitleaks in the cwd is not an install (got ${unsetHome})`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

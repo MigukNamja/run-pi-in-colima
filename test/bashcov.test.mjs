@@ -8,6 +8,7 @@ import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const TOOL = resolve(ROOT, "test", "lib", "bashcov.sh");
+const SELECT = resolve(ROOT, "test", "lib", "bashcov-select.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const HUMANTMP = resolve(ROOT, "bin", "lib", "humantmp.sh");
 
@@ -122,6 +123,38 @@ test("#194 usage errors exit 2", () => {
     }
   } finally {
     rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("#366 bash selection takes the first candidate that CAN TRACE, and refuses when none can — stubbed, so any host runs it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bashselect-"));
+  try {
+    const stub = (name, version) => {
+      const p = join(dir, name);
+      writeFileSync(p, `#!/bin/sh\nif [ "$1" = "-c" ]; then printf ${version}; exit 0; fi\nexit 0\n`, { mode: 0o755 });
+      return p;
+    };
+    const old32 = stub("bash32", "3.2");
+    const old41 = stub("bash41", "4.1");
+    const good52 = stub("bash52", "5.2");
+    const call = (fn, ...candidates) =>
+      spawnSync("bash", ["-c", `source "${SELECT}"; ${fn} "$@"`, "select", ...candidates], { encoding: "utf8" });
+
+    assert.equal(
+      call("bashcov_select_bash", old32, good52).stdout.trim(),
+      good52,
+      "a 3.2 candidate first in the list must not win — macOS /bin/bash is 3.2, and taking it made the tracer run the whole suite and then report that it captured nothing",
+    );
+    assert.equal(call("bashcov_select_bash", old41, good52).stdout.trim(), good52, "4.1 has no BASH_XTRACEFD either");
+    assert.equal(
+      call("bashcov_select_bash", old32, old41).status,
+      1,
+      "no candidate can trace must be a refusal, not a silent fall-through to one that cannot",
+    );
+    assert.equal(call("bashcov_first_bash", old41, good52).stdout.trim(), old41, "the fallback for a 3.2-only host is the first that exists, so the suite still runs");
+    assert.equal(call("bashcov_select_bash", join(dir, "absent"), good52).stdout.trim(), good52, "a candidate that does not exist is skipped, not an error");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
