@@ -11,6 +11,7 @@ const WORKFLOWS = join(ROOT, ".github", "workflows");
 const ACTION = join(ROOT, ".github", "actions", "install-gitleaks", "action.yml");
 const TEST_YML = join(WORKFLOWS, "test.yml");
 const SECRET_YML = join(WORKFLOWS, "secret-scan.yml");
+const MACOS_YML = join(WORKFLOWS, "macos.yml");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
 
 const RUN = (biteLine, skipped) => `TAP version 13
@@ -133,6 +134,19 @@ test("test.yml installs gitleaks before the suite and refuses a skip afterwards"
   assert.ok(suite > install, "the install must come BEFORE the suite runs");
   assert.ok(verdictAt > suite, "the job must read the suite log after the suite runs");
   assert.match(yml, /--test-reporter=tap/, "the log this verdict parses must be pinned to TAP, not left to the default reporter");
+});
+
+test("macos.yml runs the same suite under the same no-skip verdict on the host the product ships to (#366)", () => {
+  const yml = readFileSync(MACOS_YML, "utf8");
+  assert.match(yml, /runs-on: macos-latest/, "the job must run on macOS — ubuntu alone never executes the BSD toolchain, bash 3.2, or Homebrew's PATH that #366 spent eight waves discovering");
+  assert.match(yml, /npm test -- --test-reporter=tap/, "the same TAP-pinned suite invocation as test.yml — the verdict parses the log, so the format is part of the contract");
+  assert.match(yml, /suite-log-verdict\.sh "\$RUNNER_TEMP\/suite\.log"/, "the same verdict, unrelaxed: a macOS-only skip is a test not measuring the host, exactly the shape #366 closed out");
+  assert.match(yml, /brew install bash gitleaks/, "the runner installs the host toolchain (bash >= 4.2 for the tracer, gitleaks for the #119 bite test) — without it the verdict refuses the bashcov and bite-test skips, and a relaxed verdict would hide a host that measures less than the human's");
+  const suite = yml.indexOf("npm test -- --test-reporter=tap");
+  assert.ok(yml.indexOf("brew install") < suite, "the toolchain installs before the suite runs");
+  assert.ok(yml.indexOf("run: npm ci") < suite, "dependencies install before the suite runs");
+  assert.ok(yml.indexOf("suite-log-verdict.sh") > suite, "the verdict reads the log after the suite runs");
+  assert.doesNotMatch(yml, /issues:\s*write/, "read-only: the escalation stays scoped to the tripwire's workflow");
 });
 
 test("the gitleaks pin lives once under .github/, and exactly the gitleaks workflows install it", () => {
