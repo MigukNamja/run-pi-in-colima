@@ -65,8 +65,10 @@ test("SIGTERM runs the stubbed teardown and exits 0, fast", async () => {
     mkdirSync(stubDir);
     writeFileSync(join(stubDir, "ts-trial"), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TS_TRIAL_LOG"\nexit 0\n');
     writeFileSync(join(stubDir, "timeout"), "#!/bin/sh\nshift\nexec \"$@\"\n");
+    writeFileSync(join(stubDir, "sleep"), "#!/bin/sh\nexec /bin/sleep 5\n");
     chmodSync(join(stubDir, "ts-trial"), 0o755);
     chmodSync(join(stubDir, "timeout"), 0o755);
+    chmodSync(join(stubDir, "sleep"), 0o755);
     const hold = join(tmp, "sandcastle-hold.sh");
     writeFileSync(hold, script);
     const marker = join(tmp, "ts-trial.log");

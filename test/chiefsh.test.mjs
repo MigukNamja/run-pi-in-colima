@@ -135,6 +135,14 @@ function runVerb(sandbox, verb, ...args) {
   });
 }
 
+function proxyDiag(sandbox) {
+  const log = join(sandbox.logs, "chief-proxy.log");
+  const body = existsSync(log) ? readFileSync(log, "utf8") : "(no log file)";
+  const nodeV = spawnSync("node", ["--version"], { encoding: "utf8" }).stdout?.trim() ?? "?";
+  const bashV = spawnSync("bash", ["--version"], { encoding: "utf8" }).stdout?.split("\n")[0]?.trim() ?? "?";
+  return `\n--- chief-proxy.log (${body.length} bytes) ---\n${body.slice(-4000)}\n--- node ${nodeV}; ${bashV} ---`;
+}
+
 function touch(path) {
   writeFileSync(path, "");
 }
@@ -625,7 +633,7 @@ test("chief.sh start under a bash-3.2-like interpreter (readarray builtin absent
   const r = spawnSync("bash", [CHIEF_SH, "start"], { env, encoding: "utf8", timeout: 30000 });
   try {
     assert.ok(!/readarray: command not found/.test(r.stderr), "no bash-4-only builtin may be load-bearing: stock macOS bash is 3.2");
-    assert.equal(r.status, 0, `start failed without the readarray builtin: ${r.stderr}`);
+    assert.equal(r.status, 0, `start failed without the readarray builtin: ${r.stderr}${proxyDiag(sb)}`);
     assert.match(runArgs(sb), /--name chief/, "docker run was assembled without readarray");
   } finally {
     runVerb(sb, "stop");
@@ -763,7 +771,7 @@ test("chief.sh: CHIEF_CONTAINER and CHIEF_VOLUME are env-overridable — a scrat
   const sb = makeSandbox(t);
   const env = { ...sb.env, CHIEF_CONTAINER: "chief-scratch", CHIEF_VOLUME: "chief-scratch-home" };
   const r = spawnSync("bash", [CHIEF_SH, "start"], { env, encoding: "utf8", timeout: 30000 });
-  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.status, 0, `${r.stderr}${proxyDiag(sb)}`);
   assert.match(runArgs(sb), /--name chief-scratch/, "the container name follows the override");
   assert.match(runArgs(sb), /-v chief-scratch-home:\/home\/chief/, "the volume name follows the override");
   assert.match(readFileSync(join(sb.logs, "chief-audit.log"), "utf8"), /container:chief-scratch/, "the audit names the overridden container");
@@ -784,7 +792,7 @@ test("chief.sh: --force-reseed rides docker run for start and update; unknown st
   runVerb(sb, "stop");
 
   runVerb(sb, "start", "--force-reseed");
-  assert.match(runArgs(sb), /-e CHIEF_FORCE_RESEED=1/, "the forced start sets the override env the image's reconcile reads");
+  assert.match(runArgs(sb), /-e CHIEF_FORCE_RESEED=1/, `the forced start sets the override env the image's reconcile reads: ${runArgs(sb)}${proxyDiag(sb)}`);
   runVerb(sb, "stop");
 
   const r = runVerb(sb, "update", "--force-reseed", "fedcba9876543210fedcba9876543210fedcba98");

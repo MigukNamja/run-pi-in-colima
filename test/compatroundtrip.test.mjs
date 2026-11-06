@@ -123,7 +123,7 @@ function materialize(work, { modelRefMutation = "" } = {}) {
   const pathDir = join(work, "path");
   mkdirSync(pathDir);
   for (const tool of TOOLS) {
-    for (const base of ["/usr/bin", "/bin", "/usr/local/bin"]) {
+    for (const base of ["/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin"]) {
       const src = join(base, tool);
       if (existsSync(src)) {
         symlinkSync(src, join(pathDir, tool));

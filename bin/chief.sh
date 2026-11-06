@@ -375,7 +375,7 @@ chief_pin_firstmate_ref() {
   local newref="$1" cur
   cur="$(chief_firstmate_ref)"
   [[ $newref =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] || chief_die "ref '$newref' does not look like a git ref — refusing to pin it."
-  sed -i.bak "s/^ARG FIRSTMATE_REF=\"\?[^\"]*\"\?/ARG FIRSTMATE_REF=\"$newref\"/" "$CHIEF_DOCKERFILE"
+  sed -i.bak -E "s/^ARG FIRSTMATE_REF=\"?[^\"]*\"?/ARG FIRSTMATE_REF=\"$newref\"/" "$CHIEF_DOCKERFILE"
   rm -f "$CHIEF_DOCKERFILE.bak"
   [[ "$(chief_firstmate_ref)" == "$newref" ]] || chief_die "pin update did not take — edit Dockerfile.chief's ARG FIRSTMATE_REF by hand, then re-run."
   echo "[chief] firstmate ref re-pinned in Dockerfile.chief: $cur → $newref"
