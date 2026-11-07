@@ -9,6 +9,63 @@ The AFK runner's host-side loop: what one `bin/afk.sh` invocation does between t
 - **`GH_TOKEN`**: captured by `main.mts` from the store's forwards before the runner's env delete (ADR-0002) and passed to `runQueue` as a parameter — it rides only the spawned `gh` process's env object, never `process.env`, never the prompt, never the sandbox.
 - **Runner → sync engine**: `afksync.mjs` runs the shared preflight (`bin/lib/afksync.sh --preflight`) and drives git in the host tree; refusal text is relayed from the launcher's own definitions, not re-derived.
 
+## Interface
+
+Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and no CLI: `bin/afk.sh` is the launcher, outside this folder. Two symbols are consumed outside it, both by the provisioned wiring `.sandcastle/main.mts` (tracked; rendered by `bin/lib/afkslice.sh`, which emits the import lines and the call sites): `startupGuard` and `runQueue`. `afksync.mjs` has no outside importer — `afkqueue.mjs` imports `endOfRunSync`, `mergeBlockedLabel` and `STAGING_BRANCH` from it — but the loop is unintelligible without the boundary it drives, so its contract is here too. The full narratives live in `GLOSSARY.md` (AFK queue loop, end-of-run sync, AFK single-flight lock, gated reconcile merge, merge-blocked bug, agent outbox); this section states the contracts, not the history.
+
+**`startupGuard({ repoRoot, lockDir, afksyncPath, heartbeatMs, staleMs })`** (afklock.mjs) — the launch gate `main.mts` runs before any sandbox exists:
+
+- Runs `bash bin/lib/afksync.sh --preflight` FIRST, then takes the lock. The preflight's refusals (not a git repository, detached HEAD, a merge already in progress, `index.lock` held, uncommitted tracked changes) are the launcher's own named repairs, relayed verbatim.
+- Defaults: `lockDir` = `.sandcastle/afk.lock` (a directory holding `holder.json`: hostname, ISO start, git HEAD, pid — the pid informational, liveness never inferred from it), `heartbeatMs` 5s, `staleMs` 30s (takeover only after ≥5× the heartbeat with no refresh, leaving a stale-note naming the previous holder).
+- Refusal semantics: either refusal writes `AFK run refused: …` to stderr and `process.exit(1)` — the lock's message names the holder and its age. On success it installs the trap cleanup (exit / SIGINT→130 / SIGTERM→143 all release the lock) and returns the acquire result.
+
+**`runQueue({ repoRoot, run, agent, sandbox, maxIterations, ghToken, env, … })`** (afkqueue.mjs) — the loop; returns `{ exitCode, summary, stopReason }`, and `main.mts` ends with `process.exit(queueResult.exitCode)`:
+
+- **Options**: `repoRoot` (the host tree; default the provisioning root), `run` (the runner's session fn, injected), `agent`/`sandbox` (the model handle and the docker sandbox), `maxIterations` (per session; 20 in the wiring), `ghToken` (captured from the store's forwards before the runner's env delete — it rides only the spawned `gh` process's env, never `process.env`, ADR-0002), `env` (the forwarded env the sandbox launches with). `AFK_MAX_TICKETS` bounds the invocation's ticket sessions (default 10, `0` = unlimited, a junk value falls back to 10); the remaining options (`gh`, `ghBin`, `maxTickets`, `outboxDir`, `promptFileFallback`, `suiteGate`, `out`, `errOut`) are the test-injection seams, defaulted.
+- **Control flow**: one ticket per session — pick → prompt (ticket context + `.sandcastle/prompt.md`) → run → outbox post → boundary sync (`endOfRunSync`, one per session). A session that lands nothing is a SKIP: no sync, no close, the ticket stays open with the outbox note the launcher posts, the invocation moves on without re-picking (the tried set). A pick failure is fatal — queue state is unknowable. Every end prints the one-line summary (`landed/skipped/absorbed/failed · stop: <reason>`) and sweeps the merge-blocked bugs.
+- **Absorb and repair sessions**: a stranded startup or a non-ff boundary schedules an ABSORB session (merge main INTO `afk/staging`, or rebase — suite green; one attempt per invocation). A ready-for-agent-classified refusal, or an open ready-for-agent merge-blocked bug found at a drained queue, buys exactly one REPAIR session per invocation. A still-refused boundary files or updates the merge-blocked bug — deduped by stranded tip, labeled by cause (`mergeBlockedLabel(kind)`: `non-ff`/`suite`/`hook` → `ready-for-agent`; `preflight`/`capability`/`plumbing`/`merge`/unknown → `ready-for-human`).
+
+**`endOfRunSync({ repoRoot, branch, base, deleteOnSuccess, onLanded, suiteGate, out })`** (afksync.mjs) — the per-ticket boundary, driven by `runQueue` with `deleteOnSuccess: true`:
+
+- Preflight → branch existence (`STAGING_BRANCH` = `afk/staging`, host-local, never reaches origin) → `git merge --ff-only`; on success `branch -d` only after the merge landed (#162's ordering), then the closure hook `onLanded` (close-implies-merged — the only place the merge result is known). A REJECTED `run()` reconciles instead: commits ahead of the launcher's pinned base still sync, `deleteOnSuccess: false`, the branch never deleted on the catch path.
+- A non-ff classification is not terminal — the **gated reconcile merge** runs four gates, failing closed at each:
+
+  | Gate | What it does | Refusal kind on failure |
+  |---|---|---|
+  | ① capability probe | git ≥ 2.38 (`RECONCILE_MIN_GIT`; `merge-tree --write-tree` needs it) | `capability` |
+  | ② read-only pre-check | `git merge-tree --write-tree`: exit 0 = the merged-tree oid, exit 1 = a true conflict | `non-ff` (the absorb path) / `plumbing` |
+  | ③ suite gate on the merged tree | the merged tree materialized as a throwaway probe commit (`commit-tree`, no ref) + temp worktree under `tmp/` | `suite` |
+  | ④ the real merge | `git merge --no-ff`, hooks and the gitleaks pre-merge gate active, never `--no-verify` | `hook` (post-start, aborted) / `merge` (pre-start, tree unchanged) |
+
+- **`defaultSuiteGate(env)`** — the gate ③ runs by (`endOfRunSync`'s default; `runQueue` forwards its `suiteGate` option, null → the default): install `npm ci --no-audit --no-fund --loglevel=error`, then `npm test`, under the hard bound `AFK_TEST_TIMEOUT_SECS` (default 600s). A timeout is a refusal, never a silent skip, and the bound is never raised to wave the gate.
+- **`AFKREPORT_BASE`** — written by the launcher (`bin/afk.sh` pins it via `afkreport_pin_base` and exports it BEFORE the child starts): it feeds the run-end report's attribution (`bin/lib/afkreport.sh`) and `endOfRunSync`'s `base` — the catch path reconciles against the launch-time pin, HEAD the direct-invocation fallback.
+
+**The pick order** — `pickNext(gh, { repoRoot, tried })`, the answer to "why did it pick that ticket?":
+
+| Order | Rule |
+|---|---|
+| 1 | OPEN issues labeled `ready-for-agent` (limit 100), sorted ascending by number |
+| 2 | skip: already tried this invocation, or a `#<n>:` subject already on the host branch (`landedIssueNumbers` — that ticket is the push-straggler check's job) |
+| 3 | skip: `issue_dependencies_summary.blocked_by` > 0 (one `gh api` per surviving candidate) |
+| 4 | pick: the first survivor — the lowest-numbered OPEN `ready-for-agent` issue that is unblocked, untried, unlanded |
+| 5 | none: natural end (exit 0) — except one repair session may first be spent on an open, ready-for-agent merge-blocked bug |
+
+**Exit codes** — `startupGuard` exits directly; `runQueue` returns `{exitCode}` for `main.mts`'s `process.exit`:
+
+| Exit | Meaning |
+|---|---|
+| `0` | natural end — queue drained, or `AFK_MAX_TICKETS` reached (an empty or all-skipped queue is a natural end, never a spin) |
+| `1` | fatal — preflight refusal, lock refusal, pick failure, run rejected, errored final turn, a failed absorb/repair, a terminal sync refusal, loop crash |
+| `130` / `143` | SIGINT/SIGTERM — the trap releases the lock, then exits with the signal's code (a SIGKILL is the one uncovered path, recovered by lock staleness) |
+
+**State the service owns**
+
+- `.sandcastle/afk.lock/` (+ `holder.json`, sibling `.stale-note.json`) — gitignored, machine-local; written only by `afklock.mjs` (acquire, takeover, release — atomic renames). A reader concludes: it exists → a run claims the single-flight boundary; `holder.json` → who started, when, at what HEAD; the stale-note → a takeover happened, the previous holder named inside.
+- `.sandcastle/prompt.md` — tracked; written once by provisioning, then by the human ("edit it, then commit"); read-only to the loop: its body is appended to every generated session prompt (absent or empty → the module's fallback body). The task description and the label filter live here.
+- `.sandcastle/outbox/` — gitignored; the agent's ONLY outbound channel (#356). The agent writes `<n>.md` inside the sandbox (rw bind mount at `/home/agent/outbox`); `runQueue` posts it as the ticket comment after the session and deletes it — a stale note is removed before the pick, a failed post keeps the file.
+- `afk/staging` (inside the host tree) — written by the sandbox sessions (the branch strategy) and the sync (deleted only after a landing; a stale-but-merged branch is cleaned at startup). Commits ahead of main = stranded work awaiting a boundary; the refusal record `.sandcastle/last-sync-refused` (written by the launcher, `bin/lib/afkreport.sh`) caches the last refusal — the bug, not the file, is the dedupe key.
+- `.sandcastle/logs/*` — gitignored; written by the launcher (`afk.log`, the `afk-<ts>.log` archives, `titles.tsv`) and the runner (`main-sandcastle-*.log`, one per run). A reader concludes freshness (the doctor's last-log signal) and post-mortem evidence; the run-end report appends to `afk.log`.
+
 ## Invariants
 
 - One ticket per session; an invocation is bounded by `AFK_MAX_TICKETS` (default 10, 0 = unlimited, a junk value falls back).
