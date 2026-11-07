@@ -110,7 +110,10 @@ gitleaks gate; manual terminal commits are exempt by the same doctrine;
 the gitleaks `exec` line (which replaces the process). Fail-closed: a
 missing node or script blocks the commit. CI backstop:
 `.github/workflows/comment-gate.yml` runs `check --base` on every PR and
-push — CI is the floor, exactly like the secret-scan workflow.
+push, and `npm run verify -- --only comments` runs the same command locally —
+CI backstops where a hosted run is available, and the local floor is the
+`--strict` comment step in `.githooks/pre-push`
+([ADR-0033](0033-local-ci-mirror-is-the-floor.md)).
 
 **The fix mode.** `fix [--dry-run]` strips banned comments in place, but it
 is a reviewed convenience, never the enforcement: every rewritten file must

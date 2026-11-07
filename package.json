@@ -10,6 +10,7 @@
     "complexity:rebaseline": "python3 bin/lib/graphscan.py --rebaseline",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "verify": "bash .github/scripts/verify-local.sh",
+    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only complexity",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"
   },

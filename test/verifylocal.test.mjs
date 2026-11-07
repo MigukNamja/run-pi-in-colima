@@ -113,6 +113,38 @@ test("#413: a missing tool skips loudly with its install line and does not fail 
   }
 });
 
+test("#416: --strict turns a missing tool into a FAILED step — the pre-push gate never skips", () => {
+  const home = mkdtempSync(join(tmpdir(), "verifylocal-home-"));
+  const bin = mkdtempSync(join(tmpdir(), "verifylocal-bin-"));
+  try {
+    for (const tool of ["git", "mktemp", "dirname"]) {
+      const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+      if (found) symlinkSync(found, join(bin, tool));
+    }
+    const r = run(["--only", "workflows", "--strict"], { env: { PATH: bin, HOME: home } });
+    assert.equal(r.status, 1, `strict must refuse an unverifiable step, got:\n${r.out}`);
+    assert.match(r.out, /FAIL workflows — the step cannot run here: install actionlint/);
+    assert.ok(!/SKIP workflows/.test(r.out), "strict never reports the step as skipped");
+    assert.match(r.out, /0 passed, 1 failed, 0 skipped/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("#416: --strict leaves a runnable passing step green, and never invents a failure", () => {
+  withTempRepo((dir, g) => {
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "a clean change");
+    const r = run(["--only", "comments", "--strict"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env: { VERIFY_BASE: "main" } });
+    assert.equal(r.status, 0, `a comment-free change must pass under strict too, got:\n${r.out}`);
+    assert.match(r.stdout, /PASS comments/);
+    assert.match(r.stdout, /1 passed, 0 failed, 0 skipped/);
+  });
+});
+
 test("#413: the script states its own limit — local commands are not independent verification", () => {
   const src = readFileSync(SCRIPT, "utf8");
   assert.match(src, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");

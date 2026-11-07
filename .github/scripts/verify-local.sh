@@ -4,12 +4,13 @@ set -uo pipefail
 STEPS=(comments secrets workflows health complexity suite)
 ONLY=()
 LIST=0
+STRICT=0
 
 usage() {
   cat <<'USAGE'
-usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list]
+usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict]
 
-Runs, locally, the checks .github/workflows/ runs in CI. Exit 0 only when every
+Runs, locally, the checks the .github/workflows/ definitions carry. Exit 0 only when every
 step that ran passed; a missing tool skips loudly with its install line.
 
 steps:
@@ -20,11 +21,15 @@ steps:
   complexity  test.yml             — npm run complexity (the committed graph baseline)
   suite       test.yml + macos.yml — npm test, TAP, through suite-log-verdict.sh
 
+flags:
+  --strict    a missing tool FAILS the step instead of skipping it — the
+              pre-push gate runs this, so a push is never unverified
+
 env:
   VERIFY_BASE   base ref to compare against (default origin/main)
   VERIFY_LOG    where the suite's TAP log lands (default a temp file)
 
-This is not independent verification: it is the same commands CI runs, on your
+This is not independent verification: it is the same commands the workflows define, on your
 machine. The macOS job's purpose — catching GNU-vs-BSD divergence — is only
 served by running it on a Mac.
 USAGE
@@ -33,6 +38,7 @@ USAGE
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --list) LIST=1 ;;
+    --strict) STRICT=1 ;;
     --only)
       if [ "$#" -lt 2 ] || [ -z "$2" ]; then printf 'verify-local: --only needs a step name\n' >&2; exit 2; fi
       ONLY+=("$2")
@@ -84,7 +90,7 @@ fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
 hint_for() {
   case "$1" in
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
-    workflows) printf '%s\n' "install actionlint: brew install actionlint (CI pins a checksummed release)" ;;
+    workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
@@ -164,7 +170,10 @@ for step in "${STEPS[@]}"; do
   printf '\n== %s\n' "$step"
   dispatch "$step"
   rc=$?
-  if [ "$rc" -eq 3 ]; then
+  if [ "$rc" -eq 3 ] && [ "$STRICT" -eq 1 ]; then
+    FAILED+=("$step")
+    printf '   FAIL %s — the step cannot run here: %s\n' "$step" "$(hint_for "$step")"
+  elif [ "$rc" -eq 3 ]; then
     SKIPPED+=("$step")
     printf '   SKIP %s — %s\n' "$step" "$(hint_for "$step")"
   elif [ "$rc" -eq 0 ]; then
@@ -183,5 +192,5 @@ fi
 if [ "${#SKIPPED[@]}" -gt 0 ]; then
   printf '   skipped: %s (install the tool to cover them)\n' "${SKIPPED[*]}"
 fi
-printf '   local only — CI runs the same commands on a clean runner; the macOS divergences need a Mac\n'
+printf '   local only — GitHub Actions is usage-blocked here, so this IS the executor (ADR-0033); the macOS divergences still need a Mac\n'
 exit 0

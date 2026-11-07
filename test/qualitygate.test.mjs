@@ -1,9 +1,10 @@
 /**
  * Seam: the repowise health ratchet is one policy expressed in three files —
- * the CI workflow (the floor), the pre-push hook (local feedback) and
+ * the CI workflow definition (inert: Actions is usage-blocked, see ADR-0033),
+ * the pre-push hook (the executor, advisory about environment only) and
  * package.json's `quality` script (the human's one-liner). This suite holds
- * the three to the same flags and the same pinned version so they cannot
- * drift apart, and pins the properties the hook's skip path promises.
+ * them to the same flags and the same pinned version so they cannot drift
+ * apart, and pins the properties the hook's skip path promises.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -66,9 +67,20 @@ test("a skipped local gate is never silent, and a red one blocks", () => {
   const skips = hook.match(/skip "([^"]+)"/g) ?? [];
   assert.ok(skips.length >= 4, "every early exit goes through skip(), which names the reason");
   assert.ok(
-    /CI still enforces the ratchet/.test(hook),
-    "every skip path must say that CI still enforces the gate — an unannounced pass is the #139 failure mode",
+    /shape debt stays unratcheted until this tool is installed/.test(hook),
+    "every advisory skip must say what goes unchecked — an unannounced pass is the #139 failure mode",
   );
   assert.match(hook, /exit 1/, "a failing gate must block the push");
-  assert.ok(!/REPOWISE_GATE|--no-verify|skip.*force/i.test(hook), "the hook carries no bypass switch");
+  assert.ok(
+    !/SKIP_GATE|REPOWISE_GATE|skip.*force/i.test(hook.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n")),
+    "the hook carries no bypass switch",
+  );
+});
+
+test("#416: the health ratchet is the advisory step, never the block — the three blocking gates precede it", () => {
+  const hook = read(HOOK);
+  const gate = hook.indexOf("pre-push: gating");
+  const ratchet = hook.indexOf("repowise-gate: ratcheting");
+  assert.ok(gate > 0 && ratchet > gate, "comments/secrets/complexity run before the shape ratchet");
+  assert.match(hook, /--strict/, "the blocking gates refuse a run whose tool is missing");
 });
