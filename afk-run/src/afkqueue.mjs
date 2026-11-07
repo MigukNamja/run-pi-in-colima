@@ -391,7 +391,10 @@ const SESSION_RULES = [
 
 export function buildTicketPrompt({ issue, recentCommits = [] } = {}) {
   const comments = (issue.comments ?? [])
-    .map((c) => `- ${c.author ?? "comment"}: ${String(c.body ?? "").trim().slice(0, 2000)}`)
+    .map((c) => {
+      const who = typeof c.author === "string" ? c.author : (c.author?.login ?? "comment");
+      return `- ${who}: ${String(c.body ?? "").trim().slice(0, 2000)}`;
+    })
     .join("\n");
   const log = recentCommits.length
     ? recentCommits.map((c) => `- ${c.short} ${c.subject}`).join("\n")
@@ -499,8 +502,8 @@ async function finalTurnError(agent, repoRoot, runResult) {
 
 
 function parseMaxTickets(v) {
-  const n = Number.parseInt(v ?? "", 10);
-  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_MAX_TICKETS;
+  const s = String(v ?? "").trim();
+  return /^\d+$/.test(s) ? Number.parseInt(s, 10) : DEFAULT_MAX_TICKETS;
 }
 
 function summaryLine(summary, stopReason, strandedPiece = "") {
@@ -633,7 +636,7 @@ export async function runQueue({
         absorbUsed = true;
       } else {
         if (maxTickets > 0 && tickets >= maxTickets) {
-          return stop(`AFK_MAX_TICKETS reached (${tickets} session${tickets === 1 ? "" : "s"} this invocation)`, 0);
+          return stop(`AFK_MAX_TICKETS reached (${tickets} ticket session${tickets === 1 ? "" : "s"} this invocation)`, 0);
         }
         try {
           pick = await pickNext(ghFn, { repoRoot: root, tried });
@@ -649,7 +652,6 @@ export async function runQueue({
               if (actionable) {
                 repairBug = actionable;
                 tried.add(actionable.number);
-                tickets++;
                 mode = "repair";
                 repairBugNumber = actionable.number;
                 repairExtraUsed = true;

@@ -706,7 +706,7 @@ test("#260 AFK_MAX_TICKETS: the cap bounds ticket sessions per invocation; natur
     const { r, out } = await runQ(h, { gh, run, maxTickets: 2 });
     assert.equal(r.exitCode, 0);
     assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 });
-    assert.match(out, /stop: AFK_MAX_TICKETS reached \(2 sessions this invocation\)/);
+    assert.match(out, /stop: AFK_MAX_TICKETS reached \(2 ticket sessions this invocation\)/);
     assert.equal(prompts.length, 2, "no session is spawned past the cap");
     assert.deepEqual(gh.closes.map((c) => c.number), [260, 261]);
   } finally {
@@ -722,11 +722,61 @@ test("#260 AFK_MAX_TICKETS: the env var feeds the default (0 = unlimited), a jun
     const { r, out } = await runQ(h, { gh, run, env: "1" });
     assert.equal(r.exitCode, 0);
     assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "the env cap stopped the second ticket");
-    assert.match(out, /AFK_MAX_TICKETS reached \(1 session this invocation\)/);
+    assert.match(out, /AFK_MAX_TICKETS reached \(1 ticket session this invocation\)/);
     const gh2 = fakeGh({ issues: [{ number: 260, title: "a" }] });
     const run2 = fakeRun(h, [() => {}]);
     const { r: r2 } = await runQ(h, { gh: gh2, run: run2, env: "garbage" });
     assert.equal(r2.exitCode, 0, "a junk value falls back to the built-in default and the loop still works");
+    const gh3 = fakeGh({ issues: [{ number: 262, title: "a" }, { number: 263, title: "b" }] });
+    const run3 = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r: r3, out: out3 } = await runQ(h, { gh: gh3, run: run3, env: "1e3" });
+    assert.equal(r3.exitCode, 0);
+    assert.deepEqual(r3.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "`1e3` is not a plain non-negative integer — it falls back to 10 instead of truncating to one session");
+    assert.match(out3, /stop: no unblocked, untried ticket/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#418 budget: the drained-queue repair session does not consume the ticket budget", async () => {
+  const h = fixture();
+  try {
+    const orphan = "ee".repeat(20);
+    const gh = fakeGh({
+      issues: [
+        { number: 260, title: "a" },
+        { number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${orphan} -->\nrepair attempts failed: 0`, labels: ["ready-for-agent"] },
+      ],
+      blocked: { 500: 1 },
+    });
+    const prompts = [];
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`), () => h.commitStaging("repair: make the staging branch landable")], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, maxTickets: 2 });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "two landings: the one ticket session and the budget-free repair session");
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[1], /repair session/);
+    assert.match(err, /running ONE repair session/);
+    assert.match(out, /stop: no unblocked, untried ticket/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#418 budget: the absorb session rides outside AFK_MAX_TICKETS — one ticket session still runs after it", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "stranded work from an earlier refusal", "staging\\n");
+    h.commitFixed("main", "main moved under it", "main\\n");
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.absorbResolved(), (p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)], prompts);
+    const { r, out } = await runQ(h, { gh, run, maxTickets: 1, suiteGate: greenGate });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 1, failed: 0 }, "the absorb landed the old strand; the single budgeted ticket session landed after it");
+    assert.equal(prompts.length, 2, "the absorb session plus one ticket session");
+    assert.match(prompts[0], /absorb session/);
+    assert.match(out, /stop: AFK_MAX_TICKETS reached \(1 ticket session this invocation\)/);
   } finally {
     h.cleanup();
   }
@@ -874,13 +924,15 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
 
 test("#260 prompts: the ticket prompt leads with the generated context, forbids closing, and appends the template body", () => {
   const p = buildTicketPrompt({
-    issue: { number: 260, title: "make close imply merged", body: "the spec body", comments: [{ author: "triage", body: "do it small" }] },
+    issue: { number: 260, title: "make close imply merged", body: "the spec body", comments: [{ author: "triage", body: "do it small" }, { author: { login: "triage-bot" }, body: "from the tracker" }, { body: "ghost" }] },
     recentCommits: [{ short: "abc1234", subject: "#259: earlier" }],
   });
   assert.match(p, /^## AFK session context \(generated by the launcher — one ticket per session\)/);
   assert.match(p, /\*\*Ticket #260: make close imply merged\*\*/);
   assert.match(p, /the spec body/);
   assert.match(p, /- triage: do it small/);
+  assert.match(p, /- triage-bot: from the tracker/, "a gh-shaped author object renders by login, never `[object Object]`");
+  assert.match(p, /- comment: ghost/, "a comment with no author renders as `comment`");
   assert.match(p, /- abc1234 #259: earlier/);
   assert.match(p, /You NEVER close the ticket/);
   assert.match(p, /`gh issue close` is forbidden/);
