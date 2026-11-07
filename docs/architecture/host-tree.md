@@ -1,0 +1,114 @@
+# The host tree — one line per module
+
+The navigator's index into **the host tree** (ADR-0026): everything a human or launcher executes on the Mac — the `bin` entrypoints, the bin/lib modules they source, and the push config. [`domain-map.md`](domain-map.md) maps the services and seams this tree serves; this page answers the narrower question — what does a given module do, who runs it, and which suite owns it?
+
+The surface is held in lockstep by the coverage census: `test/libcoveragemap.test.mjs`'s `MAP` carries exactly one entry per module (every file under bin/lib, the template directory, every entrypoint in `bin`, and `push.config.sh`), and its last test pins this page to that set. A module added without a row here fails `npm test`, and so does a path named here that the map does not know — the navigator doc and the census are one registry, deliberately. The map owns the *why* (coverage rationale, fixture shapes, tracer-blind flags); this page keeps the *what*.
+
+**Reading rule:** one line per module below; for depth, follow the owning suite in the last column — it pins the module's refusals, fixtures, and contract. For decisions, follow the domain map's seam sections and `docs/adr/`.
+
+## Launchers & installer
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/afk.sh` | The headless launcher: launch gates, then one AFK queue session over a decorated run log, then the run-end scan → report → rotate sequence. | invoked as `bin/afk.sh` (launchd/cron, `npm run afk`) | [`test/afklive.test.mjs`](../../test/afklive.test.mjs) |
+| `bin/tui.sh` | The interactive launcher: passthrough exec of the TUI runner, `--attach`/`--` forwarded verbatim, the launcher-owned refusals. | invoked as `bin/tui.sh` | [`test/launcherexit.test.mjs`](../../test/launcherexit.test.mjs) |
+| `bin/init-repo.sh` | The installer: one provisioning writes both slices, both launchers and both images; flags, refusal ordering, dispatch before any docker work. | invoked as `bin/init-repo.sh` | [`test/init-repo-behavior.test.mjs`](../../test/init-repo-behavior.test.mjs) |
+| `bin/afk-doctor.sh` | The scheduler doctor: will the queue fire, and would the launch pass — one DOWN/OK/BLOCKED line naming the exact repair. | invoked as `bin/afk-doctor.sh` | [`test/afkdoctor.test.mjs`](../../test/afkdoctor.test.mjs) |
+
+## The launch gates
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/launcherlib.sh` | The shared launcher preamble both launchers source: parse, stage, preflight, ensure — the gate order in one place. | sourced by `bin/afk.sh` and `bin/tui.sh` | [`test/launcherlib.test.mjs`](../../test/launcherlib.test.mjs) |
+| `bin/lib/envcheck.sh` | The env-validation owner: normalize, resolve, classify for every consumer; store liveness and 0600 hygiene included. | sourced by `bin/lib/launcherlib.sh`, `bin/lib/keygate.sh`, `bin/lib/providerkeys.sh`, `bin/lib/modelsfile.sh`, `bin/lib/storebootstrap.sh`, `bin/migrate-proxy-stage1.sh` | [`test/envcheck.test.mjs`](../../test/envcheck.test.mjs) |
+| `bin/lib/keygate.sh` | The installer's key gate phase: the credential-proxy store and the token shapes fail closed before provisioning proceeds. | sourced by `bin/init-repo.sh` | [`test/keygatephase.test.mjs`](../../test/keygatephase.test.mjs) |
+| `bin/lib/tsname.sh` | The `--name` tailnet-label sanitizer — the bash owner of the two-implementation rule. | sourced by both launchers via `bin/lib/launcherlib.sh` | [`test/tsname.test.mjs`](../../test/tsname.test.mjs) |
+| `bin/lib/nodedeps.sh` | Detects and repairs esbuild platform mismatches in the host node_modules at launch. | sourced by `bin/lib/launcherlib.sh` and `bin/init-repo.sh` | [`test/nodedeps.test.mjs`](../../test/nodedeps.test.mjs) |
+
+## Provisioning & render
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/render.sh` | `render_template` — the one renderer: `__NAME__` placeholders, a surviving placeholder exits 3. | sourced by `bin/init-repo.sh` and every slice/launcher phase below | [`test/render.test.mjs`](../../test/render.test.mjs) |
+| `bin/lib/sentences.sh` | The user-facing remedy sentences, declared once and rendered into both launchers. | sourced by `bin/lib/launchers.sh` | [`test/sentences.test.mjs`](../../test/sentences.test.mjs) |
+| `bin/lib/launchers.sh` | The launcher-render phase: writes both launchers from the templates with the seam and sentence values. | sourced by `bin/init-repo.sh` | [`test/launchersphase.test.mjs`](../../test/launchersphase.test.mjs) |
+| `bin/lib/interactiveslice.sh` | The interactive-scaffold phase: TUI runner render, herdr fork provisioning, config staging. | sourced by `bin/init-repo.sh` | [`test/interactiveslice.test.mjs`](../../test/interactiveslice.test.mjs) |
+| `bin/lib/afkslice.sh` | The AFK-scaffold phase: stock init, the parameterization and wiring passes, the AFK image inputs. | sourced by `bin/init-repo.sh` | [`test/afkslice.test.mjs`](../../test/afkslice.test.mjs) |
+| `bin/lib/parameterize.awk` | The parameterization pass over the stock runner program, as awk. | executed by `bin/lib/afkslice.sh`'s wiring step | [`test/parameterize.test.mjs`](../../test/parameterize.test.mjs) |
+| `bin/lib/modelsfile.sh` | The models-file phase: write-or-discard of the scaffold models.json from the host provider set. | sourced by `bin/init-repo.sh` | [`test/modelsfile.test.mjs`](../../test/modelsfile.test.mjs) |
+| `bin/lib/providerkeys.sh` | The provider-set parser: classifies `apiKey` references and derives the required key names. | sourced by `bin/lib/modelsfile.sh` and `bin/lib/keygate.sh` | [`test/providerkeys.test.mjs`](../../test/providerkeys.test.mjs) |
+| `bin/lib/dockerignore.sh` | The `.dockerignore` merge for image builds: ensure and clean the generated entries. | sourced by `bin/init-repo.sh` | [`test/dockerignore.test.mjs`](../../test/dockerignore.test.mjs) |
+| `bin/lib/errtrap.sh` | The ERR banner: names the failing phase and the last recorded step on any installer error. | sourced by `bin/init-repo.sh` | [`test/errtrap.test.mjs`](../../test/errtrap.test.mjs) |
+| `bin/lib/humantmp.sh` | The shared human-scratch hygiene: create tmp/, gitignore it, no-op when already present. | sourced by `bin/init-repo.sh` | [`test/humantmp.test.mjs`](../../test/humantmp.test.mjs) |
+| `bin/lib/clean.sh` | The `--clean` removal phase: provisioned artifacts removed in a pinned order. | sourced by `bin/init-repo.sh --clean` | [`test/clean.test.mjs`](../../test/clean.test.mjs) |
+| `bin/lib/herdrrelease.sh` | Wraps a command so the herdr pane releases its agent afterwards (the TUI stop path). | sourced by `bin/tui.sh` | [`herdr/test/herdrrelease.test.mjs`](../../herdr/test/herdrrelease.test.mjs) |
+
+## The image build & freshness
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/imagebuild.sh` | Build-if-needed: the ADR-0007 content-hash gate, the pi-state freshness manifest, and `image_ensure` as the one entry point. | sourced by `bin/init-repo.sh`, both launchers (via `bin/lib/launcherlib.sh`), `bin/lib/afkslice.sh`, `bin/lib/interactivebuild.sh` | [`test/imagebuild.test.mjs`](../../test/imagebuild.test.mjs) |
+| `bin/lib/pimirror.sh` | Pinned render: re-pins the host's pi package versions into the rendered Dockerfiles in place, and carries the render stamps. | sourced by `bin/lib/imagebuild.sh`, `bin/lib/launcherlib.sh`, `bin/lib/afkslice.sh`, `bin/lib/interactiveslice.sh` | [`test/pimirror.test.mjs`](../../test/pimirror.test.mjs) |
+| `bin/lib/interactivebuild.sh` | The interactive image's build-plus-smoke battery: stop-path probe, baked-payload sizes, secret sweep. | sourced by `bin/init-repo.sh` | [`test/interactivebuild.test.mjs`](../../test/interactivebuild.test.mjs) |
+| `bin/lib/tpl` | The committed render sources for every provisioned artifact — both Dockerfiles, both launcher templates, the entrypoint wrapper, the setup page. ADR-0026 counts this directory as its own tree (image inputs); the census maps it here because the installer reads it from bin/lib. | read by `bin/lib/render.sh` at provision; never provisioned themselves | [`test/templategolden.test.mjs`](../../test/templategolden.test.mjs) |
+
+## The AFK run path
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/afksync.sh` | The sync engine: the shared launch preflight (dirty tracked tree, branch, in-progress-merge refusals) and the sync-failure recovery guide. | sourced by `bin/afk.sh`; the preflight is also invoked standalone (`--preflight`) | [`test/afksync.test.mjs`](../../test/afksync.test.mjs) |
+
+## The credential store
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/bootstrap-store.sh` | The interactive store bootstrap entrypoint: arg parsing and the repo-root anchor only. | invoked as `bin/bootstrap-store.sh` | [`test/storebootstrap.test.mjs`](../../test/storebootstrap.test.mjs) |
+| `bin/lib/storebootstrap.sh` | The bootstrap behavior the entrypoint sources: hidden secret prompts, providers.json derivation, the allowlist-guarded forwards write. | sourced by `bin/bootstrap-store.sh` | [`test/storebootstrap.test.mjs`](../../test/storebootstrap.test.mjs) |
+| `bin/migrate-proxy-stage1.sh` | The host-side migration to proxy mode: dry-run first, store outside the repo, models.json to llmproxy, a legacy `.env` consumed. | invoked as `bin/migrate-proxy-stage1.sh` | [`credential-proxy/test/proxylifecycle.test.mjs`](../../credential-proxy/test/proxylifecycle.test.mjs) |
+
+## The log/report toolchain
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/afkrunlog.sh` | The run-capture pipeline: one deep entry point wraps the child in the tee chains, the bounded tail watcher, and cleanup. | sourced by `bin/afk.sh` | [`test/afkrunlog.test.mjs`](../../test/afkrunlog.test.mjs) |
+| `bin/lib/afkmark.mjs` | The byte-window re-chunker: reassembles marker lines split across stream chunks (stdin → stdout). | executed by `bin/lib/afkrunlog.sh`'s watcher | [`test/afkmark.test.mjs`](../../test/afkmark.test.mjs) |
+| `bin/lib/afklog.awk` | The console filter: reduces the full human log to the boundary lines a human tails. | executed over the capture by `bin/afk.sh` | [`test/afklog.test.mjs`](../../test/afklog.test.mjs) |
+| `bin/lib/afkreport.sh` | The run-end report: one close banner per synced commit subject, the reconcile note, the sync-failure banner. | sourced by `bin/afk.sh` | [`test/afkreport.test.mjs`](../../test/afkreport.test.mjs) |
+| `bin/lib/afklogrotate.sh` | Run-end log rotation: keep-last-10 archives of the AFK logs, a one-line pointer left behind. | sourced by `bin/afk.sh` | [`test/afklogrotate.test.mjs`](../../test/afklogrotate.test.mjs) |
+
+## The gates on our own commits
+
+The repo also gates its own content. The gitleaks scan of staged content lives in `.githooks/pre-commit` and `.githooks/pre-merge-commit` (activated per clone via `core.hooksPath`), backed by the `.pi/extensions/gitleaks-gate.ts` extension and the CI secret-scan workflow — none of those are host-tree modules, so they take no row here. The three that are:
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/nocomments.mjs` | The comment gate: a differential lexer over the lines a commit adds, with a parser-verified fix mode. | invoked by `.githooks/pre-commit`, the comment-gate CI workflow, and `bin/lib/afkslice.sh`'s post-pass | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
+| `bin/lib/secretgate.sh` | The secret-shape matchers (provider token shapes, literal `apiKey` values, private keys) provisioning's gates run over generated files. | sourced by `bin/init-repo.sh` and the slice/launcher phases | [`test/secretgate.test.mjs`](../../test/secretgate.test.mjs) |
+| `push.config.sh` | The push helper's settings — branch, remote, pre-push syntax gates, suites, skip patterns — as assignments only, no side effects. | sourced by the host-side push helper | [`test/pushconfig.test.mjs`](../../test/pushconfig.test.mjs) |
+
+## Metrics
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/graphscan.py` | The shell module-graph scanner: LOC, fan-in/out, instability, cycles — the complexity gate's engine. | executed by `test/complexity.test.mjs` and `npm run complexity:rebaseline` | [`test/complexity.test.mjs`](../../test/complexity.test.mjs) |
+| `bin/lib/statsize.sh` | GNU/BSD-portable file-size collection for the build-time size checks. | sourced by `bin/init-repo.sh` and `bin/lib/interactivebuild.sh` | [`test/statsize.test.mjs`](../../test/statsize.test.mjs) |
+
+## Shared contracts & manifests
+
+| Module | What it does | How it runs | Owning suite |
+|---|---|---|---|
+| `bin/lib/seamcontract.sh` | The container-boundary seam facts declared once: the shared path-level values, the per-template render values, the AFK wiring values. | sourced by `bin/lib/afkslice.sh` and `bin/lib/interactiveslice.sh` | [`test/seamcontract.test.mjs`](../../test/seamcontract.test.mjs) |
+| `bin/lib/shipmanifest.sh` | The shipped-set owner: what provisioning ships, what `--clean` removes, and the module → service-folder source mapping. | sourced by `bin/init-repo.sh`, `bin/lib/launchers.sh`, `bin/lib/afkslice.sh` | [`test/shippedmanifest.test.mjs`](../../test/shippedmanifest.test.mjs) |
+
+## Cross-module contracts
+
+The modules an agent must not guess at — the pairs and trios whose behavior only makes sense together:
+
+- **The declared-once seam facts** — `bin/lib/seamcontract.sh` (ADR-0025): consumers read the seam's path-level values as render values, wiring values, or run args and never re-declare the literals; the negative scan re-flags any converted consumer that does. Design record: `docs/specs/container-seam-contract.md`.
+- **What ships and what `--clean` removes** — `bin/lib/shipmanifest.sh` is the single owner (ADR-0024). A stale enumeration of shipped files anywhere else is the drift class #152 closed: change the manifest, never a copy of it.
+- **The renderer** — `bin/lib/render.sh` + `bin/lib/sentences.sh`: every provisioned artifact is rendered through `render_template`, and the remedy sentences the rendered launchers carry are declared once in `bin/lib/sentences.sh` and passed as render values, so wording changes land in one module.
+- **Build-if-needed and freshness** — `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh`: the content-hash gate (ADR-0007) decides rebuild; the pinned render (ADR-0010) re-pins the host's pi versions in place at every provision and launch; the pi-state manifest (ADR-0011) catches the drift a hash cannot see.
+- **The gate order** — `bin/lib/keygate.sh` + `bin/lib/envcheck.sh` + `bin/lib/launcherlib.sh`: envcheck owns the validation rules, keygate is the installer's fail-closed phase over the store, and launcherlib sequences the launchers' preamble (parse → stage → preflight → ensure) so the gates run before any image build — a bad key never pays for a build.
+- **The shared preflight** — `bin/lib/afksync.sh`: the same refusals answer the launcher at launch time and the runbook's standalone `--preflight` probe; the doctor probes the launcher itself, never a second implementation (ADR-0023).
+- **The tailnet label** — `bin/lib/tsname.sh`: one sanitizer rule with two implementations by necessity — this bash owner and the entrypoint's POSIX sh copy baked into the image — held drift-free by the differential matrix.
+- **The store bootstrap** — `bin/lib/storebootstrap.sh` behind `bin/bootstrap-store.sh`: the lib module carries the behavior, the entrypoint only parses args and anchors the repo root — the same entrypoint/lib split as the migration path.

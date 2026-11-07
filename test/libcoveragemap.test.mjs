@@ -102,6 +102,21 @@ test("#317 the summary writer's tracer-blind copy is held in lockstep with the m
   }
 });
 
+test("#399 the navigator doc names exactly the mapped surface — every MAP key, no module the map does not know", () => {
+  const doc = readFileSync(resolve(ROOT, "docs", "architecture", "host-tree.md"), "utf8");
+  const named = new Set(
+    [...doc.matchAll(/`([^`\n]+)`/g)]
+      .map((m) => m[1])
+      .filter((span) => /^bin\/\S+$/.test(span) || span === "push.config.sh")
+      .map((span) => (span.startsWith("bin/lib/tpl/") ? "bin/lib/tpl" : span)),
+  );
+  assert.deepEqual(
+    [...named].sort(),
+    Object.keys(MAP).sort(),
+    "docs/architecture/host-tree.md must name every MAP key (one row per module, full path in backticks) and no bin/-path that is not a MAP key — the navigator doc and the coverage census are one registry; add the row and the MAP entry in the same change",
+  );
+});
+
 test("#194 no silent gaps: a non-direct entry must say why, and what would change it", () => {
   for (const [mod, entry] of Object.entries(MAP)) {
     if (entry.mode !== "direct") {
