@@ -11,14 +11,13 @@ This map is the navigator's entry point into the architecture: every service and
 
 | # | Service | What it is | Owns |
 |---|---------|------------|------|
-| 1 | **Mac host** | The trusted machine. Launchers (`bin/afk.sh`, `bin/tui.sh`, `bin/chief.sh`), the installer (`bin/init-repo.sh`), the launch gates (`bin/lib/envcheck.sh`, `bin/lib/keygate.sh`, `bin/lib/launcherlib.sh`), image build/freshness (`bin/lib/imagebuild.sh`, `bin/lib/pimirror.sh`), the AFK doctor (`bin/afk-doctor.sh`), the store writers (`bin/bootstrap-store.sh`, `bin/migrate-proxy-stage1.sh`), the chief launcher/proxy (`bin/chief.sh`, `bin/lib/chief-proxy.mjs`), the credential-proxy store at `~/.sandcastle-secrets/` (machine-local, 0600, outside the repo), and the runner processes the launchers execute (`.sandcastle/main.mts` headless, `.sandcastle/tui.mts` interactive — with the herdr narrow broker and degraded ladder in-process). | Every credential at rest; all orchestration; all git merges land here. |
-| 2 | **Colima VM / docker** | The Linux VM and docker daemon hosting every container: both sandbox images, the per-run `llmproxy` sidecar, the chief container, the per-run docker networks, the `chief-home` volume. Per ADR-0020 the real trust boundary is the VM, not any single container. | Container lifetimes, networks, volumes; the Lima user-mode gateway (GLOSSARY) that NATs container dials to host loopback. |
+| 1 | **Mac host** | The trusted machine. Launchers (`bin/afk.sh`, `bin/tui.sh`), the installer (`bin/init-repo.sh`), the launch gates (`bin/lib/envcheck.sh`, `bin/lib/keygate.sh`, `bin/lib/launcherlib.sh`), image build/freshness (`bin/lib/imagebuild.sh`, `bin/lib/pimirror.sh`), the AFK doctor (`bin/afk-doctor.sh`), the store writers (`bin/bootstrap-store.sh`, `bin/migrate-proxy-stage1.sh`), the credential-proxy store at `~/.sandcastle-secrets/` (machine-local, 0600, outside the repo), and the runner processes the launchers execute (`.sandcastle/main.mts` headless, `.sandcastle/tui.mts` interactive — with the herdr narrow broker and degraded ladder in-process). | Every credential at rest; all orchestration; all git merges land here. |
+| 2 | **Colima VM / docker** | The Linux VM and docker daemon hosting every container: both sandbox images, the per-run `llmproxy` sidecar, the per-run docker networks. Per ADR-0020 the real trust boundary is the VM, not any single container. | Container lifetimes, networks, volumes; the Lima user-mode gateway (GLOSSARY) that NATs container dials to host loopback. |
 | 3 | **Interactive sandbox container** | The TUI slice (ADR-0001): image `sandcastle:<repo>` rendered from `bin/lib/tpl/Dockerfile.tpl`. Full QoL image — pi, gh, the baked npm extensions, the scaffold's `.pi/` payload, tailscale (userspace), the baked credential helper. Driven by a human through `bin/tui.sh`. | The interactive pi session; its ephemeral tailnet node. |
 | 4 | **AFK sandbox container** | The headless slice (ADR-0001, ADR-0003): image `sandcastle:<repo>-afk` rendered from `bin/lib/tpl/Dockerfile.afk.tpl`. Pruned stock posture — pi, gh, the credential helper, nothing else; no tailscale, no extensions; CMD `sleep infinity`. Driven by `bin/afk.sh`'s queue loop. | One ticket per session; the `afk/staging` branch inside the rw-mounted host tree. |
-| 5 | **Chief container** | The always-on supervisor agent: firstmate-on-pi (image from `Dockerfile.chief`, fixed container name `chief`, `chief-home` volume, reconciled from the image's `/opt/chief-seed` at every start). Hosts the baked rpc driver daemon (ADR-0018/0019) and joins the tailnet as `pi-tui-capt-<container id>` (ADR-0015). | Agent-universe oversight; mandate-gated command authority over foreign pi agents (chief-adoption spec). |
-| 6 | **Model proxy (llmproxy)** | The per-run HAProxy sidecar (`.sandcastle/proxylifecycle.mjs` + `forwards.mjs`, tracked sources in `credential-proxy/`) plus the host-side store. Injects the host's copied provider set so provider keys never enter a sandbox. | Model-vendor egress for every sandbox run; the store's forwards chain (ADR-0020/0021/0024). |
-| 7 | **herdr** | The Mac-side TUI pane supervisor. Its in-container client is the repo-owned fork extension (`.sandcastle/.pi/extensions/herdr-agent-state.ts`, transport-only diff vs official); host-side, the narrow broker accepts its reports. | Pane lifecycle, agent rows, restore semantics (ADR-0005). |
-| 8 | **GitHub** | Issues API and git over HTTPS — the only outbound services besides the model vendors (which sandboxes reach only through the model proxy). | The tracker and the remote history. |
+| 5 | **Model proxy (llmproxy)** | The per-run HAProxy sidecar (`.sandcastle/proxylifecycle.mjs` + `forwards.mjs`, tracked sources in `credential-proxy/`) plus the host-side store. Injects the host's copied provider set so provider keys never enter a sandbox. | Model-vendor egress for every sandbox run; the store's forwards chain (ADR-0020/0021/0024). |
+| 6 | **herdr** | The Mac-side TUI pane supervisor. Its in-container client is the repo-owned fork extension (`.sandcastle/.pi/extensions/herdr-agent-state.ts`, transport-only diff vs official); host-side, the narrow broker accepts its reports. | Pane lifecycle, agent rows, restore semantics (ADR-0005). |
+| 7 | **GitHub** | Issues API and git over HTTPS — the only outbound services besides the model vendors (which sandboxes reach only through the model proxy). | The tracker and the remote history. |
 
 ## The code trees
 
@@ -26,16 +25,16 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 
 | Tree | Paths | Where it runs | Notes |
 |------|-------|---------------|-------|
-| **Host tree** | `bin/` + `bin/lib/` | Mac host | Everything a human or launcher executes: launchers, installer, gates, build/freshness, doctor, store writers, chief launcher/proxy, the ship manifest. The launchers are *rendered from* `bin/lib/tpl/` at provision — never provisioned as sources (ADR-0004: launchers live in `bin/`, not `.sandcastle/`). |
+| **Host tree** | `bin/` + `bin/lib/` | Mac host | Everything a human or launcher executes: launchers, installer, gates, build/freshness, doctor, store writers, the ship manifest. The launchers are *rendered from* `bin/lib/tpl/` at provision — never provisioned as sources (ADR-0004: launchers live in `bin/`, not `.sandcastle/`). |
 | **Scaffold tree** | `.sandcastle/` | Both sides | The provisioned plumbing (`--clean` removes it wholesale). Host-side runner code the launchers execute: `main.mts`, `tui.mts`, `afkqueue.mjs`, `afksync.mjs`, `afklock.mjs`, `forwards.mjs`, `proxylifecycle.mjs`, `herdr-broker.mjs`, `herdr-ladder.mjs`, `herdr-working.mjs`. Container-side payload the images bake: `entrypoint.sh` (rendered from `bin/lib/tpl/entrypoint.sh.tpl`) and the `.pi/` tree (extensions — including the repo-owned herdr fork — and agent context). Tracked files here are sources or pinned rendered copies (the regeneration-parity and template-golden suites pin them); rendered Dockerfiles, `models.json`, logs and state are untracked. |
-| **Image inputs** | `bin/lib/tpl/` + `Dockerfile.chief` | Mac host → baked into images | The committed audit sources for the sandbox images (`bin/lib/tpl/Dockerfile.tpl`, `bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/tui.mts.tpl`, `bin/lib/tpl/tui.sh.tpl`, `bin/lib/tpl/afk.sh.tpl`, `bin/lib/tpl/herdr-*.mjs.tpl`) plus the chief image recipe (`Dockerfile.chief` — tracked at the repo root, firstmate ref and tool versions pinned inside). The rendered Dockerfiles also COPY the tracked scaffold payload (`.sandcastle/entrypoint.sh`, `.sandcastle/.pi/`) at build time; `Dockerfile.chief` COPYs `bin/lib/chief-rpc-driver.mjs` with a sha256 pin. |
+| **Image inputs** | `bin/lib/tpl/` | Mac host → baked into images | The committed audit sources for the sandbox images (`bin/lib/tpl/Dockerfile.tpl`, `bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/tui.mts.tpl`, `bin/lib/tpl/tui.sh.tpl`, `bin/lib/tpl/afk.sh.tpl`, `bin/lib/tpl/herdr-*.mjs.tpl`). The rendered Dockerfiles also COPY the tracked scaffold payload (`.sandcastle/entrypoint.sh`, `.sandcastle/.pi/`) at build time. |
 | **Service folder** | `credential-proxy/` | Mac host → rendered into `.sandcastle/` | Tracked sources (`proxylifecycle.mjs`, `forwards.mjs`), their suites (`proxylifecycle.test.mjs`, `forwards.test.mjs`), and `README.md` — the service contract. `bin/lib/shipmanifest.sh` (`shipmanifest_afk_source`) maps each module to its folder; the rendered `.sandcastle/` copies are pinned byte-identical (`test/servicefolder.test.mjs`). Recipe for the next folder: `docs/specs/service-relocation.md` (ADR-0024). |
 
 ## The seams
 
-Seven contracts. Six carry the four-section shape here; the model proxy has its folder contract and gets a link instead.
+Six contracts. Five carry the four-section shape here; the model proxy has its folder contract and gets a link instead.
 
-The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels, the chief home and its sessions target) declare once in `bin/lib/seamcontract.sh` (ADR-0025; design record `docs/specs/container-seam-contract.md`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
+The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (ADR-0025; design record `docs/specs/container-seam-contract.md`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
 
 ### 1. Mac host → interactive sandbox container
 
@@ -44,8 +43,8 @@ The path-level values every container boundary shares (the workspace bind target
 - **rw bind mount:** the host repo tree at `/home/agent/workspace` — the sandbox works directly in the host tree; its commits land in it.
 - **ro config mounts:** `models.json` + `advisor.json` at `/home/agent/.sandcastle-config/`, staged into `~/.pi/agent/` by the baked entrypoint wrapper at container start (config staging, ADR-0007).
 - **ro skill + agent mounts:** `~/.agents/skills` → `/home/agent/.agents/skills`; the agent registry `~/.pi/agent/agents` → `/home/agent/.pi/agent/agents` (ADR-0009 — mounted, never baked or scaffolded).
-- **env:** exactly the store's declared forwards (the forwardable vocabulary, ADR-0020/0022) plus a small passthrough base (`TERM`, `COLORTERM`, `TMUX_HOLD_SECS`, `TUI_NAME`) and the `HERDR_*` delivery set the runner mints per run (seam 5). No ambient inheritance: `planEnv` deletes declared-but-unsupplied names (delete-before-ambient-fill, ADR-0022), the runner deletes the capture names (ADR-0002), and the baked `pi-work` conditional unset closes the legacy ambient fallback for provider keys (#334).
-- **network:** the per-run docker network with the `llmproxy` sidecar (model egress — seam 4).
+- **env:** exactly the store's declared forwards (the forwardable vocabulary, ADR-0020/0022) plus a small passthrough base (`TERM`, `COLORTERM`, `TMUX_HOLD_SECS`, `TUI_NAME`) and the `HERDR_*` delivery set the runner mints per run (seam 4). No ambient inheritance: `planEnv` deletes declared-but-unsupplied names (delete-before-ambient-fill, ADR-0022), the runner deletes the capture names (ADR-0002), and the baked `pi-work` conditional unset closes the legacy ambient fallback for provider keys (#334).
+- **network:** the per-run docker network with the `llmproxy` sidecar (model egress — seam 3).
 - **the image and its baked payload:** entrypoint wrapper, `pi-work`, the CMD stop-path holder (ADR-0013), the github.com-only credential helper + SSH→HTTPS rewrites (ADR-0012), tailscaled userspace.
 - **lifecycle:** the TUI runner creates and owns the container; the sandbox joins the tailnet as an ephemeral node (`pi-tui-<container id>`, optional `--name` label); a graceful `docker stop` lets the CMD holder log the node out.
 
@@ -53,7 +52,7 @@ The path-level values every container boundary shares (the workspace bind target
 
 - Config is mounted, never baked — and never a build input (ADR-0007); the copied provider set is the host's whole provider list (ADR-0006).
 - The container env is exactly *declared ∩ supplied* — nothing ambient survives (ADR-0002, ADR-0022).
-- No raw `herdr.sock` in the container (ADR-0005; the herdr channel is seam 5).
+- No raw `herdr.sock` in the container (ADR-0005; the herdr channel is seam 4).
 - The tailnet never blocks pi; a graceful stop logs the node out instead of riding the ~30–60 min passive window (ADR-0013, D6); an abrupt death rides that window by design.
 - Agent definitions come from the mounted registry only (ADR-0009).
 
@@ -99,42 +98,11 @@ ADRs 0002, 0006, 0007, 0009, 0012, 0013, 0022. Tests: `test/templategolden.test.
 
 ADRs 0002, 0003, 0014, 0022, 0023. Tests: `test/afkslice.test.mjs`, `test/afkqueue.test.mjs`, `test/afksyncrunner.test.mjs`, `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`; container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
 
-### 3. Mac host → chief container
-
-#### What crosses the seam
-
-- **the image:** `Dockerfile.chief` — firstmate ref and tool versions pinned inside; built through the shared build-if-needed path (no pi-state manifest: its pi is pinned in the recipe).
-- **the volume:** `chief-home` (`FM_HOME`), reconciled from the image's `/opt/chief-seed` on every start — seed-copy, never fetch; no network in the start path.
-- **env:** `TAILSCALE_AUTHKEY` from the store (ADR-0015, ADR-0002 custody), the chief token via `HERDR_BROKER_TOKEN` and the driver token via `CHIEF_DRIVER_TOKEN` — both minted per start (ADR-0017).
-- **the host-local chief proxy:** `127.0.0.1` ephemeral port, `chief.sh`-owned, lifetime = chief start…stop; the container dials it through the Lima user-mode gateway. It fronts herdr's RPC surface with the report-class allowlist, per-call audit, caps and the universe feed (sessions tails from the ro mount of `.sandcastle/pi-sessions` + census + mandate state).
-- **exec channels:** `bin/chief.sh rpc|prompt` reach the baked driver (`docker exec -i`); the driver daemon spawns pi in `--mode rpc` (ADR-0018) and is a transparent JSONL multiplexer, not pi's RpcClient (ADR-0019).
-- **adoption mandates:** the proxy-attested authority records under which the chief gains class-b command power over foreign pi agents (chief-adoption spec; the ledger persisted per ADR-0017).
-- **lifecycle:** graceful `docker stop --time` (ADR-0013 posture); `TS_DIR` on the volume so the tailnet identity survives re-creates.
-
-#### Invariants
-
-- No push-capable credential anywhere in the container; the tailnet is a second egress path that bypasses the audited proxy, bounded by tailnet ACLs (ADR-0015 — the recorded cost).
-- The container never holds raw `herdr.sock`; the report-class allowlist structurally excludes command-class calls (chief-bridge spec).
-- The tailnet never blocks the chief — runtime join failures surface as heartbeat DEGRADED, never a failed start (ADR-0015).
-- Reconcile is seed-copy, never fetch; the mandate ledger's truncated tail refuses rather than being "repaired" into validity.
-- The proxy authenticates every caller (chief token) and every dialog confirmation rides the driver token.
-
-#### Error modes
-
-- Heartbeat DEGRADED names the failed probe (a)–(e) — process-alive is not channel-alive.
-- Keyless start refuses (start-scoped: no key, no start).
-- Ref drift between the image's seed and the volume → DEGRADED, never a silent fetch.
-- Cap hits fail closed per limit (connection cap, rate cap — the cap-refusal shapes, chief proxy).
-
-#### Index
-
-ADRs 0013, 0015, 0017, 0018, 0019, 0020, 0022. Specs: `docs/specs/chief-bridge.md`, `docs/specs/chief-adoption.md`. Tests: `test/chiefsh.test.mjs`, `test/chiefproxy.test.mjs`, `test/chiefdriver.test.mjs`, `test/chiefmandate.test.mjs`, `test/chiefmandategate.test.mjs`, `test/chiefcaps.test.mjs`, `test/chiefreconcile.test.mjs`, `test/dockerfilechief.test.mjs`, `test/chiefsoak.mjs`. Code sides: host `bin/chief.sh` + `bin/lib/chief-proxy.mjs` + `bin/lib/chief-mandate.mjs` + `bin/lib/chief-rpc-driver.mjs` (the tracked source baked into the image); container `Dockerfile.chief` + the `chief-home` volume.
-
-### 4. Sandboxes → model proxy
+### 3. Sandboxes → model proxy
 
 HTTP(S) model traffic for the host's whole copied provider set flows through the per-run `llmproxy` sidecar; provider keys never enter a sandbox, and the sandbox's model baseUrl is the sidecar on its per-run network. **Contract of record: [`credential-proxy/README.md`](../../credential-proxy/README.md)** — the four-section shape this map mirrors. ADRs 0020, 0021, 0024; spec `docs/specs/install-refactor.md`; the seam's tests live beside its sources (`credential-proxy/proxylifecycle.test.mjs`, `credential-proxy/forwards.test.mjs`) and the README's Index names the rest.
 
-### 5. Sandboxes ↔ herdr
+### 4. Sandboxes ↔ herdr
 
 #### What crosses the seam
 
@@ -150,7 +118,6 @@ HTTP(S) model traffic for the host's whole copied provider set flows through the
 - The in-container client is the repo-owned fork, transport-only vs the official herdr integration: endpoint substitution, hello auth, session-ref strip, channel marker, opt-in debug log — nothing else (`.sandcastle/.pi/extensions/herdr-agent-state.ts`).
 - The broker owns pane state: forced rewrites of `pane`/`source`/`agent`, forward-time `seq` rewrite, the fork-side + broker-side double strip of session/resume metadata — identity forgery, cross-pane reports and metadata smuggling are structurally impossible.
 - A recovered broker rebinds the fork's exact baked addr:port (recovery rebind); the removal-keyed watchdog ends the listener at confirmed container removal.
-- The chief's herdr channel does **not** cross this seam — it goes through the chief proxy (seam 3).
 
 #### Error modes
 
@@ -162,7 +129,7 @@ HTTP(S) model traffic for the host's whole copied provider set flows through the
 
 ADR 0005; spec `docs/specs/secure-herdr-channel.md`. Tests: `test/herdrbroker.test.mjs`, `test/herdrladder.test.mjs`, `test/herdrrestore.test.mjs`, `test/herdrrelease.test.mjs`, `test/herdrworking.test.mjs`, `test/herdrdocs.test.mjs`. Code sides: host `.sandcastle/tui.mts` + `.sandcastle/herdr-broker.mjs` + `.sandcastle/herdr-ladder.mjs` + `.sandcastle/herdr-working.mjs` (rendered from `bin/lib/tpl/herdr-*.mjs.tpl`, executed in the TUI runner process); container `.sandcastle/.pi/extensions/herdr-agent-state.ts` (baked into the interactive image).
 
-### 6. Sandboxes → GitHub
+### 5. Sandboxes → GitHub
 
 #### What crosses the seam
 
@@ -189,7 +156,7 @@ ADR 0005; spec `docs/specs/secure-herdr-channel.md`. Tests: `test/herdrbroker.te
 
 ADRs 0012, 0002, 0020, 0022 (ADR-0008 is retained only as the superseded record of the removed deploy-key era). Tests: `test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `test/keygatescope.test.mjs`, `test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
 
-### 7. Provisioning and image build
+### 6. Provisioning and image build
 
 #### What crosses the seam
 
@@ -214,7 +181,7 @@ ADRs 0012, 0002, 0020, 0022 (ADR-0008 is retained only as the superseded record 
 
 #### Index
 
-ADRs 0001, 0004, 0006, 0007, 0009, 0010, 0011, 0024. Specs: `docs/specs/install-refactor.md`, `docs/specs/provider-generic-scaffold.md`, `docs/specs/service-relocation.md`. Tests: `test/imagebuild.test.mjs`, `test/imagetag.test.mjs`, `test/interactivebuild.test.mjs`, `test/afkslice.test.mjs`, `test/interactiveslice.test.mjs`, `test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `test/modelsfile.test.mjs`, `test/pimirror.test.mjs`, `test/providerkeys.test.mjs`, `test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/` + `Dockerfile.chief`.
+ADRs 0001, 0004, 0006, 0007, 0009, 0010, 0011, 0024. Specs: `docs/specs/install-refactor.md`, `docs/specs/provider-generic-scaffold.md`, `docs/specs/service-relocation.md`. Tests: `test/imagebuild.test.mjs`, `test/imagetag.test.mjs`, `test/interactivebuild.test.mjs`, `test/afkslice.test.mjs`, `test/interactiveslice.test.mjs`, `test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `test/modelsfile.test.mjs`, `test/pimirror.test.mjs`, `test/providerkeys.test.mjs`, `test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
 
 ## Reading order for a new navigator
 

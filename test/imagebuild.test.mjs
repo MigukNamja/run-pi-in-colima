@@ -226,7 +226,7 @@ test("image_build appends the IMAGE_BUILD_ARGS passthrough list verbatim (#283)"
     const npx = calls(dir, "npx.log");
     assert.equal(npx.length, 1);
     assert.match(npx[0], /--dockerfile df --image-name sandcastle:foo --build-arg X=1 --build-arg Y=hello world$/,
-      "CHIEF_BUILD_ARGS and any future caller must reach npx as an unquoted shlex list");
+      "IMAGE_BUILD_ARGS and any future caller must reach npx as an unquoted shlex list");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

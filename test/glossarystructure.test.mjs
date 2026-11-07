@@ -58,7 +58,6 @@ const sectionWalk = (() => {
 })();
 
 const FROZEN_TERMS = [
-  "adoption mandate (#312)",
   "ADR (architecture decision record)",
   "AFK agent",
   "AFK doctor (#355)",
@@ -71,21 +70,13 @@ const FROZEN_TERMS = [
   "agent outbox (#356)",
   "ambient env fallback (#334)",
   "artifact pin (#316)",
-  "audit seq lock (chief)",
   "blocking / blocked_by (issue dependency)",
   "build-if-needed (#283)",
-  "cap-refusal (chief)",
   "census freeze (#168)",
   "channel marker",
   "channel token",
-  "Chief",
-  "chief proxy",
-  "chief status heartbeat",
-  "chief token",
-  "chief-proxy soak (chiefsoak)",
   "child ticket",
   "claim (ticket)",
-  "class-a reconciliation / class-b fresh adoption",
   "close-implies-merged (#260)",
   "config staging (ADR-0007)",
   "context-scoped ADR",
@@ -98,7 +89,6 @@ const FROZEN_TERMS = [
   "deploy-key asset set",
   "deploy-key rotation",
   "domain map",
-  "driver token (chief)",
   "dual-path session mapping",
   "end-of-run sync (#188)",
   "ephemeral shared agent location",
@@ -117,7 +107,6 @@ const FROZEN_TERMS = [
   "inbound buffer cap",
   "interactive image",
   "interactive slice",
-  "interim slice (chief)",
   "key gate",
   "keyless provider",
   "keyless sentinel",
@@ -126,7 +115,6 @@ const FROZEN_TERMS = [
   "Lima user-mode network gateway",
   "llmproxy (per-run proxy sidecar)",
   "loopback translation",
-  "mandate ledger",
   "merge-blocked bug (#267)",
   "model reference",
   "model-traffic plane separation",
@@ -149,7 +137,6 @@ const FROZEN_TERMS = [
   "required key set",
   "resolve (ticket)",
   "restore argv",
-  "rpc driver (chief)",
   "run-capture pipeline (afkrunlog.sh, #287)",
   "sandbox credential, repo-scoped",
   "sandbox-id file",
@@ -168,7 +155,6 @@ const FROZEN_TERMS = [
   "template",
   "token scope class",
   "triage role",
-  "universe feed",
   "vault-style issuance",
   "wayfinder label",
   "wayfinder map",
@@ -228,8 +214,8 @@ test("#362 the term set is frozen — adding, renaming or trimming a term is a d
   assert.deepEqual(leads, FROZEN_TERMS);
 });
 
-test("#362 each of the nine sections holds at least one term", () => {
-  assert.equal(headings.length, 9, "expected nine ## sections");
+test("#362 each of the eight sections holds at least one term", () => {
+  assert.equal(headings.length, 8, "expected eight ## sections");
   const empty = headings.filter((h) => sectionWalk.bySection.get(h).length === 0);
   assert.deepEqual(empty, [], `empty sections: ${JSON.stringify(empty)}`);
 });

@@ -3,7 +3,7 @@
 Date: 2026-11-01
 Status: accepted
 Supersedes: none
-Related: #277 (this ADR), #278 (phase-2 strip + allowlist), #275 (experiment tooling defects), #273 (token-pruning experiment), #152 (single-list lesson), ADR-0015 (numbering)
+Related: #277 (this ADR), #278 (phase-2 strip + allowlist), #275 (experiment tooling defects), #273 (token-pruning experiment), #152 (single-list lesson)
 
 ## Context
 
