@@ -8,6 +8,49 @@ The credential-proxy keeps provider keys out of the sandboxes: model traffic is 
 - **Host → store**: provider keys live in the credential-proxy store (machine-local, 0600, outside the repo — `provider-keys.env`, `providers.json`, `forwards.env`). Keys never enter a sandbox environment, a repo file, or an image.
 - **Launch gates → lifecycle**: `bin/lib/launcherlib.sh` → `keygate.sh` / `envcheck.sh` verify the store before any launch; the provisioned `main.mts` calls `startProxyLifecycle()` at AFK start.
 
+## Interface
+
+Two modules in `src/`. Their public entry points — everything outside the folder consumes — are the symbols the provisioned runners import (`startProxyLifecycle`, `DEFAULT_STORE_DIR`, `loadForwards`, `planEnv`: `main.mts` rendered by `bin/lib/afkslice.sh`, `tui.mts` rendered from `tui-run/src/tui.mts.tpl` by `bin/lib/interactiveslice.sh`), the `FORWARDABLE_NAMES` vocabulary that `bin/lib/envcheck.sh`'s `env_forwardable_names` reads (the one bash-side consumer of an exported const), and the 8-subcommand CLI below. Inside the folder the arrow points both ways: `proxylifecycle.mjs` calls `forwards.mjs`'s `checkForwards` (the `check-forwards` subcommand), and `forwards.mjs` raises `proxylifecycle.mjs`'s `ProxyConfigError` — the one error type both modules carry, and the refusal carrier everywhere below.
+
+**The CLI** — `node .sandcastle/proxylifecycle.mjs <subcommand>` (source `src/proxylifecycle.mjs`). Exit codes for every subcommand: 0 = done; 1 = refusal — a `ProxyConfigError`, message on stderr naming the remedy, key values never echoed; 2 = usage (unknown or missing subcommand).
+
+| Subcommand | What it does | What its exit codes mean to the caller | Who calls it |
+|---|---|---|---|
+| `check [--store-dir DIR]` | Validates the store read-only: `providers.json` present, valid version-1 JSON, ≥1 provider, each with an upstream and a 1024–65535 listener port; `provider-keys.env` present, 0600, no empty values. It does not read `forwards.env` — the gates pair it with their own bash-side forwards checks | 0 = store valid; **1 = the launch refusal, never a warning**; 2 = usage | `bin/lib/keygate.sh` (`kg_proxy_gate_checks`), `bin/lib/launcherlib.sh` (`launcher_preflight`), and the post-write verifications in `bin/migrate-proxy-stage1.sh` / `bin/lib/storebootstrap.sh` |
+| `check-forwards [--store-dir DIR]` | Validates `forwards.env`: present, 0600, names on the `FORWARDABLE_NAMES` allowlist, non-empty values, required names present (default `GH_TOKEN`) | 0 = forwards valid; 1 = refusal; 2 = usage | `bin/lib/storebootstrap.sh`'s post-bootstrap verification; the launch gates do their forwards checks in bash (`env_require_forward`, the valued-line refusals), not through this CLI |
+| `migrate --models PATH --env PATH [--store-dir DIR] [--dry-run] [--image TAG]` | Stage-1 migration: moves the legacy `.sandcastle/.env` provider keys into the store (or verifies/extends an existing one), rewrites `models.json` to proxy mode, strips the key lines from the env file (one-time backup `.env.pre-proxy.bak`). `--dry-run` prints the plan, writes nothing | 0 = migrated (or dry-run plan printed); 1 = refusal before any change | `bin/migrate-proxy-stage1.sh` |
+| `bootstrap --models PATH [--store-dir DIR] [--rederive] [--print-required-keys] [--image TAG]` | Derives the store from a pre-proxy `models.json`, reads the key values from fd 0 (`NAME=value` lines — never argv), writes the store 0600 and rewrites `models.json`; never clobbers an existing store. `--print-required-keys` is the write-nothing pre-check | 0 = store written (or required key names printed); 1 = refusal before any secret is collected | `bin/lib/storebootstrap.sh` (pre-check, then the real run) driving `bin/bootstrap-store.sh` |
+| `validate [--store-dir DIR \| --models PATH --env PATH] [--env-file PATH] [--image TAG]` | Runs `haproxy -c` over the generated config (local haproxy ≥ 2.5 if present, else the pinned docker image); an explicit acceptance step — the launcher preflight never needs it | 0 = config parses clean; 1 = rejected (output redacted) | none in-tree — deliberate pre-launch verification |
+| `print-config [--store-dir DIR]` | Prints the generated `haproxy.cfg` (key placeholders `${NAME}`, never values) | 0 = printed; 1 = store refusal | none in-tree — inspection aid |
+| `smoke [--store-dir DIR] [--keep]` | End to end: validate, start the sidecar, probe `/v1/models` from inside the per-run network, tear down (`--keep` skips teardown) | 0 = PASS; 1 = FAIL or DEGRADED (a 5xx — a listener is up but its upstream path is broken; do not proceed to the TUI) | none in-tree — the manual health check |
+| `reap` | Removes stage-1-labelled docker artifacts — containers not running, networks empty — older than the 15-minute age gate | 0 = ran (removal counts reported) | none in-tree — the remedy the failure texts name |
+
+**`startProxyLifecycle({ storeDir?, docker? })`** — the runners' entry point:
+
+- **Creates** the per-run docker network `rpi-proxy-<runId>` and the haproxy sidecar container of the same name on it — network alias `llmproxy`, `--env-file provider-keys.env` so the sidecar alone holds the key values; the generated config is copied in and verified byte-for-byte (sha256) before start.
+- **Returns** `{ network, container, ports, baseUrlFor(name), teardown, runId, configDir }`: the sandbox joins `network`; `baseUrlFor(name)` → `http://llmproxy:<port>/v1` is the addr the sandbox dials; the ports were fixed once at store derivation (providers sorted alphabetically from `DEFAULT_PORT_BASE` 8081) and live in `providers.json`.
+- **`teardown()`** is idempotent: removes the sidecar, the network and the temp config dir; a failed removal is reported on stderr and left to the reaper. Both runners call it in a `finally`; SIGINT/SIGTERM hook it.
+- **Refuses** an invalid store or key file (the same checks as `check`, plus each provider's declared key present), and a sidecar that does not stay up.
+
+**`loadForwards({ storeDir?, exclude? })`** (forwards.mjs) → `name → value` read from the store's `forwards.env`: 0600 required, empty values refused, names off the `FORWARDABLE_NAMES` allowlist dropped with a stderr note, `exclude` removed, missing file → `{}`.
+
+**`planEnv({ declared, forwards, exclude })`** (forwards.mjs) → `{ forwarded, toDelete, undeclared }`: `forwarded` is declared ∩ supplied; `toDelete` is every declared name, and the runner applies it *before* filling `forwarded` — delete-before-ambient-fill, so a declared name can never fall through to an ambient host value (ADR-0002, ADR-0022).
+
+**State the service owns**
+
+- `~/.sandcastle-secrets/` (`DEFAULT_STORE_DIR`, 0700) — written only by `bootstrap`/`migrate` (through `bin/bootstrap-store.sh` / `bin/migrate-proxy-stage1.sh`), read by the gates, the runners and this lifecycle: `providers.json` (0600; the version-1 store — per-provider upstream, listener port, key name, local flag; format owned by `deriveStoreFromModels`), `provider-keys.env` (0600; the only copy of the real provider keys, mounted into the sidecar), `forwards.env` (0600; the forward manifest, validated by `checkForwards`), `.env.pre-proxy.bak` (migrate's one-time backup).
+- Per-run docker artifacts — the `rpi-proxy-<runId>` network + container, labelled `runpi.credproxy=stage1` (marks stage-1 artifacts for `reap`) and `runpi.credproxy-start=<epoch>` (its 15-minute age gate); reachable as `llmproxy` only inside that network.
+- `.sandcastle/models.json` — rewritten to proxy mode by `proxyModelsDoc` (baseUrls → `http://llmproxy:<port>/v1`, key references → the `no key required` sentinel); the original upstreams survive only in the store.
+
+**Refusal semantics**
+
+- Everything refuses through one type, `ProxyConfigError`, whose message names the file and the remedy script and never a key value; the runners die on it at start, before any sandbox exists.
+- The launch refusal is `check`'s non-zero exit in the gates — refusal, never warning — paired with the bash-side forwards checks (`env_require_forward GH_TOKEN`, the provider-key and valued-line refusals in `bin/lib/envcheck.sh`).
+- No forwards in the store → the runner dies at start before any model traffic (`main.mts:35`; `tui.mts` the same).
+- A failed sidecar start leaves the corpse for post-mortem — "container and network left in place for post-mortem — the age-gated reaper (`node .sandcastle/proxylifecycle.mjs reap`) collects them".
+
+**Covered by**: `test/proxylifecycle.test.mjs` (the CLI subcommands and `startProxyLifecycle`, offline with docker injected, plus the rendered-copy parity pin), `test/forwards.test.mjs` (`loadForwards`/`planEnv`/`checkForwards`/the allowlist); the caller side: `test/envcheck.test.mjs`, `test/keygatephase.test.mjs`, `test/refusalshape.test.mjs` (the launch refusals), `test/storebootstrap.test.mjs` (bootstrap/check/check-forwards through the wrapper).
+
 ## Invariants
 
 - `FORWARDABLE_NAMES` in `forwards.mjs` is the vocabulary of forwardable names — a name outside it needs a deliberate change here, never a store edit.
