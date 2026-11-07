@@ -174,6 +174,12 @@ async function findOpenMergeBlockedBugs(gh) {
 
 const isAgentActionable = (bug) => (bug?.labels ?? []).some((l) => l?.name === "ready-for-agent");
 
+function bugForStrand(bugs, tip, root) {
+  const landed = (t) => gitStatus(["merge-base", "--is-ancestor", t, "HEAD"], root) === 0;
+  const inStrand = (t) => !landed(t) && gitStatus(["merge-base", "--is-ancestor", t, tip], root) === 0;
+  return bugs.find((bug) => mergeBlockedTips(bug.body).some(inStrand)) ?? bugs[0] ?? null;
+}
+
 function mergeBlockedBody({ tip, count, kind, refs, detail, repairFailures, update }) {
   const tail = String(detail ?? "").trim();
   return [
@@ -233,7 +239,7 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailu
     errOut.write(`AFK queue: the merge-blocked bug could not be filed — gh failed (${e?.message ?? e}); the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
     return { status: "blocked", number: null };
   }
-  const bug = bugs[0] ?? null;
+  const bug = bugForStrand(bugs, st.tip, root);
   try {
     if (bug) {
       const prevFailures = mergeBlockedFailures(bug.body);
@@ -243,11 +249,6 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailu
       if (!haveTip || failures !== prevFailures) {
         const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures: failures, update: true });
         await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
-      }
-      if (failures >= 2 && mergeBlockedLabel(kind) === "ready-for-agent") {
-        await gh(["issue", "edit", String(bug.number), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
-        await gh(["issue", "comment", String(bug.number), "--body", REPAIR_RUNBOOK]);
-        errOut.write(`AFK queue: two consecutive failed repair attempts on the merge-blocked bug (#${bug.number}) — relabeled ready-for-human with a self-contained runbook.\n`);
       }
       return { status: "updated", number: bug.number };
     }
@@ -297,6 +298,17 @@ async function sweepOneMergeBlockedBug(gh, root, bug, errOut) {
   return closed;
 }
 
+async function escalateMergeBlockedBug(gh, bug, errOut) {
+  if (mergeBlockedFailures(bug.body) < 2 || !isAgentActionable(bug)) return;
+  try {
+    await gh(["issue", "edit", String(bug.number), "--add-label", "ready-for-human", "--remove-label", "ready-for-agent"]);
+    await gh(["issue", "comment", String(bug.number), "--body", REPAIR_RUNBOOK]);
+    errOut.write(`AFK queue: two consecutive failed repair attempts on the merge-blocked bug (#${bug.number}) — relabeled ready-for-human with a self-contained runbook.\n`);
+  } catch (e) {
+    errOut.write(`AFK queue: escalating the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it retries at the next sweep.\n`);
+  }
+}
+
 async function sweepMergeBlockedBugs({ gh, root, errOut }) {
   let bugs = [];
   try {
@@ -311,7 +323,9 @@ async function sweepMergeBlockedBugs({ gh, root, errOut }) {
     if (n != null) {
       closed.push(n);
       errOut.write(`AFK queue: merge-blocked bug #${n} closed — its strand has landed.\n`);
+      continue;
     }
+    await escalateMergeBlockedBug(gh, bug, errOut);
   }
   return closed;
 }
@@ -527,11 +541,6 @@ export async function runQueue({
 
   const stop = (stopReason, exitCode) => {
     return (async () => {
-      try {
-        await sweepMergeBlockedBugs({ gh: ghFn, root, errOut });
-      } catch (e) {
-        errOut.write(`AFK queue: the exit merge-blocked sweep failed (${e?.message ?? e}) — it retries at the next startup.\n`);
-      }
       const st = stagingAhead(root);
       let piece = "";
       if (st.exists && st.count > 0) {
@@ -547,6 +556,11 @@ export async function runQueue({
           return null;
         });
         piece = ` · stranded ${st.count} · bug ${filed?.number ? `#${filed.number} ${filed.status}` : "blocked"}`;
+      }
+      try {
+        await sweepMergeBlockedBugs({ gh: ghFn, root, errOut });
+      } catch (e) {
+        errOut.write(`AFK queue: the exit merge-blocked sweep failed (${e?.message ?? e}) — it retries at the next startup.\n`);
       }
       out.write(summaryLine(summary, stopReason, piece) + "\n");
       return { exitCode, summary, stopReason };
