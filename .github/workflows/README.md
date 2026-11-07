@@ -25,3 +25,10 @@ Deliberately not deleted: re-enabling a hosted run (allowance reset, plan change
 or a self-hosted runner) makes these files authoritative again with no rewrite.
 The trade-off, and the residuals this leaves, are recorded in
 [ADR-0033](../../docs/adr/0033-local-ci-mirror-is-the-floor.md).
+
+This table is per workflow **file**. The inventory per **gate** — one row across
+all four wiring layers (extension, hooks, this directory, npm scripts), with the
+executor command, the floor today, and the owning suite — is
+[`../../docs/architecture/gates.md`](../../docs/architecture/gates.md)
+(ADR-0034). A workflow added here needs a row there; `test/gatesmap.test.mjs`
+enforces both directions.

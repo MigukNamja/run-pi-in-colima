@@ -78,7 +78,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 
 ## The gates on our own commits
 
-The repo also gates its own content. The gitleaks scan of staged content lives in `.githooks/pre-commit` and `.githooks/pre-merge-commit` (activated per clone via `core.hooksPath`), backed by the `.pi/extensions/gitleaks-gate.ts` extension; the secret-scan workflow definition carries the same command for CI, and `.githooks/pre-push` runs it over a pushed range through `.github/scripts/verify-local.sh --strict` (ADR-0033) — none of those are host-tree modules, so they take no row here. The three that are:
+The repo also gates its own content. The gitleaks scan of staged content lives in `.githooks/pre-commit` and `.githooks/pre-merge-commit` (activated per clone via `core.hooksPath`), backed by the `.pi/extensions/gitleaks-gate.ts` extension; the secret-scan workflow definition carries the same command for CI, and `.githooks/pre-push` runs it over a pushed range through `.github/scripts/verify-local.sh --strict` (ADR-0033) — none of those are host-tree modules, so they take no row here. The inventory of every gate — executor, wiring sites, floor today, owning suite — is [`gates.md`](gates.md), and this section lists only the host-tree modules a gate uses. The four that are:
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|

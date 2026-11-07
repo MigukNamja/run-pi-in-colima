@@ -1,0 +1,87 @@
+# The gates — one row per enforcement surface
+
+This page answers the question the architecture map does not: **what refuses what, in which layer, and with which exit code** — for the checks this repo runs on its own changes. It is to enforcement what [`host-tree.md`](host-tree.md) is to modules: one inventory, one row per surface, pinned to the live wiring in both directions.
+
+Three things stay where they are, and this page defers to them rather than copying:
+
+- the **commands themselves** — `.githooks/pre-commit`, `.githooks/pre-merge-commit`, `.githooks/pre-push`, `.github/scripts/verify-local.sh`, and the `.github/workflows/*.yml` definitions;
+- the **rulings** — ADR-0016 (no comments in code), ADR-0032 (the repowise health ratchet), ADR-0033 (the local mirror is the floor), and ADR-0034 (this inventory exists, and the `gates/` tree is deferred);
+- the **per-workflow definitions** — [`.github/workflows/README.md`](../../.github/workflows/README.md), which says what each workflow file checks and why the files are a definition rather than an executor.
+
+## The vocabulary, once
+
+- A **gate** is a check that can *refuse an act* — commit, push, merge, land, close. Its exit code is a decision, not a report.
+- An **eval** is a check that produces evidence and refuses nothing: the live docker smoke, the image smoke battery at build. It is listed here because "which checks exist" is one question, but its failures are read by a human, not propagated by a hook.
+- The **wiring** is the file that makes a gate run. Every gate here is wiring plus, at most, one implementation.
+- The **floor** is the layer that is authoritative *today*, on *this* machine. ADR-0033 moved the floor from hosted Actions to the local push gate; the workflows remain the definition and come back into force with no rewrite if a hosted run is ever restored.
+- An **exemption** is which actor a layer gates. This is the single most misread property of this repo's model: the commit-time layers key on the `PI_CODING_AGENT` marker (agents gated, manual terminal commits exempt **by design**), while the push-time layer gates **every committer**.
+
+## The layers, in the order a change meets them
+
+| # | Layer | Trigger | Who it gates | Can it refuse? |
+|---|-------|---------|--------------|----------------|
+| 1 | `.pi/extensions/gitleaks-gate.ts` | a tool call that would create a commit | agent sessions only | yes — the tool call never runs |
+| 2 | `.githooks/pre-commit` | `git commit` (and `.githooks/pre-merge-commit` execs it, so merges inherit it) | agent sessions only, by the marker | yes — fail-closed, a missing tool blocks |
+| 3 | `.githooks/pre-push` | `git push` of a ref that is `HEAD` | **every committer** | yes — the floor |
+| 4 | `.github/workflows/*` | a hosted run, when one dispatches | every push and PR | only if it dispatches — hosted Actions is usage-blocked here (ADR-0033) |
+| 5 | `macos.yml` | a hosted macOS run | every push to `main` | only if it dispatches; **no Linux local equivalent exists** |
+
+Layer 1 is feedback, not enforcement: it scans the index at tool-call time, so a command that stages its own content (`git commit -am`, `git add -A && git commit`) is caught by layer 2 instead. Layers 1 and 2 are the two an agent experiences; layer 3 is the one that is load-bearing.
+
+`npm run gate` runs layer 3's exact command by hand. `npm run verify` runs the whole mirror — all six steps, no `--strict` — and is a deliberate human act for the multi-minute suite, not a hook (ADR-0033).
+
+## The gates
+
+| Gate | Judges | Executor | Wiring | Floor today | Refusal / exit codes | Owning suite |
+|------|--------|----------|--------|-------------|----------------------|--------------|
+| `comments` | banned comment syntax on **added lines only** — the staged index, or `merge-base(BASE,HEAD)..HEAD` | `node bin/lib/nocomments.mjs check --staged` / `check --base REF` | `.githooks/pre-commit`, `.githooks/pre-push` → `verify-local.sh --only comments`, `.github/workflows/comment-gate.yml`, `bin/lib/afkslice.sh` (the `fix` post-pass over generated code) | local pre-push | `0` clean, `1` findings or failure, `2` usage or internal error. The gate's own modes (`check`, `fix`, `scope`) are documented in its usage text | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs), [`test/commitgate.test.mjs`](../../test/commitgate.test.mjs), [`test/qualitygate.test.mjs`](../../test/qualitygate.test.mjs) |
+| `secrets` | staged content (layer 2), the pushed range (layer 3), full history (CI) | `gitleaks git --redact --staged` (layer 2) and `gitleaks git --redact --log-opts BASE..HEAD .` (layer 3) | `.githooks/pre-commit` (exec replaces the hook process), `.githooks/pre-push` → `.github/scripts/verify-local.sh --only secrets`, `.github/workflows/secret-scan.yml`, config `.gitleaks.toml`, pin `.github/actions/install-gitleaks/action.yml` | local pre-push | gitleaks' own non-zero means blocked; verify-local's `3` (tool missing) becomes **FAIL** under `--strict`. A benign finding gets a scoped `[[allowlists]]` entry in `.gitleaks.toml`, never a bypass | [`test/commitgate.test.mjs`](../../test/commitgate.test.mjs), [`test/citestjob.test.mjs`](../../test/citestjob.test.mjs) |
+| `complexity` | the module graph against the committed baseline — cycles at zero, fan-out / depth / edge budgets (rules A1–A4) | `python3 bin/lib/graphscan.py`, executed through `npm run complexity` | `.githooks/pre-push` → `.github/scripts/verify-local.sh --only complexity`, `.github/workflows/test.yml`, `package.json` (`complexity`, `complexity:rebaseline`) | local pre-push | `0` within baseline, non-zero on a finding. A rebaseline is deliberate (`npm run complexity:rebaseline`) and a change may never invoke it on itself | [`test/complexity.test.mjs`](../../test/complexity.test.mjs) |
+| `workflows` | every `.github/workflows/*.yml`, by actionlint | `"$ACTIONLINT_BIN"` with **no path arguments** (discovery is the property under test) | `.github/workflows/test.yml`, `.github/workflows/workflow-lint.yml`, `.github/scripts/verify-local.sh --only workflows`, pin `.github/actions/install-actionlint/action.yml` | local mirror; no hook layer — a YAML typo is caught before the push that would use it, not at the commit | actionlint's own non-zero; verify-local `3` when the tool is absent | [`test/workflowlint.test.mjs`](../../test/workflowlint.test.mjs) |
+| `health` | changed files against the base for **code-shape findings at high or above**, ratcheted from `origin/main...HEAD` | `repowise health check REF...HEAD --fail-on worsened --fail-at high` | `.github/workflows/quality-gate.yml`, `.githooks/pre-push` (a separate advisory step after the strict three), `package.json` (`quality` → `npm run quality`), `.github/scripts/verify-local.sh --only health` | local pre-push, **advisory when the tool is absent** — the three blocking gates have already run at that point | a worsened finding at high or above blocks; no tool installed prints the pinned install line and exits `0` (shape debt is recoverable by the next commit) | no in-repo suite — the tool is external and pinned by `.github/workflows/quality-gate.yml` and ADR-0032 |
+| `suite` | the offline suite — every `*.test.mjs` glob in `package.json`, through TAP | `npm test -- --test-reporter=tap`, judged by `.github/scripts/suite-log-verdict.sh` | `.github/workflows/test.yml`, `.github/workflows/macos.yml`, `.github/scripts/verify-local.sh --only suite` | local mirror + IDE-level `npm test`; the macOS half needs a Mac | a failed test blocks; a **skip is not a pass** — the verdict script refuses a skipped bite test | [`test/citestjob.test.mjs`](../../test/citestjob.test.mjs) |
+| `closure` | landed-but-open issues — close-implies-merged (#260) | `bash .github/scripts/straggler-close.sh BEFORE SHA` | `.github/workflows/straggler-close.yml` (push to `main`) | the workflow only; there is no local equivalent, and the failure is fail-soft | `continue-on-error: true` — a tracker failure leaves the issue open for the next push, never fails the landing | [`test/straggler.test.mjs`](../../test/straggler.test.mjs) |
+| `main-red` | whether `main`'s suite is red — opens, updates and closes the tracker issue | `bash .github/scripts/main-red-tripwire.sh trip` / `recover` | `.github/workflows/test.yml` (on `main`) | the workflow only | never refuses a change; the tripwire's own exit code is the signal | [`test/citripwire.test.mjs`](../../test/citripwire.test.mjs) |
+
+Two properties of that table are worth stating outright, because both are read wrong:
+
+- **`comments`, `secrets` and `complexity` are the floor; `health` is advisory when its tool is absent.** That asymmetry is ADR-0033's ruling, not an accident: a leak is unrecoverable and a shape regression is recoverable by the next commit.
+- **`closure` and `main-red` refuse nothing.** They are gates on the *tracker*, not on a change; they appear here because "what enforces what" is one question and a reader who finds only the content gates will assume the tracker has none.
+
+## The evals
+
+| Eval | Produces | Runs | Refuses |
+|------|----------|------|---------|
+| the live docker smoke — `test/e2e/smoke.sh` | evidence over the real seams: provisioning, both images, the proxy sidecar, a live launch | `RPI_E2E=1 bash test/e2e/smoke.sh` by a human on a docker host, and `.github/workflows/e2e-smoke.yml` (`workflow_dispatch` plus a nightly cron) — the script skips itself cleanly when docker is absent | nothing. Its offline half is pinned by [`test/e2esmoke.test.mjs`](../../test/e2esmoke.test.mjs); the live half is human-read |
+| the image smoke battery (`IMAGE_SMOKE`) | stop-path probe, baked-payload sizes, secret sweep at every image build | `bin/lib/imagebuild.sh` / `bin/lib/interactivebuild.sh` during `bin/init-repo.sh` and any launch that rebuilds | the **build**, not a change: a refused battery stops the image from replacing the one in use |
+| the `macos.yml` suite | GNU-vs-BSD divergence | a hosted macOS runner | nothing where it cannot run — and that is the point: on Linux there is no local equivalent, so the push gate cannot cover it |
+
+## `verify-local`'s exit vocabulary
+
+The orchestrator invents exactly one convention and otherwise propagates:
+
+- `0` — the step ran and passed
+- `1` — the step ran and refused
+- `3` — the step's tool is missing. This is the `--strict` hinge: a plain `npm run verify` records a **SKIP** with the tool's install line and stays green; `.githooks/pre-push` passes `--strict`, which turns the same condition into a **FAIL** — because with no hosted run there is no second chance at the other three steps
+- `2` — usage error (`--only` naming an unknown step, a bad argument)
+
+Each gate implementation keeps its own codes (the comment gate's `0/1/2`, gitleaks' and actionlint's own non-zero, the verdict script's `1`). verify-local only ever reads `0`, `1` and `3`.
+
+## Accepted residuals
+
+Documented, not fixed — the same class ADR-0033 records, plus the ones each gate's own header names:
+
+- `git push --no-verify` skips layer 3 entirely, and nothing backstops it: this repo runs no server-side hooks.
+- `git hash-object` / `git commit-tree` plumbing skips hooks; content staged by a script the agent executes is invisible to the extension (layer 2 still sees the content, layer 1 does not).
+- a literal `-n` inside a quoted commit message trips the bypass block; quoted prose after `git` that contains a revision verb across newlines trips the revision-creating-command matcher. Both are harmless — reword and retry, or pass a body as a file (#123).
+- a clone without `git config core.hooksPath .githooks` has no layers 1–3 at all, only the CI definitions.
+- hosted Actions is usage-blocked on this private repo and `main` carries no protection or rulesets, so layer 4 may simply never run (ADR-0033).
+- repowise and actionlint are not installed in the agent sandbox; the gates that need them are advisory or fail-closed there, which is why the taxonomy above names the floor per machine rather than globally.
+
+## Index
+
+ADRs [0016](../../docs/adr/0016-no-comments-in-code.md), [0032](../../docs/adr/0032-repowise-health-ratchet.md), [0033](../../docs/adr/0033-local-ci-mirror-is-the-floor.md), [0034](../../docs/adr/0034-gates-inventory-is-a-pinned-table.md). Per-workflow definitions: [`.github/workflows/README.md`](../../.github/workflows/README.md). Policy prose: `AGENTS.md`'s agent-commit gate and code-comments sections. Tracker rules: `docs/agents/issue-tracker.md`. The pin: [`test/gatesmap.test.mjs`](../../test/gatesmap.test.mjs) — both directions, derived from the live wiring, so a new hook, workflow, verify-local step or npm gate script cannot join undocumented.
+
+## Reading rule
+
+Enforcement first, then the thing enforced: this page → the row's wiring file → the ruling in its ADR → the owning suite. A gate named here that no file implements fails the pin; a hook, workflow or step that this page does not name fails it too.

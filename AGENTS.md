@@ -75,6 +75,10 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 - Do not infer a domain's behaviour from `bin/lib/` file names:
   `docs/architecture/host-tree.md` and `docs/architecture/scaffold-payload.md`
   carry the one-line purposes.
+- `docs/architecture/gates.md` is the enforcement model: one row per gate —
+  what it judges, its executor command, every wiring site, which layer is the
+  floor today, its exit codes, and the owning suite (ADR-0034). Read it before
+  changing a hook, a workflow, a `verify-local.sh` step, or a gate script.
 
 ## Host-tree hygiene
 
