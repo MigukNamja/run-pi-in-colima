@@ -46,3 +46,5 @@ docs/specs/*.html
 node_modules
 
 .sandcastle/.env
+.repowise
+.repowise-workspace.yaml
