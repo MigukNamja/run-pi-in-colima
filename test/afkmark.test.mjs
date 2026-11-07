@@ -110,13 +110,20 @@ test("#266 the firehose passes through byte-identical — heartbeats, prose, nea
 test("#266 a marker split across chunk boundaries re-chunks once — the tail's read size is not the record's", async () => {
   const r = reader();
   try {
+    await r.write("prose before the split\n");
+    assert.ok(
+      await waitFor(() => r.out() === "prose before the split\n"),
+      `the child must be live and draining before the split is written, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
+    );
     await r.write("AFK▶ #2");
-    await sleep(120);
-    assert.equal(r.out(), "", "a refutable-so-far prefix holds — the number may continue");
+    await sleep(100);
+    assert.equal(r.out(), "prose before the split\n", "a refutable-so-far prefix holds — the number may continue");
     await r.write("64 fused title text");
-    await sleep(150);
+    assert.ok(
+      await waitFor(() => r.out().includes("AFK▶ #264 fused title text\n")),
+      `the held bytes complete into the same marker, got: ${JSON.stringify(r.out())} stderr: ${r.err()}`,
+    );
     assert.equal(r.out().split("AFK▶ #264").length - 1, 1, "the held bytes complete into the same marker");
-    assert.ok(r.out().includes("AFK▶ #264 fused title text\n"));
   } finally { r.close(); }
 });
 
