@@ -49,6 +49,93 @@ afkrunlog_cleanup() {
   AFKRUNLOG_ERRCAP=""
 }
 
+afkrunlog_presz_snapshot() {
+  local presz="$1" lg lgsz
+  : > "$presz"
+  for lg in .sandcastle/logs/*.log; do
+    [[ -f $lg ]] || continue
+    lgsz="$(wc -c <"$lg" 2>/dev/null)" || lgsz=0
+    printf '%s\t%s\n' "$lg" "$lgsz" >> "$presz"
+  done
+}
+
+afkrunlog_nap_slice() {
+  awk -v p="$1" -v t="$2" 'BEGIN { n = 1; if (t + 0 > 0 && p + 0 > t + 0) { n = int(p / t + 0.000001); if (n > 10) n = 10 } d = p / n; if (d < 0.001) d = 0.001; printf "%d %.6f", n, d }'
+}
+
+afkrunlog_follower_script() {
+  cat <<'AFKRUNLOG_FOLLOWER_EOF'
+        pidf=$1
+        rlog=$2
+        off=$3
+        stopf=$4
+        naps=$5
+        naplen=$6
+        winf=$7
+        echo $$ >"$pidf"
+        tpid=""
+        killwin() {
+          if [ -n "$tpid" ]; then
+            kill "$tpid" 2>/dev/null
+            tpid=""
+          fi
+        }
+        trap "killwin; exit 0" TERM
+        readwin() {
+          if ! sz=$(wc -c <"$rlog" 2>/dev/null); then
+            return 1
+          fi
+          case $sz in
+            ""|*[!0-9]*) sz=$((off - 1)) ;;
+          esac
+          if [ "$sz" -lt $((off - 1)) ]; then
+            printf "%s\n" "afkrunlog: run log $rlog shrank below the follower offset ($sz < $((off - 1))) — append-mode violated; resetting the follower to the new EOF" >&2
+            off=$((sz + 1))
+          fi
+          if [ "$sz" -gt $((off - 1)) ]; then
+            : > "$winf"
+            tail -c +"$off" -- "$rlog" 2>/dev/null > "$winf" &
+            tpid=$!
+            wait "$tpid"
+            tpid=""
+            if sz2=$(wc -c <"$rlog" 2>/dev/null) && [ "$sz2" -lt "$sz" ]; then
+              printf "%s\n" "afkrunlog: run log $rlog shrank during the follower read ($sz2 < $sz) — append-mode violated; resetting the follower to the new EOF" >&2
+            fi
+            head -c $((sz - off + 1)) "$winf"
+            off=$((sz + 1))
+            return 0
+          fi
+          return 1
+        }
+        while :; do
+          [ -e "$stopf" ] && break
+          readwin
+          i=0
+          stop=0
+          while [ "$i" -lt "$naps" ]; do
+            if [ -e "$stopf" ]; then stop=1; break; fi
+            sleep "$naplen"
+            i=$((i + 1))
+          done
+          [ "$stop" -eq 1 ] && break
+        done
+        k=0
+        while [ "$k" -lt 3 ]; do
+          readwin || break
+          k=$((k + 1))
+        done
+        killwin
+        exit 0
+AFKRUNLOG_FOLLOWER_EOF
+}
+
+afkrunlog_follower_pipeline() {
+  afkrunlog_mark_stage \
+    | awk $AFKRUNLOG_AWK_W -v mode=select -v titlemap="$titlemap" -f "$awkawk" \
+    | tee -a "$logfile" \
+    | { awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$drained"; }
+}
+
 afk_run_logged() {
   local logfile="$1" awkawk="$2" titlemap="$3"
   shift 3
@@ -59,15 +146,12 @@ afk_run_logged() {
   local donef="$AFKRUNLOG_WORK/stderr-drained"
   local outdone="$AFKRUNLOG_WORK/stdout-drained"
   local tailpid="$AFKRUNLOG_WORK/runlog-tail.pid"
+  local stopf="$AFKRUNLOG_WORK/runlog-tail.stop"
   local drained="$AFKRUNLOG_WORK/runlog-tail.drained"
   local presz="$AFKRUNLOG_WORK/prespawn-log-sizes.tsv"
-  : > "$presz"
-  local lg lgsz _i watch_pid rc
-  for lg in .sandcastle/logs/*.log; do
-    [[ -f $lg ]] || continue
-    lgsz="$(wc -c <"$lg" 2>/dev/null)" || lgsz=0
-    printf '%s\t%s\n' "$lg" "$lgsz" >> "$presz"
-  done
+  local _i watch_pid rc _naps
+  afkrunlog_presz_snapshot "$presz"
+  _naps="$(afkrunlog_nap_slice "$AFKRUNLOG_POLL" "$AFKRUNLOG_DRAIN_TICK")" || _naps="1 0.100000"
   (
     trap 'exit 0' TERM
     _rl=""
@@ -81,25 +165,31 @@ afk_run_logged() {
     if [[ -n $_rl ]]; then
       _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$presz" 2>/dev/null)" || _pre=0
       [[ -n "$_pre" ]] || _pre=0
-      sh -c 'echo $$ >"$1"; exec tail -c +"$3" -F -- "$2"' sh "$tailpid" "$_rl" "$((_pre + 1))" 2>/dev/null \
-        | afkrunlog_mark_stage \
-        | awk $AFKRUNLOG_AWK_W -v mode=select -v titlemap="$titlemap" -f "$awkawk" \
-        | tee -a "$logfile" \
-        | { awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$drained"; }
+      sh -c "$(afkrunlog_follower_script)" sh "$tailpid" "$_rl" "$((_pre + 1))" "$stopf" "${_naps% *}" "${_naps#* }" "$AFKRUNLOG_WORK/runlog-window" \
+        | afkrunlog_follower_pipeline
     fi
   ) 2>>"$logfile" &
   watch_pid=$!
   rc=0
   "$@" > >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$outdone") 2> >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk" >&2; touch "$donef") || rc=$?
+  afkrunlog_stop_follower
+  return "$rc"
+}
+
+afkrunlog_stop_follower() {
+  local _i _tp
   for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$donef" && -e "$outdone" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
   if [[ -e "$tailpid" ]]; then
-    kill "$(cat "$tailpid" 2>/dev/null)" 2>/dev/null || true
+    touch "$stopf" || true
     for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$drained" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
+    _tp="$(cat "$tailpid" 2>/dev/null || true)"
+    if [[ -n "$_tp" ]] && kill -0 "$_tp" 2>/dev/null; then
+      kill "$_tp" 2>/dev/null || true
+      for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$drained" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
+    fi
   fi
   if kill -0 "$watch_pid" 2>/dev/null; then
     kill "$watch_pid" 2>/dev/null || true
   fi
-  [[ -e "$tailpid" ]] && kill "$(cat "$tailpid" 2>/dev/null)" 2>/dev/null || true
   ( wait "$watch_pid" 2>/dev/null ) || true
-  return "$rc"
 }

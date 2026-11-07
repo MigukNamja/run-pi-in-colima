@@ -70,7 +70,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/afkrunlog.sh` | The run-capture pipeline: one deep entry point wraps the child in the tee chains, the bounded tail watcher, and cleanup. | sourced by `bin/afk.sh` | [`test/afkrunlog.test.mjs`](../../test/afkrunlog.test.mjs) |
+| `bin/lib/afkrunlog.sh` | The run-capture pipeline: one deep entry point wraps the child in the tee chains, the bounded self-tracking log follower (drained to EOF before teardown, #403), and cleanup. | sourced by `bin/afk.sh` | [`test/afkrunlog.test.mjs`](../../test/afkrunlog.test.mjs) |
 | `bin/lib/afkmark.mjs` | The byte-window re-chunker: reassembles marker lines split across stream chunks (stdin → stdout). | executed by `bin/lib/afkrunlog.sh`'s watcher | [`test/afkmark.test.mjs`](../../test/afkmark.test.mjs) |
 | `bin/lib/afklog.awk` | The console filter: reduces the full human log to the boundary lines a human tails. | executed over the capture by `bin/afk.sh` | [`test/afklog.test.mjs`](../../test/afklog.test.mjs) |
 | `bin/lib/afkreport.sh` | The run-end report: one close banner per synced commit subject, the reconcile note, the sync-failure banner. | sourced by `bin/afk.sh` | [`test/afkreport.test.mjs`](../../test/afkreport.test.mjs) |

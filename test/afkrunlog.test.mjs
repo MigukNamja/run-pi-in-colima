@@ -33,6 +33,17 @@ const CHILD = [
   "",
 ].join("\n");
 
+const CHILD_LATE = [
+  "#!/usr/bin/env bash",
+  "set -euo pipefail",
+  'rlog="$1"',
+  "printf '%s\\n' \"[Agent] Started on branch sandcastle/20260101-120000-abcdef\"",
+  "printf '%s\\n' \"  tail -f $rlog\"",
+  'sleep "${AFKRUNLOG_TEST_LATE_SLEEP:-1}"',
+  "printf '%s\\n' \"AFK▶ #187 late banners still arrive live\" >> \"$rlog\"",
+  "",
+].join("\n");
+
 function makeSandbox() {
   const dir = mkdtempSync(join(tmpdir(), "afkrunlog-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
@@ -41,6 +52,7 @@ function makeSandbox() {
   copyFileSync(AWKLOG, join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(AFKMARK, join(dir, "bin", "lib", "afkmark.mjs"));
   writeFileSync(join(dir, "child.sh"), CHILD, { mode: 0o755 });
+  writeFileSync(join(dir, "child-late.sh"), CHILD_LATE, { mode: 0o755 });
   return dir;
 }
 
@@ -56,6 +68,62 @@ function run(dir, script, extraEnv = {}) {
     ["-c", `set -euo pipefail\nsource ${JSON.stringify(MODULE)}\n${script}`],
     { cwd: dir, encoding: "utf8", env, timeout: 30000 },
   );
+}
+
+function orphanFollowers(marker) {
+  const hit = () => {
+    const ps = spawnSync("ps", ["axo", "args"], { encoding: "utf8" });
+    if (ps.status !== 0) return [];
+    return ps.stdout
+      .split("\n")
+      .filter((l) => l.includes(marker) && /tail |sh -c /.test(l));
+  };
+  if (hit().length > 0) spawnSync("sleep", ["0.5"]);
+  return hit();
+}
+
+function laggedTailStub(dir, lag = "0.3", lagF = "6") {
+  const real = spawnSync("bash", ["-c", "command -v tail"], { encoding: "utf8" }).stdout.trim();
+  assert.ok(real, "the delegation target (the unstubbed PATH's tail) must resolve");
+  const stubDir = join(dir, "lagtail");
+  mkdirSync(stubDir);
+  writeFileSync(join(stubDir, "tail"), [
+    "#!/usr/bin/env sh",
+    `real=${JSON.stringify(real)}`,
+    `lag=${JSON.stringify(lag)}`,
+    `lagF=${JSON.stringify(lagF)}`,
+    "prev=",
+    "file=",
+    "off=",
+    "dd=0",
+    "for a in \"$@\"; do",
+    '  if [ "$dd" = "1" ] && [ -z "$file" ]; then file=$a; fi',
+    '  if [ "$prev" = "-c" ]; then off=$a; fi',
+    '  if [ "$a" = "--" ]; then dd=1; fi',
+    '  prev=$a',
+    "done",
+    '[ -n "$off" ] || off=1',
+    'case " $* " in',
+    '  *" -F "*)',
+    '    while :; do',
+    '      if [ -f "$file" ]; then',
+    '        sz=$(wc -c 2>/dev/null <"$file") || sz=0',
+    '        if [ "$sz" -gt "$((off - 1))" ]; then',
+    '          "$real" tail -c +"$off" -- "$file" 2>/dev/null',
+    '          off=$((sz + 1))',
+    '        fi',
+    '      fi',
+    '      sleep "$lagF"',
+    '    done',
+    '    ;;',
+    "  *)",
+    '    sleep "$lag"',
+    '    exec "$real" "$@"',
+    "    ;;",
+    "esac",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  return stubDir;
 }
 
 const FULL_SCRIPT = [
@@ -107,6 +175,55 @@ test("#287 afk_run_logged: child rc, both tee chains drained into log + capture,
       : [];
     assert.deepEqual(orphans2, [], "no tail may outlive afk_run_logged's return (a brief unreaped zombie gets one reap window)");
     assert.equal(existsSync(work), false, "afkrunlog_cleanup must remove the work dir (the 130/143 path calls it, not rm -rf)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Seam: #403 — the follower's teardown must drain it to EOF before stopping
+ * it. This pin lags the follower through a portable `tail` shim on PATH (a
+ * lagged one-shot emulation for the -F invocation, a plain sleep before exec
+ * for the follower's own one-shot window reads — no GNU-only flags), so the
+ * child's LAST-act marker (written and immediately followed by exit, no read
+ * window) can only reach the log through teardown-time draining. The lag
+ * stays inside the drain bound: AFKRUNLOG_DRAIN_TRIES is widened via env
+ * (30 × 0.1s) and the lag (0.3s) is an order below it — this pin covers the
+ * DRAIN path only; the fallback-kill path (lag > tries × tick) is exempt
+ * from its silence assertions. On bash-3.2 macOS the shim and every
+ * construct it and the follower use are POSIX (sh, tail -c +N, head -c,
+ * wc -c, sleep).
+ */
+test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: the child's last-act banner lands exactly once on both sinks, no Terminated notice, prompt teardown (drain path; the fallback-kill path is exempt from the silence assertions)", () => {
+  const dir = makeSandbox();
+  try {
+    const stubDir = laggedTailStub(dir, "0.3");
+    const script = [
+      "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
+      "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child-late.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log",
+      'rc=$?',
+      'printf \'rc=%s\\n\' "$rc"',
+      "afkrunlog_cleanup",
+      'test ! -e "$AFKRUNLOG_WORK"',
+      "",
+    ].join("\n");
+    const t0 = Date.now();
+    const r = run(dir, script, {
+      PATH: `${stubDir}:${process.env.PATH}`,
+      AFKRUNLOG_TEST_LATE_SLEEP: "1",
+      AFKRUNLOG_DRAIN_TRIES: "30",
+    });
+    const elapsed = Date.now() - t0;
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
+    const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.equal(log.split("▶ ISSUE #187").length - 1, 1, `the last-act banner must land in the human log exactly once — the drain must not drop it:\n${log}`);
+    assert.equal(r.stdout.split("▶ ISSUE #187").length - 1, 1, `the last-act banner must be echoed on the console exactly once:\n${r.stdout}`);
+    assert.ok(!log.includes("AFK▶"), "the raw marker must never leak into the human log");
+    assert.ok(!log.includes("Terminated"), `no bash job-death notice may reach the human log on the drained path (#320/#403):\n${log}`);
+    assert.equal(r.stderr, "", `no job-death noise may reach the launcher's stderr: ${r.stderr}`);
+    assert.ok(elapsed < 15000, `teardown must stay prompt (took ${elapsed}ms)`);
+    assert.deepEqual(orphanFollowers("sandcastle-20260101-120000-abcdef"), [], "no follower may outlive afk_run_logged's return");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
