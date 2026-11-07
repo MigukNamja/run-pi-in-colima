@@ -1,6 +1,6 @@
 # ADR-0029: The herdr pane service gets a folder — `herdr/`, the third ADR-0024 instance
 
-**Status:** Accepted · 2026-11-07 · issue #385 (domain-contracts epic #360) · third instance of ADR-0024's pattern; rides ADR-0026's tree-level rule · supersedes nothing — no ADR ever recorded a location ruling for these modules, so there is no ruling to reopen · the `src/` + `test/` layout is ADR-0028's · executed by #386, whose guards this decision names
+**Status:** Accepted · 2026-11-07 · issue #385 (domain-contracts epic #360) · third instance of ADR-0024's pattern; rides ADR-0026's tree-level rule · supersedes nothing — no ADR ever recorded a location ruling for these modules, so there is no ruling to reopen · the `src/` + `test/` layout is ADR-0028's · executed by #386, whose guards this decision names · the four-section contract shape restated here is amended by ADR-0031 (`## Interface` is the fifth section)
 
 The domain-contracts epic's navigability goal reached the pane service. **herdr** is the map's service 6 and seam 4 — the Mac-side supervisor's narrow broker, its degraded ladder, and the session-freshness bridge, plus the in-container client that reports pane state. The host-side half has the worst placement in the tree today: the same source is tracked **twice**.
 

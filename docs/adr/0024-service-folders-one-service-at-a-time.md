@@ -1,6 +1,6 @@
 # Service folders land one service at a time — credential-proxy first (reopens ADR-0021's location ruling)
 
-**Status:** Accepted · 2026-11-05 · supersedes the location ruling of ADR-0021 through the reopening path that ADR named · epic #360 · the pattern is generalized tree-wide by ADR-0026 (four trees stand; a folder is earned through the deletion test) · the flat internal layout is amended by ADR-0028 (`src/` + `test/`)
+**Status:** Accepted · 2026-11-05 · supersedes the location ruling of ADR-0021 through the reopening path that ADR named · epic #360 · the pattern is generalized tree-wide by ADR-0026 (four trees stand; a folder is earned through the deletion test) · the flat internal layout is amended by ADR-0028 (`src/` + `test/`) · the four-section contract shape is amended by ADR-0031 (`## Interface` is the fifth section)
 
 The DDD initiative (#360) set a goal ADR-0021 did not weigh: whole-repo navigability — a reader, human or LLM, should find a service's tracked sources, tests, and contract in one folder. ADR-0021 rejected `/credential-proxy` when the goal was service testability and correctly found that property already held; that verdict stands for its goal. This ADR re-opens the location ruling for the navigability goal and fixes the migration shape, starting with the credential proxy.
 

@@ -4,7 +4,7 @@ This map is the navigator's entry point into the architecture: every service and
 
 - `GLOSSARY.md` owns vocabulary and the mechanics of each named term.
 - `docs/adr/NNNN-*.md` own decisions and their rationale.
-- A service that lives in its own folder owns its contract in that folder's `README.md` — the four-section shape established by `credential-proxy/README.md` and enforced by `test/servicefolder.test.mjs` (`What crosses the seam`, `Invariants`, `Error modes`, `Index`). Where such a folder contract exists, the map's seam section is a one-liner plus a link; the folder is authoritative.
+- A service that lives in its own folder owns its contract in that folder's `README.md` — the five-section shape established by `credential-proxy/README.md` and ruled by ADR-0031: `What crosses the seam`, `Interface`, `Invariants`, `Error modes`, `Index`. `test/servicefolder.test.mjs` enforces the shape (the `## Interface` heading joins its list with #402). Where such a folder contract exists, the map's seam section is a one-liner plus a link; the folder is authoritative.
 - Every repo path named here is tracked; verify any of them with `git ls-files --error-unmatch <path>`. Runtime state (logs, session files, markers, the outbox, the store) is machine-local and gitignored by design.
 
 ## The services
@@ -32,7 +32,7 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 
 ## The seams
 
-Six contracts. Four carry the four-section shape here; the interactive runner and the model proxy have folder contracts and get links instead.
+Six contracts. Four carry the four-section shape here (no folder, so no `## Interface` — ADR-0031); the interactive runner and the model proxy have folder contracts and get links instead.
 
 The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (ADR-0025; design record `docs/specs/container-seam-contract.md`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
 
@@ -73,7 +73,7 @@ ADRs 0002, 0003, 0014, 0022, 0023, 0027. Tests: `test/afkslice.test.mjs`, `afk-r
 
 ### 3. Sandboxes → model proxy
 
-HTTP(S) model traffic for the host's whole copied provider set flows through the per-run `llmproxy` sidecar; provider keys never enter a sandbox, and the sandbox's model baseUrl is the sidecar on its per-run network. **Contract of record: [`credential-proxy/README.md`](../../credential-proxy/README.md)** — the four-section shape this map mirrors. ADRs 0020, 0021, 0024, 0028; spec `docs/specs/install-refactor.md`; the seam's tests live in the folder's `test/` beside its `src/` (`credential-proxy/test/proxylifecycle.test.mjs`, `credential-proxy/test/forwards.test.mjs`) and the README's Index names the rest.
+HTTP(S) model traffic for the host's whole copied provider set flows through the per-run `llmproxy` sidecar; provider keys never enter a sandbox, and the sandbox's model baseUrl is the sidecar on its per-run network. **Contract of record: [`credential-proxy/README.md`](../../credential-proxy/README.md)** — the five-section folder contract this map defers to (ADR-0031). ADRs 0020, 0021, 0024, 0028; spec `docs/specs/install-refactor.md`; the seam's tests live in the folder's `test/` beside its `src/` (`credential-proxy/test/proxylifecycle.test.mjs`, `credential-proxy/test/forwards.test.mjs`) and the README's Index names the rest.
 
 ### 4. Sandboxes ↔ herdr
 

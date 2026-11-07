@@ -1,6 +1,6 @@
 # ADR-0030: The interactive runner gets a folder — `tui-run/`, the fourth ADR-0024 instance
 
-**Status:** Accepted · 2026-11-07 · issue #388 (domain-contracts epic #360) · fourth instance of ADR-0024's pattern · rides ADR-0026's rule · layout per ADR-0028 · first instance of a rendered (placeholder-carrying) service source · recorded here before any file moves: the tree, map, GLOSSARY and guard edits land with the move (#390), which executes this ruling — no guard is edited in this decision
+**Status:** Accepted · 2026-11-07 · issue #388 (domain-contracts epic #360) · fourth instance of ADR-0024's pattern · rides ADR-0026's rule · layout per ADR-0028 · first instance of a rendered (placeholder-carrying) service source · recorded here before any file moves: the four-section contract shape restated here is amended by ADR-0031 (`## Interface` is the fifth section) · the tree, map, GLOSSARY and guard edits land with the move (#390), which executes this ruling — no guard is edited in this decision
 
 The domain-contracts epic's navigability goal reached the last service with tracked source in the tree `bin/init-repo.sh --clean` deletes. **The interactive runner** is map service 1's host-side execution half (seam 1, Mac host → interactive sandbox container): the TUI runner that creates and owns the container, wraps the pi session in tmux, stages the mounts, gates the env and owns the stop path. Its source lives twice — a provisioned rendered copy and a committed template — and its suites sit flat in root `test/`:
 
