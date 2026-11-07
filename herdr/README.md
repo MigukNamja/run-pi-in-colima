@@ -12,7 +12,26 @@ The herdr pane service's host-side reporting plane (map service 6, seam 4): the 
 
 ## Interface
 
-Three modules in `src/` — `herdr-broker.mjs`, `herdr-ladder.mjs`, `herdr-working.mjs` — and no CLI. The only consumer outside the folder is the wiring `.sandcastle/tui.mts` (tracked; rendered from `tui-run/src/tui.mts.tpl`), which imports `isSessionWorking`, `sessionsDir`, `startHerdrBroker` and `startHerdrLadder`. The tracked `.sandcastle/herdr-*.mjs` are render artifacts, not consumers: `bin/lib/interactiveslice.sh` renders all three through `render_template` with no substitution pairs — the modules resolve every path at runtime from `import.meta.url` (`sessionsDir()` → `.sandcastle/pi-sessions`; the ladder's marker default → `.sandcastle/channel-state`) — so the render is a verified copy (a missing source dies; a leftover `__NAME__` placeholder fails the render). The seam values the *wiring* needs (`__SEAM_WORKSPACE__` for the container-side paths) are substituted into the `tui.mts` render per `bin/lib/seamcontract.sh`. Vocabulary lives in `GLOSSARY.md` (narrow broker, channel marker, degraded-mode ladder, restore argv, error frame, held frame); this section states the contracts, not the history.
+Sixteen modules in `src/` and no CLI: the two siblings `herdr-ladder.mjs` and `herdr-working.mjs`, and the broker as a package — `herdr-broker.mjs` is a 53-line entry that wires the modules below and re-exports the frozen public surface, each sibling owns one responsibility, and every one of them closes over a single explicit state object (`createContext`) instead of a 520-line function's closure. The split (#409) is navigational: no cap, timeout, log line, refusal or reply frame changed. The only consumer outside the folder is the wiring `.sandcastle/tui.mts` (tracked; rendered from `tui-run/src/tui.mts.tpl`), which imports `isSessionWorking`, `sessionsDir`, `startHerdrBroker` and `startHerdrLadder`. The tracked `.sandcastle/herdr-*.mjs` are render artifacts, not consumers: `bin/lib/interactiveslice.sh` renders every one of them through `render_template` with no substitution pairs (an explicit ordered list — a missing source dies; a leftover `__NAME__` placeholder fails the render) — the modules resolve every path at runtime from `import.meta.url` (`sessionsDir()` → `.sandcastle/pi-sessions`; the ladder's marker default → `.sandcastle/channel-state`), so each render is a verified copy. The seam values the *wiring* needs (`__SEAM_WORKSPACE__` for the container-side paths) are substituted into the `tui.mts` render per `bin/lib/seamcontract.sh`. Vocabulary lives in `GLOSSARY.md` (narrow broker, channel marker, degraded-mode ladder, restore argv, error frame, held frame); this section states the contracts, not the history.
+
+The broker package, module by module — the responsibility each file owns, not a call order:
+
+- `herdr-broker.mjs` — the entry: option handling, the fail-closed refusal, and the public re-exports (`startHerdrBroker`, the nine helpers, the constants); nothing else.
+- `herdr-broker-wire.mjs` — the wire vocabulary: `HELLO_METHOD`, `ALLOWED_METHODS`, `ALLOWED_STATES`, `STRIPPED_KEYS`, the caps and timeouts, `CONTAINER_SESSION_DIR`, `RESUME_HINT`, `generateToken`, `constantTimeEqual`, `errorFrameLine`.
+- `herdr-broker-resume.mjs` — the restore leg's pure parts: `resumeArgvRejection`, `sessionPrefixHolds`, `sessionPaths`, `buildResumeArgv` and their limits.
+- `herdr-broker-report.mjs` — `sanitizeReport`, the per-frame rewrite and state validation.
+- `herdr-broker-inspect.mjs` — `classifyInspectOutcome` and the one-shot `docker inspect` probe.
+- `herdr-broker-context.mjs` — the state object the closure used to hide: counters, caps, the held/paused flags, session state, timers, the audit `log` sink, and `degradeOnce`.
+- `herdr-broker-auth.mjs` — the hello gate (`handleHello`) and the reject helpers.
+- `herdr-broker-connection.mjs` — the per-connection reader: the inbound buffer cap, the frame cap, line splitting, and dispatch to auth then the request gate.
+- `herdr-broker-request.mjs` — the request gate: the method allowlist, `sanitizeReport`, and the paused/held branch.
+- `herdr-broker-upstream.mjs` — the upstream dialer (its timeout and error frames) and `forwardAllowed` with the post-forward `paneHeld` latch.
+- `herdr-broker-pause.mjs` — the ladder gate: `pause`, `resume`, `refuseHeld` and the latest-wins hold.
+- `herdr-broker-session-meta.mjs` — the restore leg's stateful half: the session-file poll, the container id read, `reportSessionMeta` with its paused-generation latch, and the poll's lifecycle.
+- `herdr-broker-watchdog.mjs` — the container-removal watchdog: the strike/confirm policy and its timer.
+- `herdr-broker-listen.mjs` — the listener lifecycle: bind, `listening`/`error`, `rebind`, `stop`, and the returned handle.
+
+`herdr/test/herdrbroker.test.mjs` and `herdr/test/herdrrestore.test.mjs` are the package's owners; both load it through a temp copy of every `herdr-broker*.mjs` file, so a module that stops shipping fails them.
 
 **`startHerdrBroker({ socketPath, paneId, … })`** (herdr-broker.mjs) — the narrow broker: binds `127.0.0.1` on an ephemeral port inside the TUI runner process and returns a promise. `tui.mts` awaits it before the container exists, and starts it only when the pane env says herdr is present (`HERDR_ENV=1` + a pane id) and the launch is fresh — never on `--attach`.
 
