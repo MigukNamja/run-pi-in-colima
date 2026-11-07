@@ -5,7 +5,7 @@ The AFK runner's host-side loop: what one `bin/afk.sh` invocation does between t
 ## What crosses the seam
 
 - **Sandbox → host tree**: the session's commits land on `afk/staging` inside the run's worktree, which is the rw bind mount of the host main tree. The sync that brings them to the host branch runs host-side, after the session.
-- **Host → tracker**, through `gh`: the pick (`pickNext`), the outbox post, close-on-merge closure, and the merge-blocked bug. The sandbox never reads or writes the tracker; the ticket body, labels and comments arrive inside the generated prompt, and `/home/agent/outbox/<n>.md` is the agent's only outbound channel (#356).
+- **Host → tracker**, through `gh`: the pick (`pickNext`), the outbox post, close-on-merge closure, and the merge-blocked bug. The sandbox never reads or writes the tracker; the ticket body and comments arrive inside the generated prompt — labels stay host-side (they drive the pick filter, the merge-blocked relabel and the repair guard; they never enter the sandbox) — and `/home/agent/outbox/<n>.md` is the agent's only outbound channel (#356).
 - **`GH_TOKEN`**: captured by `main.mts` from the store's forwards before the runner's env delete (ADR-0002) and passed to `runQueue` as a parameter — it rides only the spawned `gh` process's env object, never `process.env`, never the prompt, never the sandbox.
 - **Runner → sync engine**: `afksync.mjs` runs the shared preflight (`bin/lib/afksync.sh --preflight`) and drives git in the host tree; refusal text is relayed from the launcher's own definitions, not re-derived.
 
@@ -46,7 +46,7 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 |---|---|
 | 1 | OPEN issues labeled `ready-for-agent` (limit 100), sorted ascending by number |
 | 2 | skip: already tried this invocation, or a `#<n>:` subject already on the host branch (`landedIssueNumbers` — that ticket is the push-straggler check's job) |
-| 3 | skip: `issue_dependencies_summary.blocked_by` > 0 (one `gh api` per surviving candidate) |
+| 3 | skip: `issue_dependencies_summary.blocked_by` > 0 (one `gh api` per surviving candidate); a missing `issue_dependencies_summary` (gh shape drift) throws — a pick failure like any other |
 | 4 | pick: the first survivor — the lowest-numbered OPEN `ready-for-agent` issue that is unblocked, untried, unlanded |
 | 5 | none: natural end (exit 0) — except one repair session may first be spent on an open, ready-for-agent merge-blocked bug (outside the ticket budget) |
 
@@ -58,12 +58,12 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 | `1` | fatal — preflight refusal, lock refusal, pick failure, run rejected, errored final turn, a failed absorb/repair, a terminal sync refusal, loop crash |
 | `130` / `143` | SIGINT/SIGTERM — the trap releases the lock, then exits with the signal's code (a SIGKILL is the one uncovered path, recovered by lock staleness) |
 
-The closing summary line — `landed N · skipped N · absorbed N · failed N · stop: <reason>` (plus `· stranded N · bug #N <status>` when commits stayed stranded) — is the parseable artifact of every run; the tokens its `stop:` position carries:
+The closing summary line — `AFK queue summary — landed N · skipped N · absorbed N · failed N[ · stranded N · bug #N <status>] · stop: <reason>`, the bracketed strand piece present only when commits stayed stranded and always before `stop:` — is the parseable artifact of every run; the tokens its `stop:` position carries:
 
 | `stop:` token | Exit |
 |---|---|
 | `queue drained` / `no unblocked, untried ticket` (the pick's natural end) | 0 |
-| `AFK_MAX_TICKETS reached (N sessions this invocation)` | 0 |
+| `AFK_MAX_TICKETS reached (N ticket sessions this invocation)` | 0 |
 | `queue query failed` | 1 |
 | `run rejected` | 1 |
 | `errored final turn` | 1 |
