@@ -58,6 +58,18 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Architecture map
+
+- `docs/architecture/domain-map.md` is the architecture's entry point: seven
+  services, four code trees, six seams.
+- Reading order: domain map → the service's folder `README.md` (its contract,
+  including the `## Interface` section) → that service's owning suites →
+  source last.
+- A service folder's `README.md` is authoritative over the map's summary of it.
+- Do not infer a domain's behaviour from `bin/lib/` file names:
+  `docs/architecture/host-tree.md` and `docs/architecture/scaffold-payload.md`
+  carry the one-line purposes.
+
 ## Host-tree hygiene
 
 An AFK run may be in flight at any moment — the queue is launched repeatedly — so an interactive session in this repo must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn. Either commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The in-flight (or next) run's end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it — the #187 incident's exact shape.

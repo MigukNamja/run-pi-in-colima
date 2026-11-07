@@ -17,6 +17,10 @@ inherited from host env. `bin/bootstrap-store.sh` writes the store on a fresh
 host; `bin/migrate-proxy-stage1.sh` moves values over from an old
 `.sandcastle/.env`.
 
+This README is the operator's guide; the architecture underneath it — seven
+services, four code trees, six seams — is mapped in
+`docs/architecture/domain-map.md`, the navigator's entry point.
+
 ## Host prerequisites (all needed before any install command)
 
 - **node + npm** — runs the installer's npm steps (devDependencies).
@@ -100,6 +104,9 @@ names it in the refusal). An old checkout that still holds a valued
 the values into the store and rewrites models.json to proxy mode.
 
 ## Interactive mode (pi TUI in the sandbox) — launcher: bin/tui.sh
+
+Implemented by the `tui-run/` service folder — `tui-run/README.md` is the
+runner's contract.
 
 How a run executes once provisioned — the mode is a run-time choice:
 
@@ -336,6 +343,9 @@ in the container (both slices warn about this).
 
 ## Herdr pane reporting (when bin/tui.sh runs inside a herdr pane)
 
+Implemented host-side by the `herdr/` service folder — `herdr/README.md` is
+the reporting plane's contract.
+
 Running bin/tui.sh inside a herdr pane wires the sandboxed pi into herdr's
 agent rows through the secure two-way Herdr channel
 (docs/specs/secure-herdr-channel.md — every claim below traces to its
@@ -391,6 +401,9 @@ each with a what-was-done comment, merges to head. Same key posture as the
 TUI; the sandbox's one git credential is the repo-scoped fine-grained PAT
 (ADR-0012) — the run can push, so review the branch before you keep it
 (below).
+
+Implemented by the `afk-run/` service folder (queue loop, lock, end-of-run
+sync) — `afk-run/README.md` is the runner's contract.
 
 ### Is the AFK queue alive? — bin/afk-doctor.sh (ADR-0023)
 
@@ -457,7 +470,9 @@ ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying)
   (https://github.com/settings/personal-access-tokens): an AFK agent cannot
   otherwise see whether the CI run its own push started passed. Host
   env values are explicitly scrubbed before container start, so nothing else
-  rides in through the environment.
+  rides in through the environment. The store and the per-run model-proxy
+  sidecar it feeds are implemented by the `credential-proxy/` service folder —
+  `credential-proxy/README.md` is the contract of record.
 - What is mounted: your working tree (bind-mounted — edits/commits land on
   your current branch), your host skills dir (~/.agents/skills, read-only),
   and your host agent registry (~/.pi/agent/agents, read-only, at

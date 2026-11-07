@@ -135,4 +135,4 @@ ADRs 0001, 0004, 0006, 0007, 0009, 0010, 0011, 0024. Specs: `docs/specs/install-
 
 ## Reading order for a new navigator
 
-Services → code trees → the seams in numbered order. For depth, follow each seam's Index into its ADRs and tests; for vocabulary, `GLOSSARY.md`; for a service folder's contract, its README — never this map's summary of it.
+Services → code trees → the seams in numbered order. For depth, follow each seam's Index into its ADRs and tests; for vocabulary, `GLOSSARY.md`; for a service folder's contract, its README — never this map's summary of it. From the repo root the agent's rule in `AGENTS.md` is the same order: this map first, then a service folder's `README.md` (its contract, `## Interface` included), then that service's owning suites — source last.
