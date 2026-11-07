@@ -40,7 +40,7 @@ function handleChunk(ctx, client, state, chunk) {
 function onConnection(ctx, client) {
   if (ctx.connections.size >= ctx.maxConnections) {
     ctx.log(`REJECTED connection: concurrent-connection cap (${ctx.maxConnections})`);
-    client.destroy();
+    ctx.rejectAndClose(client, "cap", "cap_exceeded", `concurrent-connection cap (${ctx.maxConnections})`);
     return;
   }
   ctx.connections.add(client);

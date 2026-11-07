@@ -14,7 +14,7 @@ async function handleRequest(ctx, line, client, frames) {
     req = JSON.parse(line);
   } catch {
     ctx.log(`REJECTED unparseable frame ${frames} — closing`);
-    client.destroy();
+    ctx.rejectAndClose(client, undefined, "invalid", "frame is not a JSON line");
     return;
   }
   const method = req?.method;

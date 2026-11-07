@@ -23,7 +23,7 @@ export function attachAuth(ctx) {
       req = JSON.parse(line);
     } catch {
       ctx.log(`REJECTED unparseable hello — closing`);
-      client.destroy();
+      ctx.rejectAndClose(client, undefined, "invalid", "hello is not a JSON line");
       return false;
     }
     if (req?.method !== HELLO_METHOD || !constantTimeEqual(req?.params?.token, ctx.token)) {

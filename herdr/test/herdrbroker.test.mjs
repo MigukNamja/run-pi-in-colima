@@ -545,22 +545,43 @@ test("per-connection frame cap: excess frames get cap_exceeded and the connectio
   }
 });
 
-test("concurrent-connection cap: the overflow socket is refused outright, the cap frees on close", async () => {
+test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame before the close, the cap frees on close", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
     const mod = await import(shippedModule(dir));
-    const { broker, cleanup } = await startBroker(mod, { maxConnections: 2 });
+    const { broker, logLines, cleanup } = await startBroker(mod, { maxConnections: 2 });
     const sockets = [];
+    const received = [];
     try {
       const open = (n) =>
         new Promise((res) => {
           const s = net.createConnection({ host: "127.0.0.1", port: broker.port }, () => res(s));
           s.on("error", () => {});
         });
-      for (let i = 0; i < 3; i++) sockets.push(await open(i));
-      await sleep(120);
-      const closed = sockets.filter((s) => s.destroyed || s.readyState !== "open");
-      assert.ok(closed.length >= 1, "the overflow connection must be destroyed");
+      for (let i = 0; i < 3; i++) {
+        const s = await open(i);
+        const lines = [];
+        let buf = "";
+        s.on("data", (d) => {
+          buf += d.toString();
+          let nl;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            lines.push(buf.slice(0, nl));
+            buf = buf.slice(nl + 1);
+          }
+        });
+        received.push(lines);
+        sockets.push(s);
+      }
+      await sleep(450);
+      const refused = received.findIndex((lines) => lines.some((l) => l.includes("cap_exceeded")));
+      assert.ok(refused >= 0, "the overflow connection gets an error frame — never silence (#420)");
+      assert.match(received[refused][0] ?? "", /concurrent-connection cap \(2\)/, "the frame names the enforced cap");
+      assert.ok(
+        sockets[refused].destroyed || sockets[refused].readyState !== "open",
+        "the overflow connection is closed after its refusal",
+      );
+      assert.ok(logLines.some((l) => l.includes("concurrent-connection cap")));
       sockets[0].destroy();
       await sleep(80);
       const freed = await open(9);
@@ -1470,7 +1491,7 @@ test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tr
   }
 });
 
-test("#118: an unparseable hello logs its rejection before the destroy", async () => {
+test("#118: an unparseable hello logs its rejection and relays an error frame before the destroy", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   const mod = await import(shippedModule(dir));
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
@@ -1491,7 +1512,9 @@ test("#118: an unparseable hello logs its rejection before the destroy", async (
       sock.on("close", () => res(lines));
       sock.on("error", () => {});
     });
-    assert.equal(garbageLog.length, 0, "no error frame for unparseable input (fail-closed unchanged)");
+    assert.equal(garbageLog.length, 1, "exactly one error frame — the refusal reaches the caller, never silence (#420)");
+    assert.match(garbageLog[0] ?? "", /"id":"\?"/, "unparseable input carries no id — the frame answers with the placeholder id");
+    assert.match(garbageLog[0] ?? "", /"code":"invalid"/, "an unparseable line relays the invalid code");
     assert.equal(upstream.seen.length, 0, "nothing may be forwarded without auth");
     assert.ok(
       logLines.some((l) => l.includes("REJECTED unparseable hello")),
