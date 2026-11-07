@@ -6,6 +6,7 @@ import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
 import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
+import { startVmGuard } from "./vmguard.mjs";
 
 delete process.env.GREENPT_API_KEY;
 delete process.env.KAPITSA_API_KEY;
@@ -41,6 +42,12 @@ const AFK_PLAN = planEnv({
   exclude: ["TAILSCALE_AUTHKEY"],
 });
 const PROXY = await startProxyLifecycle();
+const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");
+const vmGuard = startVmGuard({
+  network: PROXY.network,
+  logPath: VMGUARD_LOG,
+  warn: (line: string) => console.error(`WARNING: ${line}`),
+});
 const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;
@@ -56,6 +63,7 @@ try {
   env: AFK_PLAN.forwarded,
   });
 } finally {
+  vmGuard.stop();
   await PROXY.teardown();
   for (const name of AFK_PLAN.toDelete) {
     if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];

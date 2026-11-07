@@ -42,6 +42,7 @@ import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
 import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
+import { startVmGuard } from "./vmguard.mjs";
 
 delete process.env.GREENPT_API_KEY;
 delete process.env.TENSORX_API_KEY;
@@ -78,6 +79,12 @@ const AFK_PLAN = planEnv({
   exclude: ["TAILSCALE_AUTHKEY"],
 });
 const PROXY = await startProxyLifecycle();
+const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");
+const vmGuard = startVmGuard({
+  network: PROXY.network,
+  logPath: VMGUARD_LOG,
+  warn: (line: string) => console.error(\`WARNING: \${line}\`),
+});
 const AFK_AMBIENT_SNAPSHOT = { ...process.env };
 for (const name of AFK_PLAN.toDelete) delete process.env[name];
 let queueResult;
@@ -93,6 +100,7 @@ try {
   env: AFK_PLAN.forwarded,
   });
 } finally {
+  vmGuard.stop();
   await PROXY.teardown();
   for (const name of AFK_PLAN.toDelete) {
     if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];
@@ -325,7 +333,7 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/prompt\.md/, "the secret gate must cover prompt.md");
     assert.ok(!gate.includes("bin/afk.sh"), "the AFK gate must no longer cover bin/afk.sh (launchers phase gates it)");
     assert.equal(readBucket(txt, "ensure_di"), "1", "the root .dockerignore merge must run exactly once");
-    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs"]) {
+    for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", "vmguard.mjs"]) {
       assert.ok(existsSync(join(repo, ".sandcastle", mod)), `the phase must ship .sandcastle/${mod}`);
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, ".sandcastle", mod))),
@@ -335,6 +343,7 @@ test("#127: the phase wires the secret gate and the dockerignore merge, and rend
     assert.match(gate, /\.sandcastle\/afklock\.mjs/, "the secret gate must cover the shipped afklock.mjs");
     assert.match(gate, /\.sandcastle\/afksync\.mjs/, "the secret gate must cover the shipped afksync.mjs");
     assert.match(gate, /\.sandcastle\/afkqueue\.mjs/, "the secret gate must cover the shipped afkqueue.mjs");
+    assert.match(gate, /\.sandcastle\/vmguard\.mjs/, "the secret gate must cover the shipped vmguard.mjs");
     const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
     assert.equal(pkg.scripts.afk, "bin/afk.sh", "npm script afk must be ensured");
     assert.equal(pkg.scripts.sandcastle, "npx tsx .sandcastle/main.mts", "npm script sandcastle must be ensured");
@@ -486,6 +495,7 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
     { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },
     { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
+    { mod: "vmguard.mjs", src: readFileSync(resolve(ROOT, "vmguard", "src", "vmguard.mjs"), "utf8"), symbols: ["startVmGuard"] },
   ];
   for (const { mod, src, symbols, wiredThrough } of cases) {
     if (!wiredThrough) {

@@ -23,6 +23,7 @@ AFK_MODULES_SHIPPED=(
   "afkqueue.mjs"
   "proxylifecycle.mjs"
   "forwards.mjs"
+  "vmguard.mjs"
 )
 
 RENDERED_SERVICE_MODULES=(

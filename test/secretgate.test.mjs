@@ -156,7 +156,7 @@ test("the gate still scans both generated-file sets (AFK + interactive call site
   const phase = readFileSync(PHASE, "utf8");
   const launchers = readFileSync(LAUNCHERS, "utf8");
   const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
-  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/afklock\.mjs \.sandcastle\/afksync\.mjs \.sandcastle\/afkqueue\.mjs \.sandcastle\/proxylifecycle\.mjs \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain, covering the shipped modules (#218; #328 adds the proxy module)");
+  assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/afklock\.mjs \.sandcastle\/afksync\.mjs \.sandcastle\/afkqueue\.mjs \.sandcastle\/proxylifecycle\.mjs \.sandcastle\/vmguard\.mjs \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain, covering the shipped modules (#218; #328 adds the proxy module; #412 adds the guard module)");
   assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
   assert.match(ibuild, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain (now in the interactive build phase module)");
 });

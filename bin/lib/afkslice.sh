@@ -24,6 +24,7 @@ afkslice_write_wiring_awk_prologue() {
   print "import { runQueue } from \"./afkqueue.mjs\";"
   print "import { DEFAULT_STORE_DIR, startProxyLifecycle } from \"./proxylifecycle.mjs\";"
   print "import { loadForwards, planEnv } from \"./forwards.mjs\";"
+  print "import { startVmGuard } from \"./vmguard.mjs\";"
   imports_done=1
   next
 }
@@ -60,6 +61,12 @@ afkslice_write_wiring_awk_queue_loop() {
   print "  exclude: " excl_js ","
   print "});"
   print "const PROXY = await startProxyLifecycle();"
+  print "const VMGUARD_LOG = join(import.meta.dirname, \"logs\", \"vmguard.log\");"
+  print "const vmGuard = startVmGuard({"
+  print "  network: PROXY.network,"
+  print "  logPath: VMGUARD_LOG,"
+  print "  warn: (line: string) => console.error(`WARNING: ${line}`),"
+  print "});"
   print "const AFK_AMBIENT_SNAPSHOT = { ...process.env };"
   print "for (const name of AFK_PLAN.toDelete) delete process.env[name];"
   print "let queueResult;"
@@ -73,6 +80,7 @@ afkslice_write_wiring_awk_queue_loop() {
   print "  run,"
   inrun=1
   proxy_done=1
+  vmguard_start=1
   next
 }
 inrun && /^  sandbox: docker\(\{ imageName: "[^"]+", mounts: configMounts \}\),$/ {
@@ -97,6 +105,7 @@ inrun && /^\}\);$/ {
   print "  env: AFK_PLAN.forwarded,"
   print "  });"
   print "} finally {"
+  print "  vmGuard.stop();"
   print "  await PROXY.teardown();"
   print "  for (const name of AFK_PLAN.toDelete) {"
   print "    if (AFK_AMBIENT_SNAPSHOT[name] !== undefined) process.env[name] = AFK_AMBIENT_SNAPSHOT[name];"
@@ -106,6 +115,7 @@ inrun && /^\}\);$/ {
   inrun=0
   close_done=1
   teardown_done=1
+  vmguard_stop=1
   next
 }
 inrun && /^  maxIterations: 20,$/ { next }
@@ -123,6 +133,8 @@ END {
   if (!promptfile_done) missing = missing " promptFile"
   if (!close_done) missing = missing " run-close"
   if (!teardown_done) missing = missing " proxy-teardown"
+  if (!vmguard_start) missing = missing " vmguard-start"
+  if (!vmguard_stop) missing = missing " vmguard-stop"
   if (missing != "") {
     print "wiring pass incomplete — post-parameterization main.mts shape drifted; anchors missing:" missing > "/dev/stderr"
     exit 3
@@ -179,6 +191,44 @@ afkslice_strip_comments() {
     || { rm -rf "$AFK_TMP"; die "comment-strip post-pass (#279, ADR-0016) refused $main — the generated artifact must be comment-free (rationale lives in afkslice.sh, not in the emission); resolve the refusal above, then re-run bin/init-repo.sh."; }
 }
 
+afkslice_verify_main_pins() {
+  local main="$1"
+  AFK_GUARD_PATS=()
+  for GK in $PK_REQUIRED_LIST GH_TOKEN $AFK_EXCL_FWD; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
+  for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
+             "maxIterations: 20" \
+             "await startupGuard(" \
+             "ghToken: AFK_GH_TOKEN," \
+             "env: AFK_PLAN.forwarded," \
+             'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
+             'import { runQueue } from "./afkqueue.mjs";' \
+             'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";' \
+             'import { loadForwards, planEnv } from "./forwards.mjs";' \
+             'const AFK_FORWARDS = await loadForwards({ exclude: '"$AFK_EXCL_JS"' });' \
+             "const PROXY = await startProxyLifecycle();" \
+             'if (!Object.keys(AFK_FORWARDS).length) {' \
+             "const AFK_PLAN = planEnv({" \
+             "const AFK_AMBIENT_SNAPSHOT = { ...process.env };" \
+             "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
+             "network: PROXY.network" \
+             'sandboxPath: "'"$(seam_outbox_target)"'"' \
+             "mkdirSync(resolve(import.meta.dirname, \"..\", $AFK_OUTBOX_MKARGS), { recursive: true });" \
+             'import { existsSync, mkdirSync } from "node:fs";' \
+             "} finally {" \
+             "await PROXY.teardown();" \
+             "vmGuard.stop();" \
+             'import { startVmGuard } from "./vmguard.mjs";' \
+             'const VMGUARD_LOG = join(import.meta.dirname, "logs", "vmguard.log");' \
+             "const vmGuard = startVmGuard({" \
+             "logPath: VMGUARD_LOG," \
+             "process.exit(queueResult.exitCode);" \
+             "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
+             'if (!existsSync("'"$(seam_models_host_rel)"'"))' \
+             ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
+    grep -qF "$PAT" "$main" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
+  done
+}
+
 phase_afk_slice() {
   local STOCK_SC="$1" AFK_TMP="$2"
   AFK_DF=".sandcastle/Dockerfile.afk"
@@ -215,41 +265,13 @@ phase_afk_slice() {
 
   node --experimental-strip-types --check "$AFK_MAIN" \
     || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
-  AFK_GUARD_PATS=()
-  for GK in $PK_REQUIRED_LIST GH_TOKEN $AFK_EXCL_FWD; do AFK_GUARD_PATS+=("delete process.env.$GK"); done
-  for PAT in "queueResult = await runQueue({" "const AFK_AGENT = pi(" \
-             "maxIterations: 20" \
-             "await startupGuard(" \
-             "ghToken: AFK_GH_TOKEN," \
-             "env: AFK_PLAN.forwarded," \
-             'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
-             'import { runQueue } from "./afkqueue.mjs";' \
-             'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";' \
-             'import { loadForwards, planEnv } from "./forwards.mjs";' \
-             'const AFK_FORWARDS = await loadForwards({ exclude: '"$AFK_EXCL_JS"' });' \
-             "const PROXY = await startProxyLifecycle();" \
-             'if (!Object.keys(AFK_FORWARDS).length) {' \
-             "const AFK_PLAN = planEnv({" \
-             "const AFK_AMBIENT_SNAPSHOT = { ...process.env };" \
-             "for (const name of AFK_PLAN.toDelete) delete process.env[name];" \
-             "network: PROXY.network" \
-             'sandboxPath: "'"$(seam_outbox_target)"'"' \
-             "mkdirSync(resolve(import.meta.dirname, \"..\", $AFK_OUTBOX_MKARGS), { recursive: true });" \
-             'import { existsSync, mkdirSync } from "node:fs";' \
-             "} finally {" \
-             "await PROXY.teardown();" \
-             "process.exit(queueResult.exitCode);" \
-             "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
-             'if (!existsSync("'"$(seam_models_host_rel)"'"))' \
-             ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
-    grep -qF "$PAT" "$AFK_MAIN" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
-  done
 
+  afkslice_verify_main_pins "$AFK_MAIN"
   mkdir -p bin
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/prompt.md
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/prompt.md
 
   [[ -f .sandcastle/prompt.md ]] || cp "$STOCK_SC/prompt.md" .sandcastle/prompt.md
   if [[ -f "$STOCK_SC/SETUP_ISSUE_TRACKER.md" && ! -f .sandcastle/SETUP_ISSUE_TRACKER.md ]]; then
