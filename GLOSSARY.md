@@ -296,7 +296,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="error-frame"></a>
 
-**error frame** — The synthesized reply a relay (the herdr broker) sends when an upstream call cannot produce herdr's own ack: one newline-terminated `{ id, error: { code, message? } }` JSON line, built by the relay's single `errorFrameLine` constructor (shared by the refusal paths and by every upstream-failure path). Every finished request gets exactly one reply frame — never silence: dial failure and a clean upstream end-of-stream without a reply relay `upstream_failed`; a hung upstream past the enforced reply deadline (5 s) relays `upstream_timeout`. A timed-out or EOF'd state report counts as NOT accepted upstream, so resume reporting stays gated. Source: #298.
+**error frame** — The synthesized reply a relay (the herdr broker) sends when an upstream call cannot produce herdr's own ack: one newline-terminated `{ id, error: { code, message? } }` JSON line, built by the relay's single `errorFrameLine` constructor (shared by the refusal paths and by every upstream-failure path). Every finished request gets exactly one reply frame — never silence: every refusal — bad token, disallowed method, an invalid or unparseable frame, the caps — writes its frame before the connection closes; a dial failure and a clean upstream end-of-stream without a reply relay `upstream_failed`; a hung upstream past the enforced reply deadline (5 s) relays `upstream_timeout`. A timed-out or EOF'd state report counts as NOT accepted upstream, so resume reporting stays gated. Source: #298; #420.
 
 <a name="held-frame"></a>
 
