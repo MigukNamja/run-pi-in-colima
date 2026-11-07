@@ -8,6 +8,7 @@
     "coverage": "bash test/lib/bashcov.sh --out coverage -- node --test \"test/*.test.mjs\" \"afk-run/test/*.test.mjs\" \"herdr/test/*.test.mjs\" \"tui-run/test/*.test.mjs\"",
     "complexity": "node --test test/complexity.test.mjs",
     "complexity:rebaseline": "python3 bin/lib/graphscan.py --rebaseline",
+    "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"
   },
