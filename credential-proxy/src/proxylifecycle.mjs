@@ -667,22 +667,23 @@ export async function proxySmoke(opts = {}) {
   const runDocker = opts.docker ?? dockerCli;
   const life = await startProxyLifecycle({ storeDir, docker: opts.docker, noSignalHandlers: opts.noSignalHandlers });
   try {
-    const [provider] = Object.keys(store.providers);
-    const entry = store.providers[provider];
-    const url = `http://${NETWORK_ALIAS}:${entry.port}/v1/models`;
-    const out = String(runDocker(["run", "--rm", "--network", life.network, store.image ?? HAPROXY_IMAGE, "sh", "-c", `wget -T 5 -O - -S ${url} 2>&1 || true`]));
-    const codeMatch = /HTTP\/1\.[01] (\d{3})/.exec(out);
-    const code = codeMatch ? Number(codeMatch[1]) : undefined;
-    const unreachable = code === undefined && /can'?t connect|refused|timed out|bad address|i\/o error|error sending/i.test(out);
-    const ok = code !== undefined && code < 500;
-    const degraded = code !== undefined && code >= 500;
+    const probes = [];
+    for (const [provider, entry] of Object.entries(store.providers)) {
+      const url = `http://${NETWORK_ALIAS}:${entry.port}/v1/models`;
+      const out = String(runDocker(["run", "--rm", "--network", life.network, store.image ?? HAPROXY_IMAGE, "sh", "-c", `wget -T 5 -O - -S ${url} 2>&1 || true`]));
+      const codeMatch = /HTTP\/1\.[01] (\d{3})/.exec(out);
+      const code = codeMatch ? Number(codeMatch[1]) : undefined;
+      probes.push({ provider, port: entry.port, url, code, output: out, ok: code !== undefined && code >= 200 && code < 300 });
+    }
+    const ok = probes.every((p) => p.ok);
+    const degraded = probes.some((p) => p.code !== undefined && p.code >= 500);
     let sidecarState;
     let sidecarLogs;
     if (!ok) {
       sidecarState = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, life.container]).trim();
       sidecarLogs = dockerOut(runDocker, ["logs", life.container]);
     }
-    return { ok, degraded, code, provider, port: entry.port, url, output: out, sidecarState, sidecarLogs, cert };
+    return { ok, degraded, probes, sidecarState, sidecarLogs, cert };
   } finally {
     if (!opts.keep) await life.teardown();
   }
@@ -751,10 +752,20 @@ async function cli(argv) {
     }
     case "smoke": {
       const r = await proxySmoke({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
-      const verdict = r.ok ? "PASS" : r.degraded ? "DEGRADED" : "FAIL";
-      process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\nprobe ${r.url} → ${verdict}${r.code !== undefined ? ` (HTTP ${r.code})` : ""}\n${r.output.trim() || "(no probe output)"}\n`);
+      process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\n`);
+      for (const p of r.probes) {
+        const verdict = p.ok ? "PASS" : p.code !== undefined && p.code >= 500 ? "DEGRADED" : "FAIL";
+        process.stdout.write(`probe ${p.url} (${p.provider}) → ${verdict}${p.code !== undefined ? ` (HTTP ${p.code})` : " (no HTTP status — unreachable or unparseable)"}\n`);
+      }
       if (!r.ok) {
-        if (r.degraded) process.stdout.write("the sidecar answered 5xx — a listener is up but its upstream path is broken; do NOT proceed to the TUI\n");
+        for (const p of r.probes) {
+          if (!p.ok) process.stdout.write(`${p.url} output:\n${p.output.trim() || "(no probe output)"}\n`);
+        }
+        if (r.degraded) {
+          process.stdout.write("a 5xx came back — a listener is up but its upstream path is broken; do NOT proceed to the TUI\n");
+        } else {
+          process.stdout.write("at least one listener did not answer 2xx on /v1/models — do NOT proceed to the TUI\n");
+        }
         process.stdout.write(`sidecar state: ${r.sidecarState || "unknown"}\nsidecar logs:\n${r.sidecarLogs || "(empty)"}\n`);
         return 1;
       }

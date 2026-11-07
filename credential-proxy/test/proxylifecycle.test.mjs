@@ -765,7 +765,7 @@ test("startProxyLifecycle: failed sidecar start leaves the corpse for the reaper
   }
 });
 
-test("proxySmoke: reachability pass, 401-aware pass, unreachable fail with evidence", async () => {
+test("proxySmoke: every provider probed, 2xx required on /v1/models, evidence on failure", async () => {
   const storeDir = tempDir("pl-smoke-");
   try {
     mkdirSync(storeDir, { recursive: true, mode: 0o700 });
@@ -773,33 +773,55 @@ test("proxySmoke: reachability pass, 401-aware pass, unreachable fail with evide
     writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\nKAPITSA_API_KEY=sk-kapitsa-real\nTENSORX_API_KEY=sk-tensorx-real\n", { mode: 0o600 });
     const cfgText = haproxyConfig(loadStore(storeDir), loadKeys(storeDir));
     const stubValidate = () => ({ tool: "fake", version: "0" });
-    const base = (probeOut) => [["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "true"], ["run --rm", probeOut]];
-    let docker = fakeDocker(base('HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"object":"list","data":[]}'));
+    const base = (per) => [["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "true"], ...per];
+    const url = (n) => `http://llmproxy:${n}/v1/models`;
+    const ok200 = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"object":"list","data":[]}';
+    let docker = fakeDocker(base([[url(8081), ok200], [url(8082), ok200], [url(8083), ok200], [url(8084), ok200]]));
     let r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, true);
-    assert.equal(r.provider, "greenpt");
-    assert.equal(r.url, "http://llmproxy:8081/v1/models");
+    assert.equal(r.degraded, false);
+    assert.deepEqual(r.probes.map((p) => p.provider), ["greenpt", "kapitsa", "splash", "tensorx"], "every listener is probed, not just the first provider in JSON order");
+    assert.deepEqual(r.probes.map((p) => p.code), [200, 200, 200, 200]);
     let joined = docker.calls.map((c) => c.join(" "));
+    const probeRuns = joined.filter((c) => c.startsWith("run --rm"));
+    assert.equal(probeRuns.length, 4, "one probe per provider");
+    for (const n of [8081, 8082, 8083, 8084]) {
+      const probe = probeRuns.find((c) => c.includes(url(n)));
+      assert.ok(probe, `probe for port ${n} missing`);
+      assert.ok(probe.includes("--network rpi-proxy-"), "probes ride the per-run network, not the host");
+      assert.ok(probe.includes("http://llmproxy"), "probes reach the listener through the llmproxy alias");
+      assert.ok(!probe.includes("--publish"), "probe must not publish host ports");
+    }
     assert.ok(joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "smoke tears the sidecar down by default");
     assert.ok(joined.some((c) => c.startsWith("network rm rpi-proxy-")));
-    const probe = joined.find((c) => c.startsWith("run --rm"));
-    assert.ok(probe.includes("--network rpi-proxy-"), "probe rides the per-run network");
-    assert.ok(probe.includes("http://llmproxy:8081/v1/models"), "probe hits the first provider through the llmproxy alias");
-    assert.ok(!probe.includes("--publish"), "probe must not publish host ports");
-    docker = fakeDocker(base("wget: server returned error: HTTP/1.1 401 Unauthorized"));
+
+    docker = fakeDocker(base([[url(8081), ok200], [url(8082), "wget: server returned error: HTTP/1.1 401 Unauthorized"], [url(8083), ok200], [url(8084), ok200]]));
     r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
-    assert.equal(r.ok, true, "an HTTP error status still proves routing — the sidecar answered");
-    docker = fakeDocker(base("HTTP/1.1 503 Service Unavailable\n\n<html>no server</html>"));
+    assert.equal(r.ok, false, "a 401 is the proxy failing to inject the stored key — exactly what smoke exists to catch");
+    assert.equal(r.degraded, false, "a 4xx is a FAIL, not a DEGRADED");
+    assert.equal(r.probes[0].ok, true);
+    assert.equal(r.probes[1].ok, false);
+    assert.ok(r.sidecarState !== undefined && r.sidecarLogs !== undefined, "a failed smoke captures the sidecar's state and logs");
+
+    docker = fakeDocker(base([[url(8081), ok200], [url(8082), "HTTP/1.1 503 Service Unavailable\n\n<html>no server</html>"], [url(8083), ok200], [url(8084), ok200]]));
     r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, false);
     assert.equal(r.degraded, true, "a 5xx through the sidecar is DEGRADED — listener up, upstream path broken");
-    docker = fakeDocker(base("some output with no status line at all"));
+
+    docker = fakeDocker(base([[url(8081), ok200], [url(8082), ok200], [url(8083), ok200], [url(8084), "wget: server returned error: HTTP/1.1 404 Not Found"]]));
+    r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
+    assert.equal(r.ok, false, "a 200 on the first provider must not certify a 404 on a later one — a misrouted upstream is a FAIL");
+    assert.equal(r.degraded, false);
+
+    docker = fakeDocker(base([[url(8081), ok200], [url(8082), "some output with no status line at all"], [url(8083), ok200], [url(8084), ok200]]));
     r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, false);
     assert.equal(r.degraded, false, "unparseable output is a FAIL, not a pass");
-    docker = fakeDocker(base("wget: can't connect to remote host (172.18.0.2): Connection refused"));
+
+    docker = fakeDocker(base([[url(8081), "wget: can't connect to remote host (172.18.0.2): Connection refused"], [url(8082), ""], [url(8083), ""], [url(8084), ""]]));
     r = await proxySmoke({ storeDir, docker, noSignalHandlers: true, validateFn: stubValidate });
     assert.equal(r.ok, false);
+    assert.equal(r.degraded, false, "connection refused is not a 5xx — FAIL, not DEGRADED");
     assert.ok(r.sidecarState !== undefined && r.sidecarLogs !== undefined, "a failed smoke captures the sidecar's state and logs");
     joined = docker.calls.map((c) => c.join(" "));
     assert.ok(joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "failed smoke still tears down by default");
