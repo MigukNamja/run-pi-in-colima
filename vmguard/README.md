@@ -7,7 +7,7 @@ The host-side container-resource guard (map service 2, colima VM / docker): the 
 - **in:** the per-run docker network name (`startProxyLifecycle().network`) — the run's identity handle, and the only selector the guard trusts. On that network the sandbox container is the one named `sandcastle-*` (the proxy sidecar is `rpi-proxy-*`), so discovery needs no id handed over from the container side and no name the runner does not own.
 - **in:** the log path the runner anchors under `.sandcastle/logs/` (never the process's incidental cwd).
 - **out:** `docker update --memory 4g --memory-swap 4g <id>` against every sandbox container found uncapped — a live cgroup update of an already-running container, which is the only lever the vendored sandbox provider leaves open (`@ai-hero/sandcastle`'s `docker()` renders `run -d --name … --cpus … <image>` with no memory flag and no option to add one).
-- **out:** one JSONL record per event into the runner's log: `discover` (only on a change in count), `cap-applied` / `cap-present` / `cap-failed`, `stats`, `stats-failed`, `discover-failed`, `stopped`. `.sandcastle/logs/` is gitignored runtime state.
+- **out:** one JSONL record per event into the runner's log: `discover` (only on a change in count), `cap-applied` / `cap-present` / `cap-failed`, `stats`, `stats-failed`, `stats-unparsed`, `discover-failed`, `stopped`. `.sandcastle/logs/` is gitignored runtime state.
 - **out:** a warning line to the runner's stderr on a failed probe or a failed cap. Never a thrown error, never a non-zero exit: the guard's contract is to fail open with evidence.
 
 ## Interface
