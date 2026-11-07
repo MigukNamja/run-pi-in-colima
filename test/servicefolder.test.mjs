@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
 const GUIDE = "docs/specs/service-relocation.md";
-const CONTRACT_SECTIONS = ["## What crosses the seam", "## Invariants", "## Error modes", "## Index"];
+const INTERFACE_SECTION = "## Interface";
+const CONTRACT_SECTIONS = ["## What crosses the seam", INTERFACE_SECTION, "## Invariants", "## Error modes", "## Index"];
 const TEMPLATES_FIXTURES = join(ROOT, "test", "fixtures", "templates");
 const RENDER = join(ROOT, "bin", "lib", "render.sh");
 const SENTENCES = join(ROOT, "bin", "lib", "sentences.sh");
@@ -80,9 +81,14 @@ test("every service folder named by the ship manifest exists, owns its sources a
     for (const section of CONTRACT_SECTIONS) {
       assert.ok(
         text.includes(section),
-        `${readme} is missing the "${section}" section — the contract shape credential-proxy/README.md established (what crosses the seam, the invariants, the error modes, the index). Recipe: ${GUIDE}`,
+        `${readme} is missing the "${section}" section — the contract shape is five sections (what crosses the seam, the interface, the invariants, the error modes, the index; ADR-0031 added Interface between the seam and the invariants). Recipe: ${GUIDE}`,
       );
     }
+    const positions = CONTRACT_SECTIONS.map((section) => text.indexOf(section));
+    assert.ok(
+      positions[0] < positions[1] && positions[1] < positions[2],
+      `${readme} carries ${INTERFACE_SECTION} outside its ruled place between "## What crosses the seam" and "## Invariants" (ADR-0031: what the seam carries, then what the folder's code offers, then the invariants)`,
+    );
     for (const sub of ["src", "test"]) {
       assert.ok(
         existsSync(join(ROOT, folder, sub)),
@@ -156,4 +162,350 @@ test("the relocation recipe is reachable from the guard that enforces it", () =>
   for (const step of ["shipmanifest_afk_source", "package.json", ".sandcastle", "README", "src/", "test/"]) {
     assert.ok(guide.includes(step), `${GUIDE} must mention ${step} — a guide that omits a step sends the next move back to re-deriving it from a closed ticket`);
   }
+});
+
+function stripTpl(name) {
+  return name.endsWith(".tpl") ? name.slice(0, -4) : name;
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const DERIVED_DOC_EXTENSIONS = new Set(["md", "mdx", "golden", "json", "yml", "yaml", "toml", "txt", "png", "jpg", "jpeg", "svg", "ico", "gif", "lock", "html", "css", "gitignore", "dockerignore"]);
+
+function moduleReferenceRe(module) {
+  return new RegExp("(?<![A-Za-z0-9_$-])" + escapeRegExp(module) + "(?![A-Za-z0-9_$-])", "g");
+}
+
+function strictImportRe(module) {
+  return new RegExp("\\bimport\\s+([^;(`]{0,300}?)\\s*from\\s*\\\\?[\"']([^\"'\\\\]*\\/)?" + escapeRegExp(module) + "\\\\?[\"']", "g");
+}
+
+function looseImportRe(module) {
+  return new RegExp("\\bimport\\b[^;\\n]{0,300}?\\bfrom\\b\\s*\\\\?[\"'][^\"'\\\\]*\\/?" + escapeRegExp(module) + "\\\\?[\"']");
+}
+
+function importClauseSymbols(clause) {
+  const symbols = [];
+  let rest = clause.trim();
+  const named = rest.match(/\{([\s\S]*?)\}/);
+  if (named) {
+    const before = rest.slice(0, named.index).replace(/,/g, "").trim();
+    if (before) symbols.push(before);
+    for (const part of named[1].split(",")) {
+      const piece = part.trim();
+      if (!piece) continue;
+      const binding = piece.match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      assert.ok(binding, `unparseable named-import member "${piece}" in "${clause.trim()}"`);
+      symbols.push(binding[1]);
+    }
+    rest = "";
+  }
+  if (rest) {
+    const namespace = rest.match(/\*\s+as\s+([A-Za-z_$][\w$]*)$/);
+    if (namespace) {
+      symbols.push(namespace[1]);
+    } else {
+      const def = rest.replace(/,/g, "").trim();
+      if (def) {
+        assert.match(def, /^[A-Za-z_$][\w$]*$/, `unparseable import clause "${clause.trim()}"`);
+        symbols.push(def);
+      }
+    }
+  }
+  return symbols;
+}
+
+function classifyConsumer(path, text, module, referencedModules) {
+  const symbols = [];
+  for (const m of text.matchAll(strictImportRe(module))) symbols.push(...importClauseSymbols(m[1]));
+  if (symbols.length) return { form: "import", symbols: [...new Set(symbols)] };
+  const dynamicReads = /\bimport\s*\(/.test(text) && referencedModules.size === 1 && referencedModules.has(module)
+    ? [...new Set([...text.matchAll(/\bmod\.([A-Za-z_$][\w$]*)/g)].map((m) => m[1]))]
+    : [];
+  if (dynamicReads.length) return { form: "dynamic", symbols: dynamicReads };
+  assert.ok(
+    !looseImportRe(module).test(text),
+    `cannot classify a consumer form: ${path} references ${module} inside an import statement the derivation cannot read — extend the derivation, because ADR-0031 rules loud failure over silent skipping`,
+  );
+  return { form: "artifact", symbols: [] };
+}
+
+function locallyDeclared(text, symbol) {
+  if (new RegExp("\\bexport\\s+(?:async\\s+)?(?:function|class|const|let|var)\\s+" + escapeRegExp(symbol) + "\\b").test(text)) return true;
+  for (const m of text.matchAll(/export\s*\{([^}]*)\}(\s*from\s*["'][^"']+["'])?/g)) {
+    if (!m[2] && new RegExp("\\b" + escapeRegExp(symbol) + "\\b").test(m[1])) return true;
+  }
+  return false;
+}
+
+function reExportedFrom(text, symbol) {
+  for (const m of text.matchAll(/export\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    for (const part of m[1].split(",")) {
+      const piece = part.trim();
+      if (!piece) continue;
+      const exported = piece.split(/\s+as\s+/)[0].replace(/^type\s+/, "").trim();
+      if (exported === symbol) return m[2];
+    }
+  }
+  const star = text.match(/export\s*\*\s*from\s*["']([^"']+)["']/);
+  return star ? star[1] : null;
+}
+
+function resolveSpecifier(fromDir, specifier) {
+  const parts = (specifier.startsWith("./") || specifier.startsWith("../") ? fromDir : "").split("/").filter(Boolean);
+  for (const segment of specifier.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") parts.pop();
+    else parts.push(segment);
+  }
+  return parts.join("/");
+}
+
+function deriveFolderSurfaces(tree, folderDefs, renderedNames) {
+  const isCandidate = (path, folder) => {
+    if (path.startsWith(`${folder}/`)) return false;
+    if (path.startsWith(".sandcastle/") && (renderedNames.has(path.slice(".sandcastle/".length)) || path.startsWith(".sandcastle/.pi/"))) return false;
+    if (path.startsWith("test/fixtures/")) return false;
+    const base = path.split("/").pop();
+    const stem = base.endsWith(".tpl") ? base.slice(0, -4) : base;
+    const ext = stem.includes(".") ? stem.split(".").pop() : "";
+    return ext !== "" && !DERIVED_DOC_EXTENSIONS.has(ext);
+  };
+  const surfaces = new Map(
+    folderDefs.map((f) => [f.name, { name: f.name, srcFiles: [...f.srcFiles].sort(), moduleNames: [], consumedModules: new Set(), symbolDemands: new Map(), cliDemands: [] }]),
+  );
+  for (const surface of surfaces.values()) surface.moduleNames = surface.srcFiles.map(stripTpl);
+  const ownerFolderOf = (sourcePath) => {
+    for (const surface of surfaces.values()) if (sourcePath.startsWith(`${surface.name}/src/`)) return surface;
+    return null;
+  };
+  for (const surface of surfaces.values()) {
+    for (let i = 0; i < surface.srcFiles.length; i++) {
+      const srcFile = surface.srcFiles[i];
+      const module = surface.moduleNames[i];
+      const modulePath = `${surface.name}/src/${srcFile}`;
+      const moduleText = tree.read(modulePath);
+      const consumers = [];
+      for (const path of tree.paths) {
+        if (!isCandidate(path, surface.name)) continue;
+        const text = tree.read(path);
+        const selfRe = moduleReferenceRe(module);
+        if (!selfRe.test(text)) continue;
+        const referencedModules = new Set([module]);
+        for (const other of surfaces.values()) {
+          for (const otherModule of other.moduleNames) {
+            if (otherModule === module || referencedModules.has(otherModule)) continue;
+            const otherRe = moduleReferenceRe(otherModule);
+            otherRe.lastIndex = 0;
+            if (otherRe.test(text)) referencedModules.add(otherModule);
+          }
+        }
+        consumers.push({ path, ...classifyConsumer(path, text, module, referencedModules) });
+      }
+      if (consumers.length) surface.consumedModules.add(srcFile);
+      for (const consumer of consumers) {
+        for (const symbol of consumer.symbols) {
+          let target = surface;
+          let targetModule = module;
+          if (!locallyDeclared(moduleText, symbol)) {
+            const from = reExportedFrom(moduleText, symbol);
+            const declarer = from ? resolveSpecifier(dirname(modulePath), from) : null;
+            const owner = declarer ? ownerFolderOf(declarer) : null;
+            if (owner) {
+              target = owner;
+              targetModule = declarer.split("/").pop();
+            }
+          }
+          if (!target.symbolDemands.has(symbol)) target.symbolDemands.set(symbol, { module: targetModule, via: new Set() });
+          target.symbolDemands.get(symbol).via.add(consumer.path);
+        }
+      }
+    }
+    for (let i = 0; i < surface.srcFiles.length; i++) {
+      const srcFile = surface.srcFiles[i];
+      const modulePath = `${surface.name}/src/${srcFile}`;
+      const text = tree.read(modulePath);
+      if (!/process\.argv\[1\]/.test(text)) continue;
+      for (const m of text.matchAll(/\bcase\s+"([^"]+)"/g)) {
+        const line = text.slice(0, m.index).split("\n").length;
+        surface.cliDemands.push({ name: m[1], module: srcFile, via: `the case "${m[1]}" dispatcher line ${line} of ${modulePath}` });
+      }
+      const usage = text.match(/[Uu]sage:[^\n]*/);
+      if (usage) {
+        for (const m of usage[0].matchAll(/--([a-z][\w-]*)/g)) {
+          surface.cliDemands.push({ name: `--${m[1]}`, module: srcFile, via: `the usage line of ${modulePath}` });
+        }
+      }
+    }
+  }
+  return surfaces;
+}
+
+function realTree() {
+  const r = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT });
+  assert.equal(r.status, 0, `git ls-files -z failed: ${r.stderr}`);
+  const paths = r.stdout.toString("utf8").split("\0").filter(Boolean);
+  const cache = new Map();
+  return {
+    paths,
+    read(path) {
+      if (!cache.has(path)) {
+        try {
+          cache.set(path, readFileSync(join(ROOT, path), "utf8"));
+        } catch {
+          cache.set(path, "");
+        }
+      }
+      return cache.get(path);
+    },
+  };
+}
+
+let serviceSurfacesCache = null;
+function serviceSurfaces() {
+  if (!serviceSurfacesCache) {
+    const folderDefs = serviceFolders().map((name) => ({ name, srcFiles: readdirSync(join(ROOT, name, "src")) }));
+    serviceSurfacesCache = deriveFolderSurfaces(realTree(), folderDefs, new Set(modules()));
+  }
+  return serviceSurfacesCache;
+}
+
+function interfaceSectionOf(readmeText, folder) {
+  const start = readmeText.indexOf(INTERFACE_SECTION);
+  assert.ok(start !== -1, `${folder}/README.md has no ${INTERFACE_SECTION} section (ADR-0031)`);
+  const next = readmeText.indexOf("\n## ", start + 1);
+  return readmeText.slice(start, next === -1 ? undefined : next);
+}
+
+function assertInterfaceCovers(folder, sectionText, demands, rationale) {
+  for (const demand of demands) {
+    assert.ok(
+      sectionText.includes(demand.name),
+      `${folder}/README.md's ${INTERFACE_SECTION} section does not name "${demand.name}" — derived from ${demand.module}: ${demand.via}. ${rationale}`,
+    );
+  }
+}
+
+const SYMBOL_DEMAND_RATIONALE = "every symbol an outside consumer imports is the folder's public surface (ADR-0031) — name it in the contract, or shrink the consumer set";
+const CLI_DEMAND_RATIONALE = "a renamed or dropped subcommand or flag must be renamed in the contract too (ADR-0031)";
+
+test("the Interface section names every module file under src/ — the inventory spine covers rendered templates too, because the glob is src/* and never src/*.mjs (tui-run's only source is the rendered tui.mts.tpl, ADR-0030)", () => {
+  for (const surface of serviceSurfaces().values()) {
+    const section = interfaceSectionOf(readFileSync(join(ROOT, surface.name, "README.md"), "utf8"), surface.name);
+    for (const srcFile of surface.srcFiles) {
+      assert.ok(
+        section.includes(srcFile),
+        `${surface.name}/README.md's ${INTERFACE_SECTION} section does not name ${surface.name}/src/${srcFile} — the section is the folder's inventory spine: every module file the folder ships is named, whatever its extension (ADR-0031; a src/*.mjs glob would have missed the rendered template). Recipe: ${GUIDE}`,
+      );
+    }
+  }
+});
+
+test("every public entry point the mechanical derivation finds is named in the Interface section — the derivation reads static imports in tracked .mts/.ts/.mjs sources and .tpl render templates, import lines a render script prints as heredoc text, and bash dynamic-import property reads where the importing file names exactly one shipped module; it attributes a re-exported symbol to the module that declares it and fails loudly on a consumer reference it cannot classify (ADR-0031)", () => {
+  for (const surface of serviceSurfaces().values()) {
+    const section = interfaceSectionOf(readFileSync(join(ROOT, surface.name, "README.md"), "utf8"), surface.name);
+    const demands = [...surface.symbolDemands].map(([name, d]) => ({ name, module: d.module, via: `imported by ${[...d.via].sort().join(", ")}` }));
+    assertInterfaceCovers(surface.name, section, demands, SYMBOL_DEMAND_RATIONALE);
+  }
+});
+
+test("every case-token subcommand and usage-line flag of a shipped CLI module is named in the Interface section (ADR-0031)", () => {
+  for (const surface of serviceSurfaces().values()) {
+    const section = interfaceSectionOf(readFileSync(join(ROOT, surface.name, "README.md"), "utf8"), surface.name);
+    assertInterfaceCovers(surface.name, section, surface.cliDemands, CLI_DEMAND_RATIONALE);
+  }
+});
+
+test("the derived interface surface is non-empty for every folder — zero consumed modules, zero derived symbols and no shipped CLI is exactly what a renamed-away source looks like, and the guard must refuse it instead of passing green (ADR-0031)", () => {
+  for (const surface of serviceSurfaces().values()) {
+    assert.ok(
+      surface.srcFiles.length >= 1,
+      `${surface.name}/src/ matches zero files — the inventory glob is src/*, never src/*.mjs, and a folder whose sources the glob cannot see is a vacuous contract (ADR-0031)`,
+    );
+    const derived = new Set([...surface.consumedModules, ...surface.symbolDemands.keys(), ...surface.cliDemands.map((c) => c.name)]);
+    assert.ok(
+      derived.size >= 1,
+      `${surface.name}'s derived interface surface is empty — no file outside ${surface.name}/ consumes any of its modules, nothing imports its symbols, and no module dispatches a CLI; a folder with nothing to name either lost its sources to a rename or never had a reason to be a folder (ADR-0031)`,
+    );
+  }
+});
+
+function syntheticSurfaces(files, folderDefs) {
+  return deriveFolderSurfaces({ paths: Object.keys(files), read: (p) => files[p] ?? "" }, folderDefs, new Set());
+}
+
+test("fixture: a named import is a public entry point — both imported symbols are demanded, attributed to their module and sourced to the consumer file", () => {
+  const surfaces = syntheticSurfaces(
+    { "fx/src/m.mjs": "export const a = 1;\nexport const b = 2;\n", "app.mjs": "import { a, b } from \"./fx/src/m.mjs\";\n" },
+    [{ name: "fx", srcFiles: ["m.mjs"] }],
+  );
+  const fx = surfaces.get("fx");
+  assert.deepEqual([...fx.symbolDemands.keys()].sort(), ["a", "b"]);
+  assert.equal(fx.symbolDemands.get("a").module, "m.mjs");
+  assert.deepEqual([...fx.symbolDemands.get("a").via], ["app.mjs"]);
+});
+
+test("fixture: default and namespace imports are public entry points too — the derivation demands the consumer's binding and never needs the module to name its default export", () => {
+  const surfaces = syntheticSurfaces(
+    {
+      "fx/src/m.mjs": "export default () => 1;\n",
+      "fx/src/n.mjs": "export const named = 2;\nexport const other = 3;\n",
+      "app.mjs": "import whatever from \"./fx/src/m.mjs\";\nimport d, { named } from \"./fx/src/n.mjs\";\nimport * as ns from \"./fx/src/n.mjs\";\n",
+    },
+    [{ name: "fx", srcFiles: ["m.mjs", "n.mjs"] }],
+  );
+  assert.deepEqual([...surfaces.get("fx").symbolDemands.keys()].sort(), ["d", "named", "ns", "whatever"]);
+});
+
+test("fixture: a barrel re-export attributes the symbol to the module that declares it, not to the re-exporting barrel — a consumer importing through the barrel is not a public entry point of the barrel's folder", () => {
+  const surfaces = syntheticSurfaces(
+    {
+      "f1/src/barrel.mjs": "export { x } from \"../../f2/src/impl.mjs\";\n",
+      "f2/src/impl.mjs": "export const x = 1;\n",
+      "app.mjs": "import { x } from \"./f1/src/barrel.mjs\";\n",
+    },
+    [
+      { name: "f1", srcFiles: ["barrel.mjs"] },
+      { name: "f2", srcFiles: ["impl.mjs"] },
+    ],
+  );
+  assert.deepEqual([...surfaces.get("f1").symbolDemands.keys()], []);
+  assert.deepEqual([...surfaces.get("f2").symbolDemands.keys()], ["x"]);
+  assert.equal(surfaces.get("f2").symbolDemands.get("x").module, "impl.mjs");
+  assert.deepEqual([...surfaces.get("f2").symbolDemands.get("x").via], ["app.mjs"]);
+});
+
+test("fixture: a shipped CLI's case tokens and usage-line flags are demanded together, and a token dropped from the contract fails naming that token, its module and its case line", () => {
+  const surfaces = syntheticSurfaces(
+    {
+      "cli/src/tool.mjs": [
+        "export function run() {}",
+        "if (process.argv[1]) {",
+        "  switch (process.argv[2]) {",
+        "    case \"zap\": run(); break;",
+        "    case \"zoom\": break;",
+        "    default: process.stderr.write(\"usage: tool.mjs <zap|zoom> [--dry-run] [--mode X]\\n\"); process.exit(2);",
+        "  }",
+        "}",
+      ].join("\n"),
+    },
+    [{ name: "cli", srcFiles: ["tool.mjs"] }],
+  );
+  const cli = surfaces.get("cli");
+  assert.deepEqual(cli.cliDemands.map((d) => d.name).sort(), ["--dry-run", "--mode", "zap", "zoom"]);
+  assertInterfaceCovers("cli", `${INTERFACE_SECTION}\n\n\`zap\`, \`zoom\`, \`--dry-run\`, \`--mode\`\n`, cli.cliDemands, CLI_DEMAND_RATIONALE);
+  assert.throws(
+    () => assertInterfaceCovers("cli", `${INTERFACE_SECTION}\n\n\`zoom\`, \`--dry-run\`, \`--mode\`\n`, cli.cliDemands, CLI_DEMAND_RATIONALE),
+    /does not name "zap" — derived from tool\.mjs: the case "zap" dispatcher line 4 of cli\/src\/tool\.mjs/,
+  );
+});
+
+test("fixture: an export nothing outside the folder imports is not demanded — the section stays curated, never an export dump (ADR-0031)", () => {
+  const surfaces = syntheticSurfaces(
+    { "fx/src/m.mjs": "export const used = 1;\nexport const unused = 2;\n", "app.mjs": "import { used } from \"./fx/src/m.mjs\";\n" },
+    [{ name: "fx", srcFiles: ["m.mjs"] }],
+  );
+  assert.deepEqual([...surfaces.get("fx").symbolDemands.keys()], ["used"]);
 });
