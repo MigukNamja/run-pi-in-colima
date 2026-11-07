@@ -500,6 +500,42 @@ test("migrate: refusals — missing key, literal apiKey, provider absent from ex
   }
 });
 
+test("RPI_PROXY_STORE_DIR: the store half resolves the override exactly like the forwards half", async () => {
+  const storeDir = tempDir("pl-envvar-store-");
+  const dir = tempDir("pl-envvar-");
+  const prev = process.env.RPI_PROXY_STORE_DIR;
+  process.env.RPI_PROXY_STORE_DIR = storeDir;
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    const r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(existsSync(join(storeDir, "providers.json")), "migrate with no --store-dir writes into the overridden directory");
+    assert.deepEqual(loadKeys(), { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" }, "loadKeys resolves the env override");
+    assert.equal(loadStore().providers.greenpt.port, 8081, "loadStore resolves the env override");
+    const explicitDir = tempDir("pl-envvar-explicit-");
+    mkdirSync(explicitDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(explicitDir, "providers.json"), JSON.stringify({ version: 1, providers: { other: { upstream: "https://other.example/v1", port: 9091, apiKeyEnv: null, local: false } } }), { mode: 0o600 });
+    writeFileSync(join(explicitDir, "provider-keys.env"), "", { mode: 0o600 });
+    assert.equal(loadStore(explicitDir).providers.other.port, 9091, "an explicit storeDir argument beats the env override");
+    const cfgText = haproxyConfig(loadStore(), loadKeys());
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tarOf(cfgText)], ["cp", ""], ["inspect", "true"]]);
+    const life = await startProxyLifecycle({ docker, noSignalHandlers: true });
+    try {
+      assert.equal(life.baseUrlFor("greenpt"), "http://llmproxy:8081/v1");
+      const createCall = docker.calls.map((c) => c.join(" ")).find((c) => c.startsWith("create --name"));
+      assert.ok(createCall.includes(`--env-file ${join(storeDir, "provider-keys.env")}`), "the sidecar's key file comes from the overridden store dir");
+    } finally {
+      await life.teardown();
+    }
+  } finally {
+    if (prev === undefined) delete process.env.RPI_PROXY_STORE_DIR;
+    else process.env.RPI_PROXY_STORE_DIR = prev;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("reapOrphans: age gate, running containers kept, occupied networks kept", () => {
   const nowSec = Math.floor(Date.now() / 1000);
   const old = nowSec - 3600;

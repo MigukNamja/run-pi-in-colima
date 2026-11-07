@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_STORE_DIR, ProxyConfigError, parseEnvText } from "./proxylifecycle.mjs";
+import { ProxyConfigError, parseEnvText, resolveStoreDir } from "./proxylifecycle.mjs";
 
 export const FORWARDABLE_NAMES = ["GH_TOKEN", "TAILSCALE_AUTHKEY", "OBSIDIAN_API_KEY"];
 
@@ -46,7 +46,7 @@ export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
 }
 
 export function loadForwards(opts = {}) {
-  const storeDir = opts.storeDir || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+  const storeDir = resolveStoreDir(opts.storeDir);
   const file = join(storeDir, "forwards.env");
   if (!existsSync(file)) return {};
   const mode = statSync(file).mode & 0o777;
@@ -79,7 +79,7 @@ export function loadForwards(opts = {}) {
 }
 
 export function checkForwards(opts = {}) {
-  const storeDir = opts.storeDir || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+  const storeDir = resolveStoreDir(opts.storeDir);
   const file = join(storeDir, "forwards.env");
   const required = opts.require ?? ["GH_TOKEN"];
   if (!existsSync(file)) {

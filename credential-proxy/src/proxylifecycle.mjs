@@ -18,6 +18,10 @@ export const REAP_MIN_AGE_MS = 15 * 60_000;
 const STATE_PROBE_FMT = "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}";
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.internal"]);
 
+export function resolveStoreDir(explicit) {
+  return explicit || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
+}
+
 const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions"];
 const ALLOWED_GET_PATHS = ["/v1/models"];
 const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
@@ -121,7 +125,8 @@ export function proxyModelsDoc(modelsDoc, store) {
   return out;
 }
 
-export function loadStore(storeDir = DEFAULT_STORE_DIR) {
+export function loadStore(storeDir) {
+  storeDir = resolveStoreDir(storeDir);
   const file = join(storeDir, "providers.json");
   if (!existsSync(file)) {
     throw new ProxyConfigError(`no provider store at ${file} — run bin/bootstrap-store.sh once (fresh host: it prompts for the provider keys and GH_TOKEN and writes the store) or bin/migrate-proxy-stage1.sh (a host with an old .sandcastle/.env: it moves the provider keys into the store and pins the upstreams)`);
@@ -148,7 +153,8 @@ export function loadStore(storeDir = DEFAULT_STORE_DIR) {
   return doc;
 }
 
-export function loadKeys(storeDir = DEFAULT_STORE_DIR) {
+export function loadKeys(storeDir) {
+  storeDir = resolveStoreDir(storeDir);
   const file = join(storeDir, "provider-keys.env");
   if (!existsSync(file)) {
     throw new ProxyConfigError(`no provider key file at ${file} — run bin/migrate-proxy-stage1.sh (it writes the keys there, 0600, outside the repo tree)`);
@@ -367,7 +373,7 @@ function writeStore(storeDir, store, keys) {
 }
 
 export async function startProxyLifecycle(opts = {}) {
-  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const storeDir = resolveStoreDir(opts.storeDir);
   const runDocker = opts.docker ?? dockerCli;
   const store = loadStore(storeDir);
   const keys = loadKeys(storeDir);
@@ -526,7 +532,7 @@ function sleep(ms) {
 export function migrate(opts = {}) {
   const modelsPath = opts.modelsPath;
   const envPath = opts.envPath;
-  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const storeDir = resolveStoreDir(opts.storeDir);
   const dryRun = !!opts.dryRun;
   if (!modelsPath || !envPath) throw new ProxyConfigError("migrate needs --models and --env paths");
   const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
@@ -591,7 +597,7 @@ export function migrate(opts = {}) {
 
 export function bootstrap(opts = {}) {
   const modelsPath = opts.modelsPath;
-  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const storeDir = resolveStoreDir(opts.storeDir);
   const rederive = !!opts.rederive;
   const printOnly = !!opts.printRequiredKeys;
   if (!modelsPath) throw new ProxyConfigError("bootstrap needs --models <path> (it derives the provider set from a pre-proxy models.json)");
@@ -652,7 +658,7 @@ export function bootstrap(opts = {}) {
 }
 
 export async function proxySmoke(opts = {}) {
-  const storeDir = opts.storeDir ?? DEFAULT_STORE_DIR;
+  const storeDir = resolveStoreDir(opts.storeDir);
   const store = loadStore(storeDir);
   const keys = loadKeys(storeDir);
   const envFile = opts.envFile ?? join(storeDir, "provider-keys.env");
@@ -739,7 +745,7 @@ async function cli(argv) {
         store = loadStore(flag("store-dir"));
         keys = loadKeys(flag("store-dir"));
       }
-      const res = haproxyValidate(haproxyConfig(store, keys), { envFile: flag("env-file") ?? (modelsPath ? undefined : join(flag("store-dir") ?? DEFAULT_STORE_DIR, "provider-keys.env")) });
+      const res = haproxyValidate(haproxyConfig(store, keys), { envFile: flag("env-file") ?? (modelsPath ? undefined : join(resolveStoreDir(flag("store-dir")), "provider-keys.env")) });
       process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}${flag("env-file") || !modelsPath ? ", env-file expansion exercised" : ""}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
       return 0;
     }
@@ -756,7 +762,7 @@ async function cli(argv) {
     }
     case "check-forwards": {
       const forwards = checkForwards({ storeDir: flag("store-dir") });
-      process.stdout.write(`forwards OK (${join(flag("store-dir") ?? DEFAULT_STORE_DIR, "forwards.env")}): ${Object.keys(forwards).join(", ")}\n`);
+      process.stdout.write(`forwards OK (${join(resolveStoreDir(flag("store-dir")), "forwards.env")}): ${Object.keys(forwards).join(", ")}\n`);
       return 0;
     }
     case "reap": {
