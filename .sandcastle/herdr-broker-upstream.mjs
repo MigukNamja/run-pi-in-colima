@@ -42,6 +42,10 @@ export function attachUpstream(ctx) {
   ctx.forwardAllowed = async (req, params, client) => {
     const resp = await ctx.forwardUpstream({ ...req, params });
     if (!client.destroyed) client.write(resp);
+    if (req.method === "pane.release_agent" && ctx.paneHeld && frameAccepted(resp)) {
+      ctx.paneHeld = false;
+      ctx.log(`pane RELEASED upstream (seq=${params.seq}) — the restore leg's session reporting unlatches until the next accepted state report`);
+    }
     if (req.method === "pane.report_agent" && !ctx.paneHeld) {
       if (frameAccepted(resp)) {
         ctx.paneHeld = true;

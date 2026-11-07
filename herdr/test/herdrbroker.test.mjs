@@ -948,6 +948,53 @@ test("tier controls: pause drops the restore leg's authority — after resume th
   }
 });
 
+test("restore leg: an accepted release clears the paneHeld latch — no metadata for a new session until the next accepted state report (#420)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(shippedModule(dir));
+    const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
+      sessionsDir,
+      containerIdPath: join(dir, "sandbox-id"),
+      sessionPollMs: 30,
+      containerRemovalPollMs: 0,
+    });
+    writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
+    writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
+    const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
+    try {
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
+      await awaitUpstream(upstream, 2);
+      assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
+
+      const rel = await talk(broker.port, [
+        hello(broker.token),
+        { id: "rel1", method: "pane.release_agent", params: { pane_id: PANE, seq: 1 } },
+      ]);
+      assert.deepEqual(JSON.parse(rel.lines[1]), { id: "rel1", result: { ok: true } }, "the release is accepted upstream");
+      await awaitUpstream(upstream, 3);
+
+      writeFileSync(join(sessionsDir, "second.jsonl"), "{}\n");
+      await sleep(150);
+      assert.equal(metaFrames().length, 1, "no metadata after the release — the latch cleared, the restore leg is gated off");
+      assert.match(logLines.join("\n"), /pane RELEASED upstream/, "the unlatch is loud");
+
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })]);
+      await awaitUpstream(upstream, 5);
+      assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
+      assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /second\.jsonl$/, "the re-report maps the newest session");
+    } finally {
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
 function holdAckUpstream(sockPath) {
   const seen = [];
   let releaseAck = () => {};
