@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -20,14 +20,16 @@ const INSTALLER_ENTRIES = [
   ".sandcastle/.image-build-hash-afk",
 ];
 
-function makeFixture({ userScript = false, userDockerignore = false } = {}) {
+const CLEAN_DEVDEPS = { "@ai-hero/sandcastle": "0.12.0", tsx: "^4", zod: "^4" };
+
+function makeFixture({ userScript = false, userDockerignore = false, devDeps = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "clean-fixture-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
   const scripts = { afk: "bin/afk.sh", sandcastle: "npx tsx .sandcastle/main.mts" };
   if (userScript) scripts.custom = "echo user-authored";
   writeFileSync(
     join(dir, "package.json"),
-    JSON.stringify({ name: "fixture", version: "1.0.0", scripts, devDependencies: {} }, null, 2) + "\n",
+    JSON.stringify({ name: "fixture", version: "1.0.0", scripts, devDependencies: devDeps }, null, 2) + "\n",
   );
   mkdirSync(join(dir, ".sandcastle"));
   writeFileSync(join(dir, ".sandcastle", "marker.txt"), "scaffold\n");
@@ -315,4 +317,214 @@ test("README uninstall section states the full removal list", () => {
     readme.includes("shipmanifest.sh"),
     "README uninstall must point at bin/lib/shipmanifest.sh as the authoritative shipped set (#152 C1) — a README-side enumeration of the set is the subset-drift class itself",
   );
+});
+
+const PTY_DRIVER = `
+import os, pty, sys
+reply = sys.argv[1].encode() + b"\\n"
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+try:
+    os.write(fd, reply)
+except OSError:
+    pass
+out = b""
+try:
+    while True:
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            break
+        out += chunk
+except OSError:
+    pass
+_, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(out)
+sys.stdout.buffer.write(b"\\nEXIT:%d\\n" % (status >> 8))
+`;
+
+function runCleanOnTty(fixture, reply) {
+  const r = spawnSync("python3", ["-c", PTY_DRIVER, reply, INSTALLER, "--clean", fixture], {
+    encoding: "utf8",
+    cwd: fixture,
+    timeout: 60000,
+  });
+  const out = r.stdout ?? "";
+  const m = out.match(/EXIT:(\d+)\s*$/);
+  assert.ok(m, `the pty driver must report the installer's exit status — got: ${out}${r.stderr ?? ""}`);
+  return { status: Number(m[1]), out };
+}
+
+test("clean_confirm seam: on a TTY, anything but the word 'uninstall' aborts with exit 0 and removes nothing", () => {
+  const dir = makeFixture();
+  try {
+    const { status, out } = runCleanOnTty(dir, "no");
+    assert.equal(status, 0, `an aborted confirm must exit 0 — got ${status}: ${out}`);
+    assert.ok(out.includes('Type "uninstall" to proceed, anything else to abort:'), `the prompt must render: ${out}`);
+    assert.ok(out.includes("aborted — nothing was removed"), `the abort note must render: ${out}`);
+    assert.ok(!out.includes("Uninstalling the sandcastle scaffold"), "the run must stop before any removal step");
+    assert.ok(existsSync(join(dir, ".sandcastle")), "abort must remove nothing: .sandcastle/ survives");
+    assert.ok(existsSync(join(dir, ".dockerignore")), "abort must remove nothing: .dockerignore survives");
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.equal(pkg.scripts.afk, "bin/afk.sh", "abort must remove nothing: package.json untouched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean_confirm seam: on a TTY, the exact word 'uninstall' proceeds to a complete uninstall", () => {
+  const dir = makeFixture();
+  try {
+    const { status, out } = runCleanOnTty(dir, "uninstall");
+    assert.equal(status, 0, `a confirmed clean must exit 0 — got ${status}: ${out}`);
+    assert.ok(!out.includes("aborted — nothing was removed"), "the accept word must not abort");
+    assert.ok(out.includes("uninstall complete"), `the run must reach the clean verdict: ${out}`);
+    assert.ok(!existsSync(join(dir, ".sandcastle")), "the confirmed run must remove .sandcastle/");
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.equal(pkg.scripts.afk, undefined, "the confirmed run must remove the installer-added scripts");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean_remove_scaffold seam: pi-sessions/ inside the scaffold warns that history is unrecoverable and still removes the directory", () => {
+  const dir = makeFixture();
+  try {
+    mkdirSync(join(dir, ".sandcastle", "pi-sessions"), { recursive: true });
+    writeFileSync(join(dir, ".sandcastle", "pi-sessions", "s1.jsonl"), "{}\n");
+    const r = runClean(dir);
+    assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
+    const combined = r.stdout + r.stderr;
+    assert.ok(
+      combined.includes(".sandcastle/pi-sessions/ is being deleted — sandbox session history (-c / -r) is not recoverable."),
+      `the unrecoverable-history warning must fire: ${combined}`,
+    );
+    assert.ok(!existsSync(join(dir, ".sandcastle")), "the scaffold must go anyway");
+    assert.ok(combined.includes("removed .sandcastle/"), "the removal note must still render");
+    assert.ok(combined.includes("uninstall complete"), "the run completes cleanly");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const SCRUB_TOOLS = [
+  "awk", "basename", "bash", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env",
+  "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node", "npm",
+  "printf", "readlink", "rm", "rmdir", "sed", "sh", "sleep", "sort", "stat", "tail", "tee", "test", "touch", "tr",
+  "true", "uname", "uniq", "wc", "xargs",
+];
+
+function runCleanWithToolchain(fixture, { withNode = true, withNpm = true } = {}) {
+  const path = mkdtempSync(join(tmpdir(), "clean-path-"));
+  const home = mkdtempSync(join(tmpdir(), "clean-home-"));
+  for (const tool of SCRUB_TOOLS) {
+    if (tool === "node" && !withNode) continue;
+    if (tool === "npm" && !withNpm) continue;
+    for (const base of ["/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin"]) {
+      const src = join(base, tool);
+      if (existsSync(src)) {
+        symlinkSync(src, join(path, tool));
+        break;
+      }
+    }
+  }
+  try {
+    const r = spawnSync("bash", [INSTALLER, "--clean", "--yes", fixture], {
+      encoding: "utf8",
+      cwd: fixture,
+      env: { PATH: path, HOME: home, TMPDIR: tmpdir() },
+    });
+    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+  } finally {
+    rmSync(path, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+test("clean_remove_devdeps seam: npm absent with node present warns but the verdict stays 'uninstall complete'", () => {
+  const dir = makeFixture({ devDeps: CLEAN_DEVDEPS });
+  try {
+    const { status, stdout, stderr } = runCleanWithToolchain(dir, { withNpm: false });
+    assert.equal(status, 0, `--clean must still exit 0: ${stderr}`);
+    const combined = stdout + stderr;
+    assert.ok(
+      combined.includes("node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."),
+      `the devDeps warning must fire: ${combined}`,
+    );
+    assert.ok(combined.includes("uninstall complete"), "a best-effort warning must not flip the verdict to WITH WARNINGS");
+    assert.ok(!combined.includes("WITH WARNINGS"), `no warning verdict: ${combined}`);
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.equal(pkg.devDependencies["@ai-hero/sandcastle"], "0.12.0", "devDependencies must be untouched when npm is absent");
+    assert.equal(pkg.scripts.afk, undefined, "the scripts leg still runs — node is present");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean_remove_devdeps seam: node and npm both absent flips the verdict to WITH WARNINGS via the scripts leg", () => {
+  const dir = makeFixture({ devDeps: CLEAN_DEVDEPS });
+  try {
+    const { status, stdout, stderr } = runCleanWithToolchain(dir, { withNode: false, withNpm: false });
+    assert.equal(status, 0, `--clean must still exit 0: ${stderr}`);
+    const combined = stdout + stderr;
+    assert.ok(
+      combined.includes("node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."),
+      `the devDeps warning must fire: ${combined}`,
+    );
+    assert.ok(
+      combined.includes("uninstall finished WITH WARNINGS — see above (scaffold is gone; fix the remaining issue manually)"),
+      `the scripts leg (node -e) fails without node — CLEAN_FAILED=1, verdict WITH WARNINGS: ${combined}`,
+    );
+    assert.ok(!combined.includes("uninstall complete"), "the clean verdict must not render");
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.equal(pkg.scripts.afk, "bin/afk.sh", "scripts untouched without node");
+    assert.equal(pkg.devDependencies["@ai-hero/sandcastle"], "0.12.0", "devDependencies untouched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean_trim_dockerignore seam: an absent .dockerignore stays unmentioned and the run completes", () => {
+  const dir = makeFixture();
+  rmSync(join(dir, ".dockerignore"));
+  try {
+    const r = runClean(dir);
+    assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
+    const combined = r.stdout + r.stderr;
+    assert.ok(!combined.includes(".dockerignore"), `an absent .dockerignore must stay unmentioned: ${combined}`);
+    assert.ok(combined.includes("uninstall complete"), "the run completes");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean_trim_dockerignore seam: an installer-only .dockerignore is removed with its own note", () => {
+  const dir = makeFixture();
+  try {
+    const r = runClean(dir);
+    assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
+    assert.ok(
+      (r.stdout + r.stderr).includes("removed .dockerignore (it only held installer-added entries)"),
+      `the installer-only note must render: ${r.stdout}${r.stderr}`,
+    );
+    assert.ok(!existsSync(join(dir, ".dockerignore")), "the file must be gone");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("clean_trim_dockerignore seam: a mixed .dockerignore is trimmed with its own note and user lines survive", () => {
+  const dir = makeFixture({ userDockerignore: true });
+  try {
+    const r = runClean(dir);
+    assert.equal(r.status, 0, `--clean failed: ${r.stderr}`);
+    assert.ok(
+      (r.stdout + r.stderr).includes("stripped installer-added entries from .dockerignore (your own lines are kept)"),
+      `the mixed-file note must render: ${r.stdout}${r.stderr}`,
+    );
+    const di = readFileSync(join(dir, ".dockerignore"), "utf8");
+    assert.ok(di.includes("dist/"), "user lines survive the trim");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

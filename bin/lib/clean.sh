@@ -45,26 +45,25 @@ clean_dockerignore() {
   printf 'trimmed\n'
 }
 
-phase_clean() {
-  local NEEDS_CONFIRM REPLY CLEAN_FAILED REMOVED_DEPS dep REMOVED_SCRIPTS DI_STATUS TAG
-  cd "$REPO" || die "cannot enter $REPO — check that it exists and is readable, then re-run bin/init-repo.sh --clean."
+clean_confirm() {
+  local NEEDS_CONFIRM REPLY
   NEEDS_CONFIRM=0
   [[ -d .sandcastle ]] && NEEDS_CONFIRM=1
   shipmanifest_present && NEEDS_CONFIRM=1
   grep -q '@ai-hero/sandcastle' package.json 2>/dev/null && NEEDS_CONFIRM=1
-  if [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]]; then
-    if [[ -t 0 ]]; then
-      warn "--clean deletes .sandcastle/ (including pi-sessions/ history — NOT recoverable)"
-      warn "          and removes the @ai-hero/sandcastle, tsx, zod devDependencies."
-      printf 'Type "uninstall" to proceed, anything else to abort: '
-      read -r REPLY
-      [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; return 0; }
-    else
-      die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. pi-sessions/)."
-    fi
+  [[ "$NEEDS_CONFIRM" -eq 1 && "$YES" -ne 1 ]] || return 0
+  if [[ -t 0 ]]; then
+    warn "--clean deletes .sandcastle/ (including pi-sessions/ history — NOT recoverable)"
+    warn "          and removes the @ai-hero/sandcastle, tsx, zod devDependencies."
+    printf 'Type "uninstall" to proceed, anything else to abort: '
+    read -r REPLY
+    [[ "$REPLY" == "uninstall" ]] || { info "aborted — nothing was removed"; return 1; }
+  else
+    die "--clean without a TTY: re-run with --yes to confirm (deletes .sandcastle/ incl. pi-sessions/)."
   fi
-  info "Uninstalling the sandcastle scaffold from ${REPO}…"
-  CLEAN_FAILED=0
+}
+
+clean_remove_scaffold() {
   if [[ -d .sandcastle ]]; then
     [[ -d .sandcastle/pi-sessions ]] && warn ".sandcastle/pi-sessions/ is being deleted — sandbox session history (-c / -r) is not recoverable."
     rm -rf .sandcastle
@@ -72,38 +71,74 @@ phase_clean() {
   else
     info "no .sandcastle/ directory — nothing to remove there"
   fi
-  shipmanifest_remove
-  if [[ -f package.json ]] && have node && have npm; then
-    REMOVED_DEPS=""
-    for dep in "@ai-hero/sandcastle" "tsx" "zod"; do
-      if SA_DEP="$dep" node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));process.exit(p.devDependencies&&p.devDependencies[process.env.SA_DEP]?0:1)'; then
-        npm pkg delete "devDependencies.$dep" >/dev/null
-        REMOVED_DEPS="$REMOVED_DEPS $dep"
-      fi
-    done
-    if [[ -n "$REMOVED_DEPS" ]]; then
-      info "removing devDependencies:$REMOVED_DEPS (npm install syncs package-lock.json and prunes node_modules)…"
-      npm install --no-fund --no-audit || { CLEAN_FAILED=1; warn "npm install failed — run it manually to sync package-lock.json and prune node_modules."; }
+}
+
+clean_devdep_present() {
+  SA_DEP="$1" node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));process.exit(p.devDependencies&&p.devDependencies[process.env.SA_DEP]?0:1)'
+}
+
+clean_install_devdeps() {
+  local REMOVED_DEPS="" dep
+  for dep in "@ai-hero/sandcastle" "tsx" "zod"; do
+    if clean_devdep_present "$dep"; then
+      npm pkg delete "devDependencies.$dep" >/dev/null
+      REMOVED_DEPS="$REMOVED_DEPS $dep"
     fi
-  elif [[ -f package.json ]]; then
+  done
+  [[ -n "$REMOVED_DEPS" ]] || return 0
+  info "removing devDependencies:$REMOVED_DEPS (npm install syncs package-lock.json and prunes node_modules)…"
+  npm install --no-fund --no-audit || { CLEAN_FAILED=1; warn "npm install failed — run it manually to sync package-lock.json and prune node_modules."; }
+}
+
+clean_remove_devdeps() {
+  [[ -f package.json ]] || return 0
+  if ! have node || ! have npm; then
     warn "node/npm not available — devDependencies (@ai-hero/sandcastle, tsx, zod) were NOT removed from package.json."
+    return 0
   fi
+  clean_install_devdeps
+}
+
+clean_remove_scripts() {
+  local REMOVED_SCRIPTS
   if [[ -f package.json ]]; then
     REMOVED_SCRIPTS="$(clean_npm_scripts "package.json")" || CLEAN_FAILED=1
     if [[ -n "$REMOVED_SCRIPTS" ]]; then
       info "removed npm scripts:$REMOVED_SCRIPTS"
     fi
   fi
+}
+
+clean_trim_dockerignore() {
+  local DI_STATUS
   DI_STATUS="$(clean_dockerignore ".dockerignore" $(dockerignore_entries root))" || CLEAN_FAILED=1
   case "$DI_STATUS" in
     removed)  info "removed .dockerignore (it only held installer-added entries)" ;;
     trimmed)  info "stripped installer-added entries from .dockerignore (your own lines are kept)" ;;
   esac
+}
+
+clean_image_notice() {
+  local TAG
   for TAG in "$IMAGE" "$IMAGE_AFK"; do
     if have docker && docker image inspect "$TAG" >/dev/null 2>&1; then
       info "sandbox image left in place (outside this repo) — remove with: docker rmi $TAG"
     fi
   done
+}
+
+phase_clean() {
+  local CLEAN_FAILED
+  cd "$REPO" || die "cannot enter $REPO — check that it exists and is readable, then re-run bin/init-repo.sh --clean."
+  clean_confirm || return 0
+  info "Uninstalling the sandcastle scaffold from ${REPO}…"
+  CLEAN_FAILED=0
+  clean_remove_scaffold
+  shipmanifest_remove
+  clean_remove_devdeps
+  clean_remove_scripts
+  clean_trim_dockerignore
+  clean_image_notice
   info "host-side files (~/.pi, ~/.agents) are never touched."
   if [[ "$CLEAN_FAILED" -eq 1 ]]; then
     warn "uninstall finished WITH WARNINGS — see above (scaffold is gone; fix the remaining issue manually)"

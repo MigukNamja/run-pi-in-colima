@@ -65,7 +65,7 @@
         "loc": 6
       },
       "clean": {
-        "loc_per_fn": 38
+        "loc_per_fn": 14
       },
       "dockerignore": {
         "loc_per_fn": 25
