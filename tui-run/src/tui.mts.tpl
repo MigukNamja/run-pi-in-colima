@@ -256,13 +256,17 @@ const tsWarn = (line: string) => {
   console.error("  If the status line shows an auth/key error, the key may be expired, single-use (already consumed), or wrong-tagged.");
 };
 let tsPoller: ReturnType<typeof setTimeout> | undefined;
+let tsStatusSeen = false;
 const tsPoll = () => {
   tsPoller = undefined;
   let raw = "";
-  try { raw = readFileSync(TS_STATUS_FILE, "utf8").trim(); } catch { raw = ""; }
+  try { raw = readFileSync(TS_STATUS_FILE, "utf8").trim(); tsStatusSeen = true; } catch { raw = ""; }
   if (raw === "ok") return;
   if (raw.startsWith("degraded")) { tsWarn(raw); return; }
-  if (Date.now() < TS_WARN_DEADLINE) tsPoller = setTimeout(tsPoll, 1000);
+  if (Date.now() < TS_WARN_DEADLINE) { tsPoller = setTimeout(tsPoll, 1000); return; }
+  if (!tsStatusSeen) {
+    tsWarn("no status line ever appeared — the entrypoint wrote no status: TAILSCALE_AUTHKEY did not reach the container (absent from the store's forwards.env, or the image lacks tailscaled)");
+  }
 };
 try { rmSync(TS_STATUS_FILE, { force: true }); } catch {  }
 tsPoll();
