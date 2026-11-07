@@ -1,0 +1,75 @@
+name: quality-gate
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DO_NOT_TRACK: "1"
+  REPOWISE_VERSION: "0.60.1"
+
+jobs:
+  health-ratchet:
+    name: repowise health ratchet (worsened)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the pinned ratchet
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --disable-pip-version-check "repowise==$REPOWISE_VERSION"
+          repowise --version
+          repowise telemetry disable || true
+
+      - name: Resolve the change range
+        id: range
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          revspec=""
+          if [ -n "$BASE_REF" ] && git rev-parse --verify --quiet "origin/$BASE_REF" >/dev/null 2>&1; then
+            revspec="origin/$BASE_REF...HEAD"
+          elif [ -n "$PUSH_BEFORE" ] \
+            && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            revspec="$PUSH_BEFORE..HEAD"
+          elif git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+            revspec="origin/main...HEAD"
+          fi
+          printf 'revspec=%s\n' "$revspec" >> "$GITHUB_OUTPUT"
+          printf 'gating range: %s\n' "${revspec:-<nothing to compare>}"
+
+      - name: Health ratchet
+        if: steps.range.outputs.revspec != ''
+        run: |
+          set -euo pipefail
+          repowise health check "${{ steps.range.outputs.revspec }}" \
+            --fail-on worsened \
+            --fail-at high \
+            --format github
+
+      - name: No range to compare
+        if: steps.range.outputs.revspec == ''
+        run: |
+          printf 'No base revision resolved (fresh repository or force-push). Nothing to ratchet; the pre-merge run on the pull request is the gate.\n'
