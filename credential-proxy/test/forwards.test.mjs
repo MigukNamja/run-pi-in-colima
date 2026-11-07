@@ -256,7 +256,7 @@ test("planEnv: the real host manifest parses into a full delete list without ech
 test("planEnv: static contract — both runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", () => {
   for (const [file, plan, envLine] of [
     [".sandcastle/tui.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
-    ["bin/lib/tpl/tui.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    ["tui-run/src/tui.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
     [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
   ]) {
     const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");

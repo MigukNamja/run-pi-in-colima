@@ -40,8 +40,9 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
 
 const FORK_SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
 const HERDR_SRC_NAMES = ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"];
+const TUI_RUN_SRC = resolve(ROOT, "tui-run", "src");
 
-function fixtureInstallerSkeleton({ dropSrc } = {}) {
+function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
   const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-"));
   const bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
@@ -49,6 +50,9 @@ function fixtureInstallerSkeleton({ dropSrc } = {}) {
   mkdirSync(join(sdir, "herdr", "src"), { recursive: true });
   for (const name of HERDR_SRC_NAMES) cpSync(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
   if (dropSrc) rmSync(join(sdir, "herdr", "src", dropSrc));
+  mkdirSync(join(sdir, "tui-run", "src"), { recursive: true });
+  cpSync(join(TUI_RUN_SRC, "tui.mts.tpl"), join(sdir, "tui-run", "src", "tui.mts.tpl"));
+  if (dropTui) rmSync(join(sdir, "tui-run", "src", dropTui));
   mkdirSync(join(sdir, ".sandcastle", ".pi", "extensions"), { recursive: true });
   cpSync(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
   return sdir;
@@ -88,6 +92,12 @@ const readBucket = (txt, key) => {
 test("#128: tui.mts renders with the derived model/thinking/image and the no-inheritance guards", () => {
   const { dir, home } = fixtureRepo();
   try {
+    const slice = readFileSync(MODULE, "utf8");
+    assert.ok(
+      slice.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'),
+      "the interactive render must read the runner's folder source (ADR-0030) — tui-run/src/tui.mts.tpl is the tracked production source",
+    );
+    assert.ok(!slice.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const tui = readFileSync(join(dir, ".sandcastle", "tui.mts"), "utf8");
@@ -160,33 +170,35 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 });
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
-  const { dir, home } = fixtureRepo();
-  const sdir = fixtureInstallerSkeleton({ dropSrc: "herdr-broker.mjs" });
-  try {
-    const script = [
-      "set -euo pipefail",
-      `cd ${JSON.stringify(dir)}`,
-      'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
-      'info() { :; }',
-      'warn() { :; }',
-      `SCRIPT_DIR=${JSON.stringify(join(sdir, "bin"))}`,
-      `HOME=${JSON.stringify(home)}`,
-      `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
-      `THINKING=${JSON.stringify(THINKING)}`,
-      `IMAGE=${JSON.stringify(IMAGE)}`,
-      `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
-      'NPM_EXTENSIONS=()',
-      'LOOSE_EXTENSIONS=()',
-      'PI_CONFIG_FILES=()',
-      `source ${JSON.stringify(MODULE)}`,
-      'phase_interactive_scaffold',
-    ].join("\n");
-    const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
-    assert.notEqual(r.status, 0, "a missing template must die, not render garbage");
-    assert.match(r.stderr, /ERROR: /, "the refusal must carry the host die() banner");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(sdir, { recursive: true, force: true });
+  for (const drop of [{ dropSrc: "herdr-broker.mjs", what: "a herdr module" }, { dropTui: "tui.mts.tpl", what: "the runner folder source" }]) {
+    const { dir, home } = fixtureRepo();
+    const sdir = fixtureInstallerSkeleton(drop);
+    try {
+      const script = [
+        "set -euo pipefail",
+        `cd ${JSON.stringify(dir)}`,
+        'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
+        'info() { :; }',
+        'warn() { :; }',
+        `SCRIPT_DIR=${JSON.stringify(join(sdir, "bin"))}`,
+        `HOME=${JSON.stringify(home)}`,
+        `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
+        `THINKING=${JSON.stringify(THINKING)}`,
+        `IMAGE=${JSON.stringify(IMAGE)}`,
+        `PK_REQUIRED_LIST=${JSON.stringify(KEYS)}`,
+        'NPM_EXTENSIONS=()',
+        'LOOSE_EXTENSIONS=()',
+        'PI_CONFIG_FILES=()',
+        `source ${JSON.stringify(MODULE)}`,
+        'phase_interactive_scaffold',
+      ].join("\n");
+      const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+      assert.notEqual(r.status, 0, `a missing ${drop.what} must die, not render garbage`);
+      assert.match(r.stderr, /ERROR: /, "the refusal must carry the host die() banner");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(sdir, { recursive: true, force: true });
+    }
   }
 });
 

@@ -17,7 +17,7 @@ Facts that cross a container boundary and where they are currently declared:
 
 | Fact | Interactive seam | AFK seam |
 | --- | --- | --- |
-| Config mounts (models/advisor → staged config) | `bin/lib/tpl/tui.mts.tpl` (JS literals) | `bin/lib/parameterize.awk` (awk `print` literals, ~copy of the tpl block) |
+| Config mounts (models/advisor → staged config) | `tui-run/src/tui.mts.tpl` (JS literals) | `bin/lib/parameterize.awk` (awk `print` literals, ~copy of the tpl block) |
 | Staging dir `/home/agent/.sandcastle-config` | `tui.mts.tpl` (8×) + `Dockerfile.tpl` (mkdir/chown) | `Dockerfile.afk.tpl` (mkdir/chown) + `parameterize.awk` comment text |
 | Entrypoint bake (cp staged config → `$HOME/.pi/agent`) | `bin/lib/tpl/entrypoint.sh.tpl` (stage paths ×8, no render values — render_entrypoint passes none) | same template |
 | Outbox mount | — | `bin/lib/afkslice.sh` wiring heredoc (literal `-v` line) |
@@ -189,7 +189,7 @@ repo-relative locations but are not seam consumers and are outside the scan.
 
 **Enforcement artifact (the plant).** `test/seamcontract.test.mjs`. It sources
 `bin/lib/seamcontract.sh` for the expected values, then: (1) *negative scan* — the converted
-consumers (`bin/lib/tpl/tui.mts.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/Dockerfile.tpl`,
+consumers (`tui-run/src/tui.mts.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/Dockerfile.tpl`,
 `bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/parameterize.awk`, `bin/lib/afkslice.sh`)
 must carry no contract-owned literal outside a placeholder/reference — a re-declared mount path,
 staging dir, outbox path, or workspace prefix fails with a message naming

@@ -4,11 +4,11 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 
-const ROOT = join(import.meta.dirname, "..");
+const ROOT = join(import.meta.dirname, "..", "..");
 const tsxSkip = tsxSkipOption();
-const TPL = join(ROOT, "bin", "lib", "tpl", "tui.mts.tpl");
+const TPL = join(ROOT, "tui-run", "src", "tui.mts.tpl");
 const RENDERED = join(ROOT, ".sandcastle", "tui.mts");
 const TSX = join(ROOT, "node_modules", ".bin", "tsx");
 

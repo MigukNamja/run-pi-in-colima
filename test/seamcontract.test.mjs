@@ -68,7 +68,7 @@ test("#364: the render-value emitters emit exactly the NAME=VALUE pairs the plac
 
 test("#364: no converted consumer re-declares a contract-owned literal (negative scan)", () => {
   const consumers = [
-    "bin/lib/tpl/tui.mts.tpl",
+    "tui-run/src/tui.mts.tpl",
     "bin/lib/tpl/entrypoint.sh.tpl",
     "bin/lib/tpl/Dockerfile.tpl",
     "bin/lib/tpl/Dockerfile.afk.tpl",

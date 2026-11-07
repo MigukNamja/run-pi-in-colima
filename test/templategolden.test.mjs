@@ -11,6 +11,7 @@ const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "tpl");
 const FIXTURES = resolve(import.meta.dirname, "..", "test", "fixtures", "templates");
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 const HERDR_SRC = resolve(import.meta.dirname, "..", "herdr", "src");
+const TUI_RUN_SRC = resolve(import.meta.dirname, "..", "tui-run", "src");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -146,11 +147,11 @@ function seamValues(kind) {
   return r.stdout.split("\n").filter(Boolean);
 }
 
-test("tui.mts renders byte-identical to the heredoc generator's output (frozen values)", () => {
+test("tui.mts renders byte-identical to the heredoc generator's output (frozen values, folder source)", () => {
   const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
     .map((k) => `delete process.env.${k};`)
     .join("\n");
-  const { bytes, cleanup } = render(join(TPL_DIR, "tui.mts.tpl"), [
+  const { bytes, cleanup } = render(join(TUI_RUN_SRC, "tui.mts.tpl"), [
     `MODEL_REF=${MODEL_REF}`,
     `THINKING=${THINKING}`,
     `IMAGE=${IMAGE}`,
@@ -237,10 +238,10 @@ test("#244: every tmux client path grants the utf8 terminal feature (glyph corru
     ep.includes('set -as terminal-features ",*:utf8"'),
     "entrypoint.sh.tpl lost the server-side utf8 terminal feature — #244 glyph corruption returns",
   );
-  const tui = readFileSync(join(TPL_DIR, "tui.mts.tpl"), "utf8");
+  const tui = readFileSync(join(TUI_RUN_SRC, "tui.mts.tpl"), "utf8");
   assert.ok(
     tui.includes("tmux -L pi-work -u attach") && tui.includes("tmux -L pi-work -u new-session"),
-    "tui.mts.tpl wrap lost the client-side -u flag on a tmux invocation — #244 glyph corruption returns",
+    "tui-run/src/tui.mts.tpl wrap lost the client-side -u flag on a tmux invocation — #244 glyph corruption returns",
   );
   const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
   assert.ok(
@@ -250,8 +251,8 @@ test("#244: every tmux client path grants the utf8 terminal feature (glyph corru
 });
 
 test("#332: every herdr CLI invocation in tui.mts carries a timeout (wedged-CLI session-freeze regression guard)", () => {
-  const tui = readFileSync(join(TPL_DIR, "tui.mts.tpl"), "utf8");
-  assert.ok(tui.includes("const HERDR_CLI_TIMEOUT_MS = "), "the shared herdr CLI timeout constant must be defined in tui.mts.tpl");
+  const tui = readFileSync(join(TUI_RUN_SRC, "tui.mts.tpl"), "utf8");
+  assert.ok(tui.includes("const HERDR_CLI_TIMEOUT_MS = "), "the shared herdr CLI timeout constant must be defined in tui-run/src/tui.mts.tpl");
   const sites = tui.match(/spawnSync\("herdr"[^\n]*/g) ?? [];
   assert.ok(sites.length >= 2, `expected the startup probe and the ladder's herdrRun call site, found ${sites.length}`);
   for (const site of sites) {
@@ -357,15 +358,21 @@ test("#334/#357: the baked pi-work unset set equals the launcher's store-derived
 });
 
 test("every template file has a frozen golden (and vice versa)", () => {
-  const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
+  const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
     const g = t.replace(/\.tpl$/, ".golden");
     assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);
     assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
   }
-  const herdrFolderSources = ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"];
-  for (const s of herdrFolderSources) {
-    assert.ok(existsSync(join(HERDR_SRC, s)), `herdr folder source missing: herdr/src/${s} (ADR-0029)`);
-    assert.ok(existsSync(join(FIXTURES, `${s}.golden`)), `golden missing: ${s}.golden`);
+  const folderSources = [
+    [HERDR_SRC, "herdr-working.mjs", "herdr/src"],
+    [HERDR_SRC, "herdr-broker.mjs", "herdr/src"],
+    [HERDR_SRC, "herdr-ladder.mjs", "herdr/src"],
+    [TUI_RUN_SRC, "tui.mts.tpl", "tui-run/src"],
+  ];
+  for (const [srcDir, s, rel] of folderSources) {
+    const g = `${s.replace(/\.tpl$/, "")}.golden`;
+    assert.ok(existsSync(join(srcDir, s)), `folder source missing: ${rel}/${s} (ADR-0028/0030)`);
+    assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
   }
 });

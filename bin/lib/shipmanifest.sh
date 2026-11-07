@@ -29,6 +29,7 @@ RENDERED_SERVICE_MODULES=(
   "herdr-broker.mjs"
   "herdr-ladder.mjs"
   "herdr-working.mjs"
+  "tui.mts"
 )
 
 shipmanifest_afk_entries() {
@@ -49,6 +50,7 @@ shipmanifest_service_source() {
     proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
     afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
+    tui.mts) printf 'tui-run\n' ;;
     *) printf '.sandcastle\n' ;;
   esac
 }

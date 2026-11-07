@@ -55,7 +55,7 @@ test("the probe actually exercises tsx on a real TS file, not just node", () => 
 
 
 test("all five tsx-spawning suites consult the shared probe", () => {
-  for (const [f, ...dir] of [["attachgate", "test"], ["commitgate", "test"], ["copycode", "test"], ["herdrbroker", "herdr", "test"], ["skilltool", "test"]]) {
+  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "test"], ["copycode", "test"], ["herdrbroker", "herdr", "test"], ["skilltool", "test"]]) {
     const src = readFileSync(resolve(ROOT, ...dir, `${f}.test.mjs`), "utf8");
     assert.match(src, /tsx-runtime\.mjs/, `${f}.test.mjs must import the shared probe`);
     assert.match(src, /tsxSkipOption\(\)/, `${f}.test.mjs must compute the skip option through the probe`);
@@ -95,7 +95,7 @@ test("herdrbroker: exactly the two #115 tests are tagged — everything else is 
 });
 
 test("attachgate: tagged ⟺ the test drives the tsx spawn path — the byte-identity test runs regardless", () => {
-  const src = readFileSync(resolve(ROOT, "test", "attachgate.test.mjs"), "utf8");
+  const src = readFileSync(resolve(ROOT, "tui-run", "test", "attachgate.test.mjs"), "utf8");
   const blocks = src.split(/\n(?=test\(")/).slice(1);
   assert.ok(blocks.length >= 8, "parsed the test blocks");
   let taggedCount = 0;
