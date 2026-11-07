@@ -80,6 +80,33 @@ test("#132: a broken payload is caught by the gate (fail loud, not silent)", () 
   }
 });
 
+test("#400: the payload's navigator doc names exactly the tracked extension set — no undocumented joins, no stale rows", () => {
+  const doc = readFileSync(resolve(ROOT, "docs", "architecture", "scaffold-payload.md"), "utf8");
+  const ls = spawnSync("git", ["ls-files", ".sandcastle/.pi/extensions"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(ls.status, 0, `git ls-files failed: ${ls.stderr}`);
+  const tracked = ls.stdout.split("\n").filter(Boolean);
+  assert.ok(tracked.length > 0, "the extension scan must find tracked files — the payload set may not be empty");
+  for (const f of tracked) {
+    assert.ok(
+      doc.includes(f),
+      `${f}: a new extension cannot join the payload undocumented — name it in docs/architecture/scaffold-payload.md`,
+    );
+  }
+  const named = [
+    ...new Set(
+      [...doc.matchAll(/\.sandcastle\/\.pi\/extensions\/[\w.-]+(?:\/[\w.-]+)*/g)]
+        .filter((m) => doc[m.index + m[0].length] !== "/")
+        .map((m) => m[0]),
+    ),
+  ];
+  const stale = named.filter((n) => !tracked.includes(n));
+  assert.deepEqual(
+    stale,
+    [],
+    `docs/architecture/scaffold-payload.md names paths that are not tracked: ${stale.join(", ")} — remove the stale row(s)`,
+  );
+});
+
 test("#132: canary — node's type-stripping check path (tui.mts rides it)", () => {
   assert.equal(process.features.typescript, "strip", `node's typescript handling changed (got ${JSON.stringify(process.features.typescript)}) — re-probe the .mts check path before trusting this gate`);
   const dir = mkdtempSync(join(tmpdir(), "scaffoldjs-"));
