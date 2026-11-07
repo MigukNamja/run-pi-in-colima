@@ -3,7 +3,6 @@ logs
 worktrees
 outbox
 pi-sessions
-chief
 .image-build-hash
 .image-build-hash-afk
 .pi-state

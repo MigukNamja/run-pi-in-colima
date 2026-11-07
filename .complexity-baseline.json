@@ -10,7 +10,6 @@
       "afkslice": 7,
       "afksync": 0,
       "bootstrap-store": 1,
-      "chief": 3,
       "clean": 2,
       "dockerignore": 0,
       "envcheck": 0,
@@ -63,9 +62,6 @@
       },
       "bootstrap-store": {
         "loc": 6
-      },
-      "chief": {
-        "loc_per_fn": 20
       },
       "clean": {
         "loc_per_fn": 38
@@ -125,7 +121,7 @@
         "loc_per_fn": 19
       },
       "seamcontract": {
-        "loc_per_fn": 5
+        "loc_per_fn": 3
       },
       "secretgate": {
         "loc_per_fn": 7
@@ -201,18 +197,6 @@
       [
         "bootstrap-store",
         "storebootstrap"
-      ],
-      [
-        "chief",
-        "envcheck"
-      ],
-      [
-        "chief",
-        "imagebuild"
-      ],
-      [
-        "chief",
-        "seamcontract"
       ],
       [
         "clean",

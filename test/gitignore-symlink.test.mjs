@@ -39,7 +39,6 @@ const ENTRIES = new Map([
     "worktrees",
     "outbox",
     "pi-sessions",
-    "chief",
     "ssh",
   ]],
 ]);

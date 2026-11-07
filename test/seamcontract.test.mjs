@@ -33,12 +33,7 @@ test("#364: the contract's data emitters pin the seam values — one declaration
   assert.equal(seam("seam_sessions_rel"), ".sandcastle/pi-sessions");
   assert.equal(seam("seam_outbox_host_rel"), ".sandcastle/outbox");
   assert.equal(seam("seam_outbox_target"), "/home/agent/outbox");
-  assert.equal(seam("seam_chief_home"), "/home/chief");
-  assert.equal(seam("seam_chief_sessions_target"), "/sandcastle/pi-sessions");
   assert.equal(seam("seam_afk_excluded_forwards"), "TAILSCALE_AUTHKEY");
-  assert.equal(seam("seam_chief_required_forwards"), "TAILSCALE_AUTHKEY");
-  assert.equal(seam("seam_chief_static_env_names"),
-    "FM_BACKEND FM_HOME PI_CODING_AGENT_SESSION_DIR HERDR_ENV HERDR_BROKER_ADDR HERDR_BROKER_TOKEN CHIEF_PROXY_HOST CHIEF_PROXY_PORT CHIEF_DRIVER_TOKEN TAILSCALE_AUTHKEY CHIEF_FORCE_RESEED");
 });
 
 test("#364: the render-value emitters emit exactly the NAME=VALUE pairs the placeholders resolve", () => {
@@ -80,7 +75,6 @@ test("#364: no converted consumer re-declares a contract-owned literal (negative
     "bin/lib/parameterize.awk",
     "bin/lib/interactiveslice.sh",
     "bin/lib/afkslice.sh",
-    "bin/chief.sh",
   ];
   const owned = [
     "/home/agent/workspace",
@@ -89,14 +83,12 @@ test("#364: no converted consumer re-declares a contract-owned literal (negative
     ".sandcastle/advisor.json",
     ".sandcastle/outbox",
     "/home/agent/outbox",
-    "/home/chief",
-    "/sandcastle/pi-sessions",
   ];
   for (const f of consumers) {
     const content = readFileSync(resolve(ROOT, f), "utf8");
     for (const lit of owned) {
       assert.ok(!content.includes(lit),
-        `${f} re-declares the contract-owned literal "${lit}" — the value lives in bin/lib/seamcontract.sh; read it via the contract emitters (render values, wiring values, run args). If a NEW seam value is genuinely needed here, extend the contract first, then consume it.`);
+        `${f} re-declares the contract-owned literal "${lit}" — the value lives in bin/lib/seamcontract.sh; read it via the contract emitters (render values, wiring values). If a NEW seam value is genuinely needed here, extend the contract first, then consume it.`);
     }
   }
 });
@@ -111,54 +103,6 @@ test("#364: the contract's forward names are in the forwardable vocabulary (forw
   const names = m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
   for (const fwd of ["TAILSCALE_AUTHKEY"]) {
     assert.ok(names.includes(fwd),
-      `the contract's forward name ${fwd} is not in FORWARDABLE_NAMES (${names.join(", ")}) — the chief gate and the AFK exclude list must only name forwardable env vars`);
+      `the contract's forward name ${fwd} is not in FORWARDABLE_NAMES (${names.join(", ")}) — the AFK exclude list must only name forwardable env vars`);
   }
-});
-
-test("#364: seam_chief_run_args reproduces the frozen docker-run arg vector (byte-identity institutionalized)", () => {
-  const args = seamLines(
-    'seam_chief_run_args /repo chief sandcastle-chief:v9 chief-home 127.0.0.1 4242 tok drv 1 tsval',
-  );
-  assert.deepEqual(args, [
-    "-d",
-    "--name",
-    "chief",
-    "--restart",
-    "no",
-    "--log-driver",
-    "json-file",
-    "--log-opt",
-    "max-size=10m",
-    "--log-opt",
-    "max-file=3",
-    "-v",
-    "chief-home:/home/chief",
-    "-v",
-    "/repo/.sandcastle/pi-sessions:/sandcastle/pi-sessions:ro",
-    "-e",
-    "FM_BACKEND=herdr",
-    "-e",
-    "FM_HOME=/home/chief",
-    "-e",
-    "PI_CODING_AGENT_SESSION_DIR=/home/chief/pi-sessions",
-    "-e",
-    "HERDR_ENV=1",
-    "-e",
-    "HERDR_BROKER_ADDR=127.0.0.1:4242",
-    "-e",
-    "HERDR_BROKER_TOKEN=tok",
-    "-e",
-    "CHIEF_PROXY_HOST=127.0.0.1",
-    "-e",
-    "CHIEF_PROXY_PORT=4242",
-    "-e",
-    "CHIEF_DRIVER_TOKEN=drv",
-    "-e",
-    "TAILSCALE_AUTHKEY=tsval",
-    "-e",
-    "CHIEF_FORCE_RESEED=1",
-    "-v",
-    "/repo/.sandcastle/models.json:/home/chief/.pi/agent/models.json:ro",
-    "sandcastle-chief:v9",
-  ]);
 });

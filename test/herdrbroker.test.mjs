@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
-import { DEFAULT_MAX_BUFFER_BYTES as PROXY_DEFAULT_MAX_BUFFER_BYTES } from "../bin/lib/chief-proxy.mjs";
 
 const tsxSkip = tsxSkipOption();
 
@@ -700,11 +699,11 @@ test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic �
   }
 });
 
-test("#302: the inbound buffer cap is symmetric by construction — broker template and chief proxy ship the same default", async () => {
+test("#302: the inbound buffer cap default stays pinned — the broker ships 1 MiB pre-auth inbound buffering", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
     const mod = await import(shippedModule(dir));
-    assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, PROXY_DEFAULT_MAX_BUFFER_BYTES, "both relays cap pre-auth inbound buffering at the same default");
+    assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, 1024 * 1024, "the broker's default cap on pre-auth inbound buffering is 1 MiB");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

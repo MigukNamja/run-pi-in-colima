@@ -581,7 +581,7 @@ function readAllowlist(base = ROOT) {
   const end = src.indexOf("\n];", start);
   assert.ok(end > start, "the ALLOWLIST literal must close");
   const rules = new Function(`return ${src.slice(src.indexOf("[", start), end + 2)}`)();
-  assert.ok(rules.length >= 82, `allowlist data looks truncated: ${rules.length}`);
+  assert.ok(rules.length >= 78, `allowlist data looks truncated: ${rules.length}`);
   return rules;
 }
 
@@ -636,7 +636,7 @@ test("allowlist: the filter drops exactly the listed spans, never whole files", 
       [],
       "zero findings outside the allowlist on the committed tree",
     );
-    assert.ok(rules.length >= 82, "the allowlist data must survive the strip (it is the restore record)");
+    assert.ok(rules.length >= 78, "the allowlist data must survive the strip (it is the restore record)");
   } finally {
     dropWorktree(dir);
   }

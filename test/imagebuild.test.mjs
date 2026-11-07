@@ -604,7 +604,7 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
   assert.ok(/force=1/.test(body), "pi-state drift must force the cache-defeating path (a cached replay would keep the frozen install layer)");
 });
 
-test("#283: the five call sites delegate the decision to image_ensure with their own image shape", () => {
+test("#283: the four call sites delegate the decision to image_ensure with their own image shape", () => {
   const read = (p) => readFileSync(resolve(import.meta.dirname, "..", p), "utf8");
   assert.match(read("bin/lib/launcherlib.sh"),
     /image_ensure "\$IMG" "\$df" "\$epi" "\$hashf" "\$pistate" "\$REBUILD" ""/,
@@ -623,9 +623,6 @@ test("#283: the five call sites delegate the decision to image_ensure with their
   assert.match(read("bin/lib/afkslice.sh"),
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMAGE_AFK" "\$AFK_DF" \.sandcastle\/entrypoint\.sh "\$HASH_FILE_AFK" "\$PISTATE_AFK" 0/,
     "the AFK slice must delegate with the same state files as the launcher");
-  assert.match(read("bin/chief.sh"),
-    /IMAGE_BUILD_ARGS="\$\{CHIEF_BUILD_ARGS:-\}" IMAGE_SMOKE=chief_toolchain_smoke image_ensure "\$CHIEF_IMAGE" "\$CHIEF_DOCKERFILE" "" "\$CHIEF_HASH_FILE" "" 0/,
-    "chief must delegate with no entrypoint, no pi-state gate, its opt-in args passthrough, and its own toolchain smoke battery (#295)");
   assert.ok(!read("bin/lib/tpl/afk.sh.tpl").includes("image_build_maybe_forced"),
     "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
   assert.ok(!read("bin/lib/afkslice.sh").includes("image_build_maybe_forced"),
@@ -782,14 +779,14 @@ test("#283 image_ensure: an unknown IMAGE_SMOKE battery is an error, not a silen
   }
 });
 
-test("#283 image_ensure: no IMAGE_SMOKE runs no battery; empty pi-state skips the manifest machinery (chief shape)", () => {
+test("#283 image_ensure: no IMAGE_SMOKE runs no battery; empty pi-state skips the manifest machinery", () => {
   const dir = mkdtempSync(join(tmpdir(), "imagebuild-"));
   try {
     ensureFixture(dir);
     const r = run(dir, 'image_ensure img df "" hashf "" 0');
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(npxCalls(dir), ["npx --yes @ai-hero/sandcastle docker build-image --dockerfile df --image-name img"], "no hash file yet -> build");
-    assert.match(r.stdout, /wrote hashf \(next run skips the build\)\./, "no pi-state mention on the chief shape");
+    assert.match(r.stdout, /wrote hashf \(next run skips the build\)\./, "no pi-state machinery runs when pi-state is empty");
     assert.ok(!existsSync(join(dir, "pistate")), "an empty pi-state must write no manifest file");
     const r2 = run(dir, 'image_ensure img df "" hashf "" 0');
     assert.equal(r2.status, 0, r2.stderr);
