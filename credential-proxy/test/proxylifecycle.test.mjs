@@ -191,6 +191,21 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
   assert.ok(defaults.includes("timeout client 10m") && defaults.includes("timeout server 10m") && defaults.includes("timeout connect 10s"));
 });
 
+test("haproxyConfig: the upstream scheme chooses TLS and the upstream host chooses locality — never the stored local flag", () => {
+  const build = (upstream, local) => ({ version: 1, providers: { p: { upstream, port: 8081, apiKeyEnv: null, local } } });
+  const serverLineOf = (cfg) => cfg.split("\n").find((l) => l.includes("server upstream"));
+  let cfg = haproxyConfig(build("http://api.public.example/v1", true), {});
+  assert.ok(!/ssl/.test(serverLineOf(cfg)), "an http:// upstream stays plaintext even when the stored flag says local");
+  assert.ok(!cfg.includes("/health"), "locality follows the upstream host — a public host gets no local-only paths regardless of the flag");
+  cfg = haproxyConfig(build("https://host.docker.internal:8443/v1", false), {});
+  assert.ok(serverLineOf(cfg).includes("ssl verify required"), "an https:// upstream is dialled with TLS even when the stored flag says non-local");
+  assert.ok(serverLineOf(cfg).includes("sni str(host.docker.internal)"));
+  assert.ok(cfg.includes("!{ path_reg ^/health$ }"), "a local upstream host keeps the local-only GET admissions regardless of the flag");
+  cfg = haproxyConfig(build("https://api.public.example/v1", "false"), {});
+  assert.ok(serverLineOf(cfg).includes("ssl verify required"), "even a truthy garbage flag value cannot downgrade a public https upstream to plaintext — the scheme decides");
+  assert.ok(!cfg.includes("/health"));
+});
+
 test("haproxyConfig: missing key value refuses before generation", () => {
   const store = deriveStoreFromModels(FIXTURE_MODELS);
   assert.throws(() => haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real" }), /needs a non-empty KAPITSA_API_KEY/);
@@ -365,6 +380,18 @@ test("loadStore/loadKeys: refusal shapes", () => {
     assert.throws(() => loadStore(dir), /version-1 provider store/);
     writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 80 } } }));
     assert.throws(() => loadStore(dir), /invalid port/);
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, local: "false" } } }));
+    assert.throws(() => loadStore(dir), /local must be true or false \(got "false"\)/, "a stringy boolean is a refusal, never a truthy transport switch");
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, apiKeyEnv: "1BAD NAME" } } }));
+    assert.throws(() => loadStore(dir), /apiKeyEnv must be a NAME-shaped env identifier or null \(got "1BAD NAME"\)/);
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, apiKeyEnv: "" } } }));
+    assert.throws(() => loadStore(dir), /apiKeyEnv/);
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "ftp://x/v1", port: 8081 } } }));
+    assert.throws(() => loadStore(dir), /http:\/\/ or https:\/\//);
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "not a url at all", port: 8081 } } }));
+    assert.throws(() => loadStore(dir), /is not a valid URL/, "a malformed upstream refuses at load as ProxyConfigError, not a raw TypeError at config generation");
+    writeFileSync(join(dir, "providers.json"), JSON.stringify({ version: 1, providers: { a: { upstream: "https://x/v1", port: 8081, local: true, apiKeyEnv: "OK_NAME_1" } } }));
+    assert.equal(loadStore(dir).providers.a.local, true, "a bare boolean local and a NAME-shaped apiKeyEnv load clean");
     assert.throws(() => loadKeys(dir), /no provider key file at .*provider-keys\.env — run bin\/migrate-proxy-stage1\.sh/);
     const keysFile = join(dir, "provider-keys.env");
     writeFileSync(keysFile, "K=v\n", { mode: 0o644 });

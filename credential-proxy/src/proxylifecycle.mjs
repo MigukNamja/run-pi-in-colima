@@ -17,6 +17,7 @@ export const DEFAULT_PORT_BASE = 8081;
 export const REAP_MIN_AGE_MS = 15 * 60_000;
 const STATE_PROBE_FMT = "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} err={{.State.Error}}";
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "host.docker.internal"]);
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function resolveStoreDir(explicit) {
   return explicit || process.env.RPI_PROXY_STORE_DIR || DEFAULT_STORE_DIR;
@@ -146,8 +147,25 @@ export function loadStore(storeDir) {
     if (typeof entry?.upstream !== "string" || !entry.upstream) {
       throw new ProxyConfigError(`${file}: provider '${name}' has no upstream`);
     }
+    let upstreamUrl;
+    try {
+      upstreamUrl = new URL(entry.upstream);
+    } catch {
+      throw new ProxyConfigError(`${file}: provider '${name}' upstream '${entry.upstream}' is not a valid URL`);
+    }
+    if (upstreamUrl.protocol !== "https:" && upstreamUrl.protocol !== "http:") {
+      throw new ProxyConfigError(`${file}: provider '${name}' upstream must be an http:// or https:// URL (got '${upstreamUrl.protocol}')`);
+    }
     if (!Number.isInteger(entry?.port) || entry.port < 1024 || entry.port > 65535) {
       throw new ProxyConfigError(`${file}: provider '${name}' has an invalid port`);
+    }
+    if (entry.local !== undefined && typeof entry.local !== "boolean") {
+      throw new ProxyConfigError(`${file}: provider '${name}' local must be true or false (got ${JSON.stringify(entry.local)}) — bare booleans in providers.json; the upstream scheme chooses TLS, this flag does not`);
+    }
+    if (entry.apiKeyEnv !== undefined && entry.apiKeyEnv !== null) {
+      if (typeof entry.apiKeyEnv !== "string" || !ENV_NAME_RE.test(entry.apiKeyEnv)) {
+        throw new ProxyConfigError(`${file}: provider '${name}' apiKeyEnv must be a NAME-shaped env identifier or null (got ${JSON.stringify(entry.apiKeyEnv)}) — it becomes a \${NAME} placeholder in the generated config and an --env-file variable name`);
+      }
     }
   }
   return doc;
@@ -188,11 +206,15 @@ export function haproxyConfig(store, keys) {
   lines.push("  timeout server 10m");
   for (const [name, entry] of Object.entries(store.providers)) {
     const upstream = new URL(entry.upstream);
+    if (upstream.protocol !== "https:" && upstream.protocol !== "http:") {
+      throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}')`);
+    }
     const upstreamHost = upstream.hostname;
     const upstreamPort = upstream.port || (upstream.protocol === "https:" ? "443" : "80");
     const hostHeaderValue = upstream.port ? `${upstreamHost}:${upstream.port}` : upstreamHost;
     const listenName = `p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-    const getPaths = entry.local ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS;
+    const local = isLocalUpstream(entry.upstream);
+    const getPaths = local ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS;
     lines.push("");
     lines.push(`listen ${listenName}`);
     lines.push(`  bind *:${entry.port}`);
@@ -218,7 +240,7 @@ export function haproxyConfig(store, keys) {
       lines.push("  http-request del-header Authorization");
       lines.push("  http-request del-header x-api-key");
     }
-    if (entry.local) {
+    if (upstream.protocol !== "https:") {
       lines.push(`  server upstream ${upstreamHost}:${upstreamPort}`);
     } else {
       lines.push(`  server upstream ${upstreamHost}:${upstreamPort} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${upstreamHost})`);
