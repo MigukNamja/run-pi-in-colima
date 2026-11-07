@@ -55,7 +55,7 @@ test("the probe actually exercises tsx on a real TS file, not just node", () => 
 
 
 test("all five tsx-spawning suites consult the shared probe", () => {
-  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "test"], ["copycode", "test"], ["herdrbroker", "herdr", "test"], ["skilltool", "test"]]) {
+  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "comment-gate", "test"], ["copycode", "test"], ["herdrbroker", "herdr", "test"], ["skilltool", "test"]]) {
     const src = readFileSync(resolve(ROOT, ...dir, `${f}.test.mjs`), "utf8");
     assert.match(src, /tsx-runtime\.mjs/, `${f}.test.mjs must import the shared probe`);
     assert.match(src, /tsxSkipOption\(\)/, `${f}.test.mjs must compute the skip option through the probe`);
@@ -63,7 +63,7 @@ test("all five tsx-spawning suites consult the shared probe", () => {
 });
 
 test("commitgate: all thirteen classification tests are tagged — every one spawns a tsx child", () => {
-  const src = readFileSync(resolve(ROOT, "test", "commitgate.test.mjs"), "utf8");
+  const src = readFileSync(resolve(ROOT, "comment-gate", "test", "commitgate.test.mjs"), "utf8");
   const tests = src.match(/^test\(/gm)?.length ?? 0;
   assert.equal(tests, 13, "the file's whole surface is tsx-classification tests");
   assert.equal((src.match(/\{ skip: tsxSkip \}/g) ?? []).length, 13, "all thirteen tagged");

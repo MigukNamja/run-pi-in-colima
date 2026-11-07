@@ -3,7 +3,7 @@
  * backtick, param, arith) with a heredoc line-queue, tracking word starts so
  * `#` lands as a comment only where the shell would read it as one. Detection
  * rules are pinned differentially against `bash -n` in
- * test/nocomments.test.mjs.
+ * comment-gate/test/nocomments.test.mjs.
  */
 
 import { pushLineComment, pushShebang } from "./spans.mjs";

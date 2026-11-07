@@ -3,7 +3,7 @@
  * (with ${} recursion), and regex literals (previous-significant-token
  * heuristic) are tracked; `/**` opens a kept doc block, any other `/*` a
  * finding, `//` a finding, a line-1 `#!` a shebang. Detection rules are
- * pinned differentially against `node --check` in test/nocomments.test.mjs.
+ * pinned differentially against `node --check` in comment-gate/test/nocomments.test.mjs.
  */
 
 import { isLexSpace, isLexWordChar, pushBlockComment, pushLineComment, pushShebang, regexAllowedAfter, tokenScan } from "./spans.mjs";

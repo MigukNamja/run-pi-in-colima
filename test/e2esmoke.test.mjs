@@ -441,8 +441,8 @@ test("isolation: the npm-test glob cannot pick up the e2e tree, and no .test.mjs
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.equal(
     pkg.scripts.test,
-    'node --test "test/*.test.mjs" "credential-proxy/test/*.test.mjs" "afk-run/test/*.test.mjs" "herdr/test/*.test.mjs" "tui-run/test/*.test.mjs" "vmguard/test/*.test.mjs"',
-    "explicit globs only — the e2e tree stays unswept (this file is the e2e tree's offline sentinel) and each service folder (ADR-0024) joins by name",
+    'node --test "test/*.test.mjs" "credential-proxy/test/*.test.mjs" "afk-run/test/*.test.mjs" "herdr/test/*.test.mjs" "tui-run/test/*.test.mjs" "vmguard/test/*.test.mjs" "comment-gate/test/*.test.mjs"',
+    "explicit globs only — the e2e tree stays unswept (this file is the e2e tree's offline sentinel) and each service folder (ADR-0024) joins by name, as does the host-only gate folder (#422)",
   );
   const e2e = readdirSync(join(ROOT, "test", "e2e"));
   assert.ok(!e2e.some((f) => f.endsWith(".test.mjs")), `no offline-suite tests inside test/e2e (found: ${e2e})`);

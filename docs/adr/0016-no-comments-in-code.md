@@ -42,7 +42,7 @@ language. Rationale moves to commit messages, `GLOSSARY.md`, and
 
 **Scope.** In scope: `js` (js/mjs/cjs/jsx/ts/mts/cts/tsx), `sh`, `py`, `awk`,
 `yaml`, `Dockerfile*`, including `*.tpl` templates (rendered output inherits
-the policy). Out of scope (single-owner list in `bin/lib/nocomments.mjs`):
+the policy). Out of scope (single-owner list in `comment-gate/src/nocomments.mjs`):
 `.md`, `.json`, `.golden`, `test/golden/`, `test/fixtures/`, dotignore files,
 `.env*`, `*.toml`, lockfiles, coverage, logs, and binaries. Extensionless
 files (e.g. `.githooks/pre-commit` itself) are out of scope by the same
@@ -55,10 +55,10 @@ comment lines are legacy: they fade as files are touched, and re-adding a
 moved comment line IS flagged (it is a new line). Whole-file modes exist for
 audits (`check [--all | files]`, `fix --dry-run`), not for the gate.
 
-**The tool.** `bin/lib/nocomments.mjs` — node stdlib only, offline, no
+**The tool.** `comment-gate/src/nocomments.mjs` — node stdlib only, offline, no
 tokens. Per-language lexers, each rule pinned by differential fixtures
 against the real interpreter (bash `-n` verdicts, awk syntax errors, node
-`--check`, python3 `tokenize`/`ast`) in `test/nocomments.test.mjs`:
+`--check`, python3 `tokenize`/`ast`) in `comment-gate/test/nocomments.test.mjs`:
 
 - sh/awk: `#` starts a comment only at word start (after whitespace or a
   shell metachar) and outside quotes/heredocs — `foo=bar#baz`, `$#`,
@@ -97,7 +97,7 @@ long rule. The list is data
 derived from the pilot's verified arm (intersection of the fixed scanner's
 findings on main with the pruned arm's surviving comments), never hand-
 waved: a rule that stops matching the tree is a test failure
-(`test/nocomments.test.mjs` pins both the data and the filter's exactness,
+(`comment-gate/test/nocomments.test.mjs` pins both the data and the filter's exactness,
 and pins that fix's dry-run removal target is exactly the non-allowlisted
 span set).
 It is an analogue of the gitleaks `[[allowlists]]` doctrine: a scoped,
@@ -162,7 +162,7 @@ residue; string/template contents are structurally unreachable.
   banned `// @ts-ignore` should convert to the JSDoc form or restructure.
   `check` flags the `//` form (commit blocked); `fix` refuses the rewrite.
 - The gate's exclusion list and language map live in exactly one place
-  (`bin/lib/nocomments.mjs`); the hook and workflow call the tool and never
+  (`comment-gate/src/nocomments.mjs`); the hook and workflow call the tool and never
   re-derive them (#152).
 - The complexity baseline (`graphscan.py`, `*.sh` universe) is unaffected;
   the new module carries its own owner test via the coverage map.

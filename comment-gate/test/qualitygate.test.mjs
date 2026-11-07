@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "quality-gate.yml");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const PACKAGE = join(ROOT, "package.json");

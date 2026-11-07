@@ -4,7 +4,7 @@
  * base, whole-file reads the worktree), runs findings, and reports; fix
  * strips verified spans per file; scope prints the language map. The hook's
  * output contract — exact stdout/stderr strings and exit codes — is pinned
- * by test/commitgate.test.mjs and test/nocomments.test.mjs.
+ * by comment-gate/test/commitgate.test.mjs and comment-gate/test/nocomments.test.mjs.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";

@@ -31,8 +31,6 @@ const MAP = {
   "bin/lib/launchers.sh": { mode: "direct", owner: "launchersphase", note: "executes phase_launchers render+verify on fixture repos" },
   "bin/lib/modelsfile.sh": { mode: "direct", owner: "modelsfile", note: "executes phase_models_file write-or-discard on fixture models.json" },
   "bin/lib/nodedeps.sh": { mode: "direct", owner: "nodedeps", note: "executes nd_repair platform detection/repair" },
-  "bin/lib/nocomments.mjs": { mode: "direct", owner: "nocomments", note: "#277: differential lexer fixtures against real bash/awk/node/python3 (hash word-boundary, regex literals, strings, heredocs, block scalars), staged/index scoping, fix fail-safes (#275 refusals)" },
-  "bin/lib/nocomments": { mode: "direct", owner: "nocomments", note: "#407: the gate's single-purpose modules (spans/lang/git/scanners/allowlist/findings/fix/commands) behind the thin entry; the owner suite covers the package through the entry's differential fixtures and hook e2e" },
   "bin/lib/parameterize.awk": { mode: "direct", owner: "parameterize", note: "executes the awk pass over stock main.mts fixtures" },
   "bin/lib/pimirror.sh": { mode: "direct", owner: "pimirror", note: "executes the mirror refresh with a faked docker CLI" },
   "bin/lib/providerkeys.sh": { mode: "direct", owner: "providerkeys", note: "executes pk_parse/pk_model_ref over fixture models.json" },
@@ -53,23 +51,25 @@ const MAP = {
   "bin/afk-doctor.sh": { mode: "direct", owner: "afkdoctor", tracerBlind: true, note: "#355: state-machine tests over stubbed launchctl/crontab/probe shims (#317 tracer-blind: the tests spawn bash from fixture-tree cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
   "bin/report.sh": { mode: "direct", owner: "report", note: "#423: one run writes the code-health and tests+coverage reports; stubbed repowise/npm/bashcov pin the pass/fail/skip mapping, --only narrowing, the stamped output directory and its collision suffix" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
+  "comment-gate/src/nocomments.mjs": { mode: "direct", owner: "comment-gate/test/nocomments", note: "#277: differential lexer fixtures against real bash/awk/node/python3 (hash word-boundary, regex literals, strings, heredocs, block scalars), staged/index scoping, fix fail-safes (#275 refusals); #422: relocated from bin/lib into the gate's own host-only folder" },
+  "comment-gate/src/nocomments": { mode: "direct", owner: "comment-gate/test/nocomments", note: "#407: the gate's single-purpose modules (spans/lang/git/scanners/allowlist/findings/fix/commands) behind the thin entry; #422: the owner suite covers the package through the entry's differential fixtures and hook e2e, from comment-gate/test/" },
 };
 
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
-    .filter((f) => f !== "tpl" && f !== "nocomments" && !f.startsWith("."))
+    .filter((f) => f !== "tpl" && !f.startsWith("."))
     .sort()
     .map((f) => `bin/lib/${f}`);
   const entrypoints = readdirSync(BIN)
     .filter((f) => f.endsWith(".sh"))
     .sort()
     .map((f) => `bin/${f}`);
-  const expected = [...libFiles, "bin/lib/tpl", "bin/lib/nocomments", ...entrypoints, "push.config.sh"].sort();
+  const expected = [...libFiles, "bin/lib/tpl", "comment-gate/src/nocomments.mjs", "comment-gate/src/nocomments", ...entrypoints, "push.config.sh"].sort();
   const mapped = Object.keys(MAP).sort();
   assert.deepEqual(
     mapped,
     expected,
-    "the map must cover exactly bin/lib/* + bin/lib/tpl + every bin/*.sh entrypoint + push.config.sh",
+    "the map must cover exactly bin/lib/* + bin/lib/tpl + the comment gate's host-only folder (#422) + every bin/*.sh entrypoint + push.config.sh",
   );
 });
 
@@ -109,13 +109,13 @@ test("#399 the navigator doc names exactly the mapped surface — every MAP key,
   const named = new Set(
     [...doc.matchAll(/`([^`\n]+)`/g)]
       .map((m) => m[1])
-      .filter((span) => /^bin\/\S+$/.test(span) || span === "push.config.sh")
+      .filter((span) => /^bin\/\S+$/.test(span) || /^comment-gate\/\S+$/.test(span) || span === "push.config.sh")
       .map((span) => (span.startsWith("bin/lib/tpl/") ? "bin/lib/tpl" : span)),
   );
   assert.deepEqual(
     [...named].sort(),
     Object.keys(MAP).sort(),
-    "docs/architecture/host-tree.md must name every MAP key (one row per module, full path in backticks) and no bin/-path that is not a MAP key — the navigator doc and the coverage census are one registry; add the row and the MAP entry in the same change",
+    "docs/architecture/host-tree.md must name every MAP key (one row per module, full path in backticks) and no bin/ or comment-gate/ path that is not a MAP key — the navigator doc and the coverage census are one registry; add the row and the MAP entry in the same change",
   );
 });
 

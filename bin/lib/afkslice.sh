@@ -187,7 +187,7 @@ afkslice_verify_main_imports() {
 
 afkslice_strip_comments() {
   local main="$1"
-  node "$SCRIPT_DIR/lib/nocomments.mjs" fix "$main" \
+  node "$SCRIPT_DIR/../comment-gate/src/nocomments.mjs" fix "$main" \
     || { rm -rf "$AFK_TMP"; die "comment-strip post-pass (#279, ADR-0016) refused $main — the generated artifact must be comment-free (rationale lives in afkslice.sh, not in the emission); resolve the refusal above, then re-run bin/init-repo.sh."; }
 }
 

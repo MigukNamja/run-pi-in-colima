@@ -33,4 +33,4 @@ jobs:
             echo "::warning::comment-gate: no diffable base ($BASE) - this push is NOT comment-gated; open a PR or rebase onto the default branch"
             exit 0
           fi
-          node bin/lib/nocomments.mjs check --base "$BASE"
+          node comment-gate/src/nocomments.mjs check --base "$BASE"

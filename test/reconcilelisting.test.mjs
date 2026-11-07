@@ -126,7 +126,7 @@ test("the listing exists, is executable, parses as bash, and carries no comments
   assert.ok(statSync(LIST).mode & 0o111, "must be executable");
   const r = spawnSync("bash", ["-n", LIST], { encoding: "utf8" });
   assert.equal(r.status, 0, `bash -n must pass: ${r.stderr}`);
-  const noC = spawnSync("node", [join(ROOT, "bin", "lib", "nocomments.mjs"), "check", LIST], { encoding: "utf8" });
+  const noC = spawnSync("node", [join(ROOT, "comment-gate", "src", "nocomments.mjs"), "check", LIST], { encoding: "utf8" });
   assert.equal(noC.status, 0, `nocomments gate must pass: ${noC.stdout}${noC.stderr}`);
 });
 

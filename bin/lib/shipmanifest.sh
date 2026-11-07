@@ -26,6 +26,10 @@ AFK_MODULES_SHIPPED=(
   "vmguard.mjs"
 )
 
+HOST_ONLY_FOLDERS=(
+  "comment-gate"
+)
+
 RENDERED_SERVICE_MODULES=(
   "herdr-broker.mjs"
   "herdr-broker-auth.mjs"
@@ -58,6 +62,10 @@ shipmanifest_rendered_entries() {
 shipmanifest_service_entries() {
   shipmanifest_afk_entries
   shipmanifest_rendered_entries
+}
+
+shipmanifest_host_only_folders() {
+  printf '%s\n' ${HOST_ONLY_FOLDERS[@]+"${HOST_ONLY_FOLDERS[@]}"}
 }
 
 shipmanifest_service_source() {

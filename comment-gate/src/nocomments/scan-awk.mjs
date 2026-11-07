@@ -3,7 +3,7 @@
  * word starts, and regex literals (`/.../` allowed only where the previous
  * significant token permits — a keyword, a `)`, or a string — never after a
  * number or a closing bracket). Pinned differentially against real awk in
- * test/nocomments.test.mjs.
+ * comment-gate/test/nocomments.test.mjs.
  */
 
 import { isLexWordChar, pushLineComment, pushShebang, regexAllowedAfter, tokenScan } from "./spans.mjs";

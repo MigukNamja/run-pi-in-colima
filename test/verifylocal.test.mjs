@@ -39,9 +39,9 @@ function withTempRepo(fn) {
   g("config", "user.email", "test@example.com");
   g("config", "user.name", "Test");
   g("config", "commit.gpgsign", "false");
-  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  cpSync(join(ROOT, "bin", "lib", "nocomments.mjs"), join(dir, "bin", "lib", "nocomments.mjs"));
-  cpSync(join(ROOT, "bin", "lib", "nocomments"), join(dir, "bin", "lib", "nocomments"), { recursive: true });
+  mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+  cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
+  cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");

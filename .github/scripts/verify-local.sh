@@ -115,7 +115,7 @@ find_repowise() {
 }
 
 step_comments() {
-  node bin/lib/nocomments.mjs check --base "$BASE"
+  node comment-gate/src/nocomments.mjs check --base "$BASE"
 }
 
 step_secrets() {

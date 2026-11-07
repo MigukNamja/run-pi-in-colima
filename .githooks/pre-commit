@@ -77,10 +77,10 @@ fi
 # hook) and before the exec below (that line replaces this process).
 # Fail-closed: a missing node or script blocks the commit rather than
 # passing it.
-NO_SCRIPT="$(git rev-parse --show-toplevel)/bin/lib/nocomments.mjs"
+NO_SCRIPT="$(git rev-parse --show-toplevel)/comment-gate/src/nocomments.mjs"
 NO_NODE="$(command -v node || true)"
 if [ -z "$NO_NODE" ] || [ ! -f "$NO_SCRIPT" ]; then
-  echo "nocomments-gate: agentic commit blocked — node or bin/lib/nocomments.mjs is missing." >&2
+  echo "nocomments-gate: agentic commit blocked — node or comment-gate/src/nocomments.mjs is missing." >&2
   echo "  Install node (>=20) and retry; do not bypass this gate." >&2
   exit 1
 fi

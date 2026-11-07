@@ -36,6 +36,7 @@ function tracked(pattern) {
 const modules = () => ship("shipmanifest_service_entries");
 const folderOf = (module) => ship(`shipmanifest_service_source ${module}`)[0];
 const serviceFolders = () => [...new Set(modules().map(folderOf).filter((f) => f !== ".sandcastle"))].sort();
+const hostOnlyFolders = () => ship("shipmanifest_host_only_folders");
 
 function renderFolderSource(source, values) {
   const dir = mkdtempSync(join(tmpdir(), "servicefolder-render-"));
@@ -100,6 +101,82 @@ test("every service folder named by the ship manifest exists, owns its sources a
       suites.length >= 1,
       `${folder}/test/ holds no tracked *.test.mjs — a service's suites move with its sources into test/ (ADR-0028); a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
     );
+  }
+});
+
+test("every host-only folder named by the ship manifest exists with the folder shape, and is asserted absent from every payload expectation — present in the tree, installer-private, ships nowhere (ADR-0034: a directory-scale gate relocates to its own folder once the category exists)", () => {
+  const folders = hostOnlyFolders();
+  assert.ok(
+    folders.length >= 1,
+    "the host-only declaration is exercised — comment-gate/ is the folder the category exists for (#422)",
+  );
+  const shippedNames = new Set(modules().map(stripTpl));
+  for (const folder of folders) {
+    assert.ok(existsSync(join(ROOT, folder)), `${folder} is declared host-only but does not exist — the manifest and the tree disagree`);
+    assert.ok(
+      !serviceFolders().includes(folder),
+      `${folder} is declared host-only yet shipmanifest_service_source also maps shipped modules to it — a folder is one kind, never both`,
+    );
+    const readme = join(folder, "README.md");
+    assert.ok(
+      existsSync(join(ROOT, readme)),
+      `${readme} is the folder contract (ADR-0031) — a host-only folder is census-pinned to the same five-section shape. Recipe: ${GUIDE}`,
+    );
+    const text = readFileSync(join(ROOT, readme), "utf8");
+    for (const section of CONTRACT_SECTIONS) {
+      assert.ok(
+        text.includes(section),
+        `${readme} is missing the "${section}" section — the contract shape is five sections (ADR-0031). Recipe: ${GUIDE}`,
+      );
+    }
+    const positions = CONTRACT_SECTIONS.map((section) => text.indexOf(section));
+    assert.ok(
+      positions[0] < positions[1] && positions[1] < positions[2],
+      `${readme} carries ${INTERFACE_SECTION} outside its ruled place between "## What crosses the seam" and "## Invariants" (ADR-0031)`,
+    );
+    const iface = text.slice(text.indexOf(INTERFACE_SECTION), text.indexOf("\n## ", text.indexOf(INTERFACE_SECTION) + 1));
+    for (const demand of ["check", "fix", "scope", "--staged", "--base", "--json", "--dry-run", "--all", "0", "1", "2"]) {
+      assert.ok(
+        iface.includes(demand),
+        `${readme}'s ${INTERFACE_SECTION} section does not name "${demand}" — the gate's modes, flags and exit codes are the contract's interface (ADR-0031)`,
+      );
+    }
+    for (const sub of ["src", "test"]) {
+      assert.ok(
+        existsSync(join(ROOT, folder, sub)),
+        `${folder}/${sub}/ is missing — the folder shape is src/ + test/ + README.md (ADR-0028). Recipe: ${GUIDE}`,
+      );
+    }
+    const suites = tracked(`${folder}/test/*.test.mjs`);
+    assert.ok(
+      suites.length >= 1,
+      `${folder}/test/ holds no tracked *.test.mjs — the folder's suites move with its sources (ADR-0028); a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
+    );
+    for (const module of modules()) {
+      assert.notEqual(
+        folderOf(module),
+        folder,
+        `${module} maps to ${folder} through shipmanifest_service_source, but the folder is declared host-only — ships-nowhere means the payload mapping never names it`,
+      );
+    }
+    for (const entry of ship("shipmanifest_entries")) {
+      assert.ok(
+        !entry.startsWith(`${folder}/`),
+        `SHIPMANIFEST_ENTRIES names ${entry} inside host-only folder ${folder} — installer-private means the ship list never touches it`,
+      );
+    }
+    for (const f of readdirSync(join(ROOT, folder, "src"))) {
+      const name = stripTpl(f);
+      assert.ok(
+        !shippedNames.has(name),
+        `${folder}/src/${f} shares its module name with a shipped module (${name}) — the payload census would read it as a rendered twin`,
+      );
+      assert.equal(
+        tracked(`.sandcastle/${name}`).length,
+        0,
+        `${folder}/src/${name} must have no .sandcastle/ rendered twin — host-only means the payload tree never carries it`,
+      );
+    }
   }
 });
 

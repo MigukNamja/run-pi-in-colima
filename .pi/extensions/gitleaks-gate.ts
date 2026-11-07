@@ -34,7 +34,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** Commands that will create a commit from the index/incoming content.
- *  Named exports exist for the classification suite (test/commitgate.test.mjs);
+ *  Named exports exist for the classification suite (comment-gate/test/commitgate.test.mjs);
  *  pi loads only the default factory. */
 export const CREATES_COMMIT = [
 	/\bgit\b[^|;&]*\scommit\b/,
@@ -196,7 +196,7 @@ export function classifyHookFailure(
 			kind: "banned-comments",
 			lead: "gitleaks gate: commit blocked — the comment gate found banned comment syntax on lines this commit adds.",
 			headline,
-			fix: "Fix: strip the banned comment(s) — rationale belongs in the commit message, GLOSSARY.md, or docs/adr/. A kept-form comment is restored only via the gate's pinned allowlist (bin/lib/nocomments.mjs); never bypass the gate.",
+			fix: "Fix: strip the banned comment(s) — rationale belongs in the commit message, GLOSSARY.md, or docs/adr/. A kept-form comment is restored only via the gate's pinned allowlist (comment-gate/src/nocomments.mjs); never bypass the gate.",
 		};
 	}
 	if (/leaks found: [1-9]\d*/.test(raw) || /(^|\n)\s*(Finding|RuleID|Fingerprint):/.test(raw)) {

@@ -2,7 +2,7 @@
  * scan-py.mjs — Python detection via the real tokenizer: `python3 -c` with a
  * tokenize-based probe program reports comment tokens (line, column); the
  * shebang on line 1 is re-classified here. The probe is the differential
- * oracle for every other language in test/nocomments.test.mjs.
+ * oracle for every other language in comment-gate/test/nocomments.test.mjs.
  */
 
 import { spawnSync } from "node:child_process";

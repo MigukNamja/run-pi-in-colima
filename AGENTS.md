@@ -42,12 +42,12 @@ It is **not** independent verification — same commands, same machine, same ope
 
 ## Code comments
 
-Do not create code comments. Rationale lives in commit messages, `GLOSSARY.md`, and `docs/adr/` — not next to the code, where it rots and burns read tokens (#273/#275). Policy and rationale: `docs/adr/0016-no-comments-in-code.md`; the deterministic gate is `bin/lib/nocomments.mjs` (offline, stdlib-only).
+Do not create code comments. Rationale lives in commit messages, `GLOSSARY.md`, and `docs/adr/` — not next to the code, where it rots and burns read tokens (#273/#275). Policy and rationale: `docs/adr/0016-no-comments-in-code.md`; the deterministic gate is `comment-gate/src/nocomments.mjs` (#422, its own folder with the contract, suites and wiring inventory; offline, stdlib-only).
 
 - **Kept forms**: JSDoc `/** ... */` (including `/** Seam: ... */` test headers), shebangs, Dockerfile `# syntax=`/`# escape=` parser directives, and the `uses: owner/action@<sha> # vX.Y.Z` version pins in workflows. Everything else — `//`, non-doc `/* */`, `#` prose — is banned in js/ts/sh/py/awk/yaml/Dockerfile (and `*.tpl` templates).
 - **Enforcement**: the pre-commit hook runs `check --staged` for agentic commits (same `PI_CODING_AGENT` early-exit as the gitleaks gate; manual terminal commits exempt; `comment-gate.yml` carries the same command for CI, and the local floor is the `--strict` comment step in `.githooks/pre-push`, ADR-0033). Only **added/changed lines** are judged — the ~10k legacy comment lines fade as files get touched; re-adding a moved comment line is flagged.
 - **Allowlist**: the phase-2 strip's restored load-bearing comments (usage headers, pinned markers — issue #278) are tolerated by a content-pinned allowlist inside the module, applied in every check mode and in fix's span selection; header rules carry a sha256 pin so any drift re-flags the lines. Restoring a comment means adding it there, never bypassing the gate.
-- **Cleanup** is `node bin/lib/nocomments.mjs fix --dry-run <files>` then `fix` — a reviewed convenience with parser-verified rewrites, never the enforcement. If a file needs `@ts-*` directives kept or a rewrite the verifier refuses, handle it by hand.
+- **Cleanup** is `node comment-gate/src/nocomments.mjs fix --dry-run <files>` then `fix` — a reviewed convenience with parser-verified rewrites, never the enforcement. If a file needs `@ts-*` directives kept or a rewrite the verifier refuses, handle it by hand.
 - Comments that would explain a decision: put the why in the commit message; put the vocabulary in `GLOSSARY.md`; put the trade-off in an ADR.
 
 ## Agent skills

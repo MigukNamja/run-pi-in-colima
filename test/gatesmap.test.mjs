@@ -108,7 +108,7 @@ test("every hook, workflow and npm gate script is named, and every name resolves
 
 test("every repo path the doc names is tracked, and every gate row names a swept owning suite", () => {
   const text = doc();
-  const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/"];
+  const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/", "comment-gate/"];
   const exact = ["package.json", "AGENTS.md", ".gitleaks.toml"];
   for (const token of new Set(backticked(text, "[\\.A-Za-z0-9_/-]+"))) {
     const isPath = prefixes.some((p) => token.startsWith(p)) || exact.includes(token);
@@ -125,7 +125,7 @@ test("every repo path the doc names is tracked, and every gate row names a swept
     });
   for (const cells of gateRows()) {
     const suite = cells[cells.length - 1];
-    const paths = backticked(suite, "test/[A-Za-z0-9_./-]+\\.test\\.mjs");
+    const paths = backticked(suite, "(?:[A-Za-z0-9_-]+/)?test/[A-Za-z0-9_./-]+\\.test\\.mjs");
     if (suite.includes("no in-repo suite")) {
       assert.equal(paths.length, 0, `a row claiming "no in-repo suite" names one anyway: ${suite}`);
       continue;

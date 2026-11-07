@@ -3,18 +3,18 @@
  * nocomments.mjs — the no-comments policy gate (ADR-0016), module-owned.
  *
  * Seam: AGENTS.md "Code comments" + docs/adr/0016-no-comments-in-code.md.
- * Wired into .githooks/pre-commit (behind the same PI_CODING_AGENT marker as
- * the gitleaks gate; pre-merge-commit exec's pre-commit, so merges inherit
- * it) and backstopped by .github/workflows/comment-gate.yml. Manual terminal
- * commits are exempt by the same doctrine as the commit gate; CI is the
- * floor. Installer-PRIVATE: never shipped to provisioned repos, never a
- * SHIPMANIFEST_ENTRIES member (the bin/lib/shipmanifest.sh precedent) — the
- * coverage map (test/libcoveragemap.test.mjs) pins this module's owner test.
+ * Installer-PRIVATE: present in the tree, never shipped to provisioned
+ * repos, never a SHIPMANIFEST_ENTRIES member (bin/lib/shipmanifest.sh's
+ * host-only census). Who calls this at which layer is the folder contract's
+ * business — comment-gate/README.md carries the enforcement layers, and
+ * docs/architecture/gates.md (row "comments") the inventory of all of them.
+ * The coverage map (test/libcoveragemap.test.mjs) pins this module's owner
+ * test at comment-gate/test/nocomments.test.mjs.
  *
  * This file is the thin CLI entry and the contract path: argument dispatch,
  * usage text, and the exit codes (0 clean, 1 findings/failure, 2 usage or
  * internal error). One responsibility per module lives beside it in
- * bin/lib/nocomments/:
+ * comment-gate/src/nocomments/:
  *   io.mjs            exit-code contract, stdout writes, usage/failure text
  *   spans.mjs         text measurement, span emitters shared by the lexers
  *   lang.mjs          the single-owner language map, exclusions, resolveLang
@@ -37,24 +37,13 @@
  * `/* ... *​/`, `#` — is a finding. Rationale lives in commit messages,
  * GLOSSARY.md, and docs/adr/.
  *
- * Modes (exit 0 clean, 1 findings/failure, 2 usage or internal error):
- *   check [--staged | --base <ref>] [--json] [files...] [--all]
- *     --staged   findings only on lines added in the staged diff; content is
- *                read from the INDEX (git cat-file :path), never the working
- *                tree — partial staging reports what is actually committed.
- *     --base REF findings only on lines added since merge-base(REF, HEAD).
- *     no flag    whole-file check over the named files, or --all tracked.
- *   fix [--dry-run] [--all | files...]
- *     strips banned comments in place: full-line comment lines are removed,
- *     trailing comments are cut with the line re-trimmed; JSDoc, shebangs,
- *     and directive comments survive. Verified per language before writing
- *     (see Safety); any verification failure restores the original bytes.
- *   scope
- *     prints the language resolution for every tracked in-scope file — the
- *     single-owner visibility for the language map and exclusions (lang.mjs).
+ * Modes (check / fix / scope), their flags and the exit codes (0 clean,
+ * 1 findings/failure, 2 usage or internal error) live in the folder
+ * contract's `## Interface` section — comment-gate/README.md.
  *
  * Detection rules (each pinned empirically against the real interpreter in
- * test/nocomments.test.mjs — the differential fixtures ARE the spec):
+ * comment-gate/test/nocomments.test.mjs — the differential fixtures ARE the
+ * spec):
  *   sh/awk   `#` starts a comment only at word start (after space/tab/newline
  *            or a shell metachar |&;()<>) and outside quotes/heredocs. So
  *            foo=bar#baz, $# , ${v#p} , ${v/#p/r} , and $((16#ff)) are

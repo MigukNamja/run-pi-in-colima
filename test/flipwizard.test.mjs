@@ -13,7 +13,7 @@ test("the flip wizard exists, is executable, parses as bash, and carries no comm
   assert.ok(statSync(FLIP).mode & 0o111, "must be executable");
   const r = spawnSync("bash", ["-n", FLIP], { encoding: "utf8" });
   assert.equal(r.status, 0, `bash -n must pass: ${r.stderr}`);
-  const noC = spawnSync("node", [join(ROOT, "bin", "lib", "nocomments.mjs"), "check", FLIP], { encoding: "utf8" });
+  const noC = spawnSync("node", [join(ROOT, "comment-gate", "src", "nocomments.mjs"), "check", FLIP], { encoding: "utf8" });
   assert.equal(noC.status, 0, `nocomments gate must pass: ${noC.stdout}${noC.stderr}`);
 });
 

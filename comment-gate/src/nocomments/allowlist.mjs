@@ -10,7 +10,7 @@
  * span; a finding matches only when its normalized length equals the rule
  * (clip reconstruction is deterministic), so no prefix family can grow
  * under a long rule. Applied in every check mode and in fix span selection;
- * the owner test pins the data against the live tree (test/nocomments.test.mjs).
+ * the owner test pins the data against the live tree (comment-gate/test/nocomments.test.mjs).
  */
 
 import { createHash } from "node:crypto";

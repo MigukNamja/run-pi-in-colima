@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 
 const tsxSkip = tsxSkipOption();
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const EXTENSION = resolve(ROOT, ".pi", "extensions", "gitleaks-gate.ts");
 
 function classify(...commands) {
@@ -178,7 +178,7 @@ test("banned comments get the comment gate's remediation (#299)", { skip: tsxSki
   assert.match(v.headline, /move the text into the commit message/);
   assert.match(v.fix, /strip the banned comment/);
   assert.match(v.fix, /commit message, GLOSSARY\.md, or docs\/adr\//);
-  assert.match(v.fix, /pinned allowlist \(bin\/lib\/nocomments\.mjs\)/, "kept-form comments restore only via the pinned allowlist");
+  assert.match(v.fix, /pinned allowlist \(comment-gate\/src\/nocomments\.mjs\)/, "kept-form comments restore only via the pinned allowlist");
   assert.ok(!v.fix.includes("[[allowlists]]"), "the secret-scan remediation must not appear");
 });
 
@@ -207,10 +207,10 @@ test("verbose gitleaks reports are classified by their finding fields too", { sk
 });
 
 test("a missing node reaches the hook's own output as the headline, unlabeled (#299)", { skip: tsxSkip }, () => {
-  const v = classifyFailure(1, "", "nocomments-gate: agentic commit blocked — node or bin/lib/nocomments.mjs is missing.\n  Install node (>=20) and retry; do not bypass this gate.\n");
+  const v = classifyFailure(1, "", "nocomments-gate: agentic commit blocked — node or comment-gate/src/nocomments.mjs is missing.\n  Install node (>=20) and retry; do not bypass this gate.\n");
   assert.equal(v.kind, "other");
   assert.match(v.lead, /pre-commit hook failed \(exit 1\)/);
-  assert.match(v.headline, /node or bin\/lib\/nocomments\.mjs is missing/);
+  assert.match(v.headline, /node or comment-gate\/src\/nocomments\.mjs is missing/);
   assert.match(v.headline, /Install node \(>=20\) and retry/);
   assert.ok(!v.fix.includes("[[allowlists]]"), "the secret-scan remediation must not appear");
   assert.ok(!v.fix.includes("gitleaks"), "the gitleaks install remediation must not appear");

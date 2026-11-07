@@ -1,5 +1,5 @@
 /**
- * Seam: the no-comments policy gate, bin/lib/nocomments.mjs (issue #277,
+ * Seam: the no-comments policy gate, comment-gate/src/nocomments.mjs (issue #277,
  * ADR-0016). The hook (.githooks/pre-commit, behind the PI_CODING_AGENT
  * marker) and the CI backstop (.github/workflows/comment-gate.yml) both call
  * this module's check --staged; this suite is its owner test and the spec.
@@ -21,9 +21,9 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 
-const ROOT = join(import.meta.dirname, "..");
-const TOOL = join(ROOT, "bin", "lib", "nocomments.mjs");
-const PKG = join(ROOT, "bin", "lib", "nocomments");
+const ROOT = join(import.meta.dirname, "..", "..");
+const TOOL = join(ROOT, "comment-gate", "src", "nocomments.mjs");
+const PKG = join(ROOT, "comment-gate", "src", "nocomments");
 
 function scratch(name, text) {
   const dir = join(tmpdir(), `nocomments-test-${process.pid}`);
@@ -457,7 +457,7 @@ test("scope: language resolution honors the single-owner exclusion list", () => 
   assert.equal(r.status, 0);
   const lines = r.stdout.split("\n").filter(Boolean);
   const map = new Map(lines.map((l) => [l.split("\t")[1], l.split("\t")[0]]));
-  assert.ok(map.get("bin/lib/nocomments.mjs") === "js", "the tool itself is in scope");
+  assert.ok(map.get("comment-gate/src/nocomments.mjs") === "js", "the tool itself is in scope");
   assert.ok(![...map.keys()].some((p) => p.endsWith(".md") || p.endsWith(".json")), "docs/data excluded");
   assert.ok(![...map.keys()].some((p) => p.startsWith("test/golden/") || p.startsWith("test/fixtures/")), "golden/fixtures excluded");
   assert.ok(![...map.keys()].some((p) => /(^|\/)\.env/.test(p)), ".env* excluded");
@@ -492,10 +492,10 @@ function withHookSandbox(fn) {
   g("add", "-A");
   g("commit", "-q", "-m", "base");
   const stub = join(dir, ".stub-bin");
-  mkdirSync(join(dir, "bin", "lib", "nocomments"), { recursive: true });
+  mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(stub, { recursive: true });
-  copyFileSync(TOOL, join(dir, "bin", "lib", "nocomments.mjs"));
-  for (const f of readdirSync(PKG)) copyFileSync(join(PKG, f), join(dir, "bin", "lib", "nocomments", f));
+  copyFileSync(TOOL, join(dir, "comment-gate", "src", "nocomments.mjs"));
+  for (const f of readdirSync(PKG)) copyFileSync(join(PKG, f), join(dir, "comment-gate", "src", "nocomments", f));
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nif [ \"$1\" = version ]; then echo stub-gitleaks; exit 0; fi\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
   try {
     return fn(dir, g, stub);
@@ -577,7 +577,7 @@ test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (order
 /** ----- allowlist (issue #278): the phase-2 strip's restored load-bearing set ----- */
 
 function readAllowlist(base = ROOT) {
-  const candidates = [join(base, "bin", "lib", "nocomments", "allowlist.mjs"), join(base, "bin", "lib", "nocomments.mjs")];
+  const candidates = [join(base, "comment-gate", "src", "nocomments", "allowlist.mjs"), join(base, "comment-gate", "src", "nocomments.mjs")];
   const path = candidates.find((p) => existsSync(p));
   assert.ok(path, "the allowlist must live in the package or the entry module");
   const src = readFileSync(path, "utf8");
