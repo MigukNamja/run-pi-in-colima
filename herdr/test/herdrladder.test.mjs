@@ -5,8 +5,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-ladder.mjs.tpl");
-const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-ladder.mjs");
+const TPL = resolve(import.meta.dirname, "..", "src", "herdr-ladder.mjs");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-ladder.mjs");
 const PANE = "pane-ladder";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,8 +17,8 @@ function shippedModule(dir) {
   return p;
 }
 
-test("shipped module exists live, byte-identical to the installer template", () => {
-  assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(TPL)), "the live .sandcastle copy must be the template's exact bytes");
+test("shipped module exists live, byte-identical to the herdr folder source", () => {
+  assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(TPL)), "the live .sandcastle copy must be herdr/src/herdr-ladder.mjs's exact bytes");
 });
 
 function harness({ marker = null } = {}) {

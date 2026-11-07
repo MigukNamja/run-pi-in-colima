@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
-const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.mts.tpl");
+const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
 
 for (const [name, src] of [
   ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")],

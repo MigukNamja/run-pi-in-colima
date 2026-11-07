@@ -16,7 +16,7 @@ This map is the navigator's entry point into the architecture: every service and
 | 3 | **Interactive sandbox container** | The TUI slice (ADR-0001): image `sandcastle:<repo>` rendered from `bin/lib/tpl/Dockerfile.tpl`. Full QoL image — pi, gh, the baked npm extensions, the scaffold's `.pi/` payload, tailscale (userspace), the baked credential helper. Driven by a human through `bin/tui.sh`. | The interactive pi session; its ephemeral tailnet node. |
 | 4 | **AFK sandbox container** | The headless slice (ADR-0001, ADR-0003): image `sandcastle:<repo>-afk` rendered from `bin/lib/tpl/Dockerfile.afk.tpl`. Pruned stock posture — pi, gh, the credential helper, nothing else; no tailscale, no extensions; CMD `sleep infinity`. Driven by `bin/afk.sh`'s queue loop. | One ticket per session; the `afk/staging` branch inside the rw-mounted host tree. |
 | 5 | **Model proxy (llmproxy)** | The per-run HAProxy sidecar (`.sandcastle/proxylifecycle.mjs` + `forwards.mjs`, tracked sources in `credential-proxy/src/`) plus the host-side store. Injects the host's copied provider set so provider keys never enter a sandbox. | Model-vendor egress for every sandbox run; the store's forwards chain (ADR-0020/0021/0024/0028). |
-| 6 | **herdr** | The Mac-side TUI pane supervisor. Its in-container client is the repo-owned fork extension (`.sandcastle/.pi/extensions/herdr-agent-state.ts`, transport-only diff vs official); host-side, the narrow broker accepts its reports. | Pane lifecycle, agent rows, restore semantics (ADR-0005). |
+| 6 | **herdr** | The Mac-side TUI pane supervisor. Its in-container client is the repo-owned fork extension (`.sandcastle/.pi/extensions/herdr-agent-state.ts`, transport-only diff vs official); host-side, the narrow broker accepts its reports. | Pane lifecycle, agent rows, restore semantics (ADR-0005); folder `herdr/` — `src/` (broker, ladder, bridge), `test/`, the seam-4 contract README (ADR-0029). |
 | 7 | **GitHub** | Issues API and git over HTTPS — the only outbound services besides the model vendors (which sandboxes reach only through the model proxy). | The tracker and the remote history. |
 
 ## The code trees
@@ -27,8 +27,8 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 |------|-------|---------------|-------|
 | **Host tree** | `bin/` + `bin/lib/` | Mac host | Everything a human or launcher executes: launchers, installer, gates, build/freshness, doctor, store writers, the ship manifest. The launchers are *rendered from* `bin/lib/tpl/` at provision — never provisioned as sources (ADR-0004: launchers live in `bin/`, not `.sandcastle/`). |
 | **Scaffold tree** | `.sandcastle/` | Both sides | The provisioned plumbing (`--clean` removes it wholesale). Host-side runner code the launchers execute: `main.mts`, `tui.mts`, `afkqueue.mjs`, `afksync.mjs`, `afklock.mjs`, `forwards.mjs`, `proxylifecycle.mjs`, `herdr-broker.mjs`, `herdr-ladder.mjs`, `herdr-working.mjs`. Container-side payload the images bake: `entrypoint.sh` (rendered from `bin/lib/tpl/entrypoint.sh.tpl`) and the `.pi/` tree (extensions — including the repo-owned herdr fork — and agent context). Tracked files here are sources or pinned rendered copies (the regeneration-parity and template-golden suites pin them); rendered Dockerfiles, `models.json`, logs and state are untracked. |
-| **Image inputs** | `bin/lib/tpl/` | Mac host → baked into images | The committed audit sources for the sandbox images (`bin/lib/tpl/Dockerfile.tpl`, `bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/tui.mts.tpl`, `bin/lib/tpl/tui.sh.tpl`, `bin/lib/tpl/afk.sh.tpl`, `bin/lib/tpl/herdr-*.mjs.tpl`). The rendered Dockerfiles also COPY the tracked scaffold payload (`.sandcastle/entrypoint.sh`, `.sandcastle/.pi/`) at build time. |
-| **Service folder** | `credential-proxy/`, `afk-run/` | Mac host → rendered into `.sandcastle/` | One folder per service, internally split into `src/` (tracked production sources), `test/` (their suites) and a root `README.md` (the service contract) — ADR-0028. `credential-proxy/`: `src/proxylifecycle.mjs`, `src/forwards.mjs`, `test/*.test.mjs`, the seam-3 contract. `afk-run/`: the AFK runner's host-side loop (`src/afkqueue.mjs`, `src/afksync.mjs`, `src/afklock.mjs`), `test/*.test.mjs`, the runner contract (ADR-0027). `bin/lib/shipmanifest.sh` (`shipmanifest_afk_source`) maps each module to its folder; `bin/lib/afkslice.sh` appends `src/` when it locates the source, and the rendered `.sandcastle/` copies are pinned byte-identical (`test/servicefolder.test.mjs`). Recipe for the next folder: `docs/specs/service-relocation.md` (ADR-0024/0028). |
+| **Image inputs** | `bin/lib/tpl/` | Mac host → baked into images | The committed audit sources for the sandbox images (`bin/lib/tpl/Dockerfile.tpl`, `bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/tui.mts.tpl`, `bin/lib/tpl/tui.sh.tpl`, `bin/lib/tpl/afk.sh.tpl`). The rendered Dockerfiles also COPY the tracked scaffold payload (`.sandcastle/entrypoint.sh`, `.sandcastle/.pi/`) at build time. |
+| **Service folder** | `credential-proxy/`, `afk-run/`, `herdr/` | Mac host → rendered into `.sandcastle/` | One folder per service, internally split into `src/` (tracked production sources), `test/` (their suites) and a root `README.md` (the service contract) — ADR-0028. `credential-proxy/`: `src/proxylifecycle.mjs`, `src/forwards.mjs`, `test/*.test.mjs`, the seam-3 contract. `afk-run/`: the AFK runner's host-side loop (`src/afkqueue.mjs`, `src/afksync.mjs`, `src/afklock.mjs`), `test/*.test.mjs`, the runner contract (ADR-0027). `herdr/`: the herdr pane service's host-side reporting plane (`src/herdr-broker.mjs`, `src/herdr-ladder.mjs`, `src/herdr-working.mjs` — rendered into `.sandcastle/` by `bin/lib/interactiveslice.sh`'s render step, not the AFK ship copy), `test/*.test.mjs`, the seam-4 contract (ADR-0029). `bin/lib/shipmanifest.sh` (`shipmanifest_service_source`, with a branch per folder) maps each module to its folder; the AFK slice appends `src/` when it locates the source, and the rendered `.sandcastle/` copies are pinned byte-identical (`test/servicefolder.test.mjs`). Recipe for the next folder: `docs/specs/service-relocation.md` (ADR-0024/0028). |
 
 ## The seams
 
@@ -104,30 +104,7 @@ HTTP(S) model traffic for the host's whole copied provider set flows through the
 
 ### 4. Sandboxes ↔ herdr
 
-#### What crosses the seam
-
-- **lifecycle reports only:** `pane.report_agent` / `pane.release_agent` frames (the two-method allowlist), authenticated by the per-run channel token. The container dials colima's pinned gateway (`192.168.5.2:<port>`, gvproxy NATs it to host loopback); the narrow broker binds `127.0.0.1` on an ephemeral port inside the TUI runner process.
-- **the channel marker:** `.sandcastle/channel-state` on the shared bind mount — `dead <ts>` on the second consecutive failed dial, `ok <ts>` on the first successful redial; the one cross-boundary signal a dead channel can still emit.
-- **restore semantics:** the restore argv (`docker start` + `docker exec` + `pi --session <in-container path>`) plus the host-side `agent_session` metadata — broker-owned (dual-path session mapping, ADR-0005).
-- **delivery:** `HERDR_BROKER_ADDR` + `HERDR_BROKER_TOKEN` ride the launch env — per-run, never persisted.
-- **debug (opt-in):** `HERDR_FORK_DEBUG` names a file on the shared bind mount; unset, not one byte is written.
-
-#### Invariants
-
-- Never raw `herdr.sock` in the container, never socat passthrough, never `0.0.0.0`/LAN binds, never persistent secrets (ADR-0005's standing scope boundary).
-- The in-container client is the repo-owned fork, transport-only vs the official herdr integration: endpoint substitution, hello auth, session-ref strip, channel marker, opt-in debug log — nothing else (`.sandcastle/.pi/extensions/herdr-agent-state.ts`).
-- The broker owns pane state: forced rewrites of `pane`/`source`/`agent`, forward-time `seq` rewrite, the fork-side + broker-side double strip of session/resume metadata — identity forgery, cross-pane reports and metadata smuggling are structurally impossible.
-- A recovered broker rebinds the fork's exact baked addr:port (recovery rebind); the removal-keyed watchdog ends the listener at confirmed container removal.
-
-#### Error modes
-
-- Dead channel → marker `dead` → the degraded ladder engages (scrape tier); on recovery, quiescent handover back to the broker tier.
-- A herdr restart kills the TUI and its panes — the next run is fresh (per-run token rotation is structural, not procedural).
-- Supervisor restart → the in-container restore leg relaunches the conversation.
-
-#### Index
-
-ADR 0005; spec `docs/specs/secure-herdr-channel.md`. Tests: `test/herdrbroker.test.mjs`, `test/herdrladder.test.mjs`, `test/herdrrestore.test.mjs`, `test/herdrrelease.test.mjs`, `test/herdrworking.test.mjs`, `test/herdrdocs.test.mjs`. Code sides: host `.sandcastle/tui.mts` + `.sandcastle/herdr-broker.mjs` + `.sandcastle/herdr-ladder.mjs` + `.sandcastle/herdr-working.mjs` (rendered from `bin/lib/tpl/herdr-*.mjs.tpl`, executed in the TUI runner process); container `.sandcastle/.pi/extensions/herdr-agent-state.ts` (baked into the interactive image).
+The herdr pane service's host-side reporting plane (the narrow broker, the degraded ladder, the session-freshness bridge — `.sandcastle/herdr-broker.mjs`, `.sandcastle/herdr-ladder.mjs`, `.sandcastle/herdr-working.mjs`, rendered from `herdr/src/`) lives in the `herdr/` folder (ADR-0029): its contract — what crosses, invariants, error modes, index — is `herdr/README.md`; ADR-0005; spec `docs/specs/secure-herdr-channel.md`.
 
 ### 5. Sandboxes → GitHub
 

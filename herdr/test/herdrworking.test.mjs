@@ -5,10 +5,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-working.mjs");
-const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
-const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-working.mjs.tpl");
-const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-working.mjs");
+const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
+const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "src", "herdr-working.mjs");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.mts.tpl");
 
 function shippedModule(dir) {
   const p = join(dir, "herdr-working.mjs");
@@ -29,12 +29,12 @@ function sessionFixture(dir, files) {
   return sdir;
 }
 
-test("shipped module exists live, byte-identical to the installer heredoc", () => {
+test("shipped module exists live, byte-identical to the herdr folder source", () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   try {
     const shipped = readFileSync(shippedModule(dir), "utf8");
     const live = readFileSync(LIVE_MODULE, "utf8");
-    assert.equal(live, shipped, "live .sandcastle/herdr-working.mjs must stay byte-identical to the installer heredoc");
+    assert.equal(live, shipped, "live .sandcastle/herdr-working.mjs must stay byte-identical to herdr/src/herdr-working.mjs");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -87,7 +87,7 @@ test("M12: detection works from a non-repo-root cwd (module resolves its own dir
   }
 });
 
-test("tui.mts (live + heredoc) uses the module; the buggy inline logic is gone", () => {
+test("tui.mts (live + folder source) uses the module; the buggy inline logic is gone", () => {
   const live = readFileSync(LIVE_TUI, "utf8");
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");
   for (const [name, src] of [["live tui.mts", live], ["tui.mts template", tpl]]) {

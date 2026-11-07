@@ -194,12 +194,12 @@ if grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null; then
 fi
 
 info "Writing .sandcastle/tui.mts (model=$MODEL_REF, thinking=$THINKING)…"
-render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/lib/tpl/herdr-working.mjs.tpl" \
-  || die "template render failed: .sandcastle/herdr-working.mjs (bin/lib/tpl/herdr-working.mjs.tpl missing or corrupt?)"
-render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/lib/tpl/herdr-broker.mjs.tpl" \
-  || die "template render failed: .sandcastle/herdr-broker.mjs (bin/lib/tpl/herdr-broker.mjs.tpl missing or corrupt?)"
-render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/lib/tpl/herdr-ladder.mjs.tpl" \
-  || die "template render failed: .sandcastle/herdr-ladder.mjs (bin/lib/tpl/herdr-ladder.mjs.tpl missing or corrupt?)"
+render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/../herdr/src/herdr-working.mjs" \
+  || die "template render failed: .sandcastle/herdr-working.mjs (herdr/src/herdr-working.mjs missing or corrupt?)"
+render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/../herdr/src/herdr-broker.mjs" \
+  || die "template render failed: .sandcastle/herdr-broker.mjs (herdr/src/herdr-broker.mjs missing or corrupt?)"
+render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/../herdr/src/herdr-ladder.mjs" \
+  || die "template render failed: .sandcastle/herdr-ladder.mjs (herdr/src/herdr-ladder.mjs missing or corrupt?)"
 TUI_GUARD_DELETES="$(for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do printf 'delete process.env.%s;\n' "$GK"; done)"
 render_template .sandcastle/tui.mts "$SCRIPT_DIR/lib/tpl/tui.mts.tpl" \
   "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \

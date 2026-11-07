@@ -25,7 +25,11 @@ AFK_MODULES_SHIPPED=(
   "forwards.mjs"
 )
 
-RENDERED_SERVICE_MODULES=()
+RENDERED_SERVICE_MODULES=(
+  "herdr-broker.mjs"
+  "herdr-ladder.mjs"
+  "herdr-working.mjs"
+)
 
 shipmanifest_afk_entries() {
   printf '%s\n' ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}
@@ -44,6 +48,7 @@ shipmanifest_service_source() {
   case "$1" in
     proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
     afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
+    herdr-*.mjs) printf 'herdr\n' ;;
     *) printf '.sandcastle\n' ;;
   esac
 }

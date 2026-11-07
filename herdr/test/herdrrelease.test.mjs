@@ -4,13 +4,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
+import { renderableModelsFiles } from "../../test/lib/modelsmodes.mjs";
 
-const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
-const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
-const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
-const TPL_TUI = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
-const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
+const INSTALLER = resolve(import.meta.dirname, "..", "..", "bin", "init-repo.sh");
+const PHASE = resolve(import.meta.dirname, "..", "..", "bin", "lib", "afkslice.sh");
+const TUI_SH = resolve(import.meta.dirname, "..", "..", "bin", "tui.sh");
+const TPL_TUI = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.sh.tpl");
+const LIB = resolve(import.meta.dirname, "..", "..", "bin", "lib", "herdrrelease.sh");
 
 function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), "herdrrelease-"));
@@ -167,7 +167,7 @@ test("real ctrl+c: SIGINT to the launcher's process group still releases (rc 130
 test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path unchanged", () => {
   const live = readFileSync(TUI_SH, "utf8");
   const tpl = readFileSync(TPL_TUI, "utf8");
-  const root = resolve(import.meta.dirname, "..");
+  const root = resolve(import.meta.dirname, "..", "..");
   const modelsFiles = renderableModelsFiles(root);
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
   for (const models of modelsFiles) {

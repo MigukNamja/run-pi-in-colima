@@ -66,7 +66,7 @@ test("#363: shipmanifest_afk_entries prints exactly the shipped AFK module set",
   }
 });
 
-test("#384: the rendered-slice module set has one definition in shipmanifest.sh and lands empty", () => {
+test("#384/#386: the rendered-slice module set has one definition in shipmanifest.sh and carries the herdr modules", () => {
   const src = readFileSync(MODULE, "utf8");
   const asrc = readFileSync(AFKSLICE, "utf8");
   const isrc = readFileSync(INTERACTIVE, "utf8");
@@ -74,43 +74,38 @@ test("#384: the rendered-slice module set has one definition in shipmanifest.sh 
   assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/shipmanifest.sh");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(asrc), "afkslice.sh must not define the rendered set — it consumes the authority");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(isrc), "interactiveslice.sh must not define the rendered set — it consumes the authority");
-  assert.match(
-    src,
-    /^RENDERED_SERVICE_MODULES=\(\)$/m,
-    "the rendered set lands empty — #386's herdr move populates it; a pre-populated set promises folders the tree does not have yet",
-  );
+  const block = src.match(/^RENDERED_SERVICE_MODULES=\(([\s\S]*?)^\)$/m);
+  assert.ok(block, "the rendered set must be a single closed array — a parser follows the same shape the manifest does");
+  const names = block[1].split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/"/g, ""));
+  assert.deepEqual(names, ["herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs"], "#386's herdr move populates the rendered set with exactly its three modules");
+  assert.equal(new Set(names).size, names.length, "no duplicate rendered names");
+  for (const n of names) assert.ok(!n.includes("/"), `${n}: rendered-set entries are module names, never paths`);
 });
 
-test("#384: shipmanifest_rendered_entries prints nothing while the set is empty", () => {
+test("#384/#386: shipmanifest_rendered_entries prints exactly the rendered set", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-rendered-"));
   try {
     const r = runModule({ cwd: dir, call: "shipmanifest_rendered_entries" });
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout.trim(), "", "an empty rendered set must answer no names — the union is then exactly the AFK set");
+    assert.deepEqual(
+      r.stdout.trim().split("\n"),
+      ["herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs"],
+      "the rendered set answers its names in authority order — servicefolder derives the folders from exactly this",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("#384: shipmanifest_service_entries is the union — the AFK five while the rendered set is empty, the rendered names appended once populated", () => {
+test("#384: shipmanifest_service_entries is the union — the AFK five plus the rendered set, appended in authority order", () => {
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-union-"));
   try {
     const r = runModule({ cwd: dir, call: "shipmanifest_service_entries" });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(
       r.stdout.trim().split("\n"),
-      EXPECTED_AFK_MODULES,
-      "with the rendered set empty the union is exactly the AFK set — an empty rendered set adds nothing",
-    );
-    const populated = runModule({
-      cwd: dir,
-      call: "RENDERED_SERVICE_MODULES=(herdr-broker.mjs herdr-ladder.mjs herdr-working.mjs); shipmanifest_service_entries",
-    });
-    assert.equal(populated.status, 0, populated.stderr);
-    assert.deepEqual(
-      populated.stdout.trim().split("\n"),
       [...EXPECTED_AFK_MODULES, "herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs"],
-      "populating the rendered set appends its names after the AFK set — #386 fills the one authority instead of adding a second enumeration",
+      "the union appends the rendered set after the AFK set — one authority per family, no second enumeration",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -122,13 +117,13 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
   try {
     const r = runModule({
       cwd: dir,
-      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs main.mts; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_service_source \"$m\")\"; done",
+      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs herdr-broker.mjs herdr-ladder.mjs herdr-working.mjs main.mts; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_service_source \"$m\")\"; done",
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       r.stdout,
-      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\nmain.mts .sandcastle\n",
-      "the AFK modules keep their ADR-0024/0027 answers through the general function; a plain scaffold module answers .sandcastle",
+      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\nherdr-broker.mjs herdr\nherdr-ladder.mjs herdr\nherdr-working.mjs herdr\nmain.mts .sandcastle\n",
+      "the AFK modules keep their ADR-0024/0027 answers through the general function; the rendered herdr modules answer their folder; a plain scaffold module answers .sandcastle",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -10,6 +10,7 @@ const SENTENCES = resolve(import.meta.dirname, "..", "bin", "lib", "sentences.sh
 const TPL_DIR = resolve(import.meta.dirname, "..", "bin", "lib", "tpl");
 const FIXTURES = resolve(import.meta.dirname, "..", "test", "fixtures", "templates");
 const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
+const HERDR_SRC = resolve(import.meta.dirname, "..", "herdr", "src");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -98,8 +99,8 @@ test("tui.sh renders byte-identical to the heredoc generator's output (#357: no 
   }
 });
 
-test("herdr-working.mjs renders byte-identical to the heredoc generator's output", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "herdr-working.mjs.tpl"));
+test("herdr-working.mjs renders byte-identical to the heredoc generator's output (folder source)", () => {
+  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-working.mjs"));
   try {
     assert.ok(bytes.equals(goldenBytes("herdr-working.mjs.golden")), "herdr-working.mjs render drifted");
   } finally {
@@ -107,8 +108,8 @@ test("herdr-working.mjs renders byte-identical to the heredoc generator's output
   }
 });
 
-test("herdr-broker.mjs renders byte-identical to the frozen golden (#65)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "herdr-broker.mjs.tpl"));
+test("herdr-broker.mjs renders byte-identical to the frozen golden (#65, folder source)", () => {
+  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-broker.mjs"));
   try {
     assert.ok(bytes.equals(goldenBytes("herdr-broker.mjs.golden")), "herdr-broker.mjs render drifted");
   } finally {
@@ -116,8 +117,8 @@ test("herdr-broker.mjs renders byte-identical to the frozen golden (#65)", () =>
   }
 });
 
-test("herdr-ladder.mjs renders byte-identical to the frozen golden (#67)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "herdr-ladder.mjs.tpl"));
+test("herdr-ladder.mjs renders byte-identical to the frozen golden (#67, folder source)", () => {
+  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-ladder.mjs"));
   try {
     assert.ok(bytes.equals(goldenBytes("herdr-ladder.mjs.golden")), "herdr-ladder.mjs render drifted");
     assert.ok(bytes.equals(readFileSync(join(LIVE, "herdr-ladder.mjs"))), "herdr-ladder.mjs render diverged from the live provisioned copy");
@@ -356,10 +357,15 @@ test("#334/#357: the baked pi-work unset set equals the launcher's store-derived
 });
 
 test("every template file has a frozen golden (and vice versa)", () => {
-  const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "herdr-working.mjs.tpl", "herdr-broker.mjs.tpl", "herdr-ladder.mjs.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
+  const tpls = ["afk.sh.tpl", "Dockerfile.afk.tpl", "tui.sh.tpl", "SETUP_ISSUE_TRACKER.md.tpl", "tui.mts.tpl", "Dockerfile.tpl", "entrypoint.sh.tpl"];
   for (const t of tpls) {
     const g = t.replace(/\.tpl$/, ".golden");
     assert.ok(existsSync(join(TPL_DIR, t)), `template missing: ${t}`);
     assert.ok(existsSync(join(FIXTURES, g)), `golden missing: ${g}`);
+  }
+  const herdrFolderSources = ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"];
+  for (const s of herdrFolderSources) {
+    assert.ok(existsSync(join(HERDR_SRC, s)), `herdr folder source missing: herdr/src/${s} (ADR-0029)`);
+    assert.ok(existsSync(join(FIXTURES, `${s}.golden`)), `golden missing: ${s}.golden`);
   }
 });

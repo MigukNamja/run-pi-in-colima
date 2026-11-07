@@ -6,15 +6,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tsxSkipOption } from "./lib/tsx-runtime.mjs";
+import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 
 const tsxSkip = tsxSkipOption();
 
-const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "herdr-broker.mjs.tpl");
-const LIVE_MODULE = resolve(import.meta.dirname, "..", ".sandcastle", "herdr-broker.mjs");
-const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
-const LIVE_TUI = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
-const FORK = resolve(import.meta.dirname, "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+const TPL = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.mts.tpl");
+const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
+const FORK = resolve(import.meta.dirname, "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
 
 const PANE = "pane-test";
 const SOURCE = "custom:pi-colima";
@@ -151,8 +151,8 @@ const awaitUpstream = async (upstream, n) => {
   while (upstream.seen.length < n && Date.now() < deadline) await sleep(25);
 };
 
-test("shipped module exists live, byte-identical to the installer template", () => {
-  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to the template");
+test("shipped module exists live, byte-identical to the herdr folder source", () => {
+  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
 });
 
 test("token: 256 random bits per call, never reused", async () => {
@@ -1160,7 +1160,7 @@ const RENDERED_TUI_MTS = (() => {
       'tmp="$(mktemp)"\n' +
       'render_template "$tmp" "$2" "MODEL_REF=greenpt/glm-5.3-flash" "THINKING=medium" "IMAGE=sandcastle:run-pi-in-colima" "GUARD_DELETES=$3" $(seam_tui_render_values)\n' +
       'cat "$tmp"; rm -f "$tmp"\n',
-      "render", resolve(import.meta.dirname, ".."), TPL_TUI_MTS, guardDeletes,
+      "render", resolve(import.meta.dirname, "..", ".."), TPL_TUI_MTS, guardDeletes,
     ],
     { encoding: "utf8" },
   );
@@ -1288,7 +1288,7 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
   const r = await new Promise((res) => {
     const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
       stdio: ["ignore", "pipe", "pipe"],
-      cwd: resolve(import.meta.dirname, ".."),
+      cwd: resolve(import.meta.dirname, "..", ".."),
       env: {
         ...process.env,
         HERDR_ENV: "1",
@@ -1433,12 +1433,12 @@ test("#118: an unparseable hello logs its rejection before the destroy", async (
 });
 
 test("the fork is never host-synced — the installer cannot clobber the transport diff", () => {
-  const installer = readFileSync(resolve(import.meta.dirname, "..", "bin", "init-repo.sh"), "utf8");
+  const installer = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "init-repo.sh"), "utf8");
   const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")));
   assert.match(installer.slice(installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")) + 1), /^\)\n/, "sanity: the slice ends at the array's own closing paren (the \\n) boundary), not a paren inside the comment block — a first-')' slice would land mid-comment and inspect nothing");
   assert.ok(!/"herdr-agent-state\.ts"/.test(loose.replace(/#.*$/gm, "")), "the fork must not be listed in LOOSE_EXTENSIONS (host sync would overwrite it)");
 
-  const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "lib", "interactiveslice.sh"), "utf8");
   assert.match(slice, /cp -f "\$FORK_SRC" "\$FORK_REL"/, "an absent fork is provisioned from the installer's own checkout (#184)");
   assert.match(slice, /no fork to provision/, "a fork-less installer checkout refuses to provision (#184)");
   assert.match(slice, /! grep -q "REPO-OWNED FORK"/, "the installer asserts the fork's review-gate header survived");

@@ -39,13 +39,16 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
 }
 
 const FORK_SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
+const HERDR_SRC_NAMES = ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"];
 
-function fixtureInstallerSkeleton({ dropTpl } = {}) {
+function fixtureInstallerSkeleton({ dropSrc } = {}) {
   const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-"));
   const bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
   cpSync(join(TPL_DIR), join(bin, "lib", "tpl"), { recursive: true });
-  if (dropTpl) rmSync(join(bin, "lib", "tpl", dropTpl));
+  mkdirSync(join(sdir, "herdr", "src"), { recursive: true });
+  for (const name of HERDR_SRC_NAMES) cpSync(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
+  if (dropSrc) rmSync(join(sdir, "herdr", "src", dropSrc));
   mkdirSync(join(sdir, ".sandcastle", ".pi", "extensions"), { recursive: true });
   cpSync(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
   return sdir;
@@ -94,9 +97,9 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
     assert.ok(tui.includes("env: { ...passthroughEnv, ...proxyPlan.forwarded },"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
-    for (const name of ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"]) {
+    for (const name of HERDR_SRC_NAMES) {
       const out = readFileSync(join(dir, ".sandcastle", name));
-      assert.ok(out.equals(readFileSync(join(TPL_DIR, name.replace(".mjs", "") + ".mjs.tpl"))), `${name} must be the byte-exact template copy`);
+      assert.ok(out.equals(readFileSync(join(ROOT, "herdr", "src", name))), `${name} must be the byte-exact copy of herdr/src/${name} (ADR-0029)`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -158,7 +161,7 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const { dir, home } = fixtureRepo();
-  const sdir = fixtureInstallerSkeleton({ dropTpl: "herdr-broker.mjs.tpl" });
+  const sdir = fixtureInstallerSkeleton({ dropSrc: "herdr-broker.mjs" });
   try {
     const script = [
       "set -euo pipefail",

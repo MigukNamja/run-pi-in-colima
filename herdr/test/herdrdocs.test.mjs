@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const README = resolve(import.meta.dirname, "..", "README.md");
-const GT_NOTE = resolve(import.meta.dirname, "..", "docs", "research", "herdr-agent-detection-in-colima.md");
+const README = resolve(import.meta.dirname, "..", "..", "README.md");
+const GT_NOTE = resolve(import.meta.dirname, "..", "..", "docs", "research", "herdr-agent-detection-in-colima.md");
 
 const readme = () => readFileSync(README, "utf8");
 

@@ -8,7 +8,6 @@ import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
-const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -40,27 +39,28 @@ function nodeCheck(file, ext) {
 }
 
 const PAYLOADS = [
-  { tpl: "herdr-broker.mjs.tpl", ext: "mjs", values: [] },
-  { tpl: "herdr-ladder.mjs.tpl", ext: "mjs", values: [] },
-  { tpl: "herdr-working.mjs.tpl", ext: "mjs", values: [] },
+  { path: "herdr/src/herdr-broker.mjs", out: "herdr-broker.mjs", ext: "mjs", values: [] },
+  { path: "herdr/src/herdr-ladder.mjs", out: "herdr-ladder.mjs", ext: "mjs", values: [] },
+  { path: "herdr/src/herdr-working.mjs", out: "herdr-working.mjs", ext: "mjs", values: [] },
   {
-    tpl: "tui.mts.tpl",
+    path: "bin/lib/tpl/tui.mts.tpl",
+    out: "tui.mts",
     ext: "mts",
     values: [`MODEL_REF=${MODEL_REF}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`, `GUARD_DELETES=${GUARD_DELETES}`],
   },
 ];
 
-for (const { tpl, ext, values } of PAYLOADS) {
-  test(`#132: ${tpl} renders to syntactically valid ${ext} (node --check)`, () => {
-    const rendered = render(join(TPL_DIR, tpl), values);
-    assert.ok(!rendered.includes("__"), `${tpl}: no surviving placeholder may remain in the rendered bytes`);
+for (const { path, out, ext, values } of PAYLOADS) {
+  test(`#132: ${path} renders to syntactically valid ${ext} (node --check)`, () => {
+    const rendered = render(resolve(ROOT, ...path.split("/")), values);
+    assert.ok(!rendered.includes("__"), `${path}: no surviving placeholder may remain in the rendered bytes`);
     const dir = mkdtempSync(join(tmpdir(), "scaffoldjs-"));
     try {
-      const dst = join(dir, tpl.replace(/\.tpl$/, ""));
+      const dst = join(dir, out);
       assert.ok(dst.endsWith(`.${ext}`));
       writeFileSync(dst, rendered);
       const r = nodeCheck(dst, ext);
-      assert.equal(r.status, 0, `${tpl} must parse cleanly: ${r.stderr}`);
+      assert.equal(r.status, 0, `${path} must parse cleanly: ${r.stderr}`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

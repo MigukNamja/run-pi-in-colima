@@ -55,9 +55,9 @@ test("the probe actually exercises tsx on a real TS file, not just node", () => 
 
 
 test("all five tsx-spawning suites consult the shared probe", () => {
-  for (const f of ["attachgate", "commitgate", "copycode", "herdrbroker", "skilltool"]) {
-    const src = readFileSync(resolve(ROOT, "test", `${f}.test.mjs`), "utf8");
-    assert.match(src, /from "\.\/lib\/tsx-runtime\.mjs"/, `${f}.test.mjs must import the shared probe`);
+  for (const [f, ...dir] of [["attachgate", "test"], ["commitgate", "test"], ["copycode", "test"], ["herdrbroker", "herdr", "test"], ["skilltool", "test"]]) {
+    const src = readFileSync(resolve(ROOT, ...dir, `${f}.test.mjs`), "utf8");
+    assert.match(src, /tsx-runtime\.mjs/, `${f}.test.mjs must import the shared probe`);
     assert.match(src, /tsxSkipOption\(\)/, `${f}.test.mjs must compute the skip option through the probe`);
   }
 });
@@ -87,7 +87,7 @@ test("skilltool: exactly the six execute-matrix tests are tagged — the grep-le
 });
 
 test("herdrbroker: exactly the two #115 tests are tagged — everything else is tsx-free", () => {
-  const src = readFileSync(resolve(ROOT, "test", "herdrbroker.test.mjs"), "utf8");
+  const src = readFileSync(resolve(ROOT, "herdr", "test", "herdrbroker.test.mjs"), "utf8");
   const tagged = src.match(/^test\("[^"]+", \{ skip: tsxSkip \}/gm) ?? [];
   assert.equal(tagged.length, 2, "two tagged");
   for (const line of tagged) assert.match(line, /#115:/, "only the driveFork tests import the real fork bytes via tsx");

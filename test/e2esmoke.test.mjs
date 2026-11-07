@@ -441,7 +441,7 @@ test("isolation: the npm-test glob cannot pick up the e2e tree, and no .test.mjs
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.equal(
     pkg.scripts.test,
-    'node --test "test/*.test.mjs" "credential-proxy/test/*.test.mjs" "afk-run/test/*.test.mjs"',
+    'node --test "test/*.test.mjs" "credential-proxy/test/*.test.mjs" "afk-run/test/*.test.mjs" "herdr/test/*.test.mjs"',
     "explicit globs only — the e2e tree stays unswept (this file is the e2e tree's offline sentinel) and each service folder (ADR-0024) joins by name",
   );
   const e2e = readdirSync(join(ROOT, "test", "e2e"));
