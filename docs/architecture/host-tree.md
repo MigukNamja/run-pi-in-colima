@@ -14,6 +14,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | `bin/tui.sh` | The interactive launcher: passthrough exec of the TUI runner, `--attach`/`--` forwarded verbatim, the launcher-owned refusals. | invoked as `bin/tui.sh` | [`test/launcherexit.test.mjs`](../../test/launcherexit.test.mjs) |
 | `bin/init-repo.sh` | The installer: one provisioning writes both slices, both launchers and both images; flags, refusal ordering, dispatch before any docker work. | invoked as `bin/init-repo.sh` | [`test/init-repo-behavior.test.mjs`](../../test/init-repo-behavior.test.mjs) |
 | `bin/afk-doctor.sh` | The scheduler doctor: will the queue fire, and would the launch pass — one DOWN/OK/BLOCKED line naming the exact repair. | invoked as `bin/afk-doctor.sh` | [`test/afkdoctor.test.mjs`](../../test/afkdoctor.test.mjs) |
+| `bin/report.sh` | The report generator: one execution writes code health (repowise scores, the change's gate findings, the complexity baseline) and the tests+coverage report into `.scratch/reports/<UTC stamp>/`, with a `SUMMARY.md` verdict. | invoked as `bin/report.sh` (or `npm run report`) | [`test/report.test.mjs`](../../test/report.test.mjs) |
 
 ## The launch gates
 

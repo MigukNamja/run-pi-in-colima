@@ -29,6 +29,7 @@
       "pimirror": 0,
       "providerkeys": 1,
       "render": 0,
+      "report": 0,
       "seamcontract": 0,
       "secretgate": 0,
       "sentences": 0,
@@ -119,6 +120,9 @@
       },
       "render": {
         "loc_per_fn": 19
+      },
+      "report": {
+        "loc_per_fn": 20
       },
       "seamcontract": {
         "loc_per_fn": 3

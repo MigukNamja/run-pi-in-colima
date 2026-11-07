@@ -51,6 +51,7 @@ const MAP = {
   "bin/bootstrap-store.sh": { mode: "direct", owner: "storebootstrap", note: "#359: thin entrypoint (arg parsing + REPO_ROOT anchor) — the behavior lives in the lib module; the owner suite spawns it from a fixture repo while keeping the suite cwd, so the copy the tracer sees is the fixture's" },
   "bin/migrate-proxy-stage1.sh": { mode: "direct", owner: "credential-proxy/test/proxylifecycle", note: "#328: host-side migration to proxy mode (dry-run first, store outside the repo, models.json to llmproxy, .env trimmed); refusalshape holds the refusal-site re-freeze; #359: no .env + live store is a clean nothing-to-migrate, no .env + no store names bin/bootstrap-store.sh; owner moved to the service folder per ADR-0024" },
   "bin/afk-doctor.sh": { mode: "direct", owner: "afkdoctor", tracerBlind: true, note: "#355: state-machine tests over stubbed launchctl/crontab/probe shims (#317 tracer-blind: the tests spawn bash from fixture-tree cwds — the tracer's BASH_ENV tracerc resolves relative to the coverage outdir, so those shells never source it on the default `npm run coverage` invocation; an absolute --out traces the same suite)" },
+  "bin/report.sh": { mode: "direct", owner: "report", note: "#423: one run writes the code-health and tests+coverage reports; stubbed repowise/npm/bashcov pin the pass/fail/skip mapping, --only narrowing, the stamped output directory and its collision suffix" },
   "push.config.sh": { mode: "direct", owner: "pushconfig", note: "#194: assignments-only shape + no-side-effects test (was untested)" },
 };
 
