@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { KEYLESS_SENTINEL } from "../../credential-proxy/proxylifecycle.mjs";
+import { KEYLESS_SENTINEL } from "../../credential-proxy/src/proxylifecycle.mjs";
 
 export function renderableModelsFiles(root) {
   const live = join(root, ".sandcastle/models.json");

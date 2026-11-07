@@ -12,10 +12,10 @@ import {
   pickNext,
   runQueue,
   stagingStranded,
-} from "./afkqueue.mjs";
-import { STAGING_BRANCH } from "./afksync.mjs";
+} from "../src/afkqueue.mjs";
+import { STAGING_BRANCH } from "../src/afksync.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const BRANCH = STAGING_BRANCH;
 
 function fixture() {
@@ -751,7 +751,7 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
     } finally {
       if (savedToken !== undefined) process.env.GH_TOKEN = savedToken;
     }
-    const src = readFileSync(join(import.meta.dirname, "afkqueue.mjs"), "utf8");
+    const src = readFileSync(join(import.meta.dirname, "..", "src", "afkqueue.mjs"), "utf8");
     assert.match(src, /if \(ghToken\) env\.GH_TOKEN = ghToken;/, "makeGh injects the token into the spawned env object only");
     assert.doesNotMatch(src, /process\.env\.GH_TOKEN =/, "the module must never write the token into process.env");
     const main = readFileSync(join(ROOT, ".sandcastle", "main.mts"), "utf8");
@@ -915,7 +915,7 @@ test("#356 outbox: the ticket prompt and the queue-loop rules carry the same not
 test("#356 wiring: main.mts mounts the outbox and the queue loop owns the posting", () => {
   const main = readFileSync(join(ROOT, ".sandcastle", "main.mts"), "utf8");
   assert.match(main, /hostPath: "\.sandcastle\/outbox", sandboxPath: "\/home\/agent\/outbox"/, "the outbox is a rw bind mount");
-  const queue = readFileSync(join(import.meta.dirname, "afkqueue.mjs"), "utf8");
+  const queue = readFileSync(join(import.meta.dirname, "..", "src", "afkqueue.mjs"), "utf8");
   assert.match(queue, /ghToken: AFK_GH_TOKEN|ghToken = ""/, "the host-side token remains the only credential");
   assert.match(queue, /await gh\(\[\"issue\", \"comment\", String\(number\), \"--body\", note\]\)/, "the launcher posts the note host-side");
 });

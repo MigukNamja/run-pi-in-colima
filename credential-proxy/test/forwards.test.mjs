@@ -4,10 +4,10 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
-import { loadForwards, planEnv } from "./forwards.mjs";
-import { parseEnvText } from "./proxylifecycle.mjs";
-import { ProxyConfigError } from "./proxylifecycle.mjs";
-import { FORWARDABLE_NAMES } from "./forwards.mjs";
+import { loadForwards, planEnv } from "../src/forwards.mjs";
+import { parseEnvText } from "../src/proxylifecycle.mjs";
+import { ProxyConfigError } from "../src/proxylifecycle.mjs";
+import { FORWARDABLE_NAMES } from "../src/forwards.mjs";
 
 function storeFixture(files) {
   const dir = join(tmpdir(), "forwards-", `t${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -245,7 +245,7 @@ test("planEnv: is pure — no I/O, no process.env access", () => {
 });
 
 test("planEnv: the real host manifest parses into a full delete list without echoing values", () => {
-  const envPath = join(import.meta.dirname, "..", ".sandcastle", ".env");
+  const envPath = join(import.meta.dirname, "..", "..", ".sandcastle", ".env");
   if (!existsSync(envPath)) return;
   const manifest = parseEnvText(readFileSync(envPath, "utf8"));
   const plan = planEnv({ declared: Object.keys(manifest), forwards: {} });
@@ -259,7 +259,7 @@ test("planEnv: static contract — both runners wire planEnv after the proxy lif
     ["bin/lib/tpl/tui.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
     [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
   ]) {
-    const text = readFileSync(join(import.meta.dirname, "..", file), "utf8");
+    const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");
     if (file.endsWith(".tpl")) {
       assert.ok(text.includes("GUARD_DELETES"), `${file} lost the GUARD_DELETES placeholder that renders the literal floor deletes`);
     } else {
