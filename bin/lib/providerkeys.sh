@@ -283,15 +283,38 @@ pk_model_ref() {
     return 1
   fi
   [[ -f "$file" ]] || { PK_MODEL_ERR="cannot read $file"; return 3; }
-  local tmp rec kind prov id
-  tmp="$(mktemp "${TMPDIR:-/tmp}/pkmodelref.XXXXXX")" || return 3
+  pk_model_index "$file" || return 3
+  local prov
+  while IFS= read -r prov; do
+    [[ -n "$prov" ]] || continue
+    if ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
+      PK_MODEL_ERR="provider name '$prov' contains '/' or is outside the provider-name character set (A-Z a-z 0-9 . _ : @ -) — a qualified reference cannot split unambiguously"
+      return 1
+    fi
+  done <<< "$PK_MODEL_PROVIDERS"
+  if ! [[ "$model" =~ $PK_REF_CHARSET ]]; then
+    PK_MODEL_ERR="'$model' is not in the model-reference character set (allowed: A-Z a-z 0-9 . _ : @ / -)"
+    return 1
+  fi
+  if [[ "$model" == */* ]] && printf '%s' "$PK_MODEL_PROVIDERS" | grep -qxF "${model%%/*}"; then
+    pk_model_ref_qualified "$model" && return 0
+    return 1
+  fi
+  pk_model_ref_bare "$model" && return 0
+  return 1
+}
+
+pk_model_index() {
+  PK_MODEL_PROVIDERS=""; PK_MODEL_IDS=""
+  local file="$1" tmp rec
+  tmp="$(mktemp "${TMPDIR:-/tmp}/pkmodelidx.XXXXXX")" || return 3
   if ! PK_FILE="$file" node -e '
     const fs = require("fs");
     let doc;
     try { doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8")); }
-    catch (e) { process.stderr.write("pk_model_ref: cannot parse " + process.env.PK_FILE + " as JSON\n"); process.exit(3); }
+    catch (e) { process.stderr.write("pk_model_index: cannot parse " + process.env.PK_FILE + " as JSON\n"); process.exit(3); }
     const provs = doc && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
-    if (!provs) { process.stderr.write("pk_model_ref: no providers object in " + process.env.PK_FILE + "\n"); process.exit(3); }
+    if (!provs) { process.stderr.write("pk_model_index: no providers object in " + process.env.PK_FILE + "\n"); process.exit(3); }
     for (const name of Object.keys(provs)) {
       process.stdout.write("P\t" + name + "\0");
       const p = provs[name];
@@ -304,56 +327,57 @@ pk_model_ref() {
     rm -f "$tmp"
     return 3
   fi
-  local provs="" ids=""
   while IFS= read -r -d '' rec; do
-    kind="${rec%%$'\t'*}"
-    if [[ "$kind" == "P" ]]; then
-      provs="${provs}${rec#*$'\t'}"$'\n'
-    else
-      ids="${ids}${rec#*$'\t'}"$'\n'
-    fi
+    case "${rec%%$'\t'*}" in
+      P) PK_MODEL_PROVIDERS+="${rec#*$'\t'}"$'\n' ;;
+      *) PK_MODEL_IDS+="${rec#*$'\t'}"$'\n' ;;
+    esac
   done < "$tmp"
   rm -f "$tmp"
-  while IFS= read -r prov; do
-    [[ -n "$prov" ]] || continue
-    if ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
-      PK_MODEL_ERR="provider name '$prov' contains '/' or is outside the provider-name character set (A-Z a-z 0-9 . _ : @ -) — a qualified reference cannot split unambiguously"
+  return 0
+}
+
+pk_ids_of() { printf '%s' "$1" | awk -F'\t' -v p="$2" '$1 == p { print $2 }'; }
+
+pk_providers_of() { printf '%s' "$1" | awk -F'\t' -v m="$2" '$2 == m { print $1 }'; }
+
+pk_set_summary() {
+  printf '%s' "$1" | awk -F'\t' '
+    $1 != prev { if (prev != "") printf "; "; printf "%s: ", $1; prev = $1; n = 0 }
+    { printf "%s%s", (n++ ? ", " : ""), $2 }
+    END { printf "\n" }'
+}
+
+pk_level_tail_refusal() {
+  local model="$1" level="$2" mode="$3" stem="${4:-}" prov="${5:-}"
+  PK_MODEL_ERR="'$model' ends in ':$level' — a thinking level never comes from the model id; pass --thinking $level"
+  case "$mode" in
+    exists)    PK_MODEL_ERR+=" (the copied id '$stem' exists under provider '$prov')" ;;
+    ambiguous) PK_MODEL_ERR+=" and qualify the id as provider/id (it is declared by more than one copied provider)" ;;
+  esac
+}
+
+pk_model_ref_qualified() {
+  local model="$1" prefix="${1%%/*}" rest="${1#*/}" tail_stem tail_level
+  if pk_ids_of "$PK_MODEL_IDS" "$prefix" | grep -qxF "$rest"; then
+    PK_MODEL_REF="$model"
+    return 0
+  fi
+  if [[ "$rest" =~ $PK_LEVEL_TAIL_RE ]]; then
+    tail_stem="${BASH_REMATCH[1]}"
+    tail_level="${BASH_REMATCH[2]}"
+    if pk_ids_of "$PK_MODEL_IDS" "$prefix" | grep -qxF "$tail_stem"; then
+      pk_level_tail_refusal "$model" "$tail_level" exists "$tail_stem" "$prefix"
       return 1
     fi
-  done <<< "$provs"
-  if ! [[ "$model" =~ $PK_REF_CHARSET ]]; then
-    PK_MODEL_ERR="'$model' is not in the model-reference character set (allowed: A-Z a-z 0-9 . _ : @ / -)"
-    return 1
   fi
-  ids_of() { printf '%s' "$ids" | awk -F'\t' -v p="$1" '$1 == p { print $2 }'; }
-  providers_of() { printf '%s' "$ids" | awk -F'\t' -v m="$1" '$2 == m { print $1 }'; }
-  set_summary() {
-    printf '%s' "$ids" | awk -F'\t' '
-      $1 != prev { if (prev != "") printf "; "; printf "%s: ", $1; prev = $1; n = 0 }
-      { printf "%s%s", (n++ ? ", " : ""), $2 }
-      END { printf "\n" }'
-  }
-  if [[ "$model" == */* ]]; then
-    local prefix="${model%%/*}" rest="${model#*/}"
-    if printf '%s' "$provs" | grep -qxF "$prefix"; then
-      if ids_of "$prefix" | grep -qxF "$rest"; then
-        PK_MODEL_REF="$model"
-        return 0
-      fi
-      local tail_stem="" tail_level=""
-      if [[ "$rest" =~ $PK_LEVEL_TAIL_RE ]]; then
-        tail_stem="${BASH_REMATCH[1]}"; tail_level="${BASH_REMATCH[2]}"
-        if ids_of "$prefix" | grep -qxF "$tail_stem"; then
-          PK_MODEL_ERR="'$model' ends in ':$tail_level' — a thinking level never comes from the model id; pass --thinking $tail_level (the copied id '$tail_stem' exists under provider '$prefix')"
-          return 1
-        fi
-      fi
-      PK_MODEL_ERR="provider '$prefix' has no copied model id '$rest' — copied ids for '$prefix': $(ids_of "$prefix" | awk '{ printf "%s%s", (n++ ? ", " : ""), $0 }')"
-      return 1
-    fi
-  fi
-  local matches count
-  matches="$(providers_of "$model" || true)"
+  PK_MODEL_ERR="provider '$prefix' has no copied model id '$rest' — copied ids for '$prefix': $(pk_ids_of "$PK_MODEL_IDS" "$prefix" | awk '{ printf "%s%s", (n++ ? ", " : ""), $0 }')"
+  return 1
+}
+
+pk_model_ref_bare() {
+  local model="$1" matches count stem lvl
+  matches="$(pk_providers_of "$PK_MODEL_IDS" "$model" || true)"
   count="$(printf '%s' "$matches" | grep -c . || true)"
   if [[ "$count" == "1" ]]; then
     PK_MODEL_REF="${matches%%$'\n'*}/$model"
@@ -364,19 +388,20 @@ pk_model_ref() {
     return 1
   fi
   if [[ "$model" =~ $PK_LEVEL_TAIL_RE ]]; then
-    local stem="${BASH_REMATCH[1]}" lvl="${BASH_REMATCH[2]}"
-    matches="$(providers_of "$stem" || true)"
+    stem="${BASH_REMATCH[1]}"
+    lvl="${BASH_REMATCH[2]}"
+    matches="$(pk_providers_of "$PK_MODEL_IDS" "$stem" || true)"
     count="$(printf '%s' "$matches" | grep -c . || true)"
     if [[ "$count" == "1" ]]; then
-      PK_MODEL_ERR="'$model' ends in ':$lvl' — a thinking level never comes from the model id; pass --thinking $lvl (the copied id '$stem' exists under provider '${matches%%$'\n'*}')"
+      pk_level_tail_refusal "$model" "$lvl" exists "$stem" "${matches%%$'\n'*}"
       return 1
     fi
     if [[ "$count" -gt 1 ]]; then
-      PK_MODEL_ERR="'$model' ends in ':$lvl' — a thinking level never comes from the model id; pass --thinking $lvl and qualify the id as provider/id (it is declared by more than one copied provider)"
+      pk_level_tail_refusal "$model" "$lvl" ambiguous
       return 1
     fi
   fi
-  PK_MODEL_ERR="'$model' is not a copied model id — copied providers and ids: $(set_summary)"
+  PK_MODEL_ERR="'$model' is not a copied model id — copied providers and ids: $(pk_set_summary "$PK_MODEL_IDS")"
   return 1
 }
 

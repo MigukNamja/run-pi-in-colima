@@ -330,6 +330,23 @@ test("pk_model_ref: missing file or empty model is refused with a data/naming er
   assert.match(empty.err, /the model reference is empty/);
 });
 
+test("pk_model_ref: unparseable JSON and a providers-less document are data errors (status 3)", () => {
+  const bad = mref("this is { not json", "x");
+  assert.equal(bad.st, "3");
+  assert.equal(bad.ref, "");
+  assert.match(bad.stderr, /pk_model_index: cannot parse .* as JSON/);
+  const noprov = mref({ models: [] }, "x");
+  assert.equal(noprov.st, "3");
+  assert.match(noprov.stderr, /pk_model_index: no providers object in/);
+});
+
+test("a qualified :level tail whose stem does not exist falls to the no-such-id refusal, naming the full tailed id", () => {
+  const r = mref(MREF_SET, "greenpt/nope:high");
+  assert.equal(r.st, "1");
+  assert.equal(r.ref, "");
+  assert.match(r.err, /provider 'greenpt' has no copied model id 'nope:high' — copied ids for 'greenpt': glm-5\.3-flash, deepseek-v4\.1-flash/);
+});
+
 
 test("loopback hosts are translated, host component only (scheme/port/path preserved)", () => {
   const r = translate({
