@@ -43,6 +43,7 @@ RENDERED_SERVICE_MODULES=(
   "herdr-ladder.mjs"
   "herdr-working.mjs"
   "tui.mts"
+  "vmguard.mjs"
 )
 
 shipmanifest_afk_entries() {
@@ -64,6 +65,7 @@ shipmanifest_service_source() {
     afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
     tui.mts) printf 'tui-run\n' ;;
+    vmguard.mjs) printf 'vmguard\n' ;;
     *) printf '.sandcastle\n' ;;
   esac
 }

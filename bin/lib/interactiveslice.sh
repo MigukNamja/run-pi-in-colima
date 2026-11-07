@@ -229,4 +229,10 @@ render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl" \
   "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
   $(seam_tui_render_values) \
   || die "template render failed: .sandcastle/tui.mts (tui-run/src/tui.mts.tpl missing or corrupt?)"
+render_vmguard_module
+}
+
+render_vmguard_module() {
+render_template .sandcastle/vmguard.mjs "$SCRIPT_DIR/../vmguard/src/vmguard.mjs" \
+  || die "template render failed: .sandcastle/vmguard.mjs (vmguard/src/vmguard.mjs missing or corrupt?)"
 }

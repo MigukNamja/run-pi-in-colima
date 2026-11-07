@@ -47,7 +47,7 @@ const BROKER_MODULES = [
   "herdr-broker-watchdog.mjs",
   "herdr-broker-wire.mjs",
 ];
-const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts"];
+const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts", "vmguard.mjs"];
 
 const EXPECTED_AFK_MODULES = [
   "afklock.mjs",
@@ -146,6 +146,7 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
         "herdr-ladder.mjs herdr",
         "herdr-working.mjs herdr",
         "tui.mts tui-run",
+        "vmguard.mjs vmguard",
         "main.mts .sandcastle",
       ].join("\n") + "\n",
       "the AFK modules keep their ADR-0024/0027 answers through the general function; the rendered herdr modules answer their folder; the runner answers tui-run (ADR-0030); a plain scaffold module answers .sandcastle",

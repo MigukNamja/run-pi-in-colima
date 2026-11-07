@@ -10,6 +10,7 @@ import { startHerdrBroker } from "./herdr-broker.mjs";
 import { startHerdrLadder } from "./herdr-ladder.mjs";
 import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
+import { startVmGuard } from "./vmguard.mjs";
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
@@ -277,6 +278,12 @@ if (!Object.keys(FORWARDS).length) {
 }
 const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
 const proxyLifecycle = await startProxyLifecycle();
+const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
+const vmGuard = startVmGuard({
+  network: proxyLifecycle.network,
+  logPath: VMGUARD_LOG,
+  warn: (line: string) => console.error(`WARNING: ${line}`),
+});
 const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
 for (const name of proxyPlan.toDelete) delete process.env[name];
 try {
@@ -290,6 +297,7 @@ try {
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
   });
 } finally {
+  vmGuard.stop();
   await proxyLifecycle.teardown();
   for (const name of proxyPlan.toDelete) {
     if (ambientSnapshot[name] !== undefined) process.env[name] = ambientSnapshot[name];
