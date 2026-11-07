@@ -165,40 +165,80 @@ export function nonFfRepair(hostBranch, branch = STAGING_BRANCH) {
   );
 }
 
-async function reconcileNonFf({ root, branch, hostBranch, commits, gate }) {
+function checkCapability({ root, gate }) {
   const version = (gate.gitVersion ?? git(["--version"], root).stdout ?? "").trim();
-  if (!versionAtLeast(version)) {
-    return {
-      kind: "capability",
-      repair:
-        `the gated reconcile merge needs git ${RECONCILE_MIN_GIT}+ (merge-tree --write-tree); this host runs ${version || "an unparseable git"} — ` +
-        `the runner will not attempt a merge it cannot pre-check. Upgrade git, or merge by hand.`,
-      mergeErr: null,
-      detail: `git too old for the reconcile fallback: ${version || "unknown"}`,
-    };
-  }
+  if (versionAtLeast(version)) return null;
+  return {
+    kind: "capability",
+    repair:
+      `the gated reconcile merge needs git ${RECONCILE_MIN_GIT}+ (merge-tree --write-tree); this host runs ${version || "an unparseable git"} — ` +
+      `the runner will not attempt a merge it cannot pre-check. Upgrade git, or merge by hand.`,
+    mergeErr: null,
+    detail: `git too old for the reconcile fallback: ${version || "unknown"}`,
+  };
+}
+
+function probeMergedTree({ root, branch, hostBranch }) {
   const mt = git(["merge-tree", "--write-tree", "HEAD", branch], root);
   if (mt.status === 1) {
     return {
-      kind: "non-ff",
-      repair: nonFfRepair(hostBranch, branch),
-      mergeErr: mt.stderr.trim() || "merge-tree reported a conflict between the two sides.",
-      detail: mt.stderr.trim() || "merge-tree conflict",
+      tree: null,
+      refusal: {
+        kind: "non-ff",
+        repair: nonFfRepair(hostBranch, branch),
+        mergeErr: mt.stderr.trim() || "merge-tree reported a conflict between the two sides.",
+        detail: mt.stderr.trim() || "merge-tree conflict",
+      },
     };
   }
   if (mt.status !== 0) {
     return {
-      kind: "plumbing",
-      repair:
-        "the read-only merge pre-check (git merge-tree) failed — git's real output below is the diagnosis; " +
-        "the runner will not attempt a real merge without a clean pre-check (fail closed).",
-      mergeErr: mt.stderr,
-      detail: mt.stderr.trim(),
+      tree: null,
+      refusal: {
+        kind: "plumbing",
+        repair:
+          "the read-only merge pre-check (git merge-tree) failed — git's real output below is the diagnosis; " +
+          "the runner will not attempt a real merge without a clean pre-check (fail closed).",
+        mergeErr: mt.stderr,
+        detail: mt.stderr.trim(),
+      },
     };
   }
-  const tree = (mt.stdout || "").split("\n")[0].trim();
+  return { tree: (mt.stdout || "").split("\n")[0].trim(), refusal: null };
+}
 
-  const probe = git(["commit-tree", tree, "-p", "HEAD", "-p", branch, "-m", `suite-gate probe: merged tree of ${branch} (never referenced by any branch)`], root);
+async function installMergedDeps({ wt, gate, logPath }) {
+  if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
+  const inst = await runBounded(wt, gate.installArgv, gate.timeoutSecs, logPath);
+  if (inst.status === 0) return null;
+  return {
+    kind: "suite",
+    repair:
+      `dependency install for the merged-tree suite gate failed${inst.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the suite cannot run host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
+    mergeErr: tailOf(logPath),
+    detail: `merged-tree install failed: ${inst.error ?? ""}`.trim(),
+  };
+}
+
+async function runMergedSuite({ wt, gate, logPath }) {
+  const test = await runBounded(wt, gate.testArgv, gate.timeoutSecs, logPath);
+  if (test.status === 0) return null;
+  return {
+    kind: "suite",
+    repair:
+      test.timedOut
+        ? `the merged tree's suite run exceeded the hard ${gate.timeoutSecs}s bound (AFK_TEST_TIMEOUT_SECS) and was killed — no untested tree ever lands; the captured partial output is below. Raise AFK_TEST_TIMEOUT_SECS only if the suite is legitimately slow, never to wave the gate.`
+        : "the merged tree's suite run failed in the throwaway worktree — no untested tree ever lands; the captured output is below. Residual: a repair session (merge main INTO the staging branch, or rebase the staging branch onto main — suite green either way).",
+    mergeErr: tailOf(logPath),
+    detail: `merged-tree suite ${test.timedOut ? "timed out" : "failed"}: ${test.error ?? ""}`.trim(),
+  };
+}
+
+async function gateMergedTree({ root, tree, gate, branch }) {
+  const probe = git(
+    ["commit-tree", tree, "-p", "HEAD", "-p", branch, "-m", `suite-gate probe: merged tree of ${branch} (never referenced by any branch)`],
+    root,
+  );
   if (probe.status !== 0 || !(probe.stdout || "").trim()) {
     return {
       kind: "plumbing",
@@ -230,62 +270,135 @@ async function reconcileNonFf({ root, branch, hostBranch, commits, gate }) {
         detail: "suite gate misconfigured",
       };
     }
-    if (Array.isArray(gate.installArgv) && gate.installArgv.length > 0) {
-      const inst = await runBounded(wt, gate.installArgv, gate.timeoutSecs, logPath);
-      if (inst.status !== 0) {
-        return {
-          kind: "suite",
-          repair:
-            `dependency install for the merged-tree suite gate failed${inst.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the suite cannot run host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
-          mergeErr: tailOf(logPath),
-          detail: `merged-tree install failed: ${inst.error ?? ""}`.trim(),
-        };
-      }
-    }
-    const test = await runBounded(wt, gate.testArgv, gate.timeoutSecs, logPath);
-    if (test.status !== 0) {
-      return {
-        kind: "suite",
-        repair:
-          test.timedOut
-            ? `the merged tree's suite run exceeded the hard ${gate.timeoutSecs}s bound (AFK_TEST_TIMEOUT_SECS) and was killed — no untested tree ever lands; the captured partial output is below. Raise AFK_TEST_TIMEOUT_SECS only if the suite is legitimately slow, never to wave the gate.`
-            : "the merged tree's suite run failed in the throwaway worktree — no untested tree ever lands; the captured output is below. Residual: a repair session (merge main INTO the staging branch, or rebase the staging branch onto main — suite green either way).",
-        mergeErr: tailOf(logPath),
-        detail: `merged-tree suite ${test.timedOut ? "timed out" : "failed"}: ${test.error ?? ""}`.trim(),
-      };
-    }
+    const installed = await installMergedDeps({ wt, gate, logPath });
+    if (installed) return installed;
+    return await runMergedSuite({ wt, gate, logPath });
   } finally {
     git(["worktree", "remove", "--force", wt], root);
     rmSync(wt, { recursive: true, force: true });
     rmSync(logPath, { force: true });
   }
+}
 
+function performMerge({ root, branch, hostBranch, commits }) {
   const subject = reconcileSubject(root, branch, hostBranch, commits);
   const real = git(["merge", "--no-ff", "-m", subject, branch], root);
-  if (real.status !== 0) {
-    const mid = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root);
-    if (mid.status === 0) {
-      git(["merge", "--abort"], root);
-      const stillMid = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root);
-      return {
-        kind: "hook",
-        repair:
-          "the reconcile merge was refused after it started (a pre-merge-commit gate failed — most likely the gitleaks scan) and was aborted; git's real output is below. " +
-          "Never bypass the gate (--no-verify): the secret-scan CI workflow remains the floor.",
-        mergeErr: real.stderr + (stillMid.status === 0 ? "\nWARNING: MERGE_HEAD survived the abort — finish or undo the merge by hand." : ""),
-        detail: real.stderr.trim(),
-      };
-    }
+  if (real.status === 0) return null;
+  const mid = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root);
+  if (mid.status === 0) {
+    git(["merge", "--abort"], root);
+    const stillMid = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], root);
     return {
-      kind: "merge",
+      kind: "hook",
       repair:
-        "the reconcile merge refused before it started (an untracked file would be overwritten, or a git lock is held) — nothing was merged and the tree is unchanged; " +
-        "git's real output below is the diagnosis. Clear the named collision or lock, then re-run the launcher.",
-      mergeErr: real.stderr,
+        "the reconcile merge was refused after it started (a pre-merge-commit gate failed — most likely the gitleaks scan) and was aborted; git's real output is below. " +
+        "Never bypass the gate (--no-verify): the secret-scan CI workflow remains the floor.",
+      mergeErr: real.stderr + (stillMid.status === 0 ? "\nWARNING: MERGE_HEAD survived the abort — finish or undo the merge by hand." : ""),
       detail: real.stderr.trim(),
     };
   }
-  return { outcome: "synced", subject, via: "reconcile" };
+  return {
+    kind: "merge",
+    repair:
+      "the reconcile merge refused before it started (an untracked file would be overwritten, or a git lock is held) — nothing was merged and the tree is unchanged; " +
+      "git's real output below is the diagnosis. Clear the named collision or lock, then re-run the launcher.",
+    mergeErr: real.stderr,
+    detail: real.stderr.trim(),
+  };
+}
+
+async function reconcileNonFf({ root, branch, hostBranch, commits, gate }) {
+  const capability = checkCapability({ root, gate });
+  if (capability) return capability;
+  const probed = probeMergedTree({ root, branch, hostBranch });
+  if (probed.refusal) return probed.refusal;
+  const gated = await gateMergedTree({ root, tree: probed.tree, gate, branch });
+  if (gated) return gated;
+  const merged = performMerge({ root, branch, hostBranch, commits });
+  if (merged) return merged;
+  return { outcome: "synced", via: "reconcile" };
+}
+
+function nothingToSyncResult() {
+  return { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
+}
+
+function refusedResult(kind, commits, detail) {
+  return { outcome: "refused", kind, deleted: false, commits, detail };
+}
+
+function syncedResult({ deleted, commits, head, preMergeHead, via }) {
+  return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead, via };
+}
+
+async function land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via }) {
+  let deleted = false;
+  if (deleteOnSuccess) {
+    const del = git(["branch", "-d", branch], root);
+    if (del.status === 0) deleted = true;
+    else out.write(`WARNING: the merge landed but deleting ${branch} failed — \n${del.stderr.trim()}\n`);
+  }
+  const landed =
+    via === "ff"
+      ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"})`
+      : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (merged-tree suite green; ${commits} commit${commits === 1 ? "" : "s"})`;
+  out.write(
+    deleted
+      ? `${landed}; staging branch deleted.\n`
+      : `${landed}; staging branch KEPT (catch path — inspect before deleting).\n`,
+  );
+  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
+  if (typeof onLanded === "function") {
+    try {
+      await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via, out });
+    } catch (e) {
+      out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
+    }
+  }
+  return syncedResult({ deleted, commits, head, preMergeHead, via });
+}
+
+function boundaryState({ root, branch, base, deleteOnSuccess }) {
+  const haveBranch = git(["rev-parse", "--verify", "--quiet", branch], root);
+  if (haveBranch.status !== 0) return null;
+  if (!deleteOnSuccess) {
+    const count = git(["rev-list", "--count", `${base || "HEAD"}..${branch}`], root);
+    if (count.status !== 0 || parseInt((count.stdout || "0").trim(), 10) === 0) return null;
+  }
+  return {
+    commits: parseInt((git(["rev-list", "--count", `HEAD..${branch}`], root).stdout || "0").trim(), 10) || 0,
+    preMergeHead: (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null,
+  };
+}
+
+async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, suiteGate, out, merge, deleteOnSuccess, onLanded }) {
+  const re = preflight(syncPath, root);
+  if (!re.ok) {
+    printRefusal({ branch, hostBranch, repair: re.stderr, mergeErr: merge.stderr, out });
+    return refusedResult("preflight", commits, re.stderr);
+  }
+  const kind = classifyMergeFailure(merge.stderr);
+  if (kind !== "non-ff") {
+    const repair = "the merge failed for an unrecognized reason — git's real output below is the diagnosis; work through the steps under it by hand.";
+    printRefusal({ branch, hostBranch, repair, mergeErr: merge.stderr, out });
+    return refusedResult(kind, commits, merge.stderr);
+  }
+  let rec;
+  try {
+    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gate: suiteGate });
+  } catch (e) {
+    rec = {
+      kind: "unknown",
+      repair: `the gated reconcile merge failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
+      mergeErr: null,
+      detail: String(e?.message ?? e),
+    };
+  }
+  if (rec.outcome !== "synced") {
+    printRefusal({ branch, hostBranch, repair: rec.repair, mergeErr: rec.mergeErr, out });
+    return refusedResult(rec.kind, commits, rec.detail);
+  }
+  return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "reconcile" });
 }
 
 export async function endOfRunSync({
@@ -304,91 +417,16 @@ export async function endOfRunSync({
   const pre = preflight(syncPath, root);
   if (!pre.ok) {
     printRefusal({ branch, hostBranch, repair: pre.stderr, mergeErr: null, out });
-    return { outcome: "refused", kind: "preflight", deleted: false, commits: 0, detail: pre.stderr };
+    return refusedResult("preflight", 0, pre.stderr);
   }
 
-  const haveBranch = git(["rev-parse", "--verify", "--quiet", branch], root);
-  if (haveBranch.status !== 0) {
-    return { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
-  }
-
-  if (!deleteOnSuccess) {
-    const count = git(["rev-list", "--count", `${base || "HEAD"}..${branch}`], root);
-    if (count.status !== 0 || parseInt((count.stdout || "0").trim(), 10) === 0) {
-      return { outcome: "nothing-to-sync", kind: null, deleted: false, commits: 0, detail: null };
-    }
-  }
-  const commits = parseInt((git(["rev-list", "--count", `HEAD..${branch}`], root).stdout || "0").trim(), 10) || 0;
-  const preMergeHead = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
+  const state = boundaryState({ root, branch, base, deleteOnSuccess });
+  if (!state) return nothingToSyncResult();
+  const { commits, preMergeHead } = state;
 
   const merge = git(["merge", "--ff-only", branch], root);
-  if (merge.status !== 0) {
-    const re = preflight(syncPath, root);
-    if (!re.ok) {
-      printRefusal({ branch, hostBranch, repair: re.stderr, mergeErr: merge.stderr, out });
-      return { outcome: "refused", kind: "preflight", deleted: false, commits, detail: re.stderr };
-    }
-    const kind = classifyMergeFailure(merge.stderr);
-    if (kind === "non-ff") {
-      let rec;
-      try {
-        rec = await reconcileNonFf({ root, branch, hostBranch, commits, gate: suiteGate });
-      } catch (e) {
-        rec = {
-          kind: "unknown",
-          repair: `the gated reconcile merge failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
-          mergeErr: null,
-          detail: String(e?.message ?? e),
-        };
-      }
-      if (rec.outcome !== "synced") {
-        printRefusal({ branch, hostBranch, repair: rec.repair, mergeErr: rec.mergeErr, out });
-        return { outcome: "refused", kind: rec.kind, deleted: false, commits, detail: rec.detail };
-      }
-      let deleted = false;
-      if (deleteOnSuccess) {
-        const del = git(["branch", "-d", branch], root);
-        if (del.status === 0) deleted = true;
-        else out.write(`WARNING: the merge landed but deleting ${branch} failed — \n${del.stderr.trim()}\n`);
-      }
-      out.write(
-        deleted
-          ? `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (merged-tree suite green; ${commits} commit${commits === 1 ? "" : "s"}); staging branch deleted.\n`
-          : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (merged-tree suite green; ${commits} commit${commits === 1 ? "" : "s"}); staging branch KEPT (catch path — inspect before deleting).\n`,
-      );
-      const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
-      if (typeof onLanded === "function") {
-        try {
-          await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via: "reconcile", out });
-        } catch (e) {
-          out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
-        }
-      }
-      return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead, via: "reconcile" };
-    }
-    const repair = kind === "non-ff" ? nonFfRepair(hostBranch, branch) : "the merge failed for an unrecognized reason — git's real output below is the diagnosis; work through the steps under it by hand.";
-    printRefusal({ branch, hostBranch, repair, mergeErr: merge.stderr, out });
-    return { outcome: "refused", kind, deleted: false, commits, detail: merge.stderr };
+  if (merge.status === 0) {
+    return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "ff" });
   }
-
-  let deleted = false;
-  if (deleteOnSuccess) {
-    const del = git(["branch", "-d", branch], root);
-    if (del.status === 0) deleted = true;
-    else out.write(`WARNING: the merge landed but deleting ${branch} failed — \n${del.stderr.trim()}\n`);
-  }
-  out.write(
-    deleted
-      ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"}); staging branch deleted.\n`
-      : `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"}); staging branch KEPT (catch path — inspect before deleting).\n`,
-  );
-  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
-  if (typeof onLanded === "function") {
-    try {
-      await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via: "ff", out });
-    } catch (e) {
-      out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
-    }
-  }
-  return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead, via: "ff" };
+  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, suiteGate, out, merge, deleteOnSuccess, onLanded });
 }

@@ -397,6 +397,30 @@ test("catch-reconcile: a rejected run's commits sync by the same path and the br
   }
 });
 
+test("catch path over a moved main (rejected run, non-ff): the gated reconcile lands and the branch is NEVER deleted", async () => {
+  const h = fixture();
+  try {
+    const base = h.rev("main");
+    const tip = h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { deleteOnSuccess: false, base, suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.via, "reconcile", "main moved during the run, so the landing went through the gated reconcile");
+    assert.equal(r.deleted, false, "the catch path must never delete the branch — even on a reconcile landing");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives for inspection");
+    assert.notEqual(h.rev("main"), tip, "a merge commit, not a fast-forward");
+    assert.notEqual(h.rev("main"), mainBefore, "main moved past its old tip");
+    assert.match(stderr, /gated non-ff reconcile merge/);
+    assert.match(stderr, /staging branch KEPT \(catch path — inspect before deleting\)/);
+    assert.doesNotMatch(stderr, /fast-forwarded/);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("catch path with nothing ahead of the pinned base: nothing to reconcile, branch untouched", async () => {
   const h = fixture();
   try {
