@@ -456,6 +456,25 @@ The AFK loop above is the implement leg: the tickets it consumes are the issues
 stages, and the TDD seam gate (spec agrees the seams, then red-green per
 ticket): docs/research/pocock-large-changes-workflow-tdd.md (§7 and §Applying).
 
+## Reports (one command)
+
+`bash bin/report.sh` (or `npm run report`) writes both reports in a single
+run into `.scratch/reports/<UTC stamp>/` — machine-local, never committed:
+
+| file | what it is |
+|------|------------|
+| `code-health.md` | repowise per-file scores and findings (`health --recompute --format md`) |
+| `health-gate.md` | this change's findings against `origin/main` (`health check --format markdown`) |
+| `complexity.txt` | `npm run complexity` — the A1–A4 shell-module baseline |
+| `tests.log` | the suite as TAP, run under the bash line tracer |
+| `coverage/` | per-file coverage tree; `coverage/summary.txt` is the table |
+| `SUMMARY.md` | the run's verdict: one PASS/FAIL/SKIP line per step, then the artifact list |
+
+`--only health` and `--only tests` narrow the run; `--out DIR` writes to a
+directory you name. A missing tool (repowise) SKIPS loudly with its install
+line and fails nothing, matching the local CI mirror; a real finding or a red
+suite exits 1.
+
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - What enters the container via the credential-proxy store's forwards.env ->
   container env chain (ADR-0020): one key per copied provider that declares an
