@@ -78,11 +78,11 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 
 ## The gates on our own commits
 
-The repo also gates its own content. The gitleaks scan of staged content lives in `.githooks/pre-commit` and `.githooks/pre-merge-commit` (activated per clone via `core.hooksPath`), backed by the `.pi/extensions/gitleaks-gate.ts` extension and the CI secret-scan workflow — none of those are host-tree modules, so they take no row here. The three that are:
+The repo also gates its own content. The gitleaks scan of staged content lives in `.githooks/pre-commit` and `.githooks/pre-merge-commit` (activated per clone via `core.hooksPath`), backed by the `.pi/extensions/gitleaks-gate.ts` extension; the secret-scan workflow definition carries the same command for CI, and `.githooks/pre-push` runs it over a pushed range through `.github/scripts/verify-local.sh --strict` (ADR-0033) — none of those are host-tree modules, so they take no row here. The three that are:
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/nocomments.mjs` | The comment gate's thin CLI entry: mode dispatch, usage text, exit codes. | invoked by `.githooks/pre-commit`, the comment-gate CI workflow, and `bin/lib/afkslice.sh`'s post-pass | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
+| `bin/lib/nocomments.mjs` | The comment gate's thin CLI entry: mode dispatch, usage text, exit codes. | invoked by `.githooks/pre-commit`, `.githooks/pre-push` (via `verify-local.sh --strict`), and `bin/lib/afkslice.sh`'s post-pass | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
 | `bin/lib/nocomments` | The comment gate's single-purpose modules: language map, per-language lexers, git plumbing, allowlist, findings, fix, commands. | imported by `bin/lib/nocomments.mjs` — never invoked directly | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
 | `bin/lib/secretgate.sh` | The secret-shape matchers (provider token shapes, literal `apiKey` values, private keys) provisioning's gates run over generated files. | sourced by `bin/init-repo.sh` and the slice/launcher phases | [`test/secretgate.test.mjs`](../../test/secretgate.test.mjs) |
 | `push.config.sh` | The push helper's settings — branch, remote, pre-push syntax gates, suites, skip patterns — as assignments only, no side effects. | sourced by the host-side push helper | [`test/pushconfig.test.mjs`](../../test/pushconfig.test.mjs) |

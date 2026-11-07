@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
+# The push is this repo's enforcement boundary (#416, ADR-0033).
+#
+# GitHub Actions is usage-blocked on this private repo, so the checks that used
+# to run on a runner run here instead — for every committer, agent or human,
+# over exactly the commits being pushed: the comment gate (ADR-0016), the
+# gitleaks scan, and the complexity baseline. The executor is
+# .github/scripts/verify-local.sh --strict, the same commands the workflows'
+# jobs carried; --strict turns "no tool here" into a failed step, because with
+# no runner there is no second chance at an unrecoverable leak.
+#
+# The repowise health ratchet (ADR-0032) stays advisory about ENVIRONMENT only:
+# with no tool installed it prints the pinned install line and the push
+# proceeds, because shape debt is recoverable by the next commit. A finding it
+# does report blocks, exactly as before.
+#
+# Bypass residual: `git push --no-verify` skips this file entirely and nothing
+# backstops it (the repo runs no server-side hooks). It is documented in
+# ADR-0033 as accepted, not fixed.
+
 set -u
 
+GATE_STEPS=(comments secrets complexity)
+
 skip() {
-  echo "repowise-gate: skipped — $1" >&2
-  echo "repowise-gate: CI still enforces the ratchet (workflow quality-gate.yml)." >&2
+  echo "pre-push: skipped — $1" >&2
   exit 0
+}
+
+block() {
+  printf 'pre-push: push blocked — %s\n' "$1" >&2
+  exit 1
 }
 
 find_repowise() {
@@ -25,15 +50,7 @@ find_repowise() {
 }
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || skip "not inside a git worktree"
-HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || skip "no HEAD to ratchet"
-
-RW="$(find_repowise)" || {
-  echo "repowise-gate: skipped — repowise is not installed on this machine." >&2
-  echo "  local install: python3 -m pip install --user 'repowise==0.60.1'  (the CI pin)" >&2
-  echo "  sandbox container: bash .scratch/repowise-mcp/setup.sh" >&2
-  echo "repowise-gate: the CI quality-gate workflow still enforces this ratchet." >&2
-  exit 0
-}
+HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || skip "no HEAD to gate"
 
 BASE=""
 for candidate in origin/main origin/master; do
@@ -42,7 +59,7 @@ for candidate in origin/main origin/master; do
     break
   fi
 done
-[ -n "$BASE" ] || skip "no remote default branch to ratchet against (fetch origin first)"
+[ -n "$BASE" ] || skip "no remote default branch to gate against (fetch origin first)"
 
 saw_line=0
 pushing_head=0
@@ -63,7 +80,39 @@ if [ -z "$AHEAD" ] || [ "$AHEAD" = 0 ]; then
 fi
 
 cd "$ROOT" || exit 1
-echo "repowise-gate: ratcheting $BASE...HEAD ($AHEAD commit(s)) — worsened findings at high or above block this push" >&2
+
+VERIFY=".github/scripts/verify-local.sh"
+[ -f "$VERIFY" ] || block "$VERIFY is missing, so the push gate cannot run."
+
+ONLY=()
+for step in "${GATE_STEPS[@]}"; do
+  ONLY+=(--only "$step")
+done
+
+echo "pre-push: gating $BASE..HEAD ($AHEAD commit(s)) — ${GATE_STEPS[*]}" >&2
+VERIFY_BASE="$BASE" bash "$VERIFY" --strict "${ONLY[@]}" >&2 || {
+  {
+    echo
+    echo "pre-push: push blocked — one of: ${GATE_STEPS[*]} refused these commits."
+    echo "  Re-run it yourself, same command the hook ran:"
+    echo "    npm run verify -- --strict --only comments --only secrets --only complexity"
+    echo "  A banned comment is rewritten out of the change; a secret finding gets a scoped"
+    echo "  [[allowlists]] entry in .gitleaks.toml, never a bypass; a complexity regression is"
+    echo "  fixed in the change (npm run complexity names the finding; --rebaseline is deliberate)."
+    echo "  A step that cannot run means its tool is missing — install it, the line above says how."
+  } >&2
+  exit 1
+}
+
+RW="$(find_repowise)" || {
+  echo "repowise-gate: skipped — repowise is not installed on this machine." >&2
+  echo "  local install: python3 -m pip install --user 'repowise==0.60.1'  (the pin ADR-0032 names)" >&2
+  echo "  sandbox container: bash .scratch/repowise-mcp/setup.sh" >&2
+  echo "repowise-gate: the three blocking gates above already ran; shape debt stays unratcheted until this tool is installed." >&2
+  exit 0
+}
+
+echo "repowise-gate: ratcheting $BASE...HEAD — worsened findings at high or above block this push" >&2
 if "$RW" health check "$BASE...HEAD" --fail-on worsened --fail-at high; then
   exit 0
 fi

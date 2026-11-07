@@ -1,0 +1,177 @@
+/**
+ * Seam: with GitHub Actions usage-blocked (#413, #416) the push is the repo's
+ * enforcement boundary. .githooks/pre-push delegates to
+ * .github/scripts/verify-local.sh --strict for the comment gate, the secret scan
+ * and the complexity baseline, for every committer, and blocks on any of them
+ * refusing — including when a tool is simply missing, since no runner will pick
+ * the check up afterwards. These tests drive the hook as git does, through
+ * stdin, over a throwaway repo with stub tools, so the assertions are about
+ * which steps run, in which order, and what a human is told when one refuses.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dirname, "..");
+const HOOK = join(ROOT, ".githooks", "pre-push");
+const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
+const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
+
+const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
+const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
+
+function withRepo(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "pushgate-"));
+  const bin = mkdtempSync(join(tmpdir(), "pushgate-bin-"));
+  const home = mkdtempSync(join(tmpdir(), "pushgate-home-"));
+  const calls = join(dir, ".fake-calls");
+  const g = (...args) => {
+    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  try {
+    writeFileSync(join(bin, "gitleaks"), STUB_GITLEAKS);
+    chmodSync(join(bin, "gitleaks"), 0o755);
+    writeFileSync(join(bin, "npm"), STUB_NPM);
+    chmodSync(join(bin, "npm"), 0o755);
+
+    g("init", "-q", "-b", "main");
+    g("config", "user.email", "test@example.com");
+    g("config", "user.name", "Test");
+    g("config", "commit.gpgsign", "false");
+    g("config", "core.hooksPath", ".githooks");
+
+    mkdirSync(join(dir, ".githooks"), { recursive: true });
+    cpSync(HOOK, join(dir, ".githooks", "pre-push"));
+    chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
+    mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+    cpSync(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
+    mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+    cpSync(join(ROOT, "bin", "lib", "nocomments.mjs"), join(dir, "bin", "lib", "nocomments.mjs"));
+    cpSync(join(ROOT, "bin", "lib", "nocomments"), join(dir, "bin", "lib", "nocomments"), { recursive: true });
+
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "base");
+    g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
+
+    return fn({ dir, bin, home, calls, g, commit: (msg, files) => {
+      for (const [path, body] of Object.entries(files)) writeFileSync(join(dir, path), body);
+      g("add", "-A");
+      g("commit", "-q", "-m", msg);
+      return g("rev-parse", "HEAD").trim();
+    } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+function push(repo, stdin = "", env = {}) {
+  const r = spawnSync(BASH, [join(repo.dir, ".githooks", "pre-push")], {
+    cwd: repo.dir,
+    encoding: "utf8",
+    input: stdin,
+    env: {
+      ...process.env,
+      HOME: repo.home,
+      PATH: `${repo.bin}:/usr/local/bin:/usr/bin:/bin`,
+      FAKE_CALLS: repo.calls,
+      ...env,
+    },
+  });
+  const out = `${r.stdout || ""}${r.stderr || ""}`;
+  const calls = (() => {
+    try {
+      return readFileSync(repo.calls, "utf8");
+    } catch {
+      return "";
+    }
+  })();
+  return { status: r.status, out, calls };
+}
+
+test("#416: a clean push runs the comment gate, the secret scan and complexity, then lets the push through", () => {
+  withRepo((repo) => {
+    repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const r = push(repo);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets complexity/);
+    assert.match(r.out, /PASS comments/);
+    assert.match(r.out, /PASS secrets/);
+    assert.match(r.out, /PASS complexity/);
+    assert.match(r.calls, /gitleaks git --redact --log-opts origin\/main\.\.HEAD \./, "the scan covers exactly the pushed range");
+    assert.match(r.calls, /npm run --silent complexity/, "the baseline gate runs");
+    assert.match(r.out, /repowise-gate: skipped/, "the shape ratchet stays advisory about environment");
+  });
+});
+
+test("#416: a banned comment on a pushed commit blocks the push and names the fix", () => {
+  withRepo((repo) => {
+    repo.commit("a comment", { "app.mjs": "export const BASE = 1;\n// banned comment\n" });
+    const r = push(repo);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /FAIL comments/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets complexity refused these commits/);
+    assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
+  });
+});
+
+test("#416: a secret finding blocks the push, and the allowlist route is named instead of a bypass", () => {
+  withRepo((repo) => {
+    repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const r = push(repo, "", { FAKE_GITLEAKS_RC: "1" });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /FAIL secrets/);
+    assert.match(r.out, /scoped\s+\[\[allowlists\]\] entry in \.gitleaks\.toml, never a bypass/);
+  });
+});
+
+test("#416: a complexity regression blocks the push", () => {
+  withRepo((repo) => {
+    repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const r = push(repo, "", { FAKE_NPM_RC: "1" });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /FAIL complexity/);
+    assert.match(r.out, /--rebaseline is deliberate/);
+  });
+});
+
+test("#416: a missing gitleaks blocks the push — with no runner there is no second chance", () => {
+  withRepo((repo) => {
+    rmSync(join(repo.bin, "gitleaks"));
+    repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const r = push(repo);
+    assert.equal(r.status, 1, r.out, "a tool-less machine must not push unverified");
+    assert.match(r.out, /FAIL secrets — the step cannot run here: install gitleaks/);
+    assert.ok(!/SKIP secrets/.test(r.out), "a strict run never skips a gate it was asked for");
+  });
+});
+
+test("#416: pushes with nothing to verify stay out of the way", () => {
+  withRepo((repo) => {
+    const clean = push(repo);
+    assert.equal(clean.status, 0, clean.out);
+    assert.match(clean.out, /pre-push: skipped — no commits ahead of origin\/main/);
+
+    const head = repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const other = push(repo, `refs/heads/other ${"0".repeat(40)} refs/heads/other ${head}\n`);
+    assert.equal(other.status, 0, other.out);
+    assert.match(other.out, /pre-push: skipped — the pushed ref is not HEAD \(branch delete or tag push\)/);
+  });
+});
+
+test("#416: the hook is executable, delegating, and carries no bypass switch", () => {
+  const src = readFileSync(HOOK, "utf8");
+  assert.ok(src.startsWith("#!/usr/bin/env bash"));
+  assert.match(src, /verify-local\.sh"/, "the hook delegates to the local mirror, not a copy of its commands");
+  assert.match(src, /--strict "\$\{ONLY\[@\]\}"/, "the mirror runs strict: a missing tool fails instead of skipping");
+  assert.ok(!/SKIP_GATE|REPOWISE_GATE|--no-verify|skip.*force/i.test(src.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n")),
+    "no environment switch may turn the floor off");
+  assert.match(src, /git push --no-verify/, "the one real bypass is documented in the hook itself");
+});
