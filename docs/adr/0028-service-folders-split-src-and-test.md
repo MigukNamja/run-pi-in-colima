@@ -1,6 +1,6 @@
 # ADR-0028: Every service folder separates sources from suites — `src/` and `test/`
 
-**Status:** Accepted · 2026-11-07 · epic #360 (domain-contracts) · amends the flat internal layout of ADR-0024 and ADR-0027; their location rulings stand, and the four-tree count of ADR-0026 is unchanged
+**Status:** Accepted · 2026-11-07 · epic #360 (domain-contracts) · amends the flat internal layout of ADR-0024 and ADR-0027; their location rulings stand, and the four-tree count of ADR-0026 is unchanged · the four-section contract shape it restates is amended by ADR-0031 (`## Interface` is the fifth section)
 
 ADR-0024 and ADR-0027 concentrated each service's sources, suites and contract in one folder, and both deliberately left them flat: `credential-proxy/` and `afk-run/` interleave `*.mjs` with `*.test.mjs` beside the README. That was sufficient at two services and five modules each. It does not survive the next move: a reader scanning a service folder cannot tell a production module from a suite without the filename convention, and every new folder would re-decide the internal layout from whatever the last ticket happened to do. The owner asked for the separation explicitly so the pattern is identical when the next service earns a folder.
 

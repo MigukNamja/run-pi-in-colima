@@ -1,6 +1,6 @@
 # ADR-0027: The AFK runner's modules get a folder — `afk-run/`, the second ADR-0024 instance
 
-**Status:** Accepted · 2026-11-07 · issue #380 (domain-contracts epic #360) · second instance of ADR-0024's pattern; rides ADR-0026's tree-level rule · supersedes nothing — no ADR ever recorded a location ruling for these modules, so there is no ruling to reopen; ADR-0026 supplies the rule this pass is argued against · the flat internal layout is amended by ADR-0028 (`src/` + `test/`)
+**Status:** Accepted · 2026-11-07 · issue #380 (domain-contracts epic #360) · second instance of ADR-0024's pattern; rides ADR-0026's tree-level rule · supersedes nothing — no ADR ever recorded a location ruling for these modules, so there is no ruling to reopen; ADR-0026 supplies the rule this pass is argued against · the flat internal layout is amended by ADR-0028 (`src/` + `test/`) · the four-section contract shape restated here is amended by ADR-0031 (`## Interface` is the fifth section)
 
 The domain-contracts epic's navigability goal reached the AFK runner. Its repo-owned modules live in `.sandcastle/`, the tree `bin/lib/shipmanifest.sh` removes wholesale on `--clean`; their suites sat flat in `test/` among ~95 others; and the only statement of what crosses seam 2 was `docs/architecture/domain-map.md` — a table of contents by its own rule, not an authoritative contract. This is the navigability gap ADR-0024 weighed for the model proxy, one service over, and ADR-0026 made the standing rule for.
 
