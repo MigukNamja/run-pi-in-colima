@@ -19,9 +19,11 @@ Provisioning's piecewise carriers all live in `bin/lib/interactiveslice.sh`: `pr
 
 The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same seven `settings.json` lists) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
 
-## `.sandcastle/.pi/extensions/subagent/index.ts` — the subagent tool (1,022 LOC)
+## `.sandcastle/.pi/extensions/subagent/` — the subagent tool (split #408)
 
-**What it hooks:** registers the `subagent` tool on pi's `ExtensionAPI`. Loads with every interactive session — auto-discovered in `/home/agent/.pi/agent/extensions/` (baked, then re-synced per launch). The AFK image never loads it (no extensions, ADR-0003).
+**What it hooks:** `.sandcastle/.pi/extensions/subagent/index.ts` registers the `subagent` tool on pi's `ExtensionAPI`; it is a 20-line entry whose only work is handing `.sandcastle/.pi/extensions/subagent/tool.ts`'s definition to `registerTool`. Loads with every interactive session — auto-discovered in `/home/agent/.pi/agent/extensions/` (baked, then re-synced per launch). The AFK image never loads it (no extensions, ADR-0003).
+
+The split into single-purpose modules (#408) moved no contract: the tool surface, lifecycle, caps and failure modes below are the same bytes-level promises. The module map at the end of this section names the file family that carries them; read order is `.sandcastle/.pi/extensions/subagent/execute.ts` (mode dispatch) → the mode runner for the shape you care about → the gate it uses.
 
 **Tool surface — one tool, three invocation shapes, exactly one per call** (two or zero shapes is a refusal naming the available agents):
 
@@ -48,9 +50,26 @@ The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` hol
 
 **Failure modes:** single — a failed subprocess (non-zero exit, or `stopReason` `error`/`aborted`) is an `isError` result naming the agent and the error text; chain — the first failing step stops the chain with `isError` ("Chain stopped at step N"); parallel — the summary reports `successCount/total succeeded`; spawn errors resolve to exit 1; aborts propagate. Discovery itself never throws (see below).
 
+**Module map — one responsibility per file, grouped by the contract they jointly carry:**
+
+| Modules | Contract |
+|---|---|
+| `.sandcastle/.pi/extensions/subagent/index.ts`, `.sandcastle/.pi/extensions/subagent/tool.ts` | the registration surface: tool name `subagent`, its label, the description text, `parameters`, and the four handlers' wiring. Nothing else lives here. |
+| `.sandcastle/.pi/extensions/subagent/schemas.ts`, `.sandcastle/.pi/extensions/subagent/types.ts` | the parameter schema (`SubagentParams`) and the shared types (`SingleResult`, `SubagentDetails`, `UsageStats`, `RunEnv`). |
+| `.sandcastle/.pi/extensions/subagent/execute.ts` | mode resolution (exactly one of single/parallel/chain), dispatch defaults from the session's model and thinking level, and the per-mode hand-off. |
+| `.sandcastle/.pi/extensions/subagent/gate.ts` | the project-scope trust gate (step 2 of the lifecycle): who is requested, whether a dialog is owed, the cancel text. |
+| `.sandcastle/.pi/extensions/subagent/single.ts`, `.sandcastle/.pi/extensions/subagent/chain.ts`, `.sandcastle/.pi/extensions/subagent/parallel.ts` | the three invocation shapes: result text, error text, progress updates, the chain's `{previous}` substitution and first-failure stop, the parallel caps and per-task summaries. |
+| `.sandcastle/.pi/extensions/subagent/runner.ts`, `.sandcastle/.pi/extensions/subagent/temp-prompt.ts`, `.sandcastle/.pi/extensions/subagent/concurrency.ts` | one task's lifecycle (agent lookup, argv assembly, usage accumulation, abort propagation, cleanup), the 0600 temp system-prompt file, and the bounded worker pool the parallel mode runs on. |
+| `.sandcastle/.pi/extensions/subagent/spawn.ts` | the process seam: `getPiInvocation`, the child spawn, and the line-by-line JSON event reader. |
+| `.sandcastle/.pi/extensions/subagent/output.ts`, `.sandcastle/.pi/extensions/subagent/format.ts`, `.sandcastle/.pi/extensions/subagent/format-tool-call.ts` | the pure text transforms: final/error output selection, the per-task cap, display items, usage aggregation, the token/usage formatters, and the per-tool call-line formatters (a dispatched table, one small formatter per tool). |
+| `.sandcastle/.pi/extensions/subagent/render-call.ts`, `.sandcastle/.pi/extensions/subagent/render-result.ts`, `.sandcastle/.pi/extensions/subagent/render-single.ts`, `.sandcastle/.pi/extensions/subagent/render-chain.ts`, `.sandcastle/.pi/extensions/subagent/render-parallel.ts`, `.sandcastle/.pi/extensions/subagent/render-shared.ts` | the TUI renderers: the call preview, the result dispatch, and one renderer per mode over the shared display-item and tool-call helpers. Display only — no result semantics. |
+| `.sandcastle/.pi/extensions/subagent/details.ts`, `.sandcastle/.pi/extensions/subagent/limits.ts` | the `details` factory (mode + scope + project agents dir + results) and the four named caps. |
+
+**Owning suite:** `test/subagenttool.test.mjs` — the pure surface (token/usage formatting, display items, result classification, the 50 KiB cap, the mode refusal, the trust gate, all three renderers against a stub theme) plus a registration test proving the package still exposes one `subagent` tool. The suite loads the modules through a stub of the pi packages, so it runs where the real runtime is not installed.
+
 ## `.sandcastle/.pi/extensions/subagent/agents.ts` — agent discovery (157 LOC)
 
-**What it hooks:** nothing by itself — the registry reader `subagent/index.ts` imports.
+**What it hooks:** nothing by itself — the mode dispatch in `.sandcastle/.pi/extensions/subagent/execute.ts` imports it.
 
 **Surface:** `discoverAgents(cwd, scope)` — user scope reads `~/.pi/agent/agents` (in the sandbox, the host registry bind-mounted read-only: ADR-0009 — mounted, never baked, never scaffolded); project scope walks up from `cwd` to the nearest ancestor containing `.pi/agents/`. `both` merges the two, project entries winning same-name collisions. `formatAgentList` renders the capped "name (source): description" list the refusals quote.
 
