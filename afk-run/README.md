@@ -1,6 +1,6 @@
 # afk-run
 
-The AFK runner's host-side loop: what one `bin/afk.sh` invocation does between the launch gates and the host branch. This folder holds the loop's tracked sources and suites; provisioned repos receive them rendered at `.sandcastle/` (`main.mts` imports `./afkqueue.mjs`, `./afklock.mjs`, `./afksync.mjs` from beside itself) — ADR-0027.
+The AFK runner's host-side loop: what one `bin/afk.sh` invocation does between the launch gates and the host branch. This folder holds the loop's tracked sources in `src/` and suites in `test/`; provisioned repos receive the sources rendered at `.sandcastle/` (`main.mts` imports `./afkqueue.mjs`, `./afklock.mjs`, `./afksync.mjs` from beside itself) — ADR-0027, ADR-0028.
 
 ## What crosses the seam
 
@@ -30,7 +30,7 @@ The AFK runner's host-side loop: what one `bin/afk.sh` invocation does between t
 
 ## Index
 
-- **ADRs**: 0002 (env single source, token capture order), 0003 (pruned stock posture), 0014 (gated non-ff reconcile merge), 0023 (the doctor that answers "will it fire"), 0027 (this folder).
+- **ADRs**: 0002 (env single source, token capture order), 0003 (pruned stock posture), 0014 (gated non-ff reconcile merge), 0023 (the doctor that answers "will it fire"), 0027 (this folder), 0028 (`src/` + `test/`).
 - **Map**: `docs/architecture/domain-map.md` seam 2 (Mac host → AFK sandbox container) — the seam's contract of record; this README carries the runner-side detail.
-- **Tests**: `afkqueue.test.mjs` (pick, boundary, closure, outbox, merge-blocked bugs), `afksyncrunner.test.mjs` (end-of-run sync and the four reconcile gates), `afklock.test.mjs` (the single-flight lock); guards `test/servicefolder.test.mjs` and `test/testglob.test.mjs`; consumers `test/afkslice.test.mjs` (wiring ↔ module lockstep), `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`.
+- **Tests**: `test/afkqueue.test.mjs` (pick, boundary, closure, outbox, merge-blocked bugs), `test/afksyncrunner.test.mjs` (end-of-run sync and the four reconcile gates), `test/afklock.test.mjs` (the single-flight lock); guards `test/servicefolder.test.mjs` and `test/testglob.test.mjs`; consumers `test/afkslice.test.mjs` (wiring ↔ module lockstep), `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`.
 - **Code, other side of the seam**: launcher `bin/afk.sh`, wiring `.sandcastle/main.mts` (vendored stock runner, parameterized at provision — it deliberately stays in the scaffold tree), shared engine and preflight `bin/lib/afksync.sh`, doctor `bin/afk-doctor.sh`; container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.

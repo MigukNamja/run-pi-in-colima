@@ -4,12 +4,12 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { classifyMergeFailure, endOfRunSync, nonFfRepair, printRefusal, STAGING_BRANCH } from "./afksync.mjs";
+import { classifyMergeFailure, endOfRunSync, nonFfRepair, printRefusal, STAGING_BRANCH } from "../src/afksync.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
 const MAIN_MTS = resolve(ROOT, ".sandcastle", "main.mts");
-const QUEUE_MTS = resolve(import.meta.dirname, "afkqueue.mjs");
+const QUEUE_MTS = resolve(import.meta.dirname, "..", "src", "afkqueue.mjs");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const BRANCH = STAGING_BRANCH;
@@ -158,7 +158,7 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
 
 function runSyncInChild(h, extraOpts = "") {
   const f = join(h.dir, "sync-child.mjs");
-  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "afksync.mjs"))};
+  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "src", "afksync.mjs"))};
 const r = await endOfRunSync({ repoRoot: process.argv[2]${extraOpts ? `, ${extraOpts}` : ""} });
 process.stdout.write(JSON.stringify(r));
 `);

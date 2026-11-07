@@ -2,7 +2,7 @@
 
 The mechanical recipe behind ADR-0024. First executed on #366 for `credential-proxy/`; every later move repeats these steps and nothing else. The guards named in each step are the ones that go red when the step is missed, so a missed step fails in the agent's sandbox rather than on the human's Mac.
 
-Read ADR-0024 first. It holds the ruling (what moves, what deliberately stays, what the boundary is); this file holds the order of operations. Read ADR-0026 second: it holds the tree-level rule every later move rides — four trees stand, and the folder is earned only by passing the deletion test defined there — and the move's own ADR names that pass.
+Read ADR-0024 first. It holds the ruling (what moves, what deliberately stays, what the boundary is); this file holds the order of operations. Read ADR-0026 second: it holds the tree-level rule every later move rides — four trees stand, and the folder is earned only by passing the deletion test defined there — and the move's own ADR names that pass. Read ADR-0028 third: every service folder separates its tracked sources into `src/` and its suites into `test/`, with the contract `README.md` at the folder root.
 
 ## Before any file moves
 
@@ -12,12 +12,12 @@ Read ADR-0024 first. It holds the ruling (what moves, what deliberately stays, w
 
 ## The move
 
-4. **Copy the sources byte-identically into the new folder**, and move their suites with them. Sources and tests live together or the navigation goal is unmet.
-5. **Write `<folder>/README.md`** — the service contract (#361's format). It is a guard, not decoration: `test/servicefolder.test.mjs` requires the four sections (`What crosses the seam`, `Invariants`, `Error modes`, `Index`).
-6. **Add one branch to `shipmanifest_afk_source`** naming the modules that ship from the new folder. The mapping is the connective tissue: the provisioned destination does not change, so a provisioned repo sees the same tree it always did.
+4. **Copy the sources byte-identically into `<folder>/src/`**, and move their suites into `<folder>/test/`. Sources and tests live together or the navigation goal is unmet; the two subfolders are not optional (ADR-0028).
+5. **Write `<folder>/README.md`** at the folder root — the service contract (#361's format). It is a guard, not decoration: `test/servicefolder.test.mjs` requires the four sections (`What crosses the seam`, `Invariants`, `Error modes`, `Index`) and refuses a folder without `src/` and `test/`.
+6. **Add one branch to `shipmanifest_afk_source`** naming the service folder (not `src/`) for the modules that ship from it. The mapping is the connective tissue: the provisioned destination does not change, so a provisioned repo sees the same tree it always did; the ship step appends `src/` when it locates the tracked source.
 7. **Keep the tracked `.sandcastle/<module>` copies.** They become rendered artifacts, not sources. `test/servicefolder.test.mjs` refuses drift byte-for-byte.
-8. **Add the folder's explicit test glob** to `package.json` (`"<folder>/*.test.mjs"` — never a recursive glob, which sweeps rendered copies and fixtures). `test/testglob.test.mjs` goes red if you forget.
-9. **Repoint the test imports** at the service-folder sources, and check the downstream registries that name paths: the `#194` coverage map's owner derivation (an owner containing `/` resolves from the repo root), the census tables, and any launch-refusal path list. Grep the old path before declaring the move done.
+8. **Add the folder's explicit test glob** to `package.json` (`"<folder>/test/*.test.mjs"` — never a recursive glob, which sweeps rendered copies and fixtures). `test/testglob.test.mjs` goes red if you forget.
+9. **Repoint the test imports** at `<folder>/src/` sources, and check the downstream registries that name paths: the `#194` coverage map's owner derivation (an owner containing `/` resolves from the repo root — name it `<folder>/test/<suite>`), the census tables, and any launch-refusal path list. Grep the old path before declaring the move done.
 
 ## Validate
 

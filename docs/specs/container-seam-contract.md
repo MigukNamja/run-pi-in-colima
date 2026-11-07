@@ -41,7 +41,7 @@ runners (`planEnv`).
 
 **Artifact.** A new `bin/lib/tpl/seamfacts.mjs.tpl`, rendered at provision like the other shipped
 modules (with the tracked `.sandcastle/seamfacts.mjs` byte-pinned to its render, as
-`credential-proxy/forwards.mjs` is), shipped via `shipmanifest_ship`, exported as one `SEAMS`
+`credential-proxy/src/forwards.mjs` is), shipped via `shipmanifest_ship`, exported as one `SEAMS`
 object: per-seam mount records (host path, sandbox target, ro flag), required/excluded forward names. Consumers:
 
 - `tui.mts.tpl` imports `SEAMS` and builds `configMounts`/`skillsMounts`/`agentsMounts` from

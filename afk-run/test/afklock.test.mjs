@@ -4,11 +4,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "./afklock.mjs";
+import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../src/afklock.mjs";
 
-const MOD = resolve(import.meta.dirname, "afklock.mjs");
-const MAIN = resolve(import.meta.dirname, "..", ".sandcastle", "main.mts");
-const SYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
+const MOD = resolve(import.meta.dirname, "..", "src", "afklock.mjs");
+const MAIN = resolve(import.meta.dirname, "..", "..", ".sandcastle", "main.mts");
+const SYNC = resolve(import.meta.dirname, "..", "..", "bin", "lib", "afksync.sh");
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const wait4 = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);

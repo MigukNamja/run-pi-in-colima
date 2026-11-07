@@ -45,10 +45,16 @@ test("every service folder named by the ship manifest exists, owns its sources a
         `${readme} is missing the "${section}" section — the contract shape credential-proxy/README.md established (what crosses the seam, the invariants, the error modes, the index). Recipe: ${GUIDE}`,
       );
     }
-    const suites = tracked(`${folder}/*.test.mjs`);
+    for (const sub of ["src", "test"]) {
+      assert.ok(
+        existsSync(join(ROOT, folder, sub)),
+        `${folder}/${sub}/ is missing — every service folder separates its sources (src/) from its suites (test/) (ADR-0028). Recipe: ${GUIDE}`,
+      );
+    }
+    const suites = tracked(`${folder}/test/*.test.mjs`);
     assert.ok(
       suites.length >= 1,
-      `${folder} holds no tracked *.test.mjs — a service's suites move with its sources (ADR-0024); a suite that stays behind is the navigation this whole pattern exists to remove`,
+      `${folder}/test/ holds no tracked *.test.mjs — a service's suites move with its sources into test/ (ADR-0028); a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
     );
   }
 });
@@ -57,10 +63,10 @@ test("every module mapped to a service folder is tracked there, and its rendered
   for (const module of modules()) {
     const folder = folderOf(module);
     if (folder === ".sandcastle") continue;
-    const source = `${folder}/${module}`;
+    const source = `${folder}/src/${module}`;
     assert.ok(
       tracked(source).length === 1,
-      `${source} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder} and the rendered copy is what ships (ADR-0024)`,
+      `${source} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028)`,
     );
     const rendered = `.sandcastle/${module}`;
     assert.ok(
@@ -78,7 +84,7 @@ test("every module mapped to a service folder is tracked there, and its rendered
 test("the relocation recipe is reachable from the guard that enforces it", () => {
   const guide = readFileSync(join(ROOT, GUIDE), "utf8");
   assert.match(guide, /ADR-0024/, "the guide names the decision it mechanizes");
-  for (const step of ["shipmanifest_afk_source", "package.json", ".sandcastle", "README"]) {
+  for (const step of ["shipmanifest_afk_source", "package.json", ".sandcastle", "README", "src/", "test/"]) {
     assert.ok(guide.includes(step), `${GUIDE} must mention ${step} — a guide that omits a step sends the next move back to re-deriving it from a closed ticket`);
   }
 });
