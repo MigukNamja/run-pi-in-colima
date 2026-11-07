@@ -9,6 +9,7 @@ const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const INTERACTIVE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
 const CLEAN = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
 
@@ -60,6 +61,75 @@ test("#363: shipmanifest_afk_entries prints exactly the shipped AFK module set",
     const r = runModule({ cwd: dir, call: "shipmanifest_afk_entries" });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(r.stdout.trim().split("\n"), EXPECTED_AFK_MODULES);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#384: the rendered-slice module set has one definition in shipmanifest.sh and lands empty", () => {
+  const src = readFileSync(MODULE, "utf8");
+  const asrc = readFileSync(AFKSLICE, "utf8");
+  const isrc = readFileSync(INTERACTIVE, "utf8");
+  const defs = [...src.matchAll(/^RENDERED_SERVICE_MODULES=/gm)];
+  assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/shipmanifest.sh");
+  assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(asrc), "afkslice.sh must not define the rendered set — it consumes the authority");
+  assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(isrc), "interactiveslice.sh must not define the rendered set — it consumes the authority");
+  assert.match(
+    src,
+    /^RENDERED_SERVICE_MODULES=\(\)$/m,
+    "the rendered set lands empty — #386's herdr move populates it; a pre-populated set promises folders the tree does not have yet",
+  );
+});
+
+test("#384: shipmanifest_rendered_entries prints nothing while the set is empty", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shipmanifest-rendered-"));
+  try {
+    const r = runModule({ cwd: dir, call: "shipmanifest_rendered_entries" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "", "an empty rendered set must answer no names — the union is then exactly the AFK set");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#384: shipmanifest_service_entries is the union — the AFK five while the rendered set is empty, the rendered names appended once populated", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shipmanifest-union-"));
+  try {
+    const r = runModule({ cwd: dir, call: "shipmanifest_service_entries" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(
+      r.stdout.trim().split("\n"),
+      EXPECTED_AFK_MODULES,
+      "with the rendered set empty the union is exactly the AFK set — an empty rendered set adds nothing",
+    );
+    const populated = runModule({
+      cwd: dir,
+      call: "RENDERED_SERVICE_MODULES=(herdr-broker.mjs herdr-ladder.mjs herdr-working.mjs); shipmanifest_service_entries",
+    });
+    assert.equal(populated.status, 0, populated.stderr);
+    assert.deepEqual(
+      populated.stdout.trim().split("\n"),
+      [...EXPECTED_AFK_MODULES, "herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs"],
+      "populating the rendered set appends its names after the AFK set — #386 fills the one authority instead of adding a second enumeration",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#384/ADR-0024: shipmanifest_service_source names each module's source root for either shipping mode", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shipmanifest-svcsrc-"));
+  try {
+    const r = runModule({
+      cwd: dir,
+      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs main.mts; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_service_source \"$m\")\"; done",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(
+      r.stdout,
+      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\nmain.mts .sandcastle\n",
+      "the AFK modules keep their ADR-0024/0027 answers through the general function; a plain scaffold module answers .sandcastle",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

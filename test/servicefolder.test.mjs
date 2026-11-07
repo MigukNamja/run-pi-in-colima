@@ -21,18 +21,18 @@ function tracked(pattern) {
   return r.stdout.split("\n").filter(Boolean);
 }
 
-const modules = () => ship("shipmanifest_afk_entries");
-const folderOf = (module) => ship(`shipmanifest_afk_source ${module}`)[0];
+const modules = () => ship("shipmanifest_service_entries");
+const folderOf = (module) => ship(`shipmanifest_service_source ${module}`)[0];
 const serviceFolders = () => [...new Set(modules().map(folderOf).filter((f) => f !== ".sandcastle"))].sort();
 
 test("every service folder named by the ship manifest exists, owns its sources and suites, and carries the README contract", () => {
   const folders = serviceFolders();
   assert.ok(
     folders.length >= 1,
-    `a service folder exists only once shipmanifest_afk_source names it (ADR-0024). Mapping read: ${modules().map((m) => `${m} -> ${folderOf(m)}`).join(", ")}. Recipe: ${GUIDE}`,
+    `a service folder exists only once shipmanifest_service_source names it (ADR-0024). Mapping read: ${modules().map((m) => `${m} -> ${folderOf(m)}`).join(", ")}. Recipe: ${GUIDE}`,
   );
   for (const folder of folders) {
-    assert.ok(existsSync(join(ROOT, folder)), `${folder} is named by shipmanifest_afk_source but does not exist — the mapping and the tree disagree`);
+    assert.ok(existsSync(join(ROOT, folder)), `${folder} is named by shipmanifest_service_source but does not exist — the mapping and the tree disagree`);
     const readme = join(folder, "README.md");
     assert.ok(
       existsSync(join(ROOT, readme)),

@@ -25,16 +25,31 @@ AFK_MODULES_SHIPPED=(
   "forwards.mjs"
 )
 
+RENDERED_SERVICE_MODULES=()
+
 shipmanifest_afk_entries() {
   printf '%s\n' ${AFK_MODULES_SHIPPED[@]+"${AFK_MODULES_SHIPPED[@]}"}
 }
 
-shipmanifest_afk_source() {
+shipmanifest_rendered_entries() {
+  printf '%s\n' ${RENDERED_SERVICE_MODULES[@]+"${RENDERED_SERVICE_MODULES[@]}"}
+}
+
+shipmanifest_service_entries() {
+  shipmanifest_afk_entries
+  shipmanifest_rendered_entries
+}
+
+shipmanifest_service_source() {
   case "$1" in
     proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
     afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
     *) printf '.sandcastle\n' ;;
   esac
+}
+
+shipmanifest_afk_source() {
+  shipmanifest_service_source "$1"
 }
 
 shipmanifest_entries() {
