@@ -448,6 +448,63 @@ test("migrate: fresh migration moves keys into the store, proxies models.json, s
   }
 });
 
+test("migrate: a rotated key re-pasted into .env extends the store — adopted, stripped, backup refreshed", () => {
+  const dir = tempDir("pl-rot-");
+  const storeDir = tempDir("pl-rot-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    migrate({ modelsPath, envPath, storeDir });
+    const backupBefore = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
+    assert.ok(backupBefore.includes("GREENPT_API_KEY=sk-greenpt-real"));
+    const rotated = FIXTURE_ENV.replace("GREENPT_API_KEY=sk-greenpt-real", "GREENPT_API_KEY=sk-greenpt-ROTATED");
+    writeFileSync(envPath, rotated, { mode: 0o600 });
+    const plan = migrate({ modelsPath, envPath, storeDir });
+    assert.equal(plan.fresh, false);
+    assert.deepEqual(plan.updatedKeys, ["GREENPT_API_KEY"], "the rotated value is adopted into the store, not ignored");
+    assert.deepEqual(plan.removedEnvKeys, ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY"]);
+    assert.deepEqual(loadKeys(storeDir), { GREENPT_API_KEY: "sk-greenpt-ROTATED", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" }, "the store holds the rotated value; unrotated keys are untouched");
+    const envAfter = readFileSync(envPath, "utf8");
+    assert.ok(!envAfter.includes("GREENPT_API_KEY"), "the rotated line is stripped after adoption");
+    assert.ok(envAfter.includes("GH_TOKEN=gho-github-token"));
+    const backupAfter = readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8");
+    assert.ok(backupAfter.includes("GREENPT_API_KEY=sk-greenpt-ROTATED"), "the backup refreshes so the rotated value also survives outside the store");
+    assert.ok(!backupAfter.includes("sk-greenpt-real"), "the refreshed backup reflects the env as it stood before this pass");
+    assert.notEqual(backupBefore, backupAfter);
+    const plan2 = migrate({ modelsPath, envPath, storeDir });
+    assert.deepEqual(plan2.updatedKeys, []);
+    assert.deepEqual(plan2.removedEnvKeys, []);
+    assert.equal(readFileSync(join(storeDir, ".env.pre-proxy.bak"), "utf8"), backupAfter, "a verify-only pass leaves the backup untouched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("migrate: the CLI reports created, extended, and verified passes apart", () => {
+  const dir = tempDir("pl-rot-cli-");
+  const storeDir = tempDir("pl-rot-cli-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    let r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("store created"));
+    writeFileSync(envPath, FIXTURE_ENV.replace("GREENPT_API_KEY=sk-greenpt-real", "GREENPT_API_KEY=sk-greenpt-ROTATED"), { mode: 0o600 });
+    r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("store extended"), r.stdout);
+    assert.ok(r.stdout.includes("store keys updated from the env file [GREENPT_API_KEY]"), r.stdout);
+    r = spawnSync("node", [MODULE, "migrate", "--models", modelsPath, "--env", envPath, "--store-dir", storeDir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes("store verified"), r.stdout);
+    assert.ok(!r.stdout.includes("store keys updated"), r.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("migrate: re-run over a loose store refuses loudly, keeps the check posture", () => {
   const dir = tempDir("pl-harden-");
   const storeDir = tempDir("pl-store-harden-");

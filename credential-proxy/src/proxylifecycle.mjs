@@ -386,9 +386,13 @@ function writeStore(storeDir, store, keys) {
   mkdirSync(storeDir, { recursive: true });
   chmodSync(storeDir, 0o700);
   const storeFile = join(storeDir, "providers.json");
-  const keysFile = join(storeDir, "provider-keys.env");
   writeFileSync(storeFile, JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
   chmodSync(storeFile, 0o600);
+  writeKeysFile(storeDir, keys);
+}
+
+function writeKeysFile(storeDir, keys) {
+  const keysFile = join(storeDir, "provider-keys.env");
   const keyLines = Object.entries(keys).map(([k, v]) => `${k}=${v}`);
   writeFileSync(keysFile, keyLines.join("\n") + "\n", { mode: 0o600 });
   chmodSync(keysFile, 0o600);
@@ -564,9 +568,10 @@ export function migrate(opts = {}) {
   let store;
   let fresh = false;
   let keys = {};
+  let updatedKeys = [];
   if (existsSync(storeFile)) {
     store = loadStore(storeDir);
-    const storedKeys = loadKeys(storeDir);
+    keys = loadKeys(storeDir);
     chmodSync(storeFile, 0o600);
     chmodSync(join(storeDir, "provider-keys.env"), 0o600);
     for (const name of Object.keys(modelsDoc.providers ?? {})) {
@@ -574,7 +579,15 @@ export function migrate(opts = {}) {
         throw new ProxyConfigError(`provider '${name}' exists in models.json but not in the store — add it to ${storeFile} (upstream, port, apiKeyEnv, local) and re-run, or delete the store and re-derive`);
       }
     }
-    keys = storedKeys;
+    for (const entry of Object.values(store.providers)) {
+      if (!entry.apiKeyEnv) continue;
+      const envValue = envMap[entry.apiKeyEnv];
+      if (!envValue) continue;
+      if (envValue !== keys[entry.apiKeyEnv]) {
+        keys[entry.apiKeyEnv] = envValue;
+        updatedKeys.push(entry.apiKeyEnv);
+      }
+    }
   } else {
     store = deriveStoreFromModels(modelsDoc, { image: opts.image, portBase: opts.portBase });
     for (const [name, entry] of Object.entries(store.providers)) {
@@ -601,14 +614,18 @@ export function migrate(opts = {}) {
     dryRun,
     providers: Object.keys(store.providers),
     removedEnvKeys: envKeyNames.filter((k) => Boolean(envMap[k])),
+    updatedKeys,
     modelsRewritten: JSON.stringify(proxiedModels) !== JSON.stringify(modelsDoc),
   };
   if (dryRun) return plan;
   if (fresh) {
     writeStore(storeDir, store, keys);
+  } else if (updatedKeys.length) {
+    writeKeysFile(storeDir, keys);
   }
   const envBackup = join(storeDir, ".env.pre-proxy.bak");
-  if (!existsSync(envBackup)) {
+  const envChanged = scopedEnvLines.join("\n") !== envText;
+  if (!existsSync(envBackup) || envChanged) {
     writeFileSync(envBackup, envText, { mode: 0o600 });
     chmodSync(envBackup, 0o600);
   }
@@ -726,7 +743,7 @@ async function cli(argv) {
         dryRun: rest.includes("--dry-run"),
         image: flag("image"),
       });
-      process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
+      process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : plan.updatedKeys.length ? "extended" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]${plan.updatedKeys.length ? `; store keys updated from the env file [${plan.updatedKeys.join(", ")}]` : ""}; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
       return 0;
     }
     case "bootstrap": {
