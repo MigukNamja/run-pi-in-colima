@@ -283,25 +283,26 @@ if (!Object.keys(FORWARDS).length) {
 const proxyPlan = planEnv({ declared: Object.keys(FORWARDS), forwards: FORWARDS });
 const proxyLifecycle = await startProxyLifecycle();
 const VMGUARD_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "vmguard.log");
-const vmGuard = startVmGuard({
-  network: proxyLifecycle.network,
-  logPath: VMGUARD_LOG,
-  warn: (line: string) => console.error(`WARNING: ${line}`),
-});
+let vmGuard: ReturnType<typeof startVmGuard> | undefined;
 const ambientSnapshot: Record<string, string | undefined> = { ...process.env };
-for (const name of proxyPlan.toDelete) delete process.env[name];
 try {
+  vmGuard = startVmGuard({
+    network: proxyLifecycle.network,
+    logPath: VMGUARD_LOG,
+    warn: (line: string) => console.error(`WARNING: ${line}`),
+  });
+  for (const name of proxyPlan.toDelete) delete process.env[name];
   await interactive({
-  name: "pi-tui",
-  agent,
-  branchStrategy: { type: "head" },
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts], network: proxyLifecycle.network }),
+    name: "pi-tui",
+    agent,
+    branchStrategy: { type: "head" },
+    sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts: [...configMounts, ...skillsMounts, ...agentsMounts], network: proxyLifecycle.network }),
     hooks: piSyncHooks,
     env: { ...passthroughEnv, ...proxyPlan.forwarded },
     ...(initialPrompt ? { prompt: initialPrompt } : {}),
   });
 } finally {
-  vmGuard.stop();
+  vmGuard?.stop();
   await proxyLifecycle.teardown();
   for (const name of proxyPlan.toDelete) {
     if (ambientSnapshot[name] !== undefined) process.env[name] = ambientSnapshot[name];
