@@ -39,4 +39,4 @@ The queue loop spends at most one **absorb** attempt (a conflicting non-ff after
 - The gate's suite run doubles the suite cost for the reconcile case (once in the sandbox during the session, once host-side on the merged tree); `AFK_TEST_TIMEOUT_SECS` bounds it. The ff path is unchanged.
 - git < 2.38 hosts degrade to the #188 behavior exactly (refuse, guide, human) — the capability probe makes the version requirement visible instead of failing deep in the plumbing.
 
-Pinned by `test/afksyncrunner.test.mjs` (the four gates + the hook-failure cell) and `test/afkqueue.test.mjs` (the boundary landing, the repair budget, the bug filing/update/sweep).
+Pinned by `afk-run/afksyncrunner.test.mjs` (the four gates + the hook-failure cell) and `afk-run/afkqueue.test.mjs` (the boundary landing, the repair budget, the bug filing/update/sweep).

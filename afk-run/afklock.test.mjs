@@ -4,9 +4,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../.sandcastle/afklock.mjs";
+import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "./afklock.mjs";
 
-const MOD = resolve(import.meta.dirname, "..", ".sandcastle", "afklock.mjs");
+const MOD = resolve(import.meta.dirname, "afklock.mjs");
 const MAIN = resolve(import.meta.dirname, "..", ".sandcastle", "main.mts");
 const SYNC = resolve(import.meta.dirname, "..", "bin", "lib", "afksync.sh");
 

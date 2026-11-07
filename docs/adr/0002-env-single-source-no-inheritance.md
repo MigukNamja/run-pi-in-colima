@@ -60,7 +60,7 @@ The #337 deletes left the AFK prompt ordering a call the sandbox can no longer m
 - **Post side (host):** after each ticket session, `runQueue` reads `<n>.md`, posts it with the captured host token (`gh issue comment`, the #260 token path unchanged), and deletes it. A stale entry is removed before the session starts, so an earlier note can never post twice; a failed post keeps the file and warns, leaving the evidence for the next pick. Skipped and blocked sessions post through the same path, which is what restores the blocked-ticket comment.
 - **Why not re-supply the token:** ADR-0020 keeps `GH_TOKEN` host-side for the git credential path only; handing it to the agent process would re-create the in-container secret #337 and #343 removed, and the tracker write is one scalar operation the host can do without delegating the credential.
 
-Pinned by `test/afkqueue.test.mjs` (post-on-land, post-on-skip, no-note-no-comment, failure retains, stale cleared) and the prompt/queue-rule assertions that no `gh issue comment`/`gh issue view` instruction survives in either prompt source.
+Pinned by `afk-run/afkqueue.test.mjs` (post-on-land, post-on-skip, no-note-no-comment, failure retains, stale cleared) and the prompt/queue-rule assertions that no `gh issue comment`/`gh issue view` instruction survives in either prompt source.
 
 ## Amendment (2026-11-05, #357): the `.env` files are deleted outright — the store is the one manifest and value source
 
