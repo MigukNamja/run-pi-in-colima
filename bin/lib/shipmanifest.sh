@@ -32,6 +32,7 @@ shipmanifest_afk_entries() {
 shipmanifest_afk_source() {
   case "$1" in
     proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
+    afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
     *) printf '.sandcastle\n' ;;
   esac
 }

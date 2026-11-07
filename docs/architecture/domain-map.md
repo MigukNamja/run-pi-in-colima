@@ -28,7 +28,7 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 | **Host tree** | `bin/` + `bin/lib/` | Mac host | Everything a human or launcher executes: launchers, installer, gates, build/freshness, doctor, store writers, the ship manifest. The launchers are *rendered from* `bin/lib/tpl/` at provision — never provisioned as sources (ADR-0004: launchers live in `bin/`, not `.sandcastle/`). |
 | **Scaffold tree** | `.sandcastle/` | Both sides | The provisioned plumbing (`--clean` removes it wholesale). Host-side runner code the launchers execute: `main.mts`, `tui.mts`, `afkqueue.mjs`, `afksync.mjs`, `afklock.mjs`, `forwards.mjs`, `proxylifecycle.mjs`, `herdr-broker.mjs`, `herdr-ladder.mjs`, `herdr-working.mjs`. Container-side payload the images bake: `entrypoint.sh` (rendered from `bin/lib/tpl/entrypoint.sh.tpl`) and the `.pi/` tree (extensions — including the repo-owned herdr fork — and agent context). Tracked files here are sources or pinned rendered copies (the regeneration-parity and template-golden suites pin them); rendered Dockerfiles, `models.json`, logs and state are untracked. |
 | **Image inputs** | `bin/lib/tpl/` | Mac host → baked into images | The committed audit sources for the sandbox images (`bin/lib/tpl/Dockerfile.tpl`, `bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/tui.mts.tpl`, `bin/lib/tpl/tui.sh.tpl`, `bin/lib/tpl/afk.sh.tpl`, `bin/lib/tpl/herdr-*.mjs.tpl`). The rendered Dockerfiles also COPY the tracked scaffold payload (`.sandcastle/entrypoint.sh`, `.sandcastle/.pi/`) at build time. |
-| **Service folder** | `credential-proxy/` | Mac host → rendered into `.sandcastle/` | Tracked sources (`proxylifecycle.mjs`, `forwards.mjs`), their suites (`proxylifecycle.test.mjs`, `forwards.test.mjs`), and `README.md` — the service contract. `bin/lib/shipmanifest.sh` (`shipmanifest_afk_source`) maps each module to its folder; the rendered `.sandcastle/` copies are pinned byte-identical (`test/servicefolder.test.mjs`). Recipe for the next folder: `docs/specs/service-relocation.md` (ADR-0024). |
+| **Service folder** | `credential-proxy/`, `afk-run/` | Mac host → rendered into `.sandcastle/` | Tracked sources, their suites beside them, and `README.md` — the service contract. `credential-proxy/`: `proxylifecycle.mjs`, `forwards.mjs` with their suites and the seam-3 contract. `afk-run/`: the AFK runner's host-side loop (`afkqueue.mjs`, `afksync.mjs`, `afklock.mjs`) with its suites and the runner contract (ADR-0027). `bin/lib/shipmanifest.sh` (`shipmanifest_afk_source`) maps each module to its folder; the rendered `.sandcastle/` copies are pinned byte-identical (`test/servicefolder.test.mjs`). Recipe for the next folder: `docs/specs/service-relocation.md` (ADR-0024). |
 
 ## The seams
 
@@ -96,7 +96,7 @@ ADRs 0002, 0006, 0007, 0009, 0012, 0013, 0022. Tests: `test/templategolden.test.
 
 #### Index
 
-ADRs 0002, 0003, 0014, 0022, 0023. Tests: `test/afkslice.test.mjs`, `test/afkqueue.test.mjs`, `test/afksyncrunner.test.mjs`, `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`; container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
+ADRs 0002, 0003, 0014, 0022, 0023, 0027. Tests: `test/afkslice.test.mjs`, `afk-run/afkqueue.test.mjs`, `afk-run/afksyncrunner.test.mjs`, `afk-run/afklock.test.mjs`, `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
 
 ### 3. Sandboxes → model proxy
 
@@ -154,7 +154,7 @@ ADR 0005; spec `docs/specs/secure-herdr-channel.md`. Tests: `test/herdrbroker.te
 
 #### Index
 
-ADRs 0012, 0002, 0020, 0022 (ADR-0008 is retained only as the superseded record of the removed deploy-key era). Tests: `test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `test/keygatescope.test.mjs`, `test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
+ADRs 0012, 0002, 0020, 0022 (ADR-0008 is retained only as the superseded record of the removed deploy-key era). Tests: `test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `test/keygatescope.test.mjs`, `afk-run/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
 
 ### 6. Provisioning and image build
 

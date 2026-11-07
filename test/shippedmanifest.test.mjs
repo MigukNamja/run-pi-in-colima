@@ -97,8 +97,8 @@ test("#363/ADR-0024: the ship mapping names each module's source root — servic
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       r.stdout,
-      "afklock.mjs .sandcastle\nafksync.mjs .sandcastle\nafkqueue.mjs .sandcastle\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\n",
-      "the two proxy modules ship from the service folder (ADR-0024); the rest keep the .sandcastle source root",
+      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\n",
+      "the two proxy modules ship from credential-proxy and the three runner modules from afk-run (ADR-0024); the remaining modules keep the .sandcastle source root",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

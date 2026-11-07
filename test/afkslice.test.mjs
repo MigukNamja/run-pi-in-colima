@@ -447,7 +447,7 @@ test("#218 T1: destination closure — the ship step lands the shipped modules f
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    const SOURCE_ROOT = { "proxylifecycle.mjs": "credential-proxy", "forwards.mjs": "credential-proxy" };
+    const SOURCE_ROOT = { "afklock.mjs": "afk-run", "afksync.mjs": "afk-run", "afkqueue.mjs": "afk-run", "proxylifecycle.mjs": "credential-proxy", "forwards.mjs": "credential-proxy" };
     for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, SOURCE_ROOT[mod] ?? ".sandcastle", mod))),
@@ -483,9 +483,9 @@ test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's sou
 test("#218 T5: the tracked modules export the symbols the wiring imports (wiring ↔ module lockstep)", () => {
   const slice = readFileSync(MODULE, "utf8");
   const cases = [
-    { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
-    { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },
-    { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, ".sandcastle", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
+    { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, "afk-run", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
+    { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, "afk-run", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },
+    { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, "afk-run", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
   ];
   for (const { mod, src, symbols, wiredThrough } of cases) {
     if (!wiredThrough) {
@@ -499,7 +499,7 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
       assert.match(src, new RegExp(`export (?:async )?(?:function|const) ${sym}\\b`), `./${mod} must export ${sym} — the wiring imports it`);
     }
   }
-  const queueSrc = readFileSync(resolve(ROOT, ".sandcastle", "afkqueue.mjs"), "utf8");
+  const queueSrc = readFileSync(resolve(ROOT, "afk-run", "afkqueue.mjs"), "utf8");
   assert.match(queueSrc, /import \{ endOfRunSync, mergeBlockedLabel, STAGING_BRANCH \} from "\.\/afksync\.mjs";/,
     'afkqueue.mjs must import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from ./afksync.mjs');
 });
