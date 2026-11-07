@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -111,4 +112,122 @@ test("the rehearsal overrides are named and self-describing", () => {
   assert.match(s, /FLIP_WIZARD_HEAD_PIN/, "the head pin is overridable for rehearsals");
   assert.match(s, /FLIP_WIZARD_SKIP_DOCKER/, "the docker gate is overridable for rehearsals");
   assert.match(s, /rehearsal/, "rehearsal mode says what it skips");
+});
+
+const STAGE_HELPERS = [
+  "wizard_preconditions",
+  "wizard_backup",
+  "wizard_dryrun",
+  "wizard_migrate",
+  "wizard_verify_store",
+  "wizard_source_forwards",
+  "wizard_verify_credentials",
+  "wizard_verify_launch_ready",
+  "wizard_summary",
+];
+
+const STAGE_BANNERS = [
+  'stage "Preconditions"',
+  'stage "Backup (the only copy of the plaintext keys)"',
+  'stage "Dry run"',
+  'stage "Migrate"',
+  'stage "Verify"',
+  'stage "Summary + rollback recipe"',
+];
+
+test("run_wizard is an orchestrator: stage banners in order, stage work in helpers, cross-stage state never local", () => {
+  const s = flip();
+  for (const h of STAGE_HELPERS) {
+    assert.match(s, new RegExp(`^${h}\\(\\) \\{`, "m"), `${h} is defined as a top-level stage helper`);
+  }
+  const start = s.indexOf("run_wizard() {");
+  const body = s.slice(start, s.indexOf("\n}", start));
+  const lines = body.split("\n").slice(1).map((l) => l.trim()).filter((l) => l.length > 0);
+  const allowed = new Set([
+    'banner "Stage-1 flip: move LLM provider keys into the credential-proxy store"',
+    ...STAGE_BANNERS,
+    ...STAGE_HELPERS,
+  ]);
+  for (const l of lines) {
+    assert.ok(allowed.has(l), `run_wizard stays an orchestrator (banner, stage banners, helper calls only) — found: ${l}`);
+  }
+  assert.deepEqual(
+    lines.filter((l) => l.startsWith("stage ")),
+    STAGE_BANNERS,
+    "the six stage banners appear exactly once, in the contract order",
+  );
+  assert.deepEqual(
+    lines.filter((l) => STAGE_HELPERS.includes(l)),
+    STAGE_HELPERS,
+    "the stage helpers are called exactly once each, in execution order",
+  );
+  const bodyOf = (name) => {
+    const at = s.indexOf(`${name}() {`);
+    return s.slice(at, s.indexOf("\n}", at));
+  };
+  assert.match(bodyOf("wizard_preconditions"), /git merge-base --is-ancestor/, "the ancestry pin lives in the preconditions helper");
+  assert.match(bodyOf("wizard_preconditions"), /docker ps --format/, "the concurrent-launch gate lives in the preconditions helper");
+  assert.match(bodyOf("wizard_backup"), /^  BACKUP_DIR=/m, "BACKUP_DIR is set inside the backup helper");
+  assert.match(bodyOf("wizard_backup"), /^  PRE_KEEP=/m, "PRE_KEEP is collected inside the backup helper");
+  assert.match(bodyOf("wizard_source_forwards"), /FORWARDS="\$STORE_DIR\/forwards\.env"/, "the forwards path is established inside the source helper");
+  assert.match(bodyOf("wizard_source_forwards"), /env_forwardable_names \.sandcastle\/forwards\.mjs/, "the vocabulary read lives in the source helper");
+  assert.match(bodyOf("wizard_verify_credentials"), /\.stage2move/, "the stage-2 de-key move lives in the credentials helper");
+  assert.match(bodyOf("wizard_verify_launch_ready"), /launcher_preflight \$PROVIDER_NAMES/, "the launch-readiness gate lives in its own helper");
+  assert.match(bodyOf("wizard_summary"), /ROLLBACK/, "the rollback recipe lives in the summary helper");
+  for (const v of ["BACKUP_DIR", "PRE_KEEP", "HOST_NAMES", "PROVIDER_NAMES", "VOCAB", "FORWARDS"]) {
+    assert.ok(!new RegExp(`\\blocal\\s+${v}\\b`).test(s), `${v} crosses a stage boundary and must never be declared local — a local would silently empty it for every later stage`);
+  }
+});
+
+test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
+  const home = mkdtempSync(join(tmpdir(), "flipwiz-home."));
+  const fix = mkdtempSync(join(tmpdir(), "flipwiz-fix."));
+  try {
+    mkdirSync(join(fix, "bin", "lib"), { recursive: true });
+    mkdirSync(join(fix, ".sandcastle"), { recursive: true });
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    cpSync(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
+    cpSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
+    cpSync(join(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(fix, ".sandcastle", "proxylifecycle.mjs"));
+    cpSync(join(ROOT, ".sandcastle", "forwards.mjs"), join(fix, ".sandcastle", "forwards.mjs"));
+    const models = JSON.stringify({
+      providers: {
+        fixtureprov: { baseUrl: "https://api.fixture.example/v1", apiKey: "${FIXTURE_PROVIDER_API_KEY}", model: "fixture-model" },
+      },
+    });
+    writeFileSync(join(home, ".pi", "agent", "models.json"), models + "\n");
+    writeFileSync(join(fix, ".sandcastle", "models.json"), models + "\n");
+    writeFileSync(join(fix, ".sandcastle", ".env"), "FIXTURE_PROVIDER_API_KEY=fixture-key-value-1234567890\nGH_TOKEN=fixture-gh-token-value\nTAILSCALE_AUTHKEY=fixture-ts-token-value\n");
+    chmodSync(join(fix, ".sandcastle", ".env"), 0o600);
+    chmodSync(join(fix, ".sandcastle", "models.json"), 0o600);
+    const git = (...args) => {
+      const r = spawnSync("git", ["-c", "user.email=flipwizard@test.invalid", "-c", "user.name=flipwizard", "-c", "commit.gpgsign=false", ...args], { cwd: fix, encoding: "utf8" });
+      assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+      return r.stdout.trim();
+    };
+    git("init");
+    git("add", "bin", join(".sandcastle", "proxylifecycle.mjs"), join(".sandcastle", "forwards.mjs"));
+    git("commit", "-m", "fixture");
+    const head = git("rev-parse", "HEAD");
+    const r = spawnSync("bash", [FLIP], {
+      cwd: fix,
+      input: "y\ny\ny\ny\n",
+      encoding: "utf8",
+      timeout: 120_000,
+      env: { ...process.env, HOME: home, FLIP_WIZARD_HEAD_PIN: head, FLIP_WIZARD_SKIP_DOCKER: "1" },
+    });
+    assert.equal(r.status, 0, `the wizard must run to the summary:\n${r.stdout}\n${r.stderr}`);
+    assert.match(r.stdout, /FLIPPED: this checkout now routes LLM traffic through the per-run proxy/, "the run reaches the summary stage");
+    const esc = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = r.stdout.match(new RegExp(`backup\\s+(${esc}/\\.sandcastle-backups/\\d{8}-\\d{6}) \\(0700 dir`));
+    assert.ok(m, `the summary's rollback anchor names a non-empty BACKUP_DIR under ${join(home, ".sandcastle-backups")}:\n${r.stdout}`);
+    const backupDir = m[1];
+    assert.equal(statSync(backupDir).mode & 0o777, 0o700, "the backup dir is 0700");
+    for (const f of ["env", "models.json", "host-models.json"]) {
+      assert.equal(statSync(join(backupDir, f)).mode & 0o777, 0o600, `the backup copy ${f} exists at 0600`);
+    }
+  } finally {
+    rmSync(fix, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
 });

@@ -81,11 +81,8 @@ line_sha() {
   else printf '%s' "$line" | sha256sum | cut -d' ' -f1; fi
 }
 
-run_wizard() {
 
-  banner "Stage-1 flip: move LLM provider keys into the credential-proxy store"
-
-  stage "Preconditions"
+wizard_preconditions() {
   say "This wizard migrates THIS checkout to ADR-0020 stage 1: the provider"
   say "keys leave $ENVF and move to the store at $STORE_DIR"
   say "(0600, outside the repo). models.json is rewritten to proxy shape."
@@ -132,8 +129,9 @@ run_wizard() {
     warn "FLIP_WIZARD_SKIP_DOCKER=1 — docker checks skipped (rehearsal mode; the preflight stage will not run)"
   fi
   pause "Preconditions met. Continue to backup?"
+}
 
-  stage "Backup (the only copy of the plaintext keys)"
+wizard_backup() {
   BACKUP_DIR="$HOME/.sandcastle-backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -m 0700 -p "$BACKUP_DIR"
   cp -p "$ENVF" "$BACKUP_DIR/env"
@@ -153,15 +151,17 @@ run_wizard() {
   for k in $KEEP_NAMES; do grep -qE "^${k}=" "$ENVF" && PRE_KEEP="$PRE_KEEP $k"; done
   note "non-provider credentials that must survive the migrate: $PRE_KEEP"
   pause "Backup safe. Continue to the dry run?"
+}
 
-  stage "Dry run"
+wizard_dryrun() {
   say "bin/migrate-proxy-stage1.sh --dry-run prints the plan without touching"
   say "anything: which key lines move to the store, what models.json becomes."
   bin/migrate-proxy-stage1.sh --dry-run || die "dry run failed — nothing was changed; paste the output back."
   say ""
   confirm "Run the real migration now? (writes the store, rewrites .env + models.json)" || die "stopped at the gate — nothing was changed; the backup remains at $BACKUP_DIR"
+}
 
-  stage "Migrate"
+wizard_migrate() {
   if ! bin/migrate-proxy-stage1.sh; then
     warn "THE MIGRATION FAILED MIDWAY — finish by hand, in this order:"
     say "  1. mv $STORE_DIR ${STORE_DIR}.failed  (set the half-built store aside)"
@@ -171,13 +171,17 @@ run_wizard() {
     die "stopping here — paste the migrate output back before touching anything else."
   fi
   good "migration completed"
+}
 
-  stage "Verify"
+wizard_verify_store() {
   node .sandcastle/proxylifecycle.mjs check --store-dir "$STORE_DIR" || die "store check failed after migration — paste the output back."
   good "store check OK ($STORE_DIR)"
   [[ "$(fmode "$STORE_DIR")" == "700" ]] || die "store dir is not 0700 (got $(fmode "$STORE_DIR")) — the migrate tool is expected to set it; paste the store listing back."
   [[ "$(fmode "$STORE_DIR/provider-keys.env")" == "600" ]] || die "provider-keys.env is not 0600 (got $(fmode "$STORE_DIR/provider-keys.env")) — real keys would be host-readable; chmod 600 it, then paste the store listing back."
   good "store permissions hold (dir 0700, key file 0600)"
+}
+
+wizard_source_forwards() {
   FORWARDS="$STORE_DIR/forwards.env"
   trap 'rm -f "$FORWARDS.fwtmp"' EXIT
   source bin/lib/envcheck.sh
@@ -231,6 +235,9 @@ run_wizard() {
       grep -Eq "^${k}=.+" "$FORWARDS" 2>/dev/null || note "forwards.env carries no non-empty ${k} — add ${k}=value to it (0600), or the launch will refuse."
     done
   fi
+}
+
+wizard_verify_credentials() {
   for k in $PROVIDER_NAMES; do
     grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
   done
@@ -264,6 +271,9 @@ run_wizard() {
   good ".env no longer declares any provider key"
   [[ "$(sha "$HOST_MODELS")" == "$(sha "$BACKUP_DIR/host-models.json")" ]] || die "host $HOST_MODELS changed during the migrate — it must be read-only input. Restore: cp -p $BACKUP_DIR/host-models.json $HOST_MODELS, then paste the migrate output back."
   good "host $HOST_MODELS untouched (read-only input, as designed)"
+}
+
+wizard_verify_launch_ready() {
   if [[ "$SKIP_DOCKER" != "1" ]]; then
     (
       source bin/lib/launcherlib.sh
@@ -273,8 +283,9 @@ run_wizard() {
   fi
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "the flip dirtied the tracked tree — unexpected (both files are untracked). Run git status --porcelain -uno and paste it back."
   good "tracked tree still clean (host-tree hygiene holds)"
+}
 
-  stage "Summary + rollback recipe"
+wizard_summary() {
   say "FLIPPED: this checkout now routes LLM traffic through the per-run proxy"
   say "sidecar (ADR-0020). Provider values and the forwarded credentials live"
   say "only in the store — .env is a names-only manifest (stage 2, #337)."
@@ -299,6 +310,31 @@ run_wizard() {
   say "Record the flip on ticket #334:"
   say "  gh issue comment 334 --body \"flipped at $(git rev-parse --short HEAD); store ok; preflight ok\""
   printf '\n'
+}
+
+run_wizard() {
+  banner "Stage-1 flip: move LLM provider keys into the credential-proxy store"
+
+  stage "Preconditions"
+  wizard_preconditions
+
+  stage "Backup (the only copy of the plaintext keys)"
+  wizard_backup
+
+  stage "Dry run"
+  wizard_dryrun
+
+  stage "Migrate"
+  wizard_migrate
+
+  stage "Verify"
+  wizard_verify_store
+  wizard_source_forwards
+  wizard_verify_credentials
+  wizard_verify_launch_ready
+
+  stage "Summary + rollback recipe"
+  wizard_summary
 }
 
 run_wizard "$@"; exit
