@@ -47,4 +47,5 @@ node_modules
 
 .sandcastle/.env
 .repowise
+.repowise-workspace
 .repowise-workspace.yaml
