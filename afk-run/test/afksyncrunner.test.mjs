@@ -482,9 +482,11 @@ test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the s
   const src = readFileSync(QUEUE_MTS, "utf8");
   const guardAt = src.indexOf("async function finalTurnError(");
   const turnErrAt = src.indexOf("if (turnError) {");
-  const syncAt = src.indexOf("await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });", turnErrAt);
-  assert.ok(guardAt > -1 && turnErrAt > -1 && syncAt > -1, "the #18 detection, the errored-turn branch and its sync must all exist");
-  assert.ok(turnErrAt < syncAt, "the sync must run in every resolve path — an errored turn must not skip it (its commits may still have landed)");
+  const routeAt = src.indexOf("return await cleanupStop(", turnErrAt);
+  const syncAt = src.indexOf("await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });");
+  assert.ok(guardAt > -1 && turnErrAt > -1 && routeAt > -1 && syncAt > -1, "the #18 detection, the errored-turn branch, its cleanup route and the shared no-delete sync must all exist");
+  assert.ok(turnErrAt < routeAt, "the errored-turn branch exits only through the shared cleanup — the sync runs in every resolve path (its commits may still have landed)");
+  assert.match(src.slice(syncAt, syncAt + 300), /if \(cleanup\.outcome === "refused" && mode !== "ticket"\) state\.repairFailures\+\+;/, "the cleanup still counts a failed repair attempt when its own sync refuses");
   assert.doesNotMatch(src, /stopReason === "error"\)\s*\{\s*\n\s*console\.error[^\n]+\n\s*process\.exit/, "the guard must not exit inside the detection loop anymore");
 });
 

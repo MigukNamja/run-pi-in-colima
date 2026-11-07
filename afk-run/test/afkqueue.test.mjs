@@ -413,6 +413,41 @@ test("#267 repair: a suite-gate refusal gets exactly one repair session, then st
   }
 });
 
+test("#426 chooser: the boundary refusal's one repair session, once it lands, counts as landed and the invocation continues to its natural end", async () => {
+  const h = fixture();
+  try {
+    const markerGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["bash", "-c", "test -f repair-marker"], timeoutSecs: 5 };
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        h.commitStaging("#260: the ticket work");
+        h.commitMain("main moved under the run");
+      },
+      () => {
+        h.git(["checkout", "-q", BRANCH]);
+        h.git(["merge", "main", "-m", "repair: merge main into staging"]);
+        writeFileSync(join(h.dir, "repair-marker"), "green\n");
+        h.git(["add", "-A"]);
+        h.git(["commit", "-q", "-m", "repair: the marker turns the merged-tree suite green"]);
+        h.git(["checkout", "-q", "main"]);
+      },
+    ], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: markerGate });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "a landed repair session counts as landed, never absorbed");
+    assert.equal(prompts.length, 2, "the refusal's repair session ran, then the invocation ended naturally");
+    assert.match(prompts[0], /Ticket #260/);
+    assert.match(prompts[1], /repairs the previous boundary's sync refusal \(classified reason: suite\)/, "the chooser's repair row carries no bug number — the refusal itself is the aim");
+    assert.match(err, /exactly one repair session is spent on it this invocation/);
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the repaired strand closes its ticket at the landing");
+    assert.equal(h.rev(BRANCH), null, "the landing deletes the staging branch");
+    assert.match(out, /stop: no unblocked, untried ticket/);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#300 escalation: a successful absorb plus a later unrelated refusal updates the bug without consuming repair budget", async () => {
   const h = fixture();
   try {
