@@ -1,0 +1,21 @@
+import { ALLOWED_STATES, STRIPPED_KEYS } from "./herdr-broker-wire.mjs";
+
+export function sanitizeReport(raw, { paneId, source, agent, nextSeq, requireState = false }) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, reason: "params must be an object" };
+  }
+  const params = { ...raw };
+  for (const key of STRIPPED_KEYS) delete params[key];
+  params.pane_id = paneId;
+  params.source = source;
+  params.agent = agent;
+  params.seq = nextSeq();
+  if ("state" in params) {
+    if (!ALLOWED_STATES.has(params.state)) {
+      return { ok: false, reason: `bad state ${JSON.stringify(params.state)}` };
+    }
+  } else if (requireState) {
+    return { ok: false, reason: "report frame requires state" };
+  }
+  return { ok: true, params };
+}

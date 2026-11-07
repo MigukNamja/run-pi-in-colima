@@ -39,7 +39,24 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
 }
 
 const FORK_SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
-const HERDR_SRC_NAMES = ["herdr-working.mjs", "herdr-broker.mjs", "herdr-ladder.mjs"];
+const HERDR_SRC_NAMES = [
+  "herdr-working.mjs",
+  "herdr-broker.mjs",
+  "herdr-broker-auth.mjs",
+  "herdr-broker-connection.mjs",
+  "herdr-broker-context.mjs",
+  "herdr-broker-inspect.mjs",
+  "herdr-broker-listen.mjs",
+  "herdr-broker-pause.mjs",
+  "herdr-broker-report.mjs",
+  "herdr-broker-request.mjs",
+  "herdr-broker-resume.mjs",
+  "herdr-broker-session-meta.mjs",
+  "herdr-broker-upstream.mjs",
+  "herdr-broker-watchdog.mjs",
+  "herdr-broker-wire.mjs",
+  "herdr-ladder.mjs",
+];
 const TUI_RUN_SRC = resolve(ROOT, "tui-run", "src");
 
 function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
@@ -170,7 +187,8 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 });
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
-  for (const drop of [{ dropSrc: "herdr-broker.mjs", what: "a herdr module" }, { dropTui: "tui.mts.tpl", what: "the runner folder source" }]) {
+  const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
+  for (const drop of drops) {
     const { dir, home } = fixtureRepo();
     const sdir = fixtureInstallerSkeleton(drop);
     try {

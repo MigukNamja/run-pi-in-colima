@@ -102,6 +102,30 @@ provision_repo_extensions() {
   done
 }
 
+render_broker_modules() {
+  local HERDR_BROKER_MODULE
+  local -a HERDR_BROKER_MODULES=(
+    herdr-broker.mjs
+    herdr-broker-auth.mjs
+    herdr-broker-connection.mjs
+    herdr-broker-context.mjs
+    herdr-broker-inspect.mjs
+    herdr-broker-listen.mjs
+    herdr-broker-pause.mjs
+    herdr-broker-report.mjs
+    herdr-broker-request.mjs
+    herdr-broker-resume.mjs
+    herdr-broker-session-meta.mjs
+    herdr-broker-upstream.mjs
+    herdr-broker-watchdog.mjs
+    herdr-broker-wire.mjs
+  )
+  for HERDR_BROKER_MODULE in "${HERDR_BROKER_MODULES[@]}"; do
+    render_template ".sandcastle/$HERDR_BROKER_MODULE" "$SCRIPT_DIR/../herdr/src/$HERDR_BROKER_MODULE" \
+      || return 1
+  done
+}
+
 phase_interactive_scaffold() {
   local DF=".sandcastle/Dockerfile"
 EXT_DIR=".sandcastle/.pi/extensions"
@@ -196,8 +220,8 @@ fi
 info "Writing .sandcastle/tui.mts (model=$MODEL_REF, thinking=$THINKING)…"
 render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/../herdr/src/herdr-working.mjs" \
   || die "template render failed: .sandcastle/herdr-working.mjs (herdr/src/herdr-working.mjs missing or corrupt?)"
-render_template .sandcastle/herdr-broker.mjs "$SCRIPT_DIR/../herdr/src/herdr-broker.mjs" \
-  || die "template render failed: .sandcastle/herdr-broker.mjs (herdr/src/herdr-broker.mjs missing or corrupt?)"
+render_broker_modules \
+  || die "template render failed: the herdr broker package (one of herdr/src/herdr-broker*.mjs is missing or corrupt?)"
 render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/../herdr/src/herdr-ladder.mjs" \
   || die "template render failed: .sandcastle/herdr-ladder.mjs (herdr/src/herdr-ladder.mjs missing or corrupt?)"
 TUI_GUARD_DELETES="$(for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do printf 'delete process.env.%s;\n' "$GK"; done)"

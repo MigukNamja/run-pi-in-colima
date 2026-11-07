@@ -27,6 +27,19 @@ AFK_MODULES_SHIPPED=(
 
 RENDERED_SERVICE_MODULES=(
   "herdr-broker.mjs"
+  "herdr-broker-auth.mjs"
+  "herdr-broker-connection.mjs"
+  "herdr-broker-context.mjs"
+  "herdr-broker-inspect.mjs"
+  "herdr-broker-listen.mjs"
+  "herdr-broker-pause.mjs"
+  "herdr-broker-report.mjs"
+  "herdr-broker-request.mjs"
+  "herdr-broker-resume.mjs"
+  "herdr-broker-session-meta.mjs"
+  "herdr-broker-upstream.mjs"
+  "herdr-broker-watchdog.mjs"
+  "herdr-broker-wire.mjs"
   "herdr-ladder.mjs"
   "herdr-working.mjs"
   "tui.mts"
@@ -86,22 +99,23 @@ shipmanifest_present() {
 shipmanifest_verify() {
   local f
   for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
-    if [[ ! -f $f ]]; then
-      die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
-    fi
+    [[ -f $f ]] || die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
   done
+}
+
+shipmanifest_remove_entry() {
+  if [[ ! -f $1 ]]; then return 1; fi
+  rm -f "$1"
+  case "$1" in
+    bin/afk.sh|bin/tui.sh) info "removed $1 (launcher — bin/init-repo.sh itself is kept)" ;;
+    *)                     info "removed $1 (launcher helper shipped by the installer)" ;;
+  esac
 }
 
 shipmanifest_remove() {
   local f
   for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
-    if [[ -f $f ]]; then
-      rm -f "$f"
-      case "$f" in
-        bin/afk.sh|bin/tui.sh) info "removed $f (launcher — bin/init-repo.sh itself is kept)" ;;
-        *)                     info "removed $f (launcher helper shipped by the installer)" ;;
-      esac
-    fi
+    shipmanifest_remove_entry "$f" || true
   done
   rmdir bin/lib 2>/dev/null || true
 }

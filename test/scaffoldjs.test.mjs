@@ -38,8 +38,25 @@ function nodeCheck(file, ext) {
   return spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
 }
 
+const BROKER_MODULES = [
+  "herdr-broker.mjs",
+  "herdr-broker-auth.mjs",
+  "herdr-broker-connection.mjs",
+  "herdr-broker-context.mjs",
+  "herdr-broker-inspect.mjs",
+  "herdr-broker-listen.mjs",
+  "herdr-broker-pause.mjs",
+  "herdr-broker-report.mjs",
+  "herdr-broker-request.mjs",
+  "herdr-broker-resume.mjs",
+  "herdr-broker-session-meta.mjs",
+  "herdr-broker-upstream.mjs",
+  "herdr-broker-watchdog.mjs",
+  "herdr-broker-wire.mjs",
+];
+
 const PAYLOADS = [
-  { path: "herdr/src/herdr-broker.mjs", out: "herdr-broker.mjs", ext: "mjs", values: [] },
+  ...BROKER_MODULES.map((name) => ({ path: `herdr/src/${name}`, out: name, ext: "mjs", values: [] })),
   { path: "herdr/src/herdr-ladder.mjs", out: "herdr-ladder.mjs", ext: "mjs", values: [] },
   { path: "herdr/src/herdr-working.mjs", out: "herdr-working.mjs", ext: "mjs", values: [] },
   {

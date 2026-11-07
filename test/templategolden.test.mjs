@@ -13,6 +13,23 @@ const LIVE = resolve(import.meta.dirname, "..", ".sandcastle");
 const HERDR_SRC = resolve(import.meta.dirname, "..", "herdr", "src");
 const TUI_RUN_SRC = resolve(import.meta.dirname, "..", "tui-run", "src");
 
+const BROKER_MODULES = [
+  "herdr-broker.mjs",
+  "herdr-broker-auth.mjs",
+  "herdr-broker-connection.mjs",
+  "herdr-broker-context.mjs",
+  "herdr-broker-inspect.mjs",
+  "herdr-broker-listen.mjs",
+  "herdr-broker-pause.mjs",
+  "herdr-broker-report.mjs",
+  "herdr-broker-request.mjs",
+  "herdr-broker-resume.mjs",
+  "herdr-broker-session-meta.mjs",
+  "herdr-broker-upstream.mjs",
+  "herdr-broker-watchdog.mjs",
+  "herdr-broker-wire.mjs",
+];
+
 const MODEL_REF = "greenpt/glm-5.3-flash";
 const THINKING = "medium";
 const IMAGE = "sandcastle:run-pi-in-colima";
@@ -109,14 +126,16 @@ test("herdr-working.mjs renders byte-identical to the heredoc generator's output
   }
 });
 
-test("herdr-broker.mjs renders byte-identical to the frozen golden (#65, folder source)", () => {
-  const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-broker.mjs"));
-  try {
-    assert.ok(bytes.equals(goldenBytes("herdr-broker.mjs.golden")), "herdr-broker.mjs render drifted");
-  } finally {
-    cleanup();
-  }
-});
+for (const name of BROKER_MODULES) {
+  test(`${name} renders byte-identical to its frozen golden (folder source)`, () => {
+    const { bytes, cleanup } = render(join(HERDR_SRC, name));
+    try {
+      assert.ok(bytes.equals(goldenBytes(`${name}.golden`)), `${name} render drifted from the golden frozen at #409's split (the render is a verified copy: no substitution pairs)`);
+    } finally {
+      cleanup();
+    }
+  });
+}
 
 test("herdr-ladder.mjs renders byte-identical to the frozen golden (#67, folder source)", () => {
   const { bytes, cleanup } = render(join(HERDR_SRC, "herdr-ladder.mjs"));
@@ -366,7 +385,7 @@ test("every template file has a frozen golden (and vice versa)", () => {
   }
   const folderSources = [
     [HERDR_SRC, "herdr-working.mjs", "herdr/src"],
-    [HERDR_SRC, "herdr-broker.mjs", "herdr/src"],
+    ...BROKER_MODULES.map((name) => [HERDR_SRC, name, "herdr/src"]),
     [HERDR_SRC, "herdr-ladder.mjs", "herdr/src"],
     [TUI_RUN_SRC, "tui.mts.tpl", "tui-run/src"],
   ];

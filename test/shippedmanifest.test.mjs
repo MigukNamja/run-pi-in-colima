@@ -31,6 +31,24 @@ const EXPECTED_SHIPPED = [
   "bin/lib/afkrunlog.sh",
 ];
 
+const BROKER_MODULES = [
+  "herdr-broker.mjs",
+  "herdr-broker-auth.mjs",
+  "herdr-broker-connection.mjs",
+  "herdr-broker-context.mjs",
+  "herdr-broker-inspect.mjs",
+  "herdr-broker-listen.mjs",
+  "herdr-broker-pause.mjs",
+  "herdr-broker-report.mjs",
+  "herdr-broker-request.mjs",
+  "herdr-broker-resume.mjs",
+  "herdr-broker-session-meta.mjs",
+  "herdr-broker-upstream.mjs",
+  "herdr-broker-watchdog.mjs",
+  "herdr-broker-wire.mjs",
+];
+const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts"];
+
 const EXPECTED_AFK_MODULES = [
   "afklock.mjs",
   "afksync.mjs",
@@ -77,7 +95,7 @@ test("#384/#386: the rendered-slice module set has one definition in shipmanifes
   const block = src.match(/^RENDERED_SERVICE_MODULES=\(([\s\S]*?)^\)$/m);
   assert.ok(block, "the rendered set must be a single closed array — a parser follows the same shape the manifest does");
   const names = block[1].split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/"/g, ""));
-  assert.deepEqual(names, ["herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts"], "#386's herdr move + #390's tui-run move populate the rendered set with exactly their modules");
+  assert.deepEqual(names, RENDERED, "#386's herdr move + #390's tui-run move populate the rendered set with exactly their modules, and #409's broker split adds one name per module");
   assert.equal(new Set(names).size, names.length, "no duplicate rendered names");
   for (const n of names) assert.ok(!n.includes("/"), `${n}: rendered-set entries are module names, never paths`);
 });
@@ -89,7 +107,7 @@ test("#384/#386: shipmanifest_rendered_entries prints exactly the rendered set",
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(
       r.stdout.trim().split("\n"),
-      ["herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts"],
+      RENDERED,
       "the rendered set answers its names in authority order — servicefolder derives the folders from exactly this",
     );
   } finally {
@@ -104,7 +122,7 @@ test("#384: shipmanifest_service_entries is the union — the AFK five plus the 
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(
       r.stdout.trim().split("\n"),
-      [...EXPECTED_AFK_MODULES, "herdr-broker.mjs", "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts"],
+      [...EXPECTED_AFK_MODULES, ...RENDERED],
       "the union appends the rendered set after the AFK set — one authority per family, no second enumeration",
     );
   } finally {
@@ -117,12 +135,19 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
   try {
     const r = runModule({
       cwd: dir,
-      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs herdr-broker.mjs herdr-ladder.mjs herdr-working.mjs tui.mts main.mts; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_service_source \"$m\")\"; done",
+      call: `for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs ${RENDERED.join(" ")} main.mts; do printf '%s %s\\n' "$m" "$(shipmanifest_service_source "$m")"; done`,
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       r.stdout,
-      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\nherdr-broker.mjs herdr\nherdr-ladder.mjs herdr\nherdr-working.mjs herdr\ntui.mts tui-run\nmain.mts .sandcastle\n",
+      [
+        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", "credential-proxy", "credential-proxy"][i]}`),
+        ...BROKER_MODULES.map((m) => `${m} herdr`),
+        "herdr-ladder.mjs herdr",
+        "herdr-working.mjs herdr",
+        "tui.mts tui-run",
+        "main.mts .sandcastle",
+      ].join("\n") + "\n",
       "the AFK modules keep their ADR-0024/0027 answers through the general function; the rendered herdr modules answer their folder; the runner answers tui-run (ADR-0030); a plain scaffold module answers .sandcastle",
     );
   } finally {

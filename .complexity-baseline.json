@@ -91,7 +91,7 @@
         "loc_per_fn": 35
       },
       "interactiveslice": {
-        "loc_per_fn": 52
+        "loc_per_fn": 47
       },
       "keygate": {
         "loc_per_fn": 34

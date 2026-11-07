@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const TPL = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
@@ -16,9 +16,12 @@ const AGENT = "pi";
 const CONTAINER = "0123456789abcdef0123456789abcdef01234567";
 
 function shippedModule(dir) {
-  const p = join(dir, "herdr-broker.mjs");
-  writeFileSync(p, readFileSync(TPL, "utf8"));
-  return p;
+  const srcDir = dirname(TPL);
+  for (const name of readdirSync(srcDir)) {
+    if (!name.startsWith("herdr-broker") || !name.endsWith(".mjs")) continue;
+    writeFileSync(join(dir, name), readFileSync(join(srcDir, name), "utf8"));
+  }
+  return join(dir, "herdr-broker.mjs");
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
