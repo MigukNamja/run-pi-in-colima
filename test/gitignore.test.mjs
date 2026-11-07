@@ -59,6 +59,25 @@ function runPhase(repo) {
   return spawnSync("bash", ["-c", script], { encoding: "utf8" });
 }
 
+test("#428: the appends are idempotent — a second run adds no line twice", () => {
+  const committed = readFileSync(TRACKED, "utf8");
+  const dir = fixtureRepo(committed);
+  try {
+    const first = runPhase(dir);
+    assert.equal(first.status, 0, `phase_key_gate must run clean offline: ${first.stderr}`);
+    const afterFirst = readFileSync(join(dir, ".sandcastle", ".gitignore"), "utf8");
+    const second = runPhase(dir);
+    assert.equal(second.status, 0, `the second run must stay green: ${second.stderr}`);
+    assert.equal(
+      readFileSync(join(dir, ".sandcastle", ".gitignore"), "utf8"),
+      afterFirst,
+      "the second run must not append any line — every entry is already present, so no entry is ever added twice",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the committed .sandcastle/.gitignore is a fixed point of phase_key_gate's appends (#373)", () => {
   const committed = readFileSync(TRACKED, "utf8");
   const committedLines = committed.split("\n");

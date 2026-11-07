@@ -186,6 +186,36 @@ test("#131: the stale-key warn — reported and LEFT (.env is never written to)"
   }
 });
 
+test("#428: a provider-less models.json refuses before any parse or credential work", () => {
+  const repo = fixtureRepo({ host: { providers: {} } });
+  try {
+    const { r } = runPhase(repo);
+    assert.notEqual(r.status, 0, "an empty provider set must refuse");
+    assert.match(r.stderr, /No providers in .*models\.json — the sandbox copies your provider set verbatim; add at least one provider, then re-run\./);
+    assert.ok(!existsSync(join(repo, ".sandcastle", ".env")), "the refusal precedes any credential write");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("#428: .gitignore idempotence — two runs, no duplicate lines, all eight entries present in order", () => {
+  const repo = fixtureRepo({ env: VALID_ENV });
+  try {
+    const gitignore = join(repo, ".sandcastle", ".gitignore");
+    const first = runPhase(repo);
+    assert.equal(first.r.status, 0, `the first run must provision: ${first.r.stderr}`);
+    const afterFirst = readFileSync(gitignore, "utf8");
+    const second = runPhase(repo);
+    assert.equal(second.r.status, 0, `the second run must stay green: ${second.r.stderr}`);
+    assert.equal(readFileSync(gitignore, "utf8"), afterFirst, "the second run must not append a single line (grep-guard idempotence)");
+    const lines = afterFirst.split("\n").filter((l) => l !== "");
+    const entries = [".env", "pi-sessions", ".image-build-hash", ".image-build-hash-afk", ".pi-state", ".pi-state-afk", "models.json", "advisor.json"];
+    assert.equal(lines.slice(0, entries.length).join("\n"), entries.join("\n"), "the eight entries are the file's head, in the gate's order, exactly once each");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("#131/#357: a missing provider key refuses via the store gate — one message naming the store, the paste remedy, and no values", () => {
   const repo = fixtureRepo({ store: { keys: "KAPITSA_API_KEY=other\n" } });
   try {

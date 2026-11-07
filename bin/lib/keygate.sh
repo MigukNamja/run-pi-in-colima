@@ -20,74 +20,87 @@ kg_proxy_gate_checks() {
   kg_gh_token_posture "$PROXY_STORE_DIR/forwards.env" "the store's forwards.env"
 }
 
-phase_key_gate() {
-ENV_DIR="$REPO/.sandcastle"
-ENV_FILE="$ENV_DIR/.env"
-[[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
+kg_preconditions() {
+  [[ -d "$ENV_DIR" ]] || mkdir -p "$ENV_DIR"
+  have jq       || die "jq not found — brew install jq"
+  have node     || die "node not found — install it (brew install node or https://nodejs.org), then re-run."
+  MODELS_SRC="$HOME/.pi/agent/models.json"
+  [[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC — create it (pi's provider config) or restore it, then re-run."
+  jq -e '.providers | type == "object" and length > 0' "$MODELS_SRC" >/dev/null 2>&1 \
+    || die "No providers in $MODELS_SRC — the sandbox copies your provider set verbatim; add at least one provider, then re-run."
+}
 
-have jq       || die "jq not found — brew install jq"
-have node     || die "node not found — install it (brew install node or https://nodejs.org), then re-run."
+kg_report_providers() {
+  pk_parse "$MODELS_SRC" \
+    || die "provider parse failed on $MODELS_SRC (unreadable or not JSON) — fix the JSON, then re-run."
+  if [[ -n "$PK_REFUSAL_TEXT" ]]; then
+    die "models.json credential violations — refusing to continue. Steps: 1) fix the violations listed below in ~/.pi/agent/models.json; 2) re-run bin/init-repo.sh:$PK_REFUSAL_TEXT"
+  fi
+  local PK_NOTE
+  while IFS= read -r PK_NOTE; do
+    [[ -n "$PK_NOTE" ]] || continue
+    info "$PK_NOTE"
+  done <<< "$PK_NOTES"
+  kg_provider_table
+}
 
-MODELS_SRC="$HOME/.pi/agent/models.json"
-[[ -f "$MODELS_SRC" ]] || die "Host pi config not found at $MODELS_SRC — create it (pi's provider config) or restore it, then re-run."
-jq -e '.providers | type == "object" and length > 0' "$MODELS_SRC" >/dev/null 2>&1 \
-  || die "No providers in $MODELS_SRC — the sandbox copies your provider set verbatim; add at least one provider, then re-run."
-pk_parse "$MODELS_SRC" \
-  || die "provider parse failed on $MODELS_SRC (unreadable or not JSON) — fix the JSON, then re-run."
-if [[ -n "$PK_REFUSAL_TEXT" ]]; then
-  die "models.json credential violations — refusing to continue. Steps: 1) fix the violations listed below in ~/.pi/agent/models.json; 2) re-run bin/init-repo.sh:$PK_REFUSAL_TEXT"
-fi
-while IFS= read -r PK_NOTE; do
-  [[ -n "$PK_NOTE" ]] || continue
-  info "$PK_NOTE"
-done <<< "$PK_NOTES"
-while IFS=$'\t' read -r PK_P PK_URL PK_REF; do
-  [[ -n "$PK_P" ]] || continue
-  case "$PK_REF" in
-    "")                 info "provider '$PK_P': $PK_URL (no credential declared)" ;;
-    "no key required")  info "provider '$PK_P': $PK_URL (keyless)" ;;
-    *)                  info "provider '$PK_P': $PK_URL (key arrives via env var $PK_REF at request time)" ;;
-  esac
-done < <(jq -r '.providers | to_entries[] | [.key, (.value.baseUrl // ""), (.value.apiKey // "")] | @tsv' "$MODELS_SRC")
+kg_provider_table() {
+  local PK_P PK_URL PK_REF
+  while IFS=$'\t' read -r PK_P PK_URL PK_REF; do
+    [[ -n "$PK_P" ]] || continue
+    case "$PK_REF" in
+      "")                 info "provider '$PK_P': $PK_URL (no credential declared)" ;;
+      "no key required")  info "provider '$PK_P': $PK_URL (keyless)" ;;
+      *)                  info "provider '$PK_P': $PK_URL (key arrives via env var $PK_REF at request time)" ;;
+    esac
+  done < <(jq -r '.providers | to_entries[] | [.key, (.value.baseUrl // ""), (.value.apiKey // "")] | @tsv' "$MODELS_SRC")
+}
 
-pk_model_ref "$MODELS_SRC" "$MODEL" \
-  || die "Model reference refused — $PK_MODEL_ERR
+kg_resolve_model() {
+  pk_model_ref "$MODELS_SRC" "$MODEL" \
+    || die "Model reference refused — $PK_MODEL_ERR
   pi will not catch a bad reference (it warns and sends the request anyway), so this validation is the only guard.
   Pass --model <provider/id> (or a bare id unique to one copied provider); thinking levels come from --thinking.
   Steps: 1) read the refusal above ($PK_MODEL_ERR names the problem); 2) re-run bin/init-repo.sh with the corrected --model."
-MODEL_REF="$PK_MODEL_REF"
-info "model reference: $MODEL_REF (thinking: $THINKING — always the separate flag)."
+  MODEL_REF="$PK_MODEL_REF"
+  info "model reference: $MODEL_REF (thinking: $THINKING — always the separate flag)."
+}
 
-PREV_MODEL_REF="$(pk_prev_model_ref "$REPO/.sandcastle/tui.mts")"
-if [[ -n "$PREV_MODEL_REF" && "$PREV_MODEL_REF" == */* && "$MODEL_EXPLICIT" -eq 0 ]]; then
-  PREV_PROVIDER="${PREV_MODEL_REF%%/*}"
-  if ! jq -e --arg p "$PREV_PROVIDER" '.providers | type == "object" and has($p)' "$MODELS_SRC" >/dev/null 2>&1; then
-    die "Model reference '$PREV_MODEL_REF' resolves through provider '$PREV_PROVIDER', which the copied set no longer has — copied providers and ids: $(jq -r '[.providers | to_entries[] | .key + ": " + ([.value.models[]?.id] | join(", "))] | join("; ")' "$MODELS_SRC").
+kg_rebind_guard() {
+  local PREV_MODEL_REF PREV_PROVIDER
+  PREV_MODEL_REF="$(pk_prev_model_ref "$REPO/.sandcastle/tui.mts")"
+  if [[ -n "$PREV_MODEL_REF" && "$PREV_MODEL_REF" == */* && "$MODEL_EXPLICIT" -eq 0 ]]; then
+    PREV_PROVIDER="${PREV_MODEL_REF%%/*}"
+    if ! jq -e --arg p "$PREV_PROVIDER" '.providers | type == "object" and has($p)' "$MODELS_SRC" >/dev/null 2>&1; then
+      die "Model reference '$PREV_MODEL_REF' resolves through provider '$PREV_PROVIDER', which the copied set no longer has — copied providers and ids: $(jq -r '[.providers | to_entries[] | .key + ": " + ([.value.models[]?.id] | join(", "))] | join("; ")' "$MODELS_SRC").
   A re-run must not silently rebind the launchers to a different provider.
   Steps: 1) pass --model <provider/id> to choose the provider explicitly; 2) re-run bin/init-repo.sh."
+    fi
   fi
-fi
+}
 
-if pk_stale_env "$ENV_FILE" "$PK_REQUIRED_LIST" "$REPO/.sandcastle/models.json"; then
-  for SK in $PK_STALE_KEYS; do
-    warn "$SK is still in $ENV_FILE but no copied provider declares it (the previous models.json required it) — left as-is; remove the line if the provider is gone for good."
+kg_stale_env_warn() {
+  local SK
+  if pk_stale_env "$ENV_FILE" "$PK_REQUIRED_LIST" "$REPO/.sandcastle/models.json"; then
+    for SK in $PK_STALE_KEYS; do
+      warn "$SK is still in $ENV_FILE but no copied provider declares it (the previous models.json required it) — left as-is; remove the line if the provider is gone for good."
+    done
+  fi
+}
+
+kg_env_hygiene() {
+  local entry
+  if [[ -f "$ENV_FILE" ]]; then
+    info "$ENV_FILE already exists — leaving it untouched (write-once)."
+  fi
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
+  touch "$ENV_DIR/.gitignore"
+  for entry in .env pi-sessions .image-build-hash .image-build-hash-afk .pi-state .pi-state-afk models.json advisor.json; do
+    grep -qFx "$entry" "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' "$entry" >> "$ENV_DIR/.gitignore"
   done
-fi
+}
 
-if [[ -f "$ENV_FILE" ]]; then
-  info "$ENV_FILE already exists — leaving it untouched (write-once)."
-fi
-chmod 600 "$ENV_FILE" 2>/dev/null || true
-touch "$ENV_DIR/.gitignore"
-grep -q '^\.env$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.env' >> "$ENV_DIR/.gitignore"
-grep -q '^pi-sessions$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'pi-sessions' >> "$ENV_DIR/.gitignore"
-grep -q '^\.image-build-hash$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash' >> "$ENV_DIR/.gitignore"
-grep -q '^\.image-build-hash-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.image-build-hash-afk' >> "$ENV_DIR/.gitignore"
-grep -q '^\.pi-state$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.pi-state' >> "$ENV_DIR/.gitignore"
-grep -q '^\.pi-state-afk$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' '.pi-state-afk' >> "$ENV_DIR/.gitignore"
-grep -q '^models\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'models.json' >> "$ENV_DIR/.gitignore"
-grep -q '^advisor\.json$' "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' 'advisor.json' >> "$ENV_DIR/.gitignore"
-
+kg_store_gate() {
 if env_proxy_store_live; then
   kg_proxy_gate_checks
 else
@@ -96,6 +109,18 @@ else
   info "  Steps: 1) run bin/bootstrap-store.sh (it prompts for the keys and writes the store, 0600, outside the repo; models.json is staged by this run); a host with an old .sandcastle/.env runs bin/migrate-proxy-stage1.sh instead."
   info "  2) re-run this installer to validate the store; bin/tui.sh / bin/afk.sh refuse to launch until it is live."
 fi
+}
+
+phase_key_gate() {
+ENV_DIR="$REPO/.sandcastle"
+ENV_FILE="$ENV_DIR/.env"
+kg_preconditions
+kg_report_providers
+kg_resolve_model
+kg_rebind_guard
+kg_stale_env_warn
+kg_env_hygiene
+kg_store_gate
 info "key check OK: the credential-proxy store holds the credentials (values not shown)."
 }
 
