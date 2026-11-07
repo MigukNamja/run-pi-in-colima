@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.mts.tpl");
-const LIVE = resolve(import.meta.dirname, "..", ".sandcastle", "tui.mts");
+const TPL = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
+const LIVE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
 
 const AGENTS_BLOCK_TPL = [
   "const AGENTS_DIR = `${homedir()}/__SEAM_AGENTS_HOST_TAIL__`;",
@@ -29,7 +29,7 @@ test("both launcher surfaces carry the agents registry mount block", () => {
     const src = read();
     assert.ok(
       src.includes(block),
-      `${name} must mount the host agents registry read-only at the contract's agents seam (ADR-0009): the exact 4-line block is missing — re-render ${name === "template" ? ".sandcastle/tui.mts and the golden" : "from bin/lib/tpl/tui.mts.tpl"} if this drifted`,
+      `${name} must mount the host agents registry read-only at the contract's agents seam (ADR-0009): the exact 4-line block is missing — re-render ${name === "template" ? ".sandcastle/tui.mts and the golden" : "from tui-run/src/tui.mts.tpl"} if this drifted`,
     );
     if (name === "template") {
       assert.ok(

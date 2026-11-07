@@ -1,13 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
 const GUIDE = "docs/specs/service-relocation.md";
 const CONTRACT_SECTIONS = ["## What crosses the seam", "## Invariants", "## Error modes", "## Index"];
+const TEMPLATES_FIXTURES = join(ROOT, "test", "fixtures", "templates");
+const RENDER = join(ROOT, "bin", "lib", "render.sh");
+const SENTENCES = join(ROOT, "bin", "lib", "sentences.sh");
+const SEAMCONTRACT = join(ROOT, "bin", "lib", "seamcontract.sh");
+const PLACEHOLDER = /__[A-Z_][A-Z0-9_]*__/;
+
+const MODEL_REF = "greenpt/glm-5.3-flash";
+const THINKING = "medium";
+const IMAGE = "sandcastle:run-pi-in-colima";
+const PROVIDER_KEY_NAMES = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";
 
 function ship(expression) {
   const r = spawnSync("bash", ["-c", `source "${SHIPMANIFEST}"; ${expression}`], { cwd: ROOT, encoding: "utf8" });
@@ -24,6 +35,33 @@ function tracked(pattern) {
 const modules = () => ship("shipmanifest_service_entries");
 const folderOf = (module) => ship(`shipmanifest_service_source ${module}`)[0];
 const serviceFolders = () => [...new Set(modules().map(folderOf).filter((f) => f !== ".sandcastle"))].sort();
+
+function renderFolderSource(source, values) {
+  const dir = mkdtempSync(join(tmpdir(), "servicefolder-render-"));
+  const dst = join(dir, "rendered");
+  try {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(source)} "$@" \"\${SENTENCE_ARGS[@]}\"`,
+        "render_template",
+        ...values,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, `render of ${source} failed: ${r.stderr}`);
+    return readFileSync(dst);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const seamTuiValues = () => {
+  const r = spawnSync("bash", ["-c", `source ${JSON.stringify(SEAMCONTRACT)} && seam_tui_render_values`], { encoding: "utf8" });
+  assert.equal(r.status, 0, `seamcontract probe failed: ${r.stderr}`);
+  return r.stdout.split("\n").filter(Boolean);
+};
 
 test("every service folder named by the ship manifest exists, owns its sources and suites, and carries the README contract", () => {
   const folders = serviceFolders();
@@ -59,25 +97,56 @@ test("every service folder named by the ship manifest exists, owns its sources a
   }
 });
 
-test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy is byte-identical", () => {
+test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy matches its source (byte-identity, or render-equivalence for placeholder-carrying sources)", () => {
   for (const module of modules()) {
     const folder = folderOf(module);
     if (folder === ".sandcastle") continue;
-    const source = `${folder}/src/${module}`;
-    assert.ok(
-      tracked(source).length === 1,
-      `${source} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028)`,
+    const plain = `${folder}/src/${module}`;
+    const tplSource = `${plain}.tpl`;
+    const isTpl = tracked(tplSource).length === 1;
+    const source = isTpl ? tplSource : plain;
+    assert.equal(
+      tracked(source).length, 1,
+      `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028/0030)`,
     );
     const rendered = `.sandcastle/${module}`;
     assert.ok(
       tracked(rendered).length === 1,
-      `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, byte-pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
+      `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
     );
-    assert.deepEqual(
-      readFileSync(join(ROOT, rendered)),
-      readFileSync(join(ROOT, source)),
-      `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
-    );
+    if (isTpl) {
+      const srcText = readFileSync(join(ROOT, source), "utf8");
+      assert.ok(
+        PLACEHOLDER.test(srcText),
+        `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the ADR-0030 branch for placeholder-carrying rendered sources, and this file does not qualify`,
+      );
+      const goldenPath = join(TEMPLATES_FIXTURES, `${module}.golden`);
+      const golden = readFileSync(goldenPath);
+      const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
+        .map((k) => `delete process.env.${k};`)
+        .join("\n");
+      const bytes = renderFolderSource(source, [
+        `MODEL_REF=${MODEL_REF}`,
+        `THINKING=${THINKING}`,
+        `IMAGE=${IMAGE}`,
+        `GUARD_DELETES=${guardDeletes}`,
+        ...seamTuiValues(),
+      ]);
+      assert.ok(
+        bytes.equals(golden),
+        `${source} rendered with the frozen value set drifted from the frozen golden ${goldenPath} — templategolden and this guard share the reference renders, never a second renderer (ADR-0030)`,
+      );
+      assert.ok(
+        readFileSync(join(ROOT, rendered)).equals(golden),
+        `${rendered} has drifted from the ${source} render — edit the folder source and re-provision (bin/init-repo.sh), never the rendered copy (ADR-0030). Recipe: ${GUIDE}`,
+      );
+    } else {
+      assert.deepEqual(
+        readFileSync(join(ROOT, rendered)),
+        readFileSync(join(ROOT, source)),
+        `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
+      );
+    }
   }
 });
 

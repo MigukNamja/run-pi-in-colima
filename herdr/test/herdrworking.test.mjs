@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-working.mjs");
 const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
 const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "src", "herdr-working.mjs");
-const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.mts.tpl");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 
 function shippedModule(dir) {
   const p = join(dir, "herdr-working.mjs");

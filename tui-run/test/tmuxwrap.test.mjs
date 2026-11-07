@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const extractBlock = (src) => {
   const m = src.match(/const TMUX_WRAP_SH = \[[\s\S]*?\]\.join\("\\n"\);/);
@@ -15,13 +15,13 @@ const extractBlock = (src) => {
 };
 
 test("template and rendered tui.mts carry the byte-identical TMUX_WRAP_SH block", () => {
-  const tpl = extractBlock(readFileSync(join(ROOT, "bin/lib/tpl/tui.mts.tpl"), "utf8"));
+  const tpl = extractBlock(readFileSync(join(ROOT, "tui-run/src/tui.mts.tpl"), "utf8"));
   const rendered = extractBlock(readFileSync(join(ROOT, ".sandcastle/tui.mts"), "utf8"));
-  assert.equal(rendered, tpl, "rendered .sandcastle/tui.mts drifted from bin/lib/tpl/tui.mts.tpl — re-render or re-sync");
+  assert.equal(rendered, tpl, "rendered .sandcastle/tui.mts drifted from tui-run/src/tui.mts.tpl — re-render or re-sync");
 });
 
 const wrapSh = (() => {
-  const block = extractBlock(readFileSync(join(ROOT, "bin/lib/tpl/tui.mts.tpl"), "utf8"));
+  const block = extractBlock(readFileSync(join(ROOT, "tui-run/src/tui.mts.tpl"), "utf8"));
   return new Function(`${block}\nreturn TMUX_WRAP_SH;`)();
 })();
 

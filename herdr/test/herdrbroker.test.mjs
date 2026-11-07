@@ -12,7 +12,7 @@ const tsxSkip = tsxSkipOption();
 
 const TPL = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
-const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "bin", "lib", "tpl", "tui.mts.tpl");
+const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
 const FORK = resolve(import.meta.dirname, "..", "..", ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts");
 

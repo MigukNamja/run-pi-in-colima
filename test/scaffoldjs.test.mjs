@@ -43,7 +43,7 @@ const PAYLOADS = [
   { path: "herdr/src/herdr-ladder.mjs", out: "herdr-ladder.mjs", ext: "mjs", values: [] },
   { path: "herdr/src/herdr-working.mjs", out: "herdr-working.mjs", ext: "mjs", values: [] },
   {
-    path: "bin/lib/tpl/tui.mts.tpl",
+    path: "tui-run/src/tui.mts.tpl",
     out: "tui.mts",
     ext: "mts",
     values: [`MODEL_REF=${MODEL_REF}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`, `GUARD_DELETES=${GUARD_DELETES}`],
