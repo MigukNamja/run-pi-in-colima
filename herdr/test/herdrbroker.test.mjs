@@ -1289,7 +1289,7 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
     assert.ok(interactiveStart > brokerStart, `${name}: the broker binds BEFORE the container boots (the channel env is baked for a live listener)`);
     assert.match(text, /const herdrBroker = herdrActive && !attachTarget\n  \? await startHerdrBroker\(/, `${name}: the broker is gated byte-for-byte on the Herdr pane — inert outside one, and on an attach (no container boot, #234)`);
     assert.match(text, /startHerdrLadder\(\{\n    broker: herdrBroker,/, `${name}: the ladder owns the tier selection — the fork is the single broker-tier writer, the fallback runs only when the broker failed (spec §5.2/§5.3)`);
-    assert.match(text, /onUpstreamFailure: \(\) => herdrLadder\?\.upstreamFailed\(\),/, `${name}: engage signal #1 is wired broker→ladder (spec §5.2)`);
+    assert.match(text, /onUpstreamFailure: \(\) => herdrLadder\?\.engageFallback\(\),/, `${name}: engage signal #1 is wired broker→ladder (spec §5.2)`);
     assert.match(text, /herdrLadder\?\.stop\(\);/, `${name}: the ladder shares the TUI teardown and releases BOTH sources (spec §5.5)`);
     assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
     assert.match(text, /dialHost: "192\.168\.5\.2",/, `${name}: the container dials colima's pinned user-v2 gateway — no LAN bind, ever`);

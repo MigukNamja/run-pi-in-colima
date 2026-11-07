@@ -188,7 +188,7 @@ const herdrBroker = herdrActive && !attachTarget
       containerIdPath: join(dirname(fileURLToPath(import.meta.url)), "sandbox-id"),
       term: process.env.TERM,
       colorterm: process.env.COLORTERM,
-      onUpstreamFailure: () => herdrLadder?.upstreamFailed(),
+      onUpstreamFailure: () => herdrLadder?.engageFallback(),
       log: brokerLog,
     })
   : undefined;

@@ -75,7 +75,7 @@ export function startHerdrLadder(options) {
     }
   };
 
-  function engageFallback(signal) {
+  function engageFallback(signal = "upstream-failure") {
     if (tier !== "broker" || !broker) return;
     tier = "fallback";
     log(`TIER CHANGE broker->fallback (signal: ${signal}) — quiescent handover begins (spec §5.2/§5.3)`);
@@ -85,11 +85,6 @@ export function startHerdrLadder(options) {
     cliReport(FALLBACK_SOURCE, reported);
     log(`fallback tier reporting (${FALLBACK_SOURCE}, state ${reported}) — state only, never resume/session (§5.1)`);
     healthySince = 0;
-  }
-
-  function upstreamFailed() {
-    if (tier !== "broker") return;
-    engageFallback("upstream-failure");
   }
 
   function recover() {
@@ -197,5 +192,5 @@ export function startHerdrLadder(options) {
     log(`broker tier active (${BROKER_SOURCE}) — the fork reports through the broker; the ladder polls the channel marker (§5.2)`);
   }
 
-  return { tier: () => tier, upstreamFailed, stop };
+  return { tier: () => tier, engageFallback, stop };
 }

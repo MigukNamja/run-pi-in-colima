@@ -160,7 +160,7 @@ test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering —
   try {
     const ladder = mod.startHerdrLadder(h.opts());
     h.setWorking(true);
-    ladder.upstreamFailed();
+    ladder.engageFallback();
     assert.equal(ladder.tier(), "fallback");
     const pauseIdx = h.events.indexOf("pause");
     const relIdx = h.events.findIndex((e) => isRelease(e, mod.BROKER_SOURCE));
@@ -175,7 +175,7 @@ test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering —
     );
     assert.ok(!h.events.includes("resume"), "no resume on engage");
     const snapshot = h.events.length;
-    ladder.upstreamFailed();
+    ladder.engageFallback();
     assert.equal(h.events.length, snapshot, "engage is a one-way door — re-firing must be a no-op");
     assert.equal(h.events.filter((e) => isRelease(e, mod.BROKER_SOURCE)).length, 1, "the engage release is the only broker-source release");
     ladder.stop();
@@ -219,7 +219,7 @@ test("§5.1/§5.3 fallback tier: change-driven reports only — idle/working voc
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts());
-    ladder.upstreamFailed();
+    ladder.engageFallback();
     h.setWorking(true);
     await sleep(80);
     h.setWorking(true);
@@ -250,7 +250,7 @@ test("§5.3 recovery gate: without a passing herdr.sock probe the ladder never r
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts({ stabilizeMs: 30 }));
-    ladder.upstreamFailed();
+    ladder.engageFallback();
     await sleep(200);
     assert.equal(ladder.tier(), "fallback", "the probe fails (no socket path) → no recovery, ever");
     assert.ok(!h.events.includes("resume"), "the broker must never resume while unhealthy");
@@ -295,7 +295,7 @@ test("§5.3 stabilization window: health must hold continuously — a reset rest
   const probe = await probeTarget(h.dir, "probe-a.sock");
   try {
     const ladder = mod.startHerdrLadder(h.opts({ socketPath: probe.path, stabilizeMs: 120 }));
-    ladder.upstreamFailed();
+    ladder.engageFallback();
     await sleep(90);
     assert.equal(ladder.tier(), "fallback");
     await new Promise((res) => probe.server.close(res));
