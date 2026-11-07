@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+STEPS=(comments secrets workflows health complexity suite)
+ONLY=()
+LIST=0
+
+usage() {
+  cat <<'USAGE'
+usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list]
+
+Runs, locally, the checks .github/workflows/ runs in CI. Exit 0 only when every
+step that ran passed; a missing tool skips loudly with its install line.
+
+steps:
+  comments    comment-gate.yml     — banned comments on the lines this branch adds
+  secrets     secret-scan.yml      — gitleaks over the commits this branch adds
+  workflows   workflow-lint.yml    — actionlint over .github/workflows
+  health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
+  complexity  test.yml             — npm run complexity (the committed graph baseline)
+  suite       test.yml + macos.yml — npm test, TAP, through suite-log-verdict.sh
+
+env:
+  VERIFY_BASE   base ref to compare against (default origin/main)
+  VERIFY_LOG    where the suite's TAP log lands (default a temp file)
+
+This is not independent verification: it is the same commands CI runs, on your
+machine. The macOS job's purpose — catching GNU-vs-BSD divergence — is only
+served by running it on a Mac.
+USAGE
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --list) LIST=1 ;;
+    --only)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then printf 'verify-local: --only needs a step name\n' >&2; exit 2; fi
+      ONLY+=("$2")
+      shift
+      ;;
+    --only=*)
+      if [ -z "${1#--only=}" ]; then printf 'verify-local: --only needs a step name\n' >&2; exit 2; fi
+      ONLY+=("${1#--only=}")
+      ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf 'verify-local: unknown argument %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+want() {
+  [ "${#ONLY[@]}" -eq 0 ] && return 0
+  local s
+  for s in "${ONLY[@]}"; do [ "$s" = "$1" ] && return 0; done
+  return 1
+}
+
+for s in "${ONLY[@]}"; do
+  known=0
+  for k in "${STEPS[@]}"; do [ "$s" = "$k" ] && known=1; done
+  if [ "$known" -eq 0 ]; then
+    printf 'verify-local: unknown step %s (known: %s)\n' "$s" "${STEPS[*]}" >&2
+    exit 2
+  fi
+done
+
+if [ "$LIST" -eq 1 ]; then
+  printf '%s\n' "${STEPS[@]}"
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { printf 'verify-local: not inside a git worktree\n' >&2; exit 1; }
+cd "$ROOT" || exit 1
+
+BASE="${VERIFY_BASE:-origin/main}"
+LOG="${VERIFY_LOG:-$(mktemp -t verify-local-XXXXXX.log)}"
+FAILED=()
+PASSED=()
+SKIPPED=()
+
+pass() { PASSED+=("$1"); printf '   PASS %s\n' "$1"; }
+fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
+
+hint_for() {
+  case "$1" in
+    secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
+    workflows) printf '%s\n' "install actionlint: brew install actionlint (CI pins a checksummed release)" ;;
+    health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)" ;;
+    *) printf '%s\n' "the step's tool is missing" ;;
+  esac
+}
+
+find_gitleaks() {
+  if command -v gitleaks >/dev/null 2>&1; then command -v gitleaks; return 0; fi
+  if [ -x "$HOME/.local/bin/gitleaks" ]; then printf '%s\n' "$HOME/.local/bin/gitleaks"; return 0; fi
+  return 1
+}
+
+find_actionlint() {
+  if command -v actionlint >/dev/null 2>&1; then command -v actionlint; return 0; fi
+  if [ -x "$HOME/.local/bin/actionlint" ]; then printf '%s\n' "$HOME/.local/bin/actionlint"; return 0; fi
+  return 1
+}
+
+find_repowise() {
+  if command -v repowise >/dev/null 2>&1; then command -v repowise; return 0; fi
+  if [ -x "$HOME/.local/repowise-venv/bin/repowise" ]; then printf '%s\n' "$HOME/.local/repowise-venv/bin/repowise"; return 0; fi
+  return 1
+}
+
+step_comments() {
+  node bin/lib/nocomments.mjs check --base "$BASE"
+}
+
+step_secrets() {
+  local g
+  g="$(find_gitleaks)" || return 3
+  "$g" git --redact --log-opts "$BASE..HEAD" .
+}
+
+step_workflows() {
+  local a
+  a="$(find_actionlint)" || return 3
+  "$a" -color=never
+}
+
+step_health() {
+  local rw
+  rw="$(find_repowise)" || return 3
+  "$rw" health check "$BASE...HEAD" --fail-on worsened --fail-at high
+}
+
+step_complexity() {
+  local out="$LOG.complexity" rc
+  npm run --silent complexity > "$out" 2>&1
+  rc=$?
+  grep -E '^(not ok|# (pass|fail))' "$out" | sed 's/^/   /'
+  return "$rc"
+}
+
+step_suite() {
+  local rc
+  npm test -- --test-reporter=tap > "$LOG" 2>&1
+  rc=$?
+  grep -E '^(not ok|# (tests|pass|fail|skipped))' "$LOG" | sed 's/^/   /'
+  bash .github/scripts/suite-log-verdict.sh "$LOG" || rc=1
+  printf '   suite log: %s\n' "$LOG"
+  return "$rc"
+}
+
+dispatch() {
+  case "$1" in
+    comments) step_comments ;;
+    secrets) step_secrets ;;
+    workflows) step_workflows ;;
+    health) step_health ;;
+    complexity) step_complexity ;;
+    suite) step_suite ;;
+  esac
+}
+
+for step in "${STEPS[@]}"; do
+  want "$step" || continue
+  printf '\n== %s\n' "$step"
+  dispatch "$step"
+  rc=$?
+  if [ "$rc" -eq 3 ]; then
+    SKIPPED+=("$step")
+    printf '   SKIP %s — %s\n' "$step" "$(hint_for "$step")"
+  elif [ "$rc" -eq 0 ]; then
+    pass "$step"
+  else
+    fail_run "$step"
+  fi
+done
+
+printf '\n== summary\n'
+printf '   %d passed, %d failed, %d skipped\n' "${#PASSED[@]}" "${#FAILED[@]}" "${#SKIPPED[@]}"
+if [ "${#FAILED[@]}" -gt 0 ]; then
+  printf '   failed: %s\n' "${FAILED[*]}"
+  exit 1
+fi
+if [ "${#SKIPPED[@]}" -gt 0 ]; then
+  printf '   skipped: %s (install the tool to cover them)\n' "${SKIPPED[*]}"
+fi
+printf '   local only — CI runs the same commands on a clean runner; the macOS divergences need a Mac\n'
+exit 0

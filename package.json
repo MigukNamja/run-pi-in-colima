@@ -9,6 +9,7 @@
     "complexity": "node --test test/complexity.test.mjs",
     "complexity:rebaseline": "python3 bin/lib/graphscan.py --rebaseline",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
+    "verify": "bash .github/scripts/verify-local.sh",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"
   },

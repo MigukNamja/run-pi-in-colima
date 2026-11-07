@@ -1,0 +1,121 @@
+/**
+ * Seam: the local CI mirror, .github/scripts/verify-local.sh (issue #413 —
+ * GitHub Actions is usage-blocked on this private repo, so the workflows'
+ * commands need a runnable local equivalent). The orchestrator's one job is to
+ * propagate a step's exit code: a passing step must leave the run green and a
+ * refusing step must turn it red. These tests pin exactly that against a
+ * throwaway git repo, plus the contract that a missing tool skips LOUDLY (its
+ * install line, exit 0) instead of passing silently or failing the run.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dirname, "..");
+const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
+const STEPS = ["comments", "secrets", "workflows", "health", "complexity", "suite"];
+const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
+
+function run(args, opts = {}) {
+  const r = spawnSync(BASH, [opts.script || SCRIPT, ...args], {
+    encoding: "utf8",
+    cwd: opts.cwd || ROOT,
+    env: { ...process.env, ...(opts.env || {}) },
+  });
+  return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "", out: `${r.stdout || ""}${r.stderr || ""}` };
+}
+
+function withTempRepo(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "verifylocal-"));
+  const g = (...args) => {
+    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "test@example.com");
+  g("config", "user.name", "Test");
+  g("config", "commit.gpgsign", "false");
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  cpSync(join(ROOT, "bin", "lib", "nocomments.mjs"), join(dir, "bin", "lib", "nocomments.mjs"));
+  cpSync(join(ROOT, "bin", "lib", "nocomments"), join(dir, "bin", "lib", "nocomments"), { recursive: true });
+  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
+  writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "base");
+  try {
+    return fn(dir, g, join(dir, ".github", "scripts", "verify-local.sh"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("#413: --list names every step the workflows' local mirror runs, in order", () => {
+  const r = run(["--list"]);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.stdout.trim().split("\n"), STEPS);
+});
+
+test("#413: an unknown step is refused with the known list, never silently ignored", () => {
+  const r = run(["--only", "nope"]);
+  assert.equal(r.status, 2, "an unknown step must be a usage error, not a green run");
+  assert.match(r.out, /unknown step nope \(known: comments secrets workflows health complexity suite\)/);
+  const bare = run(["--only"]);
+  assert.equal(bare.status, 2, "--only with no name must be refused");
+});
+
+test("#413: a clean change leaves the run green — the orchestrator invents no failure", () => {
+  withTempRepo((dir, g) => {
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "a clean change");
+    const r = run(["--only", "comments"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env: { VERIFY_BASE: "main" } });
+    assert.equal(r.status, 0, `a comment-free change must pass, got:\n${r.out}`);
+    assert.match(r.stdout, /PASS comments/);
+    assert.match(r.stdout, /1 passed, 0 failed, 0 skipped/);
+  });
+});
+
+test("#413: a refusing step turns the run red — the exit code survives the orchestrator", () => {
+  withTempRepo((dir, g) => {
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n// banned comment\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "a comment");
+    const r = run(["--only", "comments"], { cwd: dir, script: join(dir, ".github", "scripts", "verify-local.sh"), env: { VERIFY_BASE: "main" } });
+    assert.equal(r.status, 1, `the comment gate's refusal must fail the run, got:\n${r.out}`);
+    assert.match(r.stdout, /FAIL comments/);
+    assert.match(r.stdout, /1 passed, 0 failed, 1 failed|0 passed, 1 failed, 0 skipped/);
+    assert.ok(!/PASS comments/.test(r.stdout), "a refusing step must never be reported as passing");
+  });
+});
+
+test("#413: a missing tool skips loudly with its install line and does not fail the run", () => {
+  const home = mkdtempSync(join(tmpdir(), "verifylocal-home-"));
+  const bin = mkdtempSync(join(tmpdir(), "verifylocal-bin-"));
+  try {
+    for (const tool of ["git", "mktemp", "dirname"]) {
+      const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+      if (found) symlinkSync(found, join(bin, tool));
+    }
+    const r = run(["--only", "workflows"], { env: { PATH: bin, HOME: home } });
+    assert.equal(r.status, 0, `a missing actionlint must not fail the run, got:\n${r.out}`);
+    assert.match(r.stdout, /SKIP workflows — install actionlint/);
+    assert.match(r.stdout, /0 passed, 0 failed, 1 skipped/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("#413: the script states its own limit — local commands are not independent verification", () => {
+  const src = readFileSync(SCRIPT, "utf8");
+  assert.match(src, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
+  assert.match(src, /macOS divergences need a Mac|macOS divergences/, "the macOS job's purpose must be named where a reader looks");
+  for (const step of STEPS) assert.match(src, new RegExp(`${step}\\)`), `step ${step} must have a dispatch arm`);
+});
