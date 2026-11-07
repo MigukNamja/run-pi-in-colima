@@ -16,13 +16,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const TOOL = join(ROOT, "bin", "lib", "nocomments.mjs");
+const PKG = join(ROOT, "bin", "lib", "nocomments");
 
 function scratch(name, text) {
   const dir = join(tmpdir(), `nocomments-test-${process.pid}`);
@@ -491,9 +492,10 @@ function withHookSandbox(fn) {
   g("add", "-A");
   g("commit", "-q", "-m", "base");
   const stub = join(dir, ".stub-bin");
-  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  mkdirSync(join(dir, "bin", "lib", "nocomments"), { recursive: true });
   mkdirSync(stub, { recursive: true });
   copyFileSync(TOOL, join(dir, "bin", "lib", "nocomments.mjs"));
+  for (const f of readdirSync(PKG)) copyFileSync(join(PKG, f), join(dir, "bin", "lib", "nocomments", f));
   writeFileSync(join(stub, "gitleaks"), "#!/bin/sh\nif [ \"$1\" = version ]; then echo stub-gitleaks; exit 0; fi\ntouch \"$PWD/.gitleaks-stub-ran\"\nexit 0\n", { mode: 0o755 });
   try {
     return fn(dir, g, stub);
@@ -575,7 +577,10 @@ test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (order
 /** ----- allowlist (issue #278): the phase-2 strip's restored load-bearing set ----- */
 
 function readAllowlist(base = ROOT) {
-  const src = readFileSync(join(base, "bin", "lib", "nocomments.mjs"), "utf8");
+  const candidates = [join(base, "bin", "lib", "nocomments", "allowlist.mjs"), join(base, "bin", "lib", "nocomments.mjs")];
+  const path = candidates.find((p) => existsSync(p));
+  assert.ok(path, "the allowlist must live in the package or the entry module");
+  const src = readFileSync(path, "utf8");
   const start = src.indexOf("const ALLOWLIST = [");
   assert.ok(start >= 0, "the module must own an ALLOWLIST");
   const end = src.indexOf("\n];", start);

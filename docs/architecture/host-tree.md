@@ -82,7 +82,8 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/nocomments.mjs` | The comment gate: a differential lexer over the lines a commit adds, with a parser-verified fix mode. | invoked by `.githooks/pre-commit`, the comment-gate CI workflow, and `bin/lib/afkslice.sh`'s post-pass | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
+| `bin/lib/nocomments.mjs` | The comment gate's thin CLI entry: mode dispatch, usage text, exit codes. | invoked by `.githooks/pre-commit`, the comment-gate CI workflow, and `bin/lib/afkslice.sh`'s post-pass | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
+| `bin/lib/nocomments` | The comment gate's single-purpose modules: language map, per-language lexers, git plumbing, allowlist, findings, fix, commands. | imported by `bin/lib/nocomments.mjs` — never invoked directly | [`test/nocomments.test.mjs`](../../test/nocomments.test.mjs) |
 | `bin/lib/secretgate.sh` | The secret-shape matchers (provider token shapes, literal `apiKey` values, private keys) provisioning's gates run over generated files. | sourced by `bin/init-repo.sh` and the slice/launcher phases | [`test/secretgate.test.mjs`](../../test/secretgate.test.mjs) |
 | `push.config.sh` | The push helper's settings — branch, remote, pre-push syntax gates, suites, skip patterns — as assignments only, no side effects. | sourced by the host-side push helper | [`test/pushconfig.test.mjs`](../../test/pushconfig.test.mjs) |
 

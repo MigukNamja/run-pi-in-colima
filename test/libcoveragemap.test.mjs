@@ -32,6 +32,7 @@ const MAP = {
   "bin/lib/modelsfile.sh": { mode: "direct", owner: "modelsfile", note: "executes phase_models_file write-or-discard on fixture models.json" },
   "bin/lib/nodedeps.sh": { mode: "direct", owner: "nodedeps", note: "executes nd_repair platform detection/repair" },
   "bin/lib/nocomments.mjs": { mode: "direct", owner: "nocomments", note: "#277: differential lexer fixtures against real bash/awk/node/python3 (hash word-boundary, regex literals, strings, heredocs, block scalars), staged/index scoping, fix fail-safes (#275 refusals)" },
+  "bin/lib/nocomments": { mode: "direct", owner: "nocomments", note: "#407: the gate's single-purpose modules (spans/lang/git/scanners/allowlist/findings/fix/commands) behind the thin entry; the owner suite covers the package through the entry's differential fixtures and hook e2e" },
   "bin/lib/parameterize.awk": { mode: "direct", owner: "parameterize", note: "executes the awk pass over stock main.mts fixtures" },
   "bin/lib/pimirror.sh": { mode: "direct", owner: "pimirror", note: "executes the mirror refresh with a faked docker CLI" },
   "bin/lib/providerkeys.sh": { mode: "direct", owner: "providerkeys", note: "executes pk_parse/pk_model_ref over fixture models.json" },
@@ -55,14 +56,14 @@ const MAP = {
 
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
-    .filter((f) => f !== "tpl" && !f.startsWith("."))
+    .filter((f) => f !== "tpl" && f !== "nocomments" && !f.startsWith("."))
     .sort()
     .map((f) => `bin/lib/${f}`);
   const entrypoints = readdirSync(BIN)
     .filter((f) => f.endsWith(".sh"))
     .sort()
     .map((f) => `bin/${f}`);
-  const expected = [...libFiles, "bin/lib/tpl", ...entrypoints, "push.config.sh"].sort();
+  const expected = [...libFiles, "bin/lib/tpl", "bin/lib/nocomments", ...entrypoints, "push.config.sh"].sort();
   const mapped = Object.keys(MAP).sort();
   assert.deepEqual(
     mapped,
