@@ -4,7 +4,7 @@ The credential-proxy keeps provider keys out of the sandboxes: model traffic is 
 
 ## What crosses the seam
 
-- **Sandbox → model proxy**: HTTP(S) traffic for declared forwards only. The forwards are the one manifest — a sandbox receives exactly the names listed in the store's `forwards.env` and nothing else.
+- **Sandbox → model proxy**: the forwards are the one env-name manifest — a sandbox receives exactly the names listed in the store's `forwards.env` and nothing else; what HTTP(S) may cross to an upstream is the sidecar's generated request surface (`haproxyConfig`), contracted in the Interface section below.
 - **Host → store**: provider keys live in the credential-proxy store (machine-local, 0600, outside the repo — `provider-keys.env`, `providers.json`, `forwards.env`). Keys never enter a sandbox environment, a repo file, or an image.
 - **Launch gates → lifecycle**: `bin/lib/launcherlib.sh` → `keygate.sh` / `envcheck.sh` verify the store before any launch; the provisioned `main.mts` calls `startProxyLifecycle()` at AFK start.
 
@@ -32,9 +32,17 @@ Two modules in `src/`. Their public entry points — everything outside the fold
 - **`teardown()`** is idempotent: removes the sidecar, the network and the temp config dir; a failed removal is reported on stderr and left to the reaper. Both runners call it in a `finally`; SIGINT/SIGTERM hook it.
 - **Refuses** an invalid store or key file (the same checks as `check`, plus each provider's declared key present), and a sidecar that does not stay up.
 
+**The generated request surface** — `haproxyConfig(store, keys)` renders the sidecar's `haproxy.cfg`; it is the proxy's HTTP contract of record, per provider listener:
+
+- **URIs are normalised first, then the encoded-separator refusal** — fragment strip, strict percent-decode of unreserved characters, slash merge, dot and dot-dot removal run before any path check; any `%2f`/`%5c` still present after normalisation is denied with 403.
+- **The method/path allowlist is 403-closed** — only `POST` on `/v1/chat/completions` and `/v1/completions`, and `GET` on `/v1/models`, are admitted; every other method/path pair is denied with 403. A **local** upstream additionally admits `GET /health` and `/props`.
+- **Forwarding headers are deleted, `Host` rewritten** — every `X-Forwarded-*` header (the delete matches by prefix) and `Forwarded` are deleted; `Host` is set to the provider's upstream host, with its port when the upstream declares one.
+- **Key headers are the sidecar's to place** — a provider with an `apiKeyEnv` gets `Authorization: Bearer <key>` set (the value reads from `provider-keys.env` through the sidecar's `--env-file`, never the sandbox) and `x-api-key` deleted; a keyless provider (no `apiKeyEnv`) has **both** `Authorization` and `x-api-key` deleted, so a sandboxed client cannot smuggle its own credential.
+- **TLS posture** — a non-local upstream is reached over TLS with `ssl verify required` against the system CA bundle and `sni` pinned to the provider host; a local upstream is plain HTTP.
+
 **`loadForwards({ storeDir?, exclude? })`** (forwards.mjs) → `name → value` read from the store's `forwards.env`: 0600 required, empty values refused, names off the `FORWARDABLE_NAMES` allowlist dropped with a stderr note, `exclude` removed, missing file → `{}`.
 
-**`planEnv({ declared, forwards, exclude })`** (forwards.mjs) → `{ forwarded, toDelete, undeclared }`: `forwarded` is declared ∩ supplied; `toDelete` is every declared name, and the runner applies it *before* filling `forwarded` — delete-before-ambient-fill, so a declared name can never fall through to an ambient host value (ADR-0002, ADR-0022).
+**`planEnv({ declared, forwards, exclude })`** (forwards.mjs) → `{ forwarded, toDelete, undeclared }`: `forwarded` is declared ∩ supplied; `toDelete` is every declared name, and the runner applies it *before* filling `forwarded` — delete-before-ambient-fill, so a declared name can never fall through to an ambient host value (ADR-0002, ADR-0022). It refuses through `ProxyConfigError` before any plan is returned: a declared name that is not a shell-shaped identifier; a declared name on the process-critical denylist (`AMBIENT_DENYLIST`) — refused for deletion *and* forwarding, since deleting it would break the runner's own process; and a declared-and-supplied name whose supplied value is empty.
 
 **State the service owns**
 
@@ -55,16 +63,20 @@ Two modules in `src/`. Their public entry points — everything outside the fold
 
 - `FORWARDABLE_NAMES` in `forwards.mjs` is the vocabulary of forwardable names — a name outside it needs a deliberate change here, never a store edit.
 - A provider key in `forwards.env` refuses the launch (the forward channel must not become a key channel).
+- `AMBIENT_DENYLIST` in `forwards.mjs` is the process-critical floor: a declared forward naming any entry on it is refused outright — never deleted from the runner's environment, never forwarded.
 - The tracked `.sandcastle/proxylifecycle.mjs` and `.sandcastle/forwards.mjs` are rendered copies of this folder — edit `src/` here and re-provision (`bin/init-repo.sh`); the parity pin in `test/proxylifecycle.test.mjs` refuses a drifted copy.
 
 ## Error modes
 
 - Store absent / invalid / missing keys → the launch gates refuse, naming `bin/bootstrap-store.sh` (fresh host) or `bin/migrate-proxy-stage1.sh` (old `.sandcastle/.env`).
 - No forwards in the store → the provisioned `main.mts` dies at start before any model traffic.
+- `bootstrap` against a proxy-shaped `models.json` (a provider baseUrl already points at `llmproxy`) → refused with the recovery advice: the real upstreams are unrecoverable from the repo once stage 1 has run — copy the pre-migration baseUrls back from the host pi config or re-paste them into `models.json`, then re-run. `--rederive` is refused from anything but a pre-proxy file — the same proxy-shape check runs with or without the flag.
+- `migrate` over an existing store with a provider declared in `models.json` but absent from the store → refused before any rewrite; add the provider to `providers.json` (upstream, port, apiKeyEnv, local) or delete the store and re-derive.
 
 ## Index
 
 - **ADRs**: 0020 (credential proxy, declared-name forward), 0021 (gates stay in `bin/lib`, provisioned seam), 0024 (this folder; supersedes 0021's location ruling), 0028 (`src/` + `test/`).
 - **Spec**: `docs/specs/install-refactor.md` (store layout, migration ladder).
+- **Suites**: `node --test "credential-proxy/test/*.test.mjs"` from the repo root (the root sweep `npm test` includes the same glob; `test/testglob.test.mjs` guards the glob list).
 - **Tests**: `test/proxylifecycle.test.mjs` (end-to-end offline lifecycle, parity pin), `test/forwards.test.mjs` (forward manifest + env planning), plus gate suites `test/envcheck.test.mjs`, `test/keygatephase.test.mjs`, and `test/refusalshape.test.mjs` (the launch refusals).
 - **Code, other side of the seam**: launch gates in `bin/lib/` (`envcheck.sh`, `keygate.sh`, `launcherlib.sh` — shared with legacy-credential mode); remedies in `bin/` (`bootstrap-store.sh`, `migrate-proxy-stage1.sh`).

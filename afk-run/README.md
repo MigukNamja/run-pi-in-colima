@@ -23,7 +23,7 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 
 - **Options**: `repoRoot` (the host tree; default the provisioning root), `run` (the runner's session fn, injected), `agent`/`sandbox` (the model handle and the docker sandbox), `maxIterations` (per session; 20 in the wiring), `ghToken` (captured from the store's forwards before the runner's env delete — it rides only the spawned `gh` process's env, never `process.env`, ADR-0002), `env` (the forwarded env the sandbox launches with). `AFK_MAX_TICKETS` bounds the invocation's ticket sessions (default 10, `0` = unlimited, a junk value falls back to 10); the remaining options (`gh`, `ghBin`, `maxTickets`, `outboxDir`, `promptFileFallback`, `suiteGate`, `out`, `errOut`) are the test-injection seams, defaulted.
 - **Control flow**: one ticket per session — pick → prompt (ticket context + `.sandcastle/prompt.md`) → run → outbox post → boundary sync (`endOfRunSync`, one per session). A session that lands nothing is a SKIP: no sync, no close, the ticket stays open with the outbox note the launcher posts, the invocation moves on without re-picking (the tried set). A pick failure is fatal — queue state is unknowable. Every end prints the one-line summary (`landed/skipped/absorbed/failed · stop: <reason>`) and sweeps the merge-blocked bugs.
-- **Absorb and repair sessions**: a stranded startup or a non-ff boundary schedules an ABSORB session (merge main INTO `afk/staging`, or rebase — suite green; one attempt per invocation). A ready-for-agent-classified refusal, or an open ready-for-agent merge-blocked bug found at a drained queue, buys exactly one REPAIR session per invocation. A still-refused boundary files or updates the merge-blocked bug — deduped by stranded tip, labeled by cause (`mergeBlockedLabel(kind)`: `non-ff`/`suite`/`hook` → `ready-for-agent`; `preflight`/`capability`/`plumbing`/`merge`/unknown → `ready-for-human`).
+- **Absorb and repair sessions**: a stranded startup first drives the boundary sync itself — the same `endOfRunSync` fast-forward or gated reconcile merge a session end gets — and a landing there counts as a landed session (`summary.landed++`), no absorb needed; only when that startup sync refuses does the first session ABSORB (merge main INTO `afk/staging`, or rebase — suite green). The one-attempt-per-invocation cap applies to the absorb session, not to the startup sync attempt; a non-ff boundary during the loop absorbs directly. A ready-for-agent-classified refusal, or an open ready-for-agent merge-blocked bug found at a drained queue, buys exactly one REPAIR session per invocation. A still-refused boundary files or updates the merge-blocked bug — deduped by stranded tip, labeled by cause (`mergeBlockedLabel(kind)`: `non-ff`/`suite`/`hook` → `ready-for-agent`; `preflight`/`capability`/`plumbing`/`merge`/unknown → `ready-for-human`) — and the bug carries a failure budget (#267): every failed repair attempt increments the `repair attempts failed: N` count in the bug body, and once the accumulated count reaches 2 on a `ready-for-agent`-labelled bug the sweep relabels it `ready-for-human`, posts the self-contained `REPAIR_RUNBOOK` comment, and logs the transition.
 
 **`endOfRunSync({ repoRoot, branch, base, deleteOnSuccess, onLanded, suiteGate, out })`** (afksync.mjs) — the per-ticket boundary, driven by `runQueue` with `deleteOnSuccess: true`:
 
@@ -58,6 +58,20 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 | `1` | fatal — preflight refusal, lock refusal, pick failure, run rejected, errored final turn, a failed absorb/repair, a terminal sync refusal, loop crash |
 | `130` / `143` | SIGINT/SIGTERM — the trap releases the lock, then exits with the signal's code (a SIGKILL is the one uncovered path, recovered by lock staleness) |
 
+The closing summary line — `landed N · skipped N · absorbed N · failed N · stop: <reason>` (plus `· stranded N · bug #N <status>` when commits stayed stranded) — is the parseable artifact of every run; the tokens its `stop:` position carries:
+
+| `stop:` token | Exit |
+|---|---|
+| `queue drained` / `no unblocked, untried ticket` (the pick's natural end) | 0 |
+| `AFK_MAX_TICKETS reached (N sessions this invocation)` | 0 |
+| `queue query failed` | 1 |
+| `run rejected` | 1 |
+| `errored final turn` | 1 |
+| `absorb failed — the staging branch still refuses to fast-forward; the repair guide is above` | 1 |
+| `absorb failed — the session produced no commits` / `repair failed — the session produced no commits` | 1 |
+| `sync refused (<kind>) — this session's commits are safe on afk/staging; the repair guide is above` | 1 |
+| `queue loop crashed` | 1 |
+
 **State the service owns**
 
 - `.sandcastle/afk.lock/` (+ `holder.json`, sibling `.stale-note.json`) — gitignored, machine-local; written only by `afklock.mjs` (acquire, takeover, release — atomic renames). A reader concludes: it exists → a run claims the single-flight boundary; `holder.json` → who started, when, at what HEAD; the stale-note → a takeover happened, the previous holder named inside.
@@ -80,7 +94,7 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 
 - Pick failure → fatal invocation, non-zero exit (queue state is unknowable).
 - Preflight refusal (dirty tracked host tree, mid-merge, locked, detached) → the named repair relayed verbatim; the runner never stashes, aborts or resets on its own.
-- Non-ff boundary → gated reconcile merge; a true conflict → the absorb session; a still-refused boundary → the merge-blocked bug, deduped by stranded tip and labeled by cause.
+- Non-ff boundary → gated reconcile merge; a true conflict → the absorb session; a still-refused boundary → the merge-blocked bug, deduped by stranded tip and labeled by cause — two failed repair attempts relabel it `ready-for-human` with the self-contained runbook (#267).
 - Failed outbox post → the file is kept and the failure warned, so the evidence survives to the next pick.
 - Second concurrent AFK run → the lock refuses, naming the holder and the age; a stale lock is recovered by takeover after ≥5× the heartbeat interval, leaving a stale-note.
 - Suite-gate timeout → a refusal, never a silent skip; the bound is never raised to wave the gate.
@@ -89,5 +103,6 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 
 - **ADRs**: 0002 (env single source, token capture order), 0003 (pruned stock posture), 0014 (gated non-ff reconcile merge), 0023 (the doctor that answers "will it fire"), 0027 (this folder), 0028 (`src/` + `test/`).
 - **Map**: `docs/architecture/domain-map.md` seam 2 (Mac host → AFK sandbox container) — the seam's contract of record; this README carries the runner-side detail.
+- **Suites**: `node --test "afk-run/test/*.test.mjs"` from the repo root (the root sweep `npm test` includes the same glob; `test/testglob.test.mjs` guards the glob list).
 - **Tests**: `test/afkqueue.test.mjs` (pick, boundary, closure, outbox, merge-blocked bugs), `test/afksyncrunner.test.mjs` (end-of-run sync and the four reconcile gates), `test/afklock.test.mjs` (the single-flight lock); guards `test/servicefolder.test.mjs` and `test/testglob.test.mjs`; consumers `test/afkslice.test.mjs` (wiring ↔ module lockstep), `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`.
 - **Code, other side of the seam**: launcher `bin/afk.sh`, wiring `.sandcastle/main.mts` (vendored stock runner, parameterized at provision — it deliberately stays in the scaffold tree), shared engine and preflight `bin/lib/afksync.sh`, doctor `bin/afk-doctor.sh`; container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
