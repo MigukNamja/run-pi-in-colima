@@ -481,6 +481,34 @@ test("migrate: a rotated key re-pasted into .env extends the store — adopted, 
   }
 });
 
+test("migrate: a verify-only pass with no backup on disk writes no backup — the next key-moving pass re-creates it", () => {
+  const dir = tempDir("pl-verify-nobak-");
+  const storeDir = tempDir("pl-verify-nobak-store-");
+  try {
+    const modelsPath = writeModels(dir);
+    const envPath = writeEnv(dir);
+    migrate({ modelsPath, envPath, storeDir });
+    const backupPath = join(storeDir, ".env.pre-proxy.bak");
+    const strippedEnv = readFileSync(envPath, "utf8");
+    rmSync(backupPath);
+    const modelsBefore = readFileSync(modelsPath, "utf8");
+    const plan = migrate({ modelsPath, envPath, storeDir });
+    assert.equal(plan.fresh, false);
+    assert.deepEqual(plan.updatedKeys, []);
+    assert.ok(!existsSync(backupPath), "a pass that strips nothing creates no backup — pure verify writes no new state");
+    assert.equal(readFileSync(envPath, "utf8"), strippedEnv);
+    assert.equal(readFileSync(modelsPath, "utf8"), modelsBefore);
+    writeFileSync(envPath, `${strippedEnv}TENSORX_API_KEY=sk-tensorx-ROTATED\n`, { mode: 0o600 });
+    migrate({ modelsPath, envPath, storeDir });
+    const backupRecreated = readFileSync(backupPath, "utf8");
+    assert.ok(backupRecreated.includes("TENSORX_API_KEY=sk-tensorx-ROTATED"), "the next key-moving pass re-creates the backup from the env as it stood before that pass");
+    assert.ok(!readFileSync(envPath, "utf8").includes("TENSORX_API_KEY"), "the rotated line is stripped again after adoption");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
 test("migrate: the CLI reports created, extended, and verified passes apart", () => {
   const dir = tempDir("pl-rot-cli-");
   const storeDir = tempDir("pl-rot-cli-store-");

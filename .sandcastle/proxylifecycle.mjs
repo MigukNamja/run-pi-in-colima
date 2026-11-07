@@ -625,7 +625,7 @@ export function migrate(opts = {}) {
   }
   const envBackup = join(storeDir, ".env.pre-proxy.bak");
   const envChanged = scopedEnvLines.join("\n") !== envText;
-  if (!existsSync(envBackup) || envChanged) {
+  if (envChanged) {
     writeFileSync(envBackup, envText, { mode: 0o600 });
     chmodSync(envBackup, 0o600);
   }
