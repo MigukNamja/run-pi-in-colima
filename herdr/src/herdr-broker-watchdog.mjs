@@ -63,7 +63,12 @@ export function startWatchdog(ctx) {
 }
 
 export function armWatchdog(ctx) {
-  if (!(ctx.containerRemovalPollMs > 0 && ctx.containerIdPath !== undefined)) return;
+  if (!(ctx.containerRemovalPollMs > 0 && ctx.containerIdPath !== undefined)) {
+    if (ctx.containerIdPath === undefined) {
+      ctx.log("WATCHDOG OFF: no container id path configured — the container-removal watchdog is disarmed");
+    }
+    return;
+  }
   ctx.watchdogTimer = setInterval(() => {
     void ctx.watchdogTick();
   }, ctx.containerRemovalPollMs);

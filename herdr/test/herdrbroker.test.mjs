@@ -1843,7 +1843,7 @@ test("#329 watchdog: no valid container id — missing file, junk file, or no pa
       cleanup();
     }
     const fake2 = fakeInspect(() => WD_EXISTS);
-    const { broker: broker2, cleanup: cleanup2 } = await startBroker(mod, {
+    const { broker: broker2, logLines: logLines2, cleanup: cleanup2 } = await startBroker(mod, {
       containerRemovalPollMs: 20,
       inspectContainer: fake2.fn,
     });
@@ -1851,6 +1851,7 @@ test("#329 watchdog: no valid container id — missing file, junk file, or no pa
       await sleep(100);
       assert.equal(fake2.calls.length, 0, "no containerIdPath configured spawns nothing");
       assert.equal(broker2.isListening(), true);
+      assert.ok(logLines2.some((l) => l.includes("WATCHDOG OFF")), "the disarm is loud, never silent (#420)");
     } finally {
       broker2.stop();
       cleanup2();
