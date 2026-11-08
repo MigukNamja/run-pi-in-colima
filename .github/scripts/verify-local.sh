@@ -127,7 +127,7 @@ step_secrets() {
 step_workflows() {
   local a
   a="$(find_actionlint)" || return 3
-  "$a" -color=never
+  "$a" -color=false
 }
 
 step_health() {
