@@ -99,13 +99,24 @@ test("the human table prints the note's §4 shape and summary line", () => {
 });
 
 
-function evaluateGate(scan, baseline) {
-  const rules = baseline.rules;
-  const violations = [];
-  const notices = [];
-  for (const cyc of scan.cycles) {
-    violations.push(`A1 cycle: ${cyc.join(" → ")} — break the cycle (zero tolerance, cannot be baselined)`);
+function gateA3Module(name, m, a3, violations) {
+  if (a3 === undefined) return;
+  if ("loc_per_fn" in a3) {
+    if (m.depth.loc_per_fn === undefined) {
+      violations.push(`A3 depth: ${name} shape changed (loc_per_fn budgeted, now loc ${m.depth.loc}) — re-derive deliberately (npm run complexity:rebaseline)`);
+    } else if (m.depth.loc_per_fn > a3.loc_per_fn) {
+      violations.push(`A3 depth: ${name} loc_per_fn ${m.depth.loc_per_fn} > budget ${a3.loc_per_fn} — split the phase or shrink the functions`);
+    }
+  } else {
+    if (m.depth.loc === undefined) {
+      violations.push(`A3 depth: ${name} shape changed (loc budgeted, now loc_per_fn ${m.depth.loc_per_fn}) — re-derive deliberately (npm run complexity:rebaseline)`);
+    } else if (m.depth.loc > a3.loc) {
+      violations.push(`A3 depth: ${name} loc ${m.depth.loc} > budget ${a3.loc} — split the module`);
+    }
   }
+}
+
+function gateModules(scan, rules, violations, notices) {
   for (const [name, m] of Object.entries(scan.modules)) {
     const a2 = rules.A2_fanout[name];
     if (a2 === undefined) {
@@ -115,27 +126,16 @@ function evaluateGate(scan, baseline) {
     } else if (m.ce > a2) {
       violations.push(`A2 fan-out: ${name} Ce ${m.ce} > budget ${a2} — point dependencies toward stability or consolidate`);
     }
-    const a3 = rules.A3_depth[name];
-    if (a3 === undefined) continue;
-    if ("loc_per_fn" in a3) {
-      if (m.depth.loc_per_fn === undefined) {
-        violations.push(`A3 depth: ${name} shape changed (loc_per_fn budgeted, now loc ${m.depth.loc}) — re-derive deliberately (npm run complexity:rebaseline)`);
-      } else if (m.depth.loc_per_fn > a3.loc_per_fn) {
-        violations.push(`A3 depth: ${name} loc_per_fn ${m.depth.loc_per_fn} > budget ${a3.loc_per_fn} — split the phase or shrink the functions`);
-      }
-    } else {
-      if (m.depth.loc === undefined) {
-        violations.push(`A3 depth: ${name} shape changed (loc budgeted, now loc_per_fn ${m.depth.loc_per_fn}) — re-derive deliberately (npm run complexity:rebaseline)`);
-      } else if (m.depth.loc > a3.loc) {
-        violations.push(`A3 depth: ${name} loc ${m.depth.loc} > budget ${a3.loc} — split the module`);
-      }
-    }
+    gateA3Module(name, m, rules.A3_depth[name], violations);
   }
   for (const name of Object.keys(rules.A2_fanout)) {
     if (!scan.modules[name]) {
       notices.push(`baseline can shrink: ${name} left the tree (npm run complexity:rebaseline)`);
     }
   }
+}
+
+function gateEdges(scan, rules, violations, notices) {
   const declared = new Set(rules.A4_edges.map((e) => e.join("\u0000")));
   for (const [from, to] of scan.edges) {
     if (!declared.has(`${from}\u0000${to}`)) {
@@ -147,6 +147,17 @@ function evaluateGate(scan, baseline) {
       notices.push(`baseline can shrink: edge ${from} → ${to} no longer exists (npm run complexity:rebaseline)`);
     }
   }
+}
+
+function evaluateGate(scan, baseline) {
+  const rules = baseline.rules;
+  const violations = [];
+  const notices = [];
+  for (const cyc of scan.cycles) {
+    violations.push(`A1 cycle: ${cyc.join(" → ")} — break the cycle (zero tolerance, cannot be baselined)`);
+  }
+  gateModules(scan, rules, violations, notices);
+  gateEdges(scan, rules, violations, notices);
   return { violations, notices };
 }
 
