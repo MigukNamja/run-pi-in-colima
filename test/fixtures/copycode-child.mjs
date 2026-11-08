@@ -208,6 +208,12 @@ assert.equal(snap("echo two", twoLines), "echo two", "a partial selection return
 assert.equal(snap("echo one\necho two", twoLines), "echo one\necho two", "a two-line selection returns both source lines");
 assert.equal(snap("echo one  \n  echo two", twoLines), "echo one\necho two", "indent inside the selection is not carried into the copy");
 
+const ambiguous = [assistantWith("```bash\nfoo bar\n```"), assistantWith("```bash\nfoobar\n```")];
+assert.equal(snap("foobar", ambiguous), undefined, "a squashed selection two blocks answer differently is left alone — wrong source is worse than the rendered rows");
+assert.equal(snap("foo bar", [assistantWith("```bash\nfoo bar\n```"), assistantWith("```bash\nzzz\n```")]), "foo bar", "a selection only one block answers is still rewritten");
+const repeated = [assistantWith("```bash\necho a\n```"), assistantWith("```bash\necho a\n```")];
+assert.equal(snap("echo a", repeated), "echo a", "two blocks with identical source agree, so the copy proceeds");
+
 assert.equal(typeof globalThis[SNAPSHOT_GLOBAL], "function", "the session_start hook installed the global the renderer calls");
 assert.equal(globalThis[SNAPSHOT_GLOBAL]("```\n```"), undefined, "the installed global delegates to the matcher");
 

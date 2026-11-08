@@ -206,7 +206,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="selection-snapshot-258"></a>
 
-**selection snapshot (#258)** — The optional rewrite the patched TUI applies to a drag-selection before it reaches the clipboard: the rendered rows a selection produces (fence rows, the two-space indent, a long line broken at the terminal width) are matched against the fenced source in the session's assistant messages, whitespace-insensitively, and the matched source span replaces them. Installed by an extension as `globalThis.__sandcastleClipboardSnapshot`; absent, the copy path is untouched — the renderer asks and uses whatever comes back. Distinct from `/copycode`, which never reads the pane at all.
+**selection snapshot (#258)** — The optional rewrite the patched TUI applies to a drag-selection before it reaches the clipboard: the rendered rows a selection produces (fence rows, the two-space indent, a long line broken at the terminal width) are matched against the fenced source in the session's assistant messages, whitespace-insensitively, and the matched source span replaces them — declined when two blocks answer the same squashed selection with different source. Installed by an extension as `globalThis.__sandcastleClipboardSnapshot`; absent, the copy path is untouched — the renderer asks and uses whatever comes back. Distinct from `/copycode`, which never reads the pane at all.
 
 <a name="stop-path-holder-adr-0013"></a>
 

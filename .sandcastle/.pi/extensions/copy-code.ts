@@ -44,13 +44,14 @@ export function snapSelectionToSource(selection: string, blocks: string[]): stri
 	while (rows.length && isFenceRow(rows[rows.length - 1])) rows.pop();
 	const { flat: want } = squash(rows.join("\n"));
 	if (!want) return undefined;
+	const found = new Set<string>();
 	for (const block of blocks) {
 		const { flat, at } = squash(block);
 		const start = flat.indexOf(want);
 		if (start === -1) continue;
-		return block.slice(at[start], at[start + want.length - 1] + 1);
+		found.add(block.slice(at[start], at[start + want.length - 1] + 1));
 	}
-	return undefined;
+	return found.size === 1 ? [...found][0] : undefined;
 }
 
 function copycodeMessageText(e: { type?: string; message?: { role?: string; content?: unknown } }): string {
