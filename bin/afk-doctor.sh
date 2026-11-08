@@ -306,50 +306,53 @@ afkdoctor_ok() {
   printf '%s\n' "$l"
 }
 
-afkdoctor_resolve() {
-  RES_KIND=""; RES_TARGET=""; RES_UNPINNED=0; RES_DOWN=""
-  local other first plist line n_ld n_cr names
-  if [[ -n "$PIN_KIND" ]]; then
-    if [[ "$PIN_KIND" == "launchd" ]]; then
-      if afkdoctor_launchd_loaded "$PIN_LABEL"; then
-        RES_KIND="launchd"
-        RES_TARGET="$PIN_LABEL"
-        return 0
-      fi
-      other="$(afkdoctor_launchd_loaded_candidates)"
-      if [[ -n "$other" ]]; then
-        first="${other%%$'\n'*}"
-        RES_DOWN="pinned $PIN_LABEL not loaded; discovery found $first loaded — re-run: bin/afk-doctor.sh wire to re-point the pin."
-        return 1
-      fi
-      plist="$PIN_PLIST"
-      if [[ -z "$plist" ]]; then plist="$(afkdoctor_launchd_plist_for "$PIN_LABEL")"; fi
-      if [[ -n "$plist" && -f "$plist" ]]; then
-        RES_DOWN="pinned $PIN_LABEL not loaded — resume: launchctl bootstrap gui/\$(id -u) $plist"
-        return 1
-      fi
-      RES_DOWN="pinned $PIN_LABEL not loaded — re-run: bin/afk-doctor.sh wire to re-point the pin."
-      return 1
-    fi
-    if [[ -n "$(afkdoctor_cron_exact "$PIN_CRON")" ]]; then
-      line="$(afkdoctor_cron_exact "$PIN_CRON")"
-      RES_KIND="cron"
-      RES_TARGET="$(printf '%s' "$line" | awk '{printf "%s %s %s %s %s", $1, $2, $3, $4, $5}')"
-      return 0
-    fi
-    other="$(afkdoctor_cron_repo_lines)"
-    if [[ -n "$other" ]]; then
-      first="${other%%$'\n'*}"
-      RES_DOWN="pinned cron schedule not present; discovery found: $first — re-run: bin/afk-doctor.sh wire to re-point the pin."
-      return 1
-    fi
-    if [[ -n "$(afkdoctor_cron_repo_commented_lines)" ]]; then
-      RES_DOWN="pinned cron line commented out — resume: crontab -e"
-      return 1
-    fi
-    RES_DOWN="pinned cron schedule not present — re-run: bin/afk-doctor.sh wire to re-point the pin."
+afkdoctor_resolve_pinned_launchd() {
+  local other first plist
+  if afkdoctor_launchd_loaded "$PIN_LABEL"; then
+    RES_KIND="launchd"
+    RES_TARGET="$PIN_LABEL"
+    return 0
+  fi
+  other="$(afkdoctor_launchd_loaded_candidates)"
+  if [[ -n "$other" ]]; then
+    first="${other%%$'\n'*}"
+    RES_DOWN="pinned $PIN_LABEL not loaded; discovery found $first loaded — re-run: bin/afk-doctor.sh wire to re-point the pin."
     return 1
   fi
+  plist="$PIN_PLIST"
+  if [[ -z "$plist" ]]; then plist="$(afkdoctor_launchd_plist_for "$PIN_LABEL")"; fi
+  if [[ -n "$plist" && -f "$plist" ]]; then
+    RES_DOWN="pinned $PIN_LABEL not loaded — resume: launchctl bootstrap gui/\$(id -u) $plist"
+    return 1
+  fi
+  RES_DOWN="pinned $PIN_LABEL not loaded — re-run: bin/afk-doctor.sh wire to re-point the pin."
+  return 1
+}
+
+afkdoctor_resolve_pinned_cron() {
+  local other first line
+  if [[ -n "$(afkdoctor_cron_exact "$PIN_CRON")" ]]; then
+    line="$(afkdoctor_cron_exact "$PIN_CRON")"
+    RES_KIND="cron"
+    RES_TARGET="$(printf '%s' "$line" | awk '{printf "%s %s %s %s %s", $1, $2, $3, $4, $5}')"
+    return 0
+  fi
+  other="$(afkdoctor_cron_repo_lines)"
+  if [[ -n "$other" ]]; then
+    first="${other%%$'\n'*}"
+    RES_DOWN="pinned cron schedule not present; discovery found: $first — re-run: bin/afk-doctor.sh wire to re-point the pin."
+    return 1
+  fi
+  if [[ -n "$(afkdoctor_cron_repo_commented_lines)" ]]; then
+    RES_DOWN="pinned cron line commented out — resume: crontab -e"
+    return 1
+  fi
+  RES_DOWN="pinned cron schedule not present — re-run: bin/afk-doctor.sh wire to re-point the pin."
+  return 1
+}
+
+afkdoctor_resolve_discover() {
+  local other line n_ld n_cr names first plist
   other="$(afkdoctor_launchd_loaded_candidates)"
   line="$(afkdoctor_cron_repo_lines)"
   n_ld="$(printf '%s\n' "$other" | awk 'NF { n++ } END { print n + 0 }')"
@@ -387,6 +390,19 @@ $line"; fi
     RES_TARGET="$(printf '%s' "${line%%$'\n'*}" | awk '{printf "%s %s %s %s %s", $1, $2, $3, $4, $5}')"
   fi
   return 0
+}
+
+afkdoctor_resolve() {
+  RES_KIND=""; RES_TARGET=""; RES_UNPINNED=0; RES_DOWN=""
+  if [[ -n "$PIN_KIND" ]]; then
+    if [[ "$PIN_KIND" == "launchd" ]]; then
+      afkdoctor_resolve_pinned_launchd
+    else
+      afkdoctor_resolve_pinned_cron
+    fi
+    return
+  fi
+  afkdoctor_resolve_discover
 }
 
 afkdoctor_pin_current() {
