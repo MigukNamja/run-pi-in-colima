@@ -126,9 +126,7 @@ export function proxyModelsDoc(modelsDoc, store) {
   return out;
 }
 
-export function loadStore(storeDir) {
-  storeDir = resolveStoreDir(storeDir);
-  const file = join(storeDir, "providers.json");
+function readStoreDoc(file) {
   if (!existsSync(file)) {
     throw new ProxyConfigError(`no provider store at ${file} — run bin/bootstrap-store.sh once (fresh host: it prompts for the provider keys and GH_TOKEN and writes the store) or bin/migrate-proxy-stage1.sh (a host with an old .sandcastle/.env: it moves the provider keys into the store and pins the upstreams)`);
   }
@@ -141,32 +139,56 @@ export function loadStore(storeDir) {
   if (!doc || typeof doc !== "object" || doc.version !== 1 || !doc.providers || typeof doc.providers !== "object") {
     throw new ProxyConfigError(`${file} is not a version-1 provider store — re-derive it with bin/migrate-proxy-stage1.sh`);
   }
-  const names = Object.keys(doc.providers);
-  if (names.length === 0) throw new ProxyConfigError(`${file} declares zero providers`);
+  if (Object.keys(doc.providers).length === 0) throw new ProxyConfigError(`${file} declares zero providers`);
+  return doc;
+}
+
+function refuseProviderUpstream(file, name, entry) {
+  let upstreamUrl;
+  try {
+    upstreamUrl = new URL(entry.upstream);
+  } catch {
+    throw new ProxyConfigError(`${file}: provider '${name}' upstream '${entry.upstream}' is not a valid URL`);
+  }
+  if (upstreamUrl.protocol !== "https:" && upstreamUrl.protocol !== "http:") {
+    throw new ProxyConfigError(`${file}: provider '${name}' upstream must be an http:// or https:// URL (got '${upstreamUrl.protocol}')`);
+  }
+}
+
+function refuseProviderPort(file, name, entry) {
+  if (!Number.isInteger(entry?.port) || entry.port < 1024 || entry.port > 65535) {
+    throw new ProxyConfigError(`${file}: provider '${name}' has an invalid port`);
+  }
+}
+
+function refuseProviderLocalFlag(file, name, entry) {
+  if (entry.local !== undefined && typeof entry.local !== "boolean") {
+    throw new ProxyConfigError(`${file}: provider '${name}' local must be true or false (got ${JSON.stringify(entry.local)}) — bare booleans in providers.json; the upstream scheme chooses TLS, this flag does not`);
+  }
+}
+
+function refuseProviderApiKeyEnv(file, name, entry) {
+  if (entry.apiKeyEnv === undefined || entry.apiKeyEnv === null) return;
+  if (typeof entry.apiKeyEnv !== "string" || !ENV_NAME_RE.test(entry.apiKeyEnv)) {
+    throw new ProxyConfigError(`${file}: provider '${name}' apiKeyEnv must be a NAME-shaped env identifier or null (got ${JSON.stringify(entry.apiKeyEnv)}) — it becomes a \${NAME} placeholder in the generated config and an --env-file variable name`);
+  }
+}
+
+function refuseProviderShape(file, name, entry) {
+  if (typeof entry?.upstream !== "string" || !entry.upstream) {
+    throw new ProxyConfigError(`${file}: provider '${name}' has no upstream`);
+  }
+  refuseProviderUpstream(file, name, entry);
+  refuseProviderPort(file, name, entry);
+  refuseProviderLocalFlag(file, name, entry);
+  refuseProviderApiKeyEnv(file, name, entry);
+}
+
+export function loadStore(storeDir) {
+  const file = join(resolveStoreDir(storeDir), "providers.json");
+  const doc = readStoreDoc(file);
   for (const [name, entry] of Object.entries(doc.providers)) {
-    if (typeof entry?.upstream !== "string" || !entry.upstream) {
-      throw new ProxyConfigError(`${file}: provider '${name}' has no upstream`);
-    }
-    let upstreamUrl;
-    try {
-      upstreamUrl = new URL(entry.upstream);
-    } catch {
-      throw new ProxyConfigError(`${file}: provider '${name}' upstream '${entry.upstream}' is not a valid URL`);
-    }
-    if (upstreamUrl.protocol !== "https:" && upstreamUrl.protocol !== "http:") {
-      throw new ProxyConfigError(`${file}: provider '${name}' upstream must be an http:// or https:// URL (got '${upstreamUrl.protocol}')`);
-    }
-    if (!Number.isInteger(entry?.port) || entry.port < 1024 || entry.port > 65535) {
-      throw new ProxyConfigError(`${file}: provider '${name}' has an invalid port`);
-    }
-    if (entry.local !== undefined && typeof entry.local !== "boolean") {
-      throw new ProxyConfigError(`${file}: provider '${name}' local must be true or false (got ${JSON.stringify(entry.local)}) — bare booleans in providers.json; the upstream scheme chooses TLS, this flag does not`);
-    }
-    if (entry.apiKeyEnv !== undefined && entry.apiKeyEnv !== null) {
-      if (typeof entry.apiKeyEnv !== "string" || !ENV_NAME_RE.test(entry.apiKeyEnv)) {
-        throw new ProxyConfigError(`${file}: provider '${name}' apiKeyEnv must be a NAME-shaped env identifier or null (got ${JSON.stringify(entry.apiKeyEnv)}) — it becomes a \${NAME} placeholder in the generated config and an --env-file variable name`);
-      }
-    }
+    refuseProviderShape(file, name, entry);
   }
   return doc;
 }
@@ -799,102 +821,136 @@ export async function proxySmoke(opts = {}) {
   }
 }
 
-async function cli(argv) {
-  const [cmd, ...rest] = argv;
-  const flag = (name) => {
+function cliFlagReader(rest) {
+  return (name) => {
     const i = rest.indexOf(`--${name}`);
     return i >= 0 ? rest[i + 1] : undefined;
   };
-  switch (cmd) {
-    case "migrate": {
-      const plan = migrate({
-        modelsPath: flag("models"),
-        envPath: flag("env"),
-        storeDir: flag("store-dir"),
-        dryRun: rest.includes("--dry-run"),
-        image: flag("image"),
-      });
-      process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : plan.updatedKeys.length ? "extended" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]${plan.updatedKeys.length ? `; store keys updated from the env file [${plan.updatedKeys.join(", ")}]` : ""}; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
-      return 0;
-    }
-    case "bootstrap": {
-      const plan = bootstrap({
-        modelsPath: flag("models"),
-        storeDir: flag("store-dir"),
-        rederive: rest.includes("--rederive"),
-        printRequiredKeys: rest.includes("--print-required-keys"),
-        image: flag("image"),
-      });
-      if (plan.printOnly) {
-        process.stderr.write(`bootstrap pre-check OK: providers [${plan.providers.join(", ")}]; keys needed [${plan.requiredKeys.join(", ") || "none — every provider is keyless"}]\n`);
-      } else {
-        process.stdout.write(`bootstrap${plan.rederived ? " (--rederive)" : ""}: store created at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; keys written [${plan.requiredKeys.join(", ") || "none"}]; models.json rewritten to proxy mode; next step bin/tui.sh\n`);
-      }
-      return 0;
-    }
-    case "check": {
-      const store = loadStore(flag("store-dir"));
-      loadKeys(flag("store-dir"));
-      process.stdout.write(`check OK: ${Object.keys(store.providers).length} provider(s) [${Object.keys(store.providers).join(", ")}]\n`);
-      return 0;
-    }
-    case "print-config": {
-      const store = loadStore(flag("store-dir"));
-      const keys = loadKeys(flag("store-dir"));
-      process.stdout.write(haproxyConfig(store, keys));
-      return 0;
-    }
-    case "validate": {
-      const modelsPath = flag("models");
-      let store;
-      let keys;
-      if (modelsPath) {
-        if (!flag("env")) throw new ProxyConfigError("derive-mode validate needs --env alongside --models (the candidate config injects keys from the env text)");
-        store = deriveStoreFromModels(JSON.parse(readFileSync(modelsPath, "utf8")), { image: flag("image") });
-        keys = parseEnvText(readFileSync(flag("env"), "utf8"));
-      } else {
-        store = loadStore(flag("store-dir"));
-        keys = loadKeys(flag("store-dir"));
-      }
-      const res = haproxyValidate(haproxyConfig(store, keys), { envFile: flag("env-file") ?? (modelsPath ? undefined : join(resolveStoreDir(flag("store-dir")), "provider-keys.env")) });
-      process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}${flag("env-file") || !modelsPath ? ", env-file expansion exercised" : ""}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
-      return 0;
-    }
-    case "smoke": {
-      const r = await proxySmoke({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
-      process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\n`);
-      for (const p of r.probes) {
-        const verdict = p.ok ? "PASS" : p.code !== undefined && p.code >= 500 ? "DEGRADED" : "FAIL";
-        process.stdout.write(`probe ${p.url} (${p.provider}) → ${verdict}${p.code !== undefined ? ` (HTTP ${p.code})` : " (no HTTP status — unreachable or unparseable)"}\n`);
-      }
-      if (!r.ok) {
-        for (const p of r.probes) {
-          if (!p.ok) process.stdout.write(`${p.url} output:\n${p.output.trim() || "(no probe output)"}\n`);
-        }
-        if (r.degraded) {
-          process.stdout.write("a 5xx came back — a listener is up but its upstream path is broken; do NOT proceed to the TUI\n");
-        } else {
-          process.stdout.write("at least one listener did not answer 2xx on /v1/models — do NOT proceed to the TUI\n");
-        }
-        process.stdout.write(`sidecar state: ${r.sidecarState || "unknown"}\nsidecar logs:\n${r.sidecarLogs || "(empty)"}\n`);
-        return 1;
-      }
-      return 0;
-    }
-    case "check-forwards": {
-      const forwards = checkForwards({ storeDir: flag("store-dir") });
-      process.stdout.write(`forwards OK (${join(resolveStoreDir(flag("store-dir")), "forwards.env")}): ${Object.keys(forwards).join(", ")}\n`);
-      return 0;
-    }
-    case "reap": {
-      const removed = reapOrphans({});
-      process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
-      return 0;
-    }
-    default:
-      process.stderr.write("usage: proxylifecycle.mjs <migrate|bootstrap|check|check-forwards|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
-      return 2;
+}
+
+function cliMigrate(rest, flag) {
+  const plan = migrate({
+    modelsPath: flag("models"),
+    envPath: flag("env"),
+    storeDir: flag("store-dir"),
+    dryRun: rest.includes("--dry-run"),
+    image: flag("image"),
+  });
+  process.stdout.write(`migrate${plan.dryRun ? " (dry-run, nothing written)" : ""}: store ${plan.fresh ? "created" : plan.updatedKeys.length ? "extended" : "verified"} at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; env keys removed [${plan.removedEnvKeys.join(", ") || "none"}]${plan.updatedKeys.length ? `; store keys updated from the env file [${plan.updatedKeys.join(", ")}]` : ""}; models.json ${plan.modelsRewritten ? "rewritten to proxy mode" : "already proxy mode"}\n`);
+  return 0;
+}
+
+function cliBootstrap(rest, flag) {
+  const plan = bootstrap({
+    modelsPath: flag("models"),
+    storeDir: flag("store-dir"),
+    rederive: rest.includes("--rederive"),
+    printRequiredKeys: rest.includes("--print-required-keys"),
+    image: flag("image"),
+  });
+  if (plan.printOnly) {
+    process.stderr.write(`bootstrap pre-check OK: providers [${plan.providers.join(", ")}]; keys needed [${plan.requiredKeys.join(", ") || "none — every provider is keyless"}]\n`);
+  } else {
+    process.stdout.write(`bootstrap${plan.rederived ? " (--rederive)" : ""}: store created at ${plan.storeDir}; providers [${plan.providers.join(", ")}]; keys written [${plan.requiredKeys.join(", ") || "none"}]; models.json rewritten to proxy mode; next step bin/tui.sh\n`);
   }
+  return 0;
+}
+
+function cliCheck(rest, flag) {
+  const store = loadStore(flag("store-dir"));
+  loadKeys(flag("store-dir"));
+  process.stdout.write(`check OK: ${Object.keys(store.providers).length} provider(s) [${Object.keys(store.providers).join(", ")}]\n`);
+  return 0;
+}
+
+function cliPrintConfig(rest, flag) {
+  const store = loadStore(flag("store-dir"));
+  const keys = loadKeys(flag("store-dir"));
+  process.stdout.write(haproxyConfig(store, keys));
+  return 0;
+}
+
+function cliValidateInputs(flag) {
+  const modelsPath = flag("models");
+  if (modelsPath) {
+    if (!flag("env")) throw new ProxyConfigError("derive-mode validate needs --env alongside --models (the candidate config injects keys from the env text)");
+    return {
+      store: deriveStoreFromModels(JSON.parse(readFileSync(modelsPath, "utf8")), { image: flag("image") }),
+      keys: parseEnvText(readFileSync(flag("env"), "utf8")),
+      modelsPath,
+    };
+  }
+  return {
+    store: loadStore(flag("store-dir")),
+    keys: loadKeys(flag("store-dir")),
+    modelsPath,
+  };
+}
+
+function cliValidate(rest, flag) {
+  const { store, keys, modelsPath } = cliValidateInputs(flag);
+  const res = haproxyValidate(haproxyConfig(store, keys), { envFile: flag("env-file") ?? (modelsPath ? undefined : join(resolveStoreDir(flag("store-dir")), "provider-keys.env")) });
+  process.stdout.write(`validate OK via ${res.tool} (HAProxy ${res.version}${flag("env-file") || !modelsPath ? ", env-file expansion exercised" : ""}): ${Object.keys(store.providers).length} listener(s) parse clean\n`);
+  return 0;
+}
+
+function cliSmokeProbeLine(p) {
+  const verdict = p.ok ? "PASS" : p.code !== undefined && p.code >= 500 ? "DEGRADED" : "FAIL";
+  const status = p.code !== undefined ? ` (HTTP ${p.code})` : " (no HTTP status — unreachable or unparseable)";
+  return `probe ${p.url} (${p.provider}) → ${verdict}${status}`;
+}
+
+function cliSmokeFailureBanner(r) {
+  return r.degraded
+    ? "a 5xx came back — a listener is up but its upstream path is broken; do NOT proceed to the TUI\n"
+    : "at least one listener did not answer 2xx on /v1/models — do NOT proceed to the TUI\n";
+}
+
+async function cliSmoke(rest, flag) {
+  const r = await proxySmoke({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
+  process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\n`);
+  for (const p of r.probes) {
+    process.stdout.write(`${cliSmokeProbeLine(p)}\n`);
+  }
+  if (r.ok) return 0;
+  for (const p of r.probes) {
+    if (!p.ok) process.stdout.write(`${p.url} output:\n${p.output.trim() || "(no probe output)"}\n`);
+  }
+  process.stdout.write(cliSmokeFailureBanner(r));
+  process.stdout.write(`sidecar state: ${r.sidecarState || "unknown"}\nsidecar logs:\n${r.sidecarLogs || "(empty)"}\n`);
+  return 1;
+}
+
+function cliCheckForwards(rest, flag) {
+  const forwards = checkForwards({ storeDir: flag("store-dir") });
+  process.stdout.write(`forwards OK (${join(resolveStoreDir(flag("store-dir")), "forwards.env")}): ${Object.keys(forwards).join(", ")}\n`);
+  return 0;
+}
+
+function cliReap() {
+  const removed = reapOrphans({});
+  process.stdout.write(`reap: removed ${removed.containers.length} container(s), ${removed.networks.length} network(s)\n`);
+  return 0;
+}
+
+const CLI_RUNNERS = {
+  migrate: cliMigrate,
+  bootstrap: cliBootstrap,
+  check: cliCheck,
+  "print-config": cliPrintConfig,
+  validate: cliValidate,
+  smoke: cliSmoke,
+  "check-forwards": cliCheckForwards,
+  reap: cliReap,
+};
+
+async function cli(argv) {
+  const [cmd, ...rest] = argv;
+  if (!Object.hasOwn(CLI_RUNNERS, cmd)) {
+    process.stderr.write("usage: proxylifecycle.mjs <migrate|bootstrap|check|check-forwards|validate|print-config|smoke|reap> [--models PATH --env PATH | --store-dir DIR] [--dry-run]\n");
+    return 2;
+  }
+  return CLI_RUNNERS[cmd](rest, cliFlagReader(rest));
 }
 
 if (process.argv[1] && (process.argv[1].endsWith("proxylifecycle.mjs") || process.argv[1].endsWith("proxylifecycle"))) {
