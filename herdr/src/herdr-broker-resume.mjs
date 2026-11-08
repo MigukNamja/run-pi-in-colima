@@ -46,6 +46,17 @@ export function sessionPaths({ hostSessionsDir, sessionId, containerSessionDir =
   };
 }
 
+function resumeEnvValueOk(value) {
+  return (
+    value !== undefined &&
+    value !== null &&
+    value !== "" &&
+    !CONTROL_CHARS.test(value) &&
+    !String(value).includes("'") &&
+    TERMINAL_ENV.test(value)
+  );
+}
+
 export function buildResumeArgv({ containerId, containerPath, term, colorterm }) {
   const id = String(containerId ?? "");
   if (!CONTAINER_ID.test(id)) {
@@ -60,7 +71,7 @@ export function buildResumeArgv({ containerId, containerPath, term, colorterm })
     ["TERM", term],
     ["COLORTERM", colorterm],
   ]) {
-    if (value !== undefined && value !== null && value !== "" && !CONTROL_CHARS.test(value) && !String(value).includes("'") && TERMINAL_ENV.test(value)) {
+    if (resumeEnvValueOk(value)) {
       envFlags.push("-e", `${name}=${value}`);
     }
   }
