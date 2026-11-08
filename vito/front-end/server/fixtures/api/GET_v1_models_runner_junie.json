@@ -1,0 +1,17 @@
+{
+  "runner": "junie",
+  "models": [
+    {
+      "id": "v1:model:junie:sonnet",
+      "label": "Sonnet",
+      "description": "Balanced"
+    },
+    {
+      "id": "v1:model:junie:opus",
+      "label": "Opus",
+      "description": "Reasoning"
+    }
+  ],
+  "source": "live",
+  "stale": false
+}

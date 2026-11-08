@@ -1,0 +1,107 @@
+{
+  "version": "0.19.0-dev",
+  "runtimeId": "290f3692-f232-4a59-a95d-b342be3596b1",
+  "repoRoot": "/workspace/vito",
+  "repo": {
+    "root": "/workspace/vito",
+    "branch": "main",
+    "remote": "https://github.com/MigukNamja/run-pi-in-colima.git"
+  },
+  "checks": [
+    {
+      "name": "claude",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "codex",
+      "available": false,
+      "hint": "optional: install the Codex CLI (npm i -g @openai/codex) and log in to use the Codex runner"
+    },
+    {
+      "name": "opencode",
+      "available": false,
+      "hint": "optional: install OpenCode (https://opencode.ai) and configure a provider to use the OpenCode runner"
+    },
+    {
+      "name": "cursor",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "pi",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "junie",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "antigravity",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "copilot",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "omp",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "gemini",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "kimi",
+      "available": true,
+      "version": "mock (CEZ_DRY_RUN=1)"
+    },
+    {
+      "name": "gh",
+      "available": true,
+      "version": "authenticated"
+    },
+    {
+      "name": "git",
+      "available": true,
+      "version": "git version 2.39.5"
+    }
+  ],
+  "defaultRunner": "claude",
+  "forge": {
+    "kind": "github",
+    "available": true
+  },
+  "capabilities": {
+    "localHandoff": true,
+    "terminal": true,
+    "designMode": true,
+    "followups": false,
+    "singleProject": false,
+    "automations": true,
+    "webhooks": false,
+    "dispatch": true,
+    "tokenMetrics": true,
+    "tokenUsageMetrics": true,
+    "costMetrics": true
+  },
+  "projects": [
+    {
+      "id": "workspace",
+      "name": "workspace"
+    }
+  ],
+  "bootProject": "workspace",
+  "disk": {
+    "freeBytes": 38780333457408,
+    "totalBytes": 126561948794880,
+    "level": "ok"
+  }
+}

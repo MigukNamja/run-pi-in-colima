@@ -1,0 +1,19 @@
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+import { defineConfig } from 'vitest/config'
+
+const appDir = dirname(fileURLToPath(import.meta.url))
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@': resolve(appDir, 'src'),
+      '@open-mercato/cezar-api-client': resolve(appDir, 'src/api-client/index.ts'),
+      '@open-mercato/cezar-contract': resolve(appDir, 'src/contract/index.ts'),
+    },
+  },
+  test: {
+    include: ['test/**/*.test.ts'],
+    passWithNoTests: true,
+  },
+})

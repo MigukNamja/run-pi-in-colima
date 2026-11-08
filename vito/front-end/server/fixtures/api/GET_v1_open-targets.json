@@ -1,0 +1,19 @@
+{
+  "targets": [
+    {
+      "id": "finder",
+      "label": "Files",
+      "icon": "folder"
+    },
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "icon": "terminal"
+    },
+    {
+      "id": "cli:pi",
+      "label": "pi CLI",
+      "icon": "pi"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "status": "current",
+  "available": false,
+  "autoUpdateEnabled": false,
+  "inherited": true,
+  "checkedAt": "2026-11-08T14:15:27.506Z",
+  "updatedAt": null,
+  "scopes": [
+    {
+      "scope": "project",
+      "status": "current",
+      "available": false,
+      "skills": [],
+      "checkedAt": "2026-11-08T14:15:27.506Z",
+      "updatedAt": null
+    },
+    {
+      "scope": "global",
+      "status": "current",
+      "available": false,
+      "skills": [],
+      "checkedAt": "2026-11-08T14:15:27.506Z",
+      "updatedAt": null
+    }
+  ],
+  "needsUpgradeNotes": false
+}

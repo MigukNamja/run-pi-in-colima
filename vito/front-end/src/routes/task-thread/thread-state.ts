@@ -1,0 +1,776 @@
+import type { RunEvent, RunStatus, Runner } from '@open-mercato/cezar-api-client'
+import { runItemKey } from '@/api/run-events'
+import { isOutdatedBackendError } from '@/lib/agent-errors'
+import {
+  runnerSchema,
+  toolDisplay,
+  type PlanEntry,
+  type PlanStatus,
+  type StopReason,
+  type UiAskQuestion,
+  type UiItem,
+  type UiToolItem,
+} from '@open-mercato/cezar-api-client'
+
+/**
+ * The thread reducer: folds one run's ordered event list (`useRunEvents` — v1 lines and
+ * protocol-v2 events over one `seq` clock) into renderable turns. Pure and total: called with
+ * the full list on every render, it must never throw on a malformed line — one bad event costs
+ * one event.
+ *
+ * Protocol v2 (`item.*`, `turn.*`, `plan.updated`) is primary. v1 lines fill two roles:
+ *
+ *  - Lines with NO v2 counterpart always render: `user-message` (the engine writes user turns
+ *    as v1 only), `note`/`lifecycle` (dim lines), `error` (danger), `image` (persisted URL —
+ *    the v2 `image` twin carries raw base64 and never reaches the file), `check-output`
+ *    (check steps spawn no agent session, so v1 is all there is).
+ *  - Item-ish lines (`text`, `tool-call`, `tool-result`) are a FALLBACK for old runs recorded
+ *    before the v2 emitters existed. THE MIXED-FILE DEDUP RULE: within a turn, v2 wins — once
+ *    any `item.*` event has been seen in the current turn, v1 item-ish lines are skipped, and
+ *    any already-synthesized v1 items in that turn are dropped. This is grounded in the real
+ *    wire order: the RunManager persists the mapper's v2 events *before* the v1 twin of the
+ *    same content (observed in R2 dry-run transcripts: `item.completed` at seq N, its `text`
+ *    twin at seq N+1), so the drop path also covers live streams, and the buffer-then-drop
+ *    handles any interleaving the other way.
+ *
+ * v1-synthesized tool items are honest about what v1 knows: `running` on `tool-call`,
+ * `completed` on `tool-result` — v1 has no failure/declined signal, so none is invented.
+ */
+
+/** A dim/danger transcript line (v1 note/lifecycle/error, v2 non-fatal session.error). */
+export interface ThreadNote {
+  kind: 'note'
+  id: string
+  text: string
+  /** `info`: an event the user should notice without alarm — another agent taking a task over. */
+  tone: 'dim' | 'danger' | 'info'
+}
+
+/** An image the run persisted (v1 `image` line: served from `/api/runs/:id/images/…`). */
+export interface ThreadImage {
+  kind: 'image'
+  id: string
+  url: string
+  name?: string
+}
+
+/**
+ * A structured AskUser question the agent posed via `CEZ:ASK` (#473, v2
+ * `ask.requested`). The cockpit renders it as clickable option chips. Resolution
+ * is client-side: the next `user-message` for the run flips `resolved` and
+ * records the reply as `answer`, so a reloaded thread reconstructs the same
+ * resolved/pending state from the persisted stream.
+ */
+export interface ThreadAsk {
+  kind: 'ask'
+  id: string
+  questions: UiAskQuestion[]
+  resolved: boolean
+  answer?: string
+  /** A workflow gate/question rather than the agent (spec 2026-09-30-workflow-node-editor). */
+  fromWorkflow?: boolean
+}
+
+/** A persisted, cezar-owned recovery marker for a provider's runtime authentication failure. */
+export interface ThreadProviderAuthRequired {
+  kind: 'provider-auth-required'
+  id: string
+  provider: Runner
+  authFailureId: string
+  /** The named agent account the rejection came from; absent for the default login. */
+  profileId?: string
+}
+
+/** Offered after an agent error saying its CLI is too old ("1.18.0 or newer is required"). */
+export interface ThreadAgentUpdateRequired {
+  kind: 'agent-update-required'
+  id: string
+  provider: ThreadProviderAuthRequired['provider']
+}
+
+export type ThreadEntry =
+  | UiItem
+  | ThreadNote
+  | ThreadImage
+  | ThreadAsk
+  | ThreadProviderAuthRequired
+  | ThreadAgentUpdateRequired
+
+export interface ThreadTurn {
+  /** Stable source-derived render key. The opening event sequence survives prepended pages;
+   *  ordinal fallback exists only for malformed legacy content with no boundary event. */
+  id: string
+  /** The protocol-v2 turnId, once known. */
+  turnId?: string
+  /** The v1 `user-message` that opened this turn. The FIRST turn usually has none — the initial
+   *  prompt is the run's `task`, which the view renders from the run record. `ts` is when that
+   *  line was persisted (#941). */
+  userMessage?: { text: string; imageCount: number; images: string[]; ts?: string }
+  /** Wall clock of the event that OPENED this turn — the `user-message` line when there is one,
+   *  otherwise `turn.started` (#941). First stamp wins, so the v1 line and the v2 event that
+   *  follow each other for the same turn produce one coherent start rather than two. This is the
+   *  left-hand side of the turn duration. */
+  startedAt?: string
+  items: ThreadEntry[]
+  /** Latest `plan.updated` snapshot seen during this turn (full-replacement semantics). */
+  planEntries?: PlanEntry[]
+  completed?: { stopReason: StopReason; costUsd?: number; ts?: string }
+}
+
+export interface ThreadState {
+  turns: ThreadTurn[]
+  /** v2 `session.ended` — the last one wins (each step runs its own session). */
+  sessionEnded?: { reason: StopReason; message?: string }
+  /** Wall clock of the newest stamped event — any kind, deltas included. The live Working…
+   *  indicator reads it as "last activity", so a quiet session is told apart from a busy one. */
+  lastEventAt?: string
+}
+
+export interface ThreadReduceOptions {
+  /** The current assistant turn still belongs to a running session. A complete
+   * trailing ask block is provisional protocol text until turn-end either
+   * emits its card or settles into the readable invalid-marker fallback. */
+  activeTurn?: boolean
+  /** The run's runner, naming an outdated-CLI error raised before any `session.started`. */
+  runner?: string
+}
+
+/** What the strip under the thread says. Pure so the mapping is table-testable. */
+export type ThreadFooter =
+  | { state: 'waiting' }
+  | { state: 'closed'; label: string; tone: 'dim' | 'danger' }
+  | null
+
+/**
+ * The plan the dock shows: the LATEST snapshot across all turns (full-replacement semantics —
+ * every `plan.updated` supersedes everything before it, including one from an earlier turn).
+ * An empty latest snapshot is returned as-is: it replaced the plan with nothing, which is not
+ * the same as never having had one.
+ */
+export function latestPlanEntries(state: ThreadState): PlanEntry[] | undefined {
+  for (let i = state.turns.length - 1; i >= 0; i -= 1) {
+    const entries = state.turns[i]!.planEntries
+    if (entries !== undefined) return entries
+  }
+  return undefined
+}
+
+/**
+ * Every file path the run's tool items are known to have touched (edit diffs + read/edit
+ * locations), most recently touched first — TODAY'S source for the composer's `@` mentions.
+ * R5's `/files` API replaces this with a worktree-wide search through the same composer seam
+ * (`getMentionCandidates`); this stays as the offline-honest fallback.
+ */
+export function threadFilePaths(state: ThreadState): string[] {
+  const seen: string[] = []
+  for (const turn of state.turns) {
+    for (const item of turn.items) {
+      if (item.kind !== 'tool') continue
+      for (const location of item.locations ?? []) seen.push(location.path)
+      for (const diff of item.diffs ?? []) seen.push(diff.path)
+    }
+  }
+  const deduped: string[] = []
+  for (let i = seen.length - 1; i >= 0; i -= 1) {
+    if (!deduped.includes(seen[i]!)) deduped.push(seen[i]!)
+  }
+  return deduped
+}
+
+const FAILURE_PREFIX = /^(?:continue failed|run stopped|step (?:"[^"]+"|\S+) failed)(?: — |: )/
+
+/** Engine failure summaries wrap the provider text; compare the detail, not its wrapper. */
+function failureText(text: string): string {
+  let detail = text.trim()
+  while (FAILURE_PREFIX.test(detail)) detail = detail.replace(FAILURE_PREFIX, '').trim()
+  return detail
+}
+
+export function threadFooter(
+  status: RunStatus,
+  error?: string,
+  awaitingAnswer = false,
+  idleClosed = false,
+  thread?: ThreadState,
+): ThreadFooter {
+  switch (status) {
+    case 'waiting':
+      return { state: 'waiting' }
+    case 'failed':
+      if (awaitingAnswer) {
+        return { state: 'closed', tone: 'dim', label: 'Session closed — waiting for your answer, which reopens it' }
+      }
+      if (idleClosed) {
+        return { state: 'closed', tone: 'dim', label: 'Closed after inactivity — Continue to pick it up' }
+      }
+      const alreadyShown = error && thread?.turns.at(-1)?.items.some((item) =>
+        item.kind === 'note' && (item.tone === 'danger' || FAILURE_PREFIX.test(item.text)) &&
+        failureText(item.text) === failureText(error),
+      )
+      return { state: 'closed', tone: 'danger', label: error && !alreadyShown ? `Session failed — ${error}` : 'Session failed' }
+    case 'review':
+      return { state: 'closed', tone: 'dim', label: 'Session closed — waiting for your review' }
+    case 'done':
+    case 'cancelled':
+      return { state: 'closed', tone: 'dim', label: 'Session closed' }
+    default:
+      return null
+  }
+}
+
+
+/** `origin` is fold-internal: it is what lets the mixed-file rule drop exactly the v1-derived
+ *  items and nothing else when a turn turns out to be v2-covered. */
+interface DraftEntry {
+  origin: 'v1' | 'v2' | 'meta'
+  entry: ThreadEntry
+  failure?: { message: string; stepId: unknown; summary: boolean }
+}
+
+interface DraftTurn {
+  id: string
+  turnId?: string
+  userMessage?: { text: string; imageCount: number; images: string[]; ts?: string }
+  startedAt?: string
+  entries: DraftEntry[]
+  planEntries?: PlanEntry[]
+  completed?: { stopReason: StopReason; costUsd?: number; ts?: string }
+  /** True once any v2 `item.*` event landed in this turn — the dedup latch. */
+  v2Items: boolean
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
+/**
+ * A wall-clock stamp the thread is willing to render (#941). `ts` is required on the wire and
+ * has always been written, but `runEventSchema` is deliberately loose and NDJSON transcripts are
+ * plain files people edit — so an absent, non-string or unparseable stamp becomes `undefined`
+ * here, and the turn renders exactly as it did before rather than printing `Invalid Date`.
+ *
+ * `parse()` in `thread-time.tsx` applies the same test at the render layer and returns the `Date`;
+ * this one keeps the string, because the reduced thread carries stamps rather than formats them.
+ */
+function stamp(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value === '') return undefined
+  return Number.isFinite(new Date(value).getTime()) ? value : undefined
+}
+
+function providerId(value: unknown): ThreadProviderAuthRequired['provider'] | undefined {
+  const parsed = runnerSchema.safeParse(value)
+  return parsed.success ? parsed.data : undefined
+}
+
+const isAskQuestion = (value: unknown): value is UiAskQuestion =>
+  isRecord(value) && typeof value.header === 'string' && Array.isArray(value.options)
+
+/** The engine's turn-end markers (`CEZ:DONE`, `CEZ:MONITORING` from #490) plus the in-band
+ *  task-reference marker lines (`CEZ:PR=` / `CEZ:ISSUE=` / `CEZ:TITLE=`, spec
+ *  2026-07-18-task-ref-markers). v1 `text` lines arrive pre-stripped by the server; v2 message
+ *  items carry the raw text, so display strips them here. Named `stripDoneMarker` for
+ *  continuity — it now strips every protocol marker. Mirrors `stripTaskMarkers` in
+ *  `src/runs/task-markers.ts`.
+ *
+ *  `stripAsk` gates the `CEZ:ASK` strip on the turn actually holding an ask card (#473): the
+ *  card is the only other place the questions exist, so a marker whose card never materialized
+ *  (invalid payload, or the session died before turn-end) must stay visible as raw text — the
+ *  user can still read the question and answer via the composer. Hiding it would delete the
+ *  question from the thread entirely. */
+function stripDoneMarker(text: string, stripAsk: boolean): string {
+  let trailing = text
+    .replace(/\s*CEZ:DONE\s*$/, '')
+    .replace(/\s*CEZ:MONITORING\s*$/, '')
+  if (stripAsk) trailing = trailing.replace(/\s*CEZ:ASK[ \t]+\{[\s\S]*\}\s*$/, '')
+  if (!trailing.includes('CEZ:')) return trailing
+  return trailing
+    .split('\n')
+    .filter((line) => !/^CEZ:(?:PR=\d+|ISSUE=\d+|TITLE=.+)\s*$/.test(line))
+    .join('\n')
+}
+
+/**
+ * Repair for legacy per-delta transcripts: codex/opencode runs recorded before the runners
+ * coalesced v1 `text` per item persisted one `text` line PER STREAMING TOKEN, so the fold
+ * synthesized one message per token ("github" / ".com" / "merc" / "ato" …, each its own
+ * paragraph) and the exact-match dedup never fired — no single token equals the v2 message.
+ * The tokens ARE the v2 message, just cut up: a run of consecutive v1 messages whose
+ * concatenation reassembles a v2 message of the turn (or all of them in order, when v1 tool
+ * suppression made several messages adjacent) is dropped as a whole; the v2 twin renders.
+ * The comparison ignores whitespace — the server dropped whitespace-only deltas at persist
+ * time — and strips markers on the CONCATENATION, catching `CEZ:DONE` split across tokens,
+ * which per-event stripping let through. A run that reassembles nothing is kept untouched.
+ */
+function dropLegacyDeltaRuns(draft: DraftTurn): void {
+  const norm = (text: string) => stripDoneMarker(text, true).replace(/\s+/g, '')
+  const v2Norms = new Set<string>()
+  const inOrder: string[] = []
+  for (const { origin, entry } of draft.entries) {
+    if (origin === 'v2' && entry.kind === 'message') {
+      const n = norm(entry.text)
+      v2Norms.add(n)
+      inOrder.push(n)
+    }
+  }
+  if (inOrder.length === 0) return
+  v2Norms.add(inOrder.join(''))
+  const kept: DraftEntry[] = []
+  let run: { entries: DraftEntry[]; texts: string[] } = { entries: [], texts: [] }
+  const flushRun = () => {
+    if (run.entries.length >= 2 && v2Norms.has(norm(run.texts.join('')))) {
+      run = { entries: [], texts: [] }
+      return
+    }
+    kept.push(...run.entries)
+    run = { entries: [], texts: [] }
+  }
+  for (const e of draft.entries) {
+    if (e.origin === 'v1' && e.entry.kind === 'message') {
+      run.entries.push(e)
+      run.texts.push(e.entry.text)
+    } else {
+      flushRun()
+      kept.push(e)
+    }
+  }
+  flushRun()
+  draft.entries = kept
+}
+
+/** v1 tool results are strings today; anything else is rendered as JSON rather than dropped. */
+function resultText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === undefined || value === null) return ''
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return String(value)
+  }
+}
+
+const isUiItem = (entry: ThreadEntry): entry is UiItem =>
+  entry.kind === 'message' || entry.kind === 'reasoning' || entry.kind === 'tool'
+
+/** Every `PlanStatus`, so an unrecognized status is the only thing that falls back to
+ *  `pending` below. `Set<PlanStatus>` accepts a subset without complaint, so this list
+ *  has to be kept honest by hand when the union grows. */
+const PLAN_STATUSES: ReadonlySet<string> = new Set<PlanStatus>(['pending', 'in_progress', 'completed', 'cancelled'])
+
+/**
+ * Pre-v2 transcripts carry the plan only as TodoWrite input (`{todos: [{content, status,
+ * activeForm}]}` — the documented Claude wire shape). Recovered so old runs get the dock too;
+ * v2-covered turns never need this (their mappers emit `plan.updated`). All-or-nothing: one
+ * malformed entry means the input is not the shape we claim to understand.
+ */
+function planFromTodos(input: unknown): PlanEntry[] | undefined {
+  if (!isRecord(input) || !Array.isArray(input.todos)) return undefined
+  const entries: PlanEntry[] = []
+  for (const todo of input.todos) {
+    if (!isRecord(todo) || typeof todo.content !== 'string') return undefined
+    entries.push({
+      content: todo.content,
+      status: PLAN_STATUSES.has(todo.status as string) ? (todo.status as PlanStatus) : 'pending',
+      ...(typeof todo.activeForm === 'string' ? { activeForm: todo.activeForm } : {}),
+    })
+  }
+  return entries
+}
+
+export function reduceThread(events: RunEvent[], options: ThreadReduceOptions = {}): ThreadState {
+  const turns: DraftTurn[] = []
+  /** stepId:itemId → live item. Runner sessions restart ids at `item_1`, while every current
+   *  persisted event is stamped with its workflow step. Old recordings without a step id keep
+   *  the historical bare-id lookup semantics. */
+  const itemsById = new Map<string, { turn: DraftTurn; entry: DraftEntry }>()
+  let sessionEnded: ThreadState['sessionEnded']
+  let turnSeq = 0
+  /** The latest unresolved AskUser card (#473). The next `user-message` resolves
+   *  it client-side (only one ask is ever pending — the agent asks once, then
+   *  parks `waiting` until the user answers). */
+  let pendingAsk: ThreadAsk | undefined
+  let lastEventAt: string | undefined
+
+  const newTurn = (sourceSeq?: number): DraftTurn => {
+    turnSeq += 1
+    const turn: DraftTurn = {
+      id: sourceSeq === undefined ? `turn-fallback-${turnSeq}` : `turn-seq-${sourceSeq}`,
+      entries: [],
+      v2Items: false,
+    }
+    turns.push(turn)
+    return turn
+  }
+  const currentTurn = (): DraftTurn => turns.at(-1) ?? newTurn()
+
+  /** The backend of the latest session, which an outdated-CLI error is about. */
+  let sessionBackend: ThreadProviderAuthRequired['provider'] | undefined = providerId(options.runner)
+  /** One update card per turn: the v1 `error` and v2 `session.error` twins both match. */
+  const offeredUpdate = new WeakSet<DraftTurn>()
+  const offerAgentUpdate = (text: string, noteId: string) => {
+    const turn = currentTurn()
+    if (sessionBackend === undefined || offeredUpdate.has(turn) || !isOutdatedBackendError(text)) return
+    offeredUpdate.add(turn)
+    turn.entries.push({
+      origin: 'meta',
+      entry: { kind: 'agent-update-required', id: `${noteId}:update`, provider: sessionBackend },
+    })
+  }
+
+  const errorTwins = new WeakMap<DraftTurn, Map<string, { v1: number; v2: number }>>()
+  const isErrorTwin = (event: RunEvent, text: string, origin: 'v1' | 'v2'): boolean => {
+    const turn = currentTurn()
+    let counts = errorTwins.get(turn)
+    if (!counts) {
+      counts = new Map()
+      errorTwins.set(turn, counts)
+    }
+    const key = JSON.stringify([event.stepId, text])
+    const pending = counts.get(key) ?? { v1: 0, v2: 0 }
+    counts.set(key, pending)
+    const opposite = origin === 'v1' ? 'v2' : 'v1'
+    if (pending[opposite] > 0) {
+      pending[opposite] -= 1
+      return true
+    }
+    pending[origin] += 1
+    return false
+  }
+
+  const itemKey = (event: RunEvent, itemId: string) => {
+    return runItemKey(event.stepId, itemId)
+  }
+
+  const upsertV2 = (turn: DraftTurn, raw: UiItem, key: string) => {
+    const item = { ...raw }
+    if (!turn.v2Items) {
+      turn.v2Items = true
+      for (const dropped of turn.entries) {
+        if (dropped.origin === 'v1' && dropped.entry.kind === 'tool') itemsById.delete(dropped.entry.id)
+      }
+      turn.entries = turn.entries.filter((e) => !(e.origin === 'v1' && e.entry.kind === 'tool'))
+    }
+    const existing = itemsById.get(key)
+    if (existing && existing.turn === turn) {
+      existing.entry.entry = item
+      itemsById.set(key, existing)
+      return
+    }
+    const draft: DraftEntry = { origin: 'v2', entry: item }
+    turn.entries.push(draft)
+    itemsById.set(key, { turn, entry: draft })
+  }
+
+  for (const event of events) {
+    lastEventAt = stamp(event.ts) ?? lastEventAt
+    switch (event.type) {
+      case 'user-message': {
+        const text = str(event.text) ?? ''
+        if (pendingAsk && !pendingAsk.resolved) {
+          pendingAsk.resolved = true
+          if (text !== '') pendingAsk.answer = text
+          pendingAsk = undefined
+        }
+        const turn = newTurn(event.seq)
+        const ts = stamp(event.ts)
+        turn.userMessage = {
+          text,
+          imageCount: typeof event.imageCount === 'number' ? event.imageCount : 0,
+          images: Array.isArray(event.images) ? event.images.filter((u): u is string => typeof u === 'string') : [],
+          ...(ts !== undefined ? { ts } : {}),
+        }
+        if (ts !== undefined) turn.startedAt = ts
+        break
+      }
+      case 'turn.started': {
+        const turnId = str(event.turnId)
+        const current = turns.at(-1)
+        const attached = current && current.turnId === undefined && !current.v2Items ? current : newTurn(event.seq)
+        attached.turnId = turnId
+        const startedAt = stamp(event.ts)
+        if (attached.startedAt === undefined && startedAt !== undefined) attached.startedAt = startedAt
+        break
+      }
+      case 'turn.completed': {
+        const turnId = str(event.turnId)
+        let matched: DraftTurn | undefined
+        for (let i = turns.length - 1; i >= 0 && !matched; i -= 1) {
+          if (turns[i]!.turnId === turnId) matched = turns[i]
+        }
+        const turn = matched ?? turns.at(-1)
+        if (turn) {
+          const ts = stamp(event.ts)
+          turn.completed = {
+            stopReason: (str(event.stopReason) ?? 'end_turn') as StopReason,
+            ...(typeof event.costUsd === 'number' ? { costUsd: event.costUsd } : {}),
+            ...(ts !== undefined ? { ts } : {}),
+          }
+        }
+        break
+      }
+
+      case 'item.started':
+      case 'item.updated':
+      case 'item.completed': {
+        if (!isRecord(event.item)) break
+        const kind = event.item.kind
+        const id = event.item.id
+        if (
+          (kind !== 'message' && kind !== 'reasoning' && kind !== 'tool') ||
+          typeof id !== 'string' ||
+          id === ''
+        ) {
+          break
+        }
+        const item = event.item as unknown as UiItem
+        const key = itemKey(event, item.id)
+        const located = itemsById.get(key)
+        upsertV2(located?.turn ?? currentTurn(), item, key)
+        break
+      }
+      case 'item.delta': {
+        const itemId = str(event.itemId) ?? ''
+        const located = itemsById.get(itemKey(event, itemId))
+        const delta = str(event.delta) ?? ''
+        if (!located || delta === '' || !isUiItem(located.entry.entry)) break
+        const item = located.entry.entry
+        if (event.field === 'output' && item.kind === 'tool') {
+          item.output = (item.output ?? '') + delta
+        } else if (event.field !== 'output' && item.kind !== 'tool') {
+          item.text += delta
+        }
+        break
+      }
+
+      case 'text': {
+        const turn = currentTurn()
+        const text = str(event.text) ?? ''
+        if (text === '') break
+        turn.entries.push({
+          origin: 'v1',
+          entry: { kind: 'message', id: `v1:${event.seq}`, role: 'assistant', text },
+        })
+        break
+      }
+      case 'tool-call': {
+        const turn = currentTurn()
+        if (turn.v2Items) break
+        const name = str(event.tool) ?? 'Tool'
+        if (CODEX_COLLAB_BOOKKEEPING.has(name)) break
+        const display = toolDisplay(name, event.input)
+        if (display.toolKind === 'plan') {
+          const plan = planFromTodos(event.input)
+          if (plan !== undefined) turn.planEntries = plan
+        }
+        const item: UiToolItem = {
+          kind: 'tool',
+          id: str(event.id) ?? `v1:${event.seq}`,
+          name,
+          toolKind: display.toolKind,
+          title: display.title,
+          status: 'running',
+          input: event.input,
+        }
+        const draft: DraftEntry = { origin: 'v1', entry: item }
+        turn.entries.push(draft)
+        itemsById.set(item.id, { turn, entry: draft })
+        break
+      }
+      case 'tool-result': {
+        const located = itemsById.get(str(event.toolCallId) ?? '')
+        if (!located || located.turn.v2Items || located.entry.origin !== 'v1') break
+        const item = located.entry.entry
+        if (item.kind !== 'tool') break
+        item.status = 'completed'
+        item.output = resultText(event.result)
+        break
+      }
+
+      case 'note':
+      case 'lifecycle': {
+        const text = str(event.message) ?? ''
+        if (text === '') break
+        const tone = event.tone === 'danger' ? 'danger' : event.tone === 'info' ? 'info' : 'dim'
+        currentTurn().entries.push({
+          origin: 'meta',
+          ...(event.type === 'lifecycle' && FAILURE_PREFIX.test(text)
+            ? { failure: { message: failureText(text), stepId: event.stepId, summary: true } } : {}),
+          entry: { kind: 'note', id: `v1:${event.seq}`, text, tone },
+        })
+        break
+      }
+      case 'error': {
+        const text = str(event.message) ?? ''
+        if (text === '' || isErrorTwin(event, text, 'v1')) break
+        currentTurn().entries.push({
+          origin: 'meta',
+          failure: { message: failureText(text), stepId: event.stepId, summary: false },
+          entry: { kind: 'note', id: `v1:${event.seq}`, text, tone: 'danger' },
+        })
+        offerAgentUpdate(text, `v1:${event.seq}`)
+        break
+      }
+      case 'session.error': {
+        const text = str(event.message) ?? ''
+        if (text === '' || (event.fatal === true && isErrorTwin(event, text, 'v2'))) break
+        currentTurn().entries.push({
+          origin: 'meta',
+          ...(event.fatal === true
+            ? { failure: { message: failureText(text), stepId: event.stepId, summary: false } } : {}),
+          entry: { kind: 'note', id: `v2:${event.seq}`, text, tone: 'danger' },
+        })
+        offerAgentUpdate(text, `v2:${event.seq}`)
+        break
+      }
+      case 'session.started': {
+        sessionBackend = providerId(event.backend) ?? sessionBackend
+        const turn = turns.at(-1)
+        if (turn) errorTwins.delete(turn)
+        break
+      }
+      case 'step-end': {
+        if (event.status !== 'failed') break
+        if (event.idleClosed === true) break
+        const suffix = str(event.error) ? ` — ${str(event.error)}` : ''
+        currentTurn().entries.push({
+          origin: 'meta',
+          ...(str(event.error)
+            ? { failure: { message: failureText(str(event.error)!), stepId: event.stepId, summary: true } } : {}),
+          entry: { kind: 'note', id: `v1:${event.seq}`, text: `step ${str(event.stepId) ?? '?'} failed${suffix}`, tone: 'danger' },
+        })
+        break
+      }
+      case 'check-output': {
+        const command = str(event.command) ?? 'check'
+        const exitCode = typeof event.exitCode === 'number' ? event.exitCode : -1
+        const item: UiToolItem = {
+          kind: 'tool',
+          id: `v1:${event.seq}`,
+          name: 'check',
+          toolKind: 'execute',
+          title: `Ran ${command}`,
+          status: exitCode === 0 ? 'completed' : 'failed',
+          output: str(event.text) ?? '',
+          exitCode,
+        }
+        currentTurn().entries.push({ origin: 'meta', entry: item })
+        break
+      }
+      case 'provider-auth-required': {
+        const provider = providerId(event.provider)
+        const authFailureId = str(event.authFailureId)
+        if (provider === undefined || authFailureId === undefined || authFailureId.length < 1 || authFailureId.length > 128) break
+        const profileId = str(event.profileId)
+        currentTurn().entries.push({
+          origin: 'meta',
+          entry: {
+            kind: 'provider-auth-required',
+            id: `v1:${event.seq}`,
+            provider,
+            authFailureId,
+            ...(profileId !== undefined && profileId.length <= 128 ? { profileId } : {}),
+          },
+        })
+        break
+      }
+      case 'image': {
+        const url = str(event.url)
+        if (url === undefined) break
+        const entry: ThreadImage = { kind: 'image', id: `v1:${event.seq}`, url }
+        const name = str(event.name)
+        if (name !== undefined) entry.name = name
+        currentTurn().entries.push({ origin: 'meta', entry })
+        break
+      }
+
+      case 'plan.updated': {
+        if (Array.isArray(event.entries)) {
+          currentTurn().planEntries = event.entries as PlanEntry[]
+        }
+        break
+      }
+      case 'session.ended': {
+        sessionEnded = {
+          reason: (str(event.reason) ?? 'end_turn') as StopReason,
+          ...(str(event.message) !== undefined ? { message: str(event.message) } : {}),
+        }
+        break
+      }
+      case 'ask.requested': {
+        const requestId = str(event.requestId)
+        if (requestId === undefined || !Array.isArray(event.questions)) break
+        const rawQuestions = event.questions as unknown[]
+        const questions = rawQuestions.every(isAskQuestion)
+          ? rawQuestions as UiAskQuestion[]
+          : rawQuestions.filter(isAskQuestion)
+        if (questions.length === 0) break
+        const ask: ThreadAsk = {
+          kind: 'ask',
+          id: requestId,
+          questions,
+          resolved: false,
+          ...(event.source === 'workflow' ? { fromWorkflow: true } : {}),
+        }
+        currentTurn().entries.push({ origin: 'meta', entry: ask })
+        pendingAsk = ask
+        break
+      }
+
+      case 'step-start':
+      case 'token-usage':
+      case 'cost':
+      case 'turn-end':
+      case 'done':
+      case 'session':
+        break
+
+      default:
+        break
+    }
+  }
+
+  for (const draft of turns) {
+    const failures = draft.entries.flatMap(({ failure }) => failure && !failure.summary ? [failure] : [])
+    draft.entries = draft.entries.filter(({ failure }) => !failure?.summary || !failures.some((source) =>
+      source.message === failure.message && (failure.stepId === undefined || source.stepId === failure.stepId),
+    ))
+    if (!draft.v2Items) continue
+    const v2Texts = new Set<string>()
+    for (const { origin, entry } of draft.entries) {
+      if (origin === 'v2' && entry.kind === 'message') v2Texts.add(stripDoneMarker(entry.text, true).trim())
+    }
+    if (v2Texts.size === 0) continue
+    draft.entries = draft.entries.filter(
+      (e) =>
+        !(e.origin === 'v1' && e.entry.kind === 'message' && v2Texts.has(stripDoneMarker(e.entry.text, true).trim())),
+    )
+    dropLegacyDeltaRuns(draft)
+  }
+
+  return {
+    turns: turns.map((draft, index) => {
+      const hasAskCard = draft.entries.some(({ entry }) => entry.kind === 'ask')
+      const provisionalAsk = options.activeTurn === true && index === turns.length - 1
+      return {
+        id: draft.id,
+        ...(draft.turnId !== undefined ? { turnId: draft.turnId } : {}),
+        ...(draft.userMessage !== undefined ? { userMessage: draft.userMessage } : {}),
+        ...(draft.startedAt !== undefined ? { startedAt: draft.startedAt } : {}),
+        ...(draft.planEntries !== undefined ? { planEntries: draft.planEntries } : {}),
+        ...(draft.completed !== undefined ? { completed: draft.completed } : {}),
+        items: draft.entries.map(({ entry }) =>
+          entry.kind === 'message' && entry.role === 'assistant'
+            ? { ...entry, text: stripDoneMarker(entry.text, hasAskCard || provisionalAsk) }
+            : entry,
+        ),
+      }
+    }),
+    ...(sessionEnded !== undefined ? { sessionEnded } : {}),
+    ...(lastEventAt !== undefined ? { lastEventAt } : {}),
+  }
+}
+
+const CODEX_COLLAB_BOOKKEEPING = new Set(['subAgentActivity', 'collabAgentToolCall', 'collabToolCall'])

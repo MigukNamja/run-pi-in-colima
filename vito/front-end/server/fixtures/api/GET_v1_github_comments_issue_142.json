@@ -1,0 +1,85 @@
+{
+  "available": true,
+  "comments": [
+    {
+      "id": 1,
+      "author": "ada",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/1?v=4",
+      "createdAt": "2026-11-08T13:17:35.219Z",
+      "body": "Thanks for the report — I can reproduce. Which browser were you on?\n\n```\nchrome 126, macOS\n```",
+      "kind": "comment",
+      "url": "https://github.com/mock/repo/issues/1#issuecomment-1"
+    },
+    {
+      "id": 2,
+      "author": "lin",
+      "createdAt": "2026-11-08T13:27:35.219Z",
+      "body": "Here is the failing screen:\n\n![failure](https://avatars.githubusercontent.com/u/2?v=4)",
+      "kind": "comment",
+      "url": "https://github.com/mock/repo/issues/1#issuecomment-2"
+    }
+  ],
+  "events": [
+    {
+      "id": "evt-100",
+      "kind": "labeled",
+      "actor": "ada",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/1?v=4",
+      "createdAt": "2026-11-08T13:22:35.219Z",
+      "label": {
+        "name": "bug",
+        "color": "d73a4a"
+      }
+    },
+    {
+      "id": "evt-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "committed",
+      "actor": "Lin Zhao",
+      "createdAt": "2026-11-08T13:32:35.219Z",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "message": "fix(session): keep the refresh token on reload",
+      "checks": "passing"
+    },
+    {
+      "id": "evt-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "committed",
+      "actor": "Lin Zhao",
+      "createdAt": "2026-11-08T13:33:35.219Z",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "message": "test(session): cover the reload path",
+      "checks": "failing"
+    },
+    {
+      "id": "evt-cccccccccccccccccccccccccccccccccccccccc",
+      "kind": "committed",
+      "actor": "Lin Zhao",
+      "createdAt": "2026-11-08T13:34:35.219Z",
+      "sha": "cccccccccccccccccccccccccccccccccccccccc",
+      "message": "chore: appease the linter",
+      "checks": "pending"
+    },
+    {
+      "id": "evt-dddddddddddddddddddddddddddddddddddddddd",
+      "kind": "committed",
+      "actor": "Lin Zhao",
+      "createdAt": "2026-11-08T13:35:35.219Z",
+      "sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "message": "docs: note the new behavior",
+      "checks": null
+    },
+    {
+      "id": "evt-101",
+      "kind": "cross-referenced",
+      "actor": "grace",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/3?v=4",
+      "createdAt": "2026-11-08T13:42:35.219Z",
+      "refNumber": 42,
+      "refTitle": "Session handling rewrite",
+      "refIsPr": true,
+      "url": "https://github.com/mock/repo/pull/42"
+    }
+  ],
+  "detail": {
+    "body": "Mock issue body."
+  }
+}

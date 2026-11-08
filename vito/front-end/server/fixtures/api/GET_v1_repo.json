@@ -1,0 +1,206 @@
+{
+  "info": {
+    "root": "/workspace/vito",
+    "branch": "main",
+    "remote": "https://github.com/MigukNamja/run-pi-in-colima.git"
+  },
+  "status": [
+    {
+      "status": "M",
+      "path": ".gitleaks.toml"
+    },
+    {
+      "status": "??",
+      "path": ".ai/"
+    }
+  ],
+  "log": [
+    {
+      "hash": "fb2b9dd",
+      "subject": "#258: pi's outputPad is the pane's last indent — set it to 0 (#469)",
+      "author": "MigukNamja",
+      "when": "16 minutes ago"
+    },
+    {
+      "hash": "4e82d60",
+      "subject": "#258: patch the vendored pi renderer at image build, and copy source on selection (#467)",
+      "author": "MigukNamja",
+      "when": "5 hours ago"
+    },
+    {
+      "hash": "d0df5ef",
+      "subject": "#459: split the herdr dial into endpoint/frames/settle seams",
+      "author": "MigukNamja",
+      "when": "6 hours ago"
+    },
+    {
+      "hash": "e2e5a37",
+      "subject": "#465: BWK-awk-safe drained regex; pin UTF-8 locale for the live-banner awks on darwin",
+      "author": "MigukNamja",
+      "when": "6 hours ago"
+    },
+    {
+      "hash": "5503ebe",
+      "subject": "#464: guard verify-local's empty --only list for bash 3.2 set -u",
+      "author": "MigukNamja",
+      "when": "6 hours ago"
+    },
+    {
+      "hash": "8b27a68",
+      "subject": "#463: put the node running the test on the push-gate fixture's PATH",
+      "author": "MigukNamja",
+      "when": "6 hours ago"
+    },
+    {
+      "hash": "0e2d877",
+      "subject": "#460: pair agent discovery with its owning suite",
+      "author": "MigukNamja",
+      "when": "6 hours ago"
+    },
+    {
+      "hash": "e0a5868",
+      "subject": "#460: collapse the discoverAgents scope matrix into the load-time filter",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "e7c1f99",
+      "subject": "#459: extract frame parsing from the herdr agent-state dial loop",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "7993422",
+      "subject": "#458: split traceSite into per-family doc/path/flag/var tracers",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "1dc0284",
+      "subject": "#457: split evaluateGate into per-rule gate helpers",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "d0af4c2",
+      "subject": "#456: decompose flip-wizard preconditions/forwards/credentials into sub-steps",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "8c160ea",
+      "subject": "#455: extract message-text and block-collect helpers from /copycode handler",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "e795cbc",
+      "subject": "#454 follow-up: rebaseline afk-doctor loc_per_fn (helper extraction)",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "2b4ffd3",
+      "subject": "#454: decompose afkdoctor_resolve into pinned-launchd/pinned-cron/discover helpers",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "cc98e87",
+      "subject": "#453: decompose env_assert_key_agreement into wire/classify/refuse/refs helpers",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "12143ef",
+      "subject": "#452: decompose phase_interactive_scaffold into stage helpers",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "95b4880",
+      "subject": "#451: decompose phase_afk_slice into stage helpers",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "d138026",
+      "subject": "#450 follow-up: rebaseline modelsfile loc_per_fn 53→14",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    },
+    {
+      "hash": "481a9c8",
+      "subject": "#450: nest modelsfile stage helpers inside phase_models_file",
+      "author": "MigukNamja",
+      "when": "10 hours ago"
+    }
+  ],
+  "branches": [
+    "294-rpc-driver",
+    "460-pair-suite",
+    "backup/chief-reconcile-20261101",
+    "chief-bind-regression",
+    "chief-state-gitignore",
+    "chief-stdin-hold",
+    "chief-tailnet-identity",
+    "ci/413-verify-local",
+    "ci/agent-commit-gate",
+    "ci/gitleaks",
+    "ddd/360-src-test-folders",
+    "ddd/380-afk-run-folder",
+    "ddd/385-herdr-adr",
+    "ddd/390-tui-run",
+    "ddd/394-adr0031-interface-section",
+    "ddd/credential-proxy",
+    "docs/adr-0021-proxy-code-stays-in-binlib",
+    "experiment/no-comments",
+    "feature/env-sweep-334",
+    "feature/phase-b-tmux-live-attach",
+    "feature/phone-ssh-durability",
+    "feature/report-423",
+    "fix/235-arch-aware-install-hint",
+    "fix/240-transparent-tmux",
+    "fix/258-output-pad-settings",
+    "fix/258-vendored-pi-patch",
+    "fix/307-keep-list-pi",
+    "fix/343-forward-allowlist",
+    "fix/347-vocabulary-aware-supply-gate",
+    "fix/348-hermetic-parity-models-src",
+    "fix/371-afkmark-banner-race",
+    "fix/391-afkmark-hold-window",
+    "fix/flip-forwards-bootstrap",
+    "fix/smoke-343-probe-restore-order",
+    "fix/vmguard-memory-cap",
+    "glossary/model-vocab-typos",
+    "main",
+    "prototype/broker-channel",
+    "quality/408-409-health-splits",
+    "quality/repowise-ratchet",
+    "research/herdr-report-resume-api",
+    "research/herdr-socket-security-upstream",
+    "research/key-inventory",
+    "research/pi-substitution",
+    "research/provider-generic-scaffold",
+    "research/qol-extensions",
+    "research/stock-sandcastle-anatomy",
+    "research/to-tickets-contract",
+    "retro/366-followups",
+    "sandcastle/20261018-094910-a8131d",
+    "sandcastle/20261018-131525-12c397",
+    "sandcastle/20261018-225407-14e392",
+    "sandcastle/20261019-053141-d76ec5",
+    "sandcastle/20261020-171515-08a7ab",
+    "spec/secure-herdr-channel",
+    "test/461-compat-fixture-platform-farm",
+    "test/phase1-reconcile-listing",
+    "to-bdd/glossary",
+    "to-bdd/skill-package",
+    "vito/front-end",
+    "with-all-comments"
+  ],
+  "checkedOutElsewhere": {
+    "vito/front-end": "/workspace/vito/.scratch/wt-vito-front-end"
+  },
+  "baseBranch": null
+}

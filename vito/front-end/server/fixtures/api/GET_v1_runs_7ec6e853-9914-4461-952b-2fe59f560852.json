@@ -1,0 +1,93 @@
+{
+  "id": "7ec6e853-9914-4461-952b-2fe59f560852",
+  "title": "Fix the flaky resize observer in the sidebar and land it",
+  "workflow": "quick-task",
+  "task": "Fix the flaky resize observer in the sidebar and land it",
+  "runner": "claude",
+  "generateFollowups": false,
+  "autonomous": false,
+  "status": "waiting",
+  "createdAt": "2026-11-08T14:15:34.266Z",
+  "tokensUsed": 1455,
+  "archived": false,
+  "steps": [
+    {
+      "id": "task",
+      "name": "Do the task",
+      "kind": "agent",
+      "status": "waiting",
+      "iterations": 1,
+      "tokensUsed": 1455,
+      "startedAt": "2026-11-08T14:15:34.774Z",
+      "sessionId": "5629286c-b526-4c89-953f-086823951f48",
+      "backend": "claude",
+      "profileId": "default",
+      "usageInvocationEpoch": 1,
+      "usageInvocationsStarted": 1,
+      "usageTurnsStarted": 1,
+      "usageInvocationsObserved": 1,
+      "inputTokens": 1270,
+      "outputTokens": 185,
+      "usageTurnsRecorded": 1,
+      "costUsd": 0.0342
+    }
+  ],
+  "prRefs": [],
+  "workflowDef": {
+    "name": "quick-task",
+    "description": "One agent run on your task — no ceremony.",
+    "source": "built-in",
+    "steps": [
+      {
+        "id": "task",
+        "name": "Do the task",
+        "prompt": "{{task}}"
+      }
+    ]
+  },
+  "startedAt": "2026-11-08T14:15:34.299Z",
+  "lastSeq": 28,
+  "worktreePath": "/workspace/vito/.ai/cezar/worktrees/7ec6e853-9914-4461-952b-2fe59f560852",
+  "branch": "cez/7ec6e853",
+  "baseBranch": "main",
+  "graphState": {
+    "loops": {},
+    "taken": [
+      "start.next->task"
+    ],
+    "cursor": "task"
+  },
+  "currentStepId": "task",
+  "inputTokens": 1270,
+  "outputTokens": 185,
+  "costUsd": 0.0342,
+  "liveUsage": {
+    "limits": [
+      {
+        "window": "five_hour",
+        "utilization": 0.17,
+        "resetsAt": "2026-11-08T16:34:35.000Z"
+      },
+      {
+        "window": "seven_day",
+        "utilization": 0.2,
+        "resetsAt": "2026-11-11T14:15:35.000Z"
+      }
+    ],
+    "at": "2026-11-08T14:15:36.381Z",
+    "contextTokens": 300
+  },
+  "referencedPrCandidates": [
+    "https://github.com/open-mercato/demo/pull/123"
+  ],
+  "diffStat": {
+    "files": 1,
+    "adds": 1,
+    "dels": 0
+  },
+  "usage": {
+    "cpuPct": 0,
+    "rssBytes": 47828992,
+    "procCount": 1
+  }
+}

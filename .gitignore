@@ -38,6 +38,9 @@ docs/specs/*.html
 
 # bashcov coverage output (npm run coverage; #194) — machine-local.
 /coverage
+vito/front-end/dist
+vito/front-end/server/unmatched.log
+
 
 # node_modules is the original incident (#351): an offline-validation worktree
 # symlinks the host's installed dependency tree in, and `git add -A` staged
