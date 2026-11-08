@@ -71,7 +71,7 @@
         "loc_per_fn": 25
       },
       "envcheck": {
-        "loc_per_fn": 19
+        "loc_per_fn": 17
       },
       "errtrap": {
         "loc_per_fn": 10

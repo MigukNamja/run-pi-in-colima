@@ -325,16 +325,10 @@ env_refuse_proxy_provider_forward_entries() {
 $detail"
 }
 
-env_assert_key_agreement() {
-  local models="$1"; shift
-  local wiref rc=0 empties="" commands="" literals="" declared=""
-  local refname="" declared_sorted="" expected="" name flag raw
-  command -v node >/dev/null 2>&1 \
-    || env_die "node not found — the launcher cannot verify $models against the baked key names; install node (https://nodejs.org), then re-run."
-  [[ -f "$models" ]] \
-    || env_die "$models missing — run bin/init-repo.sh to provision (models.json, the guards and both launchers must agree), then re-run."
+env_agreement_wire() {
+  local wiref
   wiref="$(mktemp "${TMPDIR:-/tmp}/envagree.XXXXXX")" || env_die "cannot create a temp file — refusing."
-  if ! MODELS_FILE="$models" WIRE_OUT="$wiref" node -e '
+  if ! MODELS_FILE="$1" WIRE_OUT="$wiref" node -e '
     const fs = require("fs");
     let doc;
     try { doc = JSON.parse(fs.readFileSync(process.env.MODELS_FILE, "utf8")); }
@@ -353,43 +347,70 @@ env_assert_key_agreement() {
     fs.writeFileSync(process.env.WIRE_OUT, out);
   '; then
     rm -f "$wiref"
-    env_die "cannot read $models as a providers file — run bin/init-repo.sh to re-provision, then re-run."
+    env_die "cannot read $1 as a providers file — run bin/init-repo.sh to re-provision, then re-run."
   fi
+  printf '%s' "$wiref"
+}
+
+env_agreement_classify() {
+  ENV_AGREE_EMPTIES="" ENV_AGREE_COMMANDS="" ENV_AGREE_LITERALS="" ENV_AGREE_DECLARED=""
+  local name flag raw refname
   while IFS= read -r -d '' name && IFS= read -r -d '' flag && IFS= read -r -d '' raw; do
     case "$flag" in
       a) : ;;
-      o) empties+="${empties:+, }$name" ;;      # non-string — the empty_credential class (parse-owner parity)
+      o) ENV_AGREE_EMPTIES+="${ENV_AGREE_EMPTIES:+, }$name" ;;   # non-string — the empty_credential class (parse-owner parity)
       s)
         if [[ "$raw" == "$ENV_KEYLESS_SENTINEL" ]]; then :
         elif refname="$(env_var_ref_name "$raw")" && [[ -n "$refname" ]]; then
-          declared+="$refname "
+          ENV_AGREE_DECLARED+="$refname "
         elif [[ -z "$raw" ]]; then
-          empties+="${empties:+, }$name"          # the #113 class — pi rejects the whole file
+          ENV_AGREE_EMPTIES+="${ENV_AGREE_EMPTIES:+, }$name"     # the #113 class — pi rejects the whole file
         elif [[ "$raw" == '!'* ]]; then
-          commands+="${commands:+, }$name"        # would run per request inside the sandbox
+          ENV_AGREE_COMMANDS+="${ENV_AGREE_COMMANDS:+, }$name"   # would run per request inside the sandbox
         else
-          literals+="${literals:+, }$name"        # literal key — never baked, never copied
+          ENV_AGREE_LITERALS+="${ENV_AGREE_LITERALS:+, }$name"   # literal key — never baked, never copied
         fi ;;
     esac
-  done < "$wiref"
-  rm -f "$wiref"
+  done < "$1"
+}
+
+env_agreement_refuse() {
   local env_key_dest
   env_key_dest="$(env_proxy_store_dir)/provider-keys.env"
-  if [[ -n "$empties" ]]; then
-    env_die "$models has an empty-string apiKey (provider(s): $empties) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}) or remove the field, then re-run."
+  if [[ -n "$ENV_AGREE_EMPTIES" ]]; then
+    env_die "$1 has an empty-string apiKey (provider(s): $ENV_AGREE_EMPTIES) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}) or remove the field, then re-run."
   fi
-  if [[ -n "$commands" ]]; then
-    env_die "$models has a !command credential (provider(s): $commands) — a command credential would run per request inside the sandbox, where no host secret belongs. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}), then re-run."
+  if [[ -n "$ENV_AGREE_COMMANDS" ]]; then
+    env_die "$1 has a !command credential (provider(s): $ENV_AGREE_COMMANDS) — a command credential would run per request inside the sandbox, where no host secret belongs. Set \"apiKey\": \"\${<PROVIDER>_API_KEY}\" (the key value goes in ${env_key_dest}), then re-run."
   fi
-  if [[ -n "$literals" ]]; then
-    env_die "$models has a provider credential that is neither an env-var reference nor the keyless sentinel (provider(s): $literals) — literal keys and !commands must never be baked or copied. Fix ~/.pi/agent/models.json (re-run bin/init-repo.sh), then re-run."
+  if [[ -n "$ENV_AGREE_LITERALS" ]]; then
+    env_die "$1 has a provider credential that is neither an env-var reference nor the keyless sentinel (provider(s): $ENV_AGREE_LITERALS) — literal keys and !commands must never be baked or copied. Fix ~/.pi/agent/models.json (re-run bin/init-repo.sh), then re-run."
   fi
-  declared_sorted="$(printf '%s' "$declared" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')"
+}
+
+env_agreement_refs_agree() {
+  local models="$1"; shift
+  local declared_sorted expected
+  declared_sorted="$(printf '%s' "$ENV_AGREE_DECLARED" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')"
   declared_sorted="${declared_sorted% }"
   expected="$(printf '%s\n' "$@" | sort | tr '\n' ' ')"; expected="${expected% }"
   if [[ "$declared_sorted" != "$expected" ]]; then
     env_die "$models declares key refs [$declared_sorted] but this launcher was built for [$expected] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree)."
   fi
+}
+
+env_assert_key_agreement() {
+  local models="$1"; shift
+  local wiref
+  command -v node >/dev/null 2>&1 \
+    || env_die "node not found — the launcher cannot verify $models against the baked key names; install node (https://nodejs.org), then re-run."
+  [[ -f "$models" ]] \
+    || env_die "$models missing — run bin/init-repo.sh to provision (models.json, the guards and both launchers must agree), then re-run."
+  wiref="$(env_agreement_wire "$models")"
+  env_agreement_classify "$wiref"
+  rm -f "$wiref"
+  env_agreement_refuse "$models"
+  env_agreement_refs_agree "$models" "$@"
 }
 
 env_var_ref_name() {
