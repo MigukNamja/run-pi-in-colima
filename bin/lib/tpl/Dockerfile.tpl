@@ -246,6 +246,12 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 
 RUN npm install -g __PI_CLI_PKG__
 
+COPY pipatch.mjs /tmp/pipatch.mjs
+RUN ROOT="$(npm root -g)/@earendil-works/pi-coding-agent" \
+ && node /tmp/pipatch.mjs apply --root "$ROOT" \
+ && node /tmp/pipatch.mjs verify --root "$ROOT" \
+ && rm -f /tmp/pipatch.mjs
+
 RUN mkdir -p /home/agent/.pi/agent __SEAM_CONFIG_STAGE__
 COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/sandcastle-entrypoint.sh \

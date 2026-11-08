@@ -13,11 +13,26 @@ const CHILD = join(ROOT, "test", "fixtures", "copycode-child.mjs");
 const tsxSkip = tsxSkipOption();
 
 
-test("the extension ships in the synced dir and registers exactly /copycode", () => {
+test("the extension ships in the synced dir and registers /copycode plus the alt+c shortcut", () => {
 	const src = readFileSync(EXT, "utf8");
 	assert.match(src, /export default function \(pi: ExtensionAPI\)/, "a default factory — the only surface pi consumes");
 	assert.match(src, /registerCommand\("copycode"/, "the command registers as /copycode");
 	assert.match(src, /description: "Copy a code block verbatim/, "the description names the verbatim promise");
+	assert.match(
+		src,
+		/registerShortcut\("alt\+c", \{\s*description: "Copy the newest code block verbatim/,
+		"alt+c is the drag-free path: a legacy terminal cannot deliver ctrl+shift+c to the app (xterm/kitty/ghostty bind it to their own copy), so the reliable key is an alt combo",
+	);
+});
+
+test("the selection snapshot installs on the session events and reads the live branch at copy time", () => {
+	const src = readFileSync(EXT, "utf8");
+	assert.match(src, /export const SNAPSHOT_GLOBAL = "__sandcastleClipboardSnapshot"/, "the global pi's patched renderer calls is named once, in code");
+	for (const event of ["session_start", "input"]) {
+		assert.match(src, new RegExp(`pi\\.on\\("${event}"`), `the snapshot re-installs on ${event} — a stale ctx would snap against another session's blocks`);
+	}
+	assert.match(src, /export function snapSelectionToSource\(/, "the matcher is exported for the harness matrix");
+	assert.ok(!src.includes("await import("), "no dynamic-import fallback that would defer the failure to first invocation");
 });
 
 test("copyToClipboard is a static VALUE import guarded at factory time — a moved export dies loudly at load (A5)", () => {
@@ -44,7 +59,7 @@ test("the sync target is user-scope: tui.mts copies the extensions dir to the ag
 });
 
 
-test("parser + handler matrix against the real extension bytes", { skip: tsxSkip }, () => {
+test("parser + handler + snapshot matrix against the real extension bytes", { skip: tsxSkip }, () => {
 	const r = spawnSync(process.execPath, ["--import", "tsx", CHILD], {
 		encoding: "utf8",
 		cwd: ROOT,

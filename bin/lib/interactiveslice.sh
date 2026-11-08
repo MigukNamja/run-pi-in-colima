@@ -201,6 +201,7 @@ fi
 
 interactiveslice_render_dockerfile() {
 local DF=".sandcastle/Dockerfile" gl
+interactiveslice_render_pipatch
 NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
 NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"
 info "extension list is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh, ${#NPM_EXTENSIONS[@]} packages) — a host-side pi install/remove is noted at the next launch; syncing the image means editing that array + re-running this installer (rebuild)."
@@ -251,6 +252,10 @@ render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl" \
   $(seam_tui_render_values) \
   || die "template render failed: .sandcastle/tui.mts (tui-run/src/tui.mts.tpl missing or corrupt?)"
 render_vmguard_module
+}
+interactiveslice_render_pipatch() {
+render_template .sandcastle/pipatch.mjs "$SCRIPT_DIR/../tui-run/src/pipatch.mjs" \
+  || die "template render failed: .sandcastle/pipatch.mjs (tui-run/src/pipatch.mjs missing or corrupt?)"
 }
 render_vmguard_module() {
 render_template .sandcastle/vmguard.mjs "$SCRIPT_DIR/../vmguard/src/vmguard.mjs" \

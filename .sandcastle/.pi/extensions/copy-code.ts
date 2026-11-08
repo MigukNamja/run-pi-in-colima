@@ -1,5 +1,7 @@
 import { copyToClipboard, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+export const SNAPSHOT_GLOBAL = "__sandcastleClipboardSnapshot";
+
 export function extractFencedBlocks(text: string): string[] {
 	const blocks: string[] = [];
 	let open: { char: string; len: number } | null = null;
@@ -19,6 +21,36 @@ export function extractFencedBlocks(text: string): string[] {
 	}
 	if (open) blocks.push(buf.join("\n"));
 	return blocks.filter((b) => b.trim().length > 0);
+}
+
+function isFenceRow(line: string): boolean {
+	return /^ {0,3}(`{3,}|~{3,})/.test(line);
+}
+
+function squash(text: string): { flat: string; at: number[] } {
+	const at: number[] = [];
+	let flat = "";
+	for (let i = 0; i < text.length; i++) {
+		if (/\s/.test(text[i])) continue;
+		flat += text[i];
+		at.push(i);
+	}
+	return { flat, at };
+}
+
+export function snapSelectionToSource(selection: string, blocks: string[]): string | undefined {
+	const rows = selection.split("\n");
+	while (rows.length && isFenceRow(rows[0])) rows.shift();
+	while (rows.length && isFenceRow(rows[rows.length - 1])) rows.pop();
+	const { flat: want } = squash(rows.join("\n"));
+	if (!want) return undefined;
+	for (const block of blocks) {
+		const { flat, at } = squash(block);
+		const start = flat.indexOf(want);
+		if (start === -1) continue;
+		return block.slice(at[start], at[start + want.length - 1] + 1);
+	}
+	return undefined;
 }
 
 function copycodeMessageText(e: { type?: string; message?: { role?: string; content?: unknown } }): string {
@@ -41,6 +73,34 @@ function collectBlocksNewestFirst(entries: Array<{ type?: string; message?: { ro
 	return blocks;
 }
 
+type Ctx = {
+	sessionManager: { getBranch: () => Array<{ type?: string; message?: { role?: string; content?: unknown } }> };
+	ui: { notify: (message: string, level: string) => void };
+};
+
+async function copyBlock(ctx: Ctx, n: number): Promise<void> {
+	const blocks = collectBlocksNewestFirst(ctx.sessionManager.getBranch());
+	const block = blocks[n - 1];
+	if (!block) {
+		ctx.ui.notify(
+			blocks.length
+				? `Only ${blocks.length} code block(s) in this session — /copycode ${blocks.length} copies the oldest`
+				: "No fenced code block in this session yet",
+			"warning",
+		);
+		return;
+	}
+	try {
+		await copyToClipboard(block);
+		ctx.ui.notify(
+			`Sent ${block.split("\n").length} line(s) to the terminal clipboard (verbatim source${n > 1 ? `, ${n}-newest block` : ""})`,
+			"info",
+		);
+	} catch (err) {
+		ctx.ui.notify(`Clipboard write failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+	}
+}
+
 export default function (pi: ExtensionAPI) {
 	if (typeof copyToClipboard !== "function") {
 		throw new Error(
@@ -56,26 +116,19 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify("Usage: /copycode [n] — n = 1 copies the newest block", "warning");
 				return;
 			}
-			const blocks = collectBlocksNewestFirst(ctx.sessionManager.getBranch());
-			const block = blocks[n - 1];
-			if (!block) {
-				ctx.ui.notify(
-					blocks.length
-						? `Only ${blocks.length} code block(s) in this session — /copycode ${blocks.length} copies the oldest`
-						: "No fenced code block in this session yet",
-					"warning",
-				);
-				return;
-			}
-			try {
-				await copyToClipboard(block);
-				ctx.ui.notify(
-					`Sent ${block.split("\n").length} line(s) to the terminal clipboard (verbatim source${n > 1 ? `, ${n}-newest block` : ""})`,
-					"info",
-				);
-			} catch (err) {
-				ctx.ui.notify(`Clipboard write failed: ${err instanceof Error ? err.message : String(err)}`, "error");
-			}
+			await copyBlock(ctx as Ctx, n);
 		},
 	});
+	pi.registerShortcut("alt+c", {
+		description: "Copy the newest code block verbatim (no fences, indent, or wrap)",
+		handler: async (ctx) => {
+			await copyBlock(ctx as Ctx, 1);
+		},
+	});
+	const install = (ctx: Ctx) => {
+		(globalThis as Record<string, unknown>)[SNAPSHOT_GLOBAL] = (text: string) =>
+			snapSelectionToSource(text, collectBlocksNewestFirst(ctx.sessionManager.getBranch()));
+	};
+	pi.on("session_start", (_event, ctx) => install(ctx as Ctx));
+	pi.on("input", (_event, ctx) => install(ctx as Ctx));
 }

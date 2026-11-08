@@ -144,6 +144,7 @@ const FROZEN_TERMS = [
   "scheduler pin",
   "seam",
   "secret-shape matcher",
+  "selection snapshot (#258)",
   "sentinel",
   "service contract",
   "single provisioning",
@@ -156,6 +157,7 @@ const FROZEN_TERMS = [
   "token scope class",
   "triage role",
   "vault-style issuance",
+  "vendored patch (#258, ADR-0036)",
   "wayfinder label",
   "wayfinder map",
 ];

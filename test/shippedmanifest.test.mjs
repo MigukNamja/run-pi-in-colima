@@ -47,7 +47,7 @@ const BROKER_MODULES = [
   "herdr-broker-watchdog.mjs",
   "herdr-broker-wire.mjs",
 ];
-const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "tui.mts", "vmguard.mjs"];
+const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "vmguard.mjs"];
 
 const EXPECTED_AFK_MODULES = [
   "afklock.mjs",
@@ -146,6 +146,7 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
         ...BROKER_MODULES.map((m) => `${m} herdr`),
         "herdr-ladder.mjs herdr",
         "herdr-working.mjs herdr",
+        "pipatch.mjs tui-run",
         "tui.mts tui-run",
         "vmguard.mjs vmguard",
         "main.mts .sandcastle",

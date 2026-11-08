@@ -47,6 +47,7 @@ RENDERED_SERVICE_MODULES=(
   "herdr-broker-wire.mjs"
   "herdr-ladder.mjs"
   "herdr-working.mjs"
+  "pipatch.mjs"
   "tui.mts"
   "vmguard.mjs"
 )
@@ -73,7 +74,7 @@ shipmanifest_service_source() {
     proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
     afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
-    tui.mts) printf 'tui-run\n' ;;
+    tui.mts|pipatch.mjs) printf 'tui-run\n' ;;
     vmguard.mjs) printf 'vmguard\n' ;;
     *) printf '.sandcastle\n' ;;
   esac
