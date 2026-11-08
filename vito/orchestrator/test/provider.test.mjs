@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { vitoDocker, buildDockerRunArgs, processFileMountParents, resolveUserMounts } from "../src/provider.mjs";
+
+function mountFixturePath() {
+  const dir = mkdtempSync(join(tmpdir(), "vito-mount-fixture-"));
+  const hostFile = join(dir, "hostname");
+  writeFileSync(hostFile, "fixture\n");
+  return hostFile;
+}
 
 function fakeRunDocker(log, responses = {}) {
   return async (args) => {
@@ -140,7 +150,7 @@ test("file mounts get their parent dirs created in-container", async () => {
       runId: "mounts",
       task: "t",
       createdAt: "c",
-      mounts: [{ hostPath: "/etc/hostname", sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true }],
+      mounts: [{ hostPath: mountFixturePath(), sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true }],
     },
     { runDocker: fakeRunDocker(log) },
   );
@@ -152,20 +162,24 @@ test("file mounts get their parent dirs created in-container", async () => {
 });
 
 test("processFileMountParents and resolveUserMounts inherit the upstream mount semantics", () => {
+  const hostFile = mountFixturePath();
   const mounts = resolveUserMounts([
-    { hostPath: "/etc/hostname", sandboxPath: "~/.sandcastle-config/models.json", readonly: true },
+    { hostPath: hostFile, sandboxPath: "~/.sandcastle-config/models.json", readonly: true },
   ]);
   assert.equal(mounts[0].sandboxPath, "/home/agent/.sandcastle-config/models.json");
   assert.equal(mounts[0].readonly, true);
-  assert.throws(() => resolveUserMounts([{ hostPath: "relative-missing", sandboxPath: "/x" }]), /does not exist/);
+  assert.throws(
+    () => resolveUserMounts([{ hostPath: "relative-missing", sandboxPath: "/x" }]),
+    /Mount hostPath does not exist: relative-missing/,
+  );
   const parents = processFileMountParents(
-    [{ hostPath: "/etc/hostname", sandboxPath: "/home/agent/.sandcastle-config/models.json" }],
+    [{ hostPath: hostFile, sandboxPath: "/home/agent/.sandcastle-config/models.json" }],
     "/home/agent",
   );
   assert.deepEqual(parents, ["/home/agent/.sandcastle-config"]);
   assert.throws(
     () =>
-      processFileMountParents([{ hostPath: "/etc/hostname", sandboxPath: "/opt/outside/file.json" }], "/home/agent"),
+      processFileMountParents([{ hostPath: hostFile, sandboxPath: "/opt/outside/file.json" }], "/home/agent"),
     /outside the sandbox home directory/,
   );
 });
