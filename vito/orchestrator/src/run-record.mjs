@@ -57,6 +57,7 @@ export function createRunRecord({ runId, task, createdAt = new Date().toISOStrin
         "vito.created-at": String(createdAt),
       },
     },
+    proxy: null,
     session: null,
     sessionId: null,
     exitCode: null,

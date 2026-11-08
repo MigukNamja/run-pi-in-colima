@@ -15,7 +15,7 @@ import {
 } from "./src/run-record.mjs";
 import { EventLog } from "./src/events.mjs";
 import { vitoDocker } from "./src/provider.mjs";
-import { startProxyLifecycle } from "../../.sandcastle/proxylifecycle.mjs";
+import { ProxyConfigError, proxySummaryOf, startCredProxy } from "./src/proxy.mjs";
 
 export const DEFAULT_MODEL = "greenpt/glm-5.3-flash:medium";
 export const DEFAULT_IMAGE = "sandcastle:run-pi-in-colima-afk";
@@ -118,6 +118,7 @@ export async function runSpawn({
   close = false,
   runId = makeRunId(),
   providerFactory,
+  proxySummary = null,
   createSandboxImpl = createSandbox,
   now = () => new Date(),
   out = process.stdout,
@@ -139,7 +140,10 @@ export async function runSpawn({
   let exitCode = null;
   let failure = null;
   try {
-    record = transitionRunRecord(record, "running", { startedAt: now().toISOString() });
+    record = transitionRunRecord(record, "running", {
+      startedAt: now().toISOString(),
+      ...(proxySummary ? { proxy: proxySummary } : {}),
+    });
     writeRunRecord(runsDir, record);
     identity = await providerFactory({
       runId,
@@ -200,10 +204,28 @@ export async function runSpawn({
   return { record, failure };
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
+  return ({ runId, task, createdAt, env }) =>
+    vitoDocker(
+      {
+        runId,
+        task,
+        createdAt,
+        imageName,
+        mounts,
+        env: { ...env, ...(proxy?.env ?? {}) },
+        network: proxy?.network,
+      },
+      deps,
+    );
+}
+
+export async function main(argv = process.argv.slice(2), deps = {}) {
   const orchestratorDir = import.meta.dirname;
-  const repoRoot = resolve(orchestratorDir, "..", "..");
-  const runsDir = join(orchestratorDir, ".runs");
+  const repoRoot = deps.repoRoot ?? resolve(orchestratorDir, "..", "..");
+  const runsDir = deps.runsDir ?? join(orchestratorDir, ".runs");
+  const out = deps.out ?? process.stdout;
+  const err = deps.err ?? process.stderr;
   let args;
   try {
     args = parseSpawnArgs(argv, {
@@ -212,13 +234,13 @@ export async function main(argv = process.argv.slice(2)) {
       useProxy: true,
     });
   } catch (e) {
-    console.error(String(e?.message ?? e));
+    err.write(`${e?.message ?? e}\n`);
     return 2;
   }
   const modelsJson = join(repoRoot, ".sandcastle", "models.json");
   if (!existsSync(modelsJson)) {
-    console.error(
-      `ERROR: ${modelsJson} missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).`,
+    err.write(
+      `ERROR: ${modelsJson} missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).\n`,
     );
     return 2;
   }
@@ -233,37 +255,35 @@ export async function main(argv = process.argv.slice(2)) {
     return mounts;
   };
   let proxy = null;
-  let proxyPromise = null;
-  const providerFactory = async ({ runId, task, createdAt, env }) => {
-    let network;
-    if (args.useProxy) {
-      if (!proxyPromise) proxyPromise = startProxyLifecycle();
-      proxy = await proxyPromise;
-      network = proxy.network;
-    }
-    return vitoDocker({
-      runId,
-      task,
-      createdAt,
-      imageName: args.image,
-      mounts: configMounts(),
-      env,
-      network,
-    });
-  };
   let result;
   try {
+    if (args.useProxy) {
+      proxy = await (deps.startProxy ?? startCredProxy)({ storeDir: deps.storeDir });
+    }
     result = await runSpawn({
       task: args.task,
       runsDir,
       repoRoot,
       model: args.model,
       close: args.close,
-      providerFactory,
+      providerFactory: makeProviderFactory({
+        imageName: args.image,
+        mounts: configMounts(),
+        proxy,
+        deps: deps.docker ?? {},
+      }),
+      proxySummary: proxySummaryOf(proxy),
+      createSandboxImpl: deps.createSandboxImpl,
+      now: deps.now,
+      out,
     });
   } catch (e) {
     if (e instanceof BranchClaimError) {
-      console.error(String(e.message));
+      err.write(`${e.message}\n`);
+      return 1;
+    }
+    if (e instanceof ProxyConfigError) {
+      err.write(`ERROR: ${e.message}\n`);
       return 1;
     }
     throw e;
@@ -272,12 +292,12 @@ export async function main(argv = process.argv.slice(2)) {
       try {
         await proxy.teardown();
       } catch (e) {
-        console.error(`proxy teardown failed: ${e?.message ?? e}`);
+        err.write(`proxy teardown failed: ${e?.message ?? e}\n`);
       }
     }
   }
   if (result.record.status === "failed") {
-    console.error(`run ${result.record.id} failed: ${result.record.exitReason}`);
+    err.write(`run ${result.record.id} failed: ${result.record.exitReason}\n`);
   }
   return 0;
 }

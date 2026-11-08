@@ -43,19 +43,39 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
   `docker rm -f`) plus what the SDK does not allow: creator-chosen `--name` and `--label`s.
   The label-first identity is queryable without the run directory; the name is deterministic
   per run. `stop` is the keep-container-on-success path (`spawn-one` without `--close`).
-- `spawn-one.mjs` — the orchestration: parse args → claim branch → write `record.json`
-  (queued) → running → create provider + sandbox (real worktree under
-  `.sandcastle/worktrees/vito-<runId>`) → `pi -p --mode json --model <ref>` with the task on
-  stdin and `onLine` appending every raw line to `events.ndjson` (session id extracted from the
-  `{"type":"session","id":…}` line) → copy the newest session file → done/failed by pi's exit
-  code → with `--close` close the sandbox (dirty worktree preserved, clean removed) and keep the
-  record, else stop the container and keep both. Every record write is atomic; the record on
-  disk when the agent starts already carries status running + the worktree + container name.
-  Failure anywhere lands the record in `failed` with the reason before exit.
+- `src/proxy.mjs` — the credential-proxy sidecar seam: `startCredProxy()` reuses
+  `.sandcastle/proxylifecycle.mjs` (never reimplements it — injectable docker runner is what
+  makes it testable without a daemon) and `planEnv`/`loadForwards` from
+  `.sandcastle/forwards.mjs`, returning `{ runId, network, container, env, teardown }`. The
+  store (`~/.sandcastle-secrets`, override `RPI_PROXY_STORE_DIR`) alone holds the provider
+  keys; the forwards manifest (`GH_TOKEN`, `TAILSCALE_AUTHKEY`, `OBSIDIAN_API_KEY`) is what
+  crosses into the sandbox env — never the ambient environment, never `provider-keys.env`.
+  `proxySummaryOf(handle)` is the `{ runId, network, container }` triple the run record carries.
+- `spawn-one.mjs` — the orchestration: parse args → **start the credential proxy** (unless
+  `--no-proxy`; a missing or invalid store refuses here with `ProxyConfigError`, before any
+  record, container or network exists — the CLI prints the reason and exits non-zero) → claim
+  branch → write `record.json` (queued) → running (with `proxy` = `{ runId, network, container }`
+  once the sidecar is up; it stays `null` only under `--no-proxy`, so the record distinguishes a
+  store failure from a container-level DNS failure) → create provider + sandbox (real worktree
+  under `.sandcastle/worktrees/vito-<runId>`, on the proxy's per-run network — `llmproxy`
+  resolves; models.json mounted read-only keeps the keyless sentinel) → `pi -p --mode json
+  --model <ref>` with the task on stdin and `onLine` appending every raw line to
+  `events.ndjson` (session id extracted from the `{"type":"session","id":…}` line) → copy the
+  newest session file → done/failed by pi's exit code → with `--close` close the sandbox
+  (dirty worktree preserved, clean removed) and keep the record, else stop the container and
+  keep both. The proxy teardown is owned by the spawn: it runs in a `finally` on every exit
+  path (success, agent failure, SIGINT via the lifecycle's own handlers) — a leak would be a
+  network plus a `haproxy:3.4-alpine` container per spawn. Every record write is atomic; the
+  record on disk when the agent starts already carries status running + the worktree + container
+  name + proxy summary. Failure anywhere lands the record in `failed` with the reason before
+  exit.
 
 Tests: `test/*.test.mjs` (node:test, zero new deps), wired into the root `npm test` glob. The
 orchestration suite drives the real `createSandbox` through its official `_test` seam
 (`buildSandbox` + `bindMountHandle`) against a temp git repo — the fake handle is the only mock.
+The proxy suite (`test/proxy.test.mjs`) drives `startProxyLifecycle` with a fake docker runner
+and `provider.create` with a recording one, asserting the launch argv: `--network` from the
+handle, forwards cross, provider-key values and `DOCKER_HOST` never do.
 
 ## Running it (host with docker)
 
@@ -68,5 +88,8 @@ node vito/orchestrator/spawn-one.mjs "task" --model greenpt/glm-5.3-flash:medium
 Success signal: the run directory printed first (`record:`/`events:` lines), then the final
 record JSON on stdout with status `done` or `failed`; `docker ps -a
 --filter label=vito.run-id=<runId>` shows exactly one container while it runs (and after, unless
-`--close`). `VITO_MODEL` / `VITO_IMAGE` override the defaults. Credential-proxy wiring follows
-`.sandcastle/main.mts` (`startProxyLifecycle` + config mounts); `--no-proxy` skips it.
+`--close`), and `docker ps --filter label=runpi.credproxy` exactly one sidecar while the proxy
+is up (none after — teardown owns every exit path). The agent's model traffic rides the sidecar
+(`llmproxy` network alias). `VITO_MODEL` / `VITO_IMAGE` override the defaults;
+`RPI_PROXY_STORE_DIR` overrides the store. `--no-proxy` skips the store entirely (bare env, no
+network, `record.proxy` null).
