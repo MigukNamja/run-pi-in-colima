@@ -147,16 +147,13 @@ def find_cycles(edges):
     return sorted(sccs)
 
 
-def scan(root):
-    root = root.resolve()
+def scan_modules(root):
     bindir = root / "bin"
     if not bindir.is_dir():
         die(f"no bin/ directory under {root} — the universe is bin/**/*.sh")
-
-    paths = sorted(bindir.rglob("*.sh"))
     rel_to_module = {}
     modules = {}
-    for p in paths:
+    for p in sorted(bindir.rglob("*.sh")):
         rel = p.relative_to(root).as_posix()
         name = p.stem
         if name in modules:
@@ -166,7 +163,10 @@ def scan(root):
             )
         modules[name] = {"path": rel}
         rel_to_module[rel] = name
+    return modules, rel_to_module
 
+
+def scan_functions(root, modules):
     owners = {}
     for name, meta in modules.items():
         text = (root / meta["path"]).read_text()
@@ -185,7 +185,10 @@ def scan(root):
                     )
                 owners[fn] = (name, meta["path"], lineno)
                 meta["function_names"].append(fn)
+    return owners
 
+
+def scan_edges(modules, owners, rel_to_module):
     edges = set()
     for name, meta in modules.items():
         text = "\n".join(line for _, line in meta["stripped"])
@@ -198,8 +201,10 @@ def scan(root):
                 target = resolve_source(m.group(1), rel_to_module)
                 if target and target != name:
                     edges.add((name, target))
-    edges = sorted(edges)
+    return sorted(edges)
 
+
+def scan_metrics(modules, edges):
     ca, ce = {}, {}
     for a, b in edges:
         ce[a] = ce.get(a, 0) + 1
@@ -223,11 +228,55 @@ def scan(root):
         for key in ("stripped",):
             del meta[key]
 
+
+def scan(root):
+    root = root.resolve()
+    modules, rel_to_module = scan_modules(root)
+    owners = scan_functions(root, modules)
+    edges = scan_edges(modules, owners, rel_to_module)
+    scan_metrics(modules, edges)
     return {
         "modules": {name: modules[name] for name in sorted(modules)},
         "edges": [list(e) for e in edges],
         "cycles": find_cycles(edges),
     }
+
+
+def churn_register(files, revisions, shared_pairs):
+    binfiles = sorted({f for f in files if f.startswith("bin/") and f.endswith(".sh")})
+    for f in binfiles:
+        revisions[f] = revisions.get(f, 0) + 1
+    for i, a in enumerate(binfiles):
+        for b in binfiles[i + 1 :]:
+            key = (a, b)
+            shared_pairs[key] = shared_pairs.get(key, 0) + 1
+
+
+def churn_revisions(stdout):
+    revisions, shared_pairs, current_files = {}, {}, None
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if GIT_HASH_RE.match(line):
+            if current_files is not None:
+                churn_register(current_files, revisions, shared_pairs)
+            current_files = []
+        elif current_files is not None:
+            current_files.append(line)
+    if current_files is not None:
+        churn_register(current_files, revisions, shared_pairs)
+    return revisions, shared_pairs
+
+
+def churn_coupling(revisions, shared_pairs):
+    coupling = []
+    for (a, b), shared in shared_pairs.items():
+        floor = min(revisions.get(a, 0), revisions.get(b, 0))
+        if shared >= 5 and floor > 0 and shared / floor >= 0.5:
+            coupling.append({"files": [a, b], "shared": shared, "pct": round(shared / floor, 2)})
+    coupling.sort(key=lambda c: (-c["shared"], c["files"]))
+    return coupling
 
 
 def collect_churn(root):
@@ -245,29 +294,7 @@ def collect_churn(root):
         die(f"--churn needs git history: {exc}")
     if proc.returncode != 0:
         die(f"--churn needs git history: git log failed: {proc.stderr.strip()}")
-    revisions, shared_pairs, current_files = {}, {}, None
-
-    def register(files):
-        binfiles = sorted({f for f in files if f.startswith("bin/") and f.endswith(".sh")})
-        for f in binfiles:
-            revisions[f] = revisions.get(f, 0) + 1
-        for i, a in enumerate(binfiles):
-            for b in binfiles[i + 1 :]:
-                key = (a, b)
-                shared_pairs[key] = shared_pairs.get(key, 0) + 1
-
-    for line in proc.stdout.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        if GIT_HASH_RE.match(line):
-            if current_files is not None:
-                register(current_files)
-            current_files = []
-        elif current_files is not None:
-            current_files.append(line)
-    if current_files is not None:
-        register(current_files)
+    revisions, shared_pairs = churn_revisions(proc.stdout)
 
     locs = {m["path"]: m["loc"] for m in scan(root)["modules"].values()}
     churn = {}
@@ -276,13 +303,7 @@ def collect_churn(root):
         if f in locs and locs[f] > 0:
             entry["churn_per_kloc"] = round(revisions[f] / (locs[f] / 1000), 1)
         churn[f] = entry
-    coupling = []
-    for (a, b), shared in shared_pairs.items():
-        floor = min(revisions.get(a, 0), revisions.get(b, 0))
-        if shared >= 5 and floor > 0 and shared / floor >= 0.5:
-            coupling.append({"files": [a, b], "shared": shared, "pct": round(shared / floor, 2)})
-    coupling.sort(key=lambda c: (-c["shared"], c["files"]))
-    return churn, coupling
+    return churn, churn_coupling(revisions, shared_pairs)
 
 
 def build_baseline(scan_result):

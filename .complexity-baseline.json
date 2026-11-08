@@ -50,10 +50,10 @@
         "loc_per_fn": 15
       },
       "afkreport": {
-        "loc_per_fn": 15
+        "loc_per_fn": 13
       },
       "afkrunlog": {
-        "loc_per_fn": 20
+        "loc_per_fn": 18
       },
       "afkslice": {
         "loc_per_fn": 37
