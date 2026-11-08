@@ -1392,9 +1392,9 @@ test("fork review gate (§8 criterion 4): the diff vs the official extension sta
   assert.match(body, /if \(!debugPath\) return;/, "diff item 5: unset HERDR_FORK_DEBUG means debug() never writes — off by default");
   assert.ok(!/debug\([^)]*\$\{brokerToken\}/.test(body), "the channel token's VALUE is never logged");
   assert.match(body, /token=\$\{brokerToken \? "set" : "UNSET"\}/, "the DISABLED line may only reveal token presence (set/UNSET), never its value");
-  assert.match(body, /dialNote = `rejected \(\$\{[^}]*\}\)`/, "diff item 6: an error frame fails the dial with the broker's code in the debug line");
+  assert.match(body, /dial\.note = `rejected \(\$\{[^}]*\}\)`/, "diff item 6: an error frame fails the dial with the broker's code in the debug line");
   assert.match(body, /"error" in frame/, "diff item 6: frames are classified by their error member, not by byte arrival");
-  assert.match(body, /setImmediate\(\(\) => finish\(true\)\)/, "diff item 6: delivered resolution is deferred so a racing error frame wins (and the paused tier still resolves on the hello ack, §5.4)");
+  assert.match(body, /setImmediate\(\(\) => settle\(true\)\)/, "diff item 6: delivered resolution is deferred so a racing error frame wins (and the paused tier still resolves on the hello ack, §5.4)");
   assert.ok(!body.includes("agent_session"), "fork side of the double strip: no agent_session_* on any frame");
   assert.ok(!body.includes("resume_argv"), "fork side of the double strip: no resume_argv");
   assert.ok(!body.includes("report_agent_session"), "fork side of the double strip: no pane.report_agent_session");

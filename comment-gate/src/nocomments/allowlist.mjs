@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { normText } from "./spans.mjs";
 
 const ALLOWLIST = [
-  { file: ".sandcastle/.pi/extensions/herdr-agent-state.ts", kind: "leading-header", lines: 64, sha256: "f480c39c2b57dd807a52a04230b5561b3c2da6ddf2216c7b0c9cfc7c97b17a05" },
+  { file: ".sandcastle/.pi/extensions/herdr-agent-state.ts", kind: "leading-header", lines: 66, sha256: "01f0118033515256813b0e7b1be34af32c50bff4cb4e89ee89fee5f837585896" },
   { file: ".sandcastle/.pi/extensions/skill-tool.ts", kind: "text", text: "// REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are provisioned, never mirrored." },
   { file: "bin/afk.sh", kind: "leading-header", lines: 58, sha256: "b51af8c6f6f725d85f97dbfb41f254eee0e96c175ac5185f29b7151b6f18a513" },
   { file: "bin/afk.sh", kind: "text", text: "#" },

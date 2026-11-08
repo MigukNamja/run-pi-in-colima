@@ -4,7 +4,7 @@ The navigator's index into the **scaffold payload**: the tracked files under `.s
 
 **The lockstep pin:** `test/scaffoldjs.test.mjs` reads this page against `git ls-files .sandcastle/.pi/extensions` in both directions — every tracked extension file must be named here, and every `.sandcastle/.pi/extensions/…` path named here must be tracked. A new extension cannot join the payload undocumented, and a deleted one cannot leave a stale row.
 
-**One deliberate exclusion:** `.sandcastle/.pi/extensions/herdr-agent-state.ts` (338 LOC) is **not** this doc's subject. It is the in-container client half of the herdr pane service, and its contract lives in [`herdr/README.md`](../../herdr/README.md) (ADR-0029) — this page's job is to say so, not to re-describe it.
+**One deliberate exclusion:** `.sandcastle/.pi/extensions/herdr-agent-state.ts` (396 LOC) is **not** this doc's subject. It is the in-container client half of the herdr pane service, and its contract lives in [`herdr/README.md`](../../herdr/README.md) (ADR-0029) — this page's job is to say so, not to re-describe it.
 
 ## Why this payload lives in the scaffold tree
 

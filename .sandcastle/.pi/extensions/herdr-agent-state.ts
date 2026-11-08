@@ -11,9 +11,9 @@
 //
 // Base: the official `herdr integration install pi` extension, version pinned
 // by HERDR_INTEGRATION_VERSION above. The diff vs official is TRANSPORT-ONLY:
-// the pi event wiring, state vocabulary, queueing and the two-strike
-// fire-and-forget dial are byte-identical to official. The entire diff, item
-// by item:
+// the pi event wiring, state vocabulary and queueing are byte-identical to
+// official, and the two-strike fire-and-forget dial keeps official's semantics
+// over a body restructured for this repo's complexity gate. The entire diff:
 //
 //   1. ENDPOINT SUBSTITUTION: HERDR_BROKER_ADDR ("host:port") replaces the
 //      HERDR_SOCKET_PATH unix-socket endpoint. The address is parsed
@@ -48,7 +48,8 @@
 //      resolution is deferred one tick so an error frame racing in the same
 //      or the next read still wins. A held frame (broker paused, §5.3)
 //      never answers — the hello ack is the redial success that resolves
-//      the dial and keeps the marker ok (§5.4).
+//      the dial and keeps the marker ok (§5.4). Its body is restructured seams
+//      (endpoint/frames/settle) over these official semantics.
 //
 // Unchanged on purpose: seq = Date.now()*1000 (the broker rewrites seq at
 // forward time on its own per-source monotonic Date.now() stream — ground-
@@ -59,7 +60,8 @@
 // Sync duty (spec §3.6, fog item in §10): when the upstream integration
 // version bumps (header above this block), re-derive this copy from a fresh
 // `herdr integration install pi` and re-apply ONLY the six items above —
-// the diff is the review gate.
+// the diff is the review gate. A re-derivation must keep item 6's body
+// restructured; reverting it to upstream's single closure re-opens #459.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import net from "node:net";
@@ -119,79 +121,121 @@ function frameOutcome(frame: BrokerFrame): "rejected" | "ack" | null {
   return null;
 }
 
+function dialEndpoint(): { host: string; port: number } {
+  const addr = brokerAddr ?? "";
+  const sep = addr.lastIndexOf(":");
+  return { host: addr.slice(0, sep), port: Number(addr.slice(sep + 1)) };
+}
+
+function writeHello(socket: net.Socket, request: unknown): void {
+  socket.write(
+    `${JSON.stringify({
+      id: `hello:${Date.now()}`,
+      method: "broker.hello",
+      params: { token: brokerToken, pane_hint: paneId },
+    })}\n`,
+  );
+  socket.write(`${JSON.stringify(request)}\n`);
+}
+
+function readFrames(buffer: string): { frames: BrokerFrame[]; rest: string } {
+  const frames: BrokerFrame[] = [];
+  const lines = buffer.split("\n");
+  const rest = lines.pop() ?? "";
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const frame = brokerFrame(line);
+    if (frame !== undefined) frames.push(frame);
+  }
+  return { frames, rest };
+}
+
+function flipMarkerOnSuccess(): void {
+  if (!markerDead) return;
+  markerDead = false;
+  writeMarker("ok");
+}
+
+type DialState = {
+  done: boolean;
+  note: string;
+  buf: string;
+  acked: boolean;
+  resolveQueued: boolean;
+  socket: net.Socket;
+  timeout?: ReturnType<typeof setTimeout>;
+};
+
+function settleDial(
+  dial: DialState,
+  where: string,
+  resolve: (delivered: boolean) => void,
+  delivered: boolean,
+): void {
+  if (dial.done) return;
+  dial.done = true;
+  if (dial.timeout) {
+    clearTimeout(dial.timeout);
+  }
+  dial.socket.destroy();
+  if (delivered) {
+    flipMarkerOnSuccess();
+  }
+  debug(`dial ${where} ${delivered ? "ok" : `fail (${dial.note})`}`);
+  resolve(delivered);
+}
+
+function drainFrames(dial: DialState, settle: (delivered: boolean) => void, chunk: Buffer): void {
+  const { frames, rest } = readFrames(dial.buf + chunk.toString());
+  dial.buf = rest;
+  for (const frame of frames) {
+    const outcome = frameOutcome(frame);
+    if (outcome === "rejected") {
+      dial.note = `rejected (${frame.error?.code ?? "error"})`;
+      settle(false);
+      return;
+    }
+    if (outcome === "ack") {
+      dial.acked = true;
+    }
+  }
+  if (dial.acked && !dial.done && !dial.resolveQueued) {
+    dial.resolveQueued = true;
+    setImmediate(() => settle(true));
+  }
+}
+
 function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolean> {
   if (!enabled()) {
     return Promise.resolve(true);
   }
 
-  return new Promise((resolve) => {
-    let done = false;
-    let dialNote = "timeout";
-    let frameBuf = "";
-    let acked = false;
-    let resolveQueued = false;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const finish = (delivered: boolean) => {
-      if (done) return;
-      done = true;
-      if (timeout) {
-        clearTimeout(timeout);
-      }
-      socket.destroy();
-      if (delivered && markerDead) {
-        markerDead = false;
-        writeMarker("ok");
-      }
-      debug(`dial ${host}:${port} ${delivered ? "ok" : `fail (${dialNote})`}`);
-      resolve(delivered);
-    };
+  const { host, port } = dialEndpoint();
+  const socket = net.createConnection({ host, port });
 
-    const sep = brokerAddr!.lastIndexOf(":");
-    const host = brokerAddr!.slice(0, sep);
-    const port = Number(brokerAddr!.slice(sep + 1));
-    const socket = net.createConnection({ host, port });
+  return new Promise((resolve) => {
+    const dial: DialState = {
+      done: false,
+      note: "timeout",
+      buf: "",
+      acked: false,
+      resolveQueued: false,
+      socket,
+    };
+    const settle = (delivered: boolean) => settleDial(dial, `${host}:${port}`, resolve, delivered);
+
     socket.on("error", (e) => {
-      dialNote = (e as Error).message || "error";
-      finish(false);
+      dial.note = (e as Error).message || "error";
+      settle(false);
     });
     socket.on("connect", () => {
-      dialNote = "closed";
-      socket.write(
-        `${JSON.stringify({
-          id: `hello:${Date.now()}`,
-          method: "broker.hello",
-          params: { token: brokerToken, pane_hint: paneId },
-        })}\n`,
-      );
-      socket.write(`${JSON.stringify(request)}\n`);
+      dial.note = "closed";
+      writeHello(socket, request);
     });
-    socket.on("data", (chunk) => {
-      frameBuf += chunk.toString();
-      let nl;
-      while ((nl = frameBuf.indexOf("\n")) >= 0) {
-        const line = frameBuf.slice(0, nl);
-        frameBuf = frameBuf.slice(nl + 1);
-        if (!line.trim()) continue;
-        const frame = brokerFrame(line);
-        if (frame === undefined) continue;
-        const outcome = frameOutcome(frame);
-        if (outcome === "rejected") {
-          dialNote = `rejected (${frame.error?.code ?? "error"})`;
-          finish(false);
-          return;
-        }
-        if (outcome === "ack") {
-          acked = true;
-        }
-      }
-      if (acked && !done && !resolveQueued) {
-        resolveQueued = true;
-        setImmediate(() => finish(true));
-      }
-    });
-    socket.on("end", () => finish(false));
-    timeout = setTimeout(() => finish(false), timeoutMs);
-    timeout.unref?.();
+    socket.on("data", (chunk) => drainFrames(dial, settle, chunk));
+    socket.on("end", () => settle(false));
+    dial.timeout = setTimeout(() => settle(false), timeoutMs);
+    dial.timeout.unref?.();
   });
 }
 
