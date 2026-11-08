@@ -61,7 +61,7 @@ want() {
   return 1
 }
 
-for s in "${ONLY[@]}"; do
+for s in ${ONLY[@]+"${ONLY[@]}"}; do
   known=0
   for k in "${STEPS[@]}"; do [ "$s" = "$k" ] && known=1; done
   if [ "$known" -eq 0 ]; then
