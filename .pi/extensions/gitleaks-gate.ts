@@ -68,95 +68,102 @@ const RESOLVE_GITLEAKS =
 	'[ -z "$GL" ] && [ -x "$HOME/.local/bin/gitleaks" ] && GL="$HOME/.local/bin/gitleaks"; ' +
 	'[ -n "$GL" ] || { echo "gitleaks-gate: gitleaks is not installed"; exit 1; }; ';
 
+interface BlockVerdict {
+	block: true;
+	reason: string;
+}
+
+const BYPASS_VERDICT: BlockVerdict = {
+	block: true,
+	reason:
+		"gitleaks gate: hook bypass detected (--no-verify/-n, core.hooksPath override, or " +
+			"PI_CODING_AGENT stripped: env -i / --ignore-environment / env -u<name> / env --unset[=]NAME / unset). " +
+			"Agentic commits must pass the scan. If the staged content is clean, retry without the bypass.",
+};
+
+const CHERRY_STDIN_VERDICT: BlockVerdict = {
+	block: true,
+	reason:
+		"gitleaks gate: `cherry-pick --stdin` hides which commits would be replayed. " +
+		"List the commits explicitly instead so they can be scanned.",
+};
+
+const CHERRY_UNSAFE_VERDICT: BlockVerdict = {
+	block: true,
+	reason:
+		"gitleaks gate: cherry-pick rev(s) contain characters outside the safe ref charset " +
+		"[0-9A-Za-z@:._~^+/-]; resolve them to plain SHAs first (e.g. via git rev-parse) and retry.",
+};
+
+function touchesCommit(command: string): boolean {
+	return CREATES_COMMIT.some((re) => re.test(command)) || CHERRY_PICK.test(command);
+}
+
+function cherryScanScript(revs: string[]): string {
+	return (
+		`cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && ` +
+		RESOLVE_GITLEAKS +
+		`"$GL" git --log-opts="${revs.join(" ")} --no-walk=unsorted" --redact`
+	);
+}
+
+function cherryScanFailureVerdict(scan: { code: number; stdout?: string; stderr?: string }): BlockVerdict {
+	const raw = `${scan.stderr ?? ""}\n${scan.stdout ?? ""}`;
+	if (/gitleaks is not installed/.test(raw)) {
+		return {
+			block: true,
+			reason:
+				"gitleaks gate: cherry-pick blocked — gitleaks is missing or broken, so the incoming-rev scan could not run.\n" +
+				"Fix: install gitleaks (the pre-commit hook prints a checksum-verified install instruction when it is absent), then retry.",
+		};
+	}
+	const tail = trimTail(scan.stderr || scan.stdout);
+	return {
+		block: true,
+		reason:
+			`gitleaks gate: cherry-pick blocked — incoming commit(s) contain secret-like content (exit ${scan.code}).\n` +
+			(tail ? `${tail}\n` : "") +
+			"Fix: cherry-pick only clean commits, or clean up the source commit first.",
+	};
+}
+
+async function cherryPickVerdict(pi: ExtensionAPI, command: string): Promise<BlockVerdict | undefined> {
+	if (/--stdin\b/.test(command)) return CHERRY_STDIN_VERDICT;
+	const revs = extractCherryPickRevs(command);
+	const unsafe = revs.filter((r) => !/^[0-9A-Za-z@:._~^+/-]+$/.test(r));
+	if (unsafe.length > 0) return CHERRY_UNSAFE_VERDICT;
+	if (revs.length === 0) return undefined;
+	const scan = await pi.exec("bash", ["-c", cherryScanScript(revs)], { timeout: 60_000 });
+	if (scan.code === 0) return undefined;
+	return cherryScanFailureVerdict(scan);
+}
+
+async function preScanVerdict(pi: ExtensionAPI): Promise<BlockVerdict | undefined> {
+	const result = await pi.exec(
+		"bash",
+		["-c", 'cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && bash .githooks/pre-commit'],
+		{ timeout: 30_000 },
+	);
+	if (result.code === 0) return undefined;
+	const verdict = classifyHookFailure(result.code, result.stdout, result.stderr);
+	return {
+		block: true,
+		reason:
+			`${verdict.lead}\n` +
+			(verdict.headline ? `${verdict.headline}\n` : "") +
+			verdict.fix,
+	};
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event) => {
 		if (event.toolName !== "bash") return undefined;
 		const command = String((event.input as { command?: unknown })?.command ?? "");
 		if (!command) return undefined;
-
-		const touchesCommit =
-			CREATES_COMMIT.some((re) => re.test(command)) ||
-			BYPASSES.some((re) => re.test(command)) ||
-			CHERRY_PICK.test(command);
-		if (!touchesCommit) return undefined;
-
-		if (BYPASSES.some((re) => re.test(command))) {
-			return {
-				block: true,
-				reason:
-					"gitleaks gate: hook bypass detected (--no-verify/-n, core.hooksPath override, or " +
-						"PI_CODING_AGENT stripped: env -i / --ignore-environment / env -u<name> / env --unset[=]NAME / unset). " +
-						"Agentic commits must pass the scan. If the staged content is clean, retry without the bypass.",
-			};
-		}
-
-		if (CHERRY_PICK.test(command)) {
-			if (/--stdin\b/.test(command)) {
-				return {
-					block: true,
-					reason:
-						"gitleaks gate: `cherry-pick --stdin` hides which commits would be replayed. " +
-						"List the commits explicitly instead so they can be scanned.",
-				};
-			}
-			const revs = extractCherryPickRevs(command);
-			const unsafe = revs.filter((r) => !/^[0-9A-Za-z@:._~^+/-]+$/.test(r));
-			if (unsafe.length > 0) {
-				return {
-					block: true,
-					reason:
-						"gitleaks gate: cherry-pick rev(s) contain characters outside the safe ref charset " +
-						"[0-9A-Za-z@:._~^+/-]; resolve them to plain SHAs first (e.g. via git rev-parse) and retry.",
-				};
-			}
-			if (revs.length > 0) {
-				const scan = await pi.exec(
-					"bash",
-					[
-						"-c",
-						`cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && ` +
-							RESOLVE_GITLEAKS +
-							`"$GL" git --log-opts="${revs.join(" ")} --no-walk=unsorted" --redact`,
-					],
-					{ timeout: 60_000 },
-				);
-				if (scan.code !== 0) {
-					if (/gitleaks is not installed/.test(`${scan.stderr ?? ""}\n${scan.stdout ?? ""}`)) {
-						return {
-							block: true,
-							reason:
-								"gitleaks gate: cherry-pick blocked — gitleaks is missing or broken, so the incoming-rev scan could not run.\n" +
-								"Fix: install gitleaks (the pre-commit hook prints a checksum-verified install instruction when it is absent), then retry.",
-						};
-					}
-					return {
-						block: true,
-						reason:
-							`gitleaks gate: cherry-pick blocked — incoming commit(s) contain secret-like content (exit ${scan.code}).\n` +
-							(trimTail(scan.stderr || scan.stdout) ? `${trimTail(scan.stderr || scan.stdout)}\n` : "") +
-							"Fix: cherry-pick only clean commits, or clean up the source commit first.",
-					};
-				}
-			}
-			return undefined;
-		}
-
-		const result = await pi.exec(
-			"bash",
-			["-c", 'cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" && bash .githooks/pre-commit'],
-			{ timeout: 30_000 },
-		);
-
-		if (result.code === 0) return undefined;
-
-		const verdict = classifyHookFailure(result.code, result.stdout, result.stderr);
-		return {
-			block: true,
-			reason:
-				`${verdict.lead}\n` +
-				(verdict.headline ? `${verdict.headline}\n` : "") +
-				verdict.fix,
-		};
+		if (BYPASSES.some((re) => re.test(command))) return BYPASS_VERDICT;
+		if (!touchesCommit(command)) return undefined;
+		if (CHERRY_PICK.test(command)) return cherryPickVerdict(pi, command);
+		return preScanVerdict(pi);
 	});
 }
 
