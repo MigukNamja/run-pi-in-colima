@@ -1,5 +1,6 @@
 {
   "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "outputPad": 0,
   "markdown": {
     "codeBlockIndent": ""
   },

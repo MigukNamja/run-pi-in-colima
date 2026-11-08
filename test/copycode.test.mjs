@@ -58,6 +58,14 @@ test("the sync target is user-scope: tui.mts copies the extensions dir to the ag
 	assert.match(tui, /cp -a \/home\/agent\/workspace\/\.sandcastle\/\.pi\/extensions \/home\/agent\/\.pi\/agent\/extensions/, "the sync copies the whole dir; copy-code.ts rides it with no plumbing change");
 });
 
+test("the pane's settings put message text and code on column 0 — the copy path cannot fix a gutter it does not render", () => {
+	const settings = JSON.parse(readFileSync(join(ROOT, ".sandcastle", ".pi", "agent", "settings.json"), "utf8"));
+	assert.equal(settings.outputPad, 0, "pi renders every message body through new Markdown(text, outputPad, ...); a 1-column gutter survives into the clipboard and breaks a shebang's column 0 (#258, ADR-0036)");
+	assert.equal(settings.markdown?.codeBlockIndent, "", "the code block's own indent is a separate indent from the gutter; both must be empty");
+	const tui = readFileSync(TUI, "utf8");
+	assert.match(tui, /cp -f \/home\/agent\/workspace\/\.sandcastle\/\.pi\/agent\/settings\.json \/home\/agent\/\.pi\/agent\/settings\.json/, "the setting reaches the container through the start-time stage copy, so it needs no image rebuild — but it does need that copy to stay");
+});
+
 
 test("parser + handler + snapshot matrix against the real extension bytes", { skip: tsxSkip }, () => {
 	const r = spawnSync(process.execPath, ["--import", "tsx", CHILD], {
