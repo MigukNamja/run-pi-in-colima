@@ -155,7 +155,11 @@ report_health_scores() {
   } >"$OUT/code-health.md" 2>"$OUT/code-health.err"
   rc=$?
   if [ "$rc" -eq 0 ]; then
-    report_pass 'code health' 'code-health.md'
+    case "$REPORT_BASIS" in
+      "measured — "*) report_pass 'code health' 'code-health.md' ;;
+      "estimated — the measured capture"*) report_pass 'code health' "estimated: the coverage capture was not ingested — code-health.md" ;;
+      *) report_pass 'code health' "estimated: no coverage input — code-health.md" ;;
+    esac
   else
     report_fail 'code health' "repowise health exited $rc — code-health.err"
   fi
@@ -252,6 +256,31 @@ report_step_tests() {
   return 0
 }
 
+report_step_coverage() {
+  local table="$OUT/coverage/summary.txt" total
+  if [ ! -d "$OUT/coverage" ]; then
+    report_skip 'coverage' 'absent — the tests step was skipped (no line tracer ran), so no coverage tree exists'
+  elif [ ! -f "$table" ]; then
+    report_skip 'coverage' 'empty — the tracer wrote no coverage table (the suite exited before it was written, or the tracer captured nothing); coverage/ holds only the trace tree'
+  else
+    total="$(sed -n 's/^TOTAL[[:space:]]*//p' "$table" | head -n 1 | tr -s ' ')"
+    [ -n "$total" ] && report_pass 'coverage' "measured · TOTAL $total — coverage/summary.txt" || report_pass 'coverage' 'measured — coverage/summary.txt'
+  fi
+  return 0
+}
+
+report_coverage_artifact() {
+  local c=""
+  [ -d "$OUT/coverage" ] || return 0
+  [ -f "$OUT/coverage/summary.txt" ] || c="not produced: summary.txt (the bash table — the tracer wrote none)"
+  [ -f "$OUT/coverage/js-lcov.info" ] || c="$c${c:+; }not produced: js-lcov.info (the measured .mjs lines — no capture was converted)"
+  if [ -n "$c" ]; then
+    printf '%s\n' "- \`coverage/\` — per-file coverage tree; $c"
+  else
+    printf '%s\n' "- \`coverage/\` — per-file coverage tree (summary.txt is the bash table, js-lcov.info the measured .mjs lines)"
+  fi
+}
+
 branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || branch=unknown
 head="$(git rev-parse --short HEAD 2>/dev/null)" || head=unknown
 {
@@ -266,7 +295,7 @@ head="$(git rev-parse --short HEAD 2>/dev/null)" || head=unknown
 
 REPORT_BASIS=""
 
-if report_want tests; then report_step_tests; report_step_jscoverage; fi
+if report_want tests; then report_step_tests; report_step_coverage; report_step_jscoverage; fi
 if report_want health; then report_step_health; fi
 
 {
@@ -274,7 +303,7 @@ if report_want health; then report_step_health; fi
   for f in code-health.md health-gate.md complexity.txt tests.log coverage-summary.txt js-coverage-summary.txt coverage-ingest.log; do
     [ -f "$OUT/$f" ] && printf '%s\n' "- \`$f\`"
   done
-  [ -d "$OUT/coverage" ] && printf '%s\n' "- \`coverage/\` — per-file coverage tree (summary.txt is the bash table, js-lcov.info the measured .mjs lines)"
+  report_coverage_artifact
   if [ -n "$REPORT_BASIS" ]; then
     printf '\n%s\n\n' '## Coverage basis'
     printf '%s\n' "coverage basis: $REPORT_BASIS"

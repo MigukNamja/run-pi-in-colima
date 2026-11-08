@@ -73,8 +73,10 @@ function fixture(opts = {}) {
       "  esac",
       "  shift",
       "done",
-      'mkdir -p "$out"',
-      'printf "%s\\n" "TOTAL 3/4 75.0%" >"$out/summary.txt"',
+      'mkdir -p "$out/lines"',
+      ...(opts.table === false
+        ? []
+        : ['printf "%s\\n" "TOTAL 3/4 75.0%" >"$out/summary.txt"', 'printf "%s\\n" "1" >"$out/lines/bin_report.sh.lines"']),
       ...v8emit,
       '"$@"',
     ].join("\n"),
@@ -130,7 +132,8 @@ test("#423 one execution writes both reports and every artifact the summary name
     assert.match(readFileSync(join(out, "health-gate.md"), "utf8"), /# gate — HEAD\.\.\.HEAD/, "the gate names the range it judged");
     assert.match(readFileSync(join(out, "tests.log"), "utf8"), /# pass 3/, "the TAP log is the suite's own output");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
-    assert.match(summary, /5 passed, 0 failed, 0 skipped/, "code health, health gate, complexity, tests and js coverage each report once");
+    assert.match(summary, /6 passed, 0 failed, 0 skipped/, "code health, health gate, complexity, tests, coverage and js coverage each report once");
+    assert.match(summary, /- \*\*PASS\*\* `coverage` — measured · TOTAL 3\/4 75\.0% — coverage\/summary\.txt/, "the coverage step states the bash table's covered-line total");
     assert.match(summary, /## Coverage basis[\s\S]*coverage basis: measured/, "the summary says which coverage basis the reader is looking at");
     assert.match(summary, /## Artifacts[\s\S]*code-health\.md[\s\S]*js-coverage-summary\.txt[\s\S]*coverage\//, "the artifact list names what was written");
     assert.match(r.stdout, /SUMMARY\.md/, "the run prints where the report landed");
@@ -148,7 +151,7 @@ test("#423 a missing repowise SKIPS loudly with its install line and fails nothi
     assert.match(r.stdout, /SKIP code health/, "the skip is printed, not silenced");
     assert.match(r.stdout, /uv tool install repowise/, "the skip names its install line");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /uv tool install repowise/, "the report body carries the same install line");
-    assert.match(readFileSync(join(out, "SUMMARY.md"), "utf8"), /3 passed, 0 failed, 2 skipped/);
+    assert.match(readFileSync(join(out, "SUMMARY.md"), "utf8"), /4 passed, 0 failed, 2 skipped/);
     assert.match(readFileSync(join(out, "SUMMARY.md"), "utf8"), /coverage basis: measured capture, unconsumed/, "the captured lines are named as present but unconsumed when repowise is missing");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
@@ -244,8 +247,9 @@ test("#476 a run whose tracer captures no V8 data skips js coverage and labels t
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /SKIP js coverage — no V8 coverage was captured/);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
-    assert.match(summary, /4 passed, 0 failed, 1 skipped/);
+    assert.match(summary, /5 passed, 0 failed, 1 skipped/);
     assert.match(summary, /coverage basis: estimated — no JS\/TS line coverage was ingested/, "the health report is named as pairing-based reach, not a measurement");
+    assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: no coverage input — code-health\.md/, "the verdict line carries the estimated marker, never an unqualified PASS");
     assert.ok(!existsSync(join(out, "coverage", "js-lcov.info")), "no lcov is fabricated without a capture");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
@@ -262,6 +266,7 @@ test("#476 a failed ingest falls back to the estimated basis and names the log",
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(summary, /coverage basis: estimated — the measured capture \(coverage\/js-lcov\.info\) could not be ingested/);
     assert.match(summary, /coverage-ingest\.log/);
+    assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: the coverage capture was not ingested — code-health\.md/, "the ingest failure is named on the verdict line, not only in the basis section");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
@@ -275,8 +280,46 @@ test("#476 --only health on a report without a capture keeps the estimated basis
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(summary, /coverage basis: estimated — no JS\/TS line coverage was ingested/);
+    assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: no coverage input/, "the health-only run carries the same estimated marker");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /coverage basis: estimated/);
     assert.ok(!existsSync(join(out, "coverage-ingest.log")), "nothing was ingested — there was nothing to ingest");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#478 a failing suite whose tracer wrote no table names coverage empty and never prints an unqualified health PASS", () => {
+  const f = fixture({ table: false, v8: false });
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--out", out], green(f, { FAKE_SUITE_RC: "1" }));
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /- \*\*FAIL\*\* `tests`/);
+    assert.match(summary, /- \*\*SKIP\*\* `coverage` — empty — the tracer wrote no coverage table/, "the step list states the bash table's absence beside the test step");
+    assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: no coverage input — code-health\.md/, "the health verdict is labelled estimated, not an unqualified PASS");
+    assert.match(summary, /3 passed, 1 failed, 2 skipped/);
+    assert.doesNotMatch(summary, /summary\.txt is the bash table/, "no artifact is advertised that was not written");
+    assert.match(summary, /not produced: summary\.txt \(the bash table — the tracer wrote none\)/, "the artifact entry says what was not produced");
+    assert.doesNotMatch(summary, /coverage-summary\.txt/, "the artifact list omits the unwritten table copy");
+    assert.ok(!existsSync(join(out, "coverage-summary.txt")), "no table copy is fabricated from a missing table");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#478 a failing suite can still measure the .mjs lines — the missing bash table is named without tainting the measured basis", () => {
+  const f = fixture({ table: false });
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--out", out], green(f, { FAKE_SUITE_RC: "1" }));
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /- \*\*SKIP\*\* `coverage` — empty — the tracer wrote no coverage table/);
+    assert.match(summary, /- \*\*PASS\*\* `js coverage`/, "the V8 capture survives the suite's failure");
+    assert.match(summary, /coverage basis: measured — coverage\/js-lcov\.info/);
+    assert.match(summary, /- \*\*PASS\*\* `code health` — code-health\.md/, "the verdict stays unqualified when the health scores' own input was measured");
+    assert.match(summary, /- `coverage\/` — per-file coverage tree; not produced: summary\.txt \(the bash table — the tracer wrote none\)/, "the artifact line names the missing bash table while js-lcov.info stands listed");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
