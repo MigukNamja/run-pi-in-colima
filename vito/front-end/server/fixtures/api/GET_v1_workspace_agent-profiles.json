@@ -1,0 +1,326 @@
+{
+  "editable": true,
+  "profiles": [
+    {
+      "id": "default",
+      "provider": "claude",
+      "label": "Default",
+      "configDir": "/workspace/.claude",
+      "path": "/workspace/.claude",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "claude",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "claude.user.settings",
+          "label": "settings.json",
+          "path": "/workspace/.claude/settings.json",
+          "exists": false
+        },
+        {
+          "id": "claude.user.memory",
+          "label": "CLAUDE.md",
+          "path": "/workspace/.claude/CLAUDE.md",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "codex",
+      "label": "Default",
+      "configDir": "/workspace/.codex",
+      "path": "/workspace/.codex",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "codex",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "codex.user.config",
+          "label": "config.toml",
+          "path": "/workspace/.codex/config.toml",
+          "exists": false
+        },
+        {
+          "id": "codex.user.memory",
+          "label": "AGENTS.md",
+          "path": "/workspace/.codex/AGENTS.md",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "opencode",
+      "label": "Default",
+      "configDir": "/workspace/.config/opencode",
+      "path": "/workspace/.config/opencode",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "opencode",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "opencode.user.config",
+          "label": "opencode.json",
+          "path": "/workspace/.config/opencode/opencode.json",
+          "exists": false
+        },
+        {
+          "id": "opencode.user.memory",
+          "label": "AGENTS.md",
+          "path": "/workspace/.config/opencode/AGENTS.md",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "cursor",
+      "label": "Default",
+      "configDir": "/workspace/.cursor",
+      "path": "/workspace/.cursor",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "cursor",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "cursor.user.settings",
+          "label": "cli-config.json",
+          "path": "/workspace/.cursor/cli-config.json",
+          "exists": false
+        },
+        {
+          "id": "cursor.user.mcp",
+          "label": "mcp.json",
+          "path": "/workspace/.cursor/mcp.json",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "pi",
+      "label": "Default",
+      "configDir": "/workspace/.pi/agent",
+      "path": "/workspace/.pi/agent",
+      "exists": true,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "pi",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "pi.user.settings",
+          "label": "settings.json",
+          "path": "/workspace/.pi/agent/settings.json",
+          "exists": true
+        },
+        {
+          "id": "pi.user.memory",
+          "label": "AGENTS.md",
+          "path": "/workspace/.pi/agent/AGENTS.md",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "junie",
+      "label": "Default",
+      "configDir": "/workspace/.junie",
+      "path": "/workspace/.junie",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "junie",
+        "status": "connected"
+      },
+      "files": []
+    },
+    {
+      "id": "default",
+      "provider": "copilot",
+      "label": "Default",
+      "configDir": "/workspace/.copilot",
+      "path": "/workspace/.copilot",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "copilot",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "copilot.user.config",
+          "label": "config.json",
+          "path": "/workspace/.copilot/config.json",
+          "exists": false
+        },
+        {
+          "id": "copilot.user.mcp",
+          "label": "mcp-config.json",
+          "path": "/workspace/.copilot/mcp-config.json",
+          "exists": false
+        },
+        {
+          "id": "copilot.user.memory",
+          "label": "copilot-instructions.md",
+          "path": "/workspace/.copilot/copilot-instructions.md",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "omp",
+      "label": "Default",
+      "configDir": "/workspace/.omp/agent",
+      "path": "/workspace/.omp/agent",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "omp",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "omp.user.settings",
+          "label": "config.yml",
+          "path": "/workspace/.omp/agent/config.yml",
+          "exists": false
+        },
+        {
+          "id": "omp.user.memory",
+          "label": "AGENTS.md",
+          "path": "/workspace/.omp/agent/AGENTS.md",
+          "exists": false
+        },
+        {
+          "id": "omp.user.mcp",
+          "label": "mcp.json",
+          "path": "/workspace/.omp/agent/mcp.json",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "antigravity",
+      "label": "Default",
+      "configDir": "/workspace/.gemini/antigravity-cli",
+      "path": "/workspace/.gemini/antigravity-cli",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "antigravity",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "antigravity.user.settings",
+          "label": "settings.json",
+          "path": "/workspace/.gemini/antigravity-cli/settings.json",
+          "exists": false
+        },
+        {
+          "id": "antigravity.user.mcp",
+          "label": "mcp_config.json",
+          "path": "/workspace/.gemini/config/mcp_config.json",
+          "exists": false
+        },
+        {
+          "id": "antigravity.user.memory",
+          "label": "GEMINI.md",
+          "path": "/workspace/.gemini/GEMINI.md",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "gemini",
+      "label": "Default",
+      "configDir": "/workspace/.gemini",
+      "path": "/workspace/.gemini",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "gemini",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "gemini.user.settings",
+          "label": "settings.json",
+          "path": "/workspace/.gemini/settings.json",
+          "exists": false
+        },
+        {
+          "id": "gemini.user.memory",
+          "label": "GEMINI.md",
+          "path": "/workspace/.gemini/GEMINI.md",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "default",
+      "provider": "kimi",
+      "label": "Default",
+      "configDir": "/workspace/.kimi-code",
+      "path": "/workspace/.kimi-code",
+      "exists": false,
+      "looksValid": false,
+      "isDefault": true,
+      "status": {
+        "provider": "kimi",
+        "status": "connected"
+      },
+      "files": [
+        {
+          "id": "kimi.user.config",
+          "label": "config.toml",
+          "path": "/workspace/.kimi-code/config.toml",
+          "exists": false
+        },
+        {
+          "id": "kimi.user.memory",
+          "label": "AGENTS.md",
+          "path": "/workspace/.kimi-code/AGENTS.md",
+          "exists": false
+        }
+      ]
+    }
+  ],
+  "profileCapableProviders": [
+    "claude",
+    "codex",
+    "omp",
+    "kimi"
+  ],
+  "selections": {},
+  "defaults": {}
+}

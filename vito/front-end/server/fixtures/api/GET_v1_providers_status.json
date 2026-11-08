@@ -1,0 +1,59 @@
+{
+  "providers": [
+    {
+      "provider": "claude",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "codex",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "opencode",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "cursor",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "pi",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "junie",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "copilot",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "omp",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "antigravity",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "gemini",
+      "status": "connected",
+      "enabled": true
+    },
+    {
+      "provider": "kimi",
+      "status": "connected",
+      "enabled": true
+    }
+  ]
+}

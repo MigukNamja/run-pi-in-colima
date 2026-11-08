@@ -1,0 +1,23 @@
+[
+  {
+    "name": "fixture-triage",
+    "description": "Triage a failing check and propose the smallest fix that makes it pass.",
+    "body": "# Fixture triage\n\nRead the failing check, name its root cause in one sentence, then propose one change.\n",
+    "path": "/workspace/vito/.skills/fixture-triage/SKILL.md",
+    "source": "team"
+  },
+  {
+    "name": "fixture-review",
+    "description": "Review a diff against the project standards and report findings by severity.",
+    "body": "# Fixture review\n\nRead the diff, check it against the documented standards, and report findings.\n",
+    "path": "/workspace/vito/.skills/fixture-review/SKILL.md",
+    "source": "project"
+  },
+  {
+    "name": "fixture-release",
+    "description": "Cut a release: version bump, changelog entry, tag, and the release notes body.",
+    "body": "# Fixture release\n\nBump the version, write the changelog entry, tag, and publish the notes.\n",
+    "path": "/workspace/vito/.skills/fixture-release/SKILL.md",
+    "source": "global"
+  }
+]

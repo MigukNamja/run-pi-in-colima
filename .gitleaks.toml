@@ -60,3 +60,15 @@ description = "dummy wrong-key store line in keygatephase fixture"
 paths = ['''^test/keygatephase\.test\.mjs$''']
 regexes = ['''KAPITSA_API_KEY=other''']
 condition = "AND"
+
+[[allowlists]]
+description = "vendor manifest — 40-hex git blob shas, misread as API keys"
+paths = ['''^vito/front-end/vendor-manifest\.json$''']
+regexes = ['''^[0-9a-f]{40}$''']
+condition = "AND"
+
+[[allowlists]]
+description = "upstream's api client test fixture key"
+paths = ['''^vito/front-end/src/api/client\.test\.ts$''']
+regexes = ['''0190f5d6-1c2b-7a3d-8e4f-5a6b7c8d9e0f''']
+condition = "AND"

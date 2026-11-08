@@ -1,0 +1,7 @@
+{
+  "runner": "claude",
+  "models": [],
+  "source": "unavailable",
+  "stale": false,
+  "reason": "Claude model discovery is temporarily unavailable"
+}

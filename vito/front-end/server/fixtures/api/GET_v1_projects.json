@@ -1,0 +1,18 @@
+{
+  "projects": [
+    {
+      "id": "workspace",
+      "root": "/workspace/vito",
+      "name": "workspace",
+      "addedAt": "2026-11-08T14:15:27.396Z",
+      "lastOpenedAt": "2026-11-08T14:15:27.396Z",
+      "source": "local",
+      "status": "ok",
+      "branch": "main",
+      "forge": "github",
+      "repoUrl": "https://github.com/MigukNamja/run-pi-in-colima"
+    }
+  ],
+  "bootProject": "workspace",
+  "projectsDir": "~/cezar/projects"
+}

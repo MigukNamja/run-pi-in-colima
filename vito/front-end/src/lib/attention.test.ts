@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest'
+
+import type { RunRecord, RunStatus } from '@open-mercato/cezar-api-client'
+import type { StatusDotTone } from '@/components/status-dot'
+import {
+  ATTENTION_RANK,
+  budgetStop,
+  deriveAttention,
+  isIdleClosed,
+  isNeedsYouStatus,
+  wantsAttention,
+  type Attention,
+  type AttentionTone,
+} from '@/lib/attention'
+
+function run(over: Partial<RunRecord> = {}): RunRecord {
+  return {
+    id: 'r1',
+    title: 'Normalize the agent-event protocol',
+    workflow: 'default',
+    task: 'normalize the protocol',
+    status: 'running',
+    createdAt: '2026-07-14T10:00:00.000Z',
+    tokensUsed: 0,
+    archived: false,
+    steps: [],
+    ...over,
+  }
+}
+
+/** The whole `RunStatus` union, spelled out. If the server ever adds a status, this array stops
+ *  type-checking — which is the point: a new status must get an explicit attention answer rather
+ *  than silently falling into the chain's last `return`. */
+const ALL_STATUSES: readonly RunStatus[] = [
+  'queued',
+  'running',
+  'waiting',
+  'review',
+  'done',
+  'failed',
+  'cancelled',
+]
+
+describe('deriveAttention', () => {
+  const cases: ReadonlyArray<[RunStatus, Attention]> = [
+    ['waiting', { bucket: 'waiting', tone: 'pending', pulse: true, label: 'needs you' }],
+    ['review', { bucket: 'waiting', tone: 'violet', pulse: true, label: 'needs review' }],
+    ['running', { bucket: 'running', tone: 'violet', pulse: true, label: 'running' }],
+    ['queued', { bucket: 'none', tone: 'neutral', pulse: false, label: 'queued' }],
+    ['done', { bucket: 'none', tone: 'success', pulse: false, label: 'done' }],
+    ['failed', { bucket: 'error', tone: 'danger', pulse: false, label: 'failed' }],
+    ['cancelled', { bucket: 'none', tone: 'neutral', pulse: false, label: 'cancelled' }],
+  ]
+
+  it.each(cases)('maps %s', (status, expected) => {
+    expect(deriveAttention(run({ status }))).toEqual(expected)
+  })
+
+  it('answers for every status the API can send', () => {
+    expect(cases.map(([status]) => status).sort()).toEqual([...ALL_STATUSES].sort())
+  })
+
+  it('explains a waiting dispatch run stopped by its spend ceiling', () => {
+    const stopped = run({
+      status: 'waiting',
+      costUsd: 20.83,
+      dispatch: { rootRunId: 'root', budgetUsd: 10, overBudget: true },
+    })
+    expect(deriveAttention(stopped).label).toBe('budget reached')
+    expect(budgetStop(stopped)).toEqual({ spent: 20.83, ceiling: 10 })
+    expect(wantsAttention(stopped)).toBe(true)
+  })
+
+  it('pulses exactly the transitioning states', () => {
+    const pulsing = ALL_STATUSES.filter((status) => deriveAttention(run({ status })).pulse)
+    expect(pulsing).toEqual(['running', 'waiting', 'review'])
+  })
+
+  describe('permutations', () => {
+    it.each(ALL_STATUSES)('ignores a stray error message on a %s run', (status) => {
+      expect(deriveAttention(run({ status, error: 'interrupted — cezar process exited' }))).toEqual(
+        deriveAttention(run({ status }))
+      )
+    })
+
+    it.each(ALL_STATUSES)('is unchanged by archiving a %s run', (status) => {
+      expect(deriveAttention(run({ status, archived: true, archivedAt: '2026-07-14T11:00:00.000Z' }))).toEqual(
+        deriveAttention(run({ status }))
+      )
+    })
+
+    it.each(ALL_STATUSES)('is unchanged by an open PR on a %s run', (status) => {
+      expect(deriveAttention(run({ status, pullRequestUrl: 'https://github.com/o/r/pull/1' }))).toEqual(
+        deriveAttention(run({ status }))
+      )
+    })
+
+    it('does not read the steps', () => {
+      const withFailedStep = run({
+        status: 'done',
+        steps: [
+          { id: 's1', name: 'implement', kind: 'agent', status: 'failed', iterations: 1, tokensUsed: 10 },
+          { id: 's2', name: 'retry', kind: 'agent', status: 'done', iterations: 1, tokensUsed: 10 },
+        ],
+      })
+      expect(deriveAttention(withFailedStep).tone).toBe('success')
+    })
+  })
+
+  it('is pure — the same record twice is the same answer, and the record is untouched', () => {
+    const record = run({ status: 'waiting' })
+    const frozen = JSON.stringify(record)
+    expect(deriveAttention(record)).toEqual(deriveAttention(record))
+    expect(JSON.stringify(record)).toBe(frozen)
+  })
+
+  it('never claims a permission prompt — cezar emits none yet', () => {
+    for (const status of ALL_STATUSES) {
+      expect(deriveAttention(run({ status })).bucket).not.toBe('permission')
+    }
+  })
+
+  it('never claims unseen — there is no seen marker to compare against', () => {
+    for (const status of ALL_STATUSES) {
+      expect(deriveAttention(run({ status })).bucket).not.toBe('unseen')
+    }
+  })
+})
+
+describe('ATTENTION_RANK', () => {
+  it('is the spec ladder: permission > error > waiting > running > unseen', () => {
+    const order = Object.entries(ATTENTION_RANK)
+      .sort(([, a], [, b]) => a - b)
+      .map(([bucket]) => bucket)
+    expect(order).toEqual(['permission', 'error', 'waiting', 'running', 'unseen', 'none'])
+  })
+
+  it('ranks error above waiting — an error can never be masked by a gate', () => {
+    expect(ATTENTION_RANK.error).toBeLessThan(ATTENTION_RANK.waiting)
+    expect(ATTENTION_RANK.permission).toBeLessThan(ATTENTION_RANK.error)
+  })
+})
+
+describe('a run waiting out a usage limit', () => {
+  const scheduled = run({ status: 'failed', autoResumeAt: '2026-08-03T19:33:53.000Z' })
+
+  it('reads as scheduled and parked, never as a red failure', () => {
+    expect(deriveAttention(scheduled)).toEqual({
+      bucket: 'none',
+      tone: 'pending',
+      pulse: false,
+      label: 'scheduled',
+    })
+  })
+
+  it('asks for nothing — no notification, no attention bucket', () => {
+    expect(wantsAttention(scheduled)).toBe(false)
+    expect(deriveAttention(run({ status: 'failed' })).label).toBe('failed')
+    expect(wantsAttention(run({ status: 'failed' }))).toBe(true)
+  })
+
+  it('only applies to a FAILED run — a live run with a stale stamp is still live', () => {
+    expect(deriveAttention(run({ status: 'running', autoResumeAt: '2026-08-03T19:33:53.000Z' })).label)
+      .toBe('running')
+  })
+})
+
+describe('a run whose session closed on an unanswered question', () => {
+  const awaiting = run({ status: 'failed', awaitingAnswerSince: '2026-10-05T10:00:00.000Z' })
+
+  it('still needs you — the question was never answered', () => {
+    expect(deriveAttention(awaiting)).toEqual({
+      bucket: 'waiting',
+      tone: 'pending',
+      pulse: true,
+      label: 'needs you',
+    })
+    expect(wantsAttention(awaiting)).toBe(true)
+  })
+
+  it('only applies to a FAILED run — any other status reads as itself', () => {
+    expect(deriveAttention(run({ status: 'done', awaitingAnswerSince: '2026-10-05T10:00:00.000Z' })).label)
+      .toBe('done')
+    expect(deriveAttention(run({ status: 'failed' })).label).toBe('failed')
+  })
+})
+
+describe('a run the inactivity timer closed (spec 2026-11-04-idle-closed-attention-state)', () => {
+  const AT = '2026-11-04T10:00:00.000Z'
+  const idle = run({ status: 'failed', idleClosedAt: AT })
+
+  it('is "closed · idle" in orange: not an error, not "needs you", no notification', () => {
+    expect(deriveAttention(idle)).toEqual({ bucket: 'none', tone: 'idle', pulse: false, label: 'closed · idle' })
+    expect(wantsAttention(idle)).toBe(false)
+    expect(isNeedsYouStatus(idle)).toBe(false)
+    expect(isIdleClosed(idle)).toBe(true)
+  })
+
+  it('an unanswered question stays yellow "needs you"', () => {
+    const asked = run({ status: 'failed', idleClosedAt: AT, awaitingAnswerSince: AT })
+    expect(deriveAttention(asked).label).toBe('needs you')
+    expect(isIdleClosed(asked)).toBe(false)
+  })
+
+  it('a plain failure is still red, and the marker means nothing off a failed run', () => {
+    expect(deriveAttention(run({ status: 'failed' }))).toMatchObject({ bucket: 'error', tone: 'danger' })
+    expect(deriveAttention(run({ status: 'done', idleClosedAt: AT })).label).toBe('done')
+  })
+})
+
+describe('wantsAttention', () => {
+  it.each(ALL_STATUSES)('%s', (status) => {
+    const expected = status === 'waiting' || status === 'review' || status === 'failed'
+    expect(wantsAttention(run({ status }))).toBe(expected)
+  })
+})
+
+describe("running activity: 'monitoring' (#490)", () => {
+  it('is a distinct, non-attention sub-state of running', () => {
+    expect(deriveAttention(run({ status: 'running', activity: 'monitoring' }))).toEqual({
+      bucket: 'running',
+      tone: 'violet',
+      pulse: true,
+      label: 'monitoring',
+    })
+  })
+
+  it('does not want attention — no notification, not "Needs you"', () => {
+    expect(wantsAttention(run({ status: 'running', activity: 'monitoring' }))).toBe(false)
+  })
+
+  it('leaves plain running untouched and is inert on non-running statuses', () => {
+    expect(deriveAttention(run({ status: 'running' })).label).toBe('running')
+    expect(deriveAttention(run({ status: 'done', activity: 'monitoring' })).label).toBe('done')
+  })
+})
+
+describe('tone vocabulary', () => {
+  it('is exactly the StatusDot tones', () => {
+    const toDot = (tone: AttentionTone): StatusDotTone => tone
+    const fromDot = (tone: StatusDotTone): AttentionTone => tone
+    expect(toDot('violet')).toBe('violet')
+    expect(fromDot('neutral')).toBe('neutral')
+  })
+
+  it('every status yields a tone StatusDot can paint', () => {
+    const tones = new Set(ALL_STATUSES.map((status) => deriveAttention(run({ status })).tone))
+    expect([...tones].sort()).toEqual(['danger', 'neutral', 'pending', 'success', 'violet'])
+  })
+})
+
+describe('lifecycle attention', () => {
+  it('keeps finished tasks visible when cleanup needs action', () => {
+    const record = run({status:'done',worktreeLifecycle:{worktreeId:'worktree',generation:1,activeOperationId:'operation',phase:'teardown',state:'needs_attention',needsAttention:true}})
+    expect(deriveAttention(record)).toEqual({bucket:'waiting',tone:'pending',pulse:false,label:'cleanup needs attention'})
+    expect(wantsAttention(record)).toBe(true)
+  })
+  it('identifies setup independently of agent activity', () => {
+    expect(deriveAttention(run({worktreeLifecycle:{worktreeId:'worktree',generation:1,activeOperationId:'operation',phase:'setup',state:'running',needsAttention:false}})).label).toBe('preparing worktree')
+  })
+})
+
+it('shows a pending fallback as switching agent without asking for attention', () => {
+  const record = run({ status: 'queued', fallbackEpisode: { pending: true, attempted: ['claude:default'] } })
+  expect(deriveAttention(record)).toEqual({ bucket: 'running', tone: 'violet', pulse: true, label: 'switching agent' })
+  expect(wantsAttention(record)).toBe(false)
+})

@@ -1,0 +1,217 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ApiRun, RunStatus, StepState } from '@open-mercato/cezar-api-client'
+import { createQueryClient } from '@/api/query-client'
+import { ReferenceStatusProvider } from '@/components/reference-status'
+import { Toaster, resetToasts } from '@/components/ui/toaster'
+import { resolveConflictsPrompt } from '@/routes/task-thread/run-actions'
+
+import { ResolveConflictsButton, TaskReferenceChip } from './reference-conflict-action'
+
+/**
+ * The one button every surface hands a conflicting chip.
+ *
+ * Rendered bare here — outside a chip, which `useCloseReferenceCard` tolerates on purpose — so
+ * the cases are about DELIVERY: which seam the prompt travels on, and what the user is told when
+ * it cannot travel at all. The chip's side of the bargain (mount it only when the panel opens,
+ * let it close the panel) is pinned in `reference-chip.test.tsx`, and the whole path from a
+ * conflicting forge answer to a POST is pinned in `run-header.test.tsx`.
+ */
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+interface SentRequest {
+  path: string
+  method: string
+  body: unknown
+}
+
+let sent: SentRequest[] = []
+
+beforeEach(() => {
+  sent = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const path = String(input)
+      const method = init.method ?? 'GET'
+      sent.push({ path, method, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
+      if (path === '/api/v1/providers/status') {
+        return jsonResponse({ providers: [{ provider: 'claude', status: 'connected', enabled: true }] })
+      }
+      return jsonResponse({})
+    }),
+  )
+})
+
+afterEach(() => {
+  act(() => resetToasts())
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const step = (extra: Partial<StepState> = {}): StepState => ({
+  id: 'task',
+  name: 'Do the task',
+  kind: 'agent',
+  status: 'done',
+  iterations: 1,
+  tokensUsed: 0,
+  ...extra,
+})
+
+const run = (status: RunStatus, extra: Partial<ApiRun> = {}): ApiRun => ({
+  id: 'r1',
+  title: 'Fix the thing',
+  workflow: 'quick-task',
+  task: 'Fix the thing.',
+  status,
+  createdAt: '2026-08-14T12:00:00.000Z',
+  tokensUsed: 0,
+  archived: false,
+  steps: [step({ sessionId: 'sess-1' })],
+  ...extra,
+})
+
+function renderButton(record: ApiRun) {
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ResolveConflictsButton run={record} prNumber={864} />
+      <Toaster />
+    </QueryClientProvider>,
+  )
+}
+
+const button = () => screen.getByRole('button', { name: /Resolve conflicts|Sending/ })
+const posted = () => sent.find((request) => request.method === 'POST')
+
+describe('ResolveConflictsButton', () => {
+  it('sends the numbered prompt into the live session', async () => {
+    renderButton(run('running'))
+    fireEvent.click(button())
+
+    await waitFor(() => expect(posted()?.path).toContain('/messages'))
+    expect(posted()?.body).toMatchObject({ text: resolveConflictsPrompt(864) })
+    await waitFor(() => expect(screen.getByText(/Sent to the task — resolving conflicts in PR #864/)).not.toBeNull())
+  })
+
+  it('reopens a finished task rather than refusing to speak to it', async () => {
+    renderButton(run('review'))
+    await waitFor(() => expect(button().hasAttribute('disabled')).toBe(false))
+    fireEvent.click(button())
+
+    await waitFor(() => expect(posted()?.path).toContain('/continue'))
+    expect(posted()?.body).toMatchObject({ text: resolveConflictsPrompt(864) })
+    await waitFor(() => expect(screen.getByText(/Task reopened — resolving conflicts in PR #864/)).not.toBeNull())
+  })
+
+  it('says why instead of pretending, when there is no session to reach', async () => {
+    renderButton(run('done', { steps: [step()] }))
+
+    expect(button().hasAttribute('disabled')).toBe(true)
+    expect(screen.getByText(/no agent session was recorded/)).not.toBeNull()
+    fireEvent.click(button())
+    expect(posted()).toBeUndefined()
+  })
+
+  it('surfaces a refusal where the user pressed, because the panel is gone by then', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const path = String(input)
+        if (path === '/api/v1/providers/status') {
+          return jsonResponse({ providers: [{ provider: 'claude', status: 'connected', enabled: true }] })
+        }
+        if ((init.method ?? 'GET') === 'POST') return jsonResponse({ error: 'session closed' }, 409)
+        return jsonResponse({})
+      }),
+    )
+    renderButton(run('running', { steps: [step()] }))
+    fireEvent.click(button())
+
+    await waitFor(() => expect(screen.getByText(/session closed/)).not.toBeNull())
+  })
+})
+
+describe('TaskReferenceChip', () => {
+  it('keeps the supplied primary and groups additional PR associations behind +N', async () => {
+    render(
+      <TaskReferenceChip
+        run={
+          run('done', {
+            pullRequestUrl: 'https://github.com/o/r/pull/10',
+            referencedPullRequestUrl: 'https://github.com/o/r/pull/9',
+            markerRefs: { pr: 9 },
+          })
+        }
+        reference={{ kind: 'PR', number: 10, url: 'https://github.com/o/r/pull/10' }}
+      />,
+    )
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      'https://github.com/o/r/pull/10',
+    ])
+    const overflow = screen.getByRole('button', { name: /Show all 2 references/ })
+    expect(overflow.textContent).toBe('+1')
+    fireEvent.click(overflow)
+    await waitFor(() =>
+      expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+        'https://github.com/o/r/pull/10',
+        'https://github.com/o/r/pull/10',
+        'https://github.com/o/r/pull/9',
+      ]),
+    )
+  })
+
+  it('moves a conflicting PR out from behind +N so its Resolve conflicts stays on the row', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const path = String(input)
+        sent.push({ path, method: init.method ?? 'GET', body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
+        if (path.includes('/ref-status')) {
+          return jsonResponse({ available: true, prs: { 9: 'ready', 10: 'ready' }, issues: {}, conflicts: [9], recheckAfterMs: null })
+        }
+        if (path === '/api/v1/providers/status') {
+          return jsonResponse({ providers: [{ provider: 'claude', status: 'connected', enabled: true }] })
+        }
+        return jsonResponse({})
+      }),
+    )
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ReferenceStatusProvider
+          projectId="acme"
+          requests={[
+            { projectId: 'acme', kind: 'PR', number: 10 },
+            { projectId: 'acme', kind: 'PR', number: 9 },
+          ]}
+        >
+          <TaskReferenceChip
+            run={run('running', {
+              pullRequestUrl: 'https://github.com/o/r/pull/10',
+              referencedPullRequestUrl: 'https://github.com/o/r/pull/9',
+              markerRefs: { pr: 9 },
+            })}
+            reference={{ kind: 'PR', number: 10, url: 'https://github.com/o/r/pull/10' }}
+          />
+        </ReferenceStatusProvider>
+      </QueryClientProvider>,
+    )
+    const chip = await waitFor(() => {
+      const found = document.querySelector('[data-slot="pr-chip"][data-conflicting="true"]')
+      if (!found) throw new Error('no conflicting chip yet')
+      return found as HTMLElement
+    })
+    expect(chip.getAttribute('href')).toBe('https://github.com/o/r/pull/9')
+    fireEvent.focus(chip)
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Resolve conflicts' })))
+    await waitFor(() =>
+      expect(sent.find((request) => request.method === 'POST')?.body).toMatchObject({
+        text: resolveConflictsPrompt(9),
+      }),
+    )
+  })
+})
