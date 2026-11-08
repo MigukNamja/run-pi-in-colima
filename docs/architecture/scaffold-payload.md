@@ -67,7 +67,7 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 
 **Owning suite:** `test/subagenttool.test.mjs` — the pure surface (token/usage formatting, display items, result classification, the 50 KiB cap, the mode refusal, the trust gate, all three renderers against a stub theme) plus a registration test proving the package still exposes one `subagent` tool. The suite loads the modules through a stub of the pi packages, so it runs where the real runtime is not installed.
 
-## `.sandcastle/.pi/extensions/subagent/agents.ts` — agent discovery (157 LOC)
+## `.sandcastle/.pi/extensions/subagent/agents.ts` — agent discovery (150 LOC)
 
 **What it hooks:** nothing by itself — the mode dispatch in `.sandcastle/.pi/extensions/subagent/execute.ts` imports it.
 
@@ -76,6 +76,8 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 **Frontmatter contract:** a registry file is Markdown — required string `name` and `description`, optional `tools` (a comma string or a YAML array; both spellings accepted), optional `model`; the body below the frontmatter is the agent's system prompt. A file missing the required strings is skipped.
 
 **Failure modes — deliberately non-fatal:** a missing or unreadable directory, or an unreadable file, yield fewer agents, never an error; a malformed `tools` value yields no tools rather than a throw. One bad file must not take down the other agents in the same registry. The registry mount and the launcher's absent-registry warning are pinned by `tui-run/test/agentsregistry.test.mjs`.
+
+**Owning suite:** `test/subagentagents.test.mjs` — discovery scopes and the walk-up, the frontmatter contract, the skip rules, the non-fatal paths, the collision precedence, and `formatAgentList`. It loads a byte-for-byte copy of this module through a stub of the pi package, so it judges the shipped source, not a vendored twin.
 
 ## `.sandcastle/.pi/extensions/skill-tool.ts` — the skill shim (123 LOC)
 
