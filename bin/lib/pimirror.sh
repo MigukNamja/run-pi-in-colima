@@ -146,16 +146,8 @@ pimirror_rendered_names() {
   return 0
 }
 
-pimirror_drift() {
-  local file="$1" rendered host added removed host_ok=0
-  rendered="$(pimirror_rendered_names "$file")" || return 1
-  if host="$(pimirror_host_pkgs)"; then host_ok=1; fi
-  added=""
-  removed=""
-  if [[ "$host_ok" -ne 1 ]]; then
-    printf 'same\n'
-    return 0
-  fi
+pimirror_drift_sets() {
+  local rendered="$1" host="$2" added="" removed=""
   if [[ -n "$rendered" && -n "$host" ]]; then
     added="$(printf '%s\n' "$rendered" | LC_ALL=C sort | comm -13 - <(printf '%s\n' "$host" | LC_ALL=C sort))"
     removed="$(printf '%s\n' "$rendered" | LC_ALL=C sort | comm -23 - <(printf '%s\n' "$host" | LC_ALL=C sort))"
@@ -164,19 +156,37 @@ pimirror_drift() {
   elif [[ -n "$rendered" && -z "$host" ]]; then
     removed="$rendered"
   fi
-  if [[ -z "$added" && -z "$removed" ]]; then
+  PM_DRIFT_ADDED="$added"
+  PM_DRIFT_REMOVED="$removed"
+}
+
+pimirror_drift_report() {
+  local file="$1"
+  printf 'pimirror: package-list drift between your host and %s:\n' "$file" >&2
+  if [[ -n "$PM_DRIFT_ADDED" ]]; then
+    printf 'pimirror:   installed on your host, missing from the image: %s\n' "$(printf '%s\n' "$PM_DRIFT_ADDED" | tr '\n' ' ' | sed 's/ $//')" >&2
+  fi
+  if [[ -n "$PM_DRIFT_REMOVED" ]]; then
+    printf 'pimirror:   baked in the image, no longer on your host: %s\n' "$(printf '%s\n' "$PM_DRIFT_REMOVED" | tr '\n' ' ' | sed 's/ $//')" >&2
+  fi
+  printf 'pimirror:   the image package LIST is repo-owned — NPM_EXTENSIONS in bin/init-repo.sh (only\npimirror:   the versions mirror your host, ADR-0010). To sync the image: edit that array, then\npimirror:   re-run bin/init-repo.sh (re-render + rebuild).\n' >&2
+}
+
+pimirror_drift() {
+  local file="$1" rendered host host_ok=0
+  rendered="$(pimirror_rendered_names "$file")" || return 1
+  if host="$(pimirror_host_pkgs)"; then host_ok=1; fi
+  if [[ "$host_ok" -ne 1 ]]; then
+    printf 'same\n'
+    return 0
+  fi
+  pimirror_drift_sets "$rendered" "$host"
+  if [[ -z "$PM_DRIFT_ADDED" && -z "$PM_DRIFT_REMOVED" ]]; then
     printf 'same\n'
     return 0
   fi
   printf 'drift\n'
-  printf 'pimirror: package-list drift between your host and %s:\n' "$file" >&2
-  if [[ -n "$added" ]]; then
-    printf 'pimirror:   installed on your host, missing from the image: %s\n' "$(printf '%s\n' "$added" | tr '\n' ' ' | sed 's/ $//')" >&2
-  fi
-  if [[ -n "$removed" ]]; then
-    printf 'pimirror:   baked in the image, no longer on your host: %s\n' "$(printf '%s\n' "$removed" | tr '\n' ' ' | sed 's/ $//')" >&2
-  fi
-  printf 'pimirror:   the image package LIST is repo-owned — NPM_EXTENSIONS in bin/init-repo.sh (only\npimirror:   the versions mirror your host, ADR-0010). To sync the image: edit that array, then\npimirror:   re-run bin/init-repo.sh (re-render + rebuild).\n' >&2
+  pimirror_drift_report "$file"
   return 0
 }
 
@@ -229,8 +239,8 @@ pimirror_refresh_write() {
   fi
 }
 
-pimirror_refresh() {
-  local file="$1" mode="${2:-full}"
+pimirror_refresh_check() {
+  local file="$1" mode="$2"
   if [[ "$mode" != full && "$mode" != cli ]]; then
     printf 'pimirror: refresh mode must be full|cli, got: %s\n' "$mode" >&2
     return 1
@@ -239,19 +249,24 @@ pimirror_refresh() {
     printf 'pimirror: %s missing — run bin/init-repo.sh to provision.\n' "$file" >&2
     return 1
   fi
-  local out acc="" changed=0 line new
-  local cli_pkg new_cli_line
-  pimirror_refresh_read "$file" || return 1
-  out="$PM_REFRESH_CONTENT"
-  cli_pkg="$(pimirror_cli_pkg)"
-  new_cli_line="RUN npm install -g $cli_pkg"
-  PM_REFRESH_SEEN_CLI=0; PM_REFRESH_SEEN_LIST=0
+  return 0
+}
+
+pimirror_refresh_rewrite() {
+  local out="$1" mode="$2" new_cli_line="$3"
+  local acc="" line new
   while IFS= read -r line || [[ -n "$line" ]]; do
     pimirror_refresh_line "$line" "$mode" "$new_cli_line" || return 1
     new="$PM_REFRESH_NEW"
-    if [[ "$new" != "$line" ]]; then changed=1; fi
+    if [[ "$new" != "$line" ]]; then PM_REFRESH_CHANGED=1; fi
     acc="$acc$new"$'\n'
   done < <(printf '%s' "$out")
+  acc="${acc%$'\n'}"
+  PM_REFRESH_REWRITE="$acc$PM_REFRESH_TAIL_NL"
+}
+
+pimirror_refresh_seen() {
+  local file="$1" mode="$2"
   if [[ "${PM_REFRESH_SEEN_CLI}" -ne 1 ]]; then
     printf 'pimirror: %s: pi CLI install line not found (unexpected Dockerfile shape) — run bin/init-repo.sh to re-render.\n' "$file" >&2
     return 1
@@ -260,8 +275,23 @@ pimirror_refresh() {
     printf 'pimirror: %s: extension install line not found (unexpected Dockerfile shape) — run bin/init-repo.sh to re-render.\n' "$file" >&2
     return 1
   fi
-  acc="${acc%$'\n'}"
-  out="$acc$PM_REFRESH_TAIL_NL"
+  return 0
+}
+
+pimirror_refresh() {
+  local file="$1" mode="${2:-full}"
+  pimirror_refresh_check "$file" "$mode" || return 1
+  local out changed=0
+  pimirror_refresh_read "$file" || return 1
+  out="$PM_REFRESH_CONTENT"
+  local cli_pkg new_cli_line
+  cli_pkg="$(pimirror_cli_pkg)"
+  new_cli_line="RUN npm install -g $cli_pkg"
+  PM_REFRESH_SEEN_CLI=0; PM_REFRESH_SEEN_LIST=0; PM_REFRESH_CHANGED=0
+  pimirror_refresh_rewrite "$out" "$mode" "$new_cli_line" || return 1
+  pimirror_refresh_seen "$file" "$mode" || return 1
+  out="$PM_REFRESH_REWRITE"
+  changed="$PM_REFRESH_CHANGED"
   if [[ "$changed" -eq 1 ]]; then
     pimirror_refresh_write "$file" "$out" || return 1
     printf 'changed\n'

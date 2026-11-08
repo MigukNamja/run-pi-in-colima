@@ -65,7 +65,7 @@
         "loc": 6
       },
       "clean": {
-        "loc_per_fn": 14
+        "loc_per_fn": 13
       },
       "dockerignore": {
         "loc_per_fn": 25
@@ -89,10 +89,10 @@
         "loc_per_fn": 216
       },
       "interactivebuild": {
-        "loc_per_fn": 35
+        "loc_per_fn": 17
       },
       "interactiveslice": {
-        "loc_per_fn": 21
+        "loc_per_fn": 18
       },
       "keygate": {
         "loc_per_fn": 14
@@ -113,7 +113,7 @@
         "loc_per_fn": 13
       },
       "pimirror": {
-        "loc_per_fn": 17
+        "loc_per_fn": 15
       },
       "providerkeys": {
         "loc_per_fn": 17

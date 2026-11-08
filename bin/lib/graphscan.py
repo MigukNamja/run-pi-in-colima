@@ -90,6 +90,21 @@ def strip_lines(text):
     return out
 
 
+def strip_quotes(token):
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
+        return token[1:-1]
+    return token
+
+
+def source_token_unresolvable(c):
+    return not c or "$" in c or "*" in c or "{" in c
+
+
+def unique_source_hit(c, rel_to_module):
+    hits = [m for rel, m in sorted(rel_to_module.items()) if rel == c or rel.endswith("/" + c)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def resolve_source(token, rel_to_module):
     """Resolve a `source` path token to a module name, or None.
 
@@ -97,16 +112,13 @@ def resolve_source(token, rel_to_module):
     `$SCRIPT_DIR/lib/b.sh` and `$PROVIDERKEYS_DIR/envcheck.sh` shapes), then
     suffix-matches the remainder against the known module paths. Only a
     UNIQUE resolution edges — ambiguity is never guessed."""
-    c = token.strip()
-    if len(c) >= 2 and c[0] == c[-1] and c[0] in "\"'":
-        c = c[1:-1]
+    c = strip_quotes(token.strip())
     c = re.sub(r"\$\{[^}]*\}", "", c)
     c = re.sub(r"\$[A-Za-z_][A-Za-z0-9_]*", "", c)
     c = c.strip().lstrip("/")
-    if not c or "$" in c or "*" in c or "{" in c:
+    if source_token_unresolvable(c):
         return None
-    hits = [m for rel, m in sorted(rel_to_module.items()) if rel == c or rel.endswith("/" + c)]
-    return hits[0] if len(hits) == 1 else None
+    return unique_source_hit(c, rel_to_module)
 
 
 def find_cycles(edges):
@@ -148,6 +160,9 @@ def find_cycles(edges):
 
 
 def scan_modules(root):
+    """Directory walk and the single I/O pass over the universe: each module
+    file is read exactly once here and indexed (loc + stripped lines); the
+    analysis steps below never touch the filesystem."""
     bindir = root / "bin"
     if not bindir.is_dir():
         die(f"no bin/ directory under {root} — the universe is bin/**/*.sh")
@@ -161,46 +176,64 @@ def scan_modules(root):
                 f"module name '{name}' is ambiguous — {modules[name]['path']} and {rel} "
                 "share a basename; module identity must be unique"
             )
-        modules[name] = {"path": rel}
+        text = p.read_text()
+        modules[name] = {
+            "path": rel,
+            "loc": len(text.splitlines()),
+            "stripped": strip_lines(text),
+        }
         rel_to_module[rel] = name
     return modules, rel_to_module
 
 
-def scan_functions(root, modules):
+def scan_functions(modules):
     owners = {}
     for name, meta in modules.items():
-        text = (root / meta["path"]).read_text()
-        meta["loc"] = len(text.splitlines())
-        meta["stripped"] = strip_lines(text)
         meta["function_names"] = []
         for lineno, line in meta["stripped"]:
             m = FUNC_DEF_RE.match(line)
-            if m:
-                fn = m.group(1)
-                if fn in owners:
-                    other_name, other_path, other_line = owners[fn]
-                    die(
-                        f"function '{fn}' is defined in both {other_path}:{other_line} and "
-                        f"{meta['path']}:{lineno} — loud failure, never guess (name-collision)"
-                    )
-                owners[fn] = (name, meta["path"], lineno)
-                meta["function_names"].append(fn)
+            if not m:
+                continue
+            fn = m.group(1)
+            if fn in owners:
+                other_name, other_path, other_line = owners[fn]
+                die(
+                    f"function '{fn}' is defined in both {other_path}:{other_line} and "
+                    f"{meta['path']}:{lineno} — loud failure, never guess (name-collision)"
+                )
+            owners[fn] = (name, meta["path"], lineno)
+            meta["function_names"].append(fn)
     return owners
+
+
+def call_edges(name, text, owners):
+    out = set()
+    for fn, (owner, _p, _l) in owners.items():
+        if owner == name or not re.search(rf"\b{re.escape(fn)}\b", text):
+            continue
+        out.add((name, owner))
+    return out
+
+
+def source_edges(name, stripped, rel_to_module):
+    out = set()
+    for _, line in stripped:
+        m = SOURCE_RE.match(line)
+        if not m:
+            continue
+        target = resolve_source(m.group(1), rel_to_module)
+        if not target or target == name:
+            continue
+        out.add((name, target))
+    return out
 
 
 def scan_edges(modules, owners, rel_to_module):
     edges = set()
     for name, meta in modules.items():
         text = "\n".join(line for _, line in meta["stripped"])
-        for fn, (owner, _p, _l) in owners.items():
-            if owner != name and re.search(rf"\b{re.escape(fn)}\b", text):
-                edges.add((name, owner))
-        for _, line in meta["stripped"]:
-            m = SOURCE_RE.match(line)
-            if m:
-                target = resolve_source(m.group(1), rel_to_module)
-                if target and target != name:
-                    edges.add((name, target))
+        edges.update(call_edges(name, text, owners))
+        edges.update(source_edges(name, meta["stripped"], rel_to_module))
     return sorted(edges)
 
 
@@ -232,7 +265,7 @@ def scan_metrics(modules, edges):
 def scan(root):
     root = root.resolve()
     modules, rel_to_module = scan_modules(root)
-    owners = scan_functions(root, modules)
+    owners = scan_functions(modules)
     edges = scan_edges(modules, owners, rel_to_module)
     scan_metrics(modules, edges)
     return {
@@ -279,10 +312,11 @@ def churn_coupling(revisions, shared_pairs):
     return coupling
 
 
-def collect_churn(root):
+def collect_churn(root, scan_result):
     """The interpretive tier (note §2.4): per-file revisions and churn/KLOC
     for bin/, logical_coupling pairs (≥5 shared AND ≥50%). Read-only git
-    history; never baselined, never gated."""
+    history; never baselined, never gated. Reuses the caller's scan for LOC —
+    the modules were already read once."""
     try:
         proc = subprocess.run(
             ["git", "log", "--all", "--no-merges", "-n", "300", "--name-only", "--format=%h"],
@@ -296,7 +330,7 @@ def collect_churn(root):
         die(f"--churn needs git history: git log failed: {proc.stderr.strip()}")
     revisions, shared_pairs = churn_revisions(proc.stdout)
 
-    locs = {m["path"]: m["loc"] for m in scan(root)["modules"].values()}
+    locs = {m["path"]: m["loc"] for m in scan_result["modules"].values()}
     churn = {}
     for f in sorted(revisions):
         entry = {"revisions": revisions[f]}
@@ -360,6 +394,34 @@ def print_table(scan_result):
     print("(intermediate, interpretive tiers live in --churn; the gate lives in test/complexity.test.mjs)")
 
 
+def write_baseline_file(root, scan_result):
+    baseline_path = root / ".complexity-baseline.json"
+    baseline_path.write_text(json.dumps(build_baseline(scan_result), indent=2) + "\n")
+    print(f"baseline written: {baseline_path} ({len(scan_result['modules'])} modules, {len(scan_result['edges'])} edges)")
+
+
+def append_churn_tier(root, scan_result):
+    churn, coupling = collect_churn(root, scan_result)
+    scan_result["churn"] = churn
+    scan_result["logical_coupling"] = coupling
+
+
+def print_churn_summary(scan_result):
+    if "churn" not in scan_result:
+        return
+    churn = scan_result["churn"]
+    top = sorted(churn.items(), key=lambda kv: (-kv[1]["revisions"], kv[0]))[:6]
+    print("churn top-6 (interpretive — never gated):")
+    for f, entry in top:
+        k = entry.get("churn_per_kloc")
+        print(f"  {f}: {entry['revisions']} revisions" + (f", {k}/KLOC" if k is not None else ""))
+    coupling = scan_result.get("logical_coupling")
+    if coupling:
+        print("logical coupling (interpretive — never gated):")
+        for c in coupling[:6]:
+            print(f"  {c['files'][0]} ↔ {c['files'][1]}: {c['shared']} shared revisions ({c['pct']:.0%})")
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True, description=__doc__.splitlines()[0])
     ap.add_argument("root", nargs="?", default=".", help="repo root (universe: <root>/bin/**/*.sh)")
@@ -375,31 +437,18 @@ def main():
     scan_result = scan(root)
 
     if args.rebaseline:
-        baseline_path = root / ".complexity-baseline.json"
-        baseline_path.write_text(json.dumps(build_baseline(scan_result), indent=2) + "\n")
-        print(f"baseline written: {baseline_path} ({len(scan_result['modules'])} modules, {len(scan_result['edges'])} edges)")
+        write_baseline_file(root, scan_result)
         return
 
     if args.churn:
-        churn, coupling = collect_churn(root)
-        scan_result["churn"] = churn
-        scan_result["logical_coupling"] = coupling
+        append_churn_tier(root, scan_result)
 
     if args.json:
         print(json.dumps(scan_result, indent=2))
         return
 
     print_table(scan_result)
-    if args.churn:
-        top = sorted(churn.items(), key=lambda kv: (-kv[1]["revisions"], kv[0]))[:6]
-        print("churn top-6 (interpretive — never gated):")
-        for f, entry in top:
-            k = entry.get("churn_per_kloc")
-            print(f"  {f}: {entry['revisions']} revisions" + (f", {k}/KLOC" if k is not None else ""))
-        if coupling:
-            print("logical coupling (interpretive — never gated):")
-            for c in coupling[:6]:
-                print(f"  {c['files'][0]} ↔ {c['files'][1]}: {c['shared']} shared revisions ({c['pct']:.0%})")
+    print_churn_summary(scan_result)
 
 
 if __name__ == "__main__":

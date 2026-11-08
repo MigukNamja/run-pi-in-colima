@@ -19,19 +19,34 @@ clean_npm_scripts() {
   fi
 }
 
+clean_dockerignore_is_installer_line() {
+  local line="$1"; shift
+  local entry
+  for entry in "$@"; do
+    [[ "$line" == "$entry" ]] && return 0
+  done
+  return 1
+}
+
+clean_dockerignore_strip() {
+  local file="$1" tmp="$2"; shift 2
+  local line installer_line_found=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if clean_dockerignore_is_installer_line "$line" "$@"; then
+      installer_line_found=1
+    else
+      printf '%s\n' "$line" >> "$tmp"
+    fi
+  done < "$file"
+  [[ $installer_line_found -eq 1 ]]
+}
+
 clean_dockerignore() {
   local file="$1"; shift
   [[ -f "$file" ]] || { printf 'absent\n'; return 0; }
-  local tmp line entry keep changed=0
+  local tmp
   tmp="$(mktemp "${TMPDIR:-/tmp}/cleandi.XXXXXX")" || return 1
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    keep=1
-    for entry in "$@"; do
-      if [[ "$line" == "$entry" ]]; then keep=0; changed=1; break; fi
-    done
-    [[ $keep -eq 1 ]] && printf '%s\n' "$line" >> "$tmp"
-  done < "$file"
-  if [[ $changed -eq 0 ]]; then
+  if ! clean_dockerignore_strip "$file" "$tmp" "$@"; then
     rm -f "$tmp"
     printf 'untouched\n'
     return 0

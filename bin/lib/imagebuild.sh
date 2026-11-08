@@ -85,11 +85,9 @@ image_ensure() {
     manifest="$(pi_state_manifest "$df")"
     pi_state_fresh "$pistate" "$manifest" || drifted=1
   fi
-  if [[ "$rebuild" -eq 0 ]] && image_up_to_date "$img" "$hashf" "$h"; then
-    if [[ -z "$pistate" ]] || pi_state_fresh "$pistate" "$manifest"; then
-      printf '==> image %s is up to date — skipping build. (Force a rebuild: rm %s)\n' "$img" "$hashf"
-      return 0
-    fi
+  if image_ensure_skip_build "$img" "$hashf" "$h" "$rebuild" "$pistate" "$manifest"; then
+    printf '==> image %s is up to date — skipping build. (Force a rebuild: rm %s)\n' "$img" "$hashf"
+    return 0
   fi
   force="$rebuild"
   if [[ "$drifted" -eq 1 ]]; then
@@ -99,14 +97,27 @@ image_ensure() {
   fi
   printf '==> Building image %s (dockerfile: %s)…\n' "$img" "$df"
   image_build_maybe_forced "$img" "$force" "$builddf"
-  if [[ -n "${IMAGE_SMOKE:-}" ]]; then
-    declare -F "$IMAGE_SMOKE" >/dev/null 2>&1 \
-      || { printf 'ERROR: IMAGE_SMOKE names no smoke battery: %s\n' "$IMAGE_SMOKE" >&2; exit 1; }
-    "$IMAGE_SMOKE" "$img"
-  fi
+  image_ensure_smoke "$img"
   image_hash_write "$hashf" "$h"
   [[ -z "$pistate" ]] || pi_state_write "$pistate" "$manifest"
   printf '==> wrote %s%s (next run skips the build).\n' "$hashf" "${pistate:+ + $pistate}"
+}
+
+image_ensure_skip_build() {
+  local img="$1" hashf="$2" h="$3" rebuild="$4" pistate="$5" manifest="$6"
+  [[ "$rebuild" -eq 0 ]] || return 1
+  image_up_to_date "$img" "$hashf" "$h" || return 1
+  if [[ -n "$pistate" ]]; then
+    pi_state_fresh "$pistate" "$manifest" || return 1
+  fi
+  return 0
+}
+
+image_ensure_smoke() {
+  [[ -n "${IMAGE_SMOKE:-}" ]] || return 0
+  declare -F "$IMAGE_SMOKE" >/dev/null 2>&1 \
+    || { printf 'ERROR: IMAGE_SMOKE names no smoke battery: %s\n' "$IMAGE_SMOKE" >&2; exit 1; }
+  "$IMAGE_SMOKE" "$1"
 }
 
 pi_state_packages() {

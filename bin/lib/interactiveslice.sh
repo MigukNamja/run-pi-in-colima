@@ -67,37 +67,44 @@ provision_skill_tool() {
 }
 
 # --- 2c-quater) the repo-owned prompt-history.ts + subagent/ pair: provision, then guard ---
-provision_repo_extensions() {
-  local item rel src drift differs
-  for item in prompt-history.ts subagent; do
-    rel="$EXT_DIR/$item"
-    src="$SCRIPT_DIR/../.sandcastle/.pi/extensions/$item"
-    if [[ ! -e "$rel" ]]; then
-      if [[ ! -e "$src" ]]; then
-        warn "the installer checkout has no $item to provision: $src is missing.
+provision_repo_ext_missing() {
+  local item="$1" rel="$2" src="$3"
+  if [[ ! -e "$src" ]]; then
+    warn "the installer checkout has no $item to provision: $src is missing.
       $rel is repo-owned (git-tracked; a host mirror would overwrite it on
       every provisioning run, #374) and the sandbox degrades without it — no
       prompt history retains your last 5 prompts / no subagent tool, agent rows
       fall back to the driving session. Copy $item from the run-pi-in-colima
       checkout into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run
       bin/init-repo.sh."
-      else
-        cp -RL "$src" "$rel"
-        info "Provisioned the repo-owned $item into $rel (from the installer checkout; #374)."
-      fi
-    elif [[ -e "$src" ]]; then
-      drift=""; differs=0
-      if [[ -d "$rel" ]]; then
-        drift="$(diff -rq "$src" "$rel" 2>&1 | tr '\n' ';')" || differs=1
-      else
-        cmp -s "$src" "$rel" || differs=1
-      fi
-      if [[ "$differs" -eq 1 ]]; then
-        warn "$rel differs from the installer's $item copy ($src).${drift:+ Drift: $drift}
+  else
+    cp -RL "$src" "$rel"
+    info "Provisioned the repo-owned $item into $rel (from the installer checkout; #374)."
+  fi
+}
+
+provision_repo_ext_drift() {
+  local src="$1" rel="$2"
+  REPO_EXT_DRIFT=""
+  if [[ -d "$rel" ]]; then
+    REPO_EXT_DRIFT="$(diff -rq "$src" "$rel" 2>&1 | tr '\n' ';')" || return 1
+    return 0
+  fi
+  cmp -s "$src" "$rel"
+}
+
+provision_repo_extensions() {
+  local item rel src
+  for item in prompt-history.ts subagent; do
+    rel="$EXT_DIR/$item"
+    src="$SCRIPT_DIR/../.sandcastle/.pi/extensions/$item"
+    if [[ ! -e "$rel" ]]; then
+      provision_repo_ext_missing "$item" "$rel" "$src"
+    elif [[ -e "$src" ]] && ! provision_repo_ext_drift "$src" "$rel"; then
+      warn "$rel differs from the installer's $item copy ($src).${REPO_EXT_DRIFT:+ Drift: $REPO_EXT_DRIFT}
       Repo-owned by design — expected if you have deliberately customized it;
       a local edit stays. If the difference is unintentional, copy the
       installer's $item over it and re-run bin/init-repo.sh."
-      fi
     fi
   done
 }

@@ -50,9 +50,7 @@ repo_owned_scan() {
   [[ -z "$missing" ]] || warn "repo-owned extensions not packaged (absent from $ext_dir): $missing — provisioning sources them from the installer checkout (#374/#184/#185); the image will run pi without them"
 }
 
-smoke_interactive() {
-  local pi_list_out item NPM_IMG_LIST LOOSE_IMG_LIST REPO_IMG_LIST PI_MD_IMG_LIST PI_MD_SIZES
-  info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
+smoke_interactive_entrypoint() {
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c 'test -x /usr/local/bin/sandcastle-entrypoint.sh && test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json'; then
     info "entrypoint wrapper present, pi config dir writable, config not baked."
@@ -62,11 +60,17 @@ smoke_interactive() {
   Steps: 1) read the probe output above; 2) fix the cause it names in the Dockerfile; 3) re-run bin/init-repo.sh.
   Evidence: the failing probe's full output is printed above."
   fi
+}
+
+smoke_interactive_pi_runs() {
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" --version; then
     info "pi runs inside the image as your UID."
   else
     warn "pi --version failed inside the image — inspect manually before the first TUI run."
   fi
+}
+
+smoke_interactive_config_writable() {
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c 'test -w /home/agent/.pi/agent && test -w /home/agent/.sandcastle-config'; then
     info "pi config dir is writable by the runtime user."
@@ -75,6 +79,9 @@ smoke_interactive() {
   Steps: 1) check the Dockerfile's chown lines for /home/agent/.pi; 2) fix them; 3) re-run bin/init-repo.sh to rebuild.
   Evidence: the write probe's output is printed above."
   fi
+}
+
+smoke_interactive_lists() {
   NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
   loose_packaged_scan
   LOOSE_IMG_LIST=$(printf '%s ' ${LOOSE_PACKAGED[@]+"${LOOSE_PACKAGED[@]}"})
@@ -82,12 +89,16 @@ smoke_interactive() {
   REPO_IMG_LIST=$(printf '%s ' ${REPO_PACKAGED[@]+"${REPO_PACKAGED[@]}"})
   PI_MD_IMG_LIST=""
   PI_MD_SIZES=""
+  local item
   for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
     if [[ -f "$HOME/.pi/agent/$item" ]]; then
       PI_MD_IMG_LIST+="$item "
       PI_MD_SIZES+="$item=$(stat_size "$HOME/.pi/agent/$item") "
     fi
   done
+}
+
+smoke_interactive_extensions() {
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent \
       -e NPM_IMG_LIST="$NPM_IMG_LIST" -e LOOSE_IMG_LIST="$LOOSE_IMG_LIST" \
       -e REPO_IMG_LIST="$REPO_IMG_LIST" \
@@ -127,6 +138,9 @@ smoke_interactive() {
   Steps: 1) read the smoke-test output above; 2) fix the packaging it names; 3) re-run bin/init-repo.sh.
   Evidence: the smoke test's output is printed above."
   fi
+}
+
+smoke_interactive_tailscale() {
   if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$IMAGE" \
       -c '
         set -e
@@ -149,17 +163,30 @@ smoke_interactive() {
   Steps: 1) read the smoke-test output above; 2) fix the tailscale block it names in the Dockerfile; 3) re-run bin/init-repo.sh.
   Evidence: the smoke test's output is printed above."
   fi
-  smoke_stop_path
+}
+
+smoke_interactive_pi_list() {
+  local pi_list_out
   pi_list_out="$(mktemp "${TMPDIR:-/tmp}/init-pi-list.XXXXXX")" || die "mktemp failed — cannot probe the image. Check TMPDIR and disk space, then re-run bin/init-repo.sh."
   if docker run --rm --entrypoint pi --user "$(id -u):$(id -g)" -e HOME=/home/agent -w /home/agent "$IMAGE" list >"$pi_list_out" 2>&1; then
     info "pi list inside the image:"
     sed 's/^/    /' "$pi_list_out" | head -12
-    rm -f "$pi_list_out"
   else
     warn "pi list failed inside the image — extensions may not load; check /home/agent/.pi/agent/settings.json."
-    rm -f "$pi_list_out"
   fi
+  rm -f "$pi_list_out"
+}
 
+smoke_interactive() {
+  info "Smoke test: pi + entrypoint wrapper inside ${IMAGE}…"
+  smoke_interactive_entrypoint
+  smoke_interactive_pi_runs
+  smoke_interactive_config_writable
+  smoke_interactive_lists
+  smoke_interactive_extensions
+  smoke_interactive_tailscale
+  smoke_stop_path
+  smoke_interactive_pi_list
   info "Egress note: the image reaches the copied providers' endpoints at run time using the env keys in $ENV_FILE (loopback addresses were translated to host.docker.internal — see the README's Host prerequisites)."
 }
 
