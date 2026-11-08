@@ -82,27 +82,22 @@ line_sha() {
 }
 
 
-wizard_preconditions() {
-  say "This wizard migrates THIS checkout to ADR-0020 stage 1: the provider"
-  say "keys leave $ENVF and move to the store at $STORE_DIR"
-  say "(0600, outside the repo). models.json is rewritten to proxy shape."
-  say "It refuses rather than guesses on any unexpected state."
-  note ""
+wizard_preconditions_tools() {
   command -v git >/dev/null 2>&1 || die "git not found."
   command -v node >/dev/null 2>&1 || die "node not found — the flip runs the migration tooling through node."
   command -v jq >/dev/null 2>&1 || die "jq not found — the migration tooling needs it."
   [[ -f bin/migrate-proxy-stage1.sh ]] || die "bin/migrate-proxy-stage1.sh not found — run the wizard from the repo root of the flipped checkout."
-  git merge-base --is-ancestor "$HEAD_PIN" HEAD 2>/dev/null \
-    || die "HEAD does not contain $HEAD_PIN — merge PR #339 to main, git pull, re-run. (Override for rehearsals: FLIP_WIZARD_HEAD_PIN.)"
-  good "HEAD contains $HEAD_PIN"
-  [[ -z "$(git status --porcelain --untracked-files=no)" ]] \
-    || die "tracked tree is dirty — an AFK run's end-of-run sync merges into this tree and git refuses a dirty one. Commit or stash (git stash push -m \"flip-334 pre-backup\"), then re-run."
-  good "tracked tree clean"
+}
+
+wizard_preconditions_tracked_state() {
   [[ -f "$ENVF" ]] || die "$ENVF missing — this checkout was never provisioned; run bin/init-repo.sh first (not part of the flip)."
   [[ -f "$MODELSF" ]] || die "$MODELSF missing — provision first (bin/init-repo.sh)."
   git ls-files --error-unmatch "$ENVF" >/dev/null 2>&1 && die "$ENVF is TRACKED — it must be gitignored before the flip; fix the tree, then re-run."
   git ls-files --error-unmatch "$MODELSF" >/dev/null 2>&1 && die "$MODELSF is TRACKED — the flip rewrites it and a tracked rewrite dirties the host main tree. Run bin/init-repo.sh (it untracks it), commit the untracking, then re-run."
   good ".env + models.json are untracked (the flip leaves the tree clean)"
+}
+
+wizard_preconditions_host_agreement() {
   [[ -f "$HOST_MODELS" ]] || die "host pi config $HOST_MODELS missing — the flip cross-checks the staged models.json against it."
   HOST_NAMES="$(derive_provider_names "$HOST_MODELS")" || die "could not parse $HOST_MODELS — fix the host pi config first."
   [[ -n "$HOST_NAMES" ]] || die "no provider key references found in $HOST_MODELS — nothing to migrate; if that is wrong, fix the host config first."
@@ -115,10 +110,31 @@ wizard_preconditions() {
     die "a store already exists at $STORE_DIR but .env still declares:$still — partial migration state. Reconcile by hand (compare .env with the store's provider-keys.env), or move the store aside (mv $STORE_DIR ${STORE_DIR}.stale) and re-run."
   fi
   good "no pre-existing store at $STORE_DIR"
+}
+
+wizard_preconditions_provider_agreement() {
   PROVIDER_NAMES="$(derive_provider_names "$MODELSF")" || die "could not parse $MODELSF — re-provision (bin/init-repo.sh) before flipping."
   [[ -n "$PROVIDER_NAMES" ]] || die "$MODELSF declares no provider key references — nothing to migrate; if that is wrong, re-provision first."
   [[ "$PROVIDER_NAMES" == "$HOST_NAMES" ]] || die "provider key names drifted between $HOST_MODELS ($HOST_NAMES) and $MODELSF ($PROVIDER_NAMES) — re-run bin/init-repo.sh to re-stage, then flip."
   good "provider key names (host config agrees with the staged models.json): $PROVIDER_NAMES"
+}
+
+wizard_preconditions() {
+  say "This wizard migrates THIS checkout to ADR-0020 stage 1: the provider"
+  say "keys leave $ENVF and move to the store at $STORE_DIR"
+  say "(0600, outside the repo). models.json is rewritten to proxy shape."
+  say "It refuses rather than guesses on any unexpected state."
+  note ""
+  wizard_preconditions_tools
+  git merge-base --is-ancestor "$HEAD_PIN" HEAD 2>/dev/null \
+    || die "HEAD does not contain $HEAD_PIN — merge PR #339 to main, git pull, re-run. (Override for rehearsals: FLIP_WIZARD_HEAD_PIN.)"
+  good "HEAD contains $HEAD_PIN"
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]] \
+    || die "tracked tree is dirty — an AFK run's end-of-run sync merges into this tree and git refuses a dirty one. Commit or stash (git stash push -m \"flip-334 pre-backup\"), then re-run."
+  good "tracked tree clean"
+  wizard_preconditions_tracked_state
+  wizard_preconditions_host_agreement
+  wizard_preconditions_provider_agreement
   if [[ "$SKIP_DOCKER" != "1" ]]; then
     command -v docker >/dev/null 2>&1 || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
     docker info >/dev/null 2>&1 || die "docker daemon unreachable — colima start, then re-run."
@@ -181,21 +197,7 @@ wizard_verify_store() {
   good "store permissions hold (dir 0700, key file 0600)"
 }
 
-wizard_source_forwards() {
-  FORWARDS="$STORE_DIR/forwards.env"
-  trap 'rm -f "$FORWARDS.fwtmp"' EXIT
-  source bin/lib/envcheck.sh
-  VOCAB="$(env_forwardable_names .sandcastle/forwards.mjs)" \
-    || die "cannot read the forwardable vocabulary from .sandcastle/forwards.mjs — the de-key move only touches names the vocabulary sanctions; re-provision (bin/init-repo.sh), then paste the output back. Evidence: the extractor's own error is printed above."
-  good "forwardable vocabulary: $VOCAB"
-  valued=""
-  for k in $VOCAB; do
-    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
-    [[ -z "$k_val" ]] || valued="$valued $k"
-  done
-  if [[ -z "$valued" ]] && [[ ! -f "$FORWARDS" ]]; then
-    die "no valued GH_TOKEN/TAILSCALE_AUTHKEY in $ENVF to source the forwards from — paste the value(s) directly into $FORWARDS as NAME=value (0600), then run bin/tui.sh --preflight to verify. Evidence: $ENVF declares no valued line from: $VOCAB."
-  fi
+wizard_forwards_extend() {
   if [[ -n "$valued" ]]; then
     ext_names=""
     for k in $valued; do
@@ -228,6 +230,9 @@ wizard_source_forwards() {
       good "wrote the missing forward(s) into $FORWARDS (0600):$appended"
     fi
   fi
+}
+
+wizard_forwards_supply_notes() {
   if [[ -f "$FORWARDS" ]]; then
     fw_mode="$(fmode "$FORWARDS")"
     [[ "$fw_mode" == "600" ]] || note "forwards.env is not 0600 (got $fw_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
@@ -237,16 +242,48 @@ wizard_source_forwards() {
   fi
 }
 
-wizard_verify_credentials() {
-  for k in $PROVIDER_NAMES; do
-    grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
+wizard_source_forwards() {
+  FORWARDS="$STORE_DIR/forwards.env"
+  trap 'rm -f "$FORWARDS.fwtmp"' EXIT
+  source bin/lib/envcheck.sh
+  VOCAB="$(env_forwardable_names .sandcastle/forwards.mjs)" \
+    || die "cannot read the forwardable vocabulary from .sandcastle/forwards.mjs — the de-key move only touches names the vocabulary sanctions; re-provision (bin/init-repo.sh), then paste the output back. Evidence: the extractor's own error is printed above."
+  good "forwardable vocabulary: $VOCAB"
+  valued=""
+  for k in $VOCAB; do
+    k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
+    [[ -z "$k_val" ]] || valued="$valued $k"
   done
-  good "store holds every derived provider key: $PROVIDER_NAMES"
+  if [[ -z "$valued" ]] && [[ ! -f "$FORWARDS" ]]; then
+    die "no valued GH_TOKEN/TAILSCALE_AUTHKEY in $ENVF to source the forwards from — paste the value(s) directly into $FORWARDS as NAME=value (0600), then run bin/tui.sh --preflight to verify. Evidence: $ENVF declares no valued line from: $VOCAB."
+  fi
+  wizard_forwards_extend
+  wizard_forwards_supply_notes
+}
+
+wizard_credentials_keep_intact() {
   for k in $PRE_KEEP; do
     grep -qE "^${k}=" "$ENVF" || die "$k vanished from .env — stages 2/3 credentials must stay. Restore: cp -p $BACKUP_DIR/env $ENVF, then paste the migrate output back."
     [[ "$(line_sha "$k" "$ENVF")" == "$(line_sha "$k" "$BACKUP_DIR/env")" ]] || die "$k changed in .env — the migrate must only move provider keys. Restore: cp -p $BACKUP_DIR/env $ENVF, then paste the migrate output back."
   done
   good "non-provider credentials byte-identical in .env:$PRE_KEEP"
+}
+
+wizard_credentials_env_clean() {
+  for k in $PROVIDER_NAMES; do
+    grep -qE "^${k}=" "$ENVF" && die "$k is still declared in .env after the migrate — unexpected; paste the migrate output back."
+  done
+  good ".env no longer declares any provider key"
+  [[ "$(sha "$HOST_MODELS")" == "$(sha "$BACKUP_DIR/host-models.json")" ]] || die "host $HOST_MODELS changed during the migrate — it must be read-only input. Restore: cp -p $BACKUP_DIR/host-models.json $HOST_MODELS, then paste the migrate output back."
+  good "host $HOST_MODELS untouched (read-only input, as designed)"
+}
+
+wizard_verify_credentials() {
+  for k in $PROVIDER_NAMES; do
+    grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
+  done
+  good "store holds every derived provider key: $PROVIDER_NAMES"
+  wizard_credentials_keep_intact
   dekeyed=""
   shadowed=""
   for k in $VOCAB; do
@@ -265,12 +302,7 @@ wizard_verify_credentials() {
   for k in $shadowed; do
     warn "$k still carries a value in .env but $FORWARDS does not supply it — the launcher's valued-line gate refuses this state at launch; add ${k}=value to $FORWARDS (0600) or delete the line from .env, then run bin/tui.sh --preflight."
   done
-  for k in $PROVIDER_NAMES; do
-    grep -qE "^${k}=" "$ENVF" && die "$k is still declared in .env after the migrate — unexpected; paste the migrate output back."
-  done
-  good ".env no longer declares any provider key"
-  [[ "$(sha "$HOST_MODELS")" == "$(sha "$BACKUP_DIR/host-models.json")" ]] || die "host $HOST_MODELS changed during the migrate — it must be read-only input. Restore: cp -p $BACKUP_DIR/host-models.json $HOST_MODELS, then paste the migrate output back."
-  good "host $HOST_MODELS untouched (read-only input, as designed)"
+  wizard_credentials_env_clean
 }
 
 wizard_verify_launch_ready() {
