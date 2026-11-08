@@ -196,66 +196,78 @@ function resolveVar(name, ctx) {
   return { ok: true, how: "assignment-map resolved" };
 }
 
-export function traceSite(text, ctx) {
-  const targets = [];
-  const skips = [];
-  const push = (kind, token, ok, how) => targets.push({ kind, token, ok, how });
-
-  for (const m of text.matchAll(URL)) skips.push({ kind: "url", token: m[0] });
-  for (const m of text.matchAll(ISSUE_REF)) skips.push({ kind: "issue-ref", token: m[0] });
-
+function traceVars(text, ctx, targets, skips) {
   for (const re of [VAR_BRACED, VAR_NAMED]) {
     for (const m of text.matchAll(re)) {
       const name = m[1];
       if (RESOLVABLE_VARS.includes(name)) {
         const r = resolveVar(name, ctx);
-        push("var", `$${name}`, r.ok, r.how);
+        targets.push({ kind: "var", token: `$${name}`, ok: r.ok, how: r.how });
       } else if (SKIP_VARS.has(name)) {
         skips.push({ kind: "var-skip", token: `$${name}` });
       } else {
-        push("var", `$${name}`, false, "named var is in neither the resolvable map nor the frozen skip inventory");
+        targets.push({ kind: "var", token: `$${name}`, ok: false, how: "named var is in neither the resolvable map nor the frozen skip inventory" });
       }
     }
   }
   for (const m of text.matchAll(VAR_SHELL)) skips.push({ kind: "var-shell", token: `$${m[1]}` });
+}
 
+function tracePaths(text, ctx, targets, skips) {
   for (const m of text.matchAll(HOST_PATH)) {
-    push("host-path", m[1], ctx.prereqText.includes(m[1].slice(1)), "host path must be documented in README " + README_HEADING);
+    targets.push({ kind: "host-path", token: m[1], ok: ctx.prereqText.includes(m[1].slice(1)), how: "host path must be documented in README " + README_HEADING });
   }
   for (const m of text.matchAll(NAMESPACE)) skips.push({ kind: "namespace", token: m[1] });
   for (const m of text.matchAll(REPO_PATH)) {
     const p = stripTrailingDots(m[1]);
-    push("repo-path", p, existsSync(join(ctx.repoRoot, p)), "repo-relative path must exist");
+    targets.push({ kind: "repo-path", token: p, ok: existsSync(join(ctx.repoRoot, p)), how: "repo-relative path must exist" });
   }
   for (const m of text.matchAll(ABS_PATH)) skips.push({ kind: "path-absolute", token: stripTrailingDots(m[1]) });
+}
 
+function traceFlags(text, ctx, targets, skips) {
   for (const m of text.matchAll(FLAG)) {
     const flag = m[1];
     if (flag.startsWith("--")) {
       const bare = flag.slice(2);
       if (ctx.flagSets.accepted.has(flag) || ctx.flagSets.removed.has(flag)) {
-        push("flag", flag, true, ctx.flagSets.removed.has(flag) ? "removed-of-record" : "installer-accepted");
+        targets.push({ kind: "flag", token: flag, ok: true, how: ctx.flagSets.removed.has(flag) ? "removed-of-record" : "installer-accepted" });
       } else if (EXTERNAL_LONG_FLAGS.has(bare)) {
         skips.push({ kind: "flag-external", token: flag });
       } else {
-        push("flag", flag, false, "long flag is neither installer-accepted, removed-of-record, nor known external surface");
+        targets.push({ kind: "flag", token: flag, ok: false, how: "long flag is neither installer-accepted, removed-of-record, nor known external surface" });
       }
     } else {
       skips.push({ kind: "flag-external", token: flag });
     }
   }
+}
 
+function traceDocs(text, ctx, targets) {
   const nf = text.match(TOOL_NOTFOUND);
-  if (nf) push("tool", nf[1], ctx.prereqText.includes(nf[1]), "tool must be documented in README " + README_HEADING);
+  if (nf) targets.push({ kind: "tool", token: nf[1], ok: ctx.prereqText.includes(nf[1]), how: "tool must be documented in README " + README_HEADING });
   for (const m of text.matchAll(TOOL_HEAD)) {
-    push("tool", m[1], ctx.prereqText.includes(m[1]), "tool must be documented in README " + README_HEADING);
+    targets.push({ kind: "tool", token: m[1], ok: ctx.prereqText.includes(m[1]), how: "tool must be documented in README " + README_HEADING });
   }
   for (const m of text.matchAll(README_ANCHOR)) {
-    push("readme-anchor", m[1], ctx.headings.some((h) => normPhrase(h).includes(normPhrase(m[1]))), "phrase must appear in a live `^#+` README heading");
+    targets.push({ kind: "readme-anchor", token: m[1], ok: ctx.headings.some((h) => normPhrase(h).includes(normPhrase(m[1]))), how: "phrase must appear in a live `^#+` README heading" });
   }
   for (const m of text.matchAll(GLOSSARY_REF)) {
-    push("glossary", m[1], glossaryHas(m[1], ctx.glossaryText), "**term** paragraph must exist in GLOSSARY");
+    targets.push({ kind: "glossary", token: m[1], ok: glossaryHas(m[1], ctx.glossaryText), how: "**term** paragraph must exist in GLOSSARY" });
   }
+}
+
+export function traceSite(text, ctx) {
+  const targets = [];
+  const skips = [];
+
+  for (const m of text.matchAll(URL)) skips.push({ kind: "url", token: m[0] });
+  for (const m of text.matchAll(ISSUE_REF)) skips.push({ kind: "issue-ref", token: m[0] });
+
+  traceVars(text, ctx, targets, skips);
+  tracePaths(text, ctx, targets, skips);
+  traceFlags(text, ctx, targets, skips);
+  traceDocs(text, ctx, targets);
 
   return { ok: targets.every((t) => t.ok), targets, skips };
 }
