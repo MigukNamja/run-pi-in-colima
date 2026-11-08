@@ -21,6 +21,26 @@ export function extractFencedBlocks(text: string): string[] {
 	return blocks.filter((b) => b.trim().length > 0);
 }
 
+function copycodeMessageText(e: { type?: string; message?: { role?: string; content?: unknown } }): string {
+	if (e.type !== "message" || e.message?.role !== "assistant") return "";
+	const c = e.message.content;
+	if (Array.isArray(c)) {
+		return c
+			.filter((b) => (b as { type?: string })?.type === "text")
+			.map((b) => String((b as { text?: string })?.text ?? ""))
+			.join("\n");
+	}
+	return typeof c === "string" ? c : "";
+}
+
+function collectBlocksNewestFirst(entries: Array<{ type?: string; message?: { role?: string; content?: unknown } }>): string[] {
+	const blocks: string[] = [];
+	for (let i = entries.length - 1; i >= 0; i--) {
+		blocks.push(...extractFencedBlocks(copycodeMessageText(entries[i])).reverse());
+	}
+	return blocks;
+}
+
 export default function (pi: ExtensionAPI) {
 	if (typeof copyToClipboard !== "function") {
 		throw new Error(
@@ -36,22 +56,7 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify("Usage: /copycode [n] — n = 1 copies the newest block", "warning");
 				return;
 			}
-			const blocks: string[] = [];
-			const entries = ctx.sessionManager.getBranch();
-			for (let i = entries.length - 1; i >= 0; i--) {
-				const e = entries[i] as { type?: string; message?: { role?: string; content?: unknown } };
-				if (e.type !== "message" || e.message?.role !== "assistant") continue;
-				const c = e.message.content;
-				const text = Array.isArray(c)
-					? c
-							.filter((b) => (b as { type?: string })?.type === "text")
-							.map((b) => String((b as { text?: string })?.text ?? ""))
-							.join("\n")
-					: typeof c === "string"
-						? c
-						: "";
-				blocks.push(...extractFencedBlocks(text).reverse());
-			}
+			const blocks = collectBlocksNewestFirst(ctx.sessionManager.getBranch());
 			const block = blocks[n - 1];
 			if (!block) {
 				ctx.ui.notify(
