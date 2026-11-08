@@ -4459,6 +4459,16 @@
       "upstreamBlob": "97e2c2fd3f0e7f0507f92987c71920e3c39dc234",
       "sha256": "b601e2d2df4f8174887dd3db7a34c120d2f96a80a2c06f1fad8d82a28bce2175",
       "bytes": 1112
+    },
+    "LICENSE.cezar": {
+      "upstreamBlob": "e5db241ddbfc259d70ae819a3c197ed5d00c8fbf",
+      "sha256": "c6c4c089b779805a55c366425aa1ced859908219f735fcd09a5dcdb9399fdcf5",
+      "bytes": 1071
+    },
+    "public/icon.svg": {
+      "upstreamBlob": "a8f4927dc11208b7eca684af107ea5b3b6142149",
+      "sha256": "958c52c38ac2bfd1fcf08f2c1e9ee7ec41c5ec50dfd3ddd026d4995981991fa1",
+      "bytes": 563
     }
   },
   "upstream": {

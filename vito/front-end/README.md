@@ -41,7 +41,8 @@ beyond `localStorage` view preferences.
 | `npm run dev` | vite dev server, `/api` proxied to `VITO_API_PORT` (default 4399) | serving |
 | `npm run build` | production bundle into `dist/` | written |
 | `npm run typecheck` | `tsc --noEmit` over `src/` + `test/` | zero errors |
-| `npm test` | vitest over `test/` only | all pass |
+| `npm test` | vitest over `test/` only — including `check-vendor`, which re-hashes every vendored file against `vendor-manifest.json` | all pass |
+| `npm run check:vendor` | the same integrity check on its own: digests, file set, the declared hand edits | zero problems |
 
 **`server/stub.mjs`** — the fixture server. Zero dependencies, index-driven:
 `server/fixtures/index.json` is the only routing authority, and an unmatched
@@ -75,10 +76,14 @@ hand-edited.
 
 ## Invariants
 
-1. **Every vendored file traces to one commit.** `vendor-manifest.json` carries,
-   per file, the upstream git blob sha *and* the sha256 of the bytes committed
-   here; the three hand edits are named individually. A file whose digest is
-   neither the upstream blob nor a comment-stripped version of it is a bug.
+1. **Every vendored file traces to one commit, and something checks it.**
+   `vendor-manifest.json` carries, per file, the upstream git blob sha *and* the
+   sha256 of the bytes committed here; the three hand edits are named
+   individually. `scripts/check-vendor.mjs` — run by `npm test` and available as
+   `npm run check:vendor` — recomputes every digest, fails on a vendored file the
+   manifest does not know, fails on a manifest entry whose file is gone, and
+   fails if the hand-edit set grows past the three declared paths. The upstream
+   side needs a clone; that is the importer recipe, not this check.
 2. **Upstream's tests are reference, not coverage.** All 370 vendored
    `*.test.ts(x)` files are kept unchanged so a future update can diff against
    them, and none of them runs here: they exercise cezar's own server, and 20
@@ -116,5 +121,5 @@ hand-edited.
 - [`src/api-client/`](src/api-client) — the typed client and its URL scoping.
 - [`server/`](server) — the fixture stub; [`server/fixtures/index.json`](server/fixtures/index.json) is the route table of record.
 - [`test/`](test) — the coverage that runs: the stub's routing, path safety and method fallback, and the client's `unwrap`/error seam.
-- [`scripts/`](scripts) — the corpus capture and the owner-run UI smoke.
+- [`scripts/`](scripts) — the vendor integrity check, the corpus capture, and the owner-run UI smoke.
 - [`../../vito/STORY.md`](../../vito/STORY.md) — where this folder sits in Vito and what it is for.

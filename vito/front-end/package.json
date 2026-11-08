@@ -1,7 +1,7 @@
 {
   "name": "vito-front-end",
   "version": "0.1.0",
-  "description": "The Vito table — the cockpit SPA over the vito API, vendored from open-mercato/cezar (see vendor-manifest.json and NOTICE).",
+  "description": "The Vito table \u2014 the cockpit SPA over the vito API, vendored from open-mercato/cezar (see vendor-manifest.json and NOTICE).",
   "license": "SEE LICENSE.cezar AND NOTICE",
   "private": true,
   "type": "module",
@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:vendor": "node scripts/check-vendor.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.1",
