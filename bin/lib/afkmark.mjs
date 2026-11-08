@@ -14,25 +14,36 @@ function emit(buf) {
   }
 }
 
-function walk(buf, s) {
-  const n = buf.length;
+const FIXED_STEPS = [
+  { need: [1, 2], matches: (buf, s) => buf[s + 1] === 0x46, fail: 1 },
+  { need: [], matches: (buf, s) => buf[s + 2] === 0x4b, fail: 2 },
+  { need: [3, 4, 5], matches: (buf, s) => buf[s + 3] === 0xe2 && TAILS.has(buf[s + 4] * 256 + buf[s + 5]), fail: 3 },
+  { need: [6], matches: (buf, s) => buf[s + 6] === 0x20, fail: 6 },
+  { need: [7], matches: (buf, s) => buf[s + 7] === 0x23, fail: 7 },
+];
+
+function walkFixed(buf, s, n) {
   const at = (k) => (s + k < n ? buf[s + k] : -1);
-  if (at(1) === -1 || at(2) === -1) return { kind: "pending" };
-  if (buf[s + 1] !== 0x46) return { kind: "fail", fail: s + 1 };
-  if (buf[s + 2] !== 0x4b) return { kind: "fail", fail: s + 2 };
-  if (at(3) === -1 || at(4) === -1 || at(5) === -1) return { kind: "pending" };
-  if (buf[s + 3] !== 0xe2 || !TAILS.has(buf[s + 4] * 256 + buf[s + 5]))
-    return { kind: "fail", fail: s + 3 };
-  if (at(6) === -1) return { kind: "pending" };
-  if (buf[s + 6] !== 0x20) return { kind: "fail", fail: s + 6 };
-  if (at(7) === -1) return { kind: "pending" };
-  if (buf[s + 7] !== 0x23) return { kind: "fail", fail: s + 7 };
+  for (const step of FIXED_STEPS) {
+    if (step.need.some((k) => at(k) === -1)) return { kind: "pending" };
+    if (!step.matches(buf, s)) return { kind: "fail", fail: s + step.fail };
+  }
+  return null;
+}
+
+function walkDigits(buf, s, n) {
   let j = s + 8;
   let digits = 0;
   while (j < n && buf[j] >= 0x30 && buf[j] <= 0x39) { j += 1; digits += 1; }
   if (digits === 0) return j >= n ? { kind: "pending" } : { kind: "fail", fail: j };
   if (j >= n) return { kind: "pending" };
   return { kind: "complete", term: j };
+}
+
+function walk(buf, s) {
+  const fixed = walkFixed(buf, s, buf.length);
+  if (fixed) return fixed;
+  return walkDigits(buf, s, buf.length);
 }
 
 function handle(chunk) {
