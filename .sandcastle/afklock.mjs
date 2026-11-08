@@ -91,77 +91,7 @@ export function refusalMessage({ lockDir, holder, ageMs, staleMs }) {
   return `AFK run refused: ${lockDir} exists but its holder is unreadable (held for ${formatDuration(ageMs)}). ${tail}`;
 }
 
-export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAULT, staleMs = STALE_MS_DEFAULT, now = new Date() } = {}) {
-  const startedAt = now instanceof Date ? now : new Date(now);
-  const tryMkdir = () => {
-    try {
-      mkdirSync(lockDir);
-      return true;
-    } catch (e) {
-      if (e?.code === "EEXIST") return false;
-      throw e;
-    }
-  };
-
-  for (let round = 0; round < 2; round++) {
-    if (tryMkdir()) {
-      const holder = {
-        hostname: hostname(),
-        started: startedAt.toISOString(),
-        head: repoDir ? currentHead(repoDir) : "",
-        pid: process.pid,
-      };
-      writeFileSync(join(lockDir, HOLDER_FILE), JSON.stringify(holder) + "\n");
-      const stopHeartbeat = startHeartbeat(lockDir, heartbeatMs);
-      let released = false;
-      const release = () => {
-        if (released) return;
-        released = true;
-        stopHeartbeat();
-        try {
-          const taken = takeDir(lockDir, "release");
-          if (!taken) return;
-          const cur = readHolder(taken);
-          if (cur && cur.pid === holder.pid && cur.started === holder.started) {
-            rmSync(taken, { recursive: true, force: true });
-            return;
-          }
-          try {
-            renameSync(taken, lockDir);
-          } catch {
-          }
-        } catch {
-        }
-      };
-      return { acquired: true, holder, release };
-    }
-    const ageMs = lockAgeMs(lockDir, startedAt.getTime());
-    if (ageMs >= staleMs) {
-      const aside = takeDir(lockDir, "stale");
-      if (aside) {
-        const previous = readHolder(aside);
-        try {
-          rmSync(aside, { recursive: true, force: true });
-        } catch {
-        }
-        try {
-          writeFileSync(
-            lockDir + NOTE_SUFFIX,
-            JSON.stringify({ takenOverAt: new Date(startedAt.getTime()).toISOString(), previousHolder: previous }, null, 2) + "\n",
-          );
-        } catch {
-        }
-      }
-      continue;
-    }
-    const holder = readHolder(lockDir);
-    return {
-      acquired: false,
-      holder,
-      ageMs,
-      message: refusalMessage({ lockDir, holder, ageMs, staleMs }),
-    };
-  }
+function acquireRefusal(lockDir, startedAt, staleMs) {
   const holder = readHolder(lockDir);
   const ageMs = lockAgeMs(lockDir, startedAt.getTime());
   return {
@@ -170,6 +100,76 @@ export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAU
     ageMs,
     message: refusalMessage({ lockDir, holder, ageMs, staleMs }),
   };
+}
+
+function acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt) {
+  try {
+    mkdirSync(lockDir);
+  } catch (e) {
+    if (e?.code === "EEXIST") return null;
+    throw e;
+  }
+  const holder = {
+    hostname: hostname(),
+    started: startedAt.toISOString(),
+    head: repoDir ? currentHead(repoDir) : "",
+    pid: process.pid,
+  };
+  writeFileSync(join(lockDir, HOLDER_FILE), JSON.stringify(holder) + "\n");
+  const stopHeartbeat = startHeartbeat(lockDir, heartbeatMs);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    stopHeartbeat();
+    try {
+      const taken = takeDir(lockDir, "release");
+      if (!taken) return;
+      const cur = readHolder(taken);
+      if (cur && cur.pid === holder.pid && cur.started === holder.started) {
+        rmSync(taken, { recursive: true, force: true });
+        return;
+      }
+      try {
+        renameSync(taken, lockDir);
+      } catch {
+      }
+    } catch {
+    }
+  };
+  return { acquired: true, holder, release };
+}
+
+function acquireStaleTake(lockDir, startedAt) {
+  const aside = takeDir(lockDir, "stale");
+  if (!aside) return;
+  const previous = readHolder(aside);
+  try {
+    rmSync(aside, { recursive: true, force: true });
+  } catch {
+  }
+  try {
+    writeFileSync(
+      lockDir + NOTE_SUFFIX,
+      JSON.stringify({ takenOverAt: new Date(startedAt.getTime()).toISOString(), previousHolder: previous }, null, 2) + "\n",
+    );
+  } catch {
+  }
+}
+
+export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAULT, staleMs = STALE_MS_DEFAULT, now = new Date() } = {}) {
+  const startedAt = now instanceof Date ? now : new Date(now);
+  for (let round = 0; round < 2; round++) {
+    const fresh = acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt);
+    if (fresh) return fresh;
+    const ageMs = lockAgeMs(lockDir, startedAt.getTime());
+    if (ageMs >= staleMs) {
+      acquireStaleTake(lockDir, startedAt);
+      continue;
+    }
+    return acquireRefusal(lockDir, startedAt, staleMs);
+  }
+  return acquireRefusal(lockDir, startedAt, staleMs);
 }
 
 export function installTrapCleanup(release) {
