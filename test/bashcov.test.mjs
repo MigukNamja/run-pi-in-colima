@@ -10,7 +10,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const TOOL = resolve(ROOT, "test", "lib", "bashcov.sh");
 const SELECT = resolve(ROOT, "test", "lib", "bashcov-select.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
-const HUMANTMP = resolve(ROOT, "bin", "lib", "humantmp.sh");
+const DOCTOR = resolve(ROOT, "bin", "afk-doctor.sh");
 
 function resolveBash() {
   const candidates = [process.env.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"];
@@ -208,7 +208,7 @@ test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows s
     assert.match(legend, /tracer-blind/, "the legend names the tracer-blind set");
     assert.match(legend, /these tests spawn bash in a way the tracer does not reliably observe/, "the claim is mechanism-scoped, never 'cannot see' or 'unmeasured'");
     assert.match(legend, /test\/libcoveragemap\.test\.mjs/, "the legend points to the coverage map for the per-module why");
-    const blind = lines.find((l) => l.startsWith("bin/lib/humantmp.sh"));
+    const blind = lines.find((l) => l.startsWith("bin/afk-doctor.sh"));
     assert.ok(blind, "a listed module's row is present");
     assert.ok(blind.trim().endsWith("*"), `a listed row is marked even where it shows 0%: ${JSON.stringify(blind)}`);
     const plain = lines.find((l) => l.startsWith("bin/lib/afkslice.sh"));
@@ -222,11 +222,11 @@ test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows s
 test("#317 the marker marks the mechanism, not the number — a listed module tracing non-zero stays marked", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
-    const r = run(out, ["bash", "-c", `source ${JSON.stringify(HUMANTMP)}`]);
-    const row = r.stdout.split("\n").find((l) => l.startsWith("bin/lib/humantmp.sh"));
+    const r = run(out, ["bash", DOCTOR, "--help"]);
+    const row = r.stdout.split("\n").find((l) => /^bin\/afk-doctor\.sh\s+\d+\/\d+/.test(l));
     assert.ok(row, "the listed module's row is present");
     const cov = Number(row.trim().split(/\s+/)[1].split("/")[0]);
-    assert.ok(cov > 0, `sourcing humantmp.sh traces (got ${cov})`);
+    assert.ok(cov > 0, `running the listed module traces (got ${cov})`);
     assert.ok(row.trim().endsWith("*"), `a listed non-zero row stays marked: ${JSON.stringify(row)}`);
   } finally {
     rmSync(out, { recursive: true, force: true });

@@ -16,6 +16,9 @@ done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
+mkdir -p "$OUT" || die "cannot create --out directory: $OUT"
+OUT="$(cd "$OUT" && pwd)" || die "cannot resolve --out to an absolute path: $OUT"
+
 source "$ROOT/test/lib/bashcov-select.sh"
 
 CANDIDATES=("${BASHCOV_BASH:-}" /bin/bash /usr/bin/bash /usr/local/bin/bash /opt/homebrew/bin/bash)
@@ -119,7 +122,7 @@ cut -f1 "$NORM_PAIRS" | sort -u >"$FILES_WITH_HITS"
 find "$ROOT/bin" -name '*.sh' -type f | sed "s|^$ROOT/||" | sort >"$TRACE_DIR/allbin.tmp"
 sort -u "$FILES_WITH_HITS" "$TRACE_DIR/allbin.tmp" -o "$TRACE_DIR/measured.tmp"
 
-TRACER_BLIND_FILES="bin/afk-doctor.sh bin/lib/afklogrotate.sh bin/lib/afkreport.sh bin/lib/afkrunlog.sh bin/lib/humantmp.sh bin/lib/imagebuild.sh bin/lib/interactivebuild.sh"
+TRACER_BLIND_FILES="bin/afk-doctor.sh"
 
 TABLE="$TRACE_DIR/table.tmp"
 : >"$TABLE"
