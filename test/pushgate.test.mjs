@@ -7,19 +7,24 @@
  * the check up afterwards. These tests drive the hook as git does, through
  * stdin, over a throwaway repo with stub tools, so the assertions are about
  * which steps run, in which order, and what a human is told when one refuses.
+ * The fixture's PATH is sanitised to the stub bin plus the directory of the
+ * node running the test (#463): the comment step invokes bare node, so the
+ * interpreter under test must be the one the gate finds, wherever the host
+ * keeps it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
+const NODE_BIN = dirname(process.execPath);
 const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
 const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
 
@@ -72,18 +77,22 @@ function withRepo(fn) {
   }
 }
 
+function pushEnv(repo, extra = {}) {
+  return {
+    ...process.env,
+    HOME: repo.home,
+    PATH: `${repo.bin}:${NODE_BIN}:/usr/local/bin:/usr/bin:/bin`,
+    FAKE_CALLS: repo.calls,
+    ...extra,
+  };
+}
+
 function push(repo, stdin = "", env = {}) {
   const r = spawnSync(BASH, [join(repo.dir, ".githooks", "pre-push")], {
     cwd: repo.dir,
     encoding: "utf8",
     input: stdin,
-    env: {
-      ...process.env,
-      HOME: repo.home,
-      PATH: `${repo.bin}:/usr/local/bin:/usr/bin:/bin`,
-      FAKE_CALLS: repo.calls,
-      ...env,
-    },
+    env: pushEnv(repo, env),
   });
   const out = `${r.stdout || ""}${r.stderr || ""}`;
   const calls = (() => {
@@ -108,6 +117,22 @@ test("#416: a clean push runs the comment gate, the secret scan and complexity, 
     assert.match(r.calls, /gitleaks git --redact --log-opts origin\/main\.\.HEAD \./, "the scan covers exactly the pushed range");
     assert.match(r.calls, /npm run --silent complexity/, "the baseline gate runs");
     assert.match(r.out, /repowise-gate: skipped/, "the shape ratchet stays advisory about environment");
+  });
+});
+
+test("#463: the pre-push env resolves node to the same binary the test runs under", () => {
+  withRepo((repo) => {
+    const r = spawnSync(BASH, ["-c", "command -v node"], {
+      cwd: repo.dir,
+      encoding: "utf8",
+      env: pushEnv(repo),
+    });
+    assert.equal(r.status, 0, `node must resolve on the gate's PATH, got: ${r.stderr}`);
+    assert.equal(
+      realpathSync(r.stdout.trim()),
+      realpathSync(process.execPath),
+      "the comment gate must run the interpreter driving this test, not a host fallback",
+    );
   });
 });
 
