@@ -42,6 +42,7 @@ docs/specs/*.html
 /coverage
 vito/front-end/dist
 vito/front-end/server/unmatched.log
+vito/orchestrator/.runs
 
 
 # node_modules is the original incident (#351): an offline-validation worktree

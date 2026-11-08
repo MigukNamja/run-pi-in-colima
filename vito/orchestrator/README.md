@@ -1,0 +1,72 @@
+# orchestrator
+
+The consigliere (map service 7): the only part of Vito that makes the factory move. P1 is
+**spawn-one** — one task = one worktree + one sandbox + one `pi --mode json` session, with the
+container identity owned by the creator (STORY §4.3, H1: the registry is written by whoever
+creates the container, never discovered by guessing). This slice is a CLI prototype; queue,
+concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
+
+## What crosses the seam
+
+- **one run directory** — `vito/orchestrator/.runs/<runId>/` (machine-local, gitignored):
+  `record.json` (the run record), `events.ndjson` (the append-only event capture),
+  `session.jsonl` (copy of the pi session file, when pi produced one). The record is the
+  orchestration state; the event log is raw evidence; the session copy is conversation state.
+- **container identity** — the creator's choice, stamped onto `docker run`: the deterministic
+  name `vito-<runId>` (for humans and `docker` commands) and the labels `vito.run-id=<runId>`
+  (the identity of record, queryable: `docker ps -a --filter label=vito.run-id=<runId>`),
+  `vito.task`, `vito.created-at`. A stale container holding the deterministic name is refused,
+  never reused; the label, not the name, says who a container belongs to.
+- **the branch** — `vito/<runId>`, created by the spawn against the repo HEAD, checked out into
+  the worktree sandcastle makes. A second spawn claiming an already-recorded branch refuses
+  instead of clobbering.
+
+## Interface
+
+`spawn-one.mjs` is the CLI entry; the three `src/` modules carry the contracts:
+
+- `src/run-record.mjs` — the run record: vocabulary (`queued|running|waiting|review|done|failed|cancelled`),
+  the legal-transition table (queued→running/cancelled; running/waiting/review→everything
+  terminal; terminal states are final; `startedAt` set on running, `closedAt` on first terminal),
+  `createRunRecord` (creator-stamped container identity inside the record), the atomic write
+  (`.tmp` + rename, no torn reads, no tmp residue), and `claimBranch` (the refuse-don't-clobber
+  check). `makeRunId` produces `<UTC stamp>-<hex4>` — docker-name-safe, time-sortable.
+- `src/events.mjs` — the event log: one JSON object per line, `{"seq":<n>,"line":"<raw pi JSONL>"}`.
+  `seq` is monotonic from 1 and survives a reopen (a torn final line — a crash mid-write — is
+  truncated at the last complete line on open, so the sequence can never fork). A corrupt
+  *complete* line fails loud; a torn *final* line is ignored on read.
+- `src/provider.mjs` — the seam that owns container identity: `vitoDocker({ runId, … })` returns
+  `{ provider, containerName, labels, stop }` where `provider` is a
+  `createBindMountSandboxProvider` whose `create` runs the docker duties the vendored SDK does
+  unexported (tilde/relative path resolution, file-mount parent creation as root, uid/gid
+  defaulting to the host user, SELinux `z`, image-uid pre-flight, shutdown-registry
+  `docker rm -f`) plus what the SDK does not allow: creator-chosen `--name` and `--label`s.
+  The label-first identity is queryable without the run directory; the name is deterministic
+  per run. `stop` is the keep-container-on-success path (`spawn-one` without `--close`).
+- `spawn-one.mjs` — the orchestration: parse args → claim branch → write `record.json`
+  (queued) → running → create provider + sandbox (real worktree under
+  `.sandcastle/worktrees/vito-<runId>`) → `pi -p --mode json --model <ref>` with the task on
+  stdin and `onLine` appending every raw line to `events.ndjson` (session id extracted from the
+  `{"type":"session","id":…}` line) → copy the newest session file → done/failed by pi's exit
+  code → with `--close` close the sandbox (dirty worktree preserved, clean removed) and keep the
+  record, else stop the container and keep both. Every record write is atomic; the record on
+  disk when the agent starts already carries status running + the worktree + container name.
+  Failure anywhere lands the record in `failed` with the reason before exit.
+
+Tests: `test/*.test.mjs` (node:test, zero new deps), wired into the root `npm test` glob. The
+orchestration suite drives the real `createSandbox` through its official `_test` seam
+(`buildSandbox` + `bindMountHandle`) against a temp git repo — the fake handle is the only mock.
+
+## Running it (host with docker)
+
+```
+node vito/orchestrator/spawn-one.mjs "do the thing"            # container kept, worktree kept
+node vito/orchestrator/spawn-one.mjs "do the thing" --close    # sandbox closed after the run
+node vito/orchestrator/spawn-one.mjs "task" --model greenpt/glm-5.3-flash:medium --no-proxy
+```
+
+Success signal: the run directory printed first (`record:`/`events:` lines), then the final
+record JSON on stdout with status `done` or `failed`; `docker ps -a
+--filter label=vito.run-id=<runId>` shows exactly one container while it runs (and after, unless
+`--close`). `VITO_MODEL` / `VITO_IMAGE` override the defaults. Credential-proxy wiring follows
+`.sandcastle/main.mts` (`startProxyLifecycle` + config mounts); `--no-proxy` skips it.

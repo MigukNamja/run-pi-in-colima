@@ -1,0 +1,131 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const RUN_STATUSES = ["queued", "running", "waiting", "review", "done", "failed", "cancelled"];
+
+export const STATUS_TRANSITIONS = {
+  queued: ["running", "cancelled"],
+  running: ["waiting", "review", "done", "failed", "cancelled"],
+  waiting: ["running", "review", "done", "failed", "cancelled"],
+  review: ["running", "done", "failed", "cancelled"],
+  done: [],
+  failed: [],
+  cancelled: [],
+};
+
+export class IllegalTransitionError extends Error {}
+
+export class BranchClaimError extends Error {}
+
+export function makeRunId(now = new Date(), rand = Math.random) {
+  const pad = (n, w) => String(n).padStart(w, "0");
+  const stamp = [
+    String(now.getUTCFullYear()).padStart(4, "0"),
+    pad(now.getUTCMonth() + 1, 2),
+    pad(now.getUTCDate(), 2),
+    "-",
+    pad(now.getUTCHours(), 2),
+    pad(now.getUTCMinutes(), 2),
+    pad(now.getUTCSeconds(), 2),
+  ].join("");
+  const suffix = Math.floor(rand() * 0xffff)
+    .toString(16)
+    .padStart(4, "0");
+  return `${stamp}-${suffix}`;
+}
+
+export function branchForRun(runId) {
+  return `vito/${runId}`;
+}
+
+export function containerNameForRun(runId) {
+  return `vito-${runId}`;
+}
+
+export function createRunRecord({ runId, task, createdAt = new Date().toISOString() }) {
+  return {
+    id: runId,
+    status: "queued",
+    task,
+    branch: branchForRun(runId),
+    worktree: null,
+    container: {
+      name: containerNameForRun(runId),
+      labels: {
+        "vito.run-id": String(runId),
+        "vito.task": String(task),
+        "vito.created-at": String(createdAt),
+      },
+    },
+    session: null,
+    sessionId: null,
+    exitCode: null,
+    exitReason: null,
+    createdAt,
+    startedAt: null,
+    closedAt: null,
+    updatedAt: createdAt,
+  };
+}
+
+export function runRecordPath(runsDir, runId) {
+  return join(runsDir, runId, "record.json");
+}
+
+export function writeRunRecord(runsDir, record) {
+  const dir = join(runsDir, record.id);
+  mkdirSync(dir, { recursive: true });
+  const file = runRecordPath(runsDir, record.id);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify(record, null, 2) + "\n");
+  renameSync(tmp, file);
+  return file;
+}
+
+export function readRunRecord(runsDir, runId) {
+  return JSON.parse(readFileSync(runRecordPath(runsDir, runId), "utf8"));
+}
+
+export function transitionRunRecord(record, status, patch = {}) {
+  if (!RUN_STATUSES.includes(status)) {
+    throw new IllegalTransitionError(`unknown status '${status}' (vocabulary: ${RUN_STATUSES.join(", ")})`);
+  }
+  const allowed = STATUS_TRANSITIONS[record.status] ?? [];
+  if (!allowed.includes(status)) {
+    throw new IllegalTransitionError(
+      `illegal transition ${record.status} → ${status} for run '${record.id}' (allowed: ${allowed.join(", ") || "none"})`,
+    );
+  }
+  const now = new Date().toISOString();
+  const next = { ...record, ...patch, status, updatedAt: now };
+  if (status === "running" && !next.startedAt) {
+    next.startedAt = now;
+  }
+  if (["done", "failed", "cancelled"].includes(status) && !next.closedAt) {
+    next.closedAt = now;
+  }
+  return next;
+}
+
+export function listRunIds(runsDir) {
+  if (!existsSync(runsDir)) return [];
+  return readdirSync(runsDir).filter((entry) => existsSync(runRecordPath(runsDir, entry)));
+}
+
+export function findRunByBranch(runsDir, branch) {
+  for (const id of listRunIds(runsDir)) {
+    const record = readRunRecord(runsDir, id);
+    if (record.branch === branch) return record;
+  }
+  return null;
+}
+
+export function claimBranch(runsDir, branch) {
+  const existing = findRunByBranch(runsDir, branch);
+  if (existing) {
+    throw new BranchClaimError(
+      `branch '${branch}' is already claimed by run '${existing.id}' (status ${existing.status}) — refusing to clobber`,
+    );
+  }
+  return null;
+}

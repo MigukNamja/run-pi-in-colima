@@ -1,0 +1,221 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { vitoDocker, buildDockerRunArgs, processFileMountParents, resolveUserMounts } from "../src/provider.mjs";
+
+function fakeRunDocker(log, responses = {}) {
+  return async (args) => {
+    log.push(args);
+    const key = args[0];
+    if (key === "ps") return responses.ps ?? "";
+    if (key === "image") return responses.image ?? "";
+    if (key === "run") return responses.run ?? "abc123deadbeef";
+    if (responses.throwOn === key) throw new Error(responses.throwMessage ?? `docker ${key} failed`);
+    return "";
+  };
+}
+
+const CREATE_OPTIONS = {
+  worktreePath: "/repo/.sandcastle/worktrees/vito-run1",
+  hostRepoPath: "/repo",
+  mounts: [{ hostPath: "/repo/.sandcastle/worktrees/vito-run1", sandboxPath: "/home/agent/workspace" }],
+  env: { PI_CODING_AGENT_SESSION_DIR: "/home/agent/workspace/.sandcastle/pi-sessions" },
+};
+
+function runArgsOf(log) {
+  return log.find((args) => args[0] === "run");
+}
+
+function flagValue(args, flag) {
+  const i = args.indexOf(flag);
+  return i === -1 ? undefined : args[i + 1];
+}
+
+test("the creator owns container identity: deterministic name and vito.* labels", async () => {
+  const log = [];
+  const { provider, containerName, labels, stop } = vitoDocker(
+    { runId: "20261108-181530-ab12", task: "do a thing", createdAt: "2026-11-08T18:15:30.000Z" },
+    { runDocker: fakeRunDocker(log) },
+  );
+  assert.equal(provider.tag, "bind-mount");
+  assert.equal(provider.name, "vito-docker");
+  assert.equal(containerName, "vito-20261108-181530-ab12");
+  assert.deepEqual(labels, {
+    "vito.run-id": "20261108-181530-ab12",
+    "vito.task": "do a thing",
+    "vito.created-at": "2026-11-08T18:15:30.000Z",
+  });
+  const handle = await provider.create(CREATE_OPTIONS);
+  const args = runArgsOf(log);
+  assert.ok(args, "docker run must be invoked");
+  assert.equal(flagValue(args, "--name"), "vito-20261108-181530-ab12");
+  assert.equal(flagValue(args, "--label"), "vito.run-id=20261108-181530-ab12");
+  assert.equal(typeof stop, "function");
+  assert.equal(handle.worktreePath, "/home/agent/workspace");
+});
+
+test("all three labels ride the docker run argv", async () => {
+  const log = [];
+  const { provider } = vitoDocker(
+    { runId: "r2", task: "t", createdAt: "c" },
+    { runDocker: fakeRunDocker(log) },
+  );
+  await provider.create(CREATE_OPTIONS);
+  const args = runArgsOf(log);
+  const labelPairs = args.flatMap((a, i) => (a === "--label" ? [args[i + 1]] : []));
+  assert.deepEqual(labelPairs.sort(), ["vito.created-at=c", "vito.run-id=r2", "vito.task=t"]);
+});
+
+test("a stale container with the deterministic name refuses instead of reusing", async () => {
+  const log = [];
+  const { provider } = vitoDocker(
+    { runId: "stale", task: "t", createdAt: "c" },
+    { runDocker: fakeRunDocker(log, { ps: "vito-stale\n" }) },
+  );
+  await assert.rejects(
+    () => provider.create(CREATE_OPTIONS),
+    /Container 'vito-stale' already exists/,
+  );
+  assert.equal(runArgsOf(log), undefined, "no docker run may follow the stale-name refusal");
+});
+
+test("run argv carries env, workdir, user, image, and the identity mount last-image-first ordering", async () => {
+  const log = [];
+  const { provider } = vitoDocker(
+    {
+      runId: "r3",
+      task: "t",
+      createdAt: "c",
+      imageName: "sandcastle:run-pi-in-colima-afk",
+      env: { PI_CODING_AGENT_SESSION_DIR: "/home/agent/workspace/.sandcastle/pi-sessions" },
+      network: "rpi-proxy-x",
+      cpus: 2,
+    },
+    { runDocker: fakeRunDocker(log) },
+  );
+  await provider.create(CREATE_OPTIONS);
+  const args = runArgsOf(log);
+  assert.equal(flagValue(args, "-e"), "PI_CODING_AGENT_SESSION_DIR=/home/agent/workspace/.sandcastle/pi-sessions");
+  assert.equal(flagValue(args, "-w"), "/home/agent/workspace");
+  assert.equal(flagValue(args, "--user"), `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`);
+  assert.equal(flagValue(args, "--network"), "rpi-proxy-x");
+  assert.equal(flagValue(args, "--cpus"), "2");
+  assert.equal(args.at(-1), "sandcastle:run-pi-in-colima-afk");
+  const volume = flagValue(args, "-v");
+  assert.match(volume, /^\/repo\/\.sandcastle\/worktrees\/vito-run1:\/home\/agent\/workspace:z$/);
+  assert.ok(args.includes("HOME=/home/agent"), "HOME must be pinned for the agent user");
+});
+
+test("handle.close stops and removes the container", async () => {
+  const log = [];
+  const { provider } = vitoDocker(
+    { runId: "closer", task: "t", createdAt: "c" },
+    { runDocker: fakeRunDocker(log) },
+  );
+  const handle = await provider.create(CREATE_OPTIONS);
+  await handle.close();
+  const after = log.slice(log.findIndex((a) => a[0] === "run") + 1);
+  assert.deepEqual(
+    after.filter((a) => a[0] === "stop" || a[0] === "rm").map((a) => [a[0], a[1]]),
+    [
+      ["stop", "vito-closer"],
+      ["rm", "vito-closer"],
+    ],
+  );
+});
+
+test("image uid pre-flight fails loud on a mismatch", async () => {
+  const log = [];
+  const { provider } = vitoDocker(
+    { runId: "uid", task: "t", createdAt: "c", imageName: "img" },
+    { runDocker: fakeRunDocker(log, { image: "1234:1234\n" }) },
+  );
+  await assert.rejects(() => provider.create(CREATE_OPTIONS), /UID mismatch: image 'img' was built with UID 1234/);
+  assert.equal(runArgsOf(log), undefined);
+});
+
+test("file mounts get their parent dirs created in-container", async () => {
+  const log = [];
+  const { provider } = vitoDocker(
+    {
+      runId: "mounts",
+      task: "t",
+      createdAt: "c",
+      mounts: [{ hostPath: "/etc/hostname", sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true }],
+    },
+    { runDocker: fakeRunDocker(log) },
+  );
+  await provider.create(CREATE_OPTIONS);
+  const exec = log.find((a) => a[0] === "exec");
+  assert.ok(exec, "docker exec must create file-mount parents");
+  assert.equal(exec[2], "0:0");
+  assert.match(exec.at(-2), /^\/home\/agent\/\.sandcastle-config$/);
+});
+
+test("processFileMountParents and resolveUserMounts inherit the upstream mount semantics", () => {
+  const mounts = resolveUserMounts([
+    { hostPath: "/etc/hostname", sandboxPath: "~/.sandcastle-config/models.json", readonly: true },
+  ]);
+  assert.equal(mounts[0].sandboxPath, "/home/agent/.sandcastle-config/models.json");
+  assert.equal(mounts[0].readonly, true);
+  assert.throws(() => resolveUserMounts([{ hostPath: "relative-missing", sandboxPath: "/x" }]), /does not exist/);
+  const parents = processFileMountParents(
+    [{ hostPath: "/etc/hostname", sandboxPath: "/home/agent/.sandcastle-config/models.json" }],
+    "/home/agent",
+  );
+  assert.deepEqual(parents, ["/home/agent/.sandcastle-config"]);
+  assert.throws(
+    () =>
+      processFileMountParents([{ hostPath: "/etc/hostname", sandboxPath: "/opt/outside/file.json" }], "/home/agent"),
+    /outside the sandbox home directory/,
+  );
+});
+
+test("buildDockerRunArgs places labels before env and the image last", () => {
+  const args = buildDockerRunArgs({
+    containerName: "vito-x",
+    labels: { "vito.run-id": "x" },
+    env: { A: "1" },
+    volumeMounts: [{ hostPath: "/h", sandboxPath: "/s", readonly: true }],
+    workdir: "/s",
+    user: "1:1",
+    network: ["n1", "n2"],
+    groups: ["docker", 999],
+    devices: ["/dev/kvm"],
+    cpus: 1.5,
+    selinuxLabel: "z",
+    imageName: "img:1",
+  });
+  assert.deepEqual(args, [
+    "run",
+    "-d",
+    "--name",
+    "vito-x",
+    "--label",
+    "vito.run-id=x",
+    "-e",
+    "A=1",
+    "-v",
+    "/h:/s:ro,z",
+    "-w",
+    "/s",
+    "--user",
+    "1:1",
+    "--network",
+    "n1",
+    "--network",
+    "n2",
+    "--group-add",
+    "docker",
+    "--group-add",
+    "999",
+    "--device",
+    "/dev/kvm",
+    "--cpus",
+    "1.5",
+    "img:1",
+  ]);
+});
+
+test("vitoDocker refuses to build identity without a runId", () => {
+  assert.throws(() => vitoDocker({}), /requires a runId/);
+});
