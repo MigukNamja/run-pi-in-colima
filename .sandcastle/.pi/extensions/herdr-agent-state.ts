@@ -102,6 +102,23 @@ function enabled() {
   return HERDR_ENV === "1" && !!brokerAddr && !!brokerToken && !!paneId;
 }
 
+type BrokerFrame = { error?: { code?: string }; result?: unknown };
+
+function brokerFrame(line: string): BrokerFrame | undefined {
+  try {
+    const frame: unknown = JSON.parse(line);
+    return frame && typeof frame === "object" ? (frame as BrokerFrame) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function frameOutcome(frame: BrokerFrame): "rejected" | "ack" | null {
+  if ("error" in frame) return "rejected";
+  if ("result" in frame) return "ack";
+  return null;
+}
+
 function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolean> {
   if (!enabled()) {
     return Promise.resolve(true);
@@ -155,18 +172,15 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
         const line = frameBuf.slice(0, nl);
         frameBuf = frameBuf.slice(nl + 1);
         if (!line.trim()) continue;
-        let frame: { error?: { code?: string }; result?: unknown } | undefined;
-        try {
-          frame = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (frame && typeof frame === "object" && "error" in frame) {
+        const frame = brokerFrame(line);
+        if (frame === undefined) continue;
+        const outcome = frameOutcome(frame);
+        if (outcome === "rejected") {
           dialNote = `rejected (${frame.error?.code ?? "error"})`;
           finish(false);
           return;
         }
-        if (frame && typeof frame === "object" && "result" in frame) {
+        if (outcome === "ack") {
           acked = true;
         }
       }
