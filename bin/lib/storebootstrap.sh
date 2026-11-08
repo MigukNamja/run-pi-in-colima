@@ -58,51 +58,80 @@ sb_write_forwards() {
   chmod 600 "$file"
 }
 
-sb_bootstrap_main() {
-  local repo_root="$1"
-  shift
-  local rederive=""
+SB_BOOT_REDERIVE="" SB_BOOT_HELP="" SB_BOOT_KEYS=""
+
+sb_bootstrap_args() {
+  SB_BOOT_REDERIVE=""; SB_BOOT_HELP=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --rederive) rederive="1" ;;
-      -h|--help) printf '%s\n' "usage: bin/bootstrap-store.sh [--rederive]"; return 0 ;;
+      --rederive) SB_BOOT_REDERIVE="1" ;;
+      -h|--help)
+        printf '%s\n' "usage: bin/bootstrap-store.sh [--rederive]"
+        SB_BOOT_HELP="1"
+        return 0
+        ;;
       *) sb_usage; sb_die "unknown argument: $1" ;;
     esac
     shift
   done
+}
+
+sb_bootstrap_guards() {
+  local repo_root="$1" models lifecycle forwards_mjs
   set +x
   command -v node >/dev/null 2>&1 || sb_die "node is required on PATH — run bin/bootstrap-store.sh from the host terminal (not inside a sandbox)."
-  local models="$repo_root/.sandcastle/models.json"
-  local lifecycle="$repo_root/.sandcastle/proxylifecycle.mjs"
-  local forwards_mjs="$repo_root/.sandcastle/forwards.mjs"
+  models="$repo_root/.sandcastle/models.json"
+  lifecycle="$repo_root/.sandcastle/proxylifecycle.mjs"
+  forwards_mjs="$repo_root/.sandcastle/forwards.mjs"
   [[ -f "$models" ]] || sb_die "$models not found — models.json is generated at provision time; run bin/init-repo.sh once, then re-run bin/bootstrap-store.sh."
   [[ -f "$lifecycle" ]] || sb_die "$lifecycle not found — run bin/init-repo.sh to provision, then re-run."
   [[ -f "$forwards_mjs" ]] || sb_die "$forwards_mjs not found — run bin/init-repo.sh to provision, then re-run."
-  local store_dir store_file
-  store_dir="$(env_proxy_store_dir)"
-  store_file="$store_dir/providers.json"
-  local required
+}
+
+sb_bootstrap_collect_keys() {
+  local lifecycle="$1" models="$2" store_dir="$3" rederive="$4"
+  local required keyname SB_VALUE
+  SB_BOOT_KEYS=""
   required="$(node "$lifecycle" bootstrap --models "$models" --store-dir "$store_dir" ${rederive:+--rederive} --print-required-keys)" \
     || sb_die "bootstrap refused before any secret was collected — the refusal above names the remedy."
-  local keyname SB_VALUE keys=""
   for keyname in $required; do
     sb_prompt_secret "$keyname: " SB_VALUE required
-    keys+="${keyname}=${SB_VALUE}"$'\n'
+    SB_BOOT_KEYS+="${keyname}=${SB_VALUE}"$'\n'
   done
+}
+
+sb_bootstrap_sidecar() {
+  local store_dir="$1" forwards_mjs="$2"
   local SB_GH_TOKEN SB_TAILSCALE_AUTHKEY SB_OBSIDIAN_API_KEY
+  local lines=""
   sb_prompt_secret "GH_TOKEN (required — the sandbox git/API credential): " SB_GH_TOKEN required
   sb_prompt_secret "TAILSCALE_AUTHKEY (optional — Enter to skip): " SB_TAILSCALE_AUTHKEY optional
   sb_prompt_secret "OBSIDIAN_API_KEY (optional — Enter to skip): " SB_OBSIDIAN_API_KEY optional
-  local forwards_lines=""
-  forwards_lines+="GH_TOKEN=${SB_GH_TOKEN}"$'\n'
-  [[ -n "$SB_TAILSCALE_AUTHKEY" ]] && forwards_lines+="TAILSCALE_AUTHKEY=${SB_TAILSCALE_AUTHKEY}"$'\n'
-  [[ -n "$SB_OBSIDIAN_API_KEY" ]] && forwards_lines+="OBSIDIAN_API_KEY=${SB_OBSIDIAN_API_KEY}"$'\n'
-  SB_FORWARD_LINES="$forwards_lines"
+  lines+="GH_TOKEN=${SB_GH_TOKEN}"$'\n'
+  [[ -n "$SB_TAILSCALE_AUTHKEY" ]] && lines+="TAILSCALE_AUTHKEY=${SB_TAILSCALE_AUTHKEY}"$'\n'
+  [[ -n "$SB_OBSIDIAN_API_KEY" ]] && lines+="OBSIDIAN_API_KEY=${SB_OBSIDIAN_API_KEY}"$'\n'
+  SB_FORWARD_LINES="$lines"
   sb_write_forwards "$store_dir/forwards.env" "$forwards_mjs"
-  if [[ -n "$rederive" ]]; then
+}
+
+sb_bootstrap_main() {
+  local repo_root="$1"
+  shift
+  sb_bootstrap_args "$@"
+  if [[ -n "$SB_BOOT_HELP" ]]; then return 0; fi
+  sb_bootstrap_guards "$repo_root"
+  local models="$repo_root/.sandcastle/models.json"
+  local lifecycle="$repo_root/.sandcastle/proxylifecycle.mjs"
+  local forwards_mjs="$repo_root/.sandcastle/forwards.mjs"
+  local store_dir store_file
+  store_dir="$(env_proxy_store_dir)"
+  store_file="$store_dir/providers.json"
+  sb_bootstrap_collect_keys "$lifecycle" "$models" "$store_dir" "${SB_BOOT_REDERIVE:-}"
+  sb_bootstrap_sidecar "$store_dir" "$forwards_mjs"
+  if [[ -n "${SB_BOOT_REDERIVE:-}" ]]; then
     sb_info "re-deriving the store at $store_dir from $models (existing providers.json and provider-keys.env are replaced)"
   fi
-  printf '%s' "$keys" | node "$lifecycle" bootstrap --models "$models" --store-dir "$store_dir" ${rederive:+--rederive} \
+  printf '%s' "$SB_BOOT_KEYS" | node "$lifecycle" bootstrap --models "$models" --store-dir "$store_dir" ${SB_BOOT_REDERIVE:+--rederive} \
     || sb_die "bootstrap failed — the refusal above names the remedy."
   node "$lifecycle" check --store-dir "$store_dir" || sb_die "the freshly written store failed its validation — the check output above names the problem."
   node "$lifecycle" check-forwards --store-dir "$store_dir" || sb_die "the freshly written forwards.env failed its validation — the refusal above names the problem."
