@@ -89,11 +89,13 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 
 **Failure modes:** a symlinked skill resolving outside its root is refused; unknown or invalid names are `isError` results listing the available skills; a registration failure logs and continues — never crashes the session. Repo-owned, provisioned by `provision_skill_tool`; pinned by `test/skilltool.test.mjs`.
 
-## `.sandcastle/.pi/extensions/copy-code.ts` — the copy-code fork (76 LOC)
+## `.sandcastle/.pi/extensions/copy-code.ts` — the copy-code fork (134 LOC)
 
-**What it hooks:** registers the slash command `/copycode [n]` (no tool surface). Load-time guard: if pi's `copyToClipboard` export has moved or been renamed, the extension throws at load — dead-on-arrival is loud, not silent.
+**What it hooks:** registers the slash command `/copycode [n]`, the `alt+c` shortcut, and two session hooks (`session_start`, `input`) that keep a selection-copy snapshot installed (no tool surface). Load-time guard: if pi's `copyToClipboard` export has moved or been renamed, the extension throws at load — dead-on-arrival is loud, not silent.
 
-**Command surface:** `/copycode [n]` copies the n-th newest fenced code block from the session's assistant messages, verbatim — source text, no fences, no indent, no wrap; n defaults to 1. Fences: three or more backticks or tildes, closed by a fence of the same character at least as long; empty blocks ignored. Clipboard delivery rides OSC52 into the host terminal (`PI_CLIPBOARD_OSC52=1`, exported by the entrypoint).
+**Command surface:** `/copycode [n]` copies the n-th newest fenced code block from the session's assistant messages, verbatim — source text, no fences, no indent, no wrap; n defaults to 1. `alt+c` is the same copy for the newest block, on a key a terminal can deliver (xterm, kitty and ghostty bind `ctrl+shift+c` to their own copy, so it never reaches the app).
+
+**The selection snapshot (ADR-0036):** the session hooks install `globalThis.__sandcastleClipboardSnapshot`, which the image's patched TUI renderer calls on a drag-selection before it reaches the clipboard. It strips the fence rows at the selection's edges, then matches the remaining rows against the fenced source whitespace-insensitively — so a wrapped long line comes back as its one source line — and returns the matched source span, or `undefined` (selection untouched) when nothing matches — or when two blocks answer the same squashed selection with different source, since a wrong copy is worse than the rendered rows. The renderer treats the global as optional; with this extension absent, drag-copy behaves as it did before the patch. Fences: three or more backticks or tildes, closed by a fence of the same character at least as long; empty blocks ignored. Clipboard delivery rides OSC52 into the host terminal (`PI_CLIPBOARD_OSC52=1`, exported by the entrypoint).
 
 **Failure modes:** invalid `n` → a usage warning; no block, or n beyond the block count → a warning naming how many blocks exist; a clipboard write failure → an error notify. This file is in no provisioning list — it ships only in this repo's payload. Pinned by `test/copycode.test.mjs`.
 
@@ -124,6 +126,7 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 ## Pointers instead of copies
 
 - **The herdr fork** — `.sandcastle/.pi/extensions/herdr-agent-state.ts`: its contract, invariants and transport-only diff vs the official extension are owned by [`herdr/README.md`](../../herdr/README.md) (ADR-0029). Not restated here.
+- **The patch payload** — `.sandcastle/pipatch.mjs` (rendered from `tui-run/src/pipatch.mjs`): the image build's fail-closed edit of the installed pi renderer, one `RUN` step in `Dockerfile.tpl`; its contract is in [`tui-run/README.md`](../../tui-run/README.md) and ADR-0036. Not an extension, not a runner.
 - **The runners** — `.sandcastle/main.mts` (headless) and `.sandcastle/tui.mts` (interactive, rendered from `tui-run/src/tui.mts.tpl`): the AFK runner's contract is [`afk-run/README.md`](../../afk-run/README.md), the TUI runner's [`tui-run/README.md`](../../tui-run/README.md) (ADR-0027/0030/0031).
 - **The seam values** — every path-level literal the entrypoint bakes declares once in `bin/lib/seamcontract.sh` (ADR-0025; design record `docs/specs/container-seam-contract.md`); this page names the tokens, never the values.
 - **The pi-work wrapper and the stop-path holder** — printf-baked in `bin/lib/tpl/Dockerfile.tpl` itself, not payload files; the holder's contract is ADR-0013 and the GLOSSARY.

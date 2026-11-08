@@ -13,10 +13,12 @@ const mod = await import(EXT);
 // accept either placement for the default factory and the named parser.
 const ns = mod.default && typeof mod.default === "object" && "extractFencedBlocks" in mod.default ? mod.default : mod;
 const ext = ns.default?.default ?? ns.default;
-const { extractFencedBlocks } = ns;
+const { extractFencedBlocks, snapSelectionToSource, SNAPSHOT_GLOBAL } = ns;
 
 assert.equal(typeof ext, "function", "the module exports a default factory");
 assert.equal(typeof extractFencedBlocks, "function", "the module exports the parser for the unit matrix");
+assert.equal(typeof snapSelectionToSource, "function", "the module exports the selection matcher for the unit matrix");
+assert.equal(SNAPSHOT_GLOBAL, "__sandcastleClipboardSnapshot", "the global the patched renderer calls");
 
 // ---------------------------------------------------------------------------
 // 1. Parser matrix (A1)
@@ -51,26 +53,30 @@ const clipboard = globalThis.__COPYCODE_CLIPBOARD__;
 // The factory must touch ONLY registerCommand: one slash command, no side
 // effects at load (docs/extensions.md factory contract).
 const touched = [];
-let command = null;
+const registered = { registerCommand: [], registerShortcut: [], on: [] };
 const pi = new Proxy(
 	{},
 	{
 		get(_t, prop) {
 			touched.push(String(prop));
-			return (name, opts) => {
-				command = { name, opts };
+			return (...args) => {
+				(registered[prop] ??= []).push(args);
 			};
 		},
 	},
 );
 ext(pi);
 assert.deepEqual(
-	touched.filter((p) => p !== "registerCommand"),
-	[],
-	`the factory registers only a command (touched: ${touched.join(", ")})`,
+	touched,
+	["registerCommand", "registerShortcut", "on", "on"],
+	`the factory registers a command, the shortcut, and the two snapshot hooks (touched: ${touched.join(", ")})`,
 );
+const command = { name: registered.registerCommand[0][0], opts: registered.registerCommand[0][1] };
 assert.equal(command.name, "copycode", "the command registers as /copycode");
 assert.match(command.opts.description, /verbatim/, "the description says verbatim");
+const [shortcutKey, shortcutOpts] = registered.registerShortcut[0];
+assert.equal(shortcutKey, "alt+c", "the shortcut key is the free alt+c");
+assert.match(shortcutOpts.description, /verbatim/, "the shortcut description says verbatim");
 
 const msg = (role, text) => ({ type: "message", message: { role, content: [{ type: "text", text }] } });
 let entries = [];
@@ -155,5 +161,60 @@ clipboard.failNext = true;
 r = await run("", [assistantWith("```\nx\n```")]);
 assert.equal(r.notes[0][0], "error", "a clipboard failure surfaces as an error notify");
 assert.match(r.notes[0][1], /Clipboard write failed: stub clipboard failure/);
+
+entries = [assistantWith("```bash\necho one\n```"), assistantWith("```bash\necho two\n```")];
+notes = [];
+clipboard.copies = [];
+await shortcutOpts.handler(ctx);
+assert.equal(clipboard.copies[0], "echo two", "alt+c copies the newest block verbatim");
+assert.equal(notes[0][0], "info", "alt+c reports success as info");
+
+const blocksNewestFirst = (branch) => {
+	const out = [];
+	for (let i = branch.length - 1; i >= 0; i--) {
+		const text = (branch[i].message?.content ?? [])
+			.filter((b) => b?.type === "text")
+			.map((b) => b.text ?? "")
+			.join("\n");
+		out.push(...extractFencedBlocks(text).reverse());
+	}
+	return out;
+};
+const snap = (selection, branch) => snapSelectionToSource(selection, blocksNewestFirst(branch));
+for (const [, handler] of registered.on) await handler({}, ctx);
+
+const block = "printf '%s\\n' alpha";
+assert.equal(snap("```bash\nprintf '%s\\n' alpha\n```", [assistantWith(`\`\`\`bash\n${block}\n\`\`\``)]), block, "fence rows and the indent are dropped, the source comes back");
+assert.equal(snap("  printf '%s\\n' alpha  ", [assistantWith(`\`\`\`bash\n${block}\n\`\`\``)]), block, "a row's leading indent and trailing padding are not part of the source");
+assert.equal(snap("printf '%s\\n' alpha", []), undefined, "no fenced block in the session means no rewrite");
+assert.equal(snap("```", [assistantWith(`\`\`\`bash\n${block}\n\`\`\``)]), undefined, "a fence-only selection is left alone");
+assert.equal(snap("unrelated prose", [assistantWith(`\`\`\`bash\n${block}\n\`\`\``)]), undefined, "a selection that matches no block is left alone");
+
+const long = "printf '%s\\n' a b c d e f g h i j k l m n o p q r s t u v w x y z";
+const branch = [assistantWith(`\`\`\`bash\n${long}\n\`\`\``)];
+assert.equal(
+	snap("printf '%s\\n' a b c d e \nf g h i j k l m n o p q \nr s t u v w x y z", branch),
+	long,
+	"a word-wrapped long line (the separator space dropped at each break) is reassembled into its single source line — the #258 acceptance case",
+);
+assert.equal(
+	snap("printf '%s\\n' a b c d e\nf g h i j k l m n o p q\nr s t u v w x y z", branch),
+	long,
+	"a char-wrapped long line (no separator dropped) is reassembled the same way",
+);
+
+const twoLines = [assistantWith("```bash\necho one\necho two\n```")];
+assert.equal(snap("echo two", twoLines), "echo two", "a partial selection returns that source span, not the whole block");
+assert.equal(snap("echo one\necho two", twoLines), "echo one\necho two", "a two-line selection returns both source lines");
+assert.equal(snap("echo one  \n  echo two", twoLines), "echo one\necho two", "indent inside the selection is not carried into the copy");
+
+const ambiguous = [assistantWith("```bash\nfoo bar\n```"), assistantWith("```bash\nfoobar\n```")];
+assert.equal(snap("foobar", ambiguous), undefined, "a squashed selection two blocks answer differently is left alone — wrong source is worse than the rendered rows");
+assert.equal(snap("foo bar", [assistantWith("```bash\nfoo bar\n```"), assistantWith("```bash\nzzz\n```")]), "foo bar", "a selection only one block answers is still rewritten");
+const repeated = [assistantWith("```bash\necho a\n```"), assistantWith("```bash\necho a\n```")];
+assert.equal(snap("echo a", repeated), "echo a", "two blocks with identical source agree, so the copy proceeds");
+
+assert.equal(typeof globalThis[SNAPSHOT_GLOBAL], "function", "the session_start hook installed the global the renderer calls");
+assert.equal(globalThis[SNAPSHOT_GLOBAL]("```\n```"), undefined, "the installed global delegates to the matcher");
 
 console.log("COPYCODE-CHILD-OK");

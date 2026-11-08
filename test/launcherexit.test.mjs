@@ -13,7 +13,7 @@ const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:launcherexit" } });\n';
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:launcherexit-afk" } });\n';
-const tplSha = (tpl) => sha256(readFileSync(resolve(ROOT, "bin", "lib", "tpl", tpl)));
+import { tplSha } from "./lib/tplsha.mjs";
 const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +

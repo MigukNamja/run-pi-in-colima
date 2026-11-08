@@ -359,16 +359,27 @@ test("host version bump changes the hash-gate input bytes; unchanged host does n
 });
 
 
-test("stamp constants match the actual templates (CI-enforced freshness)", () => {
+test("stamp constants match the actual templates and their baked payloads (CI-enforced freshness)", () => {
   const lib = readFileSync(LIB, "utf8");
-  for (const [tpl, constant] of [
-    ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE"],
-    ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK"],
-  ]) {
-    const actual = createHash("sha256").update(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "tpl", tpl))).digest("hex");
+  const root = resolve(import.meta.dirname, "..");
+  const payload = lib.match(/PIMIRROR_DOCKERFILE_PAYLOAD="([^"]+)"/);
+  assert.ok(payload, "pimirror.sh must name the Dockerfile's baked payload");
+  const baked = [
+    ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE", readFileSync(resolve(root, payload[1]))],
+    ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK", null],
+  ];
+  for (const [tpl, constant, extra] of baked) {
+    const tplBytes = readFileSync(resolve(root, "bin", "lib", "tpl", tpl));
+    const actual = createHash("sha256")
+      .update(extra ? Buffer.concat([tplBytes, extra]) : tplBytes)
+      .digest("hex");
     const m = lib.match(new RegExp(`${constant}="([0-9a-f]{64})"`));
     assert.ok(m, `pimirror.sh must carry the ${constant} constant`);
-    assert.equal(m[1], actual, `${constant} drifted from bin/lib/tpl/${tpl} — re-derive it in the same commit as the template change`);
+    assert.equal(
+      m[1],
+      actual,
+      `${constant} drifted from bin/lib/tpl/${tpl}${extra ? ` + ${payload[1]}` : ""} — re-derive it in the same commit as the change`,
+    );
   }
 });
 

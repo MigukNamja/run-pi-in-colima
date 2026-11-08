@@ -6,6 +6,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
+import { tplSha } from "./lib/tplsha.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -27,7 +28,6 @@ const RUNLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afkrunlog.sh");
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:keygate-afk" } });\n';
-const tplSha = (tpl) => createHash("sha256").update(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "tpl", tpl))).digest("hex");
 const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
