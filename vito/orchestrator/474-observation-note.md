@@ -1,8 +1,12 @@
-# Spike note — the orchestrator cannot see or read a TUI or AFK run it did not start (#474)
+# Observation note — the orchestrator cannot see or read a TUI or AFK run it did not start (#474)
 
-Status: **spike-gate, exploratory** — no production wiring. Probe: `spike/observe-probe.mjs`
-(self-contained, dependency-free, observe-only). Suite: `test/spike-observe.test.mjs` (22 tests, green).
-Everything here is evidence from this repo tree + the probe's own runs; sandbox caveats are marked.
+Status: **exploratory** — no production wiring. Everything here is evidence from this
+repo tree + the probe's own runs; sandbox caveats are marked.
+
+The probe (`spike/observe-probe.mjs`) and its 22-test suite (`test/spike-observe.test.mjs`) were
+removed once #474 closed: the note is the record, and the probe's four high-complexity discovery and
+tail functions blocked the push gate's shape ratchet. Restore them from commits `8a17c0c1` /
+`5872d32f` when re-running F5 (e.g. `git show 8a17c0c1:vito/orchestrator/spike/observe-probe.mjs`).
 
 ## Q1 — What can discover a live instance it did not start?
 

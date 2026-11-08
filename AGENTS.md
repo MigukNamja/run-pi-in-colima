@@ -80,6 +80,10 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
   floor today, its exit codes, and the owning suite (ADR-0034). Read it before
   changing a hook, a workflow, a `verify-local.sh` step, or a gate script.
 
+## Exploratory work lives in `.scratch/`
+
+Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) — never a tracked `spike/` folder beside source. Committed exploratory code is judged as production by the shape ratchet (#474's probe: four discovery and tail functions at CCN 15–25 blocked a push), and nothing an experiment leaves behind is unrecoverable — `git show <sha>:<path>` returns it. Whatever the experiment proves is the deliverable: a tracked note beside the service `README.md` (e.g. `vito/orchestrator/474-observation-note.md`) or a ticket comment; the instrument is deleted when its ticket closes.
+
 ## Host-tree hygiene
 
 An AFK run may be in flight at any moment — the queue is launched repeatedly — so an interactive session in this repo must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn. Either commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The in-flight (or next) run's end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it — the #187 incident's exact shape.
