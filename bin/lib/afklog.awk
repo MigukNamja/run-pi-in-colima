@@ -45,7 +45,7 @@ mode == "console" {
   next
 }
 
-/^Agent signaled completion after [0-9]+ iteration\(s)\.$/ {
+/^Agent signaled completion after [0-9]+ iteration[(]s[)][.]$/ {
   flushp()
   banner("■ QUEUE DRAINED — " tolower(substr($0, 1, 1)) substr($0, 2))
   next
