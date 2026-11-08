@@ -1,6 +1,6 @@
-# Spike note — the orchestrator cannot see or read a TUI or AFK run it did not start (#474)
+# Observation note — the orchestrator cannot see or read a TUI or AFK run it did not start (#474)
 
-Status: **spike-gate, exploratory** — no production wiring. Everything here is evidence from this
+Status: **exploratory** — no production wiring. Everything here is evidence from this
 repo tree + the probe's own runs; sandbox caveats are marked.
 
 The probe (`spike/observe-probe.mjs`) and its 22-test suite (`test/spike-observe.test.mjs`) were
