@@ -398,9 +398,7 @@ function writeKeysFile(storeDir, keys) {
   chmodSync(keysFile, 0o600);
 }
 
-export async function startProxyLifecycle(opts = {}) {
-  const storeDir = resolveStoreDir(opts.storeDir);
-  const runDocker = opts.docker ?? dockerCli;
+function loadStoreWithKeys(storeDir) {
   const store = loadStore(storeDir);
   const keys = loadKeys(storeDir);
   for (const [name, entry] of Object.entries(store.providers)) {
@@ -408,19 +406,36 @@ export async function startProxyLifecycle(opts = {}) {
       throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${join(storeDir, "provider-keys.env")} — re-run bin/migrate-proxy-stage1.sh`);
     }
   }
+  return { store, keys };
+}
+
+function createRunIdentity() {
   const runId = randomUUID().slice(0, 8);
   const networkName = `rpi-proxy-${runId}`;
-  const containerName = `rpi-proxy-${runId}`;
   const started = String(Math.floor(Date.now() / 1000));
+  return { runId, networkName, containerName: networkName, started };
+}
+
+function writeGeneratedConfig(store, keys) {
   const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
   chmodSync(configDir, 0o700);
   const cfgPath = join(configDir, "haproxy.cfg");
   const cfgText = haproxyConfig(store, keys);
   writeFileSync(cfgPath, cfgText, { mode: 0o644 });
   chmodSync(cfgPath, 0o644);
+  return { configDir, cfgPath, cfgText };
+}
 
+function removeConfigDir(configDir) {
+  try {
+    rmSync(configDir, { recursive: true, force: true });
+  } catch {
+  }
+}
+
+function makeTeardown(runDocker, { containerName, networkName, configDir }) {
   let tornDown = false;
-  const teardown = async () => {
+  return async () => {
     if (tornDown) return;
     tornDown = true;
     try {
@@ -433,55 +448,52 @@ export async function startProxyLifecycle(opts = {}) {
     } catch (e) {
       process.stderr.write(`credproxy: network removal failed (${e.message}) — the reaper collects it\n`);
     }
-    try {
-      rmSync(configDir, { recursive: true, force: true });
-    } catch {
-    }
+    removeConfigDir(configDir);
   };
+}
 
-  runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
-  try {
-    runDocker([
-      "create",
-      "--name", containerName,
-      "--network", networkName,
-      "--network-alias", NETWORK_ALIAS,
-      "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`,
-      "--label", `${PROXY_LABEL_START}=${started}`,
-      "--add-host", "host.docker.internal:host-gateway",
-      "--env-file", join(storeDir, "provider-keys.env"),
-      "--entrypoint", "haproxy",
-      store.image ?? HAPROXY_IMAGE,
-      "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
-    ]);
-    runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
-    const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
-    const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
-    if (!entry || entry.sha !== createHash("sha256").update(cfgText).digest("hex")) {
-      throw new ProxyConfigError(`config copy verification failed: bytes inside ${containerName} do not match the generated config (container ${entry ? `${entry.name}: ${entry.bytes} bytes` : "tar stream unreadable"})`);
-    }
-    if ((entry.mode & 0o004) !== 0o004) {
-      throw new ProxyConfigError(`config copy inside ${containerName} is not other-readable (mode ${entry.mode ? entry.mode.toString(8) : "?"}, uid ${entry.uid}, gid ${entry.gid}) — the image runs haproxy as a non-root user; regenerate rather than hand-patch`);
-    }
-    runDocker(["start", containerName]);
-    const verdict = await waitUntilRunning(runDocker, containerName);
-    if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
-  } catch (e) {
-    try {
-      rmSync(configDir, { recursive: true, force: true });
-    } catch {
-    }
-    throw e;
+function verifyCopiedConfig(runDocker, containerName, cfgText) {
+  const tarText = runDocker(["cp", `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`, "-"]);
+  const entry = tarEntrySha256(Buffer.from(tarText, "latin1"));
+  if (!entry || entry.sha !== createHash("sha256").update(cfgText).digest("hex")) {
+    throw new ProxyConfigError(`config copy verification failed: bytes inside ${containerName} do not match the generated config (container ${entry ? `${entry.name}: ${entry.bytes} bytes` : "tar stream unreadable"})`);
   }
-
-  if (!opts.noSignalHandlers && !process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) {
-    for (const sig of ["SIGINT", "SIGTERM"]) {
-      process.on(sig, () => {
-        void teardown();
-      });
-    }
+  if ((entry.mode & 0o004) !== 0o004) {
+    throw new ProxyConfigError(`config copy inside ${containerName} is not other-readable (mode ${entry.mode ? entry.mode.toString(8) : "?"}, uid ${entry.uid}, gid ${entry.gid}) — the image runs haproxy as a non-root user; regenerate rather than hand-patch`);
   }
+}
 
+async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir }) {
+  runDocker([
+    "create",
+    "--name", containerName,
+    "--network", networkName,
+    "--network-alias", NETWORK_ALIAS,
+    "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`,
+    "--label", `${PROXY_LABEL_START}=${started}`,
+    "--add-host", "host.docker.internal:host-gateway",
+    "--env-file", join(storeDir, "provider-keys.env"),
+    "--entrypoint", "haproxy",
+    store.image ?? HAPROXY_IMAGE,
+    "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
+  ]);
+  runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
+  verifyCopiedConfig(runDocker, containerName, cfgText);
+  runDocker(["start", containerName]);
+  const verdict = await waitUntilRunning(runDocker, containerName);
+  if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
+}
+
+function installSignalTeardown(teardown, opts) {
+  if (opts.noSignalHandlers || process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) return;
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    process.on(sig, () => {
+      void teardown();
+    });
+  }
+}
+
+function proxyHandle({ store, runId, networkName, containerName, configDir, teardown }) {
   return {
     runId,
     network: networkName,
@@ -495,6 +507,24 @@ export async function startProxyLifecycle(opts = {}) {
     },
     teardown,
   };
+}
+
+export async function startProxyLifecycle(opts = {}) {
+  const storeDir = resolveStoreDir(opts.storeDir);
+  const runDocker = opts.docker ?? dockerCli;
+  const { store, keys } = loadStoreWithKeys(storeDir);
+  const { runId, networkName, containerName, started } = createRunIdentity();
+  const { configDir, cfgPath, cfgText } = writeGeneratedConfig(store, keys);
+  const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
+  runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  try {
+    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir });
+  } catch (e) {
+    removeConfigDir(configDir);
+    throw e;
+  }
+  installSignalTeardown(teardown, opts);
+  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown });
 }
 
 async function waitUntilRunning(runDocker, containerName, attempts = 6) {
@@ -555,60 +585,75 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function migrate(opts = {}) {
+function resolveMigrateInputs(opts) {
   const modelsPath = opts.modelsPath;
   const envPath = opts.envPath;
   const storeDir = resolveStoreDir(opts.storeDir);
-  const dryRun = !!opts.dryRun;
   if (!modelsPath || !envPath) throw new ProxyConfigError("migrate needs --models and --env paths");
   const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
   const envText = readFileSync(envPath, "utf8");
-  const envMap = parseEnvText(envText);
-  const storeFile = join(storeDir, "providers.json");
-  let store;
-  let fresh = false;
-  let keys = {};
-  let updatedKeys = [];
-  if (existsSync(storeFile)) {
-    store = loadStore(storeDir);
-    keys = loadKeys(storeDir);
-    chmodSync(storeFile, 0o600);
-    chmodSync(join(storeDir, "provider-keys.env"), 0o600);
-    for (const name of Object.keys(modelsDoc.providers ?? {})) {
-      if (!store.providers[name]) {
-        throw new ProxyConfigError(`provider '${name}' exists in models.json but not in the store — add it to ${storeFile} (upstream, port, apiKeyEnv, local) and re-run, or delete the store and re-derive`);
-      }
+  return {
+    modelsPath,
+    envPath,
+    storeDir,
+    dryRun: !!opts.dryRun,
+    modelsDoc,
+    envText,
+    envMap: parseEnvText(envText),
+    storeFile: join(storeDir, "providers.json"),
+  };
+}
+
+function migrateExistingStore({ storeDir, storeFile, modelsDoc, envMap }) {
+  const store = loadStore(storeDir);
+  const keys = loadKeys(storeDir);
+  chmodSync(storeFile, 0o600);
+  chmodSync(join(storeDir, "provider-keys.env"), 0o600);
+  for (const name of Object.keys(modelsDoc.providers ?? {})) {
+    if (!store.providers[name]) {
+      throw new ProxyConfigError(`provider '${name}' exists in models.json but not in the store — add it to ${storeFile} (upstream, port, apiKeyEnv, local) and re-run, or delete the store and re-derive`);
     }
-    for (const entry of Object.values(store.providers)) {
-      if (!entry.apiKeyEnv) continue;
-      const envValue = envMap[entry.apiKeyEnv];
-      if (!envValue) continue;
-      if (envValue !== keys[entry.apiKeyEnv]) {
-        keys[entry.apiKeyEnv] = envValue;
-        updatedKeys.push(entry.apiKeyEnv);
-      }
-    }
-  } else {
-    store = deriveStoreFromModels(modelsDoc, { image: opts.image, portBase: opts.portBase });
-    for (const [name, entry] of Object.entries(store.providers)) {
-      if (entry.apiKeyEnv && !envMap[entry.apiKeyEnv]) {
-        throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${envPath} — paste the real key (unquoted) first, then re-run`);
-      }
-      if (entry.apiKeyEnv) keys[entry.apiKeyEnv] = envMap[entry.apiKeyEnv];
-    }
-    fresh = true;
   }
-  const proxiedModels = proxyModelsDoc(modelsDoc, store);
-  const envKeyNames = Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
-  const scopedEnvLines = envText.split("\n").filter((line) => {
+  const updatedKeys = [];
+  for (const entry of Object.values(store.providers)) {
+    if (!entry.apiKeyEnv) continue;
+    const envValue = envMap[entry.apiKeyEnv];
+    if (!envValue || envValue === keys[entry.apiKeyEnv]) continue;
+    keys[entry.apiKeyEnv] = envValue;
+    updatedKeys.push(entry.apiKeyEnv);
+  }
+  return { store, keys, updatedKeys, fresh: false };
+}
+
+function deriveMigratedStore({ modelsDoc, envMap, envPath, opts }) {
+  const store = deriveStoreFromModels(modelsDoc, { image: opts.image, portBase: opts.portBase });
+  const keys = {};
+  for (const [name, entry] of Object.entries(store.providers)) {
+    if (entry.apiKeyEnv && !envMap[entry.apiKeyEnv]) {
+      throw new ProxyConfigError(`provider '${name}' needs ${entry.apiKeyEnv} in ${envPath} — paste the real key (unquoted) first, then re-run`);
+    }
+    if (entry.apiKeyEnv) keys[entry.apiKeyEnv] = envMap[entry.apiKeyEnv];
+  }
+  return { store, keys, updatedKeys: [], fresh: true };
+}
+
+function storeEnvKeyNames(store) {
+  return Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
+}
+
+function scopedEnvLines(envText, envKeyNames) {
+  return envText.split("\n").filter((line) => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) return true;
     const eq = trimmed.indexOf("=");
     if (eq <= 0) return true;
-    const key = trimmed.slice(0, eq).trim();
-    return !envKeyNames.includes(key);
+    return !envKeyNames.includes(trimmed.slice(0, eq).trim());
   });
-  const plan = {
+}
+
+function migratePlan({ storeDir, dryRun, store, envMap, updatedKeys, fresh, proxiedModels, modelsDoc }) {
+  const envKeyNames = storeEnvKeyNames(store);
+  return {
     storeDir,
     fresh,
     dryRun,
@@ -617,69 +662,81 @@ export function migrate(opts = {}) {
     updatedKeys,
     modelsRewritten: JSON.stringify(proxiedModels) !== JSON.stringify(modelsDoc),
   };
-  if (dryRun) return plan;
+}
+
+function writeMigration({ storeDir, store, keys, updatedKeys, fresh, envPath, modelsPath, proxiedModels, envText, scopedLines }) {
   if (fresh) {
     writeStore(storeDir, store, keys);
   } else if (updatedKeys.length) {
     writeKeysFile(storeDir, keys);
   }
-  const envBackup = join(storeDir, ".env.pre-proxy.bak");
-  const envChanged = scopedEnvLines.join("\n") !== envText;
-  if (envChanged) {
+  if (scopedLines.join("\n") !== envText) {
+    const envBackup = join(storeDir, ".env.pre-proxy.bak");
     writeFileSync(envBackup, envText, { mode: 0o600 });
     chmodSync(envBackup, 0o600);
   }
   writeFileSync(modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(modelsPath).mode & 0o777 });
-  writeFileSync(envPath, scopedEnvLines.join("\n"), { mode: statSync(envPath).mode & 0o777 });
-  return plan;
+  writeFileSync(envPath, scopedLines.join("\n"), { mode: statSync(envPath).mode & 0o777 });
 }
 
-export function bootstrap(opts = {}) {
+export function migrate(opts = {}) {
+  const ctx = resolveMigrateInputs(opts);
+  const { store, keys, updatedKeys, fresh } = existsSync(ctx.storeFile)
+    ? migrateExistingStore(ctx)
+    : deriveMigratedStore({ ...ctx, opts });
+  const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
+  const scopedLines = scopedEnvLines(ctx.envText, storeEnvKeyNames(store));
+  const plan = migratePlan({ storeDir: ctx.storeDir, dryRun: ctx.dryRun, store, envMap: ctx.envMap, updatedKeys, fresh, proxiedModels, modelsDoc: ctx.modelsDoc });
+  if (ctx.dryRun) return plan;
+  writeMigration({ storeDir: ctx.storeDir, store, keys, updatedKeys, fresh, envPath: ctx.envPath, modelsPath: ctx.modelsPath, proxiedModels, envText: ctx.envText, scopedLines });
+  return plan;
+}
+function proxyShapeHost(baseUrl) {
+  try {
+    return new URL(baseUrl ?? "").hostname;
+  } catch {
+    return "";
+  }
+}
+
+function resolveBootstrapInputs(opts) {
   const modelsPath = opts.modelsPath;
   const storeDir = resolveStoreDir(opts.storeDir);
-  const rederive = !!opts.rederive;
-  const printOnly = !!opts.printRequiredKeys;
   if (!modelsPath) throw new ProxyConfigError("bootstrap needs --models <path> (it derives the provider set from a pre-proxy models.json)");
   const modelsDoc = JSON.parse(readFileSync(modelsPath, "utf8"));
   const providers = modelsDoc?.providers;
   if (!providers || typeof providers !== "object" || Array.isArray(providers)) {
     throw new ProxyConfigError(`${modelsPath} has no providers object — bootstrap derives the store from it; run bin/init-repo.sh once so models.json exists, then re-run`);
   }
-  const storeFile = join(storeDir, "providers.json");
-  if (existsSync(storeFile) && !rederive) {
-    let proxyShaped = false;
-    for (const p of Object.values(providers)) {
-      try {
-        if (new URL(p?.baseUrl ?? "").hostname === NETWORK_ALIAS) proxyShaped = true;
-      } catch {
-      }
-    }
-    if (proxyShaped) {
-      throw new ProxyConfigError(`the store at ${storeFile} is already live and ${modelsPath} already points at ${NETWORK_ALIAS} — nothing to bootstrap; launch with bin/tui.sh (--rederive is only for re-deriving from a pre-proxy ${modelsPath})`);
-    }
-    throw new ProxyConfigError(`store already exists at ${storeFile} — bootstrap never clobbers an existing store (custody, not stale state). To extend or re-verify it run bin/migrate-proxy-stage1.sh; to re-derive it deliberately re-run with --rederive from a pre-proxy ${modelsPath}`);
+  return {
+    modelsPath,
+    storeDir,
+    rederive: !!opts.rederive,
+    printOnly: !!opts.printRequiredKeys,
+    modelsDoc,
+    providers,
+    storeFile: join(storeDir, "providers.json"),
+  };
+}
+
+function refuseExistingStore({ storeFile, modelsPath, providers, rederive }) {
+  if (!existsSync(storeFile) || rederive) return;
+  const proxyShaped = Object.values(providers).some((p) => proxyShapeHost(p?.baseUrl) === NETWORK_ALIAS);
+  if (proxyShaped) {
+    throw new ProxyConfigError(`the store at ${storeFile} is already live and ${modelsPath} already points at ${NETWORK_ALIAS} — nothing to bootstrap; launch with bin/tui.sh (--rederive is only for re-deriving from a pre-proxy ${modelsPath})`);
   }
+  throw new ProxyConfigError(`store already exists at ${storeFile} — bootstrap never clobbers an existing store (custody, not stale state). To extend or re-verify it run bin/migrate-proxy-stage1.sh; to re-derive it deliberately re-run with --rederive from a pre-proxy ${modelsPath}`);
+}
+
+function refuseProxyShapedProviders({ modelsPath, providers }) {
   for (const [name, p] of Object.entries(providers)) {
-    let host = "";
-    try {
-      host = new URL(p?.baseUrl ?? "").hostname;
-    } catch {
-      host = "";
-    }
-    if (host === NETWORK_ALIAS) {
-      throw new ProxyConfigError(`${modelsPath} is already proxy-shaped (provider '${name}' baseUrl points at ${NETWORK_ALIAS}) — the real upstreams are unrecoverable from the repo once stage 1 has run. Copy the pre-migration provider baseUrls back from your host pi config (~/.pi/agent/models.json — a re-provision re-copies it while no store is live) or re-paste the upstreams into ${modelsPath}, then re-run; bootstrap never guesses an upstream`);
-    }
+    if (proxyShapeHost(p?.baseUrl) !== NETWORK_ALIAS) continue;
+    throw new ProxyConfigError(`${modelsPath} is already proxy-shaped (provider '${name}' baseUrl points at ${NETWORK_ALIAS}) — the real upstreams are unrecoverable from the repo once stage 1 has run. Copy the pre-migration provider baseUrls back from your host pi config (~/.pi/agent/models.json — a re-provision re-copies it while no store is live) or re-paste the upstreams into ${modelsPath}, then re-run; bootstrap never guesses an upstream`);
   }
-  const store = deriveStoreFromModels(modelsDoc, { image: opts.image, portBase: opts.portBase });
-  const required = Object.values(store.providers).map((entry) => entry.apiKeyEnv).filter(Boolean);
-  if (printOnly) {
-    process.stdout.write(required.join("\n") + (required.length ? "\n" : ""));
-    return { storeDir, printOnly, providers: Object.keys(store.providers), requiredKeys: required };
-  }
-  let supplied = {};
-  if (!process.stdin.isTTY) {
-    supplied = parseEnvText(readFileSync(0, "utf8"));
-  }
+}
+
+function collectBootstrapKeys(required) {
+  const supplied = process.stdin.isTTY ? {} : parseEnvText(readFileSync(0, "utf8"));
   const missing = required.filter((k) => !supplied[k]);
   if (missing.length) {
     throw new ProxyConfigError(`bootstrap needs a non-empty value for ${missing.join(", ")} on fd 0 (NAME=value lines) — bin/bootstrap-store.sh prompts for them with hidden input; key values never ride argv and never touch a temp file`);
@@ -690,10 +747,24 @@ export function bootstrap(opts = {}) {
   if (unexpected.length) {
     throw new ProxyConfigError(`stdin carried name(s) the derived store does not require: ${unexpected.join(", ")} — expected exactly ${required.join(", ") || "(every provider is keyless)"}. Forward names (GH_TOKEN and friends) go to forwards.env, never here`);
   }
-  writeStore(storeDir, store, keys);
-  const proxiedModels = proxyModelsDoc(modelsDoc, store);
-  writeFileSync(modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(modelsPath).mode & 0o777 });
-  return { storeDir, providers: Object.keys(store.providers), requiredKeys: required, rederived: rederive, modelsRewritten: true };
+  return keys;
+}
+
+export function bootstrap(opts = {}) {
+  const ctx = resolveBootstrapInputs(opts);
+  refuseExistingStore(ctx);
+  refuseProxyShapedProviders(ctx);
+  const store = deriveStoreFromModels(ctx.modelsDoc, { image: opts.image, portBase: opts.portBase });
+  const required = storeEnvKeyNames(store);
+  if (ctx.printOnly) {
+    process.stdout.write(required.join("\n") + (required.length ? "\n" : ""));
+    return { storeDir: ctx.storeDir, printOnly: ctx.printOnly, providers: Object.keys(store.providers), requiredKeys: required };
+  }
+  const keys = collectBootstrapKeys(required);
+  writeStore(ctx.storeDir, store, keys);
+  const proxiedModels = proxyModelsDoc(ctx.modelsDoc, store);
+  writeFileSync(ctx.modelsPath, JSON.stringify(proxiedModels, null, 2) + "\n", { mode: statSync(ctx.modelsPath).mode & 0o777 });
+  return { storeDir: ctx.storeDir, providers: Object.keys(store.providers), requiredKeys: required, rederived: ctx.rederive, modelsRewritten: true };
 }
 
 export async function proxySmoke(opts = {}) {
