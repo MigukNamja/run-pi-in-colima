@@ -61,8 +61,6 @@ const ALLOWLIST = [
   { file: "bin/lib/launchers.sh", kind: "text", text: "# render moved here, and the gate follows it (bin/tui.sh joins — strict" },
   { file: "bin/lib/launchers.sh", kind: "text", text: "# coverage growth)." },
   { file: "bin/lib/providerkeys.sh", kind: "text", text: "# shellcheck source=envcheck.sh" },
-  { file: "bin/lib/providerkeys.sh", kind: "text", text: "#92): raw (provider, id) pairs," },
-  { file: "bin/lib/providerkeys.sh", kind: "text", text: "#91): flag a — soft, reported not refused" },
   { file: "bin/lib/tpl/afk.sh.tpl", kind: "leading-header", lines: 58, sha256: "b51af8c6f6f725d85f97dbfb41f254eee0e96c175ac5185f29b7151b6f18a513" },
   { file: "bin/lib/launcherlib.sh", kind: "text", text: "# #242: = form — same contract" },
   { file: "bin/lib/tpl/afk.sh.tpl", kind: "text", text: "#" },

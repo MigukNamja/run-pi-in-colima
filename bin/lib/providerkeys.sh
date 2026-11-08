@@ -61,17 +61,15 @@ pk_refusal_render() {
   done <<< "$PK_VIOLATIONS"
 }
 
-pk_parse() {
-  local file="$1"; shift
-  PK_REQUIRED=""; PK_REQUIRED_LIST=""
-  PK_KEYLESS=""; PK_NO_CREDENTIAL=""
-  PK_VIOLATIONS=""
-  PK_REFUSAL_TEXT=""; PK_NOTES=""
-  PK_KEY_OWNERS=""
-  local tmp mwire prov flag value ref norm canon_norm mrec mid
-  tmp="$(mktemp "${TMPDIR:-/tmp}/providerkeys.XXXXXX")" || return 3
-  mwire="$(mktemp "${TMPDIR:-/tmp}/providerkeys-m.XXXXXX")" || { rm -f "$tmp"; return 3; }
-  if ! PK_FILE="$file" PK_SEL="$*" PK_MODELS_WIRE="$mwire" node -e "$(cat <<'PKNODE_EOF'
+pk_parse_violation() {
+  PK_VIOLATIONS+="$1"$'\t'"$2"
+  [[ -n "${3:-}" ]] && PK_VIOLATIONS+=$'\t'"$3"
+  [[ -n "${4:-}" ]] && PK_VIOLATIONS+=$'\t'"$4"
+  PK_VIOLATIONS+=$'\n'
+}
+
+pk_parse_wire() {
+  PK_FILE="$1" PK_SEL="$2" PK_MODELS_WIRE="$3" node -e "$(cat <<'PKNODE_EOF'
 const fs = require("fs");
 let doc;
 try {
@@ -88,14 +86,11 @@ if (!provs) {
 }
 const sel = (process.env.PK_SEL || "").split(" ").filter(Boolean);
 const names = sel.length ? sel : Object.keys(provs);
-// Model ids travel on their own wire (#92): raw (provider, id) pairs,
-// NUL-framed — the charset classification stays in bash.
 const mw = process.env.PK_MODELS_WIRE;
 const models = [];
 for (const name of names) {
   const p = provs[name];
   if (!p || typeof p !== "object" || Array.isArray(p)) {
-    // selected but not defined (or not an object): flag n, no value
     process.stdout.write(name + "\0n\0\0");
     continue;
   }
@@ -105,12 +100,10 @@ for (const name of names) {
     }
   }
   if (!("apiKey" in p) || p.apiKey === undefined) {
-    // no credential declared (#91): flag a — soft, reported not refused
     process.stdout.write(name + "\0a\0\0");
     continue;
   }
   if (typeof p.apiKey !== "string") {
-    // present but not a string (number, null, object): flag o
     process.stdout.write(name + "\0o\0\0");
     continue;
   }
@@ -118,106 +111,121 @@ for (const name of names) {
 }
 if (mw) fs.writeFileSync(mw, models.join(""));
 PKNODE_EOF
-)" > "$tmp"; then
-    rm -f "$tmp" "$mwire"
-    return 3
+)"
+}
+
+pk_parse_no_credential() {
+  PK_NO_CREDENTIAL+="$1"$'\n'
+  PK_NOTES+="provider '$1' declares NO credential — copied verbatim (no credential declared: either it needs no key, or you forgot to declare one; pi fails at request time if it needs auth)."$'\n'
+}
+
+pk_parse_credential() {
+  local prov="$1" flag="$2" value="$3"
+  if [[ "$flag" == "o" || -z "$value" ]]; then
+    pk_parse_violation "$prov" empty_credential
+    return
   fi
-  while IFS= read -r -d '' prov && IFS= read -r -d '' flag && IFS= read -r -d '' value; do
-    # Provider-name charset (spec §4.4, #92): the same class minus '/'. A
-    # slash-bearing name cannot prefix-match a qualified reference
-    # unambiguously (measured: pi lists it but answers Model "a/b/m1" not found).
-    if [[ "$flag" != "n" ]] && ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"provider_name"$'\t'"$prov"$'\n'
-      continue
-    fi
-    if [[ "$flag" == "n" ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"absent_provider"$'\n'
-      continue
-    fi
-    if [[ "$flag" == "a" ]]; then
-      PK_NO_CREDENTIAL="${PK_NO_CREDENTIAL}${prov}"$'\n'
-      PK_NOTES+="provider '$prov' declares NO credential — copied verbatim (no credential declared: either it needs no key, or you forgot to declare one; pi fails at request time if it needs auth)."$'\n'
-      continue
-    fi
-    if [[ "$flag" == "o" || -z "$value" ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"empty_credential"$'\n'
-      continue
-    fi
-    if [[ "$value" == "!"* ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"command_credential"$'\n'
-      continue
-    fi
-    if [[ "$value" == "$PK_KEYLESS_SENTINEL" ]]; then
-      PK_KEYLESS="${PK_KEYLESS}${prov}"$'\n'
-      PK_NOTES+="provider '$prov' is keyless (sentinel \"no key required\") — copied verbatim; no key asked for it."$'\n'
-      continue
-    fi
-    if [[ "$value" == "$PK_BLESSED_LITERAL" ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"blessed_literal"$'\t'"$PK_BLESSED_LITERAL"$'\n'
-      continue
-    fi
-    ref="$(env_var_ref_name "$value")" || ref=""
-    if [[ -z "$ref" ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"not_ref"$'\n'
-      continue
-    fi
-    if [[ "$ref" == "GH_TOKEN" ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"gh_token_key"$'\t'"GH_TOKEN"$'\n'
-      continue
-    fi
-    # Canonical derivation (#91): the reference must be in the derived
-    # <UPPERCASE(provider)>_API_KEY family — equivalence on stems stripped
-    # of '_', '-' and '.' and uppercased (REDPT_API_KEY == GreenPT_API_KEY).
-    norm="$(printf '%s' "$ref" | tr -d '_.-' | tr '[:lower:]' '[:upper:]')"
-    canon_norm="$(printf '%s' "$prov" | tr -d '_.-' | tr '[:lower:]' '[:upper:]')APIKEY"
-    if [[ "$norm" != "$canon_norm" ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"noncanonical_name"$'\t'"$ref"$'\n'
-      continue
-    fi
-    case " $PK_REQUIRED_LIST " in
-      *" $ref "*)
-        # Injectivity (#91): a second provider deriving the same name is a
-        # refusal, not a silent dedupe. The record carries the FIRST
-        # provider that established the name (#116) — the renderer names
-        # both providers and keeps the shared name labeled as a key name.
-        local dup_owner=""
-        dup_owner="$(printf '%s\n' "$PK_KEY_OWNERS" | awk -F'\t' -v k="$ref" '$1 == k {print $2; exit}')"
-        PK_VIOLATIONS="${PK_VIOLATIONS}${prov}"$'\t'"duplicate_name"$'\t'"$ref"$'\t'"$dup_owner"$'\n'
-        ;;
-      *)
-        PK_REQUIRED="${PK_REQUIRED}${ref}
-"
-        PK_REQUIRED_LIST="${PK_REQUIRED_LIST:+$PK_REQUIRED_LIST }$ref"
-        PK_KEY_OWNERS="${PK_KEY_OWNERS}${ref}"$'\t'"${prov}"$'\n'
-        ;;
-    esac
-  done < "$tmp"
-  # Copied model ids are held to the model-reference character set (spec
-  # §4.4, #92): an id outside it can never be named by a qualified
-  # provider/id reference, so the repo is refused, naming provider and id.
+  if [[ "$value" == "!"* ]]; then
+    pk_parse_violation "$prov" command_credential
+    return
+  fi
+  if [[ "$value" == "$PK_KEYLESS_SENTINEL" ]]; then
+    PK_KEYLESS+="$prov"$'\n'
+    PK_NOTES+="provider '$prov' is keyless (sentinel \"no key required\") — copied verbatim; no key asked for it."$'\n'
+    return
+  fi
+  if [[ "$value" == "$PK_BLESSED_LITERAL" ]]; then
+    pk_parse_violation "$prov" blessed_literal "$PK_BLESSED_LITERAL"
+    return
+  fi
+  pk_parse_ref "$prov" "$value"
+}
+pk_parse_accept_ref() {
+  local prov="$1" ref="$2" dup_owner
+  case " $PK_REQUIRED_LIST " in
+    *" $ref "*)
+      dup_owner="$(printf '%s\n' "$PK_KEY_OWNERS" | awk -F'\t' -v k="$ref" '$1 == k {print $2; exit}')"
+      pk_parse_violation "$prov" duplicate_name "$ref" "$dup_owner"
+      ;;
+    *)
+      PK_REQUIRED+="$ref"$'\n'
+      PK_REQUIRED_LIST="${PK_REQUIRED_LIST:+$PK_REQUIRED_LIST }$ref"
+      PK_KEY_OWNERS+="$ref"$'\t'"$prov"$'\n'
+      ;;
+  esac
+}
+
+pk_parse_ref() {
+  local prov="$1" value="$2" ref norm canon_norm
+  ref="$(env_var_ref_name "$value")" || ref=""
+  if [[ -z "$ref" ]]; then
+    pk_parse_violation "$prov" not_ref
+    return
+  fi
+  if [[ "$ref" == "GH_TOKEN" ]]; then
+    pk_parse_violation "$prov" gh_token_key "GH_TOKEN"
+    return
+  fi
+  norm="$(printf '%s' "$ref" | tr -d '_.-' | tr '[:lower:]' '[:upper:]')"
+  canon_norm="$(printf '%s' "$prov" | tr -d '_.-' | tr '[:lower:]' '[:upper:]')APIKEY"
+  if [[ "$norm" != "$canon_norm" ]]; then
+    pk_parse_violation "$prov" noncanonical_name "$ref"
+    return
+  fi
+  pk_parse_accept_ref "$prov" "$ref"
+}
+
+pk_parse_record() {
+  local prov="$1" flag="$2" value="$3"
+  if [[ "$flag" != "n" ]] && ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
+    pk_parse_violation "$prov" provider_name "$prov"
+    return
+  fi
+  if [[ "$flag" == "n" ]]; then
+    pk_parse_violation "$prov" absent_provider
+    return
+  fi
+  if [[ "$flag" == "a" ]]; then
+    pk_parse_no_credential "$prov"
+    return
+  fi
+  pk_parse_credential "$prov" "$flag" "$value"
+}
+
+pk_parse_model_wire() {
+  local mrec mprov mid
   while IFS= read -r -d '' mrec; do
     mprov="${mrec%%$'\t'*}"
     mid="${mrec#*$'\t'}"
     if ! [[ "$mid" =~ $PK_REF_CHARSET ]]; then
-      PK_VIOLATIONS="${PK_VIOLATIONS}${mprov}"$'\t'"model_id"$'\t'"$mid"$'\n'
+      pk_parse_violation "$mprov" model_id "$mid"
     fi
-  done < "$mwire"
-  pk_refusal_render # the verdict's wording lives HERE (#125) — one render, beside the classification
+  done < "$1"
+}
+
+pk_parse() {
+  local file="$1"; shift
+  PK_REQUIRED=""; PK_REQUIRED_LIST=""
+  PK_KEYLESS=""; PK_NO_CREDENTIAL=""
+  PK_VIOLATIONS=""
+  PK_REFUSAL_TEXT=""; PK_NOTES=""
+  PK_KEY_OWNERS=""
+  local tmp mwire prov flag value
+  tmp="$(mktemp "${TMPDIR:-/tmp}/providerkeys.XXXXXX")" || return 3
+  mwire="$(mktemp "${TMPDIR:-/tmp}/providerkeys-m.XXXXXX")" || { rm -f "$tmp"; return 3; }
+  if ! pk_parse_wire "$file" "$*" "$mwire" > "$tmp"; then
+    rm -f "$tmp" "$mwire"
+    return 3
+  fi
+  while IFS= read -r -d '' prov && IFS= read -r -d '' flag && IFS= read -r -d '' value; do
+    pk_parse_record "$prov" "$flag" "$value"
+  done < "$tmp"
+  pk_parse_model_wire "$mwire"
+  pk_refusal_render
   rm -f "$tmp" "$mwire"
   return 0
 }
 
-# pk_translate MODELS_JSON_FILE DEST_FILE
-#   Copy-all's ONE permitted edit (#91): a provider whose baseUrl host is
-#   loopback (localhost, 127.0.0.0/8, 0.0.0.0, [::1]) gets ONLY its host
-#   component rewritten to host.docker.internal — scheme, port and path
-#   preserved; everything else passes through (the document is re-serialized;
-#   the installer re-picks {providers} right after, as it always has).
-#   Sets PK_TRANSLATED (newline-separated provider names translated) and
-#   PK_LINKLOCAL ("provider<TAB>host:port" records whose link-local address
-#   169.254.0.0/16 cannot be translated — warn and continue, never refuse).
-#   Returns 3 on unreadable/invalid input. Pure string classification —
-#   the installer never dials a provider (spec: no network probes).
 pk_translate() {
   PK_TRANSLATED=""; PK_LINKLOCAL=""
   local file="$1" dest="$2" tmp wire bucket rec
@@ -270,11 +278,6 @@ pk_translate() {
   return 0
 }
 
-# pk_model_ref MODELS_JSON_FILE MODEL
-#   Resolve a model reference to its qualified provider/id form against the
-#   copied set — computed ONCE at install time (spec §4.4, #92); the
-#   launchers bake the result and never compute a prefix at run time. pi
-#   will not catch a bad reference (measured: it warns "Using custom model
 pk_model_ref() {
   PK_MODEL_REF=""; PK_MODEL_ERR=""
   local file="$1" model="$2"
@@ -446,30 +449,6 @@ pk_stale_env() {
   return 0
 }
 
-# pk_report OLD_FILE NEW_FILE
-#   The re-provisioning report (#93): what happened to the provider set
-#   between the baseline models.json (OLD_FILE — what the previous run
-#   left on disk, read just before it is rewritten; a hand-copied file is
-#   a valid baseline) and the freshly translated copy (NEW_FILE). Always
-#   produces a report; collapses to one line when nothing changed. Sets:
-#     PK_REPORT_KIND     first | unchanged | content_changed | set_changed
-#     PK_REPORT_TEXT     the report lines (newline-separated, unstyled —
-#                        the caller prints each via its own info channel)
-#     PK_REPORT_CHANGED  1 when models.json content changes (config is
-#                        mounted + copied at container start — a change takes
-#                        effect on the next launch, ADR-0007), 0 otherwise
-#     PK_REPORT_WRITE    1 when the pending copy must REPLACE the file on
-#                        disk (first, content_changed, set_changed — a
-#                        first run has no baseline to preserve, so the
-#                        generated copy is the only copy), 0 for unchanged
-#                        (the baseline is already byte-identical; discard).
-#                        Deliberately a separate verdict from
-#                        PK_REPORT_CHANGED (#96): "the provider set changed"
-#                        and "the file must be written" are
-#                        different questions, and a first run answers yes
-#                        to one and no to the other.
-#   Lines:
-#     first:           "models.json: first copy-all run — <names> copied
 pk_report() {
   PK_REPORT_KIND=""; PK_REPORT_TEXT=""; PK_REPORT_CHANGED=0; PK_REPORT_WRITE=1
   local old="$1" new="$2" old_names="" new_names="" oneline
