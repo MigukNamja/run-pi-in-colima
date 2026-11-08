@@ -176,17 +176,27 @@ afk_run_logged() {
   return "$rc"
 }
 
+afkrunlog_drain_wait() {
+  local _i
+  for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$1" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
+}
+
+afkrunlog_stop_tail() {
+  local _tp
+  touch "$stopf" || true
+  afkrunlog_drain_wait "$drained"
+  _tp="$(cat "$tailpid" 2>/dev/null || true)"
+  if [[ -n "$_tp" ]] && kill -0 "$_tp" 2>/dev/null; then
+    kill "$_tp" 2>/dev/null || true
+    afkrunlog_drain_wait "$drained"
+  fi
+}
+
 afkrunlog_stop_follower() {
-  local _i _tp
+  local _i
   for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$donef" && -e "$outdone" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
   if [[ -e "$tailpid" ]]; then
-    touch "$stopf" || true
-    for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$drained" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
-    _tp="$(cat "$tailpid" 2>/dev/null || true)"
-    if [[ -n "$_tp" ]] && kill -0 "$_tp" 2>/dev/null; then
-      kill "$_tp" 2>/dev/null || true
-      for (( _i=0; _i<AFKRUNLOG_DRAIN_TRIES; _i++ )); do [[ -e "$drained" ]] && break; sleep "$AFKRUNLOG_DRAIN_TICK"; done
-    fi
+    afkrunlog_stop_tail
   fi
   if kill -0 "$watch_pid" 2>/dev/null; then
     kill "$watch_pid" 2>/dev/null || true
