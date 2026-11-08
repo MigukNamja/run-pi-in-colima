@@ -92,7 +92,7 @@
         "loc_per_fn": 35
       },
       "interactiveslice": {
-        "loc_per_fn": 40
+        "loc_per_fn": 22
       },
       "keygate": {
         "loc_per_fn": 14

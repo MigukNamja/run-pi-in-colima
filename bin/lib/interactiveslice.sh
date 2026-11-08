@@ -127,10 +127,22 @@ render_broker_modules() {
 }
 
 phase_interactive_scaffold() {
-  local DF=".sandcastle/Dockerfile"
+interactiveslice_install_loose
+provision_herdr_fork
+provision_skill_tool
+provision_repo_extensions
+interactiveslice_stage_context
+interactiveslice_stage_advisor
+interactiveslice_render_dockerfile
+interactiveslice_legacy_cleanup
+interactiveslice_render_herdr
+}
+
+interactiveslice_install_loose() {
 EXT_DIR=".sandcastle/.pi/extensions"
 mkdir -p "$EXT_DIR"
 info "Installing loose extensions into $EXT_DIR (source: ~/.pi/agent/extensions)…"
+local item src
 for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
   src="$HOME/.pi/agent/extensions/$item"
   if [[ -e "$src" ]]; then
@@ -142,19 +154,19 @@ for item in ${LOOSE_EXTENSIONS[@]+"${LOOSE_EXTENSIONS[@]}"}; do
 done
 find "$EXT_DIR" -name .DS_Store -delete 2>/dev/null || true
 
+local DANGLING
 DANGLING="$(find "$EXT_DIR" -type l 2>/dev/null)"
 [[ -z "$DANGLING" ]] || die "loose extensions contain symlink(s) that cannot survive the image build:
 $DANGLING
   They must be real files inside $EXT_DIR (cp -L copies content, not links).
   Re-run after removing the link from ~/.pi/agent/extensions/."
+}
 
-provision_herdr_fork
-provision_skill_tool
-provision_repo_extensions
-
+interactiveslice_stage_context() {
 PI_CFG_DIR=".sandcastle/.pi/agent"
 mkdir -p "$PI_CFG_DIR"
 info "Copying pi context files into $PI_CFG_DIR (source: ~/.pi/agent)…"
+local item src
 for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
   src="$HOME/.pi/agent/$item"
   if [[ -f "$src" ]]; then
@@ -166,8 +178,9 @@ for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
     warn "pi context file '$item' not found in ~/.pi/agent — skipped"
   fi
 done
+}
 
-
+interactiveslice_stage_advisor() {
 ADV_STAGED="$(seam_advisor_host_rel)"
 if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
   cp -f "$HOME/.pi/agent/advisor.json" "$ADV_STAGED"
@@ -184,7 +197,10 @@ if git ls-files --error-unmatch "$ADV_STAGED" >/dev/null 2>&1; then
   git rm --cached --quiet "$ADV_STAGED"
   info "$ADV_STAGED untracked (ADR-0007: re-copied from your host config every provision) — commit the untracking."
 fi
+}
 
+interactiveslice_render_dockerfile() {
+local DF=".sandcastle/Dockerfile" gl
 NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
 NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"
 info "extension list is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh, ${#NPM_EXTENSIONS[@]} packages) — a host-side pi install/remove is noted at the next launch; syncing the image means editing that array + re-running this installer (rebuild)."
@@ -205,18 +221,23 @@ for gl in 'Dockerfile' 'Dockerfile.afk'; do
 done
 
 render_entrypoint $(seam_entrypoint_render_values)
+}
 
+interactiveslice_legacy_cleanup() {
 if [[ -f .sandcastle/install-gh-cli.sh || -d .sandcastle/.cache/gh ]]; then
   rm -f .sandcastle/install-gh-cli.sh
   rm -rf .sandcastle/.cache/gh
   info "removed legacy runtime-gh artifacts (install-gh-cli.sh, .cache/gh)"
 fi
 if grep -q '^\.cache/$' .sandcastle/.gitignore 2>/dev/null; then
+  local GITIGNORE_TMP
   GITIGNORE_TMP="$(mktemp)"
   grep -v '^\.cache/$' .sandcastle/.gitignore > "$GITIGNORE_TMP" || true
   mv "$GITIGNORE_TMP" .sandcastle/.gitignore
 fi
+}
 
+interactiveslice_render_herdr() {
 info "Writing .sandcastle/tui.mts (model=$MODEL_REF, thinking=$THINKING)…"
 render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/../herdr/src/herdr-working.mjs" \
   || die "template render failed: .sandcastle/herdr-working.mjs (herdr/src/herdr-working.mjs missing or corrupt?)"
@@ -231,7 +252,6 @@ render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl" \
   || die "template render failed: .sandcastle/tui.mts (tui-run/src/tui.mts.tpl missing or corrupt?)"
 render_vmguard_module
 }
-
 render_vmguard_module() {
 render_template .sandcastle/vmguard.mjs "$SCRIPT_DIR/../vmguard/src/vmguard.mjs" \
   || die "template render failed: .sandcastle/vmguard.mjs (vmguard/src/vmguard.mjs missing or corrupt?)"
