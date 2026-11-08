@@ -20,6 +20,8 @@ tmp
 afk.lock
 afk.lock.stale-note.json
 
+.ai
+
 # Research notes live on the host only (md + md2html twins). The code comments
 # and README that cite them are written for this checkout, not for a clone.
 docs/research
