@@ -152,55 +152,73 @@ process.stdout.write(list.join(" ") + "\n");
   printf '%s\n' "$out"
 }
 
+ENV_FORWARD_VOCAB="" ENV_FORWARD_MJS="" ENV_FORWARD_LINES="" ENV_FORWARD_BAD=0 ENV_PROXY_LINES="" ENV_PROXY_BAD=0
+
+env_forward_vocabulary_lazy() {
+  local envf="$1" gate="$2"
+  if [[ -n "$ENV_FORWARD_VOCAB" ]]; then return 0; fi
+  ENV_FORWARD_MJS="$(dirname "$envf")/forwards.mjs"
+  ENV_FORWARD_VOCAB="$(env_forwardable_names "$ENV_FORWARD_MJS")" || env_die "cannot read the forwardable vocabulary — the detailed reason is printed above; $gate never skips this check."
+}
+
+env_forward_name_refusal() {
+  local envf="$1" fwd="$2" excluded="$3" name="$4" mjs vocab
+  [[ -n "$name" ]] || return 0
+  [[ "$excluded" == *" $name "* ]] && return 0
+  if env_forward_supplied "$fwd" "$name"; then
+    env_forward_vocabulary_lazy "$envf" "the supply gate"
+    mjs="$ENV_FORWARD_MJS" vocab="$ENV_FORWARD_VOCAB"
+    if [[ " $vocab " == *" $name "* ]]; then return 0; fi
+    ENV_FORWARD_LINES+="  $name is declared in $envf (name-only) and supplied by $fwd, but it is not on the forwardable vocabulary ($vocab) — the runner drops any forward not on the allowlist, so $name would resolve to an empty or ambient value in the container with no error. Add $name to FORWARDABLE_NAMES deliberately in $mjs — or remove both lines."$'\n'
+    ENV_FORWARD_BAD=$((ENV_FORWARD_BAD+1))
+    return 0
+  fi
+  if [[ -f "$fwd" ]] && grep -qE "^${name}=" "$fwd" 2>/dev/null; then
+    ENV_FORWARD_LINES+="  $name is declared in $envf (name-only) but $fwd carries it with an empty value — fill $name=value in $fwd (0600), or remove the name from both files."$'\n'
+  else
+    ENV_FORWARD_LINES+="  $name is declared in $envf (name-only) but has no supply path — declare it in $fwd (0600, $name=value, never the value in $envf), or remove the $name= line from $envf. An empty value would silently fill from the ambient host env — the injection channel #337 closes."$'\n'
+  fi
+  ENV_FORWARD_BAD=$((ENV_FORWARD_BAD+1))
+}
+
 env_check_forward_names() {
   local envf="$1" fwd="$2"; shift 2
-  local excluded=" $* "
-  local mjs vocab=""
-  local name bad=0 lines=""
+  local name
+  ENV_FORWARD_VOCAB="" ENV_FORWARD_MJS="" ENV_FORWARD_LINES="" ENV_FORWARD_BAD=0
   while IFS= read -r name; do
-    [[ -n "$name" ]] || continue
-    if [[ "$excluded" == *" $name "* ]]; then continue; fi
-    if env_forward_supplied "$fwd" "$name"; then
-      if [[ -z "$vocab" ]]; then
-        mjs="$(dirname "$envf")/forwards.mjs"
-        vocab="$(env_forwardable_names "$mjs")" || env_die "cannot read the forwardable vocabulary — the detailed reason is printed above; the supply gate never skips this check."
-      fi
-      if [[ " $vocab " == *" $name "* ]]; then continue; fi
-      lines+="  $name is declared in $envf (name-only) and supplied by $fwd, but it is not on the forwardable vocabulary ($vocab) — the runner drops any forward not on the allowlist, so $name would resolve to an empty or ambient value in the container with no error. Add $name to FORWARDABLE_NAMES deliberately in $mjs — or remove both lines."$'\n'
-      bad=$((bad+1))
-      continue
-    fi
-    if [[ -f "$fwd" ]] && grep -qE "^${name}=" "$fwd" 2>/dev/null; then
-      lines+="  $name is declared in $envf (name-only) but $fwd carries it with an empty value — fill $name=value in $fwd (0600), or remove the name from both files."$'\n'
-    else
-      lines+="  $name is declared in $envf (name-only) but has no supply path — declare it in $fwd (0600, $name=value, never the value in $envf), or remove the $name= line from $envf. An empty value would silently fill from the ambient host env — the injection channel #337 closes."$'\n'
-    fi
-    bad=$((bad+1))
+    env_forward_name_refusal "$envf" "$fwd" " $* " "$name"
   done < <(env_forward_empty_names "$envf")
-  if [[ $bad -gt 0 ]]; then
-    env_die "credential-proxy gate: $bad declared name(s) in $envf unsupplied or undeliverable:\n$lines"
+  if [[ "$ENV_FORWARD_BAD" -gt 0 ]]; then
+    env_die "credential-proxy gate: $ENV_FORWARD_BAD declared name(s) in $envf unsupplied or undeliverable:\n$ENV_FORWARD_LINES"
   fi
+}
+
+env_valued_nonprovider_name() {
+  local envf="$1" excluded="$2" name="$3" val
+  [[ -n "$name" ]] || return 1
+  [[ "$excluded" == *" $name "* ]] && return 1
+  val="$(env_declared_value "$envf" "$name")" || return 1
+  [[ -n "$val" ]] || return 1
+}
+
+env_valued_line_refusal() {
+  local envf="$1" fwd="$2" mjs="$3" vocab="$4" name="$5"
+  ENV_PROXY_LINES+="  $name carries a value in $envf — in proxy mode the file holds names only: the ADR-0020 store is the one source of every container-env value, so $fwd (not $envf) must carry $name=value if the name forwards at all. The forwardable vocabulary is: $vocab. Move the value to $fwd (a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
+  ENV_PROXY_BAD=$((ENV_PROXY_BAD+1))
 }
 
 env_refuse_proxy_valued_nonprovider_entries() {
   local envf="$1" fwd="$2"; shift 2
   local excluded=" $* "
-  local mjs vocab=""
-  local name val bad=0 lines=""
+  local name
+  ENV_PROXY_LINES="" ENV_PROXY_BAD=0
   while IFS= read -r name; do
-    [[ -n "$name" ]] || continue
-    if [[ "$excluded" == *" $name "* ]]; then continue; fi
-    val="$(env_declared_value "$envf" "$name")" || continue
-    [[ -n "$val" ]] || continue
-    if [[ -z "$vocab" ]]; then
-      mjs="$(dirname "$envf")/forwards.mjs"
-      vocab="$(env_forwardable_names "$mjs")" || env_die "cannot read the forwardable vocabulary — the detailed reason is printed above; the valued-line gate never skips this check."
-    fi
-    lines+="  $name carries a value in $envf — in proxy mode the file holds names only: the ADR-0020 store is the one source of every container-env value, so $fwd (not $envf) must carry $name=value if the name forwards at all. The forwardable vocabulary is: $vocab. Move the value to $fwd (a name not yet listed there also needs a deliberate FORWARDABLE_NAMES change in $mjs) or delete the line from $envf, then re-run."$'\n'
-    bad=$((bad+1))
+    env_valued_nonprovider_name "$envf" "$excluded" "$name" || continue
+    env_forward_vocabulary_lazy "$envf" "the valued-line gate"
+    env_valued_line_refusal "$envf" "$fwd" "$ENV_FORWARD_MJS" "$ENV_FORWARD_VOCAB" "$name"
   done < <(env_declared_names "$envf")
-  if [[ $bad -gt 0 ]]; then
-    env_die "credential-proxy gate: $bad valued non-provider line(s) in $envf — proxy mode is names-only, the ADR-0020 store is the one source of every container-env value:\n$lines"
+  if [[ "$ENV_PROXY_BAD" -gt 0 ]]; then
+    env_die "credential-proxy gate: $ENV_PROXY_BAD valued non-provider line(s) in $envf — proxy mode is names-only, the ADR-0020 store is the one source of every container-env value:\n$ENV_PROXY_LINES"
   fi
 }
 
@@ -260,29 +278,16 @@ env_declared_value() {
   printf '%s' "$result"
 }
 
-env_refuse_proxy_provider_env_entries() {
-  local envf="$1" models="$2"; shift 2
-  local k raw n=0 valued="" declared="" names="" refs="" shape_ok=0
-  for k in "$@"; do
-    raw="$(env_declared_value "$envf" "$k")" || continue
-    names+="${names:+, }$k"
-    if [[ -n "$raw" ]]; then
-      valued+="${valued:+, }$k"
-    else
-      declared+="${declared:+, }$k"
-    fi
-    n=$((n+1))
-  done
-  if [[ "$n" -eq 0 ]]; then
-    if refs="$(env_models_env_ref_names "$models")"; then
-      shape_ok=1
-      if [[ -n "$refs" ]]; then
-        env_die "credential-proxy gate: $models still declares env-var key refs ($(printf '%s' "$refs" | tr '\n' ' ' | sed 's/ $//')) while the credential-proxy store is live — model traffic would route to the direct upstreams with no key resolvable. Run bin/migrate-proxy-stage1.sh (a re-provision re-copies your host config), then re-run."
-      fi
-    fi
-    return 0
-  fi
-  local detail=""
+env_refuse_proxy_models_shape() {
+  local models="$1" refs
+  refs="$(env_models_env_ref_names "$models")" || return 0
+  [[ -n "$refs" ]] || return 0
+  env_die "credential-proxy gate: $models still declares env-var key refs ($(printf '%s' "$refs" | tr '\n' ' ' | sed 's/ $//')) while the credential-proxy store is live — model traffic would route to the direct upstreams with no key resolvable. Run bin/migrate-proxy-stage1.sh (a re-provision re-copies your host config), then re-run."
+}
+
+env_refuse_proxy_provider_env_report() {
+  local envf="$1" models="$2" n="$3" names="$4" valued="$5" declared="$6"
+  local detail="" refs
   if [[ -n "$valued" ]]; then
     detail+="  valued: $valued — the runner injects every $envf name into the container env (docker run -e), so the real key would ship into the sandbox; keys belong in the credential-proxy store (provider-keys.env, 0600, outside the repo) and reach the model only through the per-run sidecar."$'\n'
   fi
@@ -297,13 +302,52 @@ $detail""run bin/migrate-proxy-stage1.sh — it moves the values into the store 
 $detail""delete the line(s) from $envf (the store owns the values), or re-run bin/migrate-proxy-stage1.sh (it strips them mechanically), then re-run."
 }
 
+env_refuse_proxy_provider_env_entries() {
+  local envf="$1" models="$2"; shift 2
+  local k raw n=0 valued="" declared="" names=""
+  for k in "$@"; do
+    raw="$(env_declared_value "$envf" "$k")" || continue
+    names+="${names:+, }$k"
+    if [[ -n "$raw" ]]; then
+      valued+="${valued:+, }$k"
+    else
+      declared+="${declared:+, }$k"
+    fi
+    n=$((n+1))
+  done
+  if [[ "$n" -eq 0 ]]; then
+    env_refuse_proxy_models_shape "$models"
+    return 0
+  fi
+  env_refuse_proxy_provider_env_report "$envf" "$models" "$n" "$names" "$valued" "$declared"
+}
+
+env_forward_entry_line() {
+  local fwd="$1" k="$2" line
+  line="$(grep -E "^${k}=" "$fwd" | head -1)" || return 1
+  [[ -n "$line" ]] || return 1
+  printf '%s' "$line"
+}
+
+env_refuse_proxy_forward_report() {
+  local fwd="$1" n="$2" names="$3" valued="$4" declared="$5"
+  local detail=""
+  if [[ -n "$valued" ]]; then
+    detail+="  valued: $valued — the runner would inject the real key into the sandbox env (docker run -e); provider keys never forward (ADR-0020): the per-run sidecar alone holds them via provider-keys.env. Delete the line(s) from $fwd, then re-run."$'\n'
+  fi
+  if [[ -n "$declared" ]]; then
+    detail+="  empty: $declared — an empty forward value refuses anyway, and the name must never sit in the forward list at all. Delete the line(s) from $fwd, then re-run."$'\n'
+  fi
+  env_die "credential-proxy gate (#343): $n provider key line(s) for [$names] in $fwd — nothing that names a provider key may ride the declared-name forward list:
+$detail"
+}
+
 env_refuse_proxy_provider_forward_entries() {
   local fwd="$1"; shift
   local k line val n=0 valued="" declared="" names=""
   [[ -f "$fwd" ]] || return 0
   for k in "$@"; do
-    line="$(grep -E "^${k}=" "$fwd" | head -1)" || continue
-    [[ -n "$line" ]] || continue
+    line="$(env_forward_entry_line "$fwd" "$k")" || continue
     names+="${names:+, }$k"
     val="$(normalize_env_value "${line#*=}")"
     if [[ -n "$val" ]]; then
@@ -314,15 +358,7 @@ env_refuse_proxy_provider_forward_entries() {
     n=$((n+1))
   done
   [[ "$n" -eq 0 ]] && return 0
-  local detail=""
-  if [[ -n "$valued" ]]; then
-    detail+="  valued: $valued — the runner would inject the real key into the sandbox env (docker run -e); provider keys never forward (ADR-0020): the per-run sidecar alone holds them via provider-keys.env. Delete the line(s) from $fwd, then re-run."$'\n'
-  fi
-  if [[ -n "$declared" ]]; then
-    detail+="  empty: $declared — an empty forward value refuses anyway, and the name must never sit in the forward list at all. Delete the line(s) from $fwd, then re-run."$'\n'
-  fi
-  env_die "credential-proxy gate (#343): $n provider key line(s) for [$names] in $fwd — nothing that names a provider key may ride the declared-name forward list:
-$detail"
+  env_refuse_proxy_forward_report "$fwd" "$n" "$names" "$valued" "$declared"
 }
 
 env_agreement_wire() {
@@ -352,25 +388,40 @@ env_agreement_wire() {
   printf '%s' "$wiref"
 }
 
+env_agreement_note_empty() { ENV_AGREE_EMPTIES+="${ENV_AGREE_EMPTIES:+, }$1"; }
+env_agreement_note_command() { ENV_AGREE_COMMANDS+="${ENV_AGREE_COMMANDS:+, }$1"; }
+env_agreement_note_literal() { ENV_AGREE_LITERALS+="${ENV_AGREE_LITERALS:+, }$1"; }
+env_agreement_note_declared() { ENV_AGREE_DECLARED+="$1 "; }
+
+env_agreement_classify_string() {
+  local name="$1" raw="$2" refname
+  if [[ "$raw" == "$ENV_KEYLESS_SENTINEL" ]]; then
+    return 0
+  fi
+  if refname="$(env_var_ref_name "$raw")" && [[ -n "$refname" ]]; then
+    env_agreement_note_declared "$refname"
+    return 0
+  fi
+  if [[ -z "$raw" ]]; then
+    env_agreement_note_empty "$name"    # the #113 class — pi rejects the whole file
+    return 0
+  fi
+  if [[ "$raw" == '!'* ]]; then
+    env_agreement_note_command "$name"   # would run per request inside the sandbox
+    return 0
+  fi
+  env_agreement_note_literal "$name"     # literal key — never baked, never copied
+}
+
 env_agreement_classify() {
   ENV_AGREE_EMPTIES="" ENV_AGREE_COMMANDS="" ENV_AGREE_LITERALS="" ENV_AGREE_DECLARED=""
-  local name flag raw refname
+  local name flag raw
   while IFS= read -r -d '' name && IFS= read -r -d '' flag && IFS= read -r -d '' raw; do
-    case "$flag" in
-      a) : ;;
-      o) ENV_AGREE_EMPTIES+="${ENV_AGREE_EMPTIES:+, }$name" ;;   # non-string — the empty_credential class (parse-owner parity)
-      s)
-        if [[ "$raw" == "$ENV_KEYLESS_SENTINEL" ]]; then :
-        elif refname="$(env_var_ref_name "$raw")" && [[ -n "$refname" ]]; then
-          ENV_AGREE_DECLARED+="$refname "
-        elif [[ -z "$raw" ]]; then
-          ENV_AGREE_EMPTIES+="${ENV_AGREE_EMPTIES:+, }$name"     # the #113 class — pi rejects the whole file
-        elif [[ "$raw" == '!'* ]]; then
-          ENV_AGREE_COMMANDS+="${ENV_AGREE_COMMANDS:+, }$name"   # would run per request inside the sandbox
-        else
-          ENV_AGREE_LITERALS+="${ENV_AGREE_LITERALS:+, }$name"   # literal key — never baked, never copied
-        fi ;;
-    esac
+    if [[ "$flag" == "o" ]]; then
+      env_agreement_note_empty "$name"   # non-string — the empty_credential class (parse-owner parity)
+    elif [[ "$flag" == "s" ]]; then
+      env_agreement_classify_string "$name" "$raw"
+    fi
   done < "$1"
 }
 

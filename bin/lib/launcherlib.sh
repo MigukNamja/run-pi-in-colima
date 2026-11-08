@@ -99,27 +99,39 @@ env_require_launch_credential() {
   fi
 }
 
-launcher_ensure_image() {
-  local runner="$1" df="$2" kind="$3"
-  local epi=.sandcastle/entrypoint.sh models=.sandcastle/models.json
-  local hashf pistate stamp refresh label note
+LAUNCHER_IMG_HASHF="" LAUNCHER_IMG_PISTATE="" LAUNCHER_IMG_STAMP="" LAUNCHER_IMG_REFRESH="" LAUNCHER_IMG_LABEL="" LAUNCHER_IMG_NOTE=""
+
+launcher_image_kind_config() {
+  local kind="$1" df="$2"
   case "$kind" in
-    tui) hashf=.sandcastle/.image-build-hash     pistate=.sandcastle/.pi-state     stamp="$PIMIRROR_TPL_SHA_DOCKERFILE"     refresh=full label=interactive note="Host pi versions drifted from $df — re-pinned; image rebuilds this launch." ;;
-    afk) hashf=.sandcastle/.image-build-hash-afk pistate=.sandcastle/.pi-state-afk stamp="$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" refresh=cli  label=AFK         note="Host pi CLI drifted from $df — re-pinned; image rebuilds this launch." ;;
+    tui) LAUNCHER_IMG_HASHF=.sandcastle/.image-build-hash     LAUNCHER_IMG_PISTATE=.sandcastle/.pi-state     LAUNCHER_IMG_STAMP="$PIMIRROR_TPL_SHA_DOCKERFILE"     LAUNCHER_IMG_REFRESH=full LAUNCHER_IMG_LABEL=interactive LAUNCHER_IMG_NOTE="Host pi versions drifted from $df — re-pinned; image rebuilds this launch." ;;
+    afk) LAUNCHER_IMG_HASHF=.sandcastle/.image-build-hash-afk LAUNCHER_IMG_PISTATE=.sandcastle/.pi-state-afk LAUNCHER_IMG_STAMP="$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" LAUNCHER_IMG_REFRESH=cli  LAUNCHER_IMG_LABEL=AFK         LAUNCHER_IMG_NOTE="Host pi CLI drifted from $df — re-pinned; image rebuilds this launch." ;;
     *) launcher_die "launcher_ensure_image: unknown image kind '$kind' — fix the launcher (bin/lib/launcherlib.sh knows tui, afk)." ;;
   esac
+}
+
+launcher_image_inputs_verify() {
+  local runner="$1" df="$2" epi="$3" models="$4" label="$5"
   [[ -f $runner ]] || launcher_die "$runner missing — run bin/init-repo.sh to provision."
   [[ -f $df && -f $epi ]] || launcher_die "$label image inputs missing ($df / $epi) — run bin/init-repo.sh to provision."
   [[ -f $models ]] || launcher_die "$models missing — run bin/init-repo.sh to provision (it copies your host ~/.pi/agent/models.json into the repo)."
-  pimirror_stamp_ok "$df" "$stamp" \
+  pimirror_stamp_ok "$df" "$LAUNCHER_IMG_STAMP" \
     || launcher_die "$df was rendered from an older template — run bin/init-repo.sh to re-render, then relaunch."
-  local pm_st
-  pm_st="$(pimirror_refresh "$df" "$refresh")" || launcher_die "pimirror_refresh failed on $df (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render."
+}
+
+launcher_ensure_image() {
+  local runner="$1" df="$2" kind="$3"
+  local epi=.sandcastle/entrypoint.sh models=.sandcastle/models.json
+  local hashf pistate pm_st
+  launcher_image_kind_config "$kind" "$df"
+  launcher_image_inputs_verify "$runner" "$df" "$epi" "$models" "$LAUNCHER_IMG_LABEL"
+  pm_st="$(pimirror_refresh "$df" "$LAUNCHER_IMG_REFRESH")" || launcher_die "pimirror_refresh failed on $df (unexpected Dockerfile shape?) — run bin/init-repo.sh to re-render."
   if [[ "$pm_st" == changed ]]; then
-    printf '%s\n' "==> $note"
+    printf '%s\n' "==> $LAUNCHER_IMG_NOTE"
   fi
   IMG="$(image_tag_from_runner "$runner")"
   [[ -n $IMG ]] || launcher_die "no sandbox imageName in $runner — re-run bin/init-repo.sh (the launcher builds exactly the tag the runner uses)."
+  hashf="$LAUNCHER_IMG_HASHF" pistate="$LAUNCHER_IMG_PISTATE"
   if [[ "$kind" == afk ]]; then
     IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
   else

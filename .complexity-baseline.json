@@ -71,7 +71,7 @@
         "loc_per_fn": 25
       },
       "envcheck": {
-        "loc_per_fn": 17
+        "loc_per_fn": 13
       },
       "errtrap": {
         "loc_per_fn": 10
@@ -80,7 +80,7 @@
         "loc_per_fn": 12
       },
       "humantmp": {
-        "loc_per_fn": 22
+        "loc_per_fn": 9
       },
       "imagebuild": {
         "loc_per_fn": 11
@@ -98,7 +98,7 @@
         "loc_per_fn": 14
       },
       "launcherlib": {
-        "loc_per_fn": 22
+        "loc_per_fn": 18
       },
       "launchers": {
         "loc_per_fn": 40
@@ -116,7 +116,7 @@
         "loc_per_fn": 17
       },
       "providerkeys": {
-        "loc_per_fn": 21
+        "loc_per_fn": 17
       },
       "render": {
         "loc_per_fn": 19

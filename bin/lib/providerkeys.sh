@@ -278,6 +278,26 @@ pk_translate() {
   return 0
 }
 
+pk_model_providers_constrain() {
+  local prov
+  while IFS= read -r prov; do
+    [[ -n "$prov" ]] || continue
+    if ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
+      PK_MODEL_ERR="provider name '$prov' contains '/' or is outside the provider-name character set (A-Z a-z 0-9 . _ : @ -) — a qualified reference cannot split unambiguously"
+      return 1
+    fi
+  done <<< "$PK_MODEL_PROVIDERS"
+}
+
+pk_model_ref_resolve() {
+  local model="$1"
+  if [[ "$model" == */* ]] && printf '%s' "$PK_MODEL_PROVIDERS" | grep -qxF "${model%%/*}"; then
+    pk_model_ref_qualified "$model"
+    return
+  fi
+  pk_model_ref_bare "$model"
+}
+
 pk_model_ref() {
   PK_MODEL_REF=""; PK_MODEL_ERR=""
   local file="$1" model="$2"
@@ -287,24 +307,12 @@ pk_model_ref() {
   fi
   [[ -f "$file" ]] || { PK_MODEL_ERR="cannot read $file"; return 3; }
   pk_model_index "$file" || return 3
-  local prov
-  while IFS= read -r prov; do
-    [[ -n "$prov" ]] || continue
-    if ! [[ "$prov" =~ $PK_PROVIDER_NAME_CHARSET ]]; then
-      PK_MODEL_ERR="provider name '$prov' contains '/' or is outside the provider-name character set (A-Z a-z 0-9 . _ : @ -) — a qualified reference cannot split unambiguously"
-      return 1
-    fi
-  done <<< "$PK_MODEL_PROVIDERS"
+  pk_model_providers_constrain || return 1
   if ! [[ "$model" =~ $PK_REF_CHARSET ]]; then
     PK_MODEL_ERR="'$model' is not in the model-reference character set (allowed: A-Z a-z 0-9 . _ : @ / -)"
     return 1
   fi
-  if [[ "$model" == */* ]] && printf '%s' "$PK_MODEL_PROVIDERS" | grep -qxF "${model%%/*}"; then
-    pk_model_ref_qualified "$model" && return 0
-    return 1
-  fi
-  pk_model_ref_bare "$model" && return 0
-  return 1
+  pk_model_ref_resolve "$model"
 }
 
 pk_model_index() {
@@ -378,10 +386,30 @@ pk_model_ref_qualified() {
   return 1
 }
 
+pk_match_count() {
+  local matches="$1"
+  printf '%s' "$matches" | grep -c . || true
+}
+
+pk_model_tail_refusal() {
+  local model="$1" stem="$2" lvl="$3" matches count
+  matches="$(pk_providers_of "$PK_MODEL_IDS" "$stem" || true)"
+  count="$(pk_match_count "$matches")"
+  if [[ "$count" == "1" ]]; then
+    pk_level_tail_refusal "$model" "$lvl" exists "$stem" "${matches%%$'\n'*}"
+    return 0
+  fi
+  if [[ "$count" -gt 1 ]]; then
+    pk_level_tail_refusal "$model" "$lvl" ambiguous
+    return 0
+  fi
+  return 1
+}
+
 pk_model_ref_bare() {
-  local model="$1" matches count stem lvl
+  local model="$1" matches count
   matches="$(pk_providers_of "$PK_MODEL_IDS" "$model" || true)"
-  count="$(printf '%s' "$matches" | grep -c . || true)"
+  count="$(pk_match_count "$matches")"
   if [[ "$count" == "1" ]]; then
     PK_MODEL_REF="${matches%%$'\n'*}/$model"
     return 0
@@ -391,18 +419,7 @@ pk_model_ref_bare() {
     return 1
   fi
   if [[ "$model" =~ $PK_LEVEL_TAIL_RE ]]; then
-    stem="${BASH_REMATCH[1]}"
-    lvl="${BASH_REMATCH[2]}"
-    matches="$(pk_providers_of "$PK_MODEL_IDS" "$stem" || true)"
-    count="$(printf '%s' "$matches" | grep -c . || true)"
-    if [[ "$count" == "1" ]]; then
-      pk_level_tail_refusal "$model" "$lvl" exists "$stem" "${matches%%$'\n'*}"
-      return 1
-    fi
-    if [[ "$count" -gt 1 ]]; then
-      pk_level_tail_refusal "$model" "$lvl" ambiguous
-      return 1
-    fi
+    pk_model_tail_refusal "$model" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" && return 1
   fi
   PK_MODEL_ERR="'$model' is not a copied model id — copied providers and ids: $(pk_set_summary "$PK_MODEL_IDS")"
   return 1
@@ -449,8 +466,39 @@ pk_stale_env() {
   return 0
 }
 
+pk_report_set() {
+  PK_REPORT_KIND="$1" PK_REPORT_TEXT="$2" PK_REPORT_WRITE="${3:-1}" PK_REPORT_CHANGED="${4:-0}"
+}
+
+pk_report_set_changed() {
+  local old_names="$1" new_names="$2" oneline="$3" added removed
+  added="$(comm -13 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
+  removed="$(comm -23 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
+  pk_report_set "set_changed" "models.json: provider set changed — added: ${added:-none}; removed: ${removed:-none} (now: $oneline)
+a changed models.json takes effect on the next container launch — no image rebuild needed (config is mounted + copied at start, ADR-0007)" 1 1
+}
+
+pk_report_classify() {
+  local old="$1" new="$2" old_names="$3" new_names="$4" oneline="$5" same_bytes=0 same_names=0
+  if [[ -z "$old_names" ]]; then
+    pk_report_set "first" "models.json: first copy-all run — $oneline copied verbatim from the host set (no baseline on disk)"
+    return 0
+  fi
+  if cmp -s "$old" "$new"; then same_bytes=1; fi
+  if [[ "$old_names" == "$new_names" ]]; then same_names=1; fi
+  if [[ "$same_bytes" == "1" ]]; then
+    pk_report_set "unchanged" "models.json: unchanged — provider set still $oneline (collapsed; nothing to do)" 0 0
+    return 0
+  fi
+  if [[ "$same_names" == "1" ]]; then
+    pk_report_set "content_changed" "models.json: provider set unchanged ($oneline) but content changed — takes effect on the next container launch; no image rebuild needed (config is mounted + copied at start, ADR-0007)" 1 1
+    return 0
+  fi
+  pk_report_set_changed "$old_names" "$new_names" "$oneline"
+}
+
 pk_report() {
-  PK_REPORT_KIND=""; PK_REPORT_TEXT=""; PK_REPORT_CHANGED=0; PK_REPORT_WRITE=1
+  PK_REPORT_KIND="" PK_REPORT_TEXT="" PK_REPORT_CHANGED=0; PK_REPORT_WRITE=1
   local old="$1" new="$2" old_names="" new_names="" oneline
   if [[ ! -f "$new" ]]; then
     PK_REPORT_TEXT="pk_report: $new does not exist"
@@ -461,31 +509,5 @@ pk_report() {
   if [[ -n "$old" && -f "$old" ]]; then
     old_names="$(pk_provider_names "$old" 2>/dev/null)" || old_names=""
   fi
-  if [[ -z "$old_names" ]]; then
-    PK_REPORT_KIND="first"
-    PK_REPORT_TEXT="models.json: first copy-all run — $oneline copied verbatim from the host set (no baseline on disk)"
-    return 0
-  fi
-  local same_bytes=0 same_names=0
-  if cmp -s "$old" "$new"; then same_bytes=1; fi
-  if [[ "$old_names" == "$new_names" ]]; then same_names=1; fi
-  if [[ "$same_bytes" == "1" ]]; then
-    PK_REPORT_KIND="unchanged"
-    PK_REPORT_WRITE=0
-    PK_REPORT_TEXT="models.json: unchanged — provider set still $oneline (collapsed; nothing to do)"
-    return 0
-  fi
-  PK_REPORT_CHANGED=1
-  if [[ "$same_names" == "1" ]]; then
-    PK_REPORT_KIND="content_changed"
-    PK_REPORT_TEXT="models.json: provider set unchanged ($oneline) but content changed — takes effect on the next container launch; no image rebuild needed (config is mounted + copied at start, ADR-0007)"
-    return 0
-  fi
-  local added removed
-  added="$(comm -13 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
-  removed="$(comm -23 <(printf '%s\n' "$old_names" | sort) <(printf '%s\n' "$new_names" | sort) | paste -sd ' ' -)"
-  PK_REPORT_KIND="set_changed"
-  PK_REPORT_TEXT="models.json: provider set changed — added: ${added:-none}; removed: ${removed:-none} (now: $oneline)
-a changed models.json takes effect on the next container launch — no image rebuild needed (config is mounted + copied at start, ADR-0007)"
-  return 0
+  pk_report_classify "$old" "$new" "$old_names" "$new_names" "$oneline"
 }

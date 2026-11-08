@@ -1,9 +1,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, existsSync, readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
-import { resolve } from "node:path";
+import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { execSync, spawnSync } from "node:child_process";
+import { resolve, join } from "node:path";
+import { tmpdir } from "node:os";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
@@ -129,6 +130,40 @@ test("#194 no silent gaps: a non-direct entry must say why, and what would chang
       );
     }
     assert.ok(["direct", "indirect"].includes(entry.mode), `${mod}: unknown mode "${entry.mode}"`);
+  }
+});
+
+test("#480 envcheck pairing: the owner suite drives the module — it sources the module and executes its gate functions, and the module answers a behaviour probe (not a name mention)", () => {
+  const owner = readFileSync(resolve(ROOT, "test", "envcheck.test.mjs"), "utf8");
+  assert.match(owner, /source "\$LIB" \|\| exit 9/, "test/envcheck.test.mjs must source the module under test — that execution channel is what the pairing claims");
+  for (const fn of [
+    "env_secret_problem",
+    "env_check_forward_names",
+    "env_refuse_proxy_provider_env_entries",
+    "env_refuse_proxy_provider_forward_entries",
+    "env_refuse_proxy_valued_nonprovider_entries",
+    "env_assert_key_agreement",
+    "normalize_env_value",
+  ]) {
+    assert.ok(owner.includes(fn), `test/envcheck.test.mjs must exercise ${fn} — a name mention alone does not pair the owner to the module`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "libcoveragemap-envcheck-"));
+  const envf = join(dir, ".env");
+  writeFileSync(envf, 'GH_TOKEN="va"l"\n');
+  try {
+    const probe = spawnSync(
+      "bash",
+      ["-c", 'source "$1" || exit 9\nprintf "%s\\n" "$(env_secret_problem "$2" MISSING_NAME)"\nprintf "%s\\n" "$(env_secret_problem "$2" GH_TOKEN)"\nnormalize_env_value \'  "quoted val"  \'', "probe", resolve(ROOT, "bin", "lib", "envcheck.sh"), envf],
+      { encoding: "utf8" },
+    );
+    assert.equal(probe.status, 0, probe.stderr);
+    assert.deepEqual(
+      probe.stdout.trim().split("\n"),
+      ["missing", "quoted", "quoted val"],
+      "sourcing bin/lib/envcheck.sh must yield observable behaviour (a classification verdict and a normalized value), not just a clean source",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
