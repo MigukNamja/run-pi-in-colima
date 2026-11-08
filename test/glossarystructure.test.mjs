@@ -81,6 +81,7 @@ const FROZEN_TERMS = [
   "config staging (ADR-0007)",
   "context-scoped ADR",
   "copied provider set",
+  "coverage basis",
   "credential proxy (network-boundary credential injection)",
   "credential-proxy store (stage 1)",
   "declared-name forward (#337)",

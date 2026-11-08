@@ -15,7 +15,7 @@ function stub(dir, name, body) {
   return p;
 }
 
-function fixture() {
+function fixture(opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "report-"));
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -23,6 +23,9 @@ function fixture() {
     bin,
     "repowise",
     [
+      'if [ "${1:-}" = "coverage" ]; then',
+      '  exit "${FAKE_COVERAGE_RC:-0}"',
+      "fi",
       'if [ "${1:-}" = "health" ] && [ "${2:-}" = "check" ]; then',
       '  printf "%s\\n" "# gate — ${3:-}"',
       '  exit "${FAKE_GATE_RC:-0}"',
@@ -48,6 +51,16 @@ function fixture() {
       "exit 0",
     ].join("\n"),
   );
+  const v8emit = opts.v8 === false
+    ? []
+    : [
+        'if [ -n "${NODE_V8_COVERAGE:-}" ] && [ -f "$PWD/afk-run/src/afkqueue.mjs" ]; then',
+        '  f="$PWD/afk-run/src/afkqueue.mjs"',
+        '  sz=$(wc -c <"$f")',
+        '  mkdir -p "$NODE_V8_COVERAGE"',
+        '  printf \'{"result":[{"url":"file://%s","functions":[{"functionName":"","ranges":[{"startOffset":0,"endOffset":%s,"count":1}],"isBlockCoverage":false}]}]}\' "$f" "$sz" >"$NODE_V8_COVERAGE/coverage-fixture.json"',
+        "fi",
+      ];
   const bashcov = stub(
     bin,
     "bashcov.sh",
@@ -62,6 +75,7 @@ function fixture() {
       "done",
       'mkdir -p "$out"',
       'printf "%s\\n" "TOTAL 3/4 75.0%" >"$out/summary.txt"',
+      ...v8emit,
       '"$@"',
     ].join("\n"),
   );
@@ -104,16 +118,21 @@ test("#423 one execution writes both reports and every artifact the summary name
     const out = join(f.dir, "reports");
     const r = run(["--out", out], green(f));
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    for (const name of ["SUMMARY.md", "code-health.md", "health-gate.md", "complexity.txt", "tests.log", "coverage-summary.txt"]) {
+    for (const name of ["SUMMARY.md", "code-health.md", "health-gate.md", "complexity.txt", "tests.log", "coverage-summary.txt", "js-coverage-summary.txt"]) {
       assert.ok(existsSync(join(out, name)), `${name} must be written by the single run`);
     }
     assert.ok(existsSync(join(out, "coverage")), "the coverage tree lands beside its summary");
+    const lcov = readFileSync(join(out, "coverage", "js-lcov.info"), "utf8");
+    assert.match(lcov, /SF:afk-run\/src\/afkqueue\.mjs/, "the measured lines name the tracked source, not a temp copy");
+    assert.match(lcov, /DA:1,1/, "the fixture's exercised lines are recorded as hit");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /# scores --recompute/, "the scores are recomputed over the working tree, so no prior index is needed");
+    assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /coverage basis: measured/, "the scores' header names the ingested coverage");
     assert.match(readFileSync(join(out, "health-gate.md"), "utf8"), /# gate — HEAD\.\.\.HEAD/, "the gate names the range it judged");
     assert.match(readFileSync(join(out, "tests.log"), "utf8"), /# pass 3/, "the TAP log is the suite's own output");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
-    assert.match(summary, /4 passed, 0 failed, 0 skipped/, "code health, health gate, complexity and tests each report once");
-    assert.match(summary, /## Artifacts[\s\S]*code-health\.md[\s\S]*coverage\//, "the artifact list names what was written");
+    assert.match(summary, /5 passed, 0 failed, 0 skipped/, "code health, health gate, complexity, tests and js coverage each report once");
+    assert.match(summary, /## Coverage basis[\s\S]*coverage basis: measured/, "the summary says which coverage basis the reader is looking at");
+    assert.match(summary, /## Artifacts[\s\S]*code-health\.md[\s\S]*js-coverage-summary\.txt[\s\S]*coverage\//, "the artifact list names what was written");
     assert.match(r.stdout, /SUMMARY\.md/, "the run prints where the report landed");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
@@ -129,7 +148,8 @@ test("#423 a missing repowise SKIPS loudly with its install line and fails nothi
     assert.match(r.stdout, /SKIP code health/, "the skip is printed, not silenced");
     assert.match(r.stdout, /uv tool install repowise/, "the skip names its install line");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /uv tool install repowise/, "the report body carries the same install line");
-    assert.match(readFileSync(join(out, "SUMMARY.md"), "utf8"), /2 passed, 0 failed, 2 skipped/);
+    assert.match(readFileSync(join(out, "SUMMARY.md"), "utf8"), /3 passed, 0 failed, 2 skipped/);
+    assert.match(readFileSync(join(out, "SUMMARY.md"), "utf8"), /coverage basis: measured capture, unconsumed/, "the captured lines are named as present but unconsumed when repowise is missing");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
@@ -209,6 +229,54 @@ test("#423 --only narrows the run to the named report", () => {
     assert.equal(t.status, 0, t.stdout + t.stderr);
     assert.ok(!existsSync(join(testsOnly, "complexity.txt")), "--only tests runs no complexity gate");
     assert.ok(!existsSync(join(testsOnly, "code-health.md")), "--only tests skips the health pass");
+    assert.ok(existsSync(join(testsOnly, "js-coverage-summary.txt")), "--only tests still converts the V8 capture");
+    assert.ok(!existsSync(join(testsOnly, "coverage-ingest.log")), "--only tests runs no ingest — the health pass owns it");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#476 a run whose tracer captures no V8 data skips js coverage and labels the health basis estimated", () => {
+  const f = fixture({ v8: false });
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--out", out], green(f));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /SKIP js coverage — no V8 coverage was captured/);
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /4 passed, 0 failed, 1 skipped/);
+    assert.match(summary, /coverage basis: estimated — no JS\/TS line coverage was ingested/, "the health report is named as pairing-based reach, not a measurement");
+    assert.ok(!existsSync(join(out, "coverage", "js-lcov.info")), "no lcov is fabricated without a capture");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#476 a failed ingest falls back to the estimated basis and names the log", () => {
+  const f = fixture();
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--out", out], green(f, { FAKE_COVERAGE_RC: "1" }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /PASS js coverage/, "the conversion itself still passed");
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /coverage basis: estimated — the measured capture \(coverage\/js-lcov\.info\) could not be ingested/);
+    assert.match(summary, /coverage-ingest\.log/);
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#476 --only health on a report without a capture keeps the estimated basis", () => {
+  const f = fixture();
+  try {
+    const out = join(f.dir, "health-only");
+    const r = run(["--only", "health", "--out", out], green(f));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /coverage basis: estimated — no JS\/TS line coverage was ingested/);
+    assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /coverage basis: estimated/);
+    assert.ok(!existsSync(join(out, "coverage-ingest.log")), "nothing was ingested — there was nothing to ingest");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }

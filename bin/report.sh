@@ -12,13 +12,20 @@ usage: bin/report.sh [--only health|tests]... [--out DIR] [-h|--help]
 
 One execution writes both of this repo's reports into .scratch/reports/<UTC stamp>/:
 
-  health   code-health.md    repowise per-file scores and findings, recomputed over
-                             the working tree (health --recompute --format md), so
-                             a fresh clone needs no index
+  tests    tests.log         the suite as TAP, under the bash line tracer and
+                             NODE_V8_COVERAGE (V8 follows spawned children)
+           coverage/         coverage/summary.txt is the bash table; js-lcov.info +
+                             js-coverage-summary.txt are the measured .mjs lines
+  health   code-health.md    repowise per-file scores and findings recomputed over
+                             the working tree (health --recompute --format md); a
+                             fresh clone needs no index; js-lcov.info ingested first
            health-gate.md    this change's findings against REPORT_BASE
            complexity.txt    npm run complexity (the A1-A4 graph baseline)
-  tests    tests.log         the suite as TAP, run under the bash line tracer
-           coverage/         per-file coverage tree, coverage/summary.txt is the table
+
+Without an ingested capture the health report's "no test found reaching it"
+column is pairing-based reach — a property of how the suites run modules —
+not a coverage measurement; the basis line in the summary and the code-health
+header says which one a reader is looking at.
 
 env:
   REPORT_BASE      base ref for the health gate (default origin/main)
@@ -26,6 +33,7 @@ env:
   REPORT_STAMP     timestamp that names the default output directory
   REPORT_NPM       the npm program the steps shell out to (default npm)
   REPORT_BASHCOV   the line tracer (default test/lib/bashcov.sh)
+  REPORT_V8TOLCOV  the V8-to-lcov converter (default test/lib/v8tolcov.mjs)
   REPORT_REPOWISE  the repowise program; a value that is not executable skips
                    the health steps, PATH and the pinned venv are the fallback
 
@@ -89,6 +97,7 @@ mkdir -p "$OUT" || {
   printf 'report: cannot create %s\n' "$OUT" >&2
   exit 1
 }
+REPORT_V8TOLCOV="${REPORT_V8TOLCOV:-$ROOT/test/lib/v8tolcov.mjs}"
 SUMMARY="$OUT/SUMMARY.md"
 FAILED=()
 SKIPPED=()
@@ -141,6 +150,7 @@ report_health_scores() {
   fi
   {
     printf '%s\n\n' "# Code health — $STAMP"
+    printf '%s\n\n' "coverage basis: $REPORT_BASIS"
     "$rw" health --recompute --format md
   } >"$OUT/code-health.md" 2>"$OUT/code-health.err"
   rc=$?
@@ -187,10 +197,39 @@ report_complexity() {
   return 0
 }
 
+report_coverage_basis() {
+  local rw
+  rw="$(report_find_repowise)"
+  if [ ! -f "$OUT/coverage/js-lcov.info" ]; then
+    REPORT_BASIS="estimated — no JS/TS line coverage was ingested for this report; the untested column is pairing-based reach (the suites spawn child processes and run temp-dir copies, which import-graph pairing cannot see), not a coverage measurement"
+  elif [ -z "$rw" ]; then
+    REPORT_BASIS="measured capture, unconsumed — coverage/js-lcov.info exists (this report's suite run) but repowise is missing, so the scores below were not recomputed against it"
+  elif "$rw" coverage add "$OUT/coverage/js-lcov.info" "PATH=$ROOT" >"$OUT/coverage-ingest.log" 2>&1; then
+    REPORT_BASIS="measured — coverage/js-lcov.info (this report's suite run, V8 line coverage including spawned child processes) was ingested before scoring; for .mjs files the untested column is a coverage measurement"
+  else
+    REPORT_BASIS="estimated — the measured capture (coverage/js-lcov.info) could not be ingested (coverage-ingest.log; repowise init may not have run on this host)"
+  fi
+}
 report_step_health() {
+  report_coverage_basis
   report_health_scores
   report_health_gate
   report_complexity
+}
+
+report_step_jscoverage() {
+  local v8="$OUT/coverage/v8" line
+  if [ ! -d "$v8" ] || [ -z "$(find "$v8" -maxdepth 1 -name '*.json' -print -quit 2>/dev/null)" ]; then
+    report_skip 'js coverage' 'no V8 coverage was captured for this run (node too old, or the tests step did not run)'
+    return 0
+  fi
+  if ! node "$REPORT_V8TOLCOV" --v8 "$v8" --out "$OUT/coverage" >"$OUT/js-coverage.err" 2>&1; then
+    report_fail 'js coverage' "converter exited nonzero — js-coverage.err"
+    return 0
+  fi
+  line="$(head -n 1 "$OUT/coverage/js-summary.txt")"
+  cp "$OUT/coverage/js-summary.txt" "$OUT/js-coverage-summary.txt"
+  report_pass 'js coverage' "$line — js-coverage-summary.txt"
 }
 
 report_step_tests() {
@@ -201,7 +240,7 @@ report_step_tests() {
     report_skip 'tests' "no line tracer at $bc"
     return 0
   fi
-  bash "$bc" --out "$OUT/coverage" -- "$npm" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
+  NODE_V8_COVERAGE="$OUT/coverage/v8" bash "$bc" --out "$OUT/coverage" -- "$npm" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
   rc=$?
   counts="$(grep -E '^# (tests|pass|fail|skipped) ' "$OUT/tests.log" 2>/dev/null | tr '\n' ' ')"
   case "$rc" in
@@ -225,15 +264,21 @@ head="$(git rev-parse --short HEAD 2>/dev/null)" || head=unknown
   printf '%s\n\n' '## Steps'
 } >"$SUMMARY"
 
+REPORT_BASIS=""
+
+if report_want tests; then report_step_tests; report_step_jscoverage; fi
 if report_want health; then report_step_health; fi
-if report_want tests; then report_step_tests; fi
 
 {
   printf '\n%s\n\n' '## Artifacts'
-  for f in code-health.md health-gate.md complexity.txt tests.log coverage-summary.txt; do
+  for f in code-health.md health-gate.md complexity.txt tests.log coverage-summary.txt js-coverage-summary.txt coverage-ingest.log; do
     [ -f "$OUT/$f" ] && printf '%s\n' "- \`$f\`"
   done
-  [ -d "$OUT/coverage" ] && printf '%s\n' "- \`coverage/\` — per-file coverage tree (summary.txt is the table)"
+  [ -d "$OUT/coverage" ] && printf '%s\n' "- \`coverage/\` — per-file coverage tree (summary.txt is the bash table, js-lcov.info the measured .mjs lines)"
+  if [ -n "$REPORT_BASIS" ]; then
+    printf '\n%s\n\n' '## Coverage basis'
+    printf '%s\n' "coverage basis: $REPORT_BASIS"
+  fi
   printf '\n%s\n\n' '## Verdict'
   printf '%s\n' "- ${#RAN[@]} passed, ${#FAILED[@]} failed, ${#SKIPPED[@]} skipped"
 } >>"$SUMMARY"

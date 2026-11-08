@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, existsSync, readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -127,6 +128,155 @@ test("#194 no silent gaps: a non-direct entry must say why, and what would chang
         `${mod}: mode "${entry.mode}" requires a substantive note`,
       );
     }
+    assert.ok(["direct", "indirect"].includes(entry.mode), `${mod}: unknown mode "${entry.mode}"`);
+  }
+});
+
+const BROKER_SPLIT = [
+  "herdr-broker-auth.mjs",
+  "herdr-broker-connection.mjs",
+  "herdr-broker-context.mjs",
+  "herdr-broker-inspect.mjs",
+  "herdr-broker-listen.mjs",
+  "herdr-broker-pause.mjs",
+  "herdr-broker-report.mjs",
+  "herdr-broker-request.mjs",
+  "herdr-broker-resume.mjs",
+  "herdr-broker-session-meta.mjs",
+  "herdr-broker-upstream.mjs",
+  "herdr-broker-watchdog.mjs",
+  "herdr-broker-wire.mjs",
+];
+
+const SUBAGENT_MODULES = [
+  "agents.ts",
+  "chain.ts",
+  "concurrency.ts",
+  "details.ts",
+  "execute.ts",
+  "format-tool-call.ts",
+  "format.ts",
+  "gate.ts",
+  "index.ts",
+  "limits.ts",
+  "output.ts",
+  "parallel.ts",
+  "render-call.ts",
+  "render-chain.ts",
+  "render-parallel.ts",
+  "render-result.ts",
+  "render-shared.ts",
+  "render-single.ts",
+  "runner.ts",
+  "schemas.ts",
+  "single.ts",
+  "spawn.ts",
+  "temp-prompt.ts",
+  "tool.ts",
+  "types.ts",
+];
+
+const JS_MAP = {
+  "afk-run/src/afklock.mjs": { mode: "direct", owner: "afk-run/test/afklock", note: "imports the lock module; advisory-lock contention and staleness paths run in-process" },
+  "afk-run/src/afkqueue.mjs": { mode: "direct", owner: "afk-run/test/afksyncrunner", note: "imports pickNext/staging helpers in-process (#476: also spawned as a child in the sync path — V8 coverage follows both)" },
+  "afk-run/src/afksync.mjs": { mode: "direct", owner: "afk-run/test/afksyncrunner", note: "imports endOfRunSync/classifyMergeFailure in-process; afkqueue.test pins the STAGING_BRANCH constant against it" },
+  "credential-proxy/src/forwards.mjs": { mode: "direct", owner: "credential-proxy/test/forwards", note: "imports the forwardable-names allowlist; every refusal shape is in-process" },
+  "credential-proxy/src/proxylifecycle.mjs": { mode: "direct", owner: "credential-proxy/test/proxylifecycle", note: "spawns node src/proxylifecycle.mjs per case — import-graph pairing cannot see it; V8 coverage attributes the child to the source (#476)" },
+  "herdr/src/herdr-broker.mjs": { mode: "direct", owner: "herdr/test/herdrbroker", note: "readdir-copies herdr-broker*.mjs into a tmpdir, imports the entry and drives the socket protocol; herdrrestore byte-pins the live twin" },
+  ...Object.fromEntries(
+    BROKER_SPLIT.map((m) => [
+      `herdr/src/${m}`,
+      { mode: "direct", owner: "herdr/test/herdrbroker", via: "shippedModule", note: "exercised through the shippedModule tmpdir copy import (readdir, no literal names); shippedmanifest.test.mjs pins the file list, so a rename fails there — V8 coverage attributes the deleted copy back by unique basename (#476)" },
+    ]),
+  ),
+  "herdr/src/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table" },
+  "herdr/src/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "readdir-copies and imports it from a tmpdir like the broker family (#476)" },
+  "tui-run/src/pipatch.mjs": { mode: "direct", owner: "tui-run/test/pipatch", note: "spawns node on the source per case AND byte-pins the rendered twin — both sides visible (#476)" },
+  "tui-run/src/tui.mts.tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares the rendered output; herdrbroker and herdrrestore carry the twin-side pins" },
+  "vmguard/src/vmguard.mjs": { mode: "direct", owner: "vmguard/test/vmguard", note: "imports the guard in-process; the container-side entry is the rendered twin" },
+  "vito/orchestrator/spawn-one.mjs": { mode: "direct", owner: "vito/orchestrator/test/spawn-one", note: "imports the spawner in-process (macOS-only provider gap is #479, not coverage)" },
+  "vito/orchestrator/src/events.mjs": { mode: "direct", owner: "vito/orchestrator/test/events", note: "imports the event envelope in-process" },
+  "vito/orchestrator/src/provider.mjs": { mode: "direct", owner: "vito/orchestrator/test/provider", note: "imports the provider registry in-process" },
+  "vito/orchestrator/src/proxy.mjs": { mode: "direct", owner: "vito/orchestrator/test/proxy", note: "imports the proxy surface in-process" },
+  "vito/orchestrator/src/run-record.mjs": { mode: "direct", owner: "vito/orchestrator/test/run-record", note: "imports the run-record writer in-process" },
+  ".sandcastle/afklock.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of afk-run/src/afklock.mjs; executes container-side — host lockstep is the manifest's module-to-source authority, the bytes are pinned identical" },
+  ".sandcastle/afkqueue.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of afk-run/src/afkqueue.mjs (container-side execution)" },
+  ".sandcastle/afksync.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of afk-run/src/afksync.mjs (container-side execution)" },
+  ".sandcastle/forwards.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of credential-proxy/src/forwards.mjs (container-side execution)" },
+  ".sandcastle/proxylifecycle.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of credential-proxy/src/proxylifecycle.mjs (container-side execution)" },
+  ".sandcastle/vmguard.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of vmguard/src/vmguard.mjs (container-side execution)" },
+  ".sandcastle/herdr-broker.mjs": { mode: "indirect", owner: "herdr/test/herdrrestore", note: "byte-identity twin of herdr/src/herdr-broker.mjs — the restore suite convicts any drift" },
+  ...Object.fromEntries(
+    BROKER_SPLIT.map((m) => [
+      `.sandcastle/${m}`,
+      { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of herdr/src/${m} (container-side execution; manifest pins the set)` },
+    ]),
+  ),
+  ".sandcastle/herdr-ladder.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr-ladder.mjs (container-side execution)" },
+  ".sandcastle/herdr-working.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr-working.mjs (container-side execution)" },
+  ".sandcastle/pipatch.mjs": { mode: "indirect", owner: "tui-run/test/pipatch", note: "byte-identity render of tui-run/src/pipatch.mjs — the owner suite pins twin against source" },
+  ".sandcastle/main.mts": { mode: "indirect", owner: "regenerationparity", note: "#270 guard: byte-identical to its regeneration by the stock CLI" },
+  ".sandcastle/tui.mts": { mode: "indirect", owner: "herdr/test/herdrrestore", note: "rendered from tui-run/src/tui.mts.tpl — the restore suite byte-pins the live twin against its template; the #270 regeneration guard covers main.mts" },
+  ".sandcastle/.pi/extensions/copy-code.ts": { mode: "direct", owner: "copycode", note: "runs under tsx via test/fixtures/copycode-child.mjs with NODE_PATH stubs — node's type stripping is why the V8 tracer cannot see it (#476)" },
+  ".sandcastle/.pi/extensions/herdr-agent-state.ts": { mode: "direct", owner: "herdr/test/herdrbroker", note: "the container-side fork is pinned and its logic re-tested against the herdr source it forked from" },
+  ".sandcastle/.pi/extensions/prompt-history.ts": { mode: "indirect", owner: "interactiveslice", note: "provision/clobber/drift lockstep (#374); the extension itself runs inside the container pi, beyond host tracers" },
+  ".sandcastle/.pi/extensions/skill-tool.ts": { mode: "direct", owner: "skilltool", note: "tsx-exercised shim plus the LOOSE_EXTENSIONS exclusion pins; node type stripping keeps it outside V8's view (#476)" },
+  ...Object.fromEntries(
+    SUBAGENT_MODULES.map((m) => [
+      `.sandcastle/.pi/extensions/subagent/${m}`,
+      { mode: "direct", owner: "subagenttool", via: "subagent", note: "subagenttool copies the whole package and imports its index under stubbed pi packages (skipped on node without native type stripping — the run's skip count, not a gap); file-list drift is convicted by scaffoldjs/scaffold-payload.md" },
+    ]),
+  ),
+};
+
+test("#476 the JS map covers exactly the tracked JS surface — service sources, rendered twins, extension payload; a tracked module with no owner fails here", () => {
+  const tracked = execSync(
+    [
+      "git",
+      "ls-files",
+      "--",
+      "afk-run/src/*.mjs",
+      "credential-proxy/src/*.mjs",
+      "herdr/src/*.mjs",
+      "tui-run/src/*.mjs",
+      "tui-run/src/*.tpl",
+      "vmguard/src/*.mjs",
+      "vito/orchestrator/src/*.mjs",
+      "vito/orchestrator/spawn-one.mjs",
+      ".sandcastle/*.mjs",
+      ".sandcastle/main.mts",
+      ".sandcastle/tui.mts",
+      ".sandcastle/.pi/extensions/*.ts",
+      ".sandcastle/.pi/extensions/subagent/*.ts",
+    ].join(" "),
+    { cwd: ROOT, encoding: "utf8" },
+  )
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+  assert.deepEqual(
+    Object.keys(JS_MAP).sort(),
+    tracked,
+    "every tracked .mjs/.mts/.ts production file needs a JS_MAP row — add the row (with its owner and how it is exercised) in the same change that adds the module; vito/front-end/** is vendored and excluded by design",
+  );
+});
+
+test("#476 every JS entry's owner test exists and references the module (or its via name), and no entry is silent about how it is exercised", () => {
+  for (const [mod, entry] of Object.entries(JS_MAP)) {
+    const owner = entry.owner.includes("/")
+      ? resolve(ROOT, `${entry.owner}.test.mjs`)
+      : resolve(ROOT, "test", `${entry.owner}.test.mjs`);
+    assert.ok(existsSync(owner), `${mod}: owner ${entry.owner}.test.mjs must exist`);
+    const bytes = readFileSync(owner, "utf8");
+    const needle = entry.via ?? mod.split("/").pop();
+    assert.ok(
+      bytes.includes(needle),
+      `${mod}: owner ${entry.owner}.test.mjs must reference "${needle}" — the via name is the package-level lockstep the suite actually carries`,
+    );
+    assert.ok(
+      typeof entry.note === "string" && entry.note.length >= 12,
+      `${mod}: the note must say how the module is exercised — the census is the per-module why behind the coverage estimate`,
+    );
     assert.ok(["direct", "indirect"].includes(entry.mode), `${mod}: unknown mode "${entry.mode}"`);
   }
 });
