@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -29,6 +30,16 @@ import { join, resolve } from "node:path";
  * Dockerfile/launcher shapes upgrade in place. A second run mutates the
  * fixture the way an old version would have written it and must fail with
  * the reason named.
+ *
+ * The fixture borrows the checkout's node_modules (the offline harness
+ * neutralizes npm, so it cannot install its own). That directory is shared
+ * with the sandbox through the bind mount, so it routinely holds the HOST's
+ * esbuild platform while the test runs under the sandbox's node: a plain
+ * symlink then trips the installer's wrong-platform repair, which needs npm
+ * and dies. The borrow is therefore a per-package link farm whose @esbuild
+ * family always carries a directory for the running platform (the real one
+ * when the host installed a matching toolchain, a stub otherwise) — the
+ * platform gate is not this seam's subject, the offline upgrade is.
  */
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -84,6 +95,20 @@ function eraScaffoldFile(relative) {
   return readFileSync(join(SCAFFOLD, relative));
 }
 
+function linkNodeModules(dst) {
+  const src = join(ROOT, "node_modules");
+  const plat = `${process.platform}-${process.arch}`;
+  mkdirSync(join(dst, "@esbuild"), { recursive: true });
+  for (const entry of readdirSync(src)) {
+    if (entry === "@esbuild") continue;
+    symlinkSync(join(src, entry), join(dst, entry));
+  }
+  for (const entry of readdirSync(join(src, "@esbuild"))) {
+    symlinkSync(join(src, "@esbuild", entry), join(dst, "@esbuild", entry));
+  }
+  mkdirSync(join(dst, "@esbuild", plat), { recursive: true });
+}
+
 function materialize(work, { modelRefMutation = "" } = {}) {
   const repo = join(work, "repo");
   cpSync(SCAFFOLD, repo, { recursive: true });
@@ -109,7 +134,7 @@ function materialize(work, { modelRefMutation = "" } = {}) {
     { cwd: repo },
   );
   assert.equal(init.status, 0, `fixture repo materialization failed: ${init.stderr}`);
-  symlinkSync(join(ROOT, "node_modules"), join(repo, "node_modules"));
+  linkNodeModules(join(repo, "node_modules"));
 
   const home = join(work, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules"), { recursive: true });
