@@ -229,8 +229,7 @@ afkslice_verify_main_pins() {
   done
 }
 
-phase_afk_slice() {
-  local STOCK_SC="$1" AFK_TMP="$2"
+afkslice_render_dockerfile() {
   AFK_DF=".sandcastle/Dockerfile.afk"
   render_template "$AFK_DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.afk.tpl" \
     "PI_CLI_PKG=$(pimirror_cli_pkg)" \
@@ -241,15 +240,18 @@ phase_afk_slice() {
     git rm --cached --quiet "$AFK_DF"
     info "$AFK_DF untracked (ADR-0010: re-rendered from your host pi version every provision/launch) — commit the untracking."
   fi
+}
 
-  cp "$STOCK_SC/main.mts" ".sandcastle/main.mts"
+afkslice_parameterize_main() {
+  cp "$1/main.mts" ".sandcastle/main.mts"
   AFK_MAIN=".sandcastle/main.mts"
   awk -v model="$MODEL" -v model_ref="$MODEL_REF" -v thinking="$THINKING" -v image="$IMAGE_AFK" -v keys="$PK_REQUIRED_LIST" \
     -v models_rel="$(seam_models_host_rel)" -v advisor_rel="$(seam_advisor_host_rel)" -v stage_dir="$(seam_config_stage)" \
-    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–6) failed — stock main.mts shape unexpected."; }
+    -f "$SCRIPT_DIR/lib/parameterize.awk" "$AFK_MAIN" > "$AFK_MAIN.new" || { rm -rf "$2" "$AFK_MAIN.new"; die "parameterization pass (spec §4 items 1–6) failed — stock main.mts shape unexpected."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
+}
 
-  local AFK_EXCL_FWD AFK_EXCL_JS AFK_OUTBOX_REL AFK_OUTBOX_MKARGS
+afkslice_wire_main() {
   AFK_EXCL_FWD="$(seam_afk_excluded_forwards)"
   AFK_EXCL_JS="[$(printf '%s' "$AFK_EXCL_FWD" | sed 's/[^ ]*/"&"/g; s/ /, /g')]"
   AFK_OUTBOX_REL="$(seam_outbox_host_rel)"
@@ -257,22 +259,27 @@ phase_afk_slice() {
   afkslice_write_wiring_awk
   awk -v excl_fwd="$AFK_EXCL_FWD" -v excl_js="$AFK_EXCL_JS" \
     -v outbox_rel="$AFK_OUTBOX_REL" -v outbox_target="$(seam_outbox_target)" \
-    -f "$AFK_TMP/wiring.awk" "$AFK_MAIN" > "$AFK_MAIN.new" \
-    || { rm -rf "$AFK_TMP" "$AFK_MAIN.new"; die "wiring pass (#260/#189) failed — post-parameterization main.mts shape unexpected. Check the stock template's shape, then re-run bin/init-repo.sh."; }
+    -f "$1/wiring.awk" "$AFK_MAIN" > "$AFK_MAIN.new" \
+    || { rm -rf "$1" "$AFK_MAIN.new"; die "wiring pass (#260/#189) failed — post-parameterization main.mts shape unexpected. Check the stock template's shape, then re-run bin/init-repo.sh."; }
   mv "$AFK_MAIN.new" "$AFK_MAIN"
 
   afkslice_strip_comments "$AFK_MAIN"
 
   node --experimental-strip-types --check "$AFK_MAIN" \
-    || { rm -rf "$AFK_TMP"; die "parameterized main.mts does not parse — refusing."; }
+    || { rm -rf "$1"; die "parameterized main.mts does not parse — refusing."; }
+}
 
+afkslice_ship_and_gate() {
   afkslice_verify_main_pins "$AFK_MAIN"
   mkdir -p bin
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
   secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/prompt.md
+}
 
+afkslice_stage_extras() {
+  local STOCK_SC="$1" gl
   [[ -f .sandcastle/prompt.md ]] || cp "$STOCK_SC/prompt.md" .sandcastle/prompt.md
   if [[ -f "$STOCK_SC/SETUP_ISSUE_TRACKER.md" && ! -f .sandcastle/SETUP_ISSUE_TRACKER.md ]]; then
     cp "$STOCK_SC/SETUP_ISSUE_TRACKER.md" .sandcastle/SETUP_ISSUE_TRACKER.md
@@ -280,10 +287,12 @@ phase_afk_slice() {
   for gl in 'logs' 'worktrees' 'outbox'; do
     grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
   done
-  rm -rf "$AFK_TMP"
+  rm -rf "$2"
 
   afkslice_ensure_sandcastle_label "$TRACKER"
+}
 
+afkslice_add_npm_scripts() {
   node -e '
     const fs = require("fs");
     const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
@@ -301,14 +310,18 @@ phase_afk_slice() {
     }
     if (changed) fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
   '
+}
 
+afkslice_ensure_root_dockerignore() {
   ROOT_DI_NEW=0
   [[ -f .dockerignore ]] || ROOT_DI_NEW=1
   ensure_dockerignore .dockerignore $(dockerignore_entries root)
   if [[ "$ROOT_DI_NEW" -eq 1 ]]; then
     info "created .dockerignore (repo-root build context for Dockerfile.afk) — commit it"
   fi
+}
 
+afkslice_decide_build() {
   render_entrypoint $(seam_entrypoint_render_values)
   HASH_FILE_AFK=".sandcastle/.image-build-hash-afk"
   IMAGE_HASH_AFK="$(image_hash_compute "$AFK_DF" .sandcastle/entrypoint.sh)" \
@@ -329,4 +342,16 @@ phase_afk_slice() {
   else
     IMAGE_SMOKE=image_smoke_afk image_ensure "$IMAGE_AFK" "$AFK_DF" .sandcastle/entrypoint.sh "$HASH_FILE_AFK" "$PISTATE_AFK" 0
   fi
+}
+
+phase_afk_slice() {
+  local STOCK_SC="$1" AFK_TMP="$2"
+  afkslice_render_dockerfile
+  afkslice_parameterize_main "$STOCK_SC" "$AFK_TMP"
+  afkslice_wire_main "$AFK_TMP"
+  afkslice_ship_and_gate
+  afkslice_stage_extras "$STOCK_SC" "$AFK_TMP"
+  afkslice_add_npm_scripts
+  afkslice_ensure_root_dockerignore
+  afkslice_decide_build
 }
