@@ -1,6 +1,6 @@
 # ADR-0038: JS/TS coverage is measured by V8 with child attribution, and the health report names its basis
 
-**Status:** Accepted · 2026-11-08 · lands `test/lib/v8tolcov.mjs`, the report's tests→js coverage→health wiring, and the JS census in `test/libcoveragemap.test.mjs` · resolves #476 (epic #475) · relates ADR-0032 (repowise pinned at 0.60.1), ADR-0033 (the local mirror is the floor), ADR-0016 (rationale lives here, not in code)
+**Status:** Accepted · 2026-11-08 · **default amended by [ADR-0040](0040-report-runs-untraced-by-default-the-bash-table-rides-trace.md) (#506): the bash tracer's seat beside V8 on the report's suite run moved behind `bin/report.sh --trace` — the V8 half of decision 1 stands unchanged, the tracers share the run only when asked** · lands `test/lib/v8tolcov.mjs`, the report's tests→js coverage→health wiring, and the JS census in `test/libcoveragemap.test.mjs` · resolves #476 (epic #475) · relates ADR-0032 (repowise pinned at 0.60.1), ADR-0033 (the local mirror is the floor), ADR-0016 (rationale lives here, not in code)
 
 ## Context
 

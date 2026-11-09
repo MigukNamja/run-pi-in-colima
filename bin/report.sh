@@ -4,23 +4,31 @@ set -uo pipefail
 REPORT_OUT=""
 REPORT_BASE="${REPORT_BASE:-origin/main}"
 REPORT_STAMP="${REPORT_STAMP:-}"
+REPORT_TRACE=0
 ONLY=()
 
 report_usage() {
   cat <<'USAGE'
-usage: bin/report.sh [--only health|tests]... [--out DIR] [-h|--help]
+usage: bin/report.sh [--trace] [--only health|tests]... [--out DIR] [-h|--help]
 
 One execution writes both of this repo's reports into .scratch/reports/<UTC stamp>/:
 
-  tests    tests.log         the suite as TAP, under the bash line tracer and
-                             NODE_V8_COVERAGE (V8 follows spawned children)
-           coverage/         coverage/summary.txt is the bash table; js-lcov.info +
-                             js-coverage-summary.txt are the measured .mjs lines
+  tests    tests.log         the suite as TAP, under NODE_V8_COVERAGE (V8 follows
+                             spawned children); the bash line tracer runs only
+                             with --trace
+           coverage/         js-lcov.info + js-coverage-summary.txt are the measured
+                             .mjs lines; --trace adds coverage/summary.txt, the bash
+                             line-coverage table
   health   code-health.md    repowise per-file scores and findings recomputed over
                              the working tree (health --recompute --format md); a
                              fresh clone needs no index; js-lcov.info ingested first
            health-gate.md    this change's findings against REPORT_BASE
            complexity.txt    npm run complexity (the A1-A4 graph baseline)
+
+--trace adds the bash line tracer (and coverage/summary.txt, the bash table);
+the default gives that table up and takes about one suite-length instead of
+the traced run's minutes. --trace with --only health is accepted and does
+nothing: no tests run, so there is nothing to trace.
 
 Without an ingested capture the health report's "no test found reaching it"
 column is pairing-based reach — a property of how the suites run modules —
@@ -32,7 +40,7 @@ env:
   REPORT_OUT       output directory (default .scratch/reports/<UTC stamp>)
   REPORT_STAMP     timestamp that names the default output directory
   REPORT_NPM       the npm program the steps shell out to (default npm)
-  REPORT_BASHCOV   the line tracer (default test/lib/bashcov.sh)
+  REPORT_BASHCOV   the line tracer (default test/lib/bashcov.sh; used only with --trace)
   REPORT_V8TOLCOV  the V8-to-lcov converter (default test/lib/v8tolcov.mjs)
   REPORT_REPOWISE  the repowise program; a value that is not executable skips
                    the health steps, PATH and the pinned venv are the fallback
@@ -67,6 +75,8 @@ while [ "$#" -gt 0 ]; do
       [ -n "${1#--out=}" ] || report_die '--out needs a directory'
       REPORT_OUT="${1#--out=}"
       ;;
+    --trace) REPORT_TRACE=1 ;;
+    --trace=*) report_die '--trace takes no value' ;;
     -h|--help) report_usage; exit 0 ;;
     *) printf 'report: unknown argument %s\n' "$1" >&2; report_usage >&2; exit 2 ;;
   esac
@@ -241,31 +251,43 @@ report_step_jscoverage() {
   report_pass 'js coverage' "$line — js-coverage-summary.txt"
 }
 
+report_suite_run() {
+  local cmd=()
+  if [ "$REPORT_TRACE" -eq 1 ]; then
+    cmd=(bash "$1" --out "$OUT/coverage" --)
+  fi
+  NODE_V8_COVERAGE="$OUT/coverage/v8" NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--test-skip-pattern=\\(freshness\\)\$" ${cmd[@]+"${cmd[@]}"} "$2" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
+}
+
 report_step_tests() {
   local bc npm rc counts n disclosure
   bc="${REPORT_BASHCOV:-$ROOT/test/lib/bashcov.sh}"
   npm="${REPORT_NPM:-npm}"
-  if [ ! -f "$bc" ]; then
+  if [ "$REPORT_TRACE" -eq 1 ] && [ ! -f "$bc" ]; then
     report_skip 'tests' "no line tracer at $bc"
     return 0
   fi
-  NODE_V8_COVERAGE="$OUT/coverage/v8" NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--test-skip-pattern=\\(freshness\\)\$" bash "$bc" --out "$OUT/coverage" -- "$npm" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
+  report_suite_run "$bc" "$npm"
   rc=$?
   counts="$(grep -E '^# (tests|pass|fail|skipped) ' "$OUT/tests.log" 2>/dev/null | tr '\n' ' ')"
   n="$(printf '%s' "$REPORT_FRESHNESS_TITLES" | awk -F'; ' '{print NF}')"
   disclosure="excludes $n host-provisioning checks via NODE_OPTIONS --test-skip-pattern='\\(freshness\\)\$' — $REPORT_FRESHNESS_TITLES — plain npm test on the host still runs them, so a green report does not mean the host render matched"
-  case "$rc" in
-    0) report_pass 'tests' "tests.log · ${counts:-no TAP summary} · $disclosure" ;;
-    3) report_skip 'tests' "the tracer captured nothing (needs bash >= 4.2) — tests.log" ;;
-    *) report_fail 'tests' "suite exit $rc · ${counts:-no TAP summary} · $disclosure" ;;
-  esac
+  if [ "$rc" -eq 0 ]; then
+    report_pass 'tests' "tests.log · ${counts:-no TAP summary} · $disclosure"
+  elif [ "$rc" -eq 3 ] && [ "$REPORT_TRACE" -eq 1 ]; then
+    report_skip 'tests' "the tracer captured nothing (needs bash >= 4.2) — tests.log"
+  else
+    report_fail 'tests' "suite exit $rc · ${counts:-no TAP summary} · $disclosure"
+  fi
   [ -f "$OUT/coverage/summary.txt" ] && cp "$OUT/coverage/summary.txt" "$OUT/coverage-summary.txt"
   return 0
 }
 
 report_step_coverage() {
   local table="$OUT/coverage/summary.txt" total
-  if [ ! -d "$OUT/coverage" ]; then
+  if [ "$REPORT_TRACE" -ne 1 ]; then
+    report_skip 'coverage' 'the bash line tracer was not requested (pass --trace) — js-coverage is unaffected'
+  elif [ ! -d "$OUT/coverage" ]; then
     report_skip 'coverage' 'absent — the tests step was skipped (no line tracer ran), so no coverage tree exists'
   elif [ ! -f "$table" ]; then
     report_skip 'coverage' 'empty — the tracer wrote no coverage table (the suite exited before it was written, or the tracer captured nothing); coverage/ holds only the trace tree'
@@ -279,7 +301,11 @@ report_step_coverage() {
 report_coverage_artifact() {
   local c=""
   [ -d "$OUT/coverage" ] || return 0
-  [ -f "$OUT/coverage/summary.txt" ] || c="not produced: summary.txt (the bash table — the tracer wrote none)"
+  if [ "$REPORT_TRACE" -eq 1 ]; then
+    [ -f "$OUT/coverage/summary.txt" ] || c="not produced: summary.txt (the bash table — the tracer wrote none)"
+  else
+    c="not produced: summary.txt (the bash table — pass --trace to measure it)"
+  fi
   [ -f "$OUT/coverage/js-lcov.info" ] || c="$c${c:+; }not produced: js-lcov.info (the measured .mjs lines — no capture was converted)"
   if [ -n "$c" ]; then
     printf '%s\n' "- \`coverage/\` — per-file coverage tree; $c"

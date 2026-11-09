@@ -466,14 +466,16 @@ run into `.scratch/reports/<UTC stamp>/` — machine-local, never committed:
 | `code-health.md` | repowise per-file scores and findings (`health --recompute --format md`) |
 | `health-gate.md` | this change's findings against `origin/main` (`health check --format markdown`) |
 | `complexity.txt` | `npm run complexity` — the A1–A4 shell-module baseline |
-| `tests.log` | the suite as TAP, run under the bash line tracer |
-| `coverage/` | per-file coverage tree; `coverage/summary.txt` is the table |
+| `tests.log` | the suite as TAP, under `NODE_V8_COVERAGE` (V8 follows spawned children) |
+| `coverage/` | per-file coverage tree; `js-lcov.info` is the measured .mjs lines; `--trace` adds the bash table (`summary.txt`) |
 | `SUMMARY.md` | the run's verdict: one PASS/FAIL/SKIP line per step, then the artifact list |
 
 `--only health` and `--only tests` narrow the run; `--out DIR` writes to a
-directory you name. A missing tool (repowise) SKIPS loudly with its install
-line and fails nothing, matching the local CI mirror; a real finding or a red
-suite exits 1.
+directory you name. `--trace` adds the bash line tracer and its line-coverage
+table — the default gives that table up and takes about one suite-length
+instead of the traced run's minutes. A missing tool (repowise) SKIPS loudly
+with its install line and fails nothing, matching the local CI mirror; a real
+finding or a red suite exits 1.
 
 ## Security posture (report §5.2/§5.3/§6 — read before real runs)
 - What enters the container via the credential-proxy store's forwards.env ->

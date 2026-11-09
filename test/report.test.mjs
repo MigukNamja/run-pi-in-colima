@@ -37,6 +37,16 @@ function fixture(opts = {}) {
       "exit 0",
     ].join("\n"),
   );
+  const v8emit = opts.v8 === false
+    ? []
+    : [
+        'if [ -n "${NODE_V8_COVERAGE:-}" ] && [ -f "$PWD/afk-run/src/afkqueue.mjs" ]; then',
+        '  f="$PWD/afk-run/src/afkqueue.mjs"',
+        '  sz=$(wc -c <"$f")',
+        '  mkdir -p "$NODE_V8_COVERAGE"',
+        '  printf \'{"result":[{"url":"file://%s","functions":[{"functionName":"","ranges":[{"startOffset":0,"endOffset":%s,"count":1}],"isBlockCoverage":false}]}]}\' "$f" "$sz" >"$NODE_V8_COVERAGE/coverage-fixture.json"',
+        "fi",
+      ];
   const npm = stub(
     bin,
     "npm",
@@ -58,8 +68,11 @@ function fixture(opts = {}) {
       '      else',
       '        node --test --test-reporter=tap "$probe"',
       '      fi',
-      '      exit $?',
+      '      rc=$?',
+      ...v8emit,
+      '      exit $rc',
       '    fi',
+      ...v8emit,
       '    printf "%s\\n" "# tests 3" "# pass 3" "# fail 0" "# skipped 0"',
       '    exit "${FAKE_SUITE_RC:-0}"',
       "    ;;",
@@ -78,20 +91,11 @@ function fixture(opts = {}) {
       ].join("\n"),
     );
   }
-  const v8emit = opts.v8 === false
-    ? []
-    : [
-        'if [ -n "${NODE_V8_COVERAGE:-}" ] && [ -f "$PWD/afk-run/src/afkqueue.mjs" ]; then',
-        '  f="$PWD/afk-run/src/afkqueue.mjs"',
-        '  sz=$(wc -c <"$f")',
-        '  mkdir -p "$NODE_V8_COVERAGE"',
-        '  printf \'{"result":[{"url":"file://%s","functions":[{"functionName":"","ranges":[{"startOffset":0,"endOffset":%s,"count":1}],"isBlockCoverage":false}]}]}\' "$f" "$sz" >"$NODE_V8_COVERAGE/coverage-fixture.json"',
-        "fi",
-      ];
   const bashcov = stub(
     bin,
     "bashcov.sh",
     [
+      'printf "%s\\n" "$*" > "$(dirname "$0")/bashcov-args.txt"',
       'out=""',
       'while [ "$#" -gt 0 ]; do',
       '  case "$1" in',
@@ -104,7 +108,6 @@ function fixture(opts = {}) {
       ...(opts.table === false
         ? []
         : ['printf "%s\\n" "TOTAL 3/4 75.0%" >"$out/summary.txt"', 'printf "%s\\n" "1" >"$out/lines/bin_report.sh.lines"']),
-      ...v8emit,
       '"$@"',
     ].join("\n"),
   );
@@ -145,8 +148,13 @@ test("#423 one execution writes both reports and every artifact the summary name
   const f = fixture();
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--out", out], green(f));
+    const r = run(["--trace", "--out", out], green(f));
     assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(
+      readFileSync(join(f.dir, "bin", "bashcov-args.txt"), "utf8"),
+      /^--out \S+ -- \S+ test -- --test-reporter=tap$/m,
+      "the traced run wraps the same suite command in the line tracer",
+    );
     for (const name of ["SUMMARY.md", "code-health.md", "health-gate.md", "complexity.txt", "tests.log", "coverage-summary.txt", "js-coverage-summary.txt"]) {
       assert.ok(existsSync(join(out, name)), `${name} must be written by the single run`);
     }
@@ -173,7 +181,7 @@ test("#423 a missing repowise SKIPS loudly with its install line and fails nothi
   const f = fixture();
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--out", out], green(f, { REPORT_REPOWISE: join(f.dir, "no-such-repowise") }));
+    const r = run(["--trace", "--out", out], green(f, { REPORT_REPOWISE: join(f.dir, "no-such-repowise") }));
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /SKIP code health/, "the skip is printed, not silenced");
     assert.match(r.stdout, /uv tool install repowise/, "the skip names its install line");
@@ -270,7 +278,7 @@ test("#476 a run whose tracer captures no V8 data skips js coverage and labels t
   const f = fixture({ v8: false });
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--out", out], green(f));
+    const r = run(["--trace", "--out", out], green(f));
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /SKIP js coverage — no V8 coverage was captured/);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
@@ -319,7 +327,7 @@ test("#478 a failing suite whose tracer wrote no table names coverage empty and 
   const f = fixture({ table: false, v8: false });
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--out", out], green(f, { FAKE_SUITE_RC: "1" }));
+    const r = run(["--trace", "--out", out], green(f, { FAKE_SUITE_RC: "1" }));
     assert.equal(r.status, 1, r.stdout + r.stderr);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(summary, /- \*\*FAIL\*\* `tests`/);
@@ -339,7 +347,7 @@ test("#478 a failing suite can still measure the .mjs lines — the missing bash
   const f = fixture({ table: false });
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--out", out], green(f, { FAKE_SUITE_RC: "1" }));
+    const r = run(["--trace", "--out", out], green(f, { FAKE_SUITE_RC: "1" }));
     assert.equal(r.status, 1, r.stdout + r.stderr);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(summary, /- \*\*SKIP\*\* `coverage` — empty — the tracer wrote no coverage table/);
@@ -347,6 +355,63 @@ test("#478 a failing suite can still measure the .mjs lines — the missing bash
     assert.match(summary, /coverage basis: measured — coverage\/js-lcov\.info/);
     assert.match(summary, /- \*\*PASS\*\* `code health` — code-health\.md/, "the verdict stays unqualified when the health scores' own input was measured");
     assert.match(summary, /- `coverage\/` — per-file coverage tree; not produced: summary\.txt \(the bash table — the tracer wrote none\)/, "the artifact line names the missing bash table while js-lcov.info stands listed");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#506 a default run never invokes the tracer: js coverage measures, coverage is not requested, the bash table is not produced", () => {
+  const f = fixture();
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--out", out], green(f));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(!existsSync(join(f.dir, "bin", "bashcov-args.txt")), "the default run never invoked the tracer stub — no BASH_ENV, no shim PATH");
+    assert.match(r.stdout, /PASS tests/);
+    assert.match(r.stdout, /PASS js coverage/, "the measured .mjs capture survives the untraced default");
+    assert.match(
+      r.stdout,
+      /SKIP coverage — the bash line tracer was not requested \(pass --trace\) — js-coverage is unaffected/,
+      "the skip names its own state, never the bash-4.2 captured-nothing reason",
+    );
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /- `coverage\/` — per-file coverage tree; not produced: summary\.txt \(the bash table — pass --trace to measure it\)/);
+    assert.doesNotMatch(summary, /^- `coverage-summary\.txt`$/m, "the artifact list omits the table copy that was not written");
+    assert.ok(!existsSync(join(out, "coverage-summary.txt")), "no table copy is fabricated on an untraced run");
+    assert.match(summary, /coverage basis: measured — coverage\/js-lcov\.info/, "the health basis stays measured on the same run");
+    assert.ok(!existsSync(join(out, "coverage", "lines")), "no trace tree exists beside the V8 capture");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#506 an untraced failing suite still FAILs tests with the TAP counts and still measures the JS capture", () => {
+  const f = fixture();
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--out", out], green(f, { FAKE_SUITE_RC: "1" }));
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /FAIL tests/);
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /FAIL.*`tests`.*# tests 3/, "the TAP counts name the failure");
+    assert.match(summary, /- \*\*SKIP\*\* `coverage` — the bash line tracer was not requested/, "the failed run's coverage state is not requested, never empty");
+    assert.match(summary, /- \*\*PASS\*\* `js coverage`/, "the V8 capture survives the untraced suite's failure");
+    assert.match(summary, /coverage basis: measured — coverage\/js-lcov\.info/);
+    assert.ok(!existsSync(join(out, "coverage-summary.txt")), "the untraced run copies no bash table");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#506 --trace with a selection that runs no tests is an accepted no-op", () => {
+  const f = fixture();
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--only", "health", "--trace", "--out", out], green(f));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(!existsSync(join(out, "tests.log")), "--only health runs no suite, traced or not");
+    assert.ok(!existsSync(join(out, "coverage")), "--only health writes no coverage tree");
+    assert.ok(!existsSync(join(f.dir, "bin", "bashcov-args.txt")), "the tracer stub was never invoked — there was nothing to trace");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
@@ -399,9 +464,19 @@ test("#423 bad arguments refuse with exit 2 before any report work", () => {
   assert.equal(noValue.status, 2, noValue.stdout + noValue.stderr);
   assert.match(noValue.stderr, /--out needs a directory/);
 
+  const traceValue = run(["--trace=1"]);
+  assert.equal(traceValue.status, 2, traceValue.stdout + traceValue.stderr);
+  assert.match(traceValue.stderr, /--trace takes no value/);
+
+  const traceWord = run(["--trace", "yes"]);
+  assert.equal(traceWord.status, 2, traceWord.stdout + traceWord.stderr);
+  assert.match(traceWord.stderr, /unknown argument yes/);
+
   const help = run(["--help"]);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /usage: bin\/report\.sh/);
+  assert.match(help.stdout, /\[--trace\]/, "the usage line names the trace flag");
+  assert.match(help.stdout, /gives that table up/, "the usage names what the default gives up");
 });
 
 const FRESHNESS_PINS = [
@@ -479,7 +554,7 @@ test("#505 census: report.sh's (freshness) skip pattern and its disclosure list 
   );
 });
 
-test("#505: the (freshness) skip pattern rides the bashcov wrapper into npm's node invocation and keeps the freshness pin out of the TAP stream", () => {
+test("#505: the (freshness) skip pattern rides the suite invocation's NODE_OPTIONS into node's filter and keeps the freshness pin out of the TAP stream", () => {
   const f = fixture({ probe: true });
   try {
     const out = join(f.dir, "reports");
@@ -551,7 +626,7 @@ test("#505: a stale host render adds one note row naming the file and the runnab
   });
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--only", "tests", "--out", out], green(f), f.repo);
+    const r = run(["--only", "tests", "--trace", "--out", out], green(f), f.repo);
     assert.equal(r.status, 0, r.stdout + r.stderr, "stale host-render state is a note, never a failed run");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.ok(summary.includes(HOST_NOTE("Dockerfile")), `the note must name the stale file and the remedy:\n${summary}`);
@@ -571,7 +646,7 @@ test("#505: missing, unreadable or malformed .sandcastle state produces the same
   });
   try {
     const out = join(f.dir, "reports");
-    const r = run(["--only", "tests", "--out", out], green(f), f.repo);
+    const r = run(["--only", "tests", "--trace", "--out", out], green(f), f.repo);
     assert.equal(r.status, 0, r.stdout + r.stderr, "malformed or missing host-render state is a note, never a failed run");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.ok(summary.includes(HOST_NOTE("Dockerfile")), `the malformed stamp's note is the same note as the stale one:\n${summary}`);
