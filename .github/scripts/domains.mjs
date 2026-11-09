@@ -214,17 +214,24 @@ function safeName(name) {
 
 function verdictOf(root, logPath, entry) {
   if (!entry.tap) return null;
-  const args = [VERDICT, logPath];
-  if (!entry.bite) args.push("--no-bite");
+  const args = entry.bite ? [VERDICT, logPath] : [VERDICT, "--no-bite", logPath];
   const verdict = spawnSync("bash", args, { cwd: root, encoding: "utf8" });
   if (verdict.stdout) process.stdout.write(verdict.stdout.replace(/^/gm, "   "));
   if (verdict.stderr) process.stdout.write(verdict.stderr.replace(/^/gm, "   "));
   return verdict.status ?? 1;
 }
 
+function childEnv() {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_V8_COVERAGE;
+  env.CI = "true";
+  return env;
+}
+
 function runCommand(root, name, entry, index, logBase) {
   const logPath = `${logBase}.${safeName(name)}-${index}.log`;
-  const result = spawnSync("bash", ["-c", entry.command], { cwd: root, encoding: "utf8" });
+  const result = spawnSync("bash", ["-c", entry.command], { cwd: root, encoding: "utf8", env: childEnv() });
   const content = `${result.stdout || ""}${result.stderr || ""}`;
   writeFileSync(logPath, content);
   if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${entry.command}\n${content}\n`);
@@ -235,33 +242,38 @@ function execute(root, opts, result, logBase) {
   const passed = [];
   const failed = [];
   const notRun = [];
+  let contractOk = null;
   const runOne = (name, entry, requires, index) => {
     const missing = (requires || []).filter((need) => !existsSync(join(root, need.path)));
     if (missing.length > 0) {
       const why = missing.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
       notRun.push(name);
       process.stdout.write(`   ${opts.strict ? "FAIL" : "SKIP"} ${name} — ${why}\n`);
-      return;
+      return "skip";
     }
     const ran = runCommand(root, name, entry, index, logBase);
     const verdict = verdictOf(root, ran.logPath, entry);
     if (ran.status === 0 && (verdict === null || verdict === 0)) {
-      passed.push(name);
       process.stdout.write(`   PASS ${name} — ${entry.command}\n`);
-    } else {
-      failed.push(name);
-      process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
-      process.stdout.write(`   log  ${ran.logPath}\n`);
+      return "pass";
     }
+    process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
+    process.stdout.write(`   log  ${ran.logPath}\n`);
+    return "fail";
   };
   for (const entry of result.selected) {
-    entry.domain.suite.forEach((command, index) => runOne(entry.domain.name, command, entry.domain.requires, index));
+    entry.domain.suite.forEach((command, index) => {
+      const outcome = runOne(entry.domain.name, command, entry.domain.requires, index);
+      if (outcome === "pass") passed.push(entry.domain.name);
+      if (outcome === "fail") failed.push(entry.domain.name);
+    });
   }
-  runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
+  contractOk = runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
+  process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${result.contract.paths.length} cross-domain pins\n`);
   process.stdout.write(`   ${passed.length} domain suites passed, ${failed.length} failed, ${notRun.length} could not run\n`);
-  if (failed.length > 0) return 1;
+  if (failed.length > 0 || contractOk !== "pass") return 1;
   if (opts.strict && notRun.length > 0) return 1;
-  if (passed.length === 0) return 3;
+  if (passed.length === 0 && contractOk !== "pass") return 3;
   return 0;
 }
 

@@ -227,7 +227,7 @@ function fixtureMap() {
   const noop = { command: "node -e \"process.exit(0)\"", tap: false, bite: false, rootGlobs: [] };
   return {
     ...map,
-    domains: map.domains.map((domain) => ({ ...domain, suite: [{ ...noop }], requires: domain.requires || [] })),
+    domains: map.domains.map((domain) => ({ ...domain, suite: [{ ...noop }], requires: [] })),
     contractSuites: [{ path: "test/contract-pin.test.mjs", because: "a fixture contract pin that must always run" }],
   };
 }
@@ -331,23 +331,25 @@ test("an unowned path, a malformed map and an unresolvable base each refuse the 
 test("run mode executes every selected suite under --all, and a domain whose dependency is absent skips or fails under --strict", () => {
   const repo = tempRepo();
   repo.commit("vito/front-end/src/api/client.ts");
-  const scoped = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--log", join(repo.dir, "run.log")], { cwd: repo.dir, encoding: "utf8" });
-  assert.equal(scoped.status, 0, scoped.stderr);
+  const scopedLog = join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log");
+  const scoped = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--log", scopedLog], { cwd: repo.dir, encoding: "utf8" });
+  assert.equal(scoped.status, 0, `${scoped.stdout}\n${scoped.stderr}`);
   assert.match(scoped.stdout, /PASS vito\/front-end/);
   assert.doesNotMatch(scoped.stdout, /PASS host/, "an untouched domain's suite must not run");
   assert.match(scoped.stdout, /PASS contract/);
-  const all = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", join(repo.dir, "run.log")], { cwd: repo.dir, encoding: "utf8" });
-  assert.equal(all.status, 0, all.stderr);
+  const all = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", scopedLog], { cwd: repo.dir, encoding: "utf8" });
+  assert.equal(all.status, 0, `${all.stdout}\n${all.stderr}`);
   assert.match(all.stdout, /PASS host/);
 
   const map = fixtureMap();
   map.domains = map.domains.map((d) => (d.name === "host" ? { ...d, requires: [{ path: "host-tool/node_modules", hint: "install host-tool" }] } : d));
   const blocked = tempRepo({ manifestText: JSON.stringify(map, null, 2) });
   blocked.commit("vito/front-end/src/api/client.ts");
-  const lax = spawnSync(process.execPath, [RUNNER, "run", "--root", blocked.dir, "--base", "HEAD~1", "--all", "--log", join(blocked.dir, "run.log")], { cwd: blocked.dir, encoding: "utf8" });
-  assert.equal(lax.status, 0, lax.stderr);
+  const blockedLog = join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log");
+  const lax = spawnSync(process.execPath, [RUNNER, "run", "--root", blocked.dir, "--base", "HEAD~1", "--all", "--log", blockedLog], { cwd: blocked.dir, encoding: "utf8" });
+  assert.equal(lax.status, 0, `${lax.stdout}\n${lax.stderr}`);
   assert.match(lax.stdout, /SKIP host — host-tool\/node_modules is missing \(install host-tool\)/);
-  const strict = spawnSync(process.execPath, [RUNNER, "run", "--root", blocked.dir, "--base", "HEAD~1", "--all", "--strict", "--log", join(blocked.dir, "run.log")], { cwd: blocked.dir, encoding: "utf8" });
+  const strict = spawnSync(process.execPath, [RUNNER, "run", "--root", blocked.dir, "--base", "HEAD~1", "--all", "--strict", "--log", blockedLog], { cwd: blocked.dir, encoding: "utf8" });
   assert.equal(strict.status, 1, "under --strict an unrunnable domain must fail the run");
   assert.match(strict.stdout, /FAIL host — host-tool\/node_modules is missing/);
   rmSync(repo.dir, { recursive: true, force: true });

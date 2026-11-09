@@ -73,6 +73,7 @@ What the runner reads, in order:
 6. **Exemptions are named, never silent** — `docs/`, `vito/README.md`, `vito/STORY.md`. A docs-only diff selects no domain, runs the contract group, and says both out loud.
 7. **An unowned path fails the plan.** A new folder, a malformed `domains.json`, a base ref that does not resolve, or an empty contract group exits `1`. Scoping never turns "I don't know what this is" into "nothing to run".
 8. **A domain whose toolchain is missing skips loudly, or fails under `--strict`.** The front-end's `node_modules` is the one such dependency today; its SKIP line carries the `npm ci` that fixes it. The exit vocabulary is verify-local's: `0` ran and passed, `1` failed or could not plan, `3` nothing could run.
+9. **Suites run under `CI=true`, as the hosted runner runs them.** GitHub injects it for `test.yml`, so the one probe that skips outside CI (`#272`) legitimately skips for a developer and must run here — a mirror that skipped it would green a log the workflow refuses.
 
 The domain table:
 

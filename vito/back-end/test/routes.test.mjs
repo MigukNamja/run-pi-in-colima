@@ -56,14 +56,18 @@ function normalise(pattern) {
 function liveShapes() {
   const source = readFileSync(SOURCE, "utf8");
   const shapes = new Set();
-  for (const match of source.matchAll(/"(\/api\/vito\/[^"]*)"/g)) shapes.add(normalise(match[1]));
+  for (const match of source.matchAll(/"(\/api\/vito\/[^"]*)"/g)) {
+    if (match[1].endsWith("/")) continue;
+    shapes.add(normalise(match[1]));
+  }
   const route = source.match(/const RUN_ROUTE = \/(.+)\/;/);
   assert.ok(route, "vito/back-end/src/server.mjs must declare RUN_ROUTE — the pin derives the run surface from it");
-  const optional = route[1].match(/\((\/[a-z]+(?:\|\/[a-z]+)*)\)\?/);
+  const pattern = normalise(route[1]);
+  const optional = pattern.match(/\((\/[a-z]+(?:\|\/[a-z]+)*)\)\?/);
   assert.ok(optional, `RUN_ROUTE no longer carries the optional action group this pin understands: ${route[1]}`);
-  const base = route[1].replace(/\((\/[a-z]+(?:\|\/[a-z]+)*)\)\?/, "");
-  shapes.add(normalise(base));
-  for (const action of optional[1].split("|")) shapes.add(normalise(`${base}${action}`));
+  const base = pattern.replace(/\((\/[a-z]+(?:\|\/[a-z]+)*)\)\?/, "");
+  shapes.add(base);
+  for (const action of optional[1].split("|")) shapes.add(`${base}${action}`);
   return shapes;
 }
 

@@ -153,11 +153,14 @@ step_complexity() {
 
 step_suite() {
   command -v node >/dev/null 2>&1 || return 3
+  local rc
   local args=(run --base "$BASE" --log "$LOG")
   [ "$ALL" -eq 1 ] && args+=(--all)
   [ "$STRICT" -eq 1 ] && args+=(--strict)
   node .github/scripts/domains.mjs "${args[@]}"
+  rc=$?
   printf '   suite log: %s\n' "$LOG"
+  return "$rc"
 }
 
 dispatch() {
