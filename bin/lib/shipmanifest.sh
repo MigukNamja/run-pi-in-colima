@@ -9,6 +9,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/pimirror.sh"
   "bin/lib/nodedeps.sh"
   "bin/lib/tsname.sh"
+  "bin/lib/gitleakspin.sh"
   "bin/lib/afksync.sh"
   "bin/lib/afklog.awk"
   "bin/lib/afkmark.mjs"

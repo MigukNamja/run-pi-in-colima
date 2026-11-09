@@ -125,6 +125,7 @@ const FROZEN_TERMS = [
   "per-pane agent slot",
   "pi-state freshness gate (#153, ADR-0011)",
   "pi-work conditional unset (#334)",
+  "pin-freshness notice (#498)",
   "pinned render (#153, ADR-0010)",
   "pinned render (ADR-0010)",
   "plain-language framing",

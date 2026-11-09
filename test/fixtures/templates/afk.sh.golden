@@ -86,6 +86,12 @@ launcher_preflight
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
+source bin/lib/gitleakspin.sh 2>/dev/null || true
+if command -v gitleakspin_notice >/dev/null 2>&1; then
+  gitleakspin_notice
+  ( gitleakspin_refresh </dev/null >/dev/null 2>&1 ) &
+fi
+
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
 [[ -f .sandcastle/afklock.mjs && -f .sandcastle/afksync.mjs ]] || die "AFK runtime modules missing (.sandcastle/afklock.mjs / .sandcastle/afksync.mjs) — run bin/init-repo.sh to provision."
 

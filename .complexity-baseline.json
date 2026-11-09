@@ -2,7 +2,7 @@
   "rules": {
     "A1_cycles": [],
     "A2_fanout": {
-      "afk": 5,
+      "afk": 6,
       "afk-doctor": 0,
       "afklogrotate": 0,
       "afkreport": 0,
@@ -14,10 +14,11 @@
       "dockerignore": 0,
       "envcheck": 0,
       "errtrap": 0,
+      "gitleakspin": 0,
       "herdrrelease": 0,
       "humantmp": 0,
       "imagebuild": 1,
-      "init-repo": 16,
+      "init-repo": 17,
       "interactivebuild": 3,
       "interactiveslice": 4,
       "keygate": 2,
@@ -37,12 +38,12 @@
       "statsize": 0,
       "storebootstrap": 1,
       "tsname": 0,
-      "tui": 3,
+      "tui": 4,
       "vito": 0
     },
     "A3_depth": {
       "afk": {
-        "loc_per_fn": 155
+        "loc_per_fn": 161
       },
       "afk-doctor": {
         "loc_per_fn": 13
@@ -77,6 +78,9 @@
       "errtrap": {
         "loc_per_fn": 10
       },
+      "gitleakspin": {
+        "loc_per_fn": 18
+      },
       "herdrrelease": {
         "loc_per_fn": 12
       },
@@ -87,7 +91,7 @@
         "loc_per_fn": 11
       },
       "init-repo": {
-        "loc_per_fn": 216
+        "loc_per_fn": 218
       },
       "interactivebuild": {
         "loc_per_fn": 17
@@ -147,7 +151,7 @@
         "loc_per_fn": 10
       },
       "tui": {
-        "loc": 58
+        "loc": 64
       },
       "vito": {
         "loc_per_fn": 19
@@ -169,6 +173,10 @@
       [
         "afk",
         "afksync"
+      ],
+      [
+        "afk",
+        "gitleakspin"
       ],
       [
         "afk",
@@ -233,6 +241,10 @@
       [
         "init-repo",
         "errtrap"
+      ],
+      [
+        "init-repo",
+        "gitleakspin"
       ],
       [
         "init-repo",
@@ -377,6 +389,10 @@
       [
         "storebootstrap",
         "envcheck"
+      ],
+      [
+        "tui",
+        "gitleakspin"
       ],
       [
         "tui",

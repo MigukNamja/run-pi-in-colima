@@ -284,7 +284,7 @@ afkslice_stage_extras() {
   if [[ -f "$STOCK_SC/SETUP_ISSUE_TRACKER.md" && ! -f .sandcastle/SETUP_ISSUE_TRACKER.md ]]; then
     cp "$STOCK_SC/SETUP_ISSUE_TRACKER.md" .sandcastle/SETUP_ISSUE_TRACKER.md
   fi
-  for gl in 'logs' 'worktrees' 'outbox'; do
+  for gl in 'logs' 'worktrees' 'outbox' '.gitleaks-release-check' '.gitleaks-release-check.lock' '.gitleaks-release-check.tmp.*'; do
     grep -qxF "$gl" .sandcastle/.gitignore 2>/dev/null || printf '%s\n' "$gl" >> .sandcastle/.gitignore
   done
   rm -rf "$2"

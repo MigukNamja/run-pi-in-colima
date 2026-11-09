@@ -226,6 +226,7 @@ source "$SCRIPT_DIR/lib/imagebuild.sh"
 source "$SCRIPT_DIR/lib/interactivebuild.sh"
 source "$SCRIPT_DIR/lib/render.sh"
 source "$SCRIPT_DIR/lib/afkslice.sh"
+source "$SCRIPT_DIR/lib/gitleakspin.sh" 2>/dev/null || true
 
 
 TRACKER="${TRACKER:-github-issues}"   # AFK slice default: stock tracker + gh snippet
@@ -254,6 +255,8 @@ fi
 
 have docker || die "docker CLI not found — is colima installed? (brew install colima docker && colima start)"
 docker info >/dev/null 2>&1 || die "docker daemon unreachable — is colima running? (colima start)"
+
+gitleakspin_report_sync || true
 
 case "$REPO" in
   /Users/*) ;;

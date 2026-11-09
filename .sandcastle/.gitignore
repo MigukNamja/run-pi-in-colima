@@ -28,6 +28,12 @@ last-sync-refused
 afk-scheduler.pin
 afk-scheduler.pin.tmp.*
 
+# Gitleaks pin-freshness cache (#498): the release probe's attempt/latest
+# record, its mkdir lock and $$ temp. Machine-local, never committed.
+.gitleaks-release-check
+.gitleaks-release-check.lock
+.gitleaks-release-check.tmp.*
+
 # Slashless (#351, #353), same reasoning as the host repo's root .gitignore
 # (its top comment carries the full explanation): git never traverses symlinks
 # — it records them as leaf 120000 entries — so a trailing-slash directory

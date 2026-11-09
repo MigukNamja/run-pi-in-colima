@@ -26,6 +26,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | `bin/lib/keygate.sh` | The installer's key gate phase: the credential-proxy store and the token shapes fail closed before provisioning proceeds. | sourced by `bin/init-repo.sh` | [`test/keygatephase.test.mjs`](../../test/keygatephase.test.mjs) |
 | `bin/lib/tsname.sh` | The `--name` tailnet-label sanitizer — the bash owner of the two-implementation rule. | sourced by both launchers via `bin/lib/launcherlib.sh` | [`test/tsname.test.mjs`](../../test/tsname.test.mjs) |
 | `bin/lib/nodedeps.sh` | Detects and repairs esbuild platform mismatches in the host node_modules at launch. | sourced by `bin/lib/launcherlib.sh` and `bin/init-repo.sh` | [`test/nodedeps.test.mjs`](../../test/nodedeps.test.mjs) |
+| `bin/lib/gitleakspin.sh` | The gitleaks pin-freshness probe: the canonical pin (version + both checksums), a TTL-gated single-flight release check over a cache file, and the one-line stale-pin notice — silent on every failure, never a refusal. | sourced by `bin/afk.sh`, `bin/tui.sh`, and `bin/init-repo.sh` | [`test/gitleakspin.test.mjs`](../../test/gitleakspin.test.mjs) |
 
 ## Provisioning & render
 

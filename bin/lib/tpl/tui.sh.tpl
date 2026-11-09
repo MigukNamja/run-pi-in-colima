@@ -28,6 +28,12 @@ launcher_stage_name join
 launcher_preflight
 env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
 
+source bin/lib/gitleakspin.sh 2>/dev/null || true
+if command -v gitleakspin_notice >/dev/null 2>&1; then
+  gitleakspin_notice
+  ( gitleakspin_refresh </dev/null >/dev/null 2>&1 ) &
+fi
+
 TUI=.sandcastle/tui.mts DF=.sandcastle/Dockerfile
 # #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages
 # already in the rendered list; the list itself is repo-owned (NPM_EXTENSIONS

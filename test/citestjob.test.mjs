@@ -14,6 +14,16 @@ const TEST_YML = join(WORKFLOWS, "test.yml");
 const SECRET_YML = join(WORKFLOWS, "secret-scan.yml");
 const MACOS_YML = join(WORKFLOWS, "macos.yml");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
+const GITLEAKSPIN = join(ROOT, "bin", "lib", "gitleakspin.sh");
+
+function readPin() {
+  const src = readFileSync(GITLEAKSPIN, "utf8");
+  const version = src.match(/^GITLEAKS_VERSION=(\S+)$/m)?.[1];
+  const x64 = src.match(/^GITLEAKS_SHA256_X64=([0-9a-f]{64})$/m)?.[1];
+  const arm64 = src.match(/^GITLEAKS_SHA256_ARM64=([0-9a-f]{64})$/m)?.[1];
+  assert.ok(version && x64 && arm64, `bin/lib/gitleakspin.sh must carry the canonical pin (version + both checksums): got version=${version} x64=${x64} arm64=${arm64}`);
+  return { version, x64, arm64, asset: (arch) => `gitleaks_${version}_linux_${arch}.tar.gz` };
+}
 
 const RUN = (biteLine, skipped) => `TAP version 13
 # Subtest: context-file check migrates onto the word-bounded token matcher (#62)
@@ -170,49 +180,56 @@ test("the gitleaks pin lives once under .github/, and exactly the gitleaks workf
   );
 });
 
-test("the pin agrees with the install hint the local gate prints", () => {
-  const action = readFileSync(ACTION, "utf8");
+test("the pin agrees with the install hint the local gate prints, from the canonical pin (#498)", () => {
+  const pin = readPin();
   const hook = readFileSync(HOOK, "utf8");
-  const version = action.match(/gitleaks_(\d+\.\d+\.\d+)_linux_x64/)?.[1];
-  const sha = action.match(/\b([0-9a-f]{64})\b/)?.[1];
-  assert.ok(version && sha, "the action must pin both a version and a sha256");
-  assert.match(hook, new RegExp(`v${version.replace(/\./g, "\\.")}`), `.githooks/pre-commit must name v${version}`);
-  assert.match(hook, new RegExp(`gitleaks_${version.replace(/\./g, "\\.")}_linux_x64`), ".githooks/pre-commit must name the same asset");
-  assert.ok(hook.includes(sha), ".githooks/pre-commit must carry the same sha256 as CI");
+  const action = readFileSync(ACTION, "utf8");
+  assert.ok(action.includes(`gitleaks_${pin.version}_linux_x64.tar.gz`), `action.yml must carry the canonical version ${pin.version}`);
+  assert.ok(action.includes(pin.x64), "action.yml must carry the canonical x64 sha256");
+  assert.match(hook, new RegExp(`v${pin.version.replace(/\./g, "\\.")}`), `.githooks/pre-commit must name v${pin.version}`);
+  assert.match(hook, new RegExp(`gitleaks_${pin.version.replace(/\./g, "\\.")}_linux_x64`), ".githooks/pre-commit must name the same asset");
+  assert.ok(hook.includes(pin.x64), ".githooks/pre-commit must carry the same sha256 as CI");
 });
 
-test("both Dockerfiles bake the same gitleaks pin CI installs and the hook hint carries (#497 cross-pin)", () => {
-  const action = readFileSync(ACTION, "utf8");
-  const version = action.match(/gitleaks_(\d+\.\d+\.\d+)_linux_x64/)?.[1];
-  const x64Sha = action.match(/\b([0-9a-f]{64})\b/)?.[1];
-  assert.ok(version && x64Sha, "the action must pin the x64 version and digest");
-  const arm64Sha = readFileSync(HOOK, "utf8").match(/gitleaks_\d+\.\d+\.\d+_linux_arm64\.tar\.gz[\s\S]{0,400}?\b([0-9a-f]{64})\b/)?.[1];
-  assert.ok(arm64Sha, "the hook must carry the arm64 digest");
-  for (const [name, sha] of [["x64", x64Sha], ["arm64", arm64Sha]]) {
-    assert.match(sha, /^[0-9a-f]{64}$/, `${name}: the reference digest must be 64 hex chars`);
-  }
+test("both Dockerfiles bake the same gitleaks pin the canonical module pins (#497 cross-pin, #498 canonical source)", () => {
+  const pin = readPin();
   const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
-  assert.match(imagebuild, new RegExp(`GITLEAKS_VERSION=${version.replace(/\./g, "\\.")}`), "the smoke's expected version must track the pin");
+  assert.match(imagebuild, new RegExp(`GITLEAKS_VERSION=${pin.version.replace(/\./g, "\\.")}`), "the smoke's expected version must track the canonical pin");
   const dockerfileTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"), "utf8");
   const dockerfileAfkTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8");
   for (const [tpl, text] of [["Dockerfile.tpl", dockerfileTpl], ["Dockerfile.afk.tpl", dockerfileAfkTpl]]) {
-    assert.match(text, new RegExp(`GL_VERSION=${version.replace(/\./g, "\\.")};`), `${tpl} must bake gitleaks ${version} — the container's first commit must not need a download`);
+    assert.match(text, new RegExp(`GL_VERSION=${pin.version.replace(/\./g, "\\.")};`), `${tpl} must bake gitleaks ${pin.version} — the container's first commit must not need a download`);
     assert.match(text, /x86_64\) GL_ARCH=x64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the x64 digest`);
     assert.match(text, /aarch64\|arm64\) GL_ARCH=arm64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the arm64 digest (the sandbox host is arm64)`);
-    assert.ok(text.includes(x64Sha), `${tpl} x64 digest must equal the action's — one pin, not two`);
-    assert.ok(text.includes(arm64Sha), `${tpl} arm64 digest must equal the hook hint's`);
+    assert.ok(text.includes(pin.x64), `${tpl} x64 digest must equal the canonical pin's — one pin, not two`);
+    assert.ok(text.includes(pin.arm64), `${tpl} arm64 digest must equal the canonical pin's`);
     assert.match(text, /gitleaks version/, `${tpl} must assert the installed binary runs at the pinned version`);
     assert.match(text, /\*\) echo "unsupported architecture for the gitleaks install: \$\(uname -m\)" >&2; exit 1/, `${tpl} must refuse an unknown arch loudly, never install an unpinned binary`);
   }
 });
 
-const ARM64_ASSET = "gitleaks_8.30.1_linux_arm64.tar.gz";
-const ARM64_SHA = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
+test("every literal site equals the canonical pin — a bump that misses one fails naming that site (#498)", () => {
+  const pin = readPin();
+  const sites = [
+    ["action.yml", readFileSync(ACTION, "utf8"), ["version", "x64"]],
+    [".githooks/pre-commit", readFileSync(HOOK, "utf8"), ["version", "x64", "arm64"]],
+    ["Dockerfile.tpl", readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"), "utf8"), ["version", "x64", "arm64"]],
+    ["Dockerfile.afk.tpl", readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8"), ["version", "x64", "arm64"]],
+    ["bin/lib/imagebuild.sh", readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8"), ["version"]],
+  ];
+  const values = { version: pin.version, x64: pin.x64, arm64: pin.arm64 };
+  for (const [name, text, fields] of sites) {
+    for (const f of fields) {
+      assert.ok(text.includes(values[f]), `${name}: ${f} drifted from the canonical pin in bin/lib/gitleakspin.sh (${f}=${values[f]})`);
+    }
+  }
+});
 
-test("the hook carries a pinned arm64 pair next to the x64 one (#235)", () => {
+test("the hook carries a pinned arm64 pair next to the x64 one (#235, canonical source #498)", () => {
+  const pin = readPin();
   const hook = readFileSync(HOOK, "utf8");
-  assert.match(hook, new RegExp(ARM64_ASSET.replace(/\./g, "\\.")), ".githooks/pre-commit must name the arm64 asset");
-  assert.ok(hook.includes(ARM64_SHA), ".githooks/pre-commit must carry the arm64 sha256");
+  assert.match(hook, new RegExp(pin.asset("arm64").replace(/\./g, "\\.")), ".githooks/pre-commit must name the arm64 asset");
+  assert.ok(hook.includes(pin.arm64), ".githooks/pre-commit must carry the arm64 sha256");
 });
 
 test("the printed install hint is arch-aware: the pinned pair follows uname -m (#235)", () => {
@@ -244,9 +261,10 @@ test("the printed install hint is arch-aware: the pinned pair follows uname -m (
     assert.match(r.stderr, new RegExp(asset.replace(/\./g, "\\.")), `${arch}: must print the matching pinned asset`);
     assert.ok(r.stderr.includes(sha), `${arch}: must print the matching pinned sha256`);
   };
-  expectArchBlock("x86_64", "gitleaks_8.30.1_linux_x64.tar.gz", "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb");
-  expectArchBlock("aarch64", ARM64_ASSET, ARM64_SHA);
-  expectArchBlock("arm64", ARM64_ASSET, ARM64_SHA);
+  const pin = readPin();
+  expectArchBlock("x86_64", pin.asset("x64"), pin.x64);
+  expectArchBlock("aarch64", pin.asset("arm64"), pin.arm64);
+  expectArchBlock("arm64", pin.asset("arm64"), pin.arm64);
 
   const unknown = runHook("riscv64");
   assert.equal(unknown.status, 1, "an unpinned arch must still block (fail-closed)");
@@ -272,8 +290,9 @@ test("a present-but-unusable gitleaks binary gets the same checksum-verified ins
     assert.equal(r.status, 1, "a broken gitleaks must still block (fail-closed)");
     assert.match(r.stderr, /gitleaks is not installed or not usable/, "the broken binary must surface as unusable");
     assert.match(r.stderr, /checksum-verified/, "the install instruction must print, as for a missing binary");
-    assert.match(r.stderr, new RegExp("gitleaks_8\\.30\\.1_linux_x64\\.tar\\.gz"));
-    assert.ok(r.stderr.includes("551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"),
+    const pin = readPin();
+    assert.match(r.stderr, new RegExp(pin.asset("x64").replace(/\./g, "\\.")));
+    assert.ok(r.stderr.includes(pin.x64),
       "the matching pinned sha256 must print");
   } finally {
     rmSync(dir, { recursive: true, force: true });

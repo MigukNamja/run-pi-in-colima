@@ -5,11 +5,11 @@ description: >-
   skips its #119 bite test. Used by test.yml (so the bite test runs) and
   secret-scan.yml (so the scan runs).
 
-  The version, asset and checksum live HERE and only here, so the two jobs
-  cannot drift apart, and `.gitleaks.toml` is parsed by one ruleset version
-  everywhere inside .github/ (test/citestjob.test.mjs pins both points,
-  including agreement with the install hint `.githooks/pre-commit` prints for
-  a developer's machine — a split between those rulesets would be silent).
+  The canonical pin (version + both checksums) lives in bin/lib/gitleakspin.sh
+  (#498); the literals below are physical copies kept drift-free by
+  test/citestjob.test.mjs, which also pins agreement with the install hint
+  `.githooks/pre-commit` prints for a developer's machine and with both
+  Dockerfile templates — a split between those rulesets would be silent.
 
 runs:
   using: composite
