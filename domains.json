@@ -1,0 +1,390 @@
+{
+  "version": 1,
+  "note": "The path -> domain map #523's change-scoped verify reads. Prose home: docs/architecture/gates.md (## Change-scoped selection). Pin: test/domainmap.test.mjs. This file is a global trigger: editing it selects every domain.",
+  "exempt": [
+    {
+      "path": "docs/",
+      "because": "documentation only — pinned by the always-run contract group (gatesmap, servicefolder, glossarystructure), so a docs-only diff still runs those three"
+    },
+    {
+      "path": "vito/README.md",
+      "because": "narrative orientation for the vito tree; no suite derives behaviour from it"
+    },
+    {
+      "path": "vito/STORY.md",
+      "because": "narrative orientation for the vito tree; no suite derives behaviour from it"
+    }
+  ],
+  "globalTriggers": [
+    "domains.json",
+    "package.json",
+    "package-lock.json",
+    ".gitleaks.toml",
+    ".complexity-baseline.json",
+    ".githooks/",
+    ".github/"
+  ],
+  "contractSuites": [
+    {
+      "path": "test/afkslice.test.mjs",
+      "because": "the AFK slice ships service sources — a ship-manifest or service-source move must fail on any change"
+    },
+    {
+      "path": "test/contractcodes.test.mjs",
+      "because": "herdr's error-frame codes and afk-run's refusal kinds are derived into their published README contracts"
+    },
+    {
+      "path": "test/e2esmoke.test.mjs",
+      "because": "the offline half of the live docker smoke pins every seam across the domains"
+    },
+    {
+      "path": "test/gatesmap.test.mjs",
+      "because": "the enforcement inventory is derived from the live wiring in both directions"
+    },
+    {
+      "path": "test/domainmap.test.mjs",
+      "because": "this map, derived from the tree, package.json and docs/architecture/gates.md"
+    },
+    {
+      "path": "test/libcoveragemap.test.mjs",
+      "because": "every tracked JS module must have a map row and an owner suite — a new module in any domain fails it"
+    },
+    {
+      "path": "test/scaffoldjs.test.mjs",
+      "because": "the scaffold payload's navigator names exactly the tracked extension set"
+    },
+    {
+      "path": "test/seamcontract.test.mjs",
+      "because": "the path-level seam values declare once and every consumer domain reads the declaration"
+    },
+    {
+      "path": "test/servicefolder.test.mjs",
+      "because": "every service folder's five-section contract, for domains a cockpit-only diff would otherwise never touch"
+    },
+    {
+      "path": "test/glossarystructure.test.mjs",
+      "because": "the vocabulary every domain's docs speak, pinned to GLOSSARY.md's structure"
+    }
+  ],
+  "domains": [
+    {
+      "name": "host",
+      "purpose": "the Mac host tree: launchers, installer, gates, build/freshness, the scaffold payload and the whole root suite",
+      "paths": [
+        "bin/",
+        "test/",
+        ".sandcastle/",
+        ".pi/",
+        "AGENTS.md",
+        "GLOSSARY.md",
+        "README.md",
+        "push.config.sh",
+        ".dockerignore",
+        ".gitignore"
+      ],
+      "suite": [
+        {
+          "command": "node --test \"test/*.test.mjs\"",
+          "tap": true,
+          "bite": true,
+          "rootGlobs": ["test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [],
+      "contractlessBecause": "the host consumes every service contract and publishes none of its own — a host-only change is verified by the host suite plus the always-run contract group",
+      "renderInputs": []
+    },
+    {
+      "name": "comment-gate",
+      "purpose": "the no-comments gate: entry point, sixteen modules, three owning suites",
+      "paths": ["comment-gate/"],
+      "suite": [
+        {
+          "command": "node --test \"comment-gate/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["comment-gate/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "comment-gate/README.md",
+          "consumers": ["host"],
+          "because": "the hooks and bin/lib/afkslice.sh call the gate's CLI; its modes and exit codes are the consumer-facing contract"
+        }
+      ],
+      "renderInputs": []
+    },
+    {
+      "name": "credential-proxy",
+      "purpose": "the per-run model proxy lifecycle and the store's forwards chain",
+      "paths": ["credential-proxy/"],
+      "suite": [
+        {
+          "command": "node --test \"credential-proxy/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["credential-proxy/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "credential-proxy/README.md",
+          "consumers": ["host"],
+          "because": "the host renders and starts the proxy lifecycle; the README is the seam-3 contract"
+        }
+      ],
+      "renderInputs": [
+        {
+          "path": "credential-proxy/src/",
+          "because": "rendered into .sandcastle/ by the ship manifest, so a source change must rerun the host's regeneration parity"
+        }
+      ]
+    },
+    {
+      "name": "afk-run",
+      "purpose": "the AFK runner's host-side loop: queue, sync, lock",
+      "paths": ["afk-run/"],
+      "suite": [
+        {
+          "command": "node --test \"afk-run/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["afk-run/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "afk-run/README.md",
+          "consumers": ["host"],
+          "because": "the launcher drives the loop and the end-of-run sync; the README is the runner contract"
+        }
+      ],
+      "renderInputs": [
+        {
+          "path": "afk-run/src/",
+          "because": "rendered into .sandcastle/ by the ship manifest, so a source change must rerun the host's regeneration parity"
+        }
+      ]
+    },
+    {
+      "name": "herdr",
+      "purpose": "the herdr pane service's host-side reporting plane: broker, ladder, session-freshness bridge",
+      "paths": ["herdr/"],
+      "suite": [
+        {
+          "command": "node --test \"herdr/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["herdr/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "herdr/README.md",
+          "consumers": ["host"],
+          "because": "the interactive runner renders and starts the broker; the README is the seam-4 contract"
+        }
+      ],
+      "renderInputs": [
+        {
+          "path": "herdr/src/",
+          "because": "rendered into .sandcastle/ by the ship manifest, so a source change must rerun the host's regeneration parity"
+        }
+      ]
+    },
+    {
+      "name": "tui-run",
+      "purpose": "the interactive TUI runner, rendered from a placeholder-carrying template",
+      "paths": ["tui-run/"],
+      "suite": [
+        {
+          "command": "node --test \"tui-run/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["tui-run/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "tui-run/README.md",
+          "consumers": ["host"],
+          "because": "the host renders .sandcastle/tui.mts from this folder's template; the README is the seam-1 contract"
+        }
+      ],
+      "renderInputs": [
+        {
+          "path": "tui-run/src/",
+          "because": "rendered into .sandcastle/ by the ship manifest, so a source change must rerun the host's regeneration parity"
+        }
+      ]
+    },
+    {
+      "name": "vmguard",
+      "purpose": "the host-side container resource guard",
+      "paths": ["vmguard/"],
+      "suite": [
+        {
+          "command": "node --test \"vmguard/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["vmguard/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "contracts": [
+        {
+          "path": "vmguard/README.md",
+          "consumers": ["host"],
+          "because": "both runners start the guard; the README is the seam-2 contract"
+        }
+      ],
+      "renderInputs": [
+        {
+          "path": "vmguard/src/",
+          "because": "copied into .sandcastle/ by the ship manifest, so a source change must rerun the host's regeneration parity"
+        }
+      ]
+    },
+    {
+      "name": "vito/front-end",
+      "purpose": "the table: the vendored cezar cockpit SPA, its fixture stub and its vendor ledger",
+      "paths": ["vito/front-end/"],
+      "suite": [
+        {
+          "command": "npm --prefix vito/front-end run typecheck",
+          "tap": false,
+          "bite": false,
+          "rootGlobs": []
+        },
+        {
+          "command": "npm --prefix vito/front-end test",
+          "tap": false,
+          "bite": false,
+          "rootGlobs": []
+        },
+        {
+          "command": "npm --prefix vito/front-end run check:vendor",
+          "tap": false,
+          "bite": false,
+          "rootGlobs": []
+        }
+      ],
+      "requires": [
+        {
+          "path": "vito/front-end/node_modules",
+          "hint": "npm --prefix vito/front-end ci"
+        }
+      ],
+      "rootSuite": false,
+      "contracts": [
+        {
+          "path": "vito/front-end/README.md",
+          "consumers": [],
+          "unconsumedBecause": "no domain consumes the cockpit yet — #516 makes vito/back-end serve the /api/v1 contract it reads, and adds that dependency",
+          "because": "the cockpit's seam contract, scripts and invariants"
+        },
+        {
+          "path": "vito/front-end/src/contract/",
+          "consumers": [],
+          "unconsumedBecause": "the zod contract is the cockpit's side of /api/v1; its server side does not exist until #516",
+          "because": "the route inventory the snapshot depends on"
+        },
+        {
+          "path": "vito/front-end/vendor-manifest.json",
+          "consumers": [],
+          "unconsumedBecause": "the ledger's consumer is the cockpit's own check:vendor command",
+          "because": "every vendored file's provenance and the declared hand edits"
+        }
+      ],
+      "renderInputs": []
+    },
+    {
+      "name": "vito/back-end",
+      "purpose": "the steward: loopback-only HTTP service over the orchestrator's run records",
+      "paths": ["vito/back-end/"],
+      "suite": [
+        {
+          "command": "node --test \"vito/back-end/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["vito/back-end/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "rootSuite": true,
+      "contracts": [
+        {
+          "path": "vito/back-end/README.md",
+          "consumers": ["vito/prototype"],
+          "because": "the Interface table is the /api/vito route inventory the prototype page calls",
+          "pin": "vito/back-end/test/routes.test.mjs"
+        }
+      ],
+      "renderInputs": []
+    },
+    {
+      "name": "vito/orchestrator",
+      "purpose": "the consigliere: run records, event logs and the one-run spawn",
+      "paths": ["vito/orchestrator/"],
+      "suite": [
+        {
+          "command": "node --test \"vito/orchestrator/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["vito/orchestrator/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "rootSuite": true,
+      "contracts": [
+        {
+          "path": "vito/orchestrator/README.md",
+          "consumers": ["vito/back-end"],
+          "because": "the steward projects the run records and event log this folder authors"
+        },
+        {
+          "path": "vito/orchestrator/spawn-one.mjs",
+          "consumers": ["vito/back-end"],
+          "because": "the steward spawns this entry point per run; its argv and exit shape are the seam"
+        },
+        {
+          "path": "vito/orchestrator/src/",
+          "consumers": ["vito/back-end"],
+          "because": "the steward imports run-record.mjs directly, so a source change is a contract change"
+        }
+      ],
+      "renderInputs": []
+    },
+    {
+      "name": "vito/prototype",
+      "purpose": "the prototype page with a deletion date: the browser as the steward's second client",
+      "paths": ["vito/prototype/"],
+      "suite": [
+        {
+          "command": "node --test \"vito/prototype/test/*.test.mjs\"",
+          "tap": true,
+          "bite": false,
+          "rootGlobs": ["vito/prototype/test/*.test.mjs"]
+        }
+      ],
+      "requires": [],
+      "rootSuite": true,
+      "contracts": [
+        {
+          "path": "vito/prototype/README.md",
+          "consumers": [],
+          "unconsumedBecause": "nothing consumes the prototype; it is deleted or promoted by #521",
+          "because": "the page's own statement of what it talks to and what it refuses to own"
+        }
+      ],
+      "renderInputs": []
+    }
+  ]
+}

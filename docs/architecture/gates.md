@@ -40,7 +40,7 @@ Layer 1 is feedback, not enforcement: it scans the index at tool-call time, so a
 | `complexity` | the module graph against the committed baseline — cycles at zero, fan-out / depth / edge budgets (rules A1–A4) | `python3 bin/lib/graphscan.py`, executed through `npm run complexity` | `.githooks/pre-push` → `.github/scripts/verify-local.sh --only complexity`, `.github/workflows/test.yml`, `package.json` (`complexity`, `complexity:rebaseline`) | **hook** — local pre-push, every committer, over the pushed range | `0` within baseline, non-zero on a finding. A rebaseline is deliberate (`npm run complexity:rebaseline`) and a change may never invoke it on itself | [`test/complexity.test.mjs`](../../test/complexity.test.mjs) |
 | `workflows` | every `.github/workflows/*.yml`, by actionlint | `"$ACTIONLINT_BIN"` with **no path arguments** (discovery is the property under test) | `.github/workflows/test.yml`, `.github/workflows/workflow-lint.yml`, `.github/scripts/verify-local.sh --only workflows`, pin `.github/actions/install-actionlint/action.yml` | **human act** — `npm run verify`; no hook layer, so a YAML typo is caught only when a human runs the mirror | actionlint's own non-zero; verify-local `3` when the tool is absent | [`test/workflowlint.test.mjs`](../../test/workflowlint.test.mjs) |
 | `health` | changed files against the base for **code-shape findings at high or above**, ratcheted from `origin/main...HEAD` | `repowise health check REF...HEAD --fail-on worsened --fail-at high` | `.github/workflows/quality-gate.yml`, `.githooks/pre-push` (the ratchet runs directly there, after the strict three — advisory when repowise is absent), `package.json` (`quality` → `npm run quality`), `.github/scripts/verify-local.sh --only health` | **hook + none** — with repowise installed, the pre-push ratchet runs after the strict three and a worsened high finding blocks; with repowise absent nothing runs the check — the hook prints the install line and exits 0, and `npm run verify` skips the step. The advisory-when-missing state is the **none** half; the three blocking gates have already run at that point | a worsened finding at high or above blocks; no tool installed prints the pinned install line and exits `0` (shape debt is recoverable by the next commit) | no in-repo suite — the tool is external and pinned by `.github/workflows/quality-gate.yml` and ADR-0032 |
-| `suite` | the offline suite — every `*.test.mjs` glob in `package.json`, through TAP | `npm test -- --test-reporter=tap`, judged by `.github/scripts/suite-log-verdict.sh` | `.github/workflows/test.yml`, `.github/workflows/macos.yml`, `.github/scripts/verify-local.sh --only suite` | **human act** — `npm run verify`, opt-in; no hook runs the suite (ADR-0041 declines it for the push gate), and the macOS half needs a Mac | nothing runs the suite before a push — a failed suite refuses `npm run verify`, and refuses `test.yml` / `macos.yml` only when one dispatches; a **skip is not a pass** — the verdict script refuses a skipped bite test | [`test/citestjob.test.mjs`](../../test/citestjob.test.mjs) |
+| `suite` | the domains the diff touches, plus the always-run cross-domain contract group — every `*.test.mjs` glob those domains own | `node .github/scripts/domains.mjs run --base REF` (one domain's suite at a time, TAP, each log judged by `.github/scripts/suite-log-verdict.sh`); `--all` runs every domain | `.github/workflows/test.yml`, `.github/workflows/macos.yml` (both still run `npm test`, the whole tree), `.github/scripts/verify-local.sh --only suite` | **human act** — `npm run verify`, opt-in; no hook runs the suite (ADR-0041 declines it for the push gate), and the macOS half needs a Mac | nothing runs the suite before a push — a failed domain refuses `npm run verify`, and refuses `test.yml` / `macos.yml` only when one dispatches; a **skip is not a pass** — the verdict script refuses a skipped bite test, and a domain that cannot run says so by name | [`test/citestjob.test.mjs`](../../test/citestjob.test.mjs), [`test/domainmap.test.mjs`](../../test/domainmap.test.mjs), [`test/verifylocal.test.mjs`](../../test/verifylocal.test.mjs) |
 | `closure` | landed-but-open issues — close-implies-merged (#260) | `bash .github/scripts/straggler-close.sh BEFORE SHA` | `.github/workflows/straggler-close.yml` (push to `main`) | **workflow only** — `.github/workflows/straggler-close.yml`, which cannot dispatch today; there is no local equivalent, and the failure is fail-soft | `continue-on-error: true` — a tracker failure leaves the issue open for the next push, never fails the landing | [`test/straggler.test.mjs`](../../test/straggler.test.mjs) |
 | `main-red` | whether `main`'s suite is red — opens, updates and closes the tracker issue | `bash .github/scripts/main-red-tripwire.sh trip` / `recover` | `.github/workflows/test.yml` (on `main`) | **workflow only** — `.github/workflows/test.yml` on `main`, which cannot dispatch today | never refuses a change; the tripwire's own exit code is the signal | [`test/citripwire.test.mjs`](../../test/citripwire.test.mjs) |
 
@@ -56,6 +56,44 @@ Two properties of that table are worth stating outright, because both are read w
 | the live docker smoke — `test/e2e/smoke.sh` | evidence over the real seams: provisioning, both images, the proxy sidecar, a live launch | `RPI_E2E=1 bash test/e2e/smoke.sh` by a human on a docker host, and `.github/workflows/e2e-smoke.yml` (`workflow_dispatch` plus a nightly cron) — the script skips itself cleanly when docker is absent | nothing. Its offline half is pinned by [`test/e2esmoke.test.mjs`](../../test/e2esmoke.test.mjs); the live half is human-read |
 | the image smoke battery (`IMAGE_SMOKE`) | stop-path probe, baked-payload sizes, secret sweep at every image build | `bin/lib/imagebuild.sh` / `bin/lib/interactivebuild.sh` during `bin/init-repo.sh` and any launch that rebuilds | the **build**, not a change: a refused battery stops the image from replacing the one in use |
 | the `macos.yml` suite | GNU-vs-BSD divergence | a hosted macOS runner | nothing where it cannot run — and that is the point: on Linux there is no local equivalent, so the push gate cannot cover it |
+
+## Change-scoped selection — which domains a diff runs
+
+`suite` used to mean the whole tree, every time: a one-service edit paid for every suite, and a one-line docs fix paid the same. It now selects. The runner resolves the paths a diff touches, maps each to the domain that owns it, and runs only those domains' suites plus an always-run **contract group** of cross-domain pins. The whole tree is still one command — `--all` — and that is the form a landing uses.
+
+The map has one home: [`domains.json`](../../domains.json), read by [`domains.mjs`](../../.github/scripts/domains.mjs). This page states the rule; the JSON is the wire form; the tree, `package.json`, this table and the JSON are pinned to each other in both directions by [`test/domainmap.test.mjs`](../../test/domainmap.test.mjs). Adding a folder means adding a row in both places — the pin refuses one without the other.
+
+What the runner reads, in order:
+
+1. **The touched set** is every path in `base...HEAD`, the index, the worktree, and untracked non-ignored files. A path the diff does not touch cannot select a domain.
+2. **A global trigger selects every domain** — `domains.json`, `package.json`, `package-lock.json`, `.gitleaks.toml`, `.complexity-baseline.json`, `.githooks/`, `.github/`. The verification surface itself moved, so a reduction is not safe.
+3. **A touched path selects its owning domain.** Ownership is a prefix, and exactly one domain owns a path.
+4. **A touched contract path selects its consumers.** A service's `README.md` (its `## Interface`) or the source a consumer imports or spawns: moving the steward's README runs the prototype, whose page reads it. Rendering inputs — the `src/` a service is rendered from — select the host, because the host ships them.
+5. **The contract group always runs** — the root pins that read across domains (this map, the enforcement inventory, the service-folder contract, the glossary structure, the path-level seam values, the scaffold payload, the AFK slice, the contract codes, the coverage map, the offline half of the docker smoke). A domain-only run still proves the change did not break what the other domains read.
+6. **Exemptions are named, never silent** — `docs/`, `vito/README.md`, `vito/STORY.md`. A docs-only diff selects no domain, runs the contract group, and says both out loud.
+7. **An unowned path fails the plan.** A new folder, a malformed `domains.json`, a base ref that does not resolve, or an empty contract group exits `1`. Scoping never turns "I don't know what this is" into "nothing to run".
+8. **A domain whose toolchain is missing skips loudly, or fails under `--strict`.** The front-end's `node_modules` is the one such dependency today; its SKIP line carries the `npm ci` that fixes it. The exit vocabulary is verify-local's: `0` ran and passed, `1` failed or could not plan, `3` nothing could run.
+
+The domain table:
+
+| Domain | Paths it owns | Contracts it publishes → consumers |
+|--------|---------------|-----------------------------------|
+| `host` | `bin/`, `test/`, `.sandcastle/`, `.pi/`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `push.config.sh`, `.dockerignore`, `.gitignore` | none — the host consumes every service contract |
+| `comment-gate` | `comment-gate/` | `comment-gate/README.md` → `host` |
+| `credential-proxy` | `credential-proxy/` | `credential-proxy/README.md` → `host` |
+| `afk-run` | `afk-run/` | `afk-run/README.md` → `host` |
+| `herdr` | `herdr/` | `herdr/README.md` → `host` |
+| `tui-run` | `tui-run/` | `tui-run/README.md` → `host` |
+| `vmguard` | `vmguard/` | `vmguard/README.md` → `host` |
+| `vito/front-end` | `vito/front-end/` | `vito/front-end/README.md`, `vito/front-end/src/contract/`, `vito/front-end/vendor-manifest.json` → no consumer yet (#516) |
+| `vito/back-end` | `vito/back-end/` | `vito/back-end/README.md` → `vito/prototype` |
+| `vito/orchestrator` | `vito/orchestrator/` | `vito/orchestrator/README.md`, `vito/orchestrator/spawn-one.mjs`, `vito/orchestrator/src/` → `vito/back-end` |
+| `vito/prototype` | `vito/prototype/` | `vito/prototype/README.md` → no consumer; #521 deletes or promotes it |
+
+Two consequences worth stating, because they are the point of the reduction:
+
+- **A landing runs `npm run verify -- --all`.** ADR-0033 makes the local mirror the floor, so the landing form is the whole tree. The scoped form is what a working edit pays while it is being developed, and `--all` is one flag away. The pre-push gate is unchanged: it carries the three blocking gates and never the suite (ADR-0041), so scoping the suite narrows no push.
+- **A contract change is a loud event.** Editing a service's `## Interface` selects its consumers' suites in the same run, and the contract group re-derives the interface from the source. Nothing ratifies a contract edit by being skipped.
 
 ## `verify-local`'s exit vocabulary
 
@@ -78,6 +116,7 @@ Documented, not fixed — the same class ADR-0033 records, plus the ones each ga
 - a clone without `git config core.hooksPath .githooks` has no layers 1–3 at all, only the CI definitions.
 - hosted Actions is usage-blocked on this private repo and `main` carries no protection or rulesets, so layer 4 may simply never run (ADR-0033).
 - repowise and actionlint are not installed in the agent sandbox; the gates that need them are advisory or fail-closed there, which is why the taxonomy above names the floor per machine rather than globally.
+- the scoped `suite` step trusts `domains.json`'s ownership: a prefix declared too narrowly leaves another domain's suite unrun for a diff that reaches it, and a contract whose consumer list is wrong escalates to nobody. The manifest is reviewed like the table beside it, the contract group still runs, and `--all` is the landing form.
 
 ## Index
 

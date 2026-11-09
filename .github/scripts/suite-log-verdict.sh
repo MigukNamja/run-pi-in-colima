@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -u
 
+bite=1
 log="${1:-}"
+if [ "${1:-}" = "--no-bite" ]; then
+  bite=0
+  log="${2:-}"
+fi
 
 if [ -z "$log" ] || [ ! -s "$log" ]; then
   printf 'suite-log-verdict: nothing to read at %s — the suite did not run?\n' "${log:-<no path given>}" >&2
@@ -31,9 +36,12 @@ if [ -n "$skip_report" ]; then
   printf 'suite-log-verdict: only the by-design opt-in skip ran (%sx): %s\n' "$(printf '%s\n' "$skip_report" | grep -cF "$AFKDOCTOR_STANZA")" "$AFKDOCTOR_STANZA"
 fi
 
-if ! grep -qE '^ok [0-9]+ - \\?#119:' "$log"; then
-  printf 'suite-log-verdict: the #119 gitleaks bite test neither passed nor skipped — it did not run at all\n' >&2
-  exit 1
+if [ "$bite" = 1 ]; then
+  if ! grep -qE '^ok [0-9]+ - \\?#119:' "$log"; then
+    printf 'suite-log-verdict: the #119 gitleaks bite test neither passed nor skipped — it did not run at all\n' >&2
+    exit 1
+  fi
+  printf 'suite-log-verdict: the #119 bite test ran and nothing skipped (%s passing)\n' "$(grep -oE '^# pass [0-9]+' "$log" | grep -oE '[0-9]+$')"
+else
+  printf 'suite-log-verdict: nothing skipped and the TAP summary is present (%s passing); the #119 bite test is not part of this suite\n' "$(grep -oE '^# pass [0-9]+' "$log" | grep -oE '[0-9]+$')"
 fi
-
-printf 'suite-log-verdict: the #119 bite test ran and nothing skipped (%s passing)\n' "$(grep -oE '^# pass [0-9]+' "$log" | grep -oE '[0-9]+$')"

@@ -5,10 +5,11 @@ STEPS=(comments secrets workflows health complexity suite)
 ONLY=()
 LIST=0
 STRICT=0
+ALL=0
 
 usage() {
   cat <<'USAGE'
-usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict]
+usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict] [--all]
 
 Runs, locally, the checks the .github/workflows/ definitions carry. Exit 0 only when every
 step that ran passed; a missing tool skips loudly with its install line.
@@ -19,11 +20,15 @@ steps:
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
   complexity  test.yml             — npm run complexity (the committed graph baseline)
-  suite       test.yml + macos.yml — npm test, TAP, through suite-log-verdict.sh
+  suite       test.yml + macos.yml — the domains this branch touches, plus the
+              always-run cross-domain contract group (domains.json)
 
 flags:
   --strict    a missing tool FAILS the step instead of skipping it — the
               pre-push gate runs this, so a push is never unverified
+  --all       run every domain's suite, not only the touched ones — the whole
+              tree in one run (a landing's final check, or a base ref you do
+              not trust)
 
 env:
   VERIFY_BASE   base ref to compare against (default origin/main)
@@ -39,6 +44,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --list) LIST=1 ;;
     --strict) STRICT=1 ;;
+    --all) ALL=1 ;;
     --only)
       if [ "$#" -lt 2 ] || [ -z "$2" ]; then printf 'verify-local: --only needs a step name\n' >&2; exit 2; fi
       ONLY+=("$2")
@@ -92,6 +98,7 @@ hint_for() {
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)" ;;
+    suite) printf '%s\n' "install node (the suite's runtime); a domain's own toolchain is named on its SKIP line" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
 }
@@ -145,13 +152,12 @@ step_complexity() {
 }
 
 step_suite() {
-  local rc
-  npm test -- --test-reporter=tap > "$LOG" 2>&1
-  rc=$?
-  grep -E '^(not ok|# (tests|pass|fail|skipped))' "$LOG" | sed 's/^/   /'
-  bash .github/scripts/suite-log-verdict.sh "$LOG" || rc=1
+  command -v node >/dev/null 2>&1 || return 3
+  local args=(run --base "$BASE" --log "$LOG")
+  [ "$ALL" -eq 1 ] && args+=(--all)
+  [ "$STRICT" -eq 1 ] && args+=(--strict)
+  node .github/scripts/domains.mjs "${args[@]}"
   printf '   suite log: %s\n' "$LOG"
-  return "$rc"
 }
 
 dispatch() {

@@ -44,6 +44,9 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
+  for (const sibling of ["domains.mjs", "suite-log-verdict.sh"]) {
+    cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
+  }
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
   g("add", "-A");
   g("commit", "-q", "-m", "base");
@@ -171,4 +174,79 @@ test("#413: the script states its own limit — local commands are not independe
   assert.match(src, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
   assert.match(src, /macOS divergences need a Mac|macOS divergences/, "the macOS job's purpose must be named where a reader looks");
   for (const step of STEPS) assert.match(src, new RegExp(`${step}\\)`), `step ${step} must have a dispatch arm`);
+});
+
+const PIN = "import { test } from 'node:test';\ntest('the fixture pin', () => {});\n";
+
+function scopedRepo() {
+  return withTempRepo((dir, g, script) => {
+    mkdirSync(join(dir, "other"), { recursive: true });
+    writeFileSync(join(dir, "other", "other.mjs"), "export const OTHER = 1;\n");
+    mkdirSync(join(dir, "test"), { recursive: true });
+    writeFileSync(join(dir, "test", "pin.test.mjs"), PIN);
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          exempt: [],
+          globalTriggers: ["domains.json"],
+          contractSuites: [{ path: "test/pin.test.mjs", because: "the fixture's always-run cross-domain pin" }],
+          domains: [
+            {
+              name: "app",
+              paths: ["app.mjs"],
+              suite: [{ command: "node --test \"test/*.test.mjs\"", tap: true, bite: false, rootGlobs: ["test/*.test.mjs"] }],
+              requires: [],
+              contracts: [],
+              contractlessBecause: "the fixture app publishes no contract; this field only satisfies the shape",
+            },
+            {
+              name: "other",
+              paths: ["other/"],
+              suite: [{ command: "node -e \"process.exit(0)\"", tap: false, bite: false, rootGlobs: [] }],
+              requires: [],
+              contracts: [],
+              contractlessBecause: "the fixture other publishes no contract; this field only satisfies the shape",
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "the domain map");
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "touch the app");
+    const scoped = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    const all = run(["--only", "suite", "--all"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    return { scoped, all };
+  });
+}
+
+test("#523: the suite step refuses when the map is absent — an unscoped run is never a silent pass", () => {
+  withTempRepo((dir, g, script) => {
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "a change");
+    const r = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(r.status, 1, `a missing domains.json must fail the suite step, got:\n${r.out}`);
+    assert.match(r.out, /FAIL suite/);
+    assert.match(r.out, /domains\.json is missing/);
+  });
+});
+
+test("#523: a touched domain runs its suite, an untouched one is named as skipped, and --all runs every domain", () => {
+  const { scoped, all } = scopedRepo();
+  assert.equal(scoped.status, 0, `a scoped run must pass, got:\n${scoped.out}`);
+  assert.match(scoped.stdout, /PASS suite/);
+  assert.match(scoped.stdout, /PASS app/);
+  assert.match(scoped.stdout, /SKIP other — untouched by main\.\.\.HEAD/);
+  assert.equal(all.status, 0, `--all must pass, got:\n${all.out}`);
+  assert.match(all.stdout, /PASS other/);
+  assert.match(all.stdout, /2 domain suites passed, 0 failed, 0 could not run/);
 });

@@ -1,0 +1,283 @@
+/**
+ * Seam: domains.json + docs/architecture/gates.md (## Change-scoped selection).
+ * The change-scoped selector #523 gives `npm run verify`: it resolves the
+ * domains a diff touches, names every domain it does not run and why, and
+ * executes the selected domains' suites plus the always-run contract group.
+ * Exit vocabulary mirrors verify-local's: 0 ran and passed, 1 refused or could
+ * not plan, 3 nothing could run here (a missing dependency the manifest names).
+ * A plan that cannot be computed — a missing base, a malformed manifest, a
+ * touched path no domain owns — exits 1: an unscoped run must never become a
+ * silent pass. Pin: test/domainmap.test.mjs.
+ */
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const MANIFEST = "domains.json";
+const HERE = import.meta.dirname;
+const VERDICT = join(HERE, "suite-log-verdict.sh");
+
+function fail(message) {
+  process.stderr.write(`domains: ${message}\n`);
+  process.exit(1);
+}
+
+function parseArgs(argv) {
+  const opts = { mode: argv[0], base: "origin/main", all: false, strict: false, json: false, root: process.cwd(), log: null };
+  if (!["plan", "run"].includes(opts.mode)) fail("usage: domains.mjs plan|run [--base REF] [--all] [--strict] [--json] [--root DIR] [--log PATH]");
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i];
+    const value = () => {
+      if (i + 1 >= argv.length) fail(`${arg} needs a value`);
+      return argv[++i];
+    };
+    if (arg === "--base") opts.base = value();
+    else if (arg === "--root") opts.root = value();
+    else if (arg === "--log") opts.log = value();
+    else if (arg === "--all") opts.all = true;
+    else if (arg === "--strict") opts.strict = true;
+    else if (arg === "--json") opts.json = true;
+    else fail(`unknown argument ${arg}`);
+  }
+  opts.root = resolve(opts.root);
+  return opts;
+}
+
+function git(root, args) {
+  return spawnSync("git", args, { cwd: root, encoding: "utf8" });
+}
+
+function readManifest(root) {
+  const path = join(root, MANIFEST);
+  if (!existsSync(path)) fail(`${MANIFEST} is missing at ${root} — the map is what makes scoping safe`);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    fail(`${MANIFEST} does not parse (${e.message})`);
+  }
+  if (!Array.isArray(manifest.domains) || manifest.domains.length === 0) fail(`${MANIFEST} declares no domains`);
+  if (!Array.isArray(manifest.globalTriggers)) fail(`${MANIFEST} declares no globalTriggers`);
+  if (!Array.isArray(manifest.contractSuites) || manifest.contractSuites.length === 0) {
+    fail(`${MANIFEST} declares no contractSuites — the always-run group is what a domain-only run still verifies`);
+  }
+  return manifest;
+}
+
+function matches(prefix, path) {
+  return path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`);
+}
+
+function classify(manifest, path) {
+  const trigger = manifest.globalTriggers.find((t) => matches(t, path));
+  if (trigger) return { kind: "global", trigger };
+  let owner = null;
+  for (const domain of manifest.domains) {
+    for (const owned of domain.paths) {
+      if (!matches(owned, path)) continue;
+      if (!owner || owned.length > owner.owned.length) owner = { domain, owned };
+    }
+  }
+  if (owner) return { kind: "domain", domain: owner.domain };
+  const exempt = (manifest.exempt || []).find((e) => matches(e.path, path));
+  if (exempt) return { kind: "exempt", exempt };
+  return { kind: "unclassified" };
+}
+
+function touchedPaths(root, base) {
+  const range = git(root, ["diff", "--name-only", "--no-renames", `${base}...HEAD`]);
+  if (range.status !== 0) {
+    fail(`cannot read the diff against ${base} (${range.stderr.trim() || `git diff exited ${range.status}`}) — fetch the base ref, or run with --all`);
+  }
+  const worktree = git(root, ["diff", "--name-only", "--no-renames", "HEAD"]);
+  const untracked = git(root, ["ls-files", "--others", "--exclude-standard"]);
+  for (const [label, result] of [["worktree", worktree], ["untracked", untracked]]) {
+    if (result.status !== 0) fail(`cannot read the ${label} changes (${result.stderr.trim() || `git exited ${result.status}`})`);
+  }
+  const lines = [range.stdout, worktree.stdout, untracked.stdout]
+    .flatMap((out) => out.split("\n"))
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return { range: `${base}...HEAD`, paths: [...new Set(lines)].sort() };
+}
+
+function select(manifest, paths) {
+  const selected = new Map();
+  const exemptHits = [];
+  const globalHits = [];
+  const unknown = [];
+  const classifications = paths.map((path) => ({ path, ...classify(manifest, path) }));
+  for (const hit of classifications) {
+    if (hit.kind === "unclassified") unknown.push(hit.path);
+    if (hit.kind === "exempt") exemptHits.push({ path: hit.path, because: hit.exempt.because });
+    if (hit.kind === "global") globalHits.push({ path: hit.path, trigger: hit.trigger });
+  }
+  if (unknown.length > 0) {
+    fail(`no domain owns ${unknown.join(", ")} — add a row to ${MANIFEST} (or an exempt entry with its reason) before scoping can be trusted`);
+  }
+  if (globalHits.length > 0) {
+    for (const domain of manifest.domains) selected.set(domain.name, `the verification surface moved (${globalHits[0].path})`);
+    return { selected, exemptHits, globalHits };
+  }
+  const add = (name, because) => {
+    if (!selected.has(name)) selected.set(name, because);
+  };
+  for (const hit of classifications) {
+    if (hit.kind === "domain") add(hit.domain.name, `touched ${hit.path}`);
+  }
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const name of [...selected.keys()]) {
+      const domain = manifest.domains.find((d) => d.name === name);
+      for (const contract of domain.contracts || []) {
+        if (!paths.some((path) => matches(contract.path, path))) continue;
+        for (const consumer of contract.consumers || []) {
+          if (selected.has(consumer)) continue;
+          add(consumer, `consumer of ${name} — contract ${contract.path} moved`);
+          grew = true;
+        }
+      }
+      for (const input of domain.renderInputs || []) {
+        if (!paths.some((path) => matches(input.path, path))) continue;
+        for (const consumer of input.rerun || ["host"]) {
+          if (selected.has(consumer)) continue;
+          add(consumer, `ships ${name} — rendered source ${input.path} moved`);
+          grew = true;
+        }
+      }
+    }
+  }
+  return { selected, exemptHits, globalHits };
+}
+
+function contractCommand(manifest) {
+  return `node --test ${manifest.contractSuites.map((s) => JSON.stringify(s.path)).join(" ")}`;
+}
+
+function dedupeExempt(hits) {
+  const seen = new Map();
+  for (const hit of hits) if (!seen.has(hit.path)) seen.set(hit.path, hit);
+  return [...seen.values()];
+}
+
+function plan(root, opts) {
+  const manifest = readManifest(root);
+  const touched = opts.all ? { range: `${opts.base}...HEAD`, paths: [] } : touchedPaths(root, opts.base);
+  const selection = opts.all
+    ? { selected: new Map(manifest.domains.map((d) => [d.name, "every domain (--all)"])), exemptHits: [], globalHits: [] }
+    : select(manifest, touched.paths);
+  const domains = manifest.domains.map((domain) => ({ domain, because: selection.selected.get(domain.name) }));
+  return {
+    manifest,
+    range: touched.range,
+    touched: touched.paths,
+    all: opts.all,
+    selected: domains.filter((d) => d.because),
+    skipped: domains.filter((d) => !d.because).map((d) => ({ name: d.domain.name, because: `untouched by ${touched.range}` })),
+    exemptHits: dedupeExempt(selection.exemptHits),
+    globalHits: selection.globalHits,
+    contract: { command: contractCommand(manifest), paths: manifest.contractSuites.map((s) => s.path) },
+  };
+}
+
+function printPlan(result) {
+  const lines = [`   scope ${result.all ? "all domains (--all)" : result.range}`];
+  for (const entry of result.selected) lines.push(`   RUN  ${entry.domain.name} — ${entry.because}`);
+  lines.push(`   RUN  contract group — ${result.contract.paths.length} always-run cross-domain pins`);
+  for (const hit of result.globalHits) lines.push(`   GLOBAL ${hit.path}`);
+  for (const hit of result.exemptHits) lines.push(`   EXEMPT ${hit.path} — ${hit.because}`);
+  for (const entry of result.skipped) lines.push(`   SKIP ${entry.name} — ${entry.because}`);
+  process.stdout.write(`${lines.join("\n")}\n`);
+}
+
+function jsonPlan(result) {
+  return {
+    base: result.range,
+    all: result.all,
+    touched: result.touched,
+    selected: result.selected.map((entry) => ({
+      name: entry.domain.name,
+      because: entry.because,
+      suite: entry.domain.suite.map((s) => s.command),
+      requires: entry.domain.requires || [],
+    })),
+    skipped: result.skipped,
+    exempt: result.exemptHits,
+    contract: result.contract,
+  };
+}
+
+function safeName(name) {
+  return name.replace(/[^A-Za-z0-9._-]+/g, "_");
+}
+
+function verdictOf(root, logPath, entry) {
+  if (!entry.tap) return null;
+  const args = [VERDICT, logPath];
+  if (!entry.bite) args.push("--no-bite");
+  const verdict = spawnSync("bash", args, { cwd: root, encoding: "utf8" });
+  if (verdict.stdout) process.stdout.write(verdict.stdout.replace(/^/gm, "   "));
+  if (verdict.stderr) process.stdout.write(verdict.stderr.replace(/^/gm, "   "));
+  return verdict.status ?? 1;
+}
+
+function runCommand(root, name, entry, index, logBase) {
+  const logPath = `${logBase}.${safeName(name)}-${index}.log`;
+  const result = spawnSync("bash", ["-c", entry.command], { cwd: root, encoding: "utf8" });
+  const content = `${result.stdout || ""}${result.stderr || ""}`;
+  writeFileSync(logPath, content);
+  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${entry.command}\n${content}\n`);
+  return { logPath, status: result.status ?? 1 };
+}
+
+function execute(root, opts, result, logBase) {
+  const passed = [];
+  const failed = [];
+  const notRun = [];
+  const runOne = (name, entry, requires, index) => {
+    const missing = (requires || []).filter((need) => !existsSync(join(root, need.path)));
+    if (missing.length > 0) {
+      const why = missing.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
+      notRun.push(name);
+      process.stdout.write(`   ${opts.strict ? "FAIL" : "SKIP"} ${name} — ${why}\n`);
+      return;
+    }
+    const ran = runCommand(root, name, entry, index, logBase);
+    const verdict = verdictOf(root, ran.logPath, entry);
+    if (ran.status === 0 && (verdict === null || verdict === 0)) {
+      passed.push(name);
+      process.stdout.write(`   PASS ${name} — ${entry.command}\n`);
+    } else {
+      failed.push(name);
+      process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
+      process.stdout.write(`   log  ${ran.logPath}\n`);
+    }
+  };
+  for (const entry of result.selected) {
+    entry.domain.suite.forEach((command, index) => runOne(entry.domain.name, command, entry.domain.requires, index));
+  }
+  runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
+  process.stdout.write(`   ${passed.length} domain suites passed, ${failed.length} failed, ${notRun.length} could not run\n`);
+  if (failed.length > 0) return 1;
+  if (opts.strict && notRun.length > 0) return 1;
+  if (passed.length === 0) return 3;
+  return 0;
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const result = plan(opts.root, opts);
+  if (opts.mode === "plan") {
+    if (opts.json) process.stdout.write(`${JSON.stringify(jsonPlan(result), null, 2)}\n`);
+    else printPlan(result);
+    process.exit(0);
+  }
+  printPlan(result);
+  const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
+  mkdirSync(dirname(logBase), { recursive: true });
+  writeFileSync(logBase, "");
+  process.exit(execute(opts.root, opts, result, logBase));
+}
+
+main();
