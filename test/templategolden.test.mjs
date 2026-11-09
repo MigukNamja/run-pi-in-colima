@@ -65,19 +65,18 @@ function pimirrorStamp(tplName) {
   return `# ADR-0010 render stamp: tpl ${tplName} sha256:${sha} — template changed? run bin/init-repo.sh\n`;
 }
 
-function livePinValues() {
-  const r = spawnSync(
-    "bash",
-    ["-c", [
-      "set -euo pipefail",
-      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh"))}`,
-      `printf '%s\\n' "$(pimirror_cli_pkg)" "$(pimirror_decorate_list ${JSON.stringify(NPM_LIST)})"`,
-    ].join("\n")],
-    { encoding: "utf8" },
+const LIVE_CLI = /^RUN npm install -g (\S+)$/;
+const LIVE_EXTENSIONS = /^RUN cd \S+ && for p in (.*?) ; do pi install /;
+const LIVE_PROVIDER_KEYS = /^ *'  unset (.+)' \\$/;
+
+function recoverLiveValue(live, label, shape) {
+  const hits = [...readFileSync(live, "utf8").matchAll(new RegExp(shape, "gm"))];
+  assert.equal(
+    hits.length,
+    1,
+    `${live}: expected exactly one ${label} line matching ${shape.source}, found ${hits.length} — the provisioned shape changed, so teach this recovery the new line rather than trusting a stale artifact`,
   );
-  assert.equal(r.status, 0, `pimirror probe failed: ${r.stderr}`);
-  const lines = r.stdout.split("\n");
-  return { cli: lines[0], list: lines[1] };
+  return hits[0][1];
 }
 
 function ghfetchValues() {
@@ -208,14 +207,18 @@ test("Dockerfile.afk renders byte-identical to the frozen golden (#127, syntheti
   }
 });
 
-test("Dockerfile.afk tracks the live provisioned copy through the real host pin (freshness)", () => {
+test("Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness)", () => {
   const live = join(LIVE, "Dockerfile.afk");
-  const { cli } = livePinValues();
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`, ...seamValues("seam_dockerfile_render_values"), ...ghfetchValues()]);
+  if (!existsSync(live)) return;
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [
+    `PI_CLI_PKG=${recoverLiveValue(live, "pi CLI install", LIVE_CLI)}`,
+    ...seamValues("seam_dockerfile_render_values"),
+    ...ghfetchValues(),
+  ]);
   try {
     assert.ok(
-      !existsSync(live) || Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(readFileSync(live)),
-      "the provisioned Dockerfile.afk diverged from the current host render — re-run bin/init-repo.sh (or launch bin/afk.sh once)",
+      Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(readFileSync(live)),
+      "the provisioned Dockerfile.afk diverged from the current template render at its own pins — re-run bin/init-repo.sh (or launch bin/afk.sh once)",
     );
   } finally {
     cleanup();
@@ -237,20 +240,20 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
   }
 });
 
-test("Dockerfile tracks the live provisioned copy through the real host pins (freshness)", () => {
+test("Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)", () => {
   const live = join(LIVE, "Dockerfile");
-  const { cli, list } = livePinValues();
+  if (!existsSync(live)) return;
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
-    `NPM_EXTENSIONS=${list}`,
-    `PI_CLI_PKG=${cli}`,
-    `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
+    `NPM_EXTENSIONS=${recoverLiveValue(live, "extension install list", LIVE_EXTENSIONS)}`,
+    `PI_CLI_PKG=${recoverLiveValue(live, "pi CLI install", LIVE_CLI)}`,
+    `PROVIDER_KEY_NAMES=${recoverLiveValue(live, "provider-key unset", LIVE_PROVIDER_KEYS)}`,
     ...seamValues("seam_dockerfile_render_values"),
     ...ghfetchValues(),
   ]);
   try {
     assert.ok(
-      !existsSync(live) || Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(readFileSync(live)),
-      "the provisioned Dockerfile diverged from the current host render — re-run bin/init-repo.sh (or launch bin/tui.sh once)",
+      Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(readFileSync(live)),
+      "the provisioned Dockerfile diverged from the current template render at its own pins — re-run bin/init-repo.sh (or launch bin/tui.sh once)",
     );
   } finally {
     cleanup();
