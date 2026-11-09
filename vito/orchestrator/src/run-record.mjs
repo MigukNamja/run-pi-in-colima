@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 export const RUN_STATUSES = ["queued", "running", "waiting", "review", "done", "failed", "cancelled"];
 
+export const TERMINAL_STATUSES = ["done", "failed", "cancelled"];
+
 export const STATUS_TRANSITIONS = {
   queued: ["running", "cancelled"],
   running: ["waiting", "review", "done", "failed", "cancelled"],
@@ -102,10 +104,15 @@ export function transitionRunRecord(record, status, patch = {}) {
   if (status === "running" && !next.startedAt) {
     next.startedAt = now;
   }
-  if (["done", "failed", "cancelled"].includes(status) && !next.closedAt) {
+  if (TERMINAL_STATUSES.includes(status) && !next.closedAt) {
     next.closedAt = now;
   }
   return next;
+}
+
+export function cancelIfLive(record, patch = {}) {
+  if (TERMINAL_STATUSES.includes(record.status)) return record;
+  return transitionRunRecord(record, "cancelled", patch);
 }
 
 export function listRunIds(runsDir) {

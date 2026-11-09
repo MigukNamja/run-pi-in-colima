@@ -7,6 +7,7 @@ import { createSandbox } from "@ai-hero/sandcastle";
 import {
   BranchClaimError,
   branchForRun,
+  cancelIfLive,
   claimBranch,
   createRunRecord,
   makeRunId,
@@ -21,7 +22,9 @@ export const DEFAULT_MODEL = "greenpt/glm-5.3-flash:medium";
 export const DEFAULT_IMAGE = "sandcastle:run-pi-in-colima-afk";
 export const SESSION_DIR_IN_SANDBOX = "/home/agent/workspace/.sandcastle/pi-sessions";
 const USAGE =
-  'usage: node spawn-one.mjs "task text" [--close] [--model <ref>] [--image <tag>] [--no-proxy]';
+  'usage: node spawn-one.mjs "task text" [--run-id <id>] [--close] [--model <ref>] [--image <tag>] [--no-proxy]';
+
+export const RUN_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
 export class SpawnArgsError extends Error {}
 
@@ -31,10 +34,14 @@ export function parseSpawnArgs(argv, defaults = {}) {
   let model = defaults.model;
   let image = defaults.image;
   let useProxy = defaults.useProxy ?? true;
+  let runId = defaults.runId;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--close") {
       close = true;
+    } else if (arg === "--run-id") {
+      runId = argv[++i];
+      if (!runId) throw new SpawnArgsError("--run-id needs a value");
     } else if (arg === "--model") {
       model = argv[++i];
       if (!model) throw new SpawnArgsError("--model needs a value");
@@ -51,7 +58,38 @@ export function parseSpawnArgs(argv, defaults = {}) {
   }
   const task = positional.join(" ").trim();
   if (!task) throw new SpawnArgsError(USAGE);
-  return { task, close, model, image, useProxy };
+  if (runId !== undefined && !RUN_ID_PATTERN.test(runId)) {
+    throw new SpawnArgsError(
+      `--run-id '${runId}' is not container-name safe (allowed: letters, digits, '_', '.', '-', starting alphanumeric)`,
+    );
+  }
+  return { task, close, model, image, useProxy, runId };
+}
+
+export function makeAbort() {
+  return { requested: false, stopSandbox: null };
+}
+
+export function requestAbort(abort) {
+  if (abort.requested) return false;
+  abort.requested = true;
+  return true;
+}
+
+export function installCancelHandlers(abort, onRequest = null) {
+  const handler = () => {
+    if (!requestAbort(abort)) return;
+    try {
+      abort.stopSandbox?.();
+    } catch {}
+    onRequest?.();
+  };
+  process.on("SIGTERM", handler);
+  process.on("SIGINT", handler);
+  return () => {
+    process.removeListener("SIGTERM", handler);
+    process.removeListener("SIGINT", handler);
+  };
 }
 
 function shellSingleQuote(s) {
@@ -110,6 +148,14 @@ export function captureSessionFile(worktreePath, targetFile) {
   return targetFile;
 }
 
+function cancelPatch(sessionId, sessionCopy) {
+  return {
+    exitReason: "cancelled",
+    ...(sessionId ? { sessionId } : {}),
+    ...(sessionCopy ? { session: sessionCopy } : {}),
+  };
+}
+
 function settleExit(record, exitCode, sessionId, sessionCopy) {
   return transitionRunRecord(record, exitCode === 0 ? "done" : "failed", {
     exitCode,
@@ -142,9 +188,15 @@ async function runAgent({
   now,
   proxySummary,
   events,
+  abort,
 }) {
   const state = { record, sandbox: null, identity: null, exitCode: null, sessionId: null, failure: null };
   try {
+    if (abort.requested) {
+      state.record = cancelIfLive(state.record, { exitReason: "cancelled" });
+      writeRunRecord(runsDir, state.record);
+      return state;
+    }
     state.record = transitionRunRecord(state.record, "running", {
       startedAt: now().toISOString(),
       ...(proxySummary ? { proxy: proxySummary } : {}),
@@ -156,17 +208,25 @@ async function runAgent({
       createdAt,
       env: { PI_CODING_AGENT_SESSION_DIR: SESSION_DIR_IN_SANDBOX },
     });
+    abort.stopSandbox = () => state.identity?.stop?.();
     await ensureBranchExists(branch, repoRoot);
     state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
     state.record = { ...state.record, worktree: state.sandbox.worktreePath };
     writeRunRecord(runsDir, state.record);
+    if (abort.requested) {
+      state.record = cancelIfLive(state.record, cancelPatch(state.sessionId, null));
+      writeRunRecord(runsDir, state.record);
+      return state;
+    }
     const result = await state.sandbox.exec(piPrintCommand(model), {
       stdin: task,
       onLine: agentLineSink(events, state),
     });
     state.exitCode = result.exitCode;
     const sessionCopy = captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl"));
-    state.record = settleExit(state.record, state.exitCode, state.sessionId, sessionCopy);
+    state.record = abort.requested
+      ? cancelIfLive(state.record, cancelPatch(state.sessionId, sessionCopy))
+      : settleExit(state.record, state.exitCode, state.sessionId, sessionCopy);
     writeRunRecord(runsDir, state.record);
   } catch (e) {
     state.failure = e;
@@ -174,13 +234,15 @@ async function runAgent({
   return state;
 }
 
-function failRecord(runsDir, record, failure, exitCode, sessionId) {
+function failRecord(runsDir, record, failure, exitCode, sessionId, abort) {
   if (["queued", "running"].includes(record.status)) {
-    record = transitionRunRecord(record, "failed", {
-      exitCode,
-      exitReason: String(failure?.message ?? failure).slice(0, 2000),
-      sessionId,
-    });
+    record = abort.requested
+      ? cancelIfLive(record, { exitReason: "cancelled" })
+      : transitionRunRecord(record, "failed", {
+          exitCode,
+          exitReason: String(failure?.message ?? failure).slice(0, 2000),
+          sessionId,
+        });
   }
   writeRunRecord(runsDir, record);
   return record;
@@ -215,42 +277,52 @@ export async function runSpawn({
   createSandboxImpl = createSandbox,
   now = () => new Date(),
   out = process.stdout,
+  abort = makeAbort(),
+  handleSignals = true,
 }) {
-  const branch = branchForRun(runId);
-  claimBranch(runsDir, branch);
-  const createdAt = now().toISOString();
-  let record = createRunRecord({ runId, task, createdAt });
-  const recordFile = writeRunRecord(runsDir, record);
-  const runDir = join(runsDir, runId);
-  const eventsFile = join(runDir, "events.ndjson");
-  out.write(`record: ${recordFile}\n`);
-  out.write(`events: ${eventsFile}\n`);
-  const events = EventLog.open(eventsFile);
+  const detach = handleSignals
+    ? installCancelHandlers(abort, () => out.write(`cancel requested: closing run ${runId} as cancelled\n`))
+    : () => {};
+  try {
+    const branch = branchForRun(runId);
+    claimBranch(runsDir, branch);
+    const createdAt = now().toISOString();
+    let record = createRunRecord({ runId, task, createdAt });
+    const recordFile = writeRunRecord(runsDir, record);
+    const runDir = join(runsDir, runId);
+    const eventsFile = join(runDir, "events.ndjson");
+    out.write(`record: ${recordFile}\n`);
+    out.write(`events: ${eventsFile}\n`);
+    const events = EventLog.open(eventsFile);
 
-  const state = await runAgent({
-    record,
-    task,
-    runsDir,
-    repoRoot,
-    model,
-    branch,
-    runDir,
-    runId,
-    createdAt,
-    providerFactory,
-    createSandboxImpl,
-    now,
-    proxySummary,
-    events,
-  });
-  record = state.failure
-    ? failRecord(runsDir, state.record, state.failure, state.exitCode, state.sessionId)
-    : state.record;
-  if (state.sandbox) {
-    record = await disposeSandbox({ sandbox: state.sandbox, identity: state.identity, close, runsDir, record, out });
+    const state = await runAgent({
+      record,
+      task,
+      runsDir,
+      repoRoot,
+      model,
+      branch,
+      runDir,
+      runId,
+      createdAt,
+      providerFactory,
+      createSandboxImpl,
+      now,
+      proxySummary,
+      events,
+      abort,
+    });
+    record = state.failure
+      ? failRecord(runsDir, state.record, state.failure, state.exitCode, state.sessionId, abort)
+      : state.record;
+    if (state.sandbox) {
+      record = await disposeSandbox({ sandbox: state.sandbox, identity: state.identity, close, runsDir, record, out });
+    }
+    out.write(JSON.stringify(record, null, 2) + "\n");
+    return { record, failure: state.failure };
+  } finally {
+    detach();
   }
-  out.write(JSON.stringify(record, null, 2) + "\n");
-  return { record, failure: state.failure };
 }
 
 export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
@@ -262,6 +334,7 @@ export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
         createdAt,
         imageName,
         mounts,
+        noSignalHandlers: true,
         env: { ...env, ...(proxy?.env ?? {}) },
         network: proxy?.network,
       },
@@ -307,7 +380,7 @@ function configMounts(repoRoot) {
 
 async function startProxyIfRequested(args, deps) {
   if (!args.useProxy) return null;
-  return (deps.startProxy ?? startCredProxy)({ storeDir: deps.storeDir });
+  return (deps.startProxy ?? startCredProxy)({ storeDir: deps.storeDir, noSignalHandlers: true });
 }
 
 function orchestrationExit(e, err) {
@@ -339,6 +412,8 @@ function reportRunResult(result, err) {
 }
 
 async function orchestrateSpawn(args, ctx) {
+  const abort = makeAbort();
+  const detach = installCancelHandlers(abort, () => ctx.err.write(`cancel requested: closing run as cancelled\n`));
   let proxy = null;
   try {
     proxy = await startProxyIfRequested(args, ctx.deps);
@@ -348,6 +423,7 @@ async function orchestrateSpawn(args, ctx) {
       repoRoot: ctx.repoRoot,
       model: args.model,
       close: args.close,
+      runId: args.runId,
       providerFactory: makeProviderFactory({
         imageName: args.image,
         mounts: configMounts(ctx.repoRoot),
@@ -358,11 +434,14 @@ async function orchestrateSpawn(args, ctx) {
       createSandboxImpl: ctx.deps.createSandboxImpl,
       now: ctx.deps.now,
       out: ctx.out,
+      abort,
+      handleSignals: false,
     });
     return reportRunResult(result, ctx.err);
   } catch (e) {
     return orchestrationExit(e, ctx.err);
   } finally {
+    detach();
     await teardownProxy(proxy, ctx.err);
   }
 }

@@ -191,13 +191,15 @@ function onProcessSignal() {
   process.exit(1);
 }
 
-export function registerShutdown(teardown) {
+export function registerShutdown(teardown, { signals = true } = {}) {
   teardownCallbacks.add(teardown);
   if (!listenersInstalled) {
     listenersInstalled = true;
     process.on("exit", onProcessExit);
-    process.on("SIGINT", onProcessSignal);
-    process.on("SIGTERM", onProcessSignal);
+    if (signals) {
+      process.on("SIGINT", onProcessSignal);
+      process.on("SIGTERM", onProcessSignal);
+    }
   }
   let active = true;
   return () => {
@@ -384,7 +386,7 @@ async function createVitoContainer(ctx, createOptions) {
       execFileSync("docker", ["rm", "-f", containerName], { stdio: "ignore" });
     } catch {}
   };
-  const unregisterShutdown = registerShutdown(removeContainerSync);
+  const unregisterShutdown = registerShutdown(removeContainerSync, { signals: !options.noSignalHandlers });
   return makeHandle({
     containerName,
     worktreePath,
