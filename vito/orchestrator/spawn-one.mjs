@@ -67,29 +67,63 @@ export function parseSpawnArgs(argv, defaults = {}) {
 }
 
 export function makeAbort() {
-  return { requested: false, stopSandbox: null };
+  const abort = { requested: false, stopSandbox: null, announce: null };
+  abort.whenRequested = new Promise((resolve) => {
+    abort.announce = resolve;
+  });
+  return abort;
 }
 
 export function requestAbort(abort) {
   if (abort.requested) return false;
   abort.requested = true;
+  abort.announce?.();
   return true;
 }
+
+export const CANCEL_SIGNALS = ["SIGTERM", "SIGINT"];
 
 export function installCancelHandlers(abort, onRequest = null) {
   const handler = () => {
     if (!requestAbort(abort)) return;
     try {
+      abort.onCancel?.();
+    } catch {}
+    try {
       abort.stopSandbox?.();
+    } catch {}
+    try {
+      abort.stopSandboxSync?.();
+    } catch {}
+    try {
+      abort.stopProxy?.();
     } catch {}
     onRequest?.();
   };
-  process.on("SIGTERM", handler);
-  process.on("SIGINT", handler);
+  abort.signalHandler = handler;
+  for (const signal of CANCEL_SIGNALS) process.on(signal, handler);
   return () => {
-    process.removeListener("SIGTERM", handler);
-    process.removeListener("SIGINT", handler);
+    for (const signal of CANCEL_SIGNALS) process.removeListener(signal, handler);
+    if (abort.signalHandler === handler) abort.signalHandler = null;
   };
+}
+
+export function signalListenerSnapshot() {
+  return new Map(CANCEL_SIGNALS.map((signal) => [signal, new Set(process.listeners(signal))]));
+}
+
+export function dropSignalHandlersAddedSince(snapshot, abort) {
+  const own = abort?.signalHandler;
+  let dropped = 0;
+  for (const signal of CANCEL_SIGNALS) {
+    const before = snapshot?.get(signal) ?? new Set();
+    for (const listener of process.listeners(signal)) {
+      if (listener === own || before.has(listener)) continue;
+      process.removeListener(signal, listener);
+      dropped += 1;
+    }
+  }
+  return dropped;
 }
 
 function shellSingleQuote(s) {
@@ -156,6 +190,20 @@ function cancelPatch(sessionId, sessionCopy) {
   };
 }
 
+function settleExec(exec) {
+  return exec.then(
+    (result) => ({ result }),
+    (error) => ({ error }),
+  );
+}
+
+function cancelledRecord(state, runsDir, runDir) {
+  const sessionCopy = state.sandbox ? captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl")) : null;
+  state.record = cancelIfLive(state.record, cancelPatch(state.sessionId, sessionCopy));
+  writeRunRecord(runsDir, state.record);
+  return state;
+}
+
 function settleExit(record, exitCode, sessionId, sessionCopy) {
   return transitionRunRecord(record, exitCode === 0 ? "done" : "failed", {
     exitCode,
@@ -171,6 +219,15 @@ function agentLineSink(events, state) {
     const id = extractSessionId(line);
     if (id) state.sessionId = id;
   };
+}
+
+function closeRecordOnSignal(state, { runsDir, runDir }) {
+  if (!state.record) return;
+  const sessionCopy = state.sandbox ? captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl")) : null;
+  const patched = cancelIfLive(state.record, cancelPatch(state.sessionId, sessionCopy));
+  if (patched === state.record) return;
+  state.record = patched;
+  writeRunRecord(runsDir, state.record);
 }
 
 async function runAgent({
@@ -191,6 +248,7 @@ async function runAgent({
   abort,
 }) {
   const state = { record, sandbox: null, identity: null, exitCode: null, sessionId: null, failure: null };
+  abort.onCancel = () => closeRecordOnSignal(state, { runsDir, runDir });
   try {
     if (abort.requested) {
       state.record = cancelIfLive(state.record, { exitReason: "cancelled" });
@@ -209,8 +267,11 @@ async function runAgent({
       env: { PI_CODING_AGENT_SESSION_DIR: SESSION_DIR_IN_SANDBOX },
     });
     abort.stopSandbox = () => state.identity?.stop?.();
+    abort.stopSandboxSync = () => state.identity?.stopSync?.();
     await ensureBranchExists(branch, repoRoot);
+    const signalsBeforeSandbox = signalListenerSnapshot();
     state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
+    dropSignalHandlersAddedSince(signalsBeforeSandbox, abort);
     state.record = { ...state.record, worktree: state.sandbox.worktreePath };
     writeRunRecord(runsDir, state.record);
     if (abort.requested) {
@@ -218,10 +279,18 @@ async function runAgent({
       writeRunRecord(runsDir, state.record);
       return state;
     }
-    const result = await state.sandbox.exec(piPrintCommand(model), {
-      stdin: task,
-      onLine: agentLineSink(events, state),
-    });
+    const outcome = await Promise.race([
+      settleExec(
+        state.sandbox.exec(piPrintCommand(model), {
+          stdin: task,
+          onLine: agentLineSink(events, state),
+        }),
+      ),
+      abort.whenRequested.then(() => ({ aborted: true })),
+    ]);
+    if (outcome.aborted) return cancelledRecord(state, runsDir, runDir);
+    if (outcome.error) throw outcome.error;
+    const result = outcome.result;
     state.exitCode = result.exitCode;
     const sessionCopy = captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl"));
     state.record = abort.requested
@@ -417,6 +486,7 @@ async function orchestrateSpawn(args, ctx) {
   let proxy = null;
   try {
     proxy = await startProxyIfRequested(args, ctx.deps);
+    abort.stopProxy = () => void proxy?.teardown?.();
     const result = await runSpawn({
       task: args.task,
       runsDir: ctx.runsDir,

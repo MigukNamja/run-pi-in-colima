@@ -381,12 +381,7 @@ async function createVitoContainer(ctx, createOptions) {
     ]);
   }
 
-  const removeContainerSync = () => {
-    try {
-      execFileSync("docker", ["rm", "-f", containerName], { stdio: "ignore" });
-    } catch {}
-  };
-  const unregisterShutdown = registerShutdown(removeContainerSync, { signals: !options.noSignalHandlers });
+  const unregisterShutdown = registerShutdown(deps.stopSync, { signals: !options.noSignalHandlers });
   return makeHandle({
     containerName,
     worktreePath,
@@ -405,6 +400,11 @@ export function vitoDocker(options = {}, deps = {}) {
   const createdAt = options.createdAt ?? new Date().toISOString();
   const labels = vitoLabels({ runId, task: options.task ?? "", createdAt });
   const containerName = containerNameForRunId(runId);
+  const stopSync = () => {
+    try {
+      execFileSync("docker", ["rm", "-f", containerName], { stdio: "ignore" });
+    } catch {}
+  };
   const userMounts = options.mounts ? resolveUserMounts(options.mounts, SANDBOX_HOMEDIR) : [];
   const parentDirsToCreate = processFileMountParents(userMounts, SANDBOX_HOMEDIR);
   const provider = createBindMountSandboxProvider({
@@ -418,7 +418,7 @@ export function vitoDocker(options = {}, deps = {}) {
           containerName,
           labels,
           options,
-          deps: { runDocker, spawnImpl },
+          deps: { runDocker, spawnImpl, stopSync },
           userMounts,
           parentDirsToCreate,
         },
@@ -430,5 +430,5 @@ export function vitoDocker(options = {}, deps = {}) {
       await runDocker(["stop", containerName]);
     } catch {}
   };
-  return { provider, containerName, labels, stop };
+  return { provider, containerName, labels, stop, stopSync };
 }

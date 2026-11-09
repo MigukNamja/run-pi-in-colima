@@ -1,6 +1,7 @@
 import {
   eventLine,
   mergeEvent,
+  ownershipNote,
   resetKey,
   shouldStickToBottom,
   sortNewestFirst,
@@ -83,6 +84,9 @@ function renderDetail(row) {
     ...fact("worktree", row.worktree),
     ...fact("events", row.eventCount),
   );
+  const note = el("ownership");
+  note.textContent = ownershipNote(row);
+  note.hidden = note.textContent === "";
   el("cancel").hidden = !row.controllable;
   document.body.dataset.status = row.status;
 }

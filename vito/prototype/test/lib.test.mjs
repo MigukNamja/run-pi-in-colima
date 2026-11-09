@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   eventLine,
   mergeEvent,
+  ownershipNote,
   resetKey,
   shouldStickToBottom,
   sortNewestFirst,
@@ -71,6 +72,17 @@ test("statusClass names the known vocabulary and falls back for anything else", 
   }
   assert.equal(statusClass("mystery"), "status status-unknown");
   assert.equal(statusClass(undefined), "status status-unknown");
+});
+
+test("ownershipNote explains a non-terminal run this steward did not start", () => {
+  assert.equal(ownershipNote({ controllable: true, status: "running" }), "");
+  for (const status of ["done", "failed", "cancelled"]) {
+    assert.equal(ownershipNote({ controllable: false, status }), "", `${status} is terminal, so nothing needs saying`);
+  }
+  for (const status of ["queued", "running", "waiting", "review"]) {
+    assert.match(ownershipNote({ controllable: false, status }), /not owned by this steward/, `${status} needs the note`);
+  }
+  assert.match(ownershipNote({ controllable: false, status: "running" }), /no live child to cancel/);
 });
 
 test("eventLine renders a streamed line and falls back to the raw frame", () => {
