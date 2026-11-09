@@ -11,12 +11,15 @@ prototype page at http://127.0.0.1:$VITO_STEWARD_PORT/ (default 4400), answers
 /api/vito, and runs one orchestrator task at a time. The page can start, watch
 and cancel a run with no terminal. Ctrl-C stops the steward and its child.
 
-  --cockpit         start the fixture stub and vite instead (the previous
-                    default): the cezar cockpit rendering captured data, with
-                    /api proxied to the stub
-  --api-port <n>    cockpit stub port  (default $VITO_API_PORT or 4399; implies --cockpit)
+  --cockpit         start the steward and vite: the cezar cockpit with /api
+                    proxied to the same steward — live health + config, the
+                    allowlisted captured fixtures, real run starts to come (#6)
+  --api-port <n>    cockpit /api port  (default $VITO_STEWARD_PORT or 4400;
+                    implies --cockpit; in --static mode the stub's port,
+                    default $VITO_API_PORT or 4399)
   --web-port <n>    cockpit vite port  (default $VITO_WEB_PORT or 5173; implies --cockpit)
-  --static <dir>    serve a built SPA from <dir> via the stub (implies --cockpit)
+  --static <dir>    preview a built SPA from <dir> over the captured fixture
+                    corpus: the stub answers /api, vite proxies to it
   --logs <dir>      log directory      (default .scratch/vito-logs)
   --spawn <task>    once the servers are up, run one orchestrator task in the
                     foreground: node vito/orchestrator/spawn-one.mjs "<task>"
@@ -37,7 +40,7 @@ prototype="$root/vito/prototype"
 
 mode="steward"
 steward_port="${VITO_STEWARD_PORT:-4400}"
-api_port="${VITO_API_PORT:-4399}"
+api_port=""
 web_port="${VITO_WEB_PORT:-5173}"
 logs="$root/.scratch/vito-logs"
 static_dir=""
@@ -52,7 +55,7 @@ while [ $# -gt 0 ]; do
     --cockpit) mode="cockpit"; shift ;;
     --api-port) [ $# -ge 2 ] || die "--api-port needs a value" 2; api_port="$2"; mode="cockpit"; shift 2 ;;
     --web-port) [ $# -ge 2 ] || die "--web-port needs a value" 2; web_port="$2"; mode="cockpit"; shift 2 ;;
-    --static) [ $# -ge 2 ] || die "--static needs a value" 2; static_dir="$2"; mode="cockpit"; shift 2 ;;
+    --static) [ $# -ge 2 ] || die "--static needs a value" 2; static_dir="$2"; mode="static"; shift 2 ;;
     --logs) [ $# -ge 2 ] || die "--logs needs a value" 2; logs="$2"; shift 2 ;;
     --spawn) [ $# -ge 2 ] || die "--spawn needs a task" 2; spawn_task="$2"; shift 2 ;;
     --) shift; vite_args=("$@"); mode="cockpit"; break ;;
@@ -60,10 +63,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+case "$mode" in
+  cockpit) api_port="${api_port:-${VITO_STEWARD_PORT:-4400}}" ;;
+  static)  api_port="${api_port:-${VITO_API_PORT:-4399}}"  ;;
+esac
+
 case "$steward_port" in
   *[!0-9]*) die "the steward port must be a number (got '$steward_port')" 2 ;;
 esac
-if [ "$mode" = "cockpit" ]; then
+if [ "$mode" != "steward" ]; then
   case "$api_port$web_port" in
     *[!0-9]*) die "ports must be numbers (api=$api_port web=$web_port)" 2 ;;
   esac
@@ -161,7 +169,11 @@ start_steward() {
   prepare_logs
   steward_log="$abs_logs/steward.log"
   : >"$steward_log"
-  VITO_STEWARD_PORT="$steward_port" node "$steward_entry" >"$steward_log" 2>&1 &
+  local steward_env=("VITO_STEWARD_PORT=$steward_port")
+  if [ -n "${steward_unmatched_log:-}" ]; then
+    steward_env+=("VITO_STEWARD_UNMATCHED_LOG=$steward_unmatched_log")
+  fi
+  env "${steward_env[@]}" node "$steward_entry" >"$steward_log" 2>&1 &
   steward_pid=$!
   pids+=("$steward_pid")
   wait_for "http://127.0.0.1:$steward_port/api/vito/health" "the vito steward" "$steward_pid" "$steward_log"
@@ -185,9 +197,11 @@ EOF
 }
 
 preflight_cockpit() {
-  [ -f "$front/server/stub.mjs" ] || die "missing $front/server/stub.mjs"
   [ -x "$front/node_modules/.bin/vite" ] || die "front-end deps are not installed — run: (cd vito/front-end && npm ci)"
-  [ -d "$front/server/fixtures" ] || die "missing $front/server/fixtures (the stub's route table)"
+  [ -d "$front/server/fixtures" ] || die "missing $front/server/fixtures (the cockpit's fixture corpus)"
+  if [ "$mode" = "static" ]; then
+    [ -f "$front/server/stub.mjs" ] || die "missing $front/server/stub.mjs"
+  fi
   local probe_out=""
   if ! probe_out="$(cd "$front" && node_modules/.bin/vite --version 2>&1)"; then
     printf 'vito: the installed front-end deps cannot start vite:\n%s\n' "$(printf '%s\n' "$probe_out" | tail -n 6)" >&2
@@ -216,7 +230,7 @@ start_web() {
   : >"$web_log"
   (
     cd "$front"
-    exec node_modules/.bin/vite --port "$web_port" --strictPort --host 127.0.0.1 ${vite_args[@]+"${vite_args[@]}"}
+    exec env VITO_STEWARD_PORT="$api_port" node_modules/.bin/vite --port "$web_port" --strictPort --host 127.0.0.1 ${vite_args[@]+"${vite_args[@]}"}
   ) >"$web_log" 2>&1 &
   web_pid=$!
   pids+=("$web_pid")
@@ -228,6 +242,17 @@ start_cockpit() {
   free_port "$api_port" api "pass --api-port <n>"
   free_port "$web_port" web "pass --web-port <n>"
   prepare_logs
+  steward_port="$api_port"
+  steward_unmatched_log="$abs_logs/cockpit-unmatched.log"
+  start_steward
+  start_web
+}
+
+start_static() {
+  preflight_cockpit
+  free_port "$api_port" api "pass --api-port <n>"
+  free_port "$web_port" web "pass --web-port <n>"
+  prepare_logs
   start_stub
   start_web
 }
@@ -235,16 +260,30 @@ start_cockpit() {
 banner_cockpit() {
   cat <<EOF
 
-Vito is up (cockpit, fixtures only).
-  table      http://127.0.0.1:$web_port/
+Vito is up (cockpit: the steward answers /api).
+  page       http://127.0.0.1:$web_port/
+  api        http://127.0.0.1:$api_port/api/v1/health   (the steward: live health + config, allowlisted fixtures)
+  steward    $steward_log
+  web log    $web_log
+  unmatched  $steward_unmatched_log   (a route the cockpit table lacks lands here)
+
+Captured-corpus preview over the fixture stub instead:
+
+  bin/vito.sh --static <built-spa-dir>
+
+Ctrl-C stops both servers.
+EOF
+}
+
+banner_static() {
+  cat <<EOF
+
+Vito is up (captured-corpus preview: the fixture stub answers /api).
+  page       http://127.0.0.1:$web_port/
   api        http://127.0.0.1:$api_port/api/v1/health   (fixture stub, /api proxied by vite)
   stub log   $stub_log
   web log    $web_log
   unmatched  $front/server/unmatched.log   (a route the fixtures lack lands here)
-
-This mode renders captured cezar data. For real runs:
-
-  bin/vito.sh           the steward and the prototype page, one run at a time
 
 Ctrl-C stops both servers.
 EOF
@@ -259,9 +298,9 @@ run_spawn() {
 }
 
 log_of_pid() {
-  if [ "$mode" = "cockpit" ] && [ "$1" = "$web_pid" ]; then
+  if [ "$1" = "$web_pid" ]; then
     printf '%s' "$web_log"
-  elif [ "$mode" = "cockpit" ]; then
+  elif [ "$mode" = "static" ]; then
     printf '%s' "$stub_log"
   else
     printf '%s' "$steward_log"
@@ -284,6 +323,9 @@ supervise() {
 if [ "$mode" = "steward" ]; then
   start_steward
   banner_steward
+elif [ "$mode" = "static" ]; then
+  start_static
+  banner_static
 else
   start_cockpit
   banner_cockpit

@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import http from "node:http";
 import { createSteward, stewardConfig } from "../src/server.mjs";
 import { Supervisor, missingModelsMessage } from "../src/supervisor.mjs";
+
+const REAL_FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "vito", "front-end", "server", "fixtures");
 
 const FAKE_CHILD = `
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -52,7 +54,7 @@ function makeSteward({ mode = "ok", preflight = null, runsDir = null } = {}) {
     out: sink(),
     err: sink(),
   });
-  return createSteward({ port: 0, runsDir: runs, repoRoot: runs, supervisor });
+  return createSteward({ port: 0, runsDir: runs, repoRoot: runs, fixturesDir: REAL_FIXTURES, supervisor });
 }
 
 function seedRecord(runsDir, id, status, extra = {}) {

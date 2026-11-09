@@ -240,6 +240,7 @@ const JS_MAP = {
   "vito/orchestrator/src/proxy.mjs": { mode: "direct", owner: "vito/orchestrator/test/proxy", note: "imports the proxy surface in-process" },
   "vito/orchestrator/src/run-record.mjs": { mode: "direct", owner: "vito/orchestrator/test/run-record", note: "imports the run-record writer in-process" },
   "vito/back-end/src/events.mjs": { mode: "direct", owner: "vito/back-end/test/events", note: "imports the replay/tail helpers and drives them over a temp NDJSON log, including the torn-last-line case" },
+  "vito/back-end/src/cockpit.mjs": { mode: "direct", owner: "vito/back-end/test/cockpit", note: "listens on an ephemeral port and drives the one route table over real HTTP: live health/config against the captured bodies, byte-identical allowlisted fixtures, the runs 400 refusal, 404/501 fallback with the unmatched log, and the /api/v1/ws upgrade" },
   "vito/back-end/src/runs.mjs": { mode: "direct", owner: "vito/back-end/test/runs", note: "imports the projection and event-count helpers in-process over seeded run directories" },
   "vito/back-end/src/server.mjs": { mode: "direct", owner: "vito/back-end/test/server", note: "listens on an ephemeral port and drives the six routes over real HTTP, including SSE replay and shutdown" },
   "vito/back-end/src/static.mjs": { mode: "direct", owner: "vito/back-end/test/static", note: "serves a temp prototype folder over HTTP; the traversal and method refusals are exercised through the listener" },

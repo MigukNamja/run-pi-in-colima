@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import http from "node:http";
 import { createSteward } from "../src/server.mjs";
 import { PROTOTYPE_FILES } from "../src/static.mjs";
+
+const REAL_FIXTURES = resolve(import.meta.dirname, "..", "..", "..", "vito", "front-end", "server", "fixtures");
 
 function prototypeDir() {
   const parent = mkdtempSync(join(tmpdir(), "steward-static-"));
@@ -23,7 +25,7 @@ function prototypeDir() {
 async function staticSteward() {
   const { root, parent } = prototypeDir();
   const runsDir = join(parent, "runs");
-  const steward = createSteward({ port: 0, runsDir, repoRoot: parent, prototypeDir: root });
+  const steward = createSteward({ port: 0, runsDir, repoRoot: parent, prototypeDir: root, fixturesDir: REAL_FIXTURES });
   const { port } = await steward.listen();
   return { steward, port };
 }
@@ -106,7 +108,7 @@ test("methods other than GET and HEAD under / are 405", async () => {
 test("an incomplete prototype folder fails loud with the 404 body", async () => {
   const { root } = prototypeDir();
   const empty = mkdtempSync(join(tmpdir(), "steward-static-empty-"));
-  const steward = createSteward({ port: 0, runsDir: join(empty, "runs"), repoRoot: empty, prototypeDir: join(empty, "absent") });
+  const steward = createSteward({ port: 0, runsDir: join(empty, "runs"), repoRoot: empty, prototypeDir: join(empty, "absent"), fixturesDir: REAL_FIXTURES });
   const { port } = await steward.listen();
   try {
     const res = await request(port, "GET", "/");

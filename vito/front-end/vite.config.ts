@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const appDir = dirname(fileURLToPath(import.meta.url))
-const API_TARGET = `http://127.0.0.1:${process.env.VITO_API_PORT ?? 4399}`
+const API_TARGET = `http://127.0.0.1:${process.env.VITO_STEWARD_PORT ?? 4400}`
 
 export const reactRuntimeChunk = {
   name: 'react-runtime',

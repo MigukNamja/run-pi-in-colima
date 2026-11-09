@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TERMINAL_STATUSES } from "../../orchestrator/src/run-record.mjs";
+import { createCockpit } from "./cockpit.mjs";
 import { listRunRows, readRunRecordOr, runDetailRow, validRunId } from "./runs.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
 import { serveStatic } from "./static.mjs";
@@ -14,6 +15,8 @@ export function stewardConfig(options = {}) {
     runsDir: options.runsDir ?? join(repoRoot, "vito", "orchestrator", ".runs"),
     spawnOnePath: options.spawnOnePath ?? join(repoRoot, "vito", "orchestrator", "spawn-one.mjs"),
     prototypeDir: options.prototypeDir ?? join(repoRoot, "vito", "prototype"),
+    fixturesDir: options.fixturesDir ?? join(repoRoot, "vito", "front-end", "server", "fixtures"),
+    unmatchedLog: options.unmatchedLog ?? process.env.VITO_STEWARD_UNMATCHED_LOG ?? null,
     host: options.host ?? "127.0.0.1",
     port: options.port ?? Number(process.env.VITO_STEWARD_PORT ?? 4400),
     ssePollMs: options.ssePollMs ?? 400,
@@ -32,9 +35,11 @@ export function createSteward(options = {}) {
     });
   const streams = new Set();
   const ctx = { config, supervisor, streams, startedAt: new Date().toISOString(), closed: false };
+  const cockpit = createCockpit({ config, supervisor, streams, startedAt: ctx.startedAt, unmatchedLog: config.unmatchedLog });
   const server = createServer((req, res) => {
-    handleRequest(req, res, ctx).catch((e) => failRequest(res, e));
+    handleRequest(req, res, ctx, cockpit).catch((e) => failRequest(res, e));
   });
+  server.on("upgrade", (req, socket) => cockpit.upgrade(req, socket));
   ctx.server = server;
   const close = async () => {
     if (ctx.closed) return;
@@ -99,11 +104,14 @@ function rejectCrossOriginMutation(req) {
   }
 }
 
-async function handleRequest(req, res, ctx) {
+async function handleRequest(req, res, ctx, cockpit) {
   rejectForeignHost(req);
   rejectCrossOriginMutation(req);
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   const pathname = url.pathname;
+  if (pathname === "/api/v1" || pathname.startsWith("/api/v1/")) {
+    return cockpit.request(req, res, url);
+  }
   if (pathname.startsWith("/api/vito/")) {
     return apiRequest(req, res, ctx, url);
   }
@@ -352,7 +360,7 @@ const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(res
 if (invokedDirectly) {
   const steward = createSteward();
   const bound = await steward.listen();
-  process.stdout.write(`vito steward: http://${steward.config.host}:${bound.port}/ — api /api/vito — runs ${steward.config.runsDir}\n`);
+  process.stdout.write(`vito steward: http://${steward.config.host}:${bound.port}/ — api /api/vito + /api/v1 — runs ${steward.config.runsDir}\n`);
   let stopping = false;
   const shutdown = () => {
     if (stopping) return;

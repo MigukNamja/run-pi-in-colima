@@ -1,0 +1,102 @@
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { createServer } from 'node:net'
+import { join, resolve } from 'node:path'
+
+const ROOT = resolve(import.meta.dirname, '..')
+const REPO = resolve(ROOT, '..', '..')
+const STEWARD = join(REPO, 'vito', 'back-end', 'src', 'server.mjs')
+
+function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const probe = createServer()
+    probe.once('error', fail)
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      probe.close(() => done(port))
+    })
+  })
+}
+
+let steward: ChildProcess
+let vite: ChildProcess
+let viteBase: string
+let logDir: string
+
+async function waitUntilUp(base: string, what: string, child?: ChildProcess): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (child && child.exitCode !== null) throw new Error(`${what} exited (code ${child.exitCode})`)
+    try {
+      const res = await fetch(`${base}/api/v1/health`)
+      if (res.ok) return
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw new Error(`${what} never came up`)
+}
+
+beforeAll(async () => {
+  logDir = mkdtempSync(join(tmpdir(), 'vito-proxy-'))
+  const stewardPort = await freePort()
+  steward = spawn(process.execPath, [STEWARD], {
+    cwd: REPO,
+    env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort), VITO_STEWARD_UNMATCHED_LOG: join(logDir, 'cockpit-unmatched.log') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  await waitUntilUp(`http://127.0.0.1:${stewardPort}`, 'the steward', steward)
+  const vitePort = await freePort()
+  viteBase = `http://127.0.0.1:${vitePort}`
+  vite = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(vitePort), '--strictPort', '--host', '127.0.0.1'], {
+    cwd: ROOT,
+    env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  await waitUntilUp(viteBase, 'the vite proxy', vite)
+}, 30_000)
+
+afterAll(() => {
+  vite?.kill()
+  steward?.kill()
+  if (logDir) rmSync(logDir, { recursive: true, force: true })
+})
+
+it('#516 a POST through the real vite proxy reaches the steward guards as a loopback mutation (400 refusal, not 403)', async () => {
+  const res = await fetch(`${viteBase}/api/v1/p/workspace/runs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: viteBase },
+    body: JSON.stringify({ task: 'prove the proxy' }),
+  })
+  expect(res.status).toBe(400)
+  const body = (await res.json()) as { error: string }
+  expect(body.error).toMatch(/not wired yet \(#6\)/)
+})
+
+it('#516 the proxy still forwards a foreign origin so the steward can 403 it', async () => {
+  const res = await fetch(`${viteBase}/api/v1/p/workspace/runs`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://evil.example' },
+    body: '{}',
+  })
+  expect(res.status).toBe(403)
+  const body = (await res.json()) as { error: string }
+  expect(body.error).toMatch(/origin 'http:\/\/evil\.example' is not allowed/)
+})
+
+it('#516 a live read proxied by vite answers the steward, not a fixture', async () => {
+  const res = await fetch(`${viteBase}/api/v1/health`)
+  expect(res.status).toBe(200)
+  const body = (await res.json()) as { repoRoot: string; defaultRunner: string }
+  expect(body.repoRoot).toBe(REPO)
+  expect(body.defaultRunner).toBe('pi')
+})
+
+it('#516 an allowlisted fixture read proxied by vite is byte-identical', async () => {
+  const expected = readFileSync(join(ROOT, 'server', 'fixtures', 'api', 'GET_v1_projects.json'))
+  const res = await fetch(`${viteBase}/api/v1/projects`)
+  expect(res.status).toBe(200)
+  const raw = Buffer.from(await res.arrayBuffer())
+  expect(raw.equals(expected)).toBe(true)
+})
