@@ -1,4 +1,23 @@
 
+afksync_in_progress() {
+  local p
+  git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && return 0
+  git rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null 2>&1 && return 0
+  git rev-parse -q --verify REVERT_HEAD >/dev/null 2>&1 && return 0
+  for p in rebase-merge rebase-apply; do
+    if [[ -d "$(git rev-parse --git-path "$p" 2>/dev/null)" ]]; then return 0; fi
+  done
+  return 1
+}
+
+afksync_clear_stale_auto_merge() {
+  git rev-parse -q --verify AUTO_MERGE >/dev/null 2>&1 || return 0
+  git update-ref -d AUTO_MERGE >/dev/null 2>&1 \
+    || die "a stale AUTO_MERGE ref is set and could not be cleared — remove it by hand (git update-ref -d AUTO_MERGE), then relaunch."
+  printf '%s\n' "note: cleared a stale AUTO_MERGE ref — no merge, cherry-pick, revert or rebase was in progress (its writer left it behind after finishing)." >&2
+  return 0
+}
+
 afksync_preflight() {
   local head lock
   head="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" \
@@ -6,8 +25,8 @@ afksync_preflight() {
   if [[ -z "$head" || "$head" == "HEAD" ]]; then
     die "detached HEAD — the end-of-run sync merge targets no branch. git checkout <branch> (where the run's work should land), then relaunch."
   fi
-  if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 || git rev-parse -q --verify AUTO_MERGE >/dev/null 2>&1; then
-    die "a merge is already in progress (MERGE_HEAD/AUTO_MERGE set) — finish it (resolve, git add, git commit) or undo it (git merge --abort), then relaunch."
+  if afksync_in_progress; then
+    die "a merge is already in progress (MERGE_HEAD/AUTO_MERGE set, or a stopped cherry-pick/revert/rebase) — finish it (resolve, git add, git commit) or undo it (git merge --abort, git cherry-pick --abort, git revert --abort, git rebase --abort), then relaunch."
   fi
   lock="$(git rev-parse --git-path index.lock 2>/dev/null)" || lock=".git/index.lock"
   if [[ -n "$lock" && -e "$lock" ]]; then
@@ -16,6 +35,7 @@ afksync_preflight() {
   if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
     die "uncommitted changes in this clone — commit or stash them first: the end-of-run sync merge refuses a dirty clone, and its real error is swallowed upstream (the #158 crash)."
   fi
+  afksync_clear_stale_auto_merge
   return 0
 }
 

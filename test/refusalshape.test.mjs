@@ -178,9 +178,9 @@ function tracePopulation() {
   return [...refusal, ...anchorInfoSites()];
 }
 
-test("#168 trace population: 70 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
+test("#168 trace population: 71 refusal sites + 2 README-anchor info lines, and every target resolves", () => {
   const population = tracePopulation();
-  assert.equal(population.length, 80, "population frozen at #357 re-freeze: 4 (tui) + 8 (afk) + 22 (launcherlib) + 10 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 6 (afksync) refusal sites + 2 README-anchor info lines (the #287 run-pipeline extraction moved the decorated-log mechanics into bin/lib/afkrunlog.sh; the launcher's source guard for it adds one die site — same shape as its five siblings; #328: the preflight's proxy-store branch adds one die — the store-invalid refusal names bin/migrate-proxy-stage1.sh; #334: the installer's key-gate proxy branch adds two dies — store-invalid (evidence: the proxylifecycle check output) and store-missing-keys (remedy: paste into the store's provider-keys.env); #355: the launchers' --preflight probe arms each add one combine-refusal die — the probe takes no other argument; #357: launcherlib's store-absent launch refusal adds one die naming BOTH remedies (bin/bootstrap-store.sh + bin/migrate-proxy-stage1.sh), keygate's store-absent posture adds one info line, and the deleted .env gates' sites are gone)");
+  assert.equal(population.length, 81, "population frozen at #357 re-freeze: 4 (tui) + 8 (afk) + 22 (launcherlib) + 10 (keygate) + 6 (interactivebuild) + 2 (clean) + 1 (shipmanifest) + 2 (launchers) + 17 (init-repo) + 7 (afksync) refusal sites + 2 README-anchor info lines (the #287 run-pipeline extraction moved the decorated-log mechanics into bin/lib/afkrunlog.sh; the launcher's source guard for it adds one die site — same shape as its five siblings; #328: the preflight's proxy-store branch adds one die — the store-invalid refusal names bin/migrate-proxy-stage1.sh; #334: the installer's key-gate proxy branch adds two dies — store-invalid (evidence: the proxylifecycle check output) and store-missing-keys (remedy: paste into the store's provider-keys.env); #355: the launchers' --preflight probe arms each add one combine-refusal die — the probe takes no other argument; #357: launcherlib's store-absent launch refusal adds one die naming BOTH remedies (bin/bootstrap-store.sh + bin/migrate-proxy-stage1.sh), keygate's store-absent posture adds one info line, and the deleted .env gates' sites are gone; #500: the preflight's stale-AUTO_MERGE arm adds afksync's seventh die — the ref that cannot be cleared names the by-hand `git update-ref -d`)");
   const r = traceAll(population, CTX);
   assert.deepEqual(
     r.failures,
@@ -212,8 +212,8 @@ test("#168 target census: resolvable targets, exactly as counted at the freeze",
 test("#168 skip tallies are exact equalities — a new silent skip must red", () => {
   const { tallies } = traceAll(tracePopulation(), CTX);
   const flat = (kind) => Object.fromEntries([...(tallies.get(kind) ?? new Map()).entries()].sort());
-  assert.deepEqual(flat("flag-external"), { "--abort": 1, "--entrypoint": 3, "--rm": 3, "-A3": 1, "-c": 3, "-d": 1, "-la": 2, "-n": 1, "-r": 1 },
-    "external tool surface (docker/git probes; -r is keygate's embedded jq -r; -n is the #219 tailscale-smoke die's tail -n 40; -A3 and -d are the #225 stop-path die's grep -A3 and docker run -d; #283 re-freeze: the afk smoke die's --entrypoint/--rm recipe moved into imagebuild.sh)");
+  assert.deepEqual(flat("flag-external"), { "--abort": 4, "--entrypoint": 3, "--rm": 3, "-A3": 1, "-c": 3, "-d": 2, "-la": 2, "-n": 1, "-r": 1 },
+    "external tool surface (docker/git probes; -r is keygate's embedded jq -r; -n is the #219 tailscale-smoke die's tail -n 40; -A3 and -d are the #225 stop-path die's grep -A3 and docker run -d; #283 re-freeze: the afk smoke die's --entrypoint/--rm recipe moved into imagebuild.sh; #500: the afksync mid-operation die names all four abort verbs (merge/cherry-pick/revert/rebase --abort) and its stale-AUTO_MERGE arm names git update-ref -d)");
   assert.deepEqual(flat("var-skip"), {
     "$IMAGE": 4, "$NAME_RAW": 1, "$PK_MODEL_ERR": 2, "$PK_REFUSAL_TEXT": 1, "$PK_REQUIRED_LIST": 1,
     "$PREV_MODEL_REF": 1, "$PREV_PROVIDER": 1, "$P_TR": 1, "$PROXY_STORE_DIR": 7, "$REPO": 4, "$SCRIPT_DIR": 2,

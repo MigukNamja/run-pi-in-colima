@@ -15,7 +15,7 @@ Three modules in `src/` — `afklock.mjs`, `afkqueue.mjs`, `afksync.mjs` — and
 
 **`startupGuard({ repoRoot, lockDir, afksyncPath, heartbeatMs, staleMs })`** (afklock.mjs) — the launch gate `main.mts` runs before any sandbox exists:
 
-- Runs `bash bin/lib/afksync.sh --preflight` FIRST, then takes the lock. The preflight's refusals (not a git repository, detached HEAD, a merge already in progress, `index.lock` held, uncommitted tracked changes) are the launcher's own named repairs, relayed verbatim.
+- Runs `bash bin/lib/afksync.sh --preflight` FIRST, then takes the lock. The preflight's refusals (not a git repository, detached HEAD, a merge/cherry-pick/revert/rebase in progress, `index.lock` held, uncommitted tracked changes) are the launcher's own named repairs, relayed verbatim. A lone `AUTO_MERGE` with no operation in progress is stale residue, not a refusal: the preflight drops that derived ref and proceeds with a one-line note, so a finished operation's leftovers can never brick an unattended launch.
 - Defaults: `lockDir` = `.sandcastle/afk.lock` (a directory holding `holder.json`: hostname, ISO start, git HEAD, pid — the pid informational, liveness never inferred from it), `heartbeatMs` 5s, `staleMs` 30s (takeover only after ≥5× the heartbeat with no refresh, leaving a stale-note naming the previous holder).
 - Refusal semantics: either refusal writes `AFK run refused: …` to stderr and `process.exit(1)` — the lock's message names the holder and its age. On success it installs the trap cleanup (exit / SIGINT→130 / SIGTERM→143 all release the lock) and returns the acquire result.
 
@@ -93,7 +93,7 @@ The closing summary line — `AFK queue summary — landed N · skipped N · abs
 ## Error modes
 
 - Pick failure → fatal invocation, non-zero exit (queue state is unknowable).
-- Preflight refusal (dirty tracked host tree, mid-merge, locked, detached) → the named repair relayed verbatim; the runner never stashes, aborts or resets on its own.
+- Preflight refusal (dirty tracked host tree, mid-merge/cherry-pick/revert/rebase, locked, detached) → the named repair relayed verbatim; the runner never stashes, aborts or resets on its own. A stale `AUTO_MERGE` left by a finished operation is not a refusal — the preflight clears it (a derived tree ref, repairable by no `--abort`) and the launch proceeds; only one whose operation is still in progress or whose tree is dirty is kept and refuses.
 - Non-ff boundary → gated reconcile merge; a true conflict → the absorb session; a still-refused boundary → the merge-blocked bug, deduped by stranded tip (the open bug recording an unlanded tip of the strand; otherwise the lowest-numbered open bug) and labeled by cause — two failed repair attempts have the sweep relabel it `ready-for-human` with the self-contained runbook, once (#267).
 - Failed outbox post → the file is kept and the failure warned, so the evidence survives to the next pick.
 - Second concurrent AFK run → the lock refuses, naming the holder and the age; a stale lock is recovered by takeover after ≥5× the heartbeat interval, leaving a stale-note.

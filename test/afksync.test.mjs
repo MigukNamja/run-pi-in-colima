@@ -168,10 +168,17 @@ test("guide: mid-merge verdict appears BEFORE step 1 (check first, then merge)",
   );
 });
 
-test("module's own actions: no git invocation, no delete, no retry — guide, not auto-repair", () => {
+test("module's own actions: never merges, stashes, resets or deletes — the one repair it may run is dropping a stale AUTO_MERGE", () => {
   const src = readFileSync(LIB, "utf8");
-  assert.doesNotMatch(src, /^\s*(git branch -D|git merge |git rev-parse )/m, "the module never RUNS git");
-  assert.doesNotMatch(src, /rm -[rf]/, "the module never deletes");
+  assert.doesNotMatch(src, /^\s*git (branch -D|merge |stash|reset|checkout |clean )/m, "the module never runs a merge, stash, reset, checkout or branch delete");
+  assert.doesNotMatch(src, /rm -[rf]/, "the module never deletes files");
+  const refWrites = src.match(/^\s*git update-ref [^\n]*/gm) ?? [];
+  assert.equal(
+    refWrites.length,
+    1,
+    `the module may write only one ref on its own — a stale AUTO_MERGE (a derived tree ref no operation needs once the tree is clean); found: ${refWrites.join(" | ")}`,
+  );
+  assert.match(refWrites[0], /^\s*git update-ref -d AUTO_MERGE(\s|$)/, "that one write must be the stale AUTO_MERGE deletion");
 });
 
 test("#255: the launch-time title fetch requests the same superset the pick query sees (--limit 100; gh's silent default is 30)", () => {
@@ -433,6 +440,10 @@ function preflightRun(repoDir) {
 function withRepo(state) {
   const dir = mkdtempSync(join(tmpdir(), "afksync-pf-"));
   const g = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  const rev = (ref) => {
+    const r = g(["rev-parse", "--verify", "--quiet", ref]);
+    return r.status === 0 ? r.stdout.trim() : null;
+  };
   g(["init", "-q", "-b", "main"]);
   g(["config", "user.email", "pf@test"]);
   g(["config", "user.name", "pf"]);
@@ -440,12 +451,27 @@ function withRepo(state) {
   g(["add", "tracked.txt"]);
   g(["commit", "-q", "-m", "seed"]);
   if (state === "dirty") writeFileSync(join(dir, "tracked.txt"), "one\ntwo\n");
-  if (state === "mid-merge") writeFileSync(join(dir, ".git", "MERGE_HEAD"), g(["rev-parse", "HEAD"]).stdout);
-  if (state === "auto-merge") g(["update-ref", "AUTO_MERGE", "HEAD"]);
+  if (state === "mid-merge" || state === "auto-merge-live") writeFileSync(join(dir, ".git", "MERGE_HEAD"), g(["rev-parse", "HEAD"]).stdout);
+  if (state === "cherry-pick") writeFileSync(join(dir, ".git", "CHERRY_PICK_HEAD"), g(["rev-parse", "HEAD"]).stdout);
+  if (state === "rebase") mkdirSync(join(dir, ".git", "rebase-merge"), { recursive: true });
+  if (state === "squash-conflict") {
+    g(["checkout", "-q", "-b", "side"]);
+    writeFileSync(join(dir, "tracked.txt"), "side\n");
+    g(["add", "tracked.txt"]);
+    g(["commit", "-q", "-m", "side"]);
+    g(["checkout", "-q", "main"]);
+    writeFileSync(join(dir, "tracked.txt"), "main\n");
+    g(["add", "tracked.txt"]);
+    g(["commit", "-q", "-m", "main"]);
+    g(["merge", "--squash", "side"]);
+  }
+  if (state === "auto-merge" || state === "auto-merge-live" || state === "squash-conflict" || state === "cherry-pick" || state === "rebase") {
+    g(["update-ref", "AUTO_MERGE", "HEAD^{tree}"]);
+  }
   if (state === "lock") writeFileSync(join(dir, g(["rev-parse", "--git-path", "index.lock"]).stdout.trim()), "");
   if (state === "detached") g(["checkout", "-q", "--detach"]);
   if (state === "untracked") writeFileSync(join(dir, "scratch.txt"), "untracked\n");
-  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, rev, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test("preflight passes a clean clone (rc 0, silent)", () => {
@@ -493,12 +519,52 @@ test("preflight refuses a mid-merge clone (MERGE_HEAD set)", () => {
   }
 });
 
-test("preflight refuses on AUTO_MERGE too", () => {
+test("preflight clears a stale AUTO_MERGE ref (nothing in progress) and passes, naming the cleanup", () => {
   const h = withRepo("auto-merge");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 0, `stderr was: ${r.stderr}`);
+    assert.match(r.stderr, /cleared a stale AUTO_MERGE ref/);
+    assert.equal(h.rev("AUTO_MERGE"), null, "the stale ref is gone — the next launch is launch-safe again");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight still refuses a live AUTO_MERGE (MERGE_HEAD set) and keeps the ref", () => {
+  const h = withRepo("auto-merge-live");
   try {
     const r = preflightRun(h.dir);
     assert.equal(r.status, 9);
     assert.match(r.stderr, /merge is already in progress/);
+    assert.match(r.stderr, /git merge --abort/);
+    assert.ok(h.rev("AUTO_MERGE"), "an in-progress operation's AUTO_MERGE is never deleted");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("preflight refuses a stopped cherry-pick or rebase carrying AUTO_MERGE, keeping the ref", () => {
+  for (const state of ["cherry-pick", "rebase"]) {
+    const h = withRepo(state);
+    try {
+      const r = preflightRun(h.dir);
+      assert.equal(r.status, 9, `${state}: stderr was ${r.stderr}`);
+      assert.match(r.stderr, /merge is already in progress/);
+      assert.ok(h.rev("AUTO_MERGE"), `${state}: the ref belongs to the stopped operation`);
+    } finally {
+      h.cleanup();
+    }
+  }
+});
+
+test("preflight refuses an unmerged index carrying AUTO_MERGE (a --squash conflict) and keeps the ref", () => {
+  const h = withRepo("squash-conflict");
+  try {
+    const r = preflightRun(h.dir);
+    assert.equal(r.status, 9);
+    assert.match(r.stderr, /uncommitted changes/);
+    assert.ok(h.rev("AUTO_MERGE"), "conflict resolution may rely on AUTO_MERGE — never delete it before the tree is clean");
   } finally {
     h.cleanup();
   }
@@ -558,9 +624,11 @@ function cliPreflight(repoDir) {
 const CLI_CASES = [
   { state: "clean", expect: 0, why: "a clean clone is launch-safe" },
   { state: "untracked", expect: 0, why: "untracked scratch stays exempt in CLI mode too" },
+  { state: "auto-merge", expect: 0, note: /cleared a stale AUTO_MERGE ref/, why: "a lone AUTO_MERGE is residue — self-heal, then launch", verify: (h) => assert.equal(h.rev("AUTO_MERGE"), null) },
   { state: "dirty", expect: 1, text: [/uncommitted changes/, /commit or stash/] },
   { state: "mid-merge", expect: 1, text: [/merge is already in progress/, /git merge --abort/] },
-  { state: "auto-merge", expect: 1, text: [/merge is already in progress/] },
+  { state: "auto-merge-live", expect: 1, text: [/merge is already in progress/], verify: (h) => assert.ok(h.rev("AUTO_MERGE")) },
+  { state: "squash-conflict", expect: 1, text: [/uncommitted changes/], verify: (h) => assert.ok(h.rev("AUTO_MERGE")) },
   { state: "lock", expect: 1, text: [/index\.lock exists/, /no git process is running/] },
   { state: "detached", expect: 1, text: [/detached HEAD/, /git checkout/] },
 ];
@@ -572,11 +640,13 @@ for (const c of CLI_CASES) {
       const r = cliPreflight(h.dir);
       assert.equal(r.status, c.expect, `stderr was: ${r.stderr}`);
       if (c.expect === 0) {
-        assert.equal(r.stderr, "", "launch-safe must be silent — the refusal text is the non-zero channel");
+        if (c.note) assert.match(r.stderr, c.note, `stderr was: ${r.stderr}`);
+        else assert.equal(r.stderr, "", "launch-safe must be silent — the refusal text is the non-zero channel");
       } else {
         for (const re of c.text) assert.match(r.stderr, re, `stderr was: ${r.stderr}`);
         assert.equal(r.stdout, "", "refusals are stderr-only");
       }
+      if (c.verify) c.verify(h);
     } finally {
       h.cleanup();
     }
