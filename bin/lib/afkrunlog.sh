@@ -140,6 +140,29 @@ afkrunlog_follower_pipeline() {
     | { awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$drained"; }
 }
 
+afkrunlog_follower_launch() {
+  trap 'exit 0' TERM
+  local _rl _p _pre
+  _rl=""
+  _p=0
+  while [[ "$_p" -lt "$AFKRUNLOG_POLLS" ]]; do
+    _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$AFKRUNLOG_ERRCAP" 2>/dev/null || true)"
+    if [[ -n $_rl ]]; then break; fi
+    _p=$((_p + 1))
+    sleep "$AFKRUNLOG_POLL"
+  done
+  if [[ -n $_rl ]]; then
+    _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$presz" 2>/dev/null)" || _pre=0
+    [[ -n "$_pre" ]] || _pre=0
+    sh -c "$(afkrunlog_follower_script)" sh "$tailpid" "$_rl" "$((_pre + 1))" "$stopf" "${_naps% *}" "${_naps#* }" "$AFKRUNLOG_WORK/runlog-window" \
+      | afkrunlog_follower_pipeline
+  fi
+}
+
+afkrunlog_exec() {
+  "$@" > >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$outdone") 2> >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk" >&2; touch "$donef")
+}
+
 afk_run_logged() {
   local logfile="$1" awkawk="$2" titlemap="$3"
   shift 3
@@ -153,29 +176,13 @@ afk_run_logged() {
   local stopf="$AFKRUNLOG_WORK/runlog-tail.stop"
   local drained="$AFKRUNLOG_WORK/runlog-tail.drained"
   local presz="$AFKRUNLOG_WORK/prespawn-log-sizes.tsv"
-  local _i watch_pid rc _naps
+  local watch_pid rc _naps
   afkrunlog_presz_snapshot "$presz"
   _naps="$(afkrunlog_nap_slice "$AFKRUNLOG_POLL" "$AFKRUNLOG_DRAIN_TICK")" || _naps="1 0.100000"
-  (
-    trap 'exit 0' TERM
-    _rl=""
-    _p=0
-    while [[ "$_p" -lt "$AFKRUNLOG_POLLS" ]]; do
-      _rl="$(awk '/^  tail -f [^ \t]/{sub(/^  tail -f /,""); print; exit}' "$AFKRUNLOG_ERRCAP" 2>/dev/null || true)"
-      if [[ -n $_rl ]]; then break; fi
-      _p=$((_p + 1))
-      sleep "$AFKRUNLOG_POLL"
-    done
-    if [[ -n $_rl ]]; then
-      _pre="$(awk -F'\t' -v f="$_rl" '$1 == f { print $2; exit }' "$presz" 2>/dev/null)" || _pre=0
-      [[ -n "$_pre" ]] || _pre=0
-      sh -c "$(afkrunlog_follower_script)" sh "$tailpid" "$_rl" "$((_pre + 1))" "$stopf" "${_naps% *}" "${_naps#* }" "$AFKRUNLOG_WORK/runlog-window" \
-        | afkrunlog_follower_pipeline
-    fi
-  ) 2>>"$logfile" &
+  afkrunlog_follower_launch 2>>"$logfile" &
   watch_pid=$!
   rc=0
-  "$@" > >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk"; touch "$outdone") 2> >(tee -a "$AFKRUNLOG_ERRCAP" | awk $AFKRUNLOG_AWK_W -v titlemap="$titlemap" -f "$awkawk" | tee -a "$logfile" | awk $AFKRUNLOG_AWK_W -v mode=console -f "$awkawk" >&2; touch "$donef") || rc=$?
+  afkrunlog_exec "$@" || rc=$?
   afkrunlog_stop_follower
   return "$rc"
 }

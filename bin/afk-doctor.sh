@@ -77,10 +77,25 @@ afkdoctor_host_guard() {
   fi
 }
 
-afkdoctor_pin_read() {
+afkdoctor_pin_reset() {
   PIN_KIND=""; PIN_LABEL=""; PIN_PLIST=""; PIN_CRON=""
-  [[ -f $PIN ]] || return 0
-  local line key val
+}
+
+afkdoctor_pin_apply() {
+  case "$1" in
+    AFK_SCHEDULER_KIND) PIN_KIND="$2" ;;
+    AFK_SCHEDULER_LABEL) PIN_LABEL="$2" ;;
+    AFK_SCHEDULER_PLIST) PIN_PLIST="$2" ;;
+    AFK_SCHEDULER_CRON_MATCH) PIN_CRON="$2" ;;
+    *)
+      AFKDOCTOR_PIN_BAD="pin file has unknown key '$1'"
+      return 1
+      ;;
+  esac
+}
+
+afkdoctor_pin_scan() {
+  local line
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in ''|\#*) continue ;; esac
     case "$line" in
@@ -90,19 +105,11 @@ afkdoctor_pin_read() {
         return 1
         ;;
     esac
-    key="${line%%=*}"
-    val="${line#*=}"
-    case "$key" in
-      AFK_SCHEDULER_KIND) PIN_KIND="$val" ;;
-      AFK_SCHEDULER_LABEL) PIN_LABEL="$val" ;;
-      AFK_SCHEDULER_PLIST) PIN_PLIST="$val" ;;
-      AFK_SCHEDULER_CRON_MATCH) PIN_CRON="$val" ;;
-      *)
-        AFKDOCTOR_PIN_BAD="pin file has unknown key '$key'"
-        return 1
-        ;;
-    esac
+    afkdoctor_pin_apply "${line%%=*}" "${line#*=}" || return 1
   done < "$PIN"
+}
+
+afkdoctor_pin_shape() {
   case "$PIN_KIND" in
     launchd)
       if [[ -z "$PIN_LABEL" ]]; then
@@ -121,7 +128,13 @@ afkdoctor_pin_read() {
       return 1
       ;;
   esac
-  return 0
+}
+
+afkdoctor_pin_read() {
+  afkdoctor_pin_reset
+  [[ -f $PIN ]] || return 0
+  afkdoctor_pin_scan || return 1
+  afkdoctor_pin_shape
 }
 
 afkdoctor_launchd_loaded() {
@@ -129,19 +142,33 @@ afkdoctor_launchd_loaded() {
   launchctl list 2>/dev/null | awk -v lbl="$1" '$3 == lbl { found = 1 } END { exit found ? 0 : 1 }'
 }
 
-afkdoctor_launchd_repo_plists() {
-  local dir f b
-  for dir in "$HOME/Library/LaunchAgents" "/Library/LaunchAgents" "/Library/LaunchDaemons"; do
+afkdoctor_plist_dirs() {
+  printf '%s\n' "$HOME/Library/LaunchAgents" "/Library/LaunchAgents" "/Library/LaunchDaemons"
+}
+
+afkdoctor_plist_label() {
+  local b="${1##*/}"
+  printf '%s\n' "${b%.plist}"
+}
+
+afkdoctor_repo_plist_files() {
+  local dir f
+  while IFS= read -r dir; do
     [[ -d "$dir" ]] || continue
     for f in "$dir"/*.plist; do
       [[ -f "$f" ]] || continue
       if grep -qF "$REPO_ROOT/bin/afk.sh" "$f" 2>/dev/null; then
-        b="${f##*/}"
-        printf '%s\n' "${b%.plist}"
+        printf '%s\n' "$f"
       fi
     done
-  done
-  return 0
+  done < <(afkdoctor_plist_dirs)
+}
+
+afkdoctor_launchd_repo_plists() {
+  local f
+  while IFS= read -r f; do
+    afkdoctor_plist_label "$f"
+  done < <(afkdoctor_repo_plist_files)
 }
 
 afkdoctor_launchd_loaded_candidates() {
@@ -158,20 +185,13 @@ $lbl"; fi
 }
 
 afkdoctor_launchd_plist_for() {
-  local lbl="$1" dir f b
-  for dir in "$HOME/Library/LaunchAgents" "/Library/LaunchAgents" "/Library/LaunchDaemons"; do
-    [[ -d "$dir" ]] || continue
-    for f in "$dir"/*.plist; do
-      [[ -f "$f" ]] || continue
-      if grep -qF "$REPO_ROOT/bin/afk.sh" "$f" 2>/dev/null; then
-        b="${f##*/}"
-        if [[ "${b%.plist}" == "$lbl" ]]; then
-          printf '%s\n' "$f"
-          return 0
-        fi
-      fi
-    done
-  done
+  local lbl="$1" f
+  while IFS= read -r f; do
+    if [[ "$(afkdoctor_plist_label "$f")" == "$lbl" ]]; then
+      printf '%s\n' "$f"
+      return 0
+    fi
+  done < <(afkdoctor_repo_plist_files)
   return 0
 }
 
@@ -219,30 +239,50 @@ afkdoctor_cron_exact() {
   return 1
 }
 
-afkdoctor_age_text() {
-  local newest=0 f m now age
+afkdoctor_newest_log_mtime() {
+  local newest=0 f m
   for f in $LOGDIR/afk*.log; do
     [[ -f "$f" ]] || continue
     m="$(afkdoctor_stat_mtime "$f")"
     case "$m" in ''|*[!0-9]*) continue ;; esac
     if [[ "$m" -gt "$newest" ]]; then newest="$m"; fi
   done
+  printf '%s\n' "$newest"
+}
+
+afkdoctor_age_seconds() {
+  local age
+  age=$(( $(afkdoctor_now) - $1 ))
+  if [[ $age -lt 0 ]]; then age=0; fi
+  printf '%s\n' "$age"
+}
+
+afkdoctor_age_format() {
+  local age="$1"
+  if [[ $age -lt 60 ]]; then
+    printf '<1m\n'
+    return 0
+  fi
+  if [[ $age -lt 3600 ]]; then
+    printf '%sm\n' $((age / 60))
+    return 0
+  fi
+  if [[ $age -lt 86400 ]]; then
+    printf '%sh\n' $((age / 3600))
+    return 0
+  fi
+  printf '%sd\n' $((age / 86400))
+}
+
+afkdoctor_age_text() {
+  local newest age
+  newest="$(afkdoctor_newest_log_mtime)"
   if [[ $newest -eq 0 ]]; then
     printf 'never\n'
     return 0
   fi
-  now="$(afkdoctor_now)"
-  age=$((now - newest))
-  if [[ $age -lt 0 ]]; then age=0; fi
-  if [[ $age -lt 60 ]]; then
-    printf '<1m\n'
-  elif [[ $age -lt 3600 ]]; then
-    printf '%sm\n' $((age / 60))
-  elif [[ $age -lt 86400 ]]; then
-    printf '%sh\n' $((age / 3600))
-  else
-    printf '%sd\n' $((age / 86400))
-  fi
+  age="$(afkdoctor_age_seconds "$newest")"
+  afkdoctor_age_format "$age"
 }
 
 afkdoctor_line() {
@@ -431,43 +471,57 @@ afkdoctor_probe_detail() {
   fi
 }
 
-afkdoctor_probe_run() {
+afkdoctor_probe_reset() {
   PROBE_RC=0; PROBE_TIMED_OUT=0; PROBE_OUT=""; PROBE_ERR=""
-  local out err flag pid kpid tmo rc
-  tmo="${AFK_DOCTOR_PROBE_TIMEOUT:-5}"
+}
+
+afkdoctor_probe_limits() {
+  local tmo="${AFK_DOCTOR_PROBE_TIMEOUT:-5}"
   case "$tmo" in ''|*[!0-9]*|0) tmo=5 ;; esac
   PROBE_TIMEOUT_S="$tmo"
-  out="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-out.XXXXXX")" || return 0
-  err="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-err.XXXXXX")" || { rm -f "$out" 2>/dev/null || true; return 0; }
-  flag="$out.t"
-  rm -f "$flag" 2>/dev/null || true
-  "$REPO_ROOT/$PROBE" --preflight > "$out" 2> "$err" &
+}
+
+afkdoctor_probe_watchdog() {
+  ( sleep "$2" && kill "$1" 2>/dev/null && printf 'timeout\n' > "$3" ) </dev/null >/dev/null 2>&1 &
+  printf '%s\n' "$!"
+}
+
+afkdoctor_probe_supervise() {
+  local pid kpid rc=0
+  "$REPO_ROOT/$PROBE" --preflight > "$1" 2> "$2" &
   pid=$!
-  ( sleep "$tmo" && kill "$pid" 2>/dev/null && printf 'timeout\n' > "$flag" ) </dev/null >/dev/null 2>&1 &
-  kpid=$!
-  rc=0
+  kpid="$(afkdoctor_probe_watchdog "$pid" "$PROBE_TIMEOUT_S" "$3")"
   wait "$pid" || rc=$?
   kill "$kpid" 2>/dev/null || true
   wait "$kpid" 2>/dev/null || true
   if [[ $rc -ne 0 ]]; then
     PROBE_RC="$rc"
-    if [[ -f "$flag" ]]; then PROBE_TIMED_OUT=1; fi
+    if [[ -f "$3" ]]; then PROBE_TIMED_OUT=1; fi
   fi
+}
+
+afkdoctor_probe_run() {
+  afkdoctor_probe_reset
+  afkdoctor_probe_limits
+  local out err flag
+  out="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-out.XXXXXX")" || return 0
+  err="$(mktemp "${TMPDIR:-/tmp}/afk-doctor-err.XXXXXX")" || { rm -f "$out" 2>/dev/null || true; return 0; }
+  flag="$out.t"
+  rm -f "$flag" 2>/dev/null || true
+  afkdoctor_probe_supervise "$out" "$err" "$flag"
   PROBE_OUT="$(cat "$out")"
   PROBE_ERR="$(cat "$err")"
   rm -f "$out" "$err" "$flag" 2>/dev/null || true
   return 0
 }
 
-afkdoctor_cmd_check() {
-  afkdoctor_host_guard
+afkdoctor_check_args() {
   if [[ $# -gt 0 ]]; then
     afkdoctor_die "check takes no arguments — re-run bin/afk-doctor.sh check."
   fi
-  if afkdoctor_cache_read; then
-    printf '%s\n' "$CACHE_LINE"
-    return 0
-  fi
+}
+
+afkdoctor_check_resolve() {
   afkdoctor_pin_read || true
   if [[ -n "$AFKDOCTOR_PIN_BAD" ]]; then
     afkdoctor_down "invalid pin ($AFKDOCTOR_PIN_BAD) — re-run: bin/afk-doctor.sh wire"
@@ -477,20 +531,27 @@ afkdoctor_cmd_check() {
     afkdoctor_down "$RES_DOWN"
     return 1
   fi
+}
+
+afkdoctor_probe_unavailable() {
   if [[ ! -f $PROBE ]]; then
-    afkdoctor_blocked "probe unavailable: bin/afk.sh missing — run bin/init-repo.sh to provision the launchers."
-    return 1
+    printf '%s\n' "probe unavailable: bin/afk.sh missing — run bin/init-repo.sh to provision the launchers."
+    return 0
   fi
   if [[ ! -x $PROBE ]]; then
-    afkdoctor_blocked "probe unavailable: bin/afk.sh is not executable — run bin/init-repo.sh to provision the launchers."
-    return 1
+    printf '%s\n' "probe unavailable: bin/afk.sh is not executable — run bin/init-repo.sh to provision the launchers."
   fi
-  afkdoctor_probe_run
+}
+
+afkdoctor_check_target() {
+  local head="$RES_KIND:$RES_TARGET"
+  if [[ $RES_UNPINNED -eq 1 ]]; then head="$head · unpinned — run: bin/afk-doctor.sh wire"; fi
+  printf '%s\n' "$head"
+}
+
+afkdoctor_check_report() {
   if [[ $PROBE_RC -eq 0 ]]; then
-    local head
-    head="$RES_KIND:$RES_TARGET"
-    if [[ $RES_UNPINNED -eq 1 ]]; then head="$head · unpinned — run: bin/afk-doctor.sh wire"; fi
-    afkdoctor_ok "$head · preflight passes"
+    afkdoctor_ok "$(afkdoctor_check_target) · preflight passes"
     return 0
   fi
   if [[ $PROBE_TIMED_OUT -eq 1 ]]; then
@@ -499,6 +560,24 @@ afkdoctor_cmd_check() {
   fi
   afkdoctor_blocked "$(afkdoctor_probe_detail)"
   return 1
+}
+
+afkdoctor_cmd_check() {
+  afkdoctor_host_guard
+  afkdoctor_check_args "$@"
+  if afkdoctor_cache_read; then
+    printf '%s\n' "$CACHE_LINE"
+    return 0
+  fi
+  afkdoctor_check_resolve || return 1
+  local why
+  why="$(afkdoctor_probe_unavailable)"
+  if [[ -n "$why" ]]; then
+    afkdoctor_blocked "$why"
+    return 1
+  fi
+  afkdoctor_probe_run
+  afkdoctor_check_report
 }
 
 afkdoctor_hook_paths() {
@@ -600,6 +679,12 @@ afkdoctor_wire_candidates() {
   afkdoctor_wire_scan_kind cron afkdoctor_cron_repo_all_lines
 }
 
+afkdoctor_wire_number() {
+  local n="$1"
+  n="${n#"${n%%[!0]*}"}"
+  printf '%s\n' "${n:-0}"
+}
+
 afkdoctor_wire_choose() {
   local n="$1" menu="$2" reply sel
   if [[ $n -eq 0 ]]; then
@@ -618,7 +703,7 @@ afkdoctor_wire_choose() {
   case "$reply" in
     ''|*[!0-9]*) afkdoctor_die "pick 1-$n — re-run: bin/afk-doctor.sh wire." ;;
   esac
-  sel="$((10#$reply))"
+  sel="$(afkdoctor_wire_number "$reply")"
   if [[ "$sel" -lt 1 || "$sel" -gt "$n" ]]; then
     afkdoctor_die "pick 1-$n — re-run: bin/afk-doctor.sh wire."
   fi
