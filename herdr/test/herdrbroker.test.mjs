@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 
@@ -22,10 +22,10 @@ const AGENT = "pi";
 
 function shippedModule(dir) {
   const srcDir = dirname(TPL);
-  for (const name of readdirSync(srcDir)) {
-    if (!name.startsWith("herdr-broker") || !name.endsWith(".mjs")) continue;
-    writeFileSync(join(dir, name), readFileSync(join(srcDir, name), "utf8"));
-  }
+  cpSync(srcDir, dir, {
+    recursive: true,
+    filter: (entry) => entry === srcDir || (basename(entry).startsWith("herdr-broker") && basename(entry).endsWith(".mjs")),
+  });
   return join(dir, "herdr-broker.mjs");
 }
 

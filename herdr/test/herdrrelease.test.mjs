@@ -170,28 +170,35 @@ test("bin/tui.sh (live + template, in lockstep) wires the seam; plain exec path 
   const root = resolve(import.meta.dirname, "..", "..");
   const modelsFiles = renderableModelsFiles(root);
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
-  for (const models of modelsFiles) {
-    const rendered = spawnSync(
-      "bash",
-      [
-        "-c",
-        'set -euo pipefail\n' +
-        'cd "$1"\n' +
-        'source bin/lib/render.sh\n' +
-        'source bin/lib/sentences.sh\n' +
-        'source bin/lib/providerkeys.sh\n' +
-        'pk_parse "$2"\n' +
-        '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-        'tmp="$(mktemp)"\n' +
-        'render_template "$tmp" "$4" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
-        'cat "$tmp"; rm -f "$tmp"\n',
-        "lockstep", root, models, TUI_SH, TPL_TUI,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(rendered.status, 0, `render failed (${models}): ${rendered.stderr}`);
-    assert.equal(rendered.stdout, live, `live bin/tui.sh must stay byte-identical to its template rendered from ${models}`);
-  }
+  const MARK = "<<<herdrrelease-lockstep-render>>>";
+  const rendered = spawnSync(
+    "bash",
+    [
+      "-c",
+      'set -euo pipefail\n' +
+      'cd "$1"; shift\n' +
+      'source bin/lib/render.sh\n' +
+      'source bin/lib/sentences.sh\n' +
+      'source bin/lib/providerkeys.sh\n' +
+      'tpl="$1"; mark="$2"; shift 2\n' +
+      'for models in "$@"; do\n' +
+      '  pk_parse "$models"\n' +
+      '  [[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$models is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
+      '  tmp="$(mktemp)"\n' +
+      '  render_template "$tmp" "$tpl" "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+      '  printf \'%s\\n\' "$mark"\n' +
+      '  cat "$tmp"; rm -f "$tmp"\n' +
+      'done\n',
+      "lockstep", root, TPL_TUI, MARK, ...modelsFiles,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(rendered.status, 0, `render failed: ${rendered.stderr}`);
+  const renders = rendered.stdout.split(`${MARK}\n`).slice(1);
+  assert.equal(renders.length, modelsFiles.length, "one render per models file");
+  renders.forEach((bytes, i) => {
+    assert.equal(bytes, live, `live bin/tui.sh must stay byte-identical to its template rendered from ${modelsFiles[i]}`);
+  });
 
   assert.match(live, /source bin\/lib\/herdrrelease\.sh/, "tui.sh must source the release seam");
   assert.match(live, /run_with_herdr_release "\$HERDR_PANE_ID" npx --yes tsx \.sandcastle\/tui\.mts/, "the Herdr branch must run the TUI through the seam");

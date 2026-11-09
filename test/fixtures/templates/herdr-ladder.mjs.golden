@@ -113,26 +113,49 @@ function ladderApplyMarker(S) {
   }
 }
 
-async function ladderAdvanceRecovery(S, listenerUp) {
+const RECOVERY_RUNGS = [
+  (_S, listenerUp) => listenerUp,
+  (S) => !S.markerDead,
+  (S) => ladderProbeUpstream(S.socketPath),
+];
+
+async function brokerHealthy(S, listenerUp) {
+  for (const rung of RECOVERY_RUNGS) {
+    if (!(await rung(S, listenerUp))) return false;
+  }
+  return true;
+}
+
+function reportFallbackState(S) {
   const state = S.working() ? "working" : "idle";
   if (state !== S.reported) {
     S.reported = state;
     ladderCliReport(S, FALLBACK_SOURCE, state);
   }
-  if (!S.broker) return;
-  const healthy = listenerUp && !S.markerDead && (await ladderProbeUpstream(S.socketPath));
-  const now = Date.now();
-  if (healthy) {
-    if (!S.healthySince) {
-      S.healthySince = now;
-      S.log(`recovery candidacy opened (broker healthy + marker ok) — stabilization window ${S.stabilizeMs}ms (§5.3)`);
-    } else if (now - S.healthySince >= S.stabilizeMs) {
-      ladderRecover(S);
-    }
-  } else if (S.healthySince) {
-    S.healthySince = 0;
-    S.log("recovery candidacy reset (unhealthy probe or fresh marker dead)");
+}
+
+function advanceRecoveryCandidacy(S, now) {
+  if (!S.healthySince) {
+    S.healthySince = now;
+    S.log(`recovery candidacy opened (broker healthy + marker ok) — stabilization window ${S.stabilizeMs}ms (§5.3)`);
+    return;
   }
+  if (now - S.healthySince >= S.stabilizeMs) ladderRecover(S);
+}
+
+function resetRecoveryCandidacy(S) {
+  if (!S.healthySince) return;
+  S.healthySince = 0;
+  S.log("recovery candidacy reset (unhealthy probe or fresh marker dead)");
+}
+
+async function ladderAdvanceRecovery(S, listenerUp) {
+  reportFallbackState(S);
+  if (!S.broker) return;
+  const healthy = await brokerHealthy(S, listenerUp);
+  const now = Date.now();
+  if (healthy) advanceRecoveryCandidacy(S, now);
+  else resetRecoveryCandidacy(S);
 }
 
 async function ladderTick(S) {

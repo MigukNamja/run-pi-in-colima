@@ -37,15 +37,19 @@ function applyVerdict(ctx, outcome) {
   ctx.watchdogStrikes = 0;
 }
 
-async function watchdogTick(ctx) {
-  if (ctx.watchdogDone || ctx.watchdogProbeInFlight || ctx.watchdogTimer === null) return;
-  const filed = readContainerId(ctx);
-  if (replaced(ctx, filed)) return;
-  if (!ctx.watchdogCapturedId) {
-    if (!filed) return;
-    ctx.watchdogCapturedId = filed;
-    ctx.watchdogStrikes = 0;
-  }
+function watchdogDormant(ctx) {
+  return ctx.watchdogDone || ctx.watchdogProbeInFlight || ctx.watchdogTimer === null;
+}
+
+function captureContainerId(ctx, filed) {
+  if (ctx.watchdogCapturedId) return true;
+  if (!filed) return false;
+  ctx.watchdogCapturedId = filed;
+  ctx.watchdogStrikes = 0;
+  return true;
+}
+
+async function probeCapturedContainer(ctx) {
   ctx.watchdogProbeInFlight = true;
   let outcome;
   try {
@@ -54,6 +58,15 @@ async function watchdogTick(ctx) {
     outcome = { code: null, stderr: "", timedOut: false };
   }
   ctx.watchdogProbeInFlight = false;
+  return outcome;
+}
+
+async function watchdogTick(ctx) {
+  if (watchdogDormant(ctx)) return;
+  const filed = readContainerId(ctx);
+  if (replaced(ctx, filed)) return;
+  if (!captureContainerId(ctx, filed)) return;
+  const outcome = await probeCapturedContainer(ctx);
   if (ctx.watchdogTimer === null) return;
   applyVerdict(ctx, outcome);
 }

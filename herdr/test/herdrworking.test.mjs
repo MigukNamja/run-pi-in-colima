@@ -18,14 +18,16 @@ function shippedModule(dir) {
 
 const touch = (file, msFromNow) => utimesSync(file, new Date(), new Date(Date.now() + msFromNow));
 
+function sessionFile(sdir, name, msFromNow) {
+  const f = join(sdir, name);
+  writeFileSync(f, "{}\n");
+  touch(f, msFromNow);
+}
+
 function sessionFixture(dir, files) {
   const sdir = join(dir, "pi-sessions");
   mkdirSync(sdir, { recursive: true });
-  for (const [name, msFromNow] of Object.entries(files)) {
-    const f = join(sdir, name);
-    writeFileSync(f, "{}\n");
-    touch(f, msFromNow);
-  }
+  Object.entries(files).forEach(([name, msFromNow]) => sessionFile(sdir, name, msFromNow));
   return sdir;
 }
 
