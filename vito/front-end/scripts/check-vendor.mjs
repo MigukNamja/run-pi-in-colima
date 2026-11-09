@@ -17,55 +17,90 @@ function walk(dir, acc = []) {
   return acc
 }
 
-export function checkVendor(root = resolve(import.meta.dirname, '..')) {
+function collectOnDisk(root) {
+  const files = new Set()
   const problems = []
-  const manifestPath = join(root, 'vendor-manifest.json')
-  if (!existsSync(manifestPath)) return { ok: false, problems: ['vendor-manifest.json is missing'], checked: 0 }
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const recorded = manifest.files ?? {}
-
-  const onDisk = new Set()
   for (const dir of VENDORED_ROOTS) {
     const full = join(root, dir)
     if (!existsSync(full)) {
       problems.push(`vendored directory is missing: ${dir}/`)
       continue
     }
-    for (const file of walk(full)) onDisk.add(relative(root, file))
+    for (const file of walk(full)) files.add(relative(root, file))
   }
-  for (const file of VENDORED_ASSETS) if (existsSync(join(root, file))) onDisk.add(file)
+  for (const file of VENDORED_ASSETS) if (existsSync(join(root, file))) files.add(file)
+  return { files, problems }
+}
 
-  for (const file of [...onDisk].sort()) {
-    if (!recorded[file]) {
-      problems.push(`${file}: in the tree but not in vendor-manifest.json — a vendored file must be traceable to an upstream blob`)
-      continue
-    }
-    const bytes = readFileSync(join(root, file))
-    const digest = createHash('sha256').update(bytes).digest('hex')
-    if (digest !== recorded[file].sha256) {
-      problems.push(
-        `${file}: sha256 ${digest} does not match the manifest's ${recorded[file].sha256} — the file changed after it was vendored. Either revert it, or record the change as a hand edit in vendor-manifest.json and NOTICE`,
-      )
-    }
-  }
+function digestOf(bytes) {
+  return createHash('sha256').update(bytes).digest('hex')
+}
 
-  for (const file of Object.keys(recorded).sort()) {
-    if (!onDisk.has(file)) problems.push(`${file}: in vendor-manifest.json but not in the tree — a deleted vendored file leaves its provenance behind`)
-  }
+function digestMap(root, files) {
+  const digests = new Map()
+  for (const file of files) digests.set(file, digestOf(readFileSync(join(root, file))))
+  return digests
+}
 
-  const declaredHandEdits = new Set(Object.entries(recorded).filter(([, e]) => e.handEdit).map(([f]) => f))
-  for (const file of declaredHandEdits) {
-    if (!HAND_EDITS.has(file)) problems.push(`${file}: declares a hand edit the checker does not know — add it here, in NOTICE and in ADR-0037`)
-  }
-  for (const file of HAND_EDITS) {
-    if (!declaredHandEdits.has(file)) problems.push(`${file}: a known hand edit that no longer declares itself in vendor-manifest.json`)
-  }
+function declaredHandEditsOf(recorded) {
+  return new Set(Object.entries(recorded).filter(([, entry]) => entry.handEdit).map(([file]) => file))
+}
 
-  for (const [file, entry] of Object.entries(recorded)) {
-    if (entry.handEdit && !entry.handEdit.trim()) problems.push(`${file}: declares a hand edit with no reason`)
-  }
+function untraceableViolation(file, recorded) {
+  if (recorded[file]) return null
+  return `${file}: in the tree but not in vendor-manifest.json — a vendored file must be traceable to an upstream blob`
+}
 
-  return { ok: problems.length === 0, problems, checked: onDisk.size, handEdits: declaredHandEdits.size }
+function digestViolation(file, recorded, digests) {
+  const entry = recorded[file]
+  if (!entry) return null
+  const digest = digests.get(file)
+  if (digest === entry.sha256) return null
+  return `${file}: sha256 ${digest} does not match the manifest's ${entry.sha256} — the file changed after it was vendored. Either revert it, or record the change as a hand edit in vendor-manifest.json and NOTICE`
+}
+
+function orphanedProvenanceViolation(file, onDisk) {
+  if (onDisk.has(file)) return null
+  return `${file}: in vendor-manifest.json but not in the tree — a deleted vendored file leaves its provenance behind`
+}
+
+function unknownHandEditViolation(file) {
+  if (HAND_EDITS.has(file)) return null
+  return `${file}: declares a hand edit the checker does not know — add it here, in NOTICE and in ADR-0037`
+}
+
+function undeclaredHandEditViolation(file, declaredHandEdits) {
+  if (declaredHandEdits.has(file)) return null
+  return `${file}: a known hand edit that no longer declares itself in vendor-manifest.json`
+}
+
+function blankHandEditReasonViolation(file, entry) {
+  if (!entry.handEdit || entry.handEdit.trim()) return null
+  return `${file}: declares a hand edit with no reason`
+}
+
+function collectProblems(violations) {
+  return violations.filter((violation) => violation !== null)
+}
+
+export function checkVendor(root = resolve(import.meta.dirname, '..')) {
+  const manifestPath = join(root, 'vendor-manifest.json')
+  if (!existsSync(manifestPath)) return { ok: false, problems: ['vendor-manifest.json is missing'], checked: 0 }
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const recorded = manifest.files ?? {}
+  const onDisk = collectOnDisk(root)
+  const traceable = [...onDisk.files].filter((file) => recorded[file]).sort()
+  const digests = digestMap(root, traceable)
+  const handEdits = declaredHandEditsOf(recorded)
+  const problems = collectProblems([
+    ...onDisk.problems,
+    ...[...onDisk.files].sort().flatMap((file) => [untraceableViolation(file, recorded), digestViolation(file, recorded, digests)]),
+    ...Object.keys(recorded).sort().map((file) => orphanedProvenanceViolation(file, onDisk.files)),
+    ...[...handEdits].map((file) => unknownHandEditViolation(file)),
+    ...[...HAND_EDITS].map((file) => undeclaredHandEditViolation(file, handEdits)),
+    ...Object.entries(recorded).map(([file, entry]) => blankHandEditReasonViolation(file, entry)),
+  ])
+  return { ok: problems.length === 0, problems, checked: onDisk.files.size, handEdits: handEdits.size }
 }
 
 if (import.meta.filename === process.argv[1]) {

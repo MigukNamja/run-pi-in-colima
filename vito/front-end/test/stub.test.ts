@@ -1,16 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const STUB = join(ROOT, 'server', 'stub.mjs')
+const FIXTURES_DIR = join(ROOT, 'server', 'fixtures')
 type FixtureEntry = { method: string; path: string; status: number; file: string; kind: string }
 type FixtureIndex = { fixtures: FixtureEntry[]; provenance: { upstream: string; serverEnv: Record<string, string> } }
 
 const INDEX: FixtureIndex = JSON.parse(readFileSync(join(ROOT, 'server', 'fixtures', 'index.json'), 'utf8'))
+const ON_DISK_FIXTURES = new Set(readdirSync(FIXTURES_DIR, { recursive: true, encoding: 'utf-8' }))
 
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -29,6 +31,27 @@ let base: string
 let logDir: string
 let logFile: string
 
+function waitUntilListening(child: ChildProcess): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let seen = ''
+    const done = (fail?: Error) => {
+      clearTimeout(timer)
+      child.stdout?.off('data', onData)
+      child.off('exit', onExit)
+      if (fail) reject(fail)
+      else resolve()
+    }
+    const onData = (chunk: Buffer) => {
+      seen += chunk.toString()
+      if (seen.includes('listening on')) done()
+    }
+    const onExit = (code: number | null) => done(new Error(`the stub exited before listening (code ${code})`))
+    const timer = setTimeout(() => done(new Error('the stub never printed its listening line')), 15_000)
+    child.stdout?.on('data', onData)
+    child.on('exit', onExit)
+  })
+}
+
 beforeAll(async () => {
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
@@ -36,15 +59,9 @@ beforeAll(async () => {
   logFile = join(logDir, 'unmatched.log')
   child = spawn(process.execPath, [STUB], {
     env: { ...process.env, VITO_API_PORT: String(port), VITO_STUB_LOG: logFile },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   })
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    try {
-      if ((await fetch(`${base}/api/v1/health`)).ok) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  throw new Error('the stub never answered /api/v1/health')
+  await waitUntilListening(child)
 }, 20_000)
 
 afterAll(() => {
@@ -57,10 +74,36 @@ function logLines(): string[] {
   return readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean)
 }
 
+function readFixtureBodies(): Map<string, string> {
+  const r = spawnSync(
+    'bash',
+    [
+      '-c',
+      'while [ $# -gt 0 ]; do IFS= read -r -d "" c < "$1" || true; printf "%s\\0%s\\0" "$1" "$c"; shift; done',
+      'fixture-bodies',
+      ...INDEX.fixtures.map((entry) => entry.file),
+    ],
+    { cwd: FIXTURES_DIR, encoding: 'buffer', maxBuffer: 1 << 26 },
+  )
+  if (r.status !== 0) throw new Error(`fixture body read failed: ${r.stderr}`)
+  const bodies = new Map<string, string>()
+  let i = 0
+  const b = r.stdout
+  while (i < b.length) {
+    const z1 = b.indexOf(0, i)
+    const z2 = b.indexOf(0, z1 + 1)
+    bodies.set(b.subarray(i, z1).toString('utf8'), b.subarray(z1 + 1, z2).toString('utf8'))
+    i = z2 + 1
+  }
+  return bodies
+}
+
+const FIXTURE_BODIES = readFixtureBodies()
+
 describe('fixture index', () => {
   it('names only fixtures that exist', () => {
     for (const entry of INDEX.fixtures) {
-      expect(existsSync(join(ROOT, 'server', 'fixtures', entry.file)), entry.file).toBe(true)
+      expect(ON_DISK_FIXTURES.has(entry.file), entry.file).toBe(true)
     }
   })
 
@@ -70,9 +113,8 @@ describe('fixture index', () => {
   })
 
   it('holds no capturing-host home paths', () => {
-    for (const entry of INDEX.fixtures) {
-      const body = readFileSync(join(ROOT, 'server', 'fixtures', entry.file), 'utf8')
-      expect(body, entry.file).not.toMatch(/\/home\/[a-z]+\//)
+    for (const [file, body] of FIXTURE_BODIES) {
+      expect(body, file).not.toMatch(/\/home\/[a-z]+\//)
     }
   })
 })

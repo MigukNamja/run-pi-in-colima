@@ -113,12 +113,15 @@ export function listRunIds(runsDir) {
   return readdirSync(runsDir).filter((entry) => existsSync(runRecordPath(runsDir, entry)));
 }
 
+export function readRunRecords(runsDir) {
+  if (!existsSync(runsDir)) return [];
+  return readdirSync(runsDir)
+    .filter((entry) => existsSync(runRecordPath(runsDir, entry)))
+    .map((entry) => readRunRecord(runsDir, entry));
+}
+
 export function findRunByBranch(runsDir, branch) {
-  for (const id of listRunIds(runsDir)) {
-    const record = readRunRecord(runsDir, id);
-    if (record.branch === branch) return record;
-  }
-  return null;
+  return readRunRecords(runsDir).find((record) => record.branch === branch) ?? null;
 }
 
 export function claimBranch(runsDir, branch) {

@@ -139,18 +139,60 @@ const SPECIAL = [
   },
 ]
 
-async function serveStatic(req, res, pathname) {
-  if (!STATIC_ROOT) return false
+function headStatus(res, pathname) {
+  res.writeHead(byKey.has(`GET ${unscoped(pathname)}`) ? 200 : 404).end()
+}
+
+function specialRouteFor(req, pathname) {
+  return SPECIAL.find((rule) => rule.method === req.method && rule.pattern.test(pathname))
+}
+
+function mutationFallbackFor(req, path) {
+  if (req.method === 'GET') return null
+  return getByPath.get(path) ?? null
+}
+
+function unmatched(req, res, pathname) {
+  logUnmatched(`${req.method} ${pathname}`)
+  json(res, 404, { error: `stub: no fixture for ${req.method} ${pathname}` })
+}
+
+async function respondFixture(req, res, pathname) {
+  const special = specialRouteFor(req, pathname)
+  if (special) return special.handler(res)
+  const path = unscoped(pathname)
+  const exact = byKey.get(`${req.method} ${path}`)
+  if (exact) return serveFixture(res, exact)
+  const mirror = mutationFallbackFor(req, path)
+  if (!mirror) return unmatched(req, res, pathname)
+  logUnmatched(`${req.method} ${pathname} -> served GET representation (stub mutation fallback)`)
+  return serveFixture(res, mirror)
+}
+
+async function handleApi(req, res, pathname) {
+  if (req.method === 'HEAD') return headStatus(res, pathname)
+  return respondFixture(req, res, pathname)
+}
+
+function staticTargetFor(req, pathname) {
+  if (!STATIC_ROOT) return null
   const rel = pathname === '/' ? '/index.html' : pathname
   const full = normalize(join(STATIC_ROOT, rel))
-  if (!full.startsWith(STATIC_ROOT)) return false
-  let target = full
-  if (!existsSync(target)) {
-    const accept = String(req.headers.accept ?? '')
-    if (!accept.includes('text/html')) return false
-    target = join(STATIC_ROOT, 'index.html')
-    if (!existsSync(target)) return false
-  }
+  if (!full.startsWith(STATIC_ROOT)) return null
+  if (existsSync(full)) return full
+  const accept = String(req.headers.accept ?? '')
+  if (!accept.includes('text/html')) return null
+  return htmlFallbackTarget()
+}
+
+function htmlFallbackTarget() {
+  const fallback = join(STATIC_ROOT, 'index.html')
+  return existsSync(fallback) ? fallback : null
+}
+
+async function serveStatic(req, res, pathname) {
+  const target = staticTargetFor(req, pathname)
+  if (!target) return false
   const info = await stat(target)
   if (!info.isFile()) return false
   res.writeHead(200, { 'content-type': MIME[extname(target)] ?? 'application/octet-stream', 'content-length': info.size })
@@ -166,44 +208,10 @@ function unscoped(pathname) {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://stub.local')
-  const pathname = url.pathname
-
-  if (pathname.startsWith('/api/')) {
-    if (req.method === 'HEAD') {
-      const hit = byKey.get(`GET ${unscoped(pathname)}`)
-      res.writeHead(hit ? 200 : 404).end()
-      return
-    }
-    for (const rule of SPECIAL) {
-      if (rule.method === req.method && rule.pattern.test(pathname)) {
-        await rule.handler(res)
-        return
-      }
-    }
-    const path = unscoped(pathname)
-    const exact = byKey.get(`${req.method} ${path}`)
-    if (exact) {
-      await serveFixture(res, exact)
-      return
-    }
-    if (req.method !== 'GET') {
-      const mirror = getByPath.get(path)
-      if (mirror) {
-        logUnmatched(`${req.method} ${pathname} -> served GET representation (stub mutation fallback)`)
-        await serveFixture(res, mirror)
-        return
-      }
-    }
-    logUnmatched(`${req.method} ${pathname}`)
-    json(res, 404, { error: `stub: no fixture for ${req.method} ${pathname}` })
-    return
-  }
-
+  const { pathname } = new URL(req.url ?? '/', 'http://stub.local')
+  if (pathname.startsWith('/api/')) return handleApi(req, res, pathname)
   if (await serveStatic(req, res, pathname)) return
-
-  logUnmatched(`${req.method} ${pathname}`)
-  json(res, 404, { error: `stub: no fixture for ${req.method} ${pathname}` })
+  return unmatched(req, res, pathname)
 })
 
 server.on('upgrade', (req, socket) => {

@@ -110,6 +110,99 @@ export function captureSessionFile(worktreePath, targetFile) {
   return targetFile;
 }
 
+function settleExit(record, exitCode, sessionId, sessionCopy) {
+  return transitionRunRecord(record, exitCode === 0 ? "done" : "failed", {
+    exitCode,
+    exitReason: exitCode === 0 ? "pi exited 0" : `pi exited ${exitCode}`,
+    sessionId,
+    session: sessionCopy,
+  });
+}
+
+function agentLineSink(events, state) {
+  return (line) => {
+    events.append(line);
+    const id = extractSessionId(line);
+    if (id) state.sessionId = id;
+  };
+}
+
+async function runAgent({
+  record,
+  task,
+  runsDir,
+  repoRoot,
+  model,
+  branch,
+  runDir,
+  runId,
+  createdAt,
+  providerFactory,
+  createSandboxImpl,
+  now,
+  proxySummary,
+  events,
+}) {
+  const state = { record, sandbox: null, identity: null, exitCode: null, sessionId: null, failure: null };
+  try {
+    state.record = transitionRunRecord(state.record, "running", {
+      startedAt: now().toISOString(),
+      ...(proxySummary ? { proxy: proxySummary } : {}),
+    });
+    writeRunRecord(runsDir, state.record);
+    state.identity = await providerFactory({
+      runId,
+      task,
+      createdAt,
+      env: { PI_CODING_AGENT_SESSION_DIR: SESSION_DIR_IN_SANDBOX },
+    });
+    await ensureBranchExists(branch, repoRoot);
+    state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
+    state.record = { ...state.record, worktree: state.sandbox.worktreePath };
+    writeRunRecord(runsDir, state.record);
+    const result = await state.sandbox.exec(piPrintCommand(model), {
+      stdin: task,
+      onLine: agentLineSink(events, state),
+    });
+    state.exitCode = result.exitCode;
+    const sessionCopy = captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl"));
+    state.record = settleExit(state.record, state.exitCode, state.sessionId, sessionCopy);
+    writeRunRecord(runsDir, state.record);
+  } catch (e) {
+    state.failure = e;
+  }
+  return state;
+}
+
+function failRecord(runsDir, record, failure, exitCode, sessionId) {
+  if (["queued", "running"].includes(record.status)) {
+    record = transitionRunRecord(record, "failed", {
+      exitCode,
+      exitReason: String(failure?.message ?? failure).slice(0, 2000),
+      sessionId,
+    });
+  }
+  writeRunRecord(runsDir, record);
+  return record;
+}
+
+async function disposeSandbox({ sandbox, identity, close, runsDir, record, out }) {
+  if (close) {
+    try {
+      const closed = await sandbox.close();
+      if (closed?.preservedWorktreePath) {
+        record = { ...record, worktree: closed.preservedWorktreePath };
+      }
+    } catch (e) {
+      out.write(`close failed: ${e?.message ?? e}\n`);
+    }
+  } else if (identity?.stop) {
+    await identity.stop();
+  }
+  writeRunRecord(runsDir, record);
+  return record;
+}
+
 export async function runSpawn({
   task,
   runsDir,
@@ -134,74 +227,30 @@ export async function runSpawn({
   out.write(`events: ${eventsFile}\n`);
   const events = EventLog.open(eventsFile);
 
-  let sandbox = null;
-  let identity = null;
-  let sessionId = null;
-  let exitCode = null;
-  let failure = null;
-  try {
-    record = transitionRunRecord(record, "running", {
-      startedAt: now().toISOString(),
-      ...(proxySummary ? { proxy: proxySummary } : {}),
-    });
-    writeRunRecord(runsDir, record);
-    identity = await providerFactory({
-      runId,
-      task,
-      createdAt,
-      env: { PI_CODING_AGENT_SESSION_DIR: SESSION_DIR_IN_SANDBOX },
-    });
-    await ensureBranchExists(branch, repoRoot);
-    sandbox = await createSandboxImpl({ branch, sandbox: identity.provider, cwd: repoRoot });
-    record = { ...record, worktree: sandbox.worktreePath };
-    writeRunRecord(runsDir, record);
-    const result = await sandbox.exec(piPrintCommand(model), {
-      stdin: task,
-      onLine: (line) => {
-        events.append(line);
-        const id = extractSessionId(line);
-        if (id) sessionId = id;
-      },
-    });
-    exitCode = result.exitCode;
-    const sessionCopy = captureSessionFile(sandbox.worktreePath, join(runDir, "session.jsonl"));
-    record = transitionRunRecord(record, exitCode === 0 ? "done" : "failed", {
-      exitCode,
-      exitReason: exitCode === 0 ? "pi exited 0" : `pi exited ${exitCode}`,
-      sessionId,
-      session: sessionCopy,
-    });
-    writeRunRecord(runsDir, record);
-  } catch (e) {
-    failure = e;
-  }
-  if (failure) {
-    if (["queued", "running"].includes(record.status)) {
-      record = transitionRunRecord(record, "failed", {
-        exitCode,
-        exitReason: String(failure?.message ?? failure).slice(0, 2000),
-        sessionId,
-      });
-    }
-    writeRunRecord(runsDir, record);
-  }
-  if (sandbox) {
-    if (close) {
-      try {
-        const closed = await sandbox.close();
-        if (closed?.preservedWorktreePath) {
-          record = { ...record, worktree: closed.preservedWorktreePath };
-        }
-      } catch (e) {
-        out.write(`close failed: ${e?.message ?? e}\n`);
-      }
-    } else if (identity?.stop) {
-      await identity.stop();
-    }
-    writeRunRecord(runsDir, record);
+  const state = await runAgent({
+    record,
+    task,
+    runsDir,
+    repoRoot,
+    model,
+    branch,
+    runDir,
+    runId,
+    createdAt,
+    providerFactory,
+    createSandboxImpl,
+    now,
+    proxySummary,
+    events,
+  });
+  record = state.failure
+    ? failRecord(runsDir, state.record, state.failure, state.exitCode, state.sessionId)
+    : state.record;
+  if (state.sandbox) {
+    record = await disposeSandbox({ sandbox: state.sandbox, identity: state.identity, close, runsDir, record, out });
   }
   out.write(JSON.stringify(record, null, 2) + "\n");
-  return { record, failure };
+  return { record, failure: state.failure };
 }
 
 export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
@@ -220,86 +269,114 @@ export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
     );
 }
 
-export async function main(argv = process.argv.slice(2), deps = {}) {
-  const orchestratorDir = import.meta.dirname;
-  const repoRoot = deps.repoRoot ?? resolve(orchestratorDir, "..", "..");
-  const runsDir = deps.runsDir ?? join(orchestratorDir, ".runs");
-  const out = deps.out ?? process.stdout;
-  const err = deps.err ?? process.stderr;
-  let args;
+function spawnArgsOrUsage(argv, err) {
   try {
-    args = parseSpawnArgs(argv, {
+    return parseSpawnArgs(argv, {
       model: process.env.VITO_MODEL || DEFAULT_MODEL,
       image: process.env.VITO_IMAGE || DEFAULT_IMAGE,
       useProxy: true,
     });
   } catch (e) {
     err.write(`${e?.message ?? e}\n`);
-    return 2;
+    return null;
   }
-  const modelsJson = join(repoRoot, ".sandcastle", "models.json");
-  if (!existsSync(modelsJson)) {
-    err.write(
-      `ERROR: ${modelsJson} missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).\n`,
-    );
-    return 2;
-  }
+}
+
+function modelsJsonPath(repoRoot) {
+  return join(repoRoot, ".sandcastle", "models.json");
+}
+
+function missingModelsConfig(modelsJson, err) {
+  if (existsSync(modelsJson)) return false;
+  err.write(
+    `ERROR: ${modelsJson} missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).\n`,
+  );
+  return true;
+}
+
+function configMounts(repoRoot) {
+  const mounts = [
+    { hostPath: modelsJsonPath(repoRoot), sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true },
+  ];
   const advisorJson = join(repoRoot, ".sandcastle", "advisor.json");
-  const configMounts = () => {
-    const mounts = [
-      { hostPath: modelsJson, sandboxPath: "/home/agent/.sandcastle-config/models.json", readonly: true },
-    ];
-    if (existsSync(advisorJson)) {
-      mounts.push({ hostPath: advisorJson, sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true });
-    }
-    return mounts;
-  };
-  let proxy = null;
-  let result;
-  try {
-    if (args.useProxy) {
-      proxy = await (deps.startProxy ?? startCredProxy)({ storeDir: deps.storeDir });
-    }
-    result = await runSpawn({
-      task: args.task,
-      runsDir,
-      repoRoot,
-      model: args.model,
-      close: args.close,
-      providerFactory: makeProviderFactory({
-        imageName: args.image,
-        mounts: configMounts(),
-        proxy,
-        deps: deps.docker ?? {},
-      }),
-      proxySummary: proxySummaryOf(proxy),
-      createSandboxImpl: deps.createSandboxImpl,
-      now: deps.now,
-      out,
-    });
-  } catch (e) {
-    if (e instanceof BranchClaimError) {
-      err.write(`${e.message}\n`);
-      return 1;
-    }
-    if (e instanceof ProxyConfigError) {
-      err.write(`ERROR: ${e.message}\n`);
-      return 1;
-    }
-    throw e;
-  } finally {
-    if (proxy) {
-      try {
-        await proxy.teardown();
-      } catch (e) {
-        err.write(`proxy teardown failed: ${e?.message ?? e}\n`);
-      }
-    }
+  if (existsSync(advisorJson)) {
+    mounts.push({ hostPath: advisorJson, sandboxPath: "/home/agent/.sandcastle-config/advisor.json", readonly: true });
   }
+  return mounts;
+}
+
+async function startProxyIfRequested(args, deps) {
+  if (!args.useProxy) return null;
+  return (deps.startProxy ?? startCredProxy)({ storeDir: deps.storeDir });
+}
+
+function orchestrationExit(e, err) {
+  if (e instanceof BranchClaimError) {
+    err.write(`${e.message}\n`);
+    return 1;
+  }
+  if (e instanceof ProxyConfigError) {
+    err.write(`ERROR: ${e.message}\n`);
+    return 1;
+  }
+  throw e;
+}
+
+async function teardownProxy(proxy, err) {
+  if (!proxy) return;
+  try {
+    await proxy.teardown();
+  } catch (e) {
+    err.write(`proxy teardown failed: ${e?.message ?? e}\n`);
+  }
+}
+
+function reportRunResult(result, err) {
   if (result.record.status === "failed") {
     err.write(`run ${result.record.id} failed: ${result.record.exitReason}\n`);
   }
   return 0;
+}
+
+async function orchestrateSpawn(args, ctx) {
+  let proxy = null;
+  try {
+    proxy = await startProxyIfRequested(args, ctx.deps);
+    const result = await runSpawn({
+      task: args.task,
+      runsDir: ctx.runsDir,
+      repoRoot: ctx.repoRoot,
+      model: args.model,
+      close: args.close,
+      providerFactory: makeProviderFactory({
+        imageName: args.image,
+        mounts: configMounts(ctx.repoRoot),
+        proxy,
+        deps: ctx.deps.docker ?? {},
+      }),
+      proxySummary: proxySummaryOf(proxy),
+      createSandboxImpl: ctx.deps.createSandboxImpl,
+      now: ctx.deps.now,
+      out: ctx.out,
+    });
+    return reportRunResult(result, ctx.err);
+  } catch (e) {
+    return orchestrationExit(e, ctx.err);
+  } finally {
+    await teardownProxy(proxy, ctx.err);
+  }
+}
+
+export async function main(argv = process.argv.slice(2), deps = {}) {
+  const orchestratorDir = import.meta.dirname;
+  const repoRoot = deps.repoRoot ?? resolve(orchestratorDir, "..", "..");
+  const runsDir = deps.runsDir ?? join(orchestratorDir, ".runs");
+  const out = deps.out ?? process.stdout;
+  const err = deps.err ?? process.stderr;
+  const args = spawnArgsOrUsage(argv, err);
+  if (!args) return 2;
+  if (missingModelsConfig(modelsJsonPath(repoRoot), err)) return 2;
+  return orchestrateSpawn(args, { deps, repoRoot, runsDir, out, err });
 }
 
 const invokedDirectly =

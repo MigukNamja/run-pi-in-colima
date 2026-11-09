@@ -1,7 +1,7 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSandbox } from "@ai-hero/sandcastle";
@@ -94,16 +94,18 @@ function sink() {
 
 const FIXED_NOW = () => new Date("2026-11-08T18:15:30Z");
 
-test("a full run: record first, running before the agent, events captured, done after", async () => {
+let fullRunCache;
+async function fullRun() {
+  if (fullRunCache) return fullRunCache;
   const repo = initTempRepo();
   const runsDir = mkdtempSync(join(tmpdir(), "vito-runs-"));
   const runId = "20261108-181530-ab12";
-  let recordAtExec = null;
+  const observed = {};
   const handle = makeFakeHandle({
     onExec: (command, opts) => {
-      recordAtExec = JSON.parse(readFileSync(runRecordPath(runsDir, runId), "utf8"));
-      assert.equal(opts.stdin, "check the pumps");
-      assert.match(command, /^pi -p --mode json --model 'test\/model'$/);
+      observed.recordAtExec = JSON.parse(readFileSync(runRecordPath(runsDir, runId), "utf8"));
+      observed.stdin = opts.stdin;
+      observed.command = command;
     },
   });
   const stops = [];
@@ -120,7 +122,18 @@ test("a full run: record first, running before the agent, events captured, done 
     now: FIXED_NOW,
     out,
   });
+  fullRunCache = { repo, runsDir, runId, record, failure, observed, handle, stops, out };
+  return fullRunCache;
+}
 
+after(() => {
+  if (!fullRunCache) return;
+  rmSync(fullRunCache.repo, { recursive: true, force: true });
+  rmSync(fullRunCache.runsDir, { recursive: true, force: true });
+});
+
+test("a full run settles the record done with the run's identity and container", async () => {
+  const { record, failure, runId } = await fullRun();
   assert.equal(failure, null);
   assert.equal(record.id, runId);
   assert.equal(record.status, "done");
@@ -132,16 +145,32 @@ test("a full run: record first, running before the agent, events captured, done 
     "vito.task": "check the pumps",
     "vito.created-at": "2026-11-08T18:15:30.000Z",
   });
+});
+
+test("a full run records pi's exit: code, reason, session id and the terminal timestamps", async () => {
+  const { record } = await fullRun();
   assert.equal(record.exitCode, 0);
   assert.equal(record.exitReason, "pi exited 0");
   assert.equal(record.sessionId, "test-session");
   assert.equal(record.startedAt, "2026-11-08T18:15:30.000Z");
   assert.ok(record.closedAt);
+});
 
-  assert.equal(recordAtExec.status, "running");
-  assert.equal(recordAtExec.container.name, `vito-${runId}`);
-  assert.ok(recordAtExec.worktree, "worktree must be on the record before the agent starts");
+test("a full run: the record is running with its worktree and container before the agent starts", async () => {
+  const { observed, runId } = await fullRun();
+  assert.equal(observed.recordAtExec.status, "running");
+  assert.equal(observed.recordAtExec.container.name, `vito-${runId}`);
+  assert.ok(observed.recordAtExec.worktree, "worktree must be on the record before the agent starts");
+});
 
+test("a full run feeds the task to pi on stdin with the pinned command", async () => {
+  const { observed } = await fullRun();
+  assert.equal(observed.stdin, "check the pumps");
+  assert.match(observed.command, /^pi -p --mode json --model 'test\/model'$/);
+});
+
+test("a full run appends every pi line to the event log in order", async () => {
+  const { runsDir, runId } = await fullRun();
   const events = readEvents(join(runsDir, runId, "events.ndjson"));
   assert.deepEqual(
     events.map((e) => e.seq),
@@ -149,17 +178,26 @@ test("a full run: record first, running before the agent, events captured, done 
   );
   assert.equal(JSON.parse(events[0].line).type, "session");
   assert.equal(events[1].line, PI_LINES[1]);
+});
 
+test("a full run captures the newest pi session file next to the record", async () => {
+  const { record, runsDir, runId } = await fullRun();
   assert.equal(record.session, join(runsDir, runId, "session.jsonl"));
   assert.equal(readFileSync(record.session, "utf8"), PI_LINES.join("\n") + "\n");
+});
 
+test("a full run with --close preserves the worktree on the claimed branch and keeps the container", async () => {
+  const { record, handle, stops } = await fullRun();
   assert.match(record.worktree, /\.sandcastle[\/\\]worktrees[\/\\]vito-20261108-181530-ab12$/);
   assert.ok(existsSync(record.worktree), "close preserves the worktree when pi left session files");
   assert.ok(handle.calls.some((c) => c.close), "provider close must run before worktree disposition");
   assert.deepEqual(stops, [], "close: true means keep the container, so stop is not called");
   const checkedOut = execFileSync("git", ["-C", record.worktree, "rev-parse", "--abbrev-ref", "HEAD"]).toString().trim();
   assert.equal(checkedOut, record.branch);
+});
 
+test("a full run prints the record path and the final status, leaving no tmp residue", async () => {
+  const { out, runsDir, runId } = await fullRun();
   assert.ok(out.text.includes(`record: ${runRecordPath(runsDir, runId)}`));
   assert.ok(out.text.includes('"status": "done"'));
   assert.ok(existsSync(runRecordPath(runsDir, runId)));
