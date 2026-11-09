@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
+  dropForeignSignalHandlers,
   installCancelHandlers,
   makeAbort,
   parseSpawnArgs,
@@ -286,4 +288,88 @@ test("a cancel during an exec that never settles still closes the record cancell
   assert.ok(record.closedAt);
   assert.equal(calls.stop, 1, "the container is still stopped after an exec that never settles");
   assert.equal(readRunRecord(runsDir, runId).status, "cancelled");
+});
+
+test("the sandbox's own hard-exit SIGTERM handler is dropped so our cancel is the only path", () => {
+  const abort = makeAbort();
+  const foreign = () => process.exit(1);
+  const detach = installCancelHandlers(abort);
+  process.on("SIGTERM", foreign);
+  process.on("SIGINT", foreign);
+  try {
+    assert.ok(process.listeners("SIGTERM").includes(foreign));
+    assert.ok(process.listeners("SIGINT").includes(foreign));
+    assert.equal(dropForeignSignalHandlers(abort), 2);
+    assert.equal(process.listeners("SIGTERM").includes(foreign), false);
+    assert.equal(process.listeners("SIGINT").includes(foreign), false);
+    assert.ok(process.listeners("SIGTERM").includes(abort.signalHandler));
+    assert.ok(process.listeners("SIGINT").includes(abort.signalHandler));
+  } finally {
+    detach();
+    process.removeListener("SIGTERM", foreign);
+    process.removeListener("SIGINT", foreign);
+  }
+  assert.equal(dropForeignSignalHandlers(makeAbort()), 0);
+});
+
+const CHILD_SCRIPT = `
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { makeAbort, runSpawn } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, "..", "spawn-one.mjs")).href)};
+
+const [repo, runsDir, runId] = process.argv.slice(2);
+const abort = makeAbort();
+const providerFactory = async (input) => ({
+  provider: { tag: "bind-mount", name: "fake", env: {}, create: async () => ({}) },
+  containerName: "vito-" + input.runId,
+  labels: input,
+  stop: async () => {},
+});
+const createSandboxImpl = () => {
+  process.on("SIGTERM", () => {
+    console.log("vendored shutdown handler ran");
+    process.exit(1);
+  });
+  return { worktreePath: repo, branch: "vito/" + runId, exec: () => new Promise(() => {}), close: async () => {} };
+};
+const status = () => {
+  try {
+    return JSON.parse(readFileSync(join(runsDir, runId, "record.json"), "utf8")).status;
+  } catch {
+    return null;
+  }
+};
+const run = runSpawn({ task: "child task", runsDir, repoRoot: repo, providerFactory, createSandboxImpl, runId, abort });
+const keepAlive = setInterval(() => {}, 250);
+const ticker = setInterval(() => {
+  if (status() !== "running") return;
+  clearInterval(ticker);
+  process.kill(process.pid, "SIGTERM");
+}, 5);
+const { record } = await run;
+clearInterval(keepAlive);
+console.log("record " + record.status + " " + record.exitReason);
+`;
+
+test("a cancel survives a sandbox that hard-exits on SIGTERM, in a real child process", async () => {
+  const repo = initTempRepo();
+  const runsDir = mkdtempSync(join(tmpdir(), "vito-cancel-runs-"));
+  const runId = "20261109-120000-ca06";
+  const scriptDir = mkdtempSync(join(tmpdir(), "vito-cancel-child-"));
+  const script = join(scriptDir, "child.mjs");
+  writeFileSync(script, CHILD_SCRIPT);
+  const child = spawn(process.execPath, [script, repo, runsDir, runId], { stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += chunk));
+  child.stderr.on("data", (chunk) => (output += chunk));
+  const guard = setTimeout(() => child.kill("SIGKILL"), 10000);
+  const code = await new Promise((resolveCode) => child.on("exit", (exitCode, signal) => resolveCode(exitCode ?? signal)));
+  clearTimeout(guard);
+  assert.equal(code, 0, `child exited ${code}:\n${output}`);
+  assert.doesNotMatch(output, /vendored shutdown handler ran/);
+  assert.match(output, /record cancelled cancelled/);
+  const stored = readRunRecord(runsDir, runId);
+  assert.equal(stored.status, "cancelled");
+  assert.equal(stored.exitReason, "cancelled");
+  assert.ok(stored.closedAt);
 });

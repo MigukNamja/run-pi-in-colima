@@ -81,6 +81,8 @@ export function requestAbort(abort) {
   return true;
 }
 
+export const CANCEL_SIGNALS = ["SIGTERM", "SIGINT"];
+
 export function installCancelHandlers(abort, onRequest = null) {
   const handler = () => {
     if (!requestAbort(abort)) return;
@@ -89,12 +91,26 @@ export function installCancelHandlers(abort, onRequest = null) {
     } catch {}
     onRequest?.();
   };
-  process.on("SIGTERM", handler);
-  process.on("SIGINT", handler);
+  abort.signalHandler = handler;
+  for (const signal of CANCEL_SIGNALS) process.on(signal, handler);
   return () => {
-    process.removeListener("SIGTERM", handler);
-    process.removeListener("SIGINT", handler);
+    for (const signal of CANCEL_SIGNALS) process.removeListener(signal, handler);
+    if (abort.signalHandler === handler) abort.signalHandler = null;
   };
+}
+
+export function dropForeignSignalHandlers(abort) {
+  const own = abort?.signalHandler;
+  if (!own) return 0;
+  let dropped = 0;
+  for (const signal of CANCEL_SIGNALS) {
+    for (const listener of process.listeners(signal)) {
+      if (listener === own) continue;
+      process.removeListener(signal, listener);
+      dropped += 1;
+    }
+  }
+  return dropped;
 }
 
 function shellSingleQuote(s) {
@@ -230,6 +246,7 @@ async function runAgent({
     abort.stopSandbox = () => state.identity?.stop?.();
     await ensureBranchExists(branch, repoRoot);
     state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
+    dropForeignSignalHandlers(abort);
     state.record = { ...state.record, worktree: state.sandbox.worktreePath };
     writeRunRecord(runsDir, state.record);
     if (abort.requested) {
