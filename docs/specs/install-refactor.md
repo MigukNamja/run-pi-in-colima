@@ -2,7 +2,7 @@
 
 **Status:** Draft for sign-off — wayfinder map [#1](https://github.com/MigukNamja/run-pi-in-colima/issues/1), 2026-10-17 · amended 2026-10-18, issue #24 (single provisioning).
 **Scope:** decision-complete design for the build effort. This document changes no code.
-**Companions:** [ADR-0001](../adr/0001-two-coexisting-images.md) · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [ADR-0003](../adr/0003-pruned-stock-afk-posture.md) · [GLOSSARY.md](../../GLOSSARY.md)
+**Companions:** [ADR-0001](../adr/0001-two-coexisting-images.md) · [ADR-0002](../adr/0002-env-single-source-no-inheritance.md) · [ADR-0003](../adr/0003-afk-scaffold-posture.md) · [GLOSSARY.md](../../GLOSSARY.md)
 **Research:** branches `research/stock-sandcastle-anatomy`, `research/pi-substitution`, `research/qol-extensions`, `research/key-inventory` (tickets #2–#5).
 
 ## 1. Purpose
@@ -62,7 +62,7 @@ mv .sandcastle/Dockerfile .sandcastle/Dockerfile.afk   # check-first, idempotent
 5. security guard at the top of the file: `delete process.env.GREENPT_API_KEY; delete process.env.GH_TOKEN;`
 6. errored-turn exit guard after the `run()` call (#18, local mitigation for upstream #17): pi exits 0 even when the final model turn errored (`stopReason: "error"` — e.g. a 401 from a present-but-invalid key), so a run that did nothing would report success. The guard reads the captured session (`iterations[].sessionId` + the provider's `sessionStorage.readHostSession`), finds the LAST assistant message, and `process.exit(1)` when its `stopReason` is `"error"`. Wrapped in try/catch so it can never break a healthy run; removable once pi fixes print-mode exit semantics.
 
-**"Stock posture", precisely (ADR-0003):** the AFK scaffold is init output plus the enumerated pass — no other machinery. Every pass item is a stock sandcastle/pi option, each verified: `docker({imageName})` — `index.d.ts:505`; the `:<thinking>` model suffix — pi `docs/cli.md:65-70`; `maxIterations`/`branchStrategy` — stock `run()` options, and the exact trio is what the current `.sandcastle/main.mts` already runs in production.
+**Stock base, precisely (ADR-0003):** the AFK scaffold is init output plus the enumerated pass. Every pass item is a stock sandcastle/pi option, each verified: `docker({imageName})` — `index.d.ts:505`; the `:<thinking>` model suffix — pi `docs/cli.md:65-70`; `maxIterations`/`branchStrategy` — stock `run()` options, and the exact trio is what the current `.sandcastle/main.mts` already runs in production. Deviations from this base are permitted where a stock seam cannot serve the loop (the first: #508's sandbox setup hook), and each is bespoke code the repo maintains (ADR-0003, amended 2026-11-09).
 
 **Acceptance criterion (init re-run):** `init` must complete non-interactively with all flags passed — on a fresh repo *and* on re-runs over existing provisioning. The build effort verifies both; if `init` prompts or refuses on re-run, the installer detects existing provisioning and regenerates/repairs its own files without invoking `init` (the pass is deterministic over known file shapes).
 

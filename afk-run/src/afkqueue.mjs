@@ -10,6 +10,56 @@ const SUBJECT_SCAN_LIMIT = 500;
 const MERGE_BLOCKED_TAG = "afk:merge-blocked";
 const OUTBOX_FILE = (number) => `${number}.md`;
 const MERGE_BLOCKED_TITLE = "AFK cannot merge afk/staging to main";
+const SETUP_STATUS_FILE = "setup-status.txt";
+const SETUP_STATUS_SANDBOX_PATH = "/home/agent/outbox/setup-status.txt";
+const SETUP_INNER_SECONDS = 240;
+const SETUP_TIMEOUT_MS = 300_000;
+
+const sandboxSetupHooks = {
+  sandbox: {
+    onSandboxReady: [
+      {
+        command: [
+          `status=${SETUP_STATUS_SANDBOX_PATH}`,
+          "start=$(date +%s)",
+          `if timeout ${SETUP_INNER_SECONDS} npm ci --no-audit --no-fund --loglevel=error --fetch-retries=3 >/tmp/afk-setup-npm.log 2>&1; then`,
+          "  end=$(date +%s)",
+          '  line="ok in $((end - start))s"',
+          "else",
+          "  code=$?",
+          "  end=$(date +%s)",
+          '  if [ "$code" = 124 ]; then',
+          '    line="failed after $((end - start))s: install timed out"',
+          "  else",
+          '    cause=$(grep -a -e "npm error" /tmp/afk-setup-npm.log | grep -v -e "complete log" | tr -d "\\000-\\010\\013\\014\\016-\\037\\177" | tail -n 1 | cut -c 1-200)',
+          '    if [ -z "$cause" ]; then cause="npm ci exited $code"; fi',
+          '    line="failed after $((end - start))s: $cause"',
+          "  fi",
+          "fi",
+          'printf "%s" "$line" >"$status.tmp" && mv -f "$status.tmp" "$status"',
+          "exit 0",
+        ].join("\n"),
+        timeoutMs: SETUP_TIMEOUT_MS,
+      },
+    ],
+  },
+};
+
+function clearSetupStatus(outboxDir) {
+  rmSync(join(outboxDir, SETUP_STATUS_FILE), { force: true });
+}
+
+function setupStatusLine(outboxDir) {
+  let raw = null;
+  try {
+    raw = readFileSync(join(outboxDir, SETUP_STATUS_FILE), "utf8");
+  } catch {
+    raw = null;
+  }
+  if (raw !== null) rmSync(join(outboxDir, SETUP_STATUS_FILE), { force: true });
+  const line = raw === null ? "" : String(raw).split("\n", 1)[0].replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
+  return line ? `AFK setup: ${line}` : "AFK setup: status unavailable — the sandbox recorded no install outcome";
+}
 
 
 function gitOut(args, root) {
@@ -432,7 +482,7 @@ const SESSION_RULES = [
   "Session contract:",
   "- The ticket body and its comments are already embedded above; `gh` has no credential inside this sandbox, so never run it. Read the source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md` and `docs/agents/` instead.",
   "- Work EXACTLY the ticket in this context block. If it is unlandable (needs decisions or work only a human can make), commit nothing, write the explanation to the outbox note, print `AFK⏸ #<n> blocked` — the issue stays open and the launcher moves on.",
-  "- Implement small, verify (`npm test` green), then commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects.",
+  "- Implement small, verify (`npm test` green), then commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects. If `node_modules` is absent, read `/home/agent/outbox/setup-status.txt` for the provisioning outcome — a missing dependency tree is the environment, not your commit.",
   "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
   "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
   "- Print `AFK▶ #<n> <title>` (one line, nothing after the title) when you start; print `AFK✔` NEVER — closure is the launcher's, and its boundary banners render the close.",
@@ -856,7 +906,7 @@ function boundaryAfterSession(syncArgs) {
   return endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
 }
 
-async function runSession({ run, agent, sandbox, maxIterations, env, prompt }) {
+async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks }) {
   let runResult = null;
   let rejected = null;
   try {
@@ -867,6 +917,7 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt }) {
       branchStrategy: { type: "branch", branch: STAGING_BRANCH },
       env,
       prompt,
+      hooks,
     });
   } catch (err) {
     rejected = err;
@@ -882,6 +933,7 @@ export async function runQueue({
   maxIterations = 20,
   ghToken = "",
   env = {},
+  hooks = sandboxSetupHooks,
   gh = null,
   ghBin = "gh",
   maxTickets = parseMaxTickets(process.env.AFK_MAX_TICKETS),
@@ -914,6 +966,7 @@ export async function runQueue({
       const action = await nextAction({ state, maxTickets, gh: ghFn, root, errOut });
       if (action.mode === "stop") return stop(action.stopReason, action.exitCode);
       clearOutboxFor(action, outboxDir);
+      clearSetupStatus(outboxDir);
       const recent = strandedCommitsSinceLastBoundary(root);
       const prompt = composePrompt({
         mode: action.mode,
@@ -924,7 +977,8 @@ export async function runQueue({
         template: promptTemplate,
       });
 
-      const { runResult, rejected } = await runSession({ run, agent, sandbox, maxIterations, env, prompt });
+      const { runResult, rejected } = await runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks });
+      out.write(`${setupStatusLine(outboxDir)}\n`);
 
       const guard = await guardRun({
         rejected,
