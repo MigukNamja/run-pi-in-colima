@@ -176,19 +176,20 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
     const r = runPhase(repo);
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     const dc = dockerCalls(repo);
-    assert.equal(dc.length, 12, `expected freshness inspect + existence inspect + 7 probe runs + 4 stop-path calls (run/stop/inspect/rm, #225); got:\n${dc.join("\n")}`);
+    assert.equal(dc.length, 13, `expected freshness inspect + existence inspect + 8 probe runs + 4 stop-path calls (run/stop/inspect/rm, #225); got:\n${dc.join("\n")}`);
     assert.match(dc[0], /^docker image inspect /, "1. freshness inspect");
     assert.match(dc[1], /^docker image inspect /, "2. post-build existence inspect");
     assert.match(dc[2], /^docker run --rm --entrypoint sh .*sandcastle-entrypoint\.sh/, "3. wrapper/permission probe");
     assert.match(dc[3], /^docker run --rm --entrypoint pi .*--version/, "4. pi --version probe");
     assert.match(dc[4], /^docker run --rm --entrypoint sh .*\.sandcastle-config/, "5. writability probe");
-    assert.match(dc[5], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "6. extensions + tools probe");
-    assert.match(dc[6], /^docker run --rm --entrypoint sh .*ts-trial/, "7. tailscale binaries + double-start guard probe (#219)");
-    assert.match(dc[7], /^docker run -d --name sandcastle-hold-probe/, "8. stop-path probe: real ENTRYPOINT+CMD, detached (#225)");
-    assert.match(dc[8], /^docker stop sandcastle-hold-probe/, "9. stop-path probe: docker stop (the TERM the holder must trap)");
-    assert.match(dc[9], /^docker inspect --format/, "10. stop-path probe: exit-code read (0 = trap fired; 137 = broken)");
-    assert.match(dc[10], /^docker rm sandcastle-hold-probe/, "11. stop-path probe: cleanup");
-    assert.match(dc[11], /^docker run --rm --entrypoint pi .* list/, "12. pi list probe");
+    assert.match(dc[5], /^docker run --rm --entrypoint sh .*gitleaks version/, "6. gitleaks presence + pinned-version probe (#497)");
+    assert.match(dc[6], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "7. extensions + tools probe");
+    assert.match(dc[7], /^docker run --rm --entrypoint sh .*ts-trial/, "8. tailscale binaries + double-start guard probe (#219)");
+    assert.match(dc[8], /^docker run -d --name sandcastle-hold-probe/, "9. stop-path probe: real ENTRYPOINT+CMD, detached (#225)");
+    assert.match(dc[9], /^docker stop sandcastle-hold-probe/, "10. stop-path probe: docker stop (the TERM the holder must trap)");
+    assert.match(dc[10], /^docker inspect --format/, "11. stop-path probe: exit-code read (0 = trap fired; 137 = broken)");
+    assert.match(dc[11], /^docker rm sandcastle-hold-probe/, "12. stop-path probe: cleanup");
+    assert.match(dc[12], /^docker run --rm --entrypoint pi .* list/, "13. pi list probe");
     assert.equal(npxCalls(repo).length, 1, "exactly one build");
     assert.ok(!npxCalls(repo)[0].includes("--dockerfile"), "the installer builds the default .sandcastle/ context — the rendered Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative, and --dockerfile would flip the context to the repo root (#283's regression)");
     assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/, "the tag must stay explicit through image_ensure");
@@ -199,6 +200,7 @@ test("stale hash with fresh pi-state: plain rebuild, then probes in the document
       "entrypoint wrapper present, pi config dir writable, config not baked.",
       "pi runs inside the image as your UID.",
       "pi config dir is writable by the runtime user.",
+      "gitleaks 8.30.1 verified in image (agent commits need no install).",
       "extensions verified in image",
       "tailscale verified in image (binaries + pidfile-guarded single daemon).",
       "stop-path teardown verified in image (CMD holder traps SIGTERM, exits clean).",
@@ -227,7 +229,7 @@ test("pi-state drift forces the cache-defeating rebuild before the build (#153)"
     assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
     const dc = dockerCalls(repo);
     assert.match(r.stdout, /Host pi state changed since the last build — forcing a cache-defeating rebuild \(#153\)/);
-    assert.equal(dc.length, 16, `forced path docker calls:\n${dc.join("\n")}`);
+    assert.equal(dc.length, 17, `forced path docker calls:\n${dc.join("\n")}`);
     assert.match(dc[0], /^docker image inspect sandcastle:c4fixture$/, "1. freshness inspect (hash stale)");
     assert.match(dc[1], /^docker image inspect --format/, "2. old image ID");
     assert.match(dc[2], /^docker rmi -f /, "3. cache defeat: rmi -f");

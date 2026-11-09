@@ -216,7 +216,7 @@ render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
   "NPM_EXTENSIONS=$NPM_LIST" \
   "PI_CLI_PKG=$(pimirror_cli_pkg)" \
   "PROVIDER_KEY_NAMES=${PK_REQUIRED_LIST:-}" \
-  $(seam_dockerfile_render_values) \
+  "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args "$SCRIPT_DIR/lib/tpl/ghfetch.sh.tpl")" $(seam_dockerfile_render_values) \
   || die "template render failed: $DF (bin/lib/tpl/Dockerfile.tpl missing or corrupt?)"
 pimirror_stamp_append "$DF" Dockerfile.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE"
 

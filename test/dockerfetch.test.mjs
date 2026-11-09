@@ -8,11 +8,20 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const TPL = join(repoRoot, "bin", "lib", "tpl", "Dockerfile.tpl");
+const TPL_DIR = join(repoRoot, "bin", "lib", "tpl");
+const TPL = join(TPL_DIR, "Dockerfile.tpl");
+const TPL_AFK = join(TPL_DIR, "Dockerfile.afk.tpl");
+const HELPER_TPL = join(TPL_DIR, "ghfetch.sh.tpl");
+const RENDER = join(repoRoot, "bin", "lib", "render.sh");
+const IMAGEBUILD = join(repoRoot, "bin", "lib", "imagebuild.sh");
+const SEAM = join(repoRoot, "bin", "lib", "seamcontract.sh");
+const GITLEAKS_VERSION = "8.30.1";
 
 const FD_PIN_AARCH64 = "d76c4317f7d5dba69f8a2a15856c90c777e7f0dd4e85f0de8c76de6992c374d4";
 const FD_PIN_X86_64 = "761c72dc8e120d85b22292063be8a796e2eeb20eb3e4f38b8fa2343ccf3514a7";
-const GHFETCH_REDIRECT = '> "$STAGE/ghfetch.sh"; \\';
+const GL_PIN_AARCH64 = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
+const GL_PIN_X86_64 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb";
+const GHFETCH_REDIRECT = '> /usr/local/bin/ghfetch; \\';
 
 const STUB_CURL = `#!/bin/sh
 set -u
@@ -116,58 +125,98 @@ fi
 exit "$status"
 `;
 
-function tplLines() {
-  return readFileSync(TPL, "utf8").split("\n");
+function renderDockerfile(tpl) {
+  const dir = mkdtempSync(join(tmpdir(), "dockerfetch-render-"));
+  const dst = join(dir, "Dockerfile");
+  try {
+    const r = spawnSync("bash", ["-c", [
+      "set -euo pipefail",
+      `source ${JSON.stringify(RENDER)}`,
+      `source ${JSON.stringify(IMAGEBUILD)}`,
+      `source ${JSON.stringify(SEAM)}`,
+      `render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "NPM_EXTENSIONS=\\"synthetic-pkg@1.0.0\\" " "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "PROVIDER_KEY_NAMES=GREENPT_API_KEY" "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args ${JSON.stringify(HELPER_TPL)})" $(seam_dockerfile_render_values)`,
+    ].join("\n")], { encoding: "utf8" });
+    assert.equal(r.status, 0, `render of ${tpl} failed: ${r.stderr}`);
+    return readFileSync(dst, "utf8");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
-function ghfetchAnchor(lines = tplLines()) {
-  const anchor = lines.findIndex((l) => l.includes(GHFETCH_REDIRECT));
-  assert.ok(anchor !== -1, "the ghfetch printf redirect is missing from Dockerfile.tpl");
-  return anchor;
-}
+const renderedTui = () => renderDockerfile(TPL);
+const renderedAfk = () => renderDockerfile(TPL_AFK);
 
 function extractHelper() {
-  const lines = tplLines();
-  const anchor = ghfetchAnchor(lines);
+  return readFileSync(HELPER_TPL, "utf8");
+}
+
+function bakedHelper(text) {
+  const lines = text.split("\n");
+  const anchor = lines.findIndex((l) => l.includes(GHFETCH_REDIRECT));
+  assert.ok(anchor !== -1, "the ghfetch printf redirect is missing from the rendered Dockerfile");
   let start = -1;
   for (let i = anchor; i >= 0; i--) {
     if (lines[i].trim() === "printf '%s\\n' \\") { start = i; break; }
     if (lines[i].startsWith("RUN ")) break;
   }
-  assert.ok(start !== -1 && start < anchor, "the ghfetch printf block must sit inside the tool-baking RUN step");
+  assert.ok(start !== -1 && start < anchor, "the ghfetch printf block must sit inside its RUN step");
   const args = [];
   for (const raw of lines.slice(start + 1, anchor)) {
     const s = raw.trim();
     assert.ok(s.endsWith(" \\"), `printf arg line lacks its continuation: ${raw}`);
     const tok = s.slice(0, -1).trim();
     assert.ok(tok.startsWith("'") && tok.endsWith("'"), `printf arg is not a single-quoted token: ${raw}`);
-    assert.ok(!tok.slice(1, -1).includes("'"), `token carries an inner single quote — extraction would mis-reconstruct it: ${raw}`);
+    assert.ok(!tok.slice(1, -1).includes("'"), `token carries an inner single quote — the helper must stay single-quote free: ${raw}`);
     args.push(tok.slice(1, -1));
   }
   return args.join("\n") + "\n";
 }
 
-function extractStep() {
-  const lines = tplLines();
-  const anchor = ghfetchAnchor(lines);
+function stepStartingAt(lines, anchor) {
   let start = -1;
   for (let i = anchor; i >= 0; i--) {
     if (lines[i].startsWith("RUN ")) { start = i; break; }
   }
-  assert.ok(start !== -1 && start < anchor, "the ghfetch block must live inside a RUN step");
+  assert.ok(start !== -1 && start < anchor, "the fragment must live inside a RUN step");
   let end = start;
   while (end + 1 < lines.length && lines[end].endsWith(" \\")) end++;
   return lines.slice(start, end + 1).map((l) => (l.startsWith("RUN ") ? l.slice(4) : l)).join("\n");
+}
+
+function extractStep() {
+  const lines = renderedTui().split("\n");
+  const anchor = lines.findIndex((l) => l.includes("FD_SHA256="));
+  assert.ok(anchor !== -1, "the tool-baking step (FD_SHA256 pins) is missing from Dockerfile.tpl");
+  return stepStartingAt(lines, anchor);
+}
+
+function extractGitleaksStep(text = renderedTui()) {
+  const lines = text.split("\n");
+  const anchor = lines.findIndex((l) => l.includes(`GL_VERSION=${GITLEAKS_VERSION}`));
+  assert.ok(anchor !== -1, "the gitleaks step (GL_VERSION pin) is missing from the Dockerfile");
+  return stepStartingAt(lines, anchor);
 }
 
 function specializeStep(stage, { fdPin = null } = {}) {
   let frag = extractStep();
   frag = frag.replace("BIN=/home/agent/.pi/agent/bin", () => `BIN=${join(stage, "bin")}`);
   frag = frag.replace("STAGE=/tmp", () => `STAGE=${stage}`);
+  frag = frag.replaceAll("/usr/local/bin/", () => `${join(stage, "bin")}/`);
   if (fdPin) {
     frag = frag.replace(FD_PIN_AARCH64, () => fdPin).replace(FD_PIN_X86_64, () => fdPin);
   }
-  return frag;
+  return `mkdir -p ${JSON.stringify(join(stage, "bin"))}\n${frag}`;
+}
+
+function specializeGitleaks(stage, { pin = null, text = renderedTui() } = {}) {
+  let frag = extractGitleaksStep(text);
+  frag = frag.replaceAll("/tmp/", () => `${join(stage, "tmp")}/`);
+  frag = frag.replaceAll("-C /tmp ", () => `-C ${join(stage, "tmp")} `);
+  frag = frag.replaceAll("/usr/local/bin/", () => `${join(stage, "bin")}/`);
+  if (pin) {
+    frag = frag.replace(GL_PIN_AARCH64, () => pin).replace(GL_PIN_X86_64, () => pin);
+  }
+  return `mkdir -p ${JSON.stringify(join(stage, "bin"))} ${JSON.stringify(join(stage, "tmp"))}\n${frag}`;
 }
 
 function hostArch() {
@@ -182,7 +231,7 @@ function hasRealSha256sum() {
 
 const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
-function makeFixture(t, { rgSha = "honest", uvSha = "honest" } = {}) {
+function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = "v8.30.1" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dockerfetch-"));
   const stage = join(dir, "stage");
   const payloads = join(dir, "payloads");
@@ -194,8 +243,13 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest" } = {}) {
 
   writeFileSync(join(stubBin, "curl"), STUB_CURL);
   writeFileSync(join(stubBin, "sleep"), "#!/bin/sh\nexit 0\n");
+  writeFileSync(join(stubBin, "uname"), '#!/bin/sh\nif [ -n "${STUB_UNAME_ARCH:-}" ]; then printf \'%s\\n\' "$STUB_UNAME_ARCH"; exit 0; fi\nexec /usr/bin/uname "$@"\n');
   chmodSync(join(stubBin, "curl"), 0o755);
   chmodSync(join(stubBin, "sleep"), 0o755);
+  chmodSync(join(stubBin, "uname"), 0o755);
+  mkdirSync(join(stage, "bin"), { recursive: true });
+  writeFileSync(join(stage, "bin", "ghfetch"), extractHelper());
+  chmodSync(join(stage, "bin", "ghfetch"), 0o755);
   if (!hasRealSha256sum()) {
     writeFileSync(join(stubBin, "sha256sum"), SHA256SUM_SHIM);
     chmodSync(join(stubBin, "sha256sum"), 0o755);
@@ -214,6 +268,13 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest" } = {}) {
   const fdTar = payload(`fd-v10.5.0-${arch}-unknown-linux-musl`, "fd", "#!/bin/sh\necho fd-test-binary\n");
   const rgTar = payload(`ripgrep-15.2.0-${arch}-unknown-linux-musl`, "rg", "#!/bin/sh\necho rg-test-binary\n");
   const uvTar = payload(`uv-${arch}-unknown-linux-musl`, "uv", "#!/bin/sh\necho uv-test-binary\n");
+  const glDir = join(dir, "tarbuild", "gitleaks-flat");
+  mkdirSync(glDir, { recursive: true });
+  writeFileSync(join(glDir, "gitleaks"), `#!/bin/sh\nprintf '%s\\n' '${gitleaksVersion}'\n`);
+  const glAsset = `gitleaks_${GITLEAKS_VERSION}_linux_${arch === "x86_64" ? "x64" : "arm64"}.tar.gz`;
+  const glTar = join(payloads, glAsset);
+  const glTarR = spawnSync("tar", ["czf", glTar, "-C", glDir, "gitleaks"]);
+  assert.equal(glTarR.status, 0, `tar czf ${glAsset} failed: ${glTarR.stderr}`);
 
   const rgShaName = `ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz.sha256`;
   const uvShaName = `uv-${arch}-unknown-linux-musl.tar.gz.sha256`;
@@ -235,6 +296,7 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest" } = {}) {
   addAsset(rgShaName, rgShaFile);
   addAsset(`uv-${arch}-unknown-linux-musl.tar.gz`, uvTar);
   addAsset(uvShaName, uvShaFile);
+  addAsset(glAsset, glTar);
   writeFileSync(join(dir, "release.json"), JSON.stringify({ assets }));
 
   const log = join(dir, "curl.log");
@@ -273,7 +335,7 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest" } = {}) {
       },
     });
   };
-  return { dir, stage, payloads, stubBin, bin: join(stage, "bin"), log, arch, tarballs: { fd: fdTar, rg: rgTar, uv: uvTar }, run, runHelper };
+  return { dir, stage, payloads, stubBin, bin: join(stage, "bin"), log, arch, tarballs: { fd: fdTar, rg: rgTar, uv: uvTar, gitleaks: glTar }, run, runHelper };
 }
 
 function assertInstalls(fx, which) {
@@ -340,7 +402,7 @@ test("fd carries the triaged per-arch digest pins, passed to the helper's verifi
   assert.match(frag, /x86_64\) FD_SHA256=761c72dc8e120d85b22292063be8a796e2eeb20eb3e4f38b8fa2343ccf3514a7 ;;/);
   assert.match(frag, /aarch64\) FD_SHA256=d76c4317f7d5dba69f8a2a15856c90c777e7f0dd4e85f0de8c76de6992c374d4 ;;/);
   assert.match(frag, /\[ -n "\$FD_SHA256" \] \|\| /, "a missing pin must fail the build, never skip verification");
-  assert.match(frag, /"\$STAGE\/ghfetch\.sh" sharkdp\/fd v10\.5\.0 "[^"]+" "[^"]+" "\$FD_SHA256";/, "the fd pin must reach the helper's sha256 argument");
+  assert.match(frag, /ghfetch sharkdp\/fd v10\.5\.0 "[^"]+" "[^"]+" "\$FD_SHA256";/, "the fd pin must reach the helper's sha256 argument");
 });
 
 test("ripgrep/uv checksums verify as standalone set -e statements — the AND-OR-list bug stays dead", () => {
@@ -452,4 +514,67 @@ test("the helper refuses a wrong argument count instead of guessing", (t) => {
   const r = fx.runHelper(["sharkdp/fd", "v10.5.0", "asset-only-three"]);
   assert.equal(r.status, 2, "usage refusal exits 2");
   assert.match(r.stderr, /usage: ghfetch /);
+});
+
+test("the ghfetch helper has ONE source and both Dockerfiles bake it byte-identically (#497)", (t) => {
+  assertParsedAsPosixSh(t, extractHelper(), "ghfetch.sh");
+  assert.equal(bakedHelper(renderedTui()), extractHelper(), "the interactive Dockerfile must bake bin/lib/tpl/ghfetch.sh.tpl verbatim — a divergence would ship a different helper than the suite tests");
+  assert.equal(bakedHelper(renderedAfk()), extractHelper(), "the AFK Dockerfile must bake the same helper, so a fresh sandbox commits without downloading anything");
+});
+
+test("the gitleaks layer installs the pinned release, verifies the digest and asserts the version (#497)", (t) => {
+  const fx = makeFixture(t);
+  const frag = specializeGitleaks(fx.stage, { pin: sha256(fx.tarballs.gitleaks) });
+  const { r } = fx.run(frag);
+  assert.equal(r.status, 0, `the gitleaks step must install the pinned release: ${r.stderr}`);
+  const gl = join(fx.bin, "gitleaks");
+  assert.ok(existsSync(gl), "BIN/gitleaks must be installed");
+  const out = spawnSync(gl, ["version"], { encoding: "utf8", timeout: 30000 });
+  assert.equal(out.status, 0, "the installed gitleaks must be executable");
+  assert.match(out.stdout, /v8\.30\.1/, "the installed binary must be the served payload's bytes");
+  assert.equal(existsSync(join(fx.stage, "tmp", "gitleaks.tgz")), false, "the tarball must be cleaned up");
+  assert.equal(existsSync(join(fx.stage, "tmp", "gitleaks")), false, "the extracted binary must be cleaned up");
+});
+
+test("a gitleaks tarball whose digest misses the pin fails the build and is never installed (#497)", (t) => {
+  const fx = makeFixture(t);
+  const frag = specializeGitleaks(fx.stage, { pin: "0".repeat(64) });
+  const { r } = fx.run(frag);
+  assert.notEqual(r.status, 0, "a digest mismatch must fail the build");
+  assert.match(r.stderr, /sha256 mismatch for gitleaks_8\.30\.1_linux_/, "the mismatch message must name the asset");
+  assert.equal(existsSync(join(fx.bin, "gitleaks")), false, "the mismatched tarball must never be installed");
+});
+
+test("a gitleaks binary that reports the wrong version fails the build (#497)", (t) => {
+  const fx = makeFixture(t, { gitleaksVersion: "v9.9.9" });
+  const frag = specializeGitleaks(fx.stage, { pin: sha256(fx.tarballs.gitleaks) });
+  const { r } = fx.run(frag);
+  assert.notEqual(r.status, 0, "a version outside the pin must fail the build");
+  assert.match(r.stderr, /gitleaks version mismatch: expected 8\.30\.1, got v9\.9\.9/, "the message must name both versions");
+});
+
+test("an unsupported architecture fails the gitleaks install loudly, never silently (#497)", (t) => {
+  const fx = makeFixture(t);
+  const frag = specializeGitleaks(fx.stage);
+  const { r } = fx.run(frag, { STUB_UNAME_ARCH: "mips" });
+  assert.notEqual(r.status, 0, "an unknown arch must fail the build");
+  assert.match(r.stderr, /unsupported architecture for the gitleaks install: mips/, "the message must name the arch so the failure is actionable");
+  assert.equal(existsSync(join(fx.bin, "gitleaks")), false, "nothing is installed on an unsupported arch");
+});
+
+test("the gitleaks install rides the helper's API fallback when the release URL flaps (#497)", (t) => {
+  const fx = makeFixture(t);
+  const frag = specializeGitleaks(fx.stage, { pin: sha256(fx.tarballs.gitleaks) });
+  const { r } = fx.run(frag, { STUB_DIRECT_DEAD: "1" });
+  assert.equal(r.status, 0, `the API fallback must complete the gitleaks install: ${r.stderr}`);
+  assert.ok(existsSync(join(fx.bin, "gitleaks")), "the fallback serves the same pinned bytes");
+});
+
+test("the gitleaks step is the FIRST consumer in both Dockerfiles — a commit-time install needs no network (#497)", () => {
+  for (const [name, text] of [["Dockerfile.tpl", renderedTui()], ["Dockerfile.afk.tpl", renderedAfk()]]) {
+    const step = extractGitleaksStep(text);
+    assert.match(step, /GL_SHA256="?[0-9a-f]{64}/, `${name}: the digest must be baked, never fetched`);
+    assert.match(step, /gitleaks version/, `${name}: the step must prove the binary runs`);
+    assert.match(step, /gitleaks_\$\{GL_VERSION\}_linux_\$\{GL_ARCH\}\.tar\.gz/, `${name}: the asset name is built from the pinned version, never a hard-coded file`);
+  }
 });

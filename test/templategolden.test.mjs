@@ -80,6 +80,20 @@ function livePinValues() {
   return { cli: lines[0], list: lines[1] };
 }
 
+function ghfetchValues() {
+  const r = spawnSync(
+    "bash",
+    ["-c", [
+      "set -euo pipefail",
+      `source ${JSON.stringify(RENDER)}`,
+      `printf '%s\\0' "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args ${JSON.stringify(join(TPL_DIR, "ghfetch.sh.tpl"))})"`,
+    ].join("\n")],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `ghfetch render-value probe failed: ${r.stderr}`);
+  return r.stdout.split("\0").filter(Boolean);
+}
+
 function render(tpl, values = []) {
   const dir = mkdtempSync(join(tmpdir(), "golden-"));
   const dst = join(dir, "rendered");
@@ -186,7 +200,7 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
 });
 
 test("Dockerfile.afk renders byte-identical to the frozen golden (#127, synthetic pin — determinism)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...seamValues("seam_dockerfile_render_values")]);
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...seamValues("seam_dockerfile_render_values"), ...ghfetchValues()]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
   } finally {
@@ -197,7 +211,7 @@ test("Dockerfile.afk renders byte-identical to the frozen golden (#127, syntheti
 test("Dockerfile.afk tracks the live provisioned copy through the real host pin (freshness)", () => {
   const live = join(LIVE, "Dockerfile.afk");
   const { cli } = livePinValues();
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`, ...seamValues("seam_dockerfile_render_values")]);
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${cli}`, ...seamValues("seam_dockerfile_render_values"), ...ghfetchValues()]);
   try {
     assert.ok(
       !existsSync(live) || Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(readFileSync(live)),
@@ -214,6 +228,7 @@ test("Dockerfile renders byte-identical to the frozen golden (synthetic pins —
     `PI_CLI_PKG=${PINNED_CLI}`,
     `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
     ...seamValues("seam_dockerfile_render_values"),
+    ...ghfetchValues(),
   ]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
@@ -230,6 +245,7 @@ test("Dockerfile tracks the live provisioned copy through the real host pins (fr
     `PI_CLI_PKG=${cli}`,
     `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
     ...seamValues("seam_dockerfile_render_values"),
+    ...ghfetchValues(),
   ]);
   try {
     assert.ok(

@@ -180,6 +180,30 @@ test("the pin agrees with the install hint the local gate prints", () => {
   assert.ok(hook.includes(sha), ".githooks/pre-commit must carry the same sha256 as CI");
 });
 
+test("both Dockerfiles bake the same gitleaks pin CI installs and the hook hint carries (#497 cross-pin)", () => {
+  const action = readFileSync(ACTION, "utf8");
+  const version = action.match(/gitleaks_(\d+\.\d+\.\d+)_linux_x64/)?.[1];
+  const x64Sha = action.match(/\b([0-9a-f]{64})\b/)?.[1];
+  assert.ok(version && x64Sha, "the action must pin the x64 version and digest");
+  const arm64Sha = readFileSync(HOOK, "utf8").match(/gitleaks_\d+\.\d+\.\d+_linux_arm64\.tar\.gz[\s\S]{0,400}?\b([0-9a-f]{64})\b/)?.[1];
+  assert.ok(arm64Sha, "the hook must carry the arm64 digest");
+  for (const [name, sha] of [["x64", x64Sha], ["arm64", arm64Sha]]) {
+    assert.match(sha, /^[0-9a-f]{64}$/, `${name}: the reference digest must be 64 hex chars`);
+  }
+  const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  assert.match(imagebuild, new RegExp(`GITLEAKS_VERSION=${version.replace(/\./g, "\\.")}`), "the smoke's expected version must track the pin");
+  for (const tpl of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
+    const text = readFileSync(join(ROOT, "bin", "lib", "tpl", tpl), "utf8");
+    assert.match(text, new RegExp(`GL_VERSION=${version.replace(/\./g, "\\.")};`), `${tpl} must bake gitleaks ${version} — the container's first commit must not need a download`);
+    assert.match(text, /x86_64\) GL_ARCH=x64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the x64 digest`);
+    assert.match(text, /aarch64\|arm64\) GL_ARCH=arm64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the arm64 digest (the sandbox host is arm64)`);
+    assert.ok(text.includes(x64Sha), `${tpl} x64 digest must equal the action's — one pin, not two`);
+    assert.ok(text.includes(arm64Sha), `${tpl} arm64 digest must equal the hook hint's`);
+    assert.match(text, /gitleaks version/, `${tpl} must assert the installed binary runs at the pinned version`);
+    assert.match(text, /\*\) echo "unsupported architecture for the gitleaks install: \$\(uname -m\)" >&2; exit 1/, `${tpl} must refuse an unknown arch loudly, never install an unpinned binary`);
+  }
+});
+
 const ARM64_ASSET = "gitleaks_8.30.1_linux_arm64.tar.gz";
 const ARM64_SHA = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
 

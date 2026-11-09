@@ -2,6 +2,8 @@
 IMAGEBUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$IMAGEBUILD_DIR/pimirror.sh" || return 1
 
+GITLEAKS_VERSION=8.30.1
+
 image_tag_from_runner() {
   sed -nE 's/.*imageName:[[:space:]]*"([^"]+)".*/\1/p' "$1" | head -n 1
 }
@@ -62,17 +64,18 @@ image_build_maybe_forced() {
 image_smoke_afk() {
   local img="$1"
   printf '==> Smoke test: gh + perms + entrypoint + git credential inside %s ...\n' "$img"
-  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent "$img" -c '
+  docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e GITLEAKS_EXPECT="$GITLEAKS_VERSION" "$img" -c '
     gh --version >/dev/null 2>&1 || exit 2
     test -x /usr/local/bin/sandcastle-entrypoint.sh || exit 4
     test -w /home/agent/.pi/agent && test ! -e /home/agent/.pi/agent/models.json && test -w /home/agent/.sandcastle-config || exit 3
     pi --version >/dev/null 2>&1 || echo "WARNING: pi --version failed in the image" >&2
+    case "$(gitleaks version 2>&1)" in "v$GITLEAKS_EXPECT"|"$GITLEAKS_EXPECT") ;; *) exit 6 ;; esac
     printf "protocol=https\nhost=github.com\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -qx "password=smoke-dummy" || exit 5
     printf "protocol=https\nhost=evil.example\n\n" | GH_TOKEN=smoke-dummy git-credential-sandcastle get | grep -q . && exit 5
     git config --system --get credential.helper | grep -qx sandcastle || exit 5
     git config --system --get-regexp "^url\\..*insteadof$" | grep -q "https://github.com/" || exit 5
-  ' || { printf 'ERROR: smoke test failed in %s (gh=2, perms=3, entrypoint=4, git credential=5) — inspect: docker run --rm --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
-  printf '==> smoke test passed (gh present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired).\n'
+  ' || { printf 'ERROR: smoke test failed in %s (gh=2, perms=3, entrypoint=4, git credential=5, gitleaks=6) — inspect: docker run --rm --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
+  printf '==> smoke test passed (gh present, gitleaks pinned version present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired).\n'
 }
 
 image_ensure() {

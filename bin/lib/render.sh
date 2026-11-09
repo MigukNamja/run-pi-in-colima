@@ -28,6 +28,16 @@ render_template() {
   printf '%s' "$out" > "$dst"
 }
 
+render_ghfetch_args() {
+  local src="$1" line out=""
+  [[ -f "$src" ]] || { printf 'ERROR: ghfetch source not found: %s\n' "$src" >&2; return 1; }
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line//\'/\'\\\'\'}"
+    out+="      '$line' \\"$'\n'
+  done < "$src"
+  printf '%s' "$out"
+}
+
 render_entrypoint() {
   local tpl_dir
   tpl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tpl"

@@ -184,7 +184,7 @@ test("#167 tui launcher-owned refusal exits 1 (tui.mts missing — bin/tui.sh's 
 });
 
 
-test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (gh=2 perms=3 entrypoint=4 git credential=5)", () => {
+test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (gh=2 perms=3 entrypoint=4 git credential=5 gitleaks=6)", () => {
   const dir = sandbox();
   try {
     writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), "stale\n");
@@ -193,7 +193,7 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
     const line = refusalLine(r);
     assert.ok(line, "the smoke die must go to stderr as an ERROR line");
     assert.ok(line.includes("smoke test failed"), `the refusal must be the smoke die: ${line}`);
-    for (const code of ["gh=2", "perms=3", "entrypoint=4", "git credential=5"]) {
+    for (const code of ["gh=2", "perms=3", "entrypoint=4", "git credential=5", "gitleaks=6"]) {
       assert.ok(line.includes(code), `the legend must name ${code}: ${line}`);
     }
     assert.deepEqual(
