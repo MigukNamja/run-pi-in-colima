@@ -46,34 +46,38 @@ function walk(buf, s) {
   return walkDigits(buf, s, buf.length);
 }
 
+function consume(buf, i) {
+  const n = buf.length;
+  const m = walk(buf, i);
+  if (m.kind === "fail") {
+    emit(buf.subarray(i, m.fail));
+    return m.fail;
+  }
+  if (m.kind === "pending") {
+    held = Buffer.from(buf.subarray(i));
+    return -1;
+  }
+  if (midRecord) emit(Buffer.from("\n"));
+  const cut = buf[m.term] === 0x0a ? m.term + 1 : n;
+  emit(buf.subarray(i, cut));
+  if (cut === n && buf[n - 1] !== 0x0a) emit(Buffer.from("\n"));
+  return cut;
+}
+
 function handle(chunk) {
   const buf = held ? Buffer.concat([held, chunk]) : chunk;
   held = null;
-  const n = buf.length;
   let i = 0;
-  while (i < n) {
+  while (i < buf.length) {
     const a = buf.indexOf(0x41, i);
     if (a === -1) {
       emit(buf.subarray(i));
       return;
     }
     emit(buf.subarray(i, a));
-    i = a;
-    const m = walk(buf, i);
-    if (m.kind === "fail") {
-      emit(buf.subarray(i, m.fail));
-      i = m.fail;
-      continue;
-    }
-    if (m.kind === "pending") {
-      held = Buffer.from(buf.subarray(i));
-      return;
-    }
-    if (midRecord) emit(Buffer.from("\n"));
-    const cut = buf[m.term] === 0x0a ? m.term + 1 : n;
-    emit(buf.subarray(i, cut));
-    if (cut === n && buf[n - 1] !== 0x0a) emit(Buffer.from("\n"));
-    i = cut;
+    const next = consume(buf, a);
+    if (next === -1) return;
+    i = next;
   }
 }
 

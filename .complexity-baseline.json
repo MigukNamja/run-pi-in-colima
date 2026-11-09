@@ -44,7 +44,7 @@
         "loc_per_fn": 155
       },
       "afk-doctor": {
-        "loc_per_fn": 17
+        "loc_per_fn": 13
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -53,7 +53,7 @@
         "loc_per_fn": 13
       },
       "afkrunlog": {
-        "loc_per_fn": 18
+        "loc_per_fn": 16
       },
       "afkslice": {
         "loc_per_fn": 21

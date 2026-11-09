@@ -258,8 +258,8 @@ test("#287 afk_run_logged passes the child's exit code through untouched", () =>
  */
 test("#320 the watcher traps TERM to a clean exit and the teardown kill is kill -0-guarded", () => {
   const src = readFileSync(MODULE, "utf8");
-  const watcherAt = src.indexOf("  (\n    trap 'exit 0' TERM\n    _rl=\"\"");
-  assert.ok(watcherAt > 0, "the watcher subshell must open with trap 'exit 0' TERM as its first command (converts the teardown kill into a normal exit — no job notice owed on any bash)");
+  const watcherAt = src.indexOf("afkrunlog_follower_launch() {\n  trap 'exit 0' TERM\n");
+  assert.ok(watcherAt > 0, "the watcher entry point must open with trap 'exit 0' TERM as its first command (converts the teardown kill into a normal exit — no job notice owed on any bash)");
   const teardownAt = src.indexOf("  if kill -0 \"$watch_pid\" 2>/dev/null; then\n    kill \"$watch_pid\" 2>/dev/null || true\n  fi");
   assert.ok(teardownAt > watcherAt, "the teardown kill must fire only while kill -0 still accepts the watcher PID (the watcher usually self-exits once the tail is killed)");
 });
