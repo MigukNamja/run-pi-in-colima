@@ -91,14 +91,21 @@ export function refusalMessage({ lockDir, holder, ageMs, staleMs }) {
   return `AFK run refused: ${lockDir} exists but its holder is unreadable (held for ${formatDuration(ageMs)}). ${tail}`;
 }
 
-function acquireRefusal(lockDir, startedAt, staleMs) {
-  const holder = readHolder(lockDir);
-  const ageMs = lockAgeMs(lockDir, startedAt.getTime());
+function lockSnapshot(lockDir, atMs) {
+  try {
+    const st = statSync(lockDir);
+    return { lockDir, present: true, holder: readHolder(lockDir), ageMs: Math.abs(atMs - st.mtimeMs) };
+  } catch {
+    return { lockDir, present: false, holder: null, ageMs: 0 };
+  }
+}
+
+function refusalFromSnapshot(snap, staleMs) {
   return {
     acquired: false,
-    holder,
-    ageMs,
-    message: refusalMessage({ lockDir, holder, ageMs, staleMs }),
+    holder: snap.holder,
+    ageMs: snap.ageMs,
+    message: refusalMessage({ lockDir: snap.lockDir, holder: snap.holder, ageMs: snap.ageMs, staleMs }),
   };
 }
 
@@ -160,7 +167,7 @@ function acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt) {
 
 function acquireStaleTake(lockDir, startedAt) {
   const aside = takeDir(lockDir, "stale");
-  if (!aside) return;
+  if (!aside) return false;
   const previous = readHolder(aside);
   try {
     rmSync(aside, { recursive: true, force: true });
@@ -173,21 +180,25 @@ function acquireStaleTake(lockDir, startedAt) {
     );
   } catch {
   }
+  return true;
+}
+
+function acquireAttempt(lockDir, opts, startedAt) {
+  const snap = lockSnapshot(lockDir, startedAt.getTime());
+  if (!snap.present) return acquireFreshTake(lockDir, opts, startedAt);
+  if (snap.ageMs < opts.staleMs) return refusalFromSnapshot(snap, opts.staleMs);
+  if (!acquireStaleTake(lockDir, startedAt)) return null;
+  return acquireFreshTake(lockDir, opts, startedAt);
 }
 
 export function acquireLock({ lockDir, repoDir, heartbeatMs = HEARTBEAT_MS_DEFAULT, staleMs = STALE_MS_DEFAULT, now = new Date() } = {}) {
   const startedAt = now instanceof Date ? now : new Date(now);
-  for (let round = 0; round < 2; round++) {
-    const fresh = acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt);
-    if (fresh) return fresh;
-    const ageMs = lockAgeMs(lockDir, startedAt.getTime());
-    if (ageMs >= staleMs) {
-      acquireStaleTake(lockDir, startedAt);
-      continue;
-    }
-    return acquireRefusal(lockDir, startedAt, staleMs);
-  }
-  return acquireRefusal(lockDir, startedAt, staleMs);
+  const opts = { repoDir, heartbeatMs, staleMs };
+  const first = acquireAttempt(lockDir, opts, startedAt);
+  if (first) return first;
+  const second = acquireAttempt(lockDir, opts, startedAt);
+  if (second) return second;
+  return refusalFromSnapshot(lockSnapshot(lockDir, startedAt.getTime()), staleMs);
 }
 
 export function installTrapCleanup(release) {
