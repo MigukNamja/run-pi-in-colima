@@ -67,12 +67,17 @@ export function parseSpawnArgs(argv, defaults = {}) {
 }
 
 export function makeAbort() {
-  return { requested: false, stopSandbox: null };
+  const abort = { requested: false, stopSandbox: null, announce: null };
+  abort.whenRequested = new Promise((resolve) => {
+    abort.announce = resolve;
+  });
+  return abort;
 }
 
 export function requestAbort(abort) {
   if (abort.requested) return false;
   abort.requested = true;
+  abort.announce?.();
   return true;
 }
 
@@ -156,6 +161,20 @@ function cancelPatch(sessionId, sessionCopy) {
   };
 }
 
+function settleExec(exec) {
+  return exec.then(
+    (result) => ({ result }),
+    (error) => ({ error }),
+  );
+}
+
+function cancelledRecord(state, runsDir, runDir) {
+  const sessionCopy = state.sandbox ? captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl")) : null;
+  state.record = cancelIfLive(state.record, cancelPatch(state.sessionId, sessionCopy));
+  writeRunRecord(runsDir, state.record);
+  return state;
+}
+
 function settleExit(record, exitCode, sessionId, sessionCopy) {
   return transitionRunRecord(record, exitCode === 0 ? "done" : "failed", {
     exitCode,
@@ -218,10 +237,18 @@ async function runAgent({
       writeRunRecord(runsDir, state.record);
       return state;
     }
-    const result = await state.sandbox.exec(piPrintCommand(model), {
-      stdin: task,
-      onLine: agentLineSink(events, state),
-    });
+    const outcome = await Promise.race([
+      settleExec(
+        state.sandbox.exec(piPrintCommand(model), {
+          stdin: task,
+          onLine: agentLineSink(events, state),
+        }),
+      ),
+      abort.whenRequested.then(() => ({ aborted: true })),
+    ]);
+    if (outcome.aborted) return cancelledRecord(state, runsDir, runDir);
+    if (outcome.error) throw outcome.error;
+    const result = outcome.result;
     state.exitCode = result.exitCode;
     const sessionCopy = captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl"));
     state.record = abort.requested

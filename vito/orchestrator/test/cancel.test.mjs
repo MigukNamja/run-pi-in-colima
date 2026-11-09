@@ -246,3 +246,44 @@ test("an orchestration failure after a cancel lands as cancelled, never failed",
   assert.equal(record.status, "cancelled");
   assert.equal(readRunRecord(runsDir, "20261109-120000-ca04").status, "cancelled");
 });
+
+test("a cancel during an exec that never settles still closes the record cancelled and tears down", async () => {
+  const repo = initTempRepo();
+  const runsDir = mkdtempSync(join(tmpdir(), "vito-cancel-runs-"));
+  const { factory, calls } = waitingHandle();
+  const abort = makeAbort();
+  const out = sink();
+  const runId = "20261109-120000-ca05";
+  const stuckSandbox = () => ({
+    worktreePath: repo,
+    branch: `vito/${runId}`,
+    exec: () => new Promise(() => {}),
+    close: async () => {},
+  });
+  const runPromise = runSpawn({
+    task: "will hang in exec",
+    runsDir,
+    repoRoot: repo,
+    providerFactory: factory,
+    createSandboxImpl: stuckSandbox,
+    runId,
+    abort,
+    handleSignals: false,
+    out,
+  });
+  await waitFor(() => {
+    try {
+      return readRunRecord(runsDir, runId).status === "running";
+    } catch {
+      return false;
+    }
+  }, "running status");
+  requestAbort(abort);
+  const { record, failure } = await runPromise;
+  assert.equal(failure, null);
+  assert.equal(record.status, "cancelled");
+  assert.equal(record.exitReason, "cancelled");
+  assert.ok(record.closedAt);
+  assert.equal(calls.stop, 1, "the container is still stopped after an exec that never settles");
+  assert.equal(readRunRecord(runsDir, runId).status, "cancelled");
+});
