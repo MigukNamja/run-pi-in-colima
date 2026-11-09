@@ -25,8 +25,16 @@ export function resetKey(runId) {
   return runId ? `run:${runId}` : "no-run";
 }
 
+export const TERMINAL_STATUSES = ["done", "failed", "cancelled"];
+
 export function statusClass(status) {
   return RUN_STATUSES.includes(status) ? `status status-${status}` : "status status-unknown";
+}
+
+export function ownershipNote(row) {
+  if (row?.controllable) return "";
+  if (TERMINAL_STATUSES.includes(row?.status)) return "";
+  return "not owned by this steward — no live child to cancel (started by the CLI, by an earlier steward, or killed before it could close)";
 }
 
 export function eventLine(frame) {
