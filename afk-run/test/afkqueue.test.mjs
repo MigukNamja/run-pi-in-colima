@@ -1113,3 +1113,260 @@ test("#356 wiring: main.mts mounts the outbox and the queue loop owns the postin
   assert.match(queue, /ghToken: AFK_GH_TOKEN|ghToken = ""/, "the host-side token remains the only credential");
   assert.match(queue, /await gh\(\[\"issue\", \"comment\", String\(number\), \"--body\", note\]\)/, "the launcher posts the note host-side");
 });
+
+test("#483 a rejected session with nothing on staging still fails the invocation through the cleanup path", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
+    const run = async () => {
+      throw new Error("session exploded");
+    };
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 }, "the cleanup path counts the rejection as failed");
+    assert.match(err, /AFK run rejected: session exploded/);
+    assert.match(out, /stop: run rejected/);
+    assert.doesNotMatch(err, /merge-blocked bug/, "nothing is stranded, so nothing is filed");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 an errored final turn over an empty staging branch fails through the cleanup path, never a refusal", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
+    const run = fakeRun(h, [() => {}], [], { iterations: [{ sessionId: "s1" }] });
+    const { r, err } = await runQ(h, { gh, run, agent: agentSession(ERRORED_SESSION) });
+    assert.equal(r.exitCode, 1);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(err, /final model turn errored \(model exploded\)/);
+    assert.doesNotMatch(err, /refused/, "an empty boundary is nothing-to-sync, never a refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 drained-queue repair: a tracker query failure ends the sweep quietly and the invocation still ends normally", async () => {
+  const h = fixture();
+  try {
+    let listCalls = 0;
+    const flaky = async (args) => {
+      if (args[0] === "issue" && args[1] === "list" && ++listCalls > 3) throw new Error("gh: flake");
+      return fakeGh({ issues: [{ number: 260, title: "a" }] })(args);
+    };
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r, out, err } = await runQ(h, { gh: flaky, run });
+    assert.equal(r.exitCode, 0);
+    assert.match(err, /could not query the tracker \(gh: flake\) — the invocation ends normally/);
+    assert.match(out, /stop: no unblocked, untried ticket/);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 startup reconcile: a failing merge-blocked sweep is diagnosed and does not abort the invocation", async () => {
+  const h = fixture();
+  try {
+    let listCalls = 0;
+    const failing = async (args) => {
+      if (args[0] === "issue" && args[1] === "list" && ++listCalls === 1) throw new Error("gh: startup flake");
+      return fakeGh({ issues: [{ number: 484, title: "a" }] })(args);
+    };
+    const run = fakeRun(h, [(p) => h.commitStaging("#484: work")]);
+    const { r, err, out } = await runQ(h, { gh: failing, run });
+    assert.equal(r.exitCode, 0, "the sweep failure does not abort the invocation");
+    assert.match(err, /the merge-blocked sweep could not query the tracker \(gh: startup flake\) — it retries pre-pick and at the next startup/);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+    assert.match(out, /stop: no unblocked, untried ticket/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 startup reconcile: a stale, fully-merged staging branch is cleaned with a message before the pick", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#483: synced long ago");
+    h.git(["merge", "--ff-only", BRANCH]);
+    const gh = fakeGh({ issues: [{ number: 484, title: "a" }] });
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0);
+    assert.match(err, /a stale staging branch \(already merged into main\) was removed/);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 startup reconcile: a crashed startup sync (the refusal print itself explodes) is treated as a refusal and absorbed", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#483: last invocation's refused work", "staging\n");
+    h.commitFixed("main", "main moved after the refusal", "main\n");
+    const gh = fakeGh({ issues: [{ number: 484, title: "a" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => h.absorbResolved(),
+      (p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`),
+    ], prompts);
+    const chunks = [];
+    const errC = {
+      stream: {
+        write: (s) => {
+          if (String(s).startsWith("==> The AFK run's end-of-run sync refused")) throw new Error("stdout exploded");
+          chunks.push(s);
+        },
+      },
+      text: () => chunks.join(""),
+    };
+    const { r, err } = await runQ(h, { gh, run, errC });
+    assert.equal(r.exitCode, 0, err);
+    assert.match(err, /the startup boundary sync crashed \(stdout exploded\) — treating it as a refusal; the exit hook files the merge-blocked bug/);
+    assert.match(prompts[0], /absorb session/, "the crash is treated as a refusal, so the first session absorbs");
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 1, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 final-turn guard: garbage session lines, a session with no assistant turns, and a crashing session reader never flag the run", async () => {
+  const h = fixture();
+  try {
+    const garbageAfterAssistant = [
+      JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } }),
+      JSON.stringify({ type: "message", message: { role: "user", content: "hi" } }),
+      "not json at all",
+    ].join("\n") + "\n";
+    const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
+    const run = fakeRun(h, [(p) => h.commitStaging("#483: work")]);
+    const { r } = await runQ(h, { gh, run, maxTickets: 1, agent: agentSession(garbageAfterAssistant) });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "unparseable trailing lines are skipped, not errors");
+
+    const noAssistant = `${JSON.stringify({ type: "message", message: { role: "user", content: "hi" } })}\n`;
+    const gh2 = fakeGh({ issues: [{ number: 484, title: "a" }] });
+    const run2 = fakeRun(h, [(p) => h.commitStaging("#484: work")]);
+    const { r: r2 } = await runQ(h, { gh: gh2, run: run2, maxTickets: 1, agent: agentSession(noAssistant) });
+    assert.equal(r2.exitCode, 0);
+    assert.deepEqual(r2.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "no assistant turn at all degrades to healthy");
+
+    const throwing = { sessionStorage: { readHostSession: async () => { throw new Error("reader exploded"); } } };
+    const gh3 = fakeGh({ issues: [{ number: 485, title: "a" }] });
+    const run3 = fakeRun(h, [(p) => h.commitStaging("#485: work")]);
+    const { r: r3 } = await runQ(h, { gh: gh3, run: run3, maxTickets: 1, agent: throwing });
+    assert.equal(r3.exitCode, 0);
+    assert.deepEqual(r3.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "a crashing session reader degrades to healthy");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 exit funnel: a tracker failure filing the merge-blocked bug leaves the refusal record as the floor", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#483: last invocation's refused work", "staging\n");
+    h.commitFixed("main", "main moved after the refusal", "main\n");
+    const gh = async (args) => {
+      if (args[0] === "issue" && args[1] === "list") throw new Error("gh: list down");
+      return fakeGh({})(args);
+    };
+    const run = async () => {
+      throw new Error("session exploded");
+    };
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 1);
+    assert.match(err, /the merge-blocked bug could not be filed — gh failed \(gh: list down\)/);
+    assert.match(out, /bug blocked/, "the summary piece reports the filing as blocked");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.notEqual(h.rev(BRANCH), null, "the commits stay stranded for the next invocation");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 sweep: a merge-blocked bug whose recorded refs are all closed and whose staging is gone closes at startup", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({
+      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${"cd".repeat(20)} -->\nrefs: #481, #482\nrepair attempts failed: 1`, labels: ["ready-for-human"] }],
+      states: { 481: "CLOSED", 482: "CLOSED" },
+      blocked: { 500: 1 },
+    });
+    const prompts = [];
+    const run = fakeRun(h, [], prompts);
+    const { r } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0);
+    const close = gh.closes.find((c) => c.number === 500);
+    assert.ok(close, "the drained-refs closer fired at the startup sweep");
+    assert.match(close.comment, /every recorded ticket ref \(#481, #482\) is closed/);
+    assert.match(close.comment, /patch-equivalent/);
+    assert.equal(prompts.length, 0, "no session ran — the sweep alone settled it");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 sweep: a merged-tip bug whose close fails stays open and is diagnosed at both sweeps", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitStaging("#483: landed work");
+    h.git(["merge", "--ff-only", BRANCH]);
+    const gh = fakeGh({
+      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${tip} -->\nrefs: #300\nrepair attempts failed: 0`, labels: ["ready-for-human"] }],
+      failClose: [500],
+      blocked: { 500: 1 },
+    });
+    const run = fakeRun(h, []);
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0);
+    const failures = err.match(/closing the merge-blocked bug #500 failed — gh: simulated close failure; it stays open and retries at the next startup\/pre-pick/g) ?? [];
+    assert.ok(failures.length >= 1, "the close failure is diagnosed");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 exit funnel: a failing comment on the existing merge-blocked bug is diagnosed and reported blocked", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#483: last invocation's refused work", "staging\n");
+    h.commitFixed("main", "main moved after the refusal", "main\n");
+    const gh = fakeGh({
+      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — non-ff", body: `<!-- afk:merge-blocked tip=${h.rev(BRANCH)} -->\nrepair attempts failed: 0`, labels: ["ready-for-human"] }],
+      failComment: [500],
+    });
+    const run = async () => {
+      throw new Error("absorb session exploded");
+    };
+    const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 1);
+    assert.match(err, /filing the merge-blocked bug failed — gh: simulated comment failure; the refusal record and the guide remain the floor/);
+    assert.match(out, /bug #500 blocked/, "the known bug number survives the failed update");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 sweep: a drained-refs close that fails is diagnosed and the bug stays open", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({
+      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${"cd".repeat(20)} -->\nrefs: #481, #482\nrepair attempts failed: 1`, labels: ["ready-for-human"] }],
+      states: { 481: "CLOSED", 482: "CLOSED" },
+      failClose: [500],
+      blocked: { 500: 1 },
+    });
+    const run = fakeRun(h, [], []);
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0);
+    assert.match(err, /closing the merge-blocked bug #500 failed — gh: simulated close failure; it stays open and retries at the next startup\/pre-pick/);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});

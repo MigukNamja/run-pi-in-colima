@@ -110,9 +110,7 @@ function tailOf(logPath, maxLines = 40) {
   }
 }
 
-export function reconcileSubject(root, branch, hostBranch, commitCount) {
-  const head = `Reconcile ${branch} into ${hostBranch}`;
-  const log = git(["log", "--reverse", "--format=%s", `${hostBranch}..${branch}`], root);
+function ticketRefsFromLog(log) {
   const seen = new Set();
   const refs = [];
   for (const line of (log.stdout || "").split("\n")) {
@@ -121,7 +119,10 @@ export function reconcileSubject(root, branch, hostBranch, commitCount) {
     seen.add(m[1]);
     refs.push(m[2].trim() ? `#${m[1]} ${m[2].trim()}` : `#${m[1]}`);
   }
-  if (refs.length === 0) return `${head} (${commitCount} commit${commitCount === 1 ? "" : "s"})`;
+  return refs;
+}
+
+function boundedSubjectList(refs) {
   let s = "";
   let dropped = false;
   for (const r of refs) {
@@ -132,6 +133,15 @@ export function reconcileSubject(root, branch, hostBranch, commitCount) {
     }
     s = next;
   }
+  return { s, dropped };
+}
+
+export function reconcileSubject(root, branch, hostBranch, commitCount) {
+  const head = `Reconcile ${branch} into ${hostBranch}`;
+  const log = git(["log", "--reverse", "--format=%s", `${hostBranch}..${branch}`], root);
+  const refs = ticketRefsFromLog(log);
+  if (refs.length === 0) return `${head} (${commitCount} commit${commitCount === 1 ? "" : "s"})`;
+  const { s, dropped } = boundedSubjectList(refs);
   return `${head}: ${s}${dropped ? " …" : ""}`;
 }
 
@@ -331,43 +341,63 @@ function syncedResult({ deleted, commits, head, preMergeHead, via }) {
   return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead, via };
 }
 
+function deleteStagingBranch({ root, branch, out }) {
+  const del = git(["branch", "-d", branch], root);
+  if (del.status === 0) return true;
+  out.write(`WARNING: the merge landed but deleting ${branch} failed — \n${del.stderr.trim()}\n`);
+  return false;
+}
+
+function landedSummaryLine({ via, branch, hostBranch, commits }) {
+  return via === "ff"
+    ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"})`
+    : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (merged-tree suite green; ${commits} commit${commits === 1 ? "" : "s"})`;
+}
+
+function landedStatusLine({ deleted, landed }) {
+  return deleted
+    ? `${landed}; staging branch deleted.\n`
+    : `${landed}; staging branch KEPT (catch path — inspect before deleting).\n`;
+}
+
+async function callOnLanded({ onLanded, preMergeHead, head, branch, hostBranch, deleted, commits, via, out }) {
+  if (typeof onLanded !== "function") return;
+  try {
+    await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via, out });
+  } catch (e) {
+    out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
+  }
+}
+
 async function land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via }) {
-  let deleted = false;
-  if (deleteOnSuccess) {
-    const del = git(["branch", "-d", branch], root);
-    if (del.status === 0) deleted = true;
-    else out.write(`WARNING: the merge landed but deleting ${branch} failed — \n${del.stderr.trim()}\n`);
-  }
-  const landed =
-    via === "ff"
-      ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"})`
-      : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (merged-tree suite green; ${commits} commit${commits === 1 ? "" : "s"})`;
-  out.write(
-    deleted
-      ? `${landed}; staging branch deleted.\n`
-      : `${landed}; staging branch KEPT (catch path — inspect before deleting).\n`,
-  );
-  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
-  if (typeof onLanded === "function") {
-    try {
-      await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via, out });
-    } catch (e) {
-      out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
-    }
-  }
+  const deleted = deleteOnSuccess ? deleteStagingBranch({ root, branch, out }) : false;
+  const landed = landedSummaryLine({ via, branch, hostBranch, commits });
+  out.write(landedStatusLine({ deleted, landed }));
+  const head = headOrNull(root);
+  await callOnLanded({ onLanded, preMergeHead, head, branch, hostBranch, deleted, commits, via, out });
   return syncedResult({ deleted, commits, head, preMergeHead, via });
+}
+
+function revCount(root, range) {
+  return parseInt((git(["rev-list", "--count", range], root).stdout || "0").trim(), 10) || 0;
+}
+
+function headOrNull(root) {
+  return (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
+}
+
+function baseRangeHasCommits({ root, base, branch }) {
+  const count = git(["rev-list", "--count", `${base || "HEAD"}..${branch}`], root);
+  return count.status === 0 && parseInt((count.stdout || "0").trim(), 10) !== 0;
 }
 
 function boundaryState({ root, branch, base, deleteOnSuccess }) {
   const haveBranch = git(["rev-parse", "--verify", "--quiet", branch], root);
   if (haveBranch.status !== 0) return null;
-  if (!deleteOnSuccess) {
-    const count = git(["rev-list", "--count", `${base || "HEAD"}..${branch}`], root);
-    if (count.status !== 0 || parseInt((count.stdout || "0").trim(), 10) === 0) return null;
-  }
+  if (!deleteOnSuccess && !baseRangeHasCommits({ root, base, branch })) return null;
   return {
-    commits: parseInt((git(["rev-list", "--count", `HEAD..${branch}`], root).stdout || "0").trim(), 10) || 0,
-    preMergeHead: (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null,
+    commits: revCount(root, `HEAD..${branch}`),
+    preMergeHead: headOrNull(root),
   };
 }
 

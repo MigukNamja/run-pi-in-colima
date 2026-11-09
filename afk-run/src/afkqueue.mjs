@@ -227,6 +227,25 @@ const REPAIR_RUNBOOK = [
   "Never: reset/stash the host tree, `--no-verify`, force-push, rewriting main's landed history.",
 ].join("\n");
 
+async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, repairFailures }) {
+  const prevFailures = mergeBlockedFailures(bug.body);
+  const failures = prevFailures + repairFailures;
+  const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
+  await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
+  if (!haveTip || failures !== prevFailures) {
+    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures: failures, update: true });
+    await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
+  }
+  return { status: "updated", number: bug.number };
+}
+
+async function fileMergeBlockedBug({ gh, st, kind, refs, detail, repairFailures, errOut }) {
+  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
+  const number = Number(String(raw).match(/issues\/(\d+)/)?.[1]);
+  errOut.write(`AFK queue: stranded commits on ${STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
+  return { status: "filed", number: Number.isFinite(number) ? number : null };
+}
+
 async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailures, errOut }) {
   const st = stagingAhead(root);
   if (!st.exists || st.count === 0) return null;
@@ -241,61 +260,63 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailu
   }
   const bug = bugForStrand(bugs, st.tip, root);
   try {
-    if (bug) {
-      const prevFailures = mergeBlockedFailures(bug.body);
-      const failures = prevFailures + repairFailures;
-      const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
-      await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
-      if (!haveTip || failures !== prevFailures) {
-        const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures: failures, update: true });
-        await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
-      }
-      return { status: "updated", number: bug.number };
-    }
-    const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
-    const number = Number(String(raw).match(/issues\/(\d+)/)?.[1]);
-    errOut.write(`AFK queue: stranded commits on ${STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
-    return { status: "filed", number: Number.isFinite(number) ? number : null };
+    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, repairFailures });
+    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, repairFailures, errOut });
   } catch (e) {
     errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
     return { status: "blocked", number: bug?.number ?? null };
   }
 }
 
+function tipIsAncestor(tip, root) {
+  return gitStatus(["merge-base", "--is-ancestor", tip, "HEAD"], root) === 0;
+}
+
+function stagingVanished(st) {
+  return !st.exists || st.count === 0;
+}
+
+function allRefsClosed(states) {
+  return states.length > 0 && states.every((s) => s === "CLOSED");
+}
+
+async function closeMergedTipBug({ gh, root, bug, tips, errOut }) {
+  for (const tip of tips) {
+    if (!tipIsAncestor(tip, root)) continue;
+    const landing = (gitOut(["rev-parse", "--short", "HEAD"], root) ?? "HEAD").slice(0, 7);
+    const comment =
+      `Landed on main in ${landing}: recorded stranded tip ${tip.slice(0, 7)} is now an ancestor of the host branch — the merge-blocked bug closes (the launcher's sweep, #267). ` +
+      `Staging cleanup is the boundary's own (\`git branch -d\` after a landing; stale-but-merged tips are cleaned at the next startup).`;
+    try {
+      await gh(["issue", "close", String(bug.number), "--comment", comment]);
+      return bug.number;
+    } catch (e) {
+      errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
+    }
+    return null;
+  }
+  return null;
+}
+
+async function closeDrainedRefsBug({ gh, root, bug, refs, errOut }) {
+  if (refs.length === 0) return null;
+  const st = stagingAhead(root);
+  if (!stagingVanished(st)) return null;
+  const states = await Promise.all(refs.map((n) => ghIssueState(gh, n)));
+  if (!allRefsClosed(states)) return null;
+  try {
+    await gh(["issue", "close", String(bug.number), "--comment", `Staging is ${st.exists ? "empty" : "gone"} and every recorded ticket ref (${refs.map((n) => `#${n}`).join(", ")}) is closed — the rebase repair cell: rewritten tips are never ancestors, the work landed patch-equivalent. The merge-blocked bug closes (the launcher's sweep, #267).`]);
+    return bug.number;
+  } catch (e) {
+    errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
+  }
+  return null;
+}
+
 async function sweepOneMergeBlockedBug(gh, root, bug, errOut) {
   const tips = mergeBlockedTips(bug.body);
   const refs = mergeBlockedRefs(bug.body);
-  let closed = null;
-  for (const tip of tips) {
-    if (gitStatus(["merge-base", "--is-ancestor", tip, "HEAD"], root) === 0) {
-      const landing = (gitOut(["rev-parse", "--short", "HEAD"], root) ?? "HEAD").slice(0, 7);
-      const comment =
-        `Landed on main in ${landing}: recorded stranded tip ${tip.slice(0, 7)} is now an ancestor of the host branch — the merge-blocked bug closes (the launcher's sweep, #267). ` +
-        `Staging cleanup is the boundary's own (\`git branch -d\` after a landing; stale-but-merged tips are cleaned at the next startup).`;
-      try {
-        await gh(["issue", "close", String(bug.number), "--comment", comment]);
-        closed = bug.number;
-      } catch (e) {
-        errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
-      }
-      break;
-    }
-  }
-  if (closed === null && refs.length > 0) {
-    const st = stagingAhead(root);
-    if (!st.exists || st.count === 0) {
-      const states = await Promise.all(refs.map((n) => ghIssueState(gh, n)));
-      if (states.length > 0 && states.every((s) => s === "CLOSED")) {
-        try {
-          await gh(["issue", "close", String(bug.number), "--comment", `Staging is ${st.exists ? "empty" : "gone"} and every recorded ticket ref (${refs.map((n) => `#${n}`).join(", ")}) is closed — the rebase repair cell: rewritten tips are never ancestors, the work landed patch-equivalent. The merge-blocked bug closes (the launcher's sweep, #267).`]);
-          closed = bug.number;
-        } catch (e) {
-          errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
-        }
-      }
-    }
-  }
-  return closed;
+  return (await closeMergedTipBug({ gh, root, bug, tips, errOut })) ?? (await closeDrainedRefsBug({ gh, root, bug, refs, errOut }));
 }
 
 async function escalateMergeBlockedBug(gh, bug, errOut) {
@@ -475,6 +496,21 @@ const FALLBACK_BODY = [
 ].join("\n");
 
 
+function lastAssistantError(sessionLines) {
+  for (let i = sessionLines.length - 1; i >= 0; i--) {
+    let entry;
+    try {
+      entry = JSON.parse(sessionLines[i]);
+    } catch {
+      continue;
+    }
+    if (entry?.type === "message" && entry.message?.role === "assistant") {
+      return entry.message.stopReason === "error" ? entry.message.errorMessage ?? "unknown" : null;
+    }
+  }
+  return null;
+}
+
 async function finalTurnError(agent, repoRoot, runResult) {
   try {
     const lastIteration = runResult?.iterations?.[runResult.iterations.length - 1];
@@ -482,22 +518,10 @@ async function finalTurnError(agent, repoRoot, runResult) {
       ? await agent?.sessionStorage?.readHostSession?.(repoRoot, lastIteration.sessionId)
       : undefined;
     if (!rawSession) return null;
-    const sessionLines = String(rawSession).trimEnd().split("\n");
-    for (let i = sessionLines.length - 1; i >= 0; i--) {
-      let entry;
-      try {
-        entry = JSON.parse(sessionLines[i]);
-      } catch {
-        continue;
-      }
-      if (entry?.type === "message" && entry.message?.role === "assistant") {
-        return entry.message.stopReason === "error" ? entry.message.errorMessage ?? "unknown" : null;
-      }
-    }
+    return lastAssistantError(String(rawSession).trimEnd().split("\n"));
   } catch {
     return null;
   }
-  return null;
 }
 
 
@@ -525,19 +549,23 @@ function loopState() {
   };
 }
 
-async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) {
+async function sweepStartupBugs({ gh, root, errOut }) {
   try {
     await sweepMergeBlockedBugs({ gh, root, errOut });
   } catch (e) {
     errOut.write(`AFK queue: the startup merge-blocked sweep failed (${e?.message ?? e}) — it retries pre-pick; the invocation continues.\n`);
   }
-  const startState = stagingStranded(root);
-  if (!startState.stranded) {
-    if (startState.stale && startState.cleaned) {
-      errOut.write(`AFK queue: a stale staging branch (already merged into main) was removed — \`${STAGING_BRANCH}\` is fully on main.\n`);
-    }
-    return;
+}
+
+function cleanStartupStrand({ startState, errOut }) {
+  if (startState.stranded) return false;
+  if (startState.stale && startState.cleaned) {
+    errOut.write(`AFK queue: a stale staging branch (already merged into main) was removed — \`${STAGING_BRANCH}\` is fully on main.\n`);
   }
+  return true;
+}
+
+async function startupBoundarySync({ syncArgs, state, errOut }) {
   let startup = null;
   try {
     startup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
@@ -545,16 +573,30 @@ async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) 
     errOut.write(`AFK queue: the startup boundary sync crashed (${e?.message ?? e}) — treating it as a refusal; the exit hook files the merge-blocked bug.\n`);
     state.lastRefusal = { kind: "unknown", detail: `startup sync crashed: ${e?.message ?? e}` };
   }
+  return startup;
+}
+
+function absorbStartupOutcome({ startup, state, summary, errOut }) {
   if (startup?.outcome === "synced") {
     summary.landed++;
     errOut.write("AFK queue: the stranded commits landed via the boundary's own sync (fast-forward or gated reconcile merge) — no absorb session needed.\n");
-  } else if (startup?.outcome === "refused" || startup === null) {
+    return;
+  }
+  if (startup?.outcome === "refused" || startup === null) {
     if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
     state.pendingAbsorb = true;
     errOut.write(
       `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${state.lastRefusal?.kind ?? "unknown"}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
     );
   }
+}
+
+async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) {
+  await sweepStartupBugs({ gh, root, errOut });
+  const startState = stagingStranded(root);
+  if (cleanStartupStrand({ startState, errOut })) return;
+  const startup = await startupBoundarySync({ syncArgs, state, errOut });
+  absorbStartupOutcome({ startup, state, summary, errOut });
 }
 
 async function drainedQueueRepair({ state, gh, errOut }) {
@@ -573,37 +615,55 @@ async function drainedQueueRepair({ state, gh, errOut }) {
   }
 }
 
-async function nextAction({ state, maxTickets, gh, root, errOut }) {
-  if (state.repairPending) {
-    state.repairPending = false;
-    state.repairBugNumber = null;
-    return { mode: "repair", pick: null, repairBug: null };
+function repairResumeAction(state) {
+  if (!state.repairPending) return null;
+  state.repairPending = false;
+  state.repairBugNumber = null;
+  return { mode: "repair", pick: null, repairBug: null };
+}
+
+function absorbAction(state) {
+  if (!state.pendingAbsorb) return null;
+  if (state.absorbUsed) {
+    return { mode: "stop", stopReason: "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", exitCode: 1 };
   }
-  if (state.pendingAbsorb) {
-    if (state.absorbUsed) {
-      return { mode: "stop", stopReason: "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", exitCode: 1 };
-    }
-    state.absorbUsed = true;
-    return { mode: "absorb", pick: null, repairBug: null };
-  }
+  state.absorbUsed = true;
+  return { mode: "absorb", pick: null, repairBug: null };
+}
+
+function ticketBudgetAction(state, maxTickets) {
   if (maxTickets > 0 && state.tickets >= maxTickets) {
     return { mode: "stop", stopReason: `AFK_MAX_TICKETS reached (${state.tickets} ticket session${state.tickets === 1 ? "" : "s"} this invocation)`, exitCode: 0 };
   }
-  let pick = null;
+  return null;
+}
+
+async function pickOrStop({ gh, root, state, errOut }) {
   try {
-    pick = await pickNext(gh, { repoRoot: root, tried: state.tried });
+    return { pick: await pickNext(gh, { repoRoot: root, tried: state.tried }) };
   } catch (e) {
     errOut.write(`AFK queue: the pick failed — ${e?.message ?? e}\n`);
-    return { mode: "stop", stopReason: "queue query failed", exitCode: 1 };
+    return { action: { mode: "stop", stopReason: "queue query failed", exitCode: 1 } };
   }
-  if (!pick.picked) {
-    const repairBug = state.repairExtraUsed ? null : await drainedQueueRepair({ state, gh, errOut });
-    if (repairBug) return { mode: "repair", pick: null, repairBug };
-    return { mode: "stop", stopReason: pick.reason, exitCode: 0 };
+}
+
+async function drainedQueueAction({ state, gh, pick, errOut }) {
+  const repairBug = state.repairExtraUsed ? null : await drainedQueueRepair({ state, gh, errOut });
+  if (repairBug) return { mode: "repair", pick: null, repairBug };
+  return { mode: "stop", stopReason: pick.reason, exitCode: 0 };
+}
+
+async function nextAction({ state, maxTickets, gh, root, errOut }) {
+  const early = repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
+  if (early) return early;
+  const { pick, action } = await pickOrStop({ gh, root, state, errOut });
+  if (action) return action;
+  if (pick.picked) {
+    state.tried.add(pick.issue.number);
+    state.tickets++;
+    return { mode: "ticket", pick, repairBug: null };
   }
-  state.tried.add(pick.issue.number);
-  state.tickets++;
-  return { mode: "ticket", pick, repairBug: null };
+  return drainedQueueAction({ state, gh, pick, errOut });
 }
 
 function composePrompt({ mode, pick, repairBugNumber, lastRefusal, recent, root, promptFileFallback }) {
@@ -646,61 +706,81 @@ async function guardRun({ rejected, runResult, mode, postNote, agent, root, stat
   return { next: "sync" };
 }
 
-async function applySyncOutcome({ sync, mode, state, summary, errOut }) {
-  if (sync.outcome === "synced") {
-    if (mode === "absorb") summary.absorbed++;
-    else summary.landed++;
-    state.pendingAbsorb = false;
-    return { next: "continue" };
-  }
-  if (sync.outcome === "nothing-to-sync") {
-    summary.skipped++;
-    return { next: "continue" };
-  }
-  state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
-  if (sync.kind === "non-ff") {
-    if (mode !== "absorb" && !state.pendingAbsorb) {
-      if (mode === "repair") state.repairFailures++;
-      state.pendingAbsorb = true;
-      errOut.write(
-        `AFK queue: the boundary refused the fast-forward (the gated reconcile found a conflict) — the next session absorbs main into ${STAGING_BRANCH} (merge or rebase), then the boundary lands.\n`,
-      );
-      return { next: "continue" };
-    }
-    if (mode !== "ticket") state.repairFailures++;
-    summary.failed++;
-    return { next: "stop", stopReason: "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", exitCode: 1 };
-  }
-  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) {
-    if (mode !== "ticket") state.repairFailures++;
-    state.repairExtraUsed = true;
-    state.repairPending = true;
+function syncedOutcome({ mode, state, summary }) {
+  if (mode === "absorb") summary.absorbed++;
+  else summary.landed++;
+  state.pendingAbsorb = false;
+  return { next: "continue" };
+}
+
+function nothingToSyncOutcome(summary) {
+  summary.skipped++;
+  return { next: "continue" };
+}
+
+function nonFfOutcome({ mode, state, summary, errOut }) {
+  if (mode !== "absorb" && !state.pendingAbsorb) {
+    if (mode === "repair") state.repairFailures++;
+    state.pendingAbsorb = true;
     errOut.write(
-      `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — exactly one repair session is spent on it this invocation; the budget is then spent.\n`,
+      `AFK queue: the boundary refused the fast-forward (the gated reconcile found a conflict) — the next session absorbs main into ${STAGING_BRANCH} (merge or rebase), then the boundary lands.\n`,
     );
     return { next: "continue" };
   }
   if (mode !== "ticket") state.repairFailures++;
   summary.failed++;
+  return { next: "stop", stopReason: "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", exitCode: 1 };
+}
+
+function repairOutcome({ sync, mode, state, errOut }) {
+  if (mode !== "ticket") state.repairFailures++;
+  state.repairExtraUsed = true;
+  state.repairPending = true;
+  errOut.write(
+    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — exactly one repair session is spent on it this invocation; the budget is then spent.\n`,
+  );
+  return { next: "continue" };
+}
+
+function refusedOutcome({ sync, mode, state, summary }) {
+  if (mode !== "ticket") state.repairFailures++;
+  summary.failed++;
   return { next: "stop", stopReason: `sync refused (${sync.kind ?? "unknown"}) — this session's commits are safe on ${STAGING_BRANCH}; the repair guide is above`, exitCode: 1 };
+}
+
+async function applySyncOutcome({ sync, mode, state, summary, errOut }) {
+  if (sync.outcome === "synced") return syncedOutcome({ mode, state, summary });
+  if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome(summary);
+  state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  if (sync.kind === "non-ff") return nonFfOutcome({ mode, state, summary, errOut });
+  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) return repairOutcome({ sync, mode, state, errOut });
+  return refusedOutcome({ sync, mode, state, summary });
+}
+
+function landedVia(viaParam, boundaryVia) {
+  return viaParam === "reconcile" ? "reconcile" : boundaryVia === "absorb" ? "absorb" : null;
+}
+
+async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, n }) {
+  const issueState = await ghIssueState(gh, n);
+  if (issueState == null) {
+    errOut.write(`AFK queue: tracker state for #${n} unavailable — leaving it open for the push straggler check.\n`);
+    return;
+  }
+  if (issueState !== "OPEN") return;
+  const via = landedVia(viaParam, state.boundaryVia);
+  if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via })) {
+    out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
+  } else {
+    errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
+  }
 }
 
 async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam }) {
   if (!preMergeHead || !head || preMergeHead === head) return;
   const commits = revListWithSubjects(root, preMergeHead, head);
   for (const n of orderedIssueNumbers(commits)) {
-    const issueState = await ghIssueState(gh, n);
-    if (issueState == null) {
-      errOut.write(`AFK queue: tracker state for #${n} unavailable — leaving it open for the push straggler check.\n`);
-      continue;
-    }
-    if (issueState !== "OPEN") continue;
-    const via = viaParam === "reconcile" ? "reconcile" : state.boundaryVia === "absorb" ? "absorb" : null;
-    if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via })) {
-      out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
-    } else {
-      errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
-    }
+    await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, n });
   }
 }
 
@@ -728,6 +808,36 @@ async function exitFunnel({ stopReason, exitCode, gh, root, state, summary, out,
   }
   out.write(summaryLine(summary, stopReason, piece) + "\n");
   return { exitCode, summary, stopReason };
+}
+
+function clearOutboxFor(action, outboxDir) {
+  if (action.mode === "ticket") rmSync(join(outboxDir, OUTBOX_FILE(action.pick.issue.number)), { force: true });
+}
+
+function postNoteFor({ action, ghFn, outboxDir, errOut }) {
+  return action.mode === "ticket" ? () => postAgentNote({ gh: ghFn, outboxDir, number: action.pick.issue.number, errOut }) : null;
+}
+
+function boundaryViaFor(mode) {
+  return mode === "absorb" ? "absorb" : null;
+}
+
+async function runSession({ run, agent, sandbox, maxIterations, env, prompt }) {
+  let runResult = null;
+  let rejected = null;
+  try {
+    runResult = await run({
+      agent,
+      sandbox,
+      maxIterations,
+      branchStrategy: { type: "branch", branch: STAGING_BRANCH },
+      env,
+      prompt,
+    });
+  } catch (err) {
+    rejected = err;
+  }
+  return { runResult, rejected };
 }
 
 export async function runQueue({
@@ -766,10 +876,7 @@ export async function runQueue({
     while (true) {
       const action = await nextAction({ state, maxTickets, gh: ghFn, root, errOut });
       if (action.mode === "stop") return stop(action.stopReason, action.exitCode);
-
-      if (action.mode === "ticket") {
-        rmSync(join(outboxDir, OUTBOX_FILE(action.pick.issue.number)), { force: true });
-      }
+      clearOutboxFor(action, outboxDir);
       const recent = revListWithSubjects(root, "HEAD", STAGING_BRANCH).slice(-5);
       const prompt = composePrompt({
         mode: action.mode,
@@ -781,26 +888,13 @@ export async function runQueue({
         promptFileFallback,
       });
 
-      let runResult = null;
-      let rejected = null;
-      try {
-        runResult = await run({
-          agent,
-          sandbox,
-          maxIterations,
-          branchStrategy: { type: "branch", branch: STAGING_BRANCH },
-          env,
-          prompt,
-        });
-      } catch (err) {
-        rejected = err;
-      }
+      const { runResult, rejected } = await runSession({ run, agent, sandbox, maxIterations, env, prompt });
 
       const guard = await guardRun({
         rejected,
         runResult,
         mode: action.mode,
-        postNote: action.mode === "ticket" ? () => postAgentNote({ gh: ghFn, outboxDir, number: action.pick.issue.number, errOut }) : null,
+        postNote: postNoteFor({ action, ghFn, outboxDir, errOut }),
         agent,
         root,
         state,
@@ -811,7 +905,7 @@ export async function runQueue({
       if (guard.next === "stop") return stop(guard.stopReason, guard.exitCode);
       if (guard.next === "continue") continue;
 
-      state.boundaryVia = action.mode === "absorb" ? "absorb" : null;
+      state.boundaryVia = boundaryViaFor(action.mode);
       const sync = await endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
       const outcome = await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut });
       if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);

@@ -485,3 +485,13 @@ test("main.mts wiring: the import exists and the guard runs before the queue loo
   assert.ok(guardAt < runAt, "the guard (shared preflight + single-flight lock) must run BEFORE the queue loop — the incident hole was the skipped launcher preflight");
   assert.match(src, /repoRoot: resolve\(import\.meta\.dirname, "\.\."\)/, "the guard is pinned to the repo root so the preflight's git calls land in the right tree");
 });
+
+test("#483 acquireFreshTake: a non-EEXIST mkdir failure is a crash, not a refusal", () => {
+  const h = fixture();
+  try {
+    writeFileSync(join(h.dir, "just-a-file"), "x\n");
+    assert.throws(() => acquireLock({ lockDir: join(h.dir, "just-a-file", "afk.lock"), repoDir: h.dir }), /ENOTDIR/);
+  } finally {
+    h.cleanup();
+  }
+});

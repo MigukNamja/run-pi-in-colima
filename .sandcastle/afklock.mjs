@@ -102,13 +102,44 @@ function acquireRefusal(lockDir, startedAt, staleMs) {
   };
 }
 
-function acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt) {
+function createLockDir(lockDir) {
   try {
     mkdirSync(lockDir);
   } catch (e) {
-    if (e?.code === "EEXIST") return null;
+    if (e?.code === "EEXIST") return false;
     throw e;
   }
+  return true;
+}
+
+function holderIsOurs(taken, holder) {
+  const cur = readHolder(taken);
+  if (!cur) return false;
+  return cur.pid === holder.pid && cur.started === holder.started;
+}
+
+function restoreTakenDir(taken, lockDir) {
+  try {
+    renameSync(taken, lockDir);
+  } catch {
+  }
+}
+
+function releaseFreshTake(lockDir, holder) {
+  try {
+    const taken = takeDir(lockDir, "release");
+    if (!taken) return;
+    if (holderIsOurs(taken, holder)) {
+      rmSync(taken, { recursive: true, force: true });
+      return;
+    }
+    restoreTakenDir(taken, lockDir);
+  } catch {
+  }
+}
+
+function acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt) {
+  if (!createLockDir(lockDir)) return null;
   const holder = {
     hostname: hostname(),
     started: startedAt.toISOString(),
@@ -122,20 +153,7 @@ function acquireFreshTake(lockDir, { repoDir, heartbeatMs }, startedAt) {
     if (released) return;
     released = true;
     stopHeartbeat();
-    try {
-      const taken = takeDir(lockDir, "release");
-      if (!taken) return;
-      const cur = readHolder(taken);
-      if (cur && cur.pid === holder.pid && cur.started === holder.started) {
-        rmSync(taken, { recursive: true, force: true });
-        return;
-      }
-      try {
-        renameSync(taken, lockDir);
-      } catch {
-      }
-    } catch {
-    }
+    releaseFreshTake(lockDir, holder);
   };
   return { acquired: true, holder, release };
 }
