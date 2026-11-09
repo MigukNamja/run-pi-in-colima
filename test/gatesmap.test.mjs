@@ -5,7 +5,10 @@
  * so does a row whose wiring, implementation path or owning suite no longer
  * exists. The derivations read the wiring files themselves (verify-local's
  * --list, the .githooks and .github/workflows directories, package.json), so
- * the doc cannot ratify its own drift.
+ * the doc cannot ratify its own drift. The floor column speaks the four-token
+ * vocabulary of ADR-0041 (hook, human act, workflow only, none) and the pin
+ * derives the hooks' actual invocations from the .githooks files, so a floor
+ * cell whose claim no wiring file backs fails too.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -78,6 +81,118 @@ test("every verify-local step has exactly one gate row, and every row naming ver
     );
   }
   assert.equal(new Set(rowSteps).size, rowSteps.length, "each verify-local step owns one row (a duplicated step row drifts)");
+});
+
+const FLOOR_VOCAB = ["hook", "human act", "workflow only", "none"];
+
+function floorTokens(cells) {
+  const cell = cells[4];
+  const head = cell.includes(" — ") ? cell.slice(0, cell.indexOf(" — ")) : cell;
+  return head.replaceAll("*", "").split("+").map((t) => t.trim()).filter(Boolean);
+}
+
+function hookFileTexts() {
+  return readdirSync(HOOKS).map((hook) => [`.githooks/${hook}`, readFileSync(join(HOOKS, hook), "utf8")]);
+}
+
+function gateStepListFromHooks() {
+  const steps = new Set();
+  for (const [, text] of hookFileTexts()) {
+    const m = text.match(/GATE_STEPS=\(([^)]*)\)/);
+    if (m) for (const step of m[1].split(/\s+/).filter(Boolean)) steps.add(step);
+  }
+  return steps;
+}
+
+function executorFlagTokens(cells) {
+  const flags = [];
+  for (const code of backticked(cells[2], "[^`]+")) {
+    for (const m of code.matchAll(/--[\w-]+(?:[ =][^`\s|]+)?/g)) flags.push(m[0].trim());
+  }
+  return [...new Set(flags)];
+}
+
+function hookBackedSteps(rows) {
+  const backed = gateStepListFromHooks();
+  const hookText = hookFileTexts().map(([, text]) => text).join("\n");
+  for (const cells of rows) {
+    const step = cells[0].replaceAll("`", "");
+    if (backed.has(step)) continue;
+    const flags = executorFlagTokens(cells);
+    if (flags.length > 0 && flags.every((f) => hookText.includes(f))) backed.add(step);
+  }
+  return backed;
+}
+
+test("every gate row's floor cell uses the floor vocabulary — hook, human act, workflow only, none — and the doc defines each token", () => {
+  const text = doc();
+  const vocabStart = text.indexOf("## The vocabulary, once");
+  const vocabEnd = text.indexOf("## The layers");
+  assert.ok(vocabStart > 0 && vocabEnd > vocabStart, "docs/architecture/gates.md must define its vocabulary before the layers section");
+  const vocab = text.slice(vocabStart, vocabEnd);
+  for (const token of FLOOR_VOCAB) {
+    assert.ok(vocab.includes(`**${token}**`), `the floor token "${token}" is not defined in docs/architecture/gates.md's vocabulary section`);
+  }
+  for (const cells of gateRows()) {
+    const step = cells[0].replaceAll("`", "");
+    const tokens = floorTokens(cells);
+    assert.ok(tokens.length >= 1, `the "${step}" row's floor cell carries no token`);
+    for (const token of tokens) {
+      assert.ok(
+        FLOOR_VOCAB.includes(token),
+        `the "${step}" row's floor cell says "${token}" — not one of the floor tokens (${FLOOR_VOCAB.join(", ")}); a floor cell is a falsifiable claim about this machine (ADR-0041), not free prose`,
+      );
+    }
+  }
+});
+
+test("a hook floor is backed by an invocation a .githooks/ file actually makes — dropping the step from GATE_STEPS fails the row that still claims hook", () => {
+  const hookText = hookFileTexts().map(([, text]) => text).join("\n");
+  for (const cells of gateRows()) {
+    const step = cells[0].replaceAll("`", "");
+    if (!floorTokens(cells).includes("hook")) continue;
+    if (gateStepListFromHooks().has(step)) {
+      assert.ok(
+        cells[3].includes(`verify-local.sh --only ${step}`),
+        `the "${step}" row claims a hook floor but its wiring cell never names verify-local.sh --only ${step}`,
+      );
+    } else {
+      const flags = executorFlagTokens(cells);
+      assert.ok(
+        flags.length > 0 && flags.every((f) => hookText.includes(f)),
+        `the "${step}" row claims a hook floor but no .githooks/ file invokes its executor (derived flag arguments: ${flags.join(", ") || "none"}) — the hook no longer runs it, so the floor cell must drop the hook token`,
+      );
+    }
+  }
+});
+
+test("a human act floor names npm run verify or verify-local.sh and no hook invokes the step — suite joining GATE_STEPS fails the suite row until its cell says hook", () => {
+  const backed = hookBackedSteps(gateRows());
+  for (const cells of gateRows()) {
+    const step = cells[0].replaceAll("`", "");
+    if (!floorTokens(cells).includes("human act")) continue;
+    assert.ok(
+      cells[3].includes("npm run verify") || cells[3].includes("verify-local.sh"),
+      `the "${step}" row claims a human act floor but its wiring cell names neither npm run verify nor verify-local.sh`,
+    );
+    assert.ok(
+      !backed.has(step),
+      `the "${step}" row claims a human act floor but a hook now invokes the step — GATE_STEPS in .githooks/pre-push carries it, so the floor cell must claim hook`,
+    );
+  }
+});
+
+test("a workflow-only floor names at least one tracked workflow", () => {
+  for (const cells of gateRows()) {
+    const step = cells[0].replaceAll("`", "");
+    if (!floorTokens(cells).includes("workflow only")) continue;
+    const workflows = [...new Set([...cells[3].matchAll(/([a-z0-9-]+\.yml)/g)].map((m) => m[1]))];
+    assert.ok(workflows.length >= 1, `the "${step}" row claims a workflow-only floor but its wiring cell names no workflow`);
+    const tracked = trackedCounts(workflows.map((w) => `.github/workflows/${w}`));
+    for (const workflow of workflows) {
+      assert.equal(tracked.get(`.github/workflows/${workflow}`), 1, `the "${step}" row's workflow-only floor names ${workflow}, which is not tracked`);
+    }
+  }
 });
 
 function assertHooksAndWorkflowsNamed(text) {
