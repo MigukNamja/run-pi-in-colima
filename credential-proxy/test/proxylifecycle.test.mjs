@@ -91,6 +91,7 @@ test("deriveStoreFromModels: env refs, sentinel, local flags, ports", () => {
   assert.deepEqual(store.providers.kapitsa, { port: 8082, upstream: "http://host.docker.internal:8001/v1", apiKeyEnv: "KAPITSA_API_KEY", local: true });
   assert.deepEqual(store.providers.splash, { port: 8083, upstream: "http://host.docker.internal:8001/v1", apiKeyEnv: null, local: true });
   assert.deepEqual(store.providers.tensorx, { port: 8084, upstream: "https://api.tensorx.example/v1", apiKeyEnv: "TENSORX_API_KEY", local: false });
+  assert.equal(deriveStoreFromModels({ providers: { x: { baseUrl: "https://a/v1", apiKey: 42 } } }).providers.x.apiKeyEnv, null, "a non-string apiKey is absent, not an env reference — only strings can name an env var");
 });
 
 test("deriveStoreFromModels: refusals", () => {
@@ -191,6 +192,97 @@ test("haproxyConfig: keyed vs keyless and local vs remote listeners", () => {
   assert.ok(defaults.includes("timeout client 10m") && defaults.includes("timeout server 10m") && defaults.includes("timeout connect 10s"));
 });
 
+test("haproxyConfig: the 4-provider fixture config is pinned byte-for-byte (the render is a contract)", () => {
+  const store = deriveStoreFromModels(FIXTURE_MODELS);
+  const cfg = haproxyConfig(store, { GREENPT_API_KEY: "sk-greenpt-real", KAPITSA_API_KEY: "sk-kapitsa-real", TENSORX_API_KEY: "sk-tensorx-real" });
+  assert.equal(cfg, `global
+  log stdout format raw local0
+  maxconn 256
+  expose-experimental-directives
+
+defaults
+  log global
+  mode http
+  option httplog
+  option dontlognull
+  timeout http-request 10s
+  timeout connect 10s
+  timeout client 10m
+  timeout server 10m
+
+listen p_greenpt
+  bind *:8081
+  http-request normalize-uri fragment-strip
+  http-request normalize-uri percent-decode-unreserved strict
+  http-request normalize-uri path-merge-slashes
+  http-request normalize-uri path-strip-dot
+  http-request normalize-uri path-strip-dotdot full
+  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
+  http-request deny deny_status 403 if !METH_POST !METH_GET
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ }
+  http-request del-header X-Forwarded- -m beg
+  http-request del-header Forwarded
+  http-request set-header Host api.eu.greenpt.ai
+  http-request set-header Authorization "Bearer \${GREENPT_API_KEY}"
+  http-request del-header x-api-key
+  server upstream api.eu.greenpt.ai:443 ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(api.eu.greenpt.ai)
+
+listen p_kapitsa
+  bind *:8082
+  http-request normalize-uri fragment-strip
+  http-request normalize-uri percent-decode-unreserved strict
+  http-request normalize-uri path-merge-slashes
+  http-request normalize-uri path-strip-dot
+  http-request normalize-uri path-strip-dotdot full
+  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
+  http-request deny deny_status 403 if !METH_POST !METH_GET
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ } !{ path_reg ^/health$ } !{ path_reg ^/props$ }
+  http-request del-header X-Forwarded- -m beg
+  http-request del-header Forwarded
+  http-request set-header Host host.docker.internal:8001
+  http-request set-header Authorization "Bearer \${KAPITSA_API_KEY}"
+  http-request del-header x-api-key
+  server upstream host.docker.internal:8001
+
+listen p_splash
+  bind *:8083
+  http-request normalize-uri fragment-strip
+  http-request normalize-uri percent-decode-unreserved strict
+  http-request normalize-uri path-merge-slashes
+  http-request normalize-uri path-strip-dot
+  http-request normalize-uri path-strip-dotdot full
+  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
+  http-request deny deny_status 403 if !METH_POST !METH_GET
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ } !{ path_reg ^/health$ } !{ path_reg ^/props$ }
+  http-request del-header X-Forwarded- -m beg
+  http-request del-header Forwarded
+  http-request set-header Host host.docker.internal:8001
+  http-request del-header Authorization
+  http-request del-header x-api-key
+  server upstream host.docker.internal:8001
+
+listen p_tensorx
+  bind *:8084
+  http-request normalize-uri fragment-strip
+  http-request normalize-uri percent-decode-unreserved strict
+  http-request normalize-uri path-merge-slashes
+  http-request normalize-uri path-strip-dot
+  http-request normalize-uri path-strip-dotdot full
+  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
+  http-request deny deny_status 403 if !METH_POST !METH_GET
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ }
+  http-request del-header X-Forwarded- -m beg
+  http-request del-header Forwarded
+  http-request set-header Host api.tensorx.example
+  http-request set-header Authorization "Bearer \${TENSORX_API_KEY}"
+  http-request del-header x-api-key
+  server upstream api.tensorx.example:443 ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(api.tensorx.example)
+`);
+});
 test("haproxyConfig: the upstream scheme chooses TLS and the upstream host chooses locality — never the stored local flag", () => {
   const build = (upstream, local) => ({ version: 1, providers: { p: { upstream, port: 8081, apiKeyEnv: null, local } } });
   const serverLineOf = (cfg) => cfg.split("\n").find((l) => l.includes("server upstream"));
@@ -854,6 +946,27 @@ test("startProxyLifecycle: config copy that does not match is caught before star
     const joined = docker.calls.map((c) => c.join(" "));
     assert.ok(!joined.some((c) => c.startsWith("start rpi-proxy-")), "a mismatched copy must never be started");
     assert.ok(!joined.some((c) => c.startsWith("rm -f rpi-proxy-")), "corpse stays for the reaper");
+  } finally {
+    rmSync(storeDir, { recursive: true, force: true });
+  }
+});
+
+test("startProxyLifecycle: only the config-named tar entry is the config — an earlier differently-named entry is ignored", async () => {
+  const storeDir = tempDir("pl-store-");
+  try {
+    mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(deriveStoreFromModels({ providers: { greenpt: FIXTURE_MODELS.providers.greenpt } }), null, 2), { mode: 0o600 });
+    writeFileSync(join(storeDir, "provider-keys.env"), "GREENPT_API_KEY=sk-greenpt-real\n", { mode: 0o600 });
+    const cfgText = haproxyConfig(JSON.parse(readFileSync(join(storeDir, "providers.json"), "utf8")), { GREENPT_API_KEY: "sk-greenpt-real" });
+    const tar = tarOf("WRONG", "usr/local/etc/haproxy/other.cfg") + tarOf(cfgText);
+    const docker = fakeDocker([["network create", ""], ["create --name", ""], ["haproxy.cfg -", tar], ["cp", ""], ["inspect", "true"]]);
+    const life = await startProxyLifecycle({ storeDir, docker, noSignalHandlers: true });
+    try {
+      const startCall = docker.calls.map((c) => c.join(" ")).find((c) => c.startsWith("start rpi-proxy-"));
+      assert.ok(startCall, "the real config entry is found despite an earlier non-config entry — the name rule selects the entry");
+    } finally {
+      await life.teardown();
+    }
   } finally {
     rmSync(storeDir, { recursive: true, force: true });
   }

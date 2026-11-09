@@ -12,48 +12,64 @@ const AMBIENT_DENYLIST = new Set([
 ]);
 const NAME_SHAPE_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
-  const excluded = new Set(exclude);
+function assertForwardNameShape(name) {
+  if (typeof name !== "string" || !NAME_SHAPE_RE.test(name)) {
+    throw new ProxyConfigError(
+      `the declared forward list carries an unparsable name (${JSON.stringify(name)}) — each declared name is a NAME-shaped env identifier; fix the name or remove it`,
+    );
+  }
+}
+
+function assertForwardNameDeletable(name) {
+  if (AMBIENT_DENYLIST.has(name)) {
+    throw new ProxyConfigError(
+      `the declared forward list carries ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove it from the declared list`,
+    );
+  }
+}
+
+function declaredForwardList(declared) {
   const declaredList = [];
   for (const name of declared) {
-    if (typeof name !== "string" || !NAME_SHAPE_RE.test(name)) {
-      throw new ProxyConfigError(
-        `the declared forward list carries an unparsable name (${JSON.stringify(name)}) — each declared name is a NAME-shaped env identifier; fix the name or remove it`,
-      );
-    }
-    if (AMBIENT_DENYLIST.has(name)) {
-      throw new ProxyConfigError(
-        `the declared forward list carries ${name} — a process-critical name the runner refuses to delete from its own environment or forward; remove it from the declared list`,
-      );
-    }
+    assertForwardNameShape(name);
+    assertForwardNameDeletable(name);
     declaredList.push(name);
   }
+  return declaredList;
+}
+
+function adoptSuppliedForward(name, forwards, excluded, forwarded) {
+  if (!Object.hasOwn(forwards, name) || excluded.has(name)) return;
+  if (!forwards[name]) {
+    throw new ProxyConfigError(
+      `${name} is declared and supplied with an empty value — fill ${name}=value in the store's forwards.env, or remove the name from it`,
+    );
+  }
+  forwarded[name] = forwards[name];
+}
+
+export function planEnv({ declared = [], forwards = {}, exclude = [] } = {}) {
+  const declaredList = declaredForwardList(declared);
+  const excluded = new Set(exclude);
   const forwarded = {};
   const toDelete = [];
   for (const name of declaredList) {
-    if (Object.hasOwn(forwards, name) && !excluded.has(name)) {
-      if (!forwards[name]) {
-        throw new ProxyConfigError(
-          `${name} is declared and supplied with an empty value — fill ${name}=value in the store's forwards.env, or remove the name from it`,
-        );
-      }
-      forwarded[name] = forwards[name];
-    }
+    adoptSuppliedForward(name, forwards, excluded, forwarded);
     toDelete.push(name);
   }
   const undeclared = Object.keys(forwards).filter((name) => !declaredList.includes(name) && !excluded.has(name));
   return { forwarded, toDelete, undeclared };
 }
 
-export function loadForwards(opts = {}) {
-  const storeDir = resolveStoreDir(opts.storeDir);
-  const file = join(storeDir, "forwards.env");
-  if (!existsSync(file)) return {};
+function readForwardsFile(file) {
   const mode = statSync(file).mode & 0o777;
   if (mode !== 0o600) {
     throw new ProxyConfigError(`${file} is not 0600 (got ${mode.toString(8)}) — chmod 600 ${file}, then re-run`);
   }
-  const forwards = parseEnvText(readFileSync(file, "utf8"));
+  return parseEnvText(readFileSync(file, "utf8"));
+}
+
+function refuseEmptyForwards(file, forwards) {
   for (const [k, v] of Object.entries(forwards)) {
     if (!v) {
       throw new ProxyConfigError(
@@ -61,20 +77,31 @@ export function loadForwards(opts = {}) {
       );
     }
   }
-  for (const name of opts.exclude || []) delete forwards[name];
+}
+
+function deleteExcludedForwards(forwards, exclude) {
+  for (const name of exclude || []) delete forwards[name];
+}
+
+function dropOffAllowlistForwards(file, forwards) {
   const allow = new Set(FORWARDABLE_NAMES);
-  const dropped = [];
-  for (const k of Object.keys(forwards)) {
-    if (!allow.has(k)) {
-      dropped.push(k);
-      delete forwards[k];
-    }
-  }
+  const dropped = Object.keys(forwards).filter((k) => !allow.has(k));
+  for (const k of dropped) delete forwards[k];
   if (dropped.length) {
     process.stderr.write(
       `credential-proxy forwards: dropped ${dropped.join(", ")} from ${file} — not on the forwardable allowlist (${FORWARDABLE_NAMES.join(", ")}). Provider keys belong in provider-keys.env (0600, the per-run sidecar alone holds them); any other forward needs a deliberate allowlist change in .sandcastle/forwards.mjs.\n`,
     );
   }
+}
+
+export function loadForwards(opts = {}) {
+  const storeDir = resolveStoreDir(opts.storeDir);
+  const file = join(storeDir, "forwards.env");
+  if (!existsSync(file)) return {};
+  const forwards = readForwardsFile(file);
+  refuseEmptyForwards(file, forwards);
+  deleteExcludedForwards(forwards, opts.exclude);
+  dropOffAllowlistForwards(file, forwards);
   return forwards;
 }
 

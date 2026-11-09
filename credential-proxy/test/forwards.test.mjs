@@ -9,18 +9,18 @@ import { parseEnvText } from "../src/proxylifecycle.mjs";
 import { ProxyConfigError } from "../src/proxylifecycle.mjs";
 import { FORWARDABLE_NAMES } from "../src/forwards.mjs";
 
-function storeFixture(files) {
+function storeFixture(content) {
   const dir = join(tmpdir(), "forwards-", `t${Date.now()}-${Math.random().toString(16).slice(2)}`);
   mkdirSync(dir, { recursive: true });
-  for (const [name, content] of Object.entries(files)) {
-    writeFileSync(join(dir, name), content);
-    chmodSync(join(dir, name), 0o600);
+  if (content !== undefined) {
+    writeFileSync(join(dir, "forwards.env"), content);
+    chmodSync(join(dir, "forwards.env"), 0o600);
   }
   return dir;
 }
 
 test("loadForwards: no forwards.env means nothing is forwarded", () => {
-  const dir = storeFixture({});
+  const dir = storeFixture();
   try {
     assert.deepEqual(loadForwards({ storeDir: dir }), {});
   } finally {
@@ -29,7 +29,7 @@ test("loadForwards: no forwards.env means nothing is forwarded", () => {
 });
 
 test("loadForwards: a 0600 forwards.env yields its name/value map", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_test_value\nTAILSCALE_AUTHKEY=tskey_test\n" });
+  const dir = storeFixture("GH_TOKEN=gho_test_value\nTAILSCALE_AUTHKEY=tskey_test\n");
   try {
     assert.deepEqual(loadForwards({ storeDir: dir }), {
       GH_TOKEN: "gho_test_value",
@@ -41,7 +41,7 @@ test("loadForwards: a 0600 forwards.env yields its name/value map", () => {
 });
 
 test("loadForwards: quoted values are unquoted like every other env map", () => {
-  const dir = storeFixture({ "forwards.env": 'GH_TOKEN="gho_quoted"\n' });
+  const dir = storeFixture('GH_TOKEN="gho_quoted"\n');
   try {
     assert.deepEqual(loadForwards({ storeDir: dir }), { GH_TOKEN: "gho_quoted" });
   } finally {
@@ -50,7 +50,7 @@ test("loadForwards: quoted values are unquoted like every other env map", () => 
 });
 
 test("loadForwards: a loose forwards.env refuses (fail-closed, loadKeys posture)", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_test_value\n" });
+  const dir = storeFixture("GH_TOKEN=gho_test_value\n");
   chmodSync(join(dir, "forwards.env"), 0o644);
   try {
     assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
@@ -64,7 +64,7 @@ test("loadForwards: a loose forwards.env refuses (fail-closed, loadKeys posture)
 });
 
 test("loadForwards: an empty value is a declared-but-unsupplied name — refuses naming both", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=\n" });
+  const dir = storeFixture("GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=\n");
   try {
     assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
       assert.ok(e instanceof ProxyConfigError);
@@ -78,7 +78,7 @@ test("loadForwards: an empty value is a declared-but-unsupplied name — refuses
 });
 
 test("loadForwards: the exclude list drops launcher-scoped names (afk never carries TAILSCALE)", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_test_value\nTAILSCALE_AUTHKEY=tskey_test\n" });
+  const dir = storeFixture("GH_TOKEN=gho_test_value\nTAILSCALE_AUTHKEY=tskey_test\n");
   try {
     assert.deepEqual(loadForwards({ storeDir: dir, exclude: ["TAILSCALE_AUTHKEY"] }), {
       GH_TOKEN: "gho_test_value",
@@ -89,7 +89,7 @@ test("loadForwards: the exclude list drops launcher-scoped names (afk never carr
 });
 
 test("#343: a provider name in forwards.env is dropped from the map and warned about by name — the value never ships to the runner env", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_ok\nGREENPT_API_KEY=pk-leak-DO-NOT-ECHO\n" });
+  const dir = storeFixture("GH_TOKEN=gho_ok\nGREENPT_API_KEY=pk-leak-DO-NOT-ECHO\n");
   const chunks = [];
   const orig = process.stderr.write.bind(process.stderr);
   process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
@@ -106,9 +106,7 @@ test("#343: a provider name in forwards.env is dropped from the map and warned a
 });
 
 test("#343: default-deny — an unlisted non-provider name is dropped too; the three stage-1 forwardable names survive", () => {
-  const dir = storeFixture({
-    "forwards.env": "GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=tskey_ok\nOBSIDIAN_API_KEY=obs_ok\nMYSERVICE_TOKEN=tok_unknown\n",
-  });
+  const dir = storeFixture("GH_TOKEN=gho_ok\nTAILSCALE_AUTHKEY=tskey_ok\nOBSIDIAN_API_KEY=obs_ok\nMYSERVICE_TOKEN=tok_unknown\n");
   const chunks = [];
   const orig = process.stderr.write.bind(process.stderr);
   process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
@@ -126,7 +124,7 @@ test("#343: default-deny — an unlisted non-provider name is dropped too; the t
 });
 
 test("#343: an empty-valued provider name in forwards.env still refuses (declared-but-unsupplied outranks the drop)", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_ok\nGREENPT_API_KEY=\n" });
+  const dir = storeFixture("GH_TOKEN=gho_ok\nGREENPT_API_KEY=\n");
   try {
     assert.throws(() => loadForwards({ storeDir: dir }), (e) => {
       assert.ok(e instanceof ProxyConfigError);
@@ -139,7 +137,7 @@ test("#343: an empty-valued provider name in forwards.env still refuses (declare
 });
 
 test("loadForwards: RPI_PROXY_STORE_DIR steers the store when storeDir is not passed", () => {
-  const dir = storeFixture({ "forwards.env": "GH_TOKEN=gho_via_env\n" });
+  const dir = storeFixture("GH_TOKEN=gho_via_env\n");
   const prev = process.env.RPI_PROXY_STORE_DIR;
   process.env.RPI_PROXY_STORE_DIR = dir;
   try {
@@ -161,7 +159,7 @@ test("#347: the module exports FORWARDABLE_NAMES — the supply gate's vocabular
 
 test("#347: the vocabulary is loadForwards' effective allowlist — every exported name is injected, a name just off it is dropped", () => {
   const forwards = [...FORWARDABLE_NAMES.map((n) => `${n}=v-${n}`), "ZZZ_OFF_VOCAB=v-off"].join("\n") + "\n";
-  const dir = storeFixture({ "forwards.env": forwards });
+  const dir = storeFixture(forwards);
   const chunks = [];
   const orig = process.stderr.write.bind(process.stderr);
   process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
@@ -176,6 +174,20 @@ test("#347: the vocabulary is loadForwards' effective allowlist — every export
     rmSync(dir, { recursive: true, force: true });
   }
   assert.match(chunks.join(""), /ZZZ_OFF_VOCAB/, "the off-vocabulary drop names itself on stderr — the silent-residual is observable, not invisible");
+});
+
+test("loadForwards: an excluded name is removed before the allowlist drop — the drop note never names it", () => {
+  const dir = storeFixture("MYSERVICE_TOKEN=tok_off_list\n");
+  const chunks = [];
+  const orig = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (s, ...a) => (chunks.push(String(s)), true);
+  try {
+    assert.deepEqual(loadForwards({ storeDir: dir, exclude: ["MYSERVICE_TOKEN"] }), {});
+  } finally {
+    process.stderr.write = orig;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.doesNotMatch(chunks.join(""), /MYSERVICE_TOKEN/, "an excluded name is deleted silently — the drop note is for names that survive the exclusion");
 });
 
 test("planEnv: a declared-but-unsupplied name is deleted from ambient and never forwarded (the defect-B foot-gun)", () => {
@@ -226,6 +238,10 @@ test("planEnv: unparsable manifest names are refused (shape check)", () => {
 
 test("planEnv: a declared name supplied empty is refused, never silently dropped", () => {
   assert.throws(() => planEnv({ declared: ["GH_TOKEN"], forwards: { GH_TOKEN: "" } }), /empty value/);
+});
+
+test("planEnv: the manifest gate runs before the supply gate — a process-critical name outranks an empty supplied value", () => {
+  assert.throws(() => planEnv({ declared: ["PATH", "GH_TOKEN"], forwards: { PATH: "", GH_TOKEN: "" } }), /process-critical/);
 });
 
 test("planEnv: does not mutate its inputs and returns fresh objects", () => {

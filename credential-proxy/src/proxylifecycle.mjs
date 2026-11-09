@@ -29,19 +29,32 @@ const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
 
 export class ProxyConfigError extends Error {}
 
+function isQuotedEnvValue(value) {
+  if (value.length < 2) return false;
+  const first = value[0];
+  return (first === '"' || first === "'") && first === value[value.length - 1];
+}
+
+function unquoteEnvValue(value) {
+  if (!isQuotedEnvValue(value)) return value;
+  return value.slice(1, -1);
+}
+
+function parseEnvLine(line) {
+  const eq = line.indexOf("=");
+  if (eq <= 0) return null;
+  const key = line.slice(0, eq).trim();
+  if (!key) return null;
+  return { key, value: unquoteEnvValue(line.slice(eq + 1).trim()) };
+}
+
 export function parseEnvText(text) {
   const out = {};
   for (const rawLine of String(text ?? "").split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq <= 0) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
-      value = value.slice(1, -1);
-    }
-    if (key) out[key] = value;
+    const entry = parseEnvLine(line);
+    if (entry) out[entry.key] = entry.value;
   }
   return out;
 }
@@ -66,49 +79,71 @@ export function assignPorts(providerNames, portBase = DEFAULT_PORT_BASE) {
   return ports;
 }
 
-export function deriveStoreFromModels(modelsDoc, opts = {}) {
+function requireProvidersMap(modelsDoc) {
   const providers = modelsDoc?.providers;
-  if (!providers || typeof providers !== "object" || Array.isArray(providers)) {
+  if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
     throw new ProxyConfigError("models.json has no providers object");
   }
+  return providers;
+}
+
+function requireProviderBaseUrl(name, p) {
+  const baseUrl = p?.baseUrl;
+  if (typeof baseUrl !== "string" || !baseUrl) {
+    throw new ProxyConfigError(`provider '${name}' has no baseUrl — cannot pin an upstream`);
+  }
+  return baseUrl;
+}
+
+function providerUpstreamHost(name, baseUrl) {
+  try {
+    return new URL(baseUrl).hostname;
+  } catch {
+    throw new ProxyConfigError(`provider '${name}' baseUrl '${baseUrl}' is not a valid URL`);
+  }
+}
+
+function refuseProxyAliasHost(name, host) {
+  if (host !== NETWORK_ALIAS) return;
+  throw new ProxyConfigError(`provider '${name}' baseUrl already points at the proxy (${NETWORK_ALIAS}) — models.json is already migrated; restore the original baseUrl or delete the store and re-derive from a pre-migration models.json`);
+}
+
+function providerApiKeyEnv(name, p) {
+  const apiKey = typeof p.apiKey === "string" ? p.apiKey : "";
+  if (!apiKey || apiKey === KEYLESS_SENTINEL) return null;
+  const m = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(apiKey);
+  if (!m) {
+    throw new ProxyConfigError(`provider '${name}' apiKey is neither an env reference nor the keyless sentinel — refusing (literal keys must never be copied)`);
+  }
+  return m[1];
+}
+
+function deriveProviderEntry(name, p, port) {
+  const baseUrl = requireProviderBaseUrl(name, p);
+  const host = providerUpstreamHost(name, baseUrl);
+  refuseProxyAliasHost(name, host);
+  return {
+    port,
+    upstream: baseUrl,
+    apiKeyEnv: providerApiKeyEnv(name, p),
+    local: isLocalUpstream(baseUrl),
+  };
+}
+
+export function deriveStoreFromModels(modelsDoc, opts = {}) {
+  const providers = requireProvidersMap(modelsDoc);
   const names = Object.keys(providers);
   if (names.length === 0) throw new ProxyConfigError("models.json declares zero providers — nothing to proxy");
-  const ports = assignPorts(names, opts.portBase ?? DEFAULT_PORT_BASE);
+  const portBase = opts.portBase ?? DEFAULT_PORT_BASE;
+  const ports = assignPorts(names, portBase);
   const entries = {};
   for (const name of names) {
-    const p = providers[name] ?? {};
-    if (typeof p.baseUrl !== "string" || !p.baseUrl) {
-      throw new ProxyConfigError(`provider '${name}' has no baseUrl — cannot pin an upstream`);
-    }
-    const apiKey = typeof p.apiKey === "string" ? p.apiKey : "";
-    let upstreamHost = "";
-    try {
-      upstreamHost = new URL(p.baseUrl).hostname;
-    } catch {
-      throw new ProxyConfigError(`provider '${name}' baseUrl '${p.baseUrl}' is not a valid URL`);
-    }
-    if (upstreamHost === NETWORK_ALIAS) {
-      throw new ProxyConfigError(`provider '${name}' baseUrl already points at the proxy (${NETWORK_ALIAS}) — models.json is already migrated; restore the original baseUrl or delete the store and re-derive from a pre-migration models.json`);
-    }
-    let apiKeyEnv = null;
-    if (apiKey && apiKey !== KEYLESS_SENTINEL) {
-      const m = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(apiKey);
-      if (!m) {
-        throw new ProxyConfigError(`provider '${name}' apiKey is neither an env reference nor the keyless sentinel — refusing (literal keys must never be copied)`);
-      }
-      apiKeyEnv = m[1];
-    }
-    entries[name] = {
-      port: ports[name],
-      upstream: p.baseUrl,
-      apiKeyEnv,
-      local: isLocalUpstream(p.baseUrl),
-    };
+    entries[name] = deriveProviderEntry(name, providers[name] ?? {}, ports[name]);
   }
   return {
     version: 1,
     image: opts.image ?? HAPROXY_IMAGE,
-    portBase: opts.portBase ?? DEFAULT_PORT_BASE,
+    portBase,
     providers: entries,
   };
 }
@@ -126,17 +161,28 @@ export function proxyModelsDoc(modelsDoc, store) {
   return out;
 }
 
+function parseStoreJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new ProxyConfigError(`${file} is not valid JSON (${e.message})`);
+  }
+}
+
+function hasProvidersObject(doc) {
+  return doc !== null && typeof doc === "object" && doc.providers !== null && typeof doc.providers === "object";
+}
+
+function isVersion1StoreDoc(doc) {
+  return hasProvidersObject(doc) && doc.version === 1;
+}
+
 function readStoreDoc(file) {
   if (!existsSync(file)) {
     throw new ProxyConfigError(`no provider store at ${file} — run bin/bootstrap-store.sh once (fresh host: it prompts for the provider keys and GH_TOKEN and writes the store) or bin/migrate-proxy-stage1.sh (a host with an old .sandcastle/.env: it moves the provider keys into the store and pins the upstreams)`);
   }
-  let doc;
-  try {
-    doc = JSON.parse(readFileSync(file, "utf8"));
-  } catch (e) {
-    throw new ProxyConfigError(`${file} is not valid JSON (${e.message})`);
-  }
-  if (!doc || typeof doc !== "object" || doc.version !== 1 || !doc.providers || typeof doc.providers !== "object") {
+  const doc = parseStoreJson(file);
+  if (!isVersion1StoreDoc(doc)) {
     throw new ProxyConfigError(`${file} is not a version-1 provider store — re-derive it with bin/migrate-proxy-stage1.sh`);
   }
   if (Object.keys(doc.providers).length === 0) throw new ProxyConfigError(`${file} declares zero providers`);
@@ -210,64 +256,99 @@ export function loadKeys(storeDir) {
   return keys;
 }
 
-export function haproxyConfig(store, keys) {
-  const lines = [];
-  lines.push("global");
-  lines.push("  log stdout format raw local0");
-  lines.push("  maxconn 256");
-  lines.push("  expose-experimental-directives");
-  lines.push("");
-  lines.push("defaults");
-  lines.push("  log global");
-  lines.push("  mode http");
-  lines.push("  option httplog");
-  lines.push("  option dontlognull");
-  lines.push("  timeout http-request 10s");
-  lines.push("  timeout connect 10s");
-  lines.push("  timeout client 10m");
-  lines.push("  timeout server 10m");
-  for (const [name, entry] of Object.entries(store.providers)) {
-    const upstream = new URL(entry.upstream);
-    if (upstream.protocol !== "https:" && upstream.protocol !== "http:") {
-      throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}')`);
-    }
-    const upstreamHost = upstream.hostname;
-    const upstreamPort = upstream.port || (upstream.protocol === "https:" ? "443" : "80");
-    const hostHeaderValue = upstream.port ? `${upstreamHost}:${upstream.port}` : upstreamHost;
-    const listenName = `p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-    const local = isLocalUpstream(entry.upstream);
-    const getPaths = local ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS;
-    lines.push("");
-    lines.push(`listen ${listenName}`);
-    lines.push(`  bind *:${entry.port}`);
-    lines.push("  http-request normalize-uri fragment-strip");
-    lines.push("  http-request normalize-uri percent-decode-unreserved strict");
-    lines.push("  http-request normalize-uri path-merge-slashes");
-    lines.push("  http-request normalize-uri path-strip-dot");
-    lines.push("  http-request normalize-uri path-strip-dotdot full");
-    lines.push("  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }");
-    lines.push("  http-request deny deny_status 403 if !METH_POST !METH_GET");
-    lines.push(`  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
-    lines.push(`  http-request deny deny_status 403 if METH_GET ${getPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`);
-    lines.push("  http-request del-header X-Forwarded- -m beg");
-    lines.push("  http-request del-header Forwarded");
-    lines.push(`  http-request set-header Host ${hostHeaderValue}`);
-    if (entry.apiKeyEnv) {
-      if (!keys || !keys[entry.apiKeyEnv] || !String(keys[entry.apiKeyEnv]).trim()) {
-        throw new ProxyConfigError(`provider '${name}' needs a non-empty ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
-      }
-      lines.push(`  http-request set-header Authorization "Bearer \${${entry.apiKeyEnv}}"`);
-      lines.push("  http-request del-header x-api-key");
-    } else {
-      lines.push("  http-request del-header Authorization");
-      lines.push("  http-request del-header x-api-key");
-    }
-    if (upstream.protocol !== "https:") {
-      lines.push(`  server upstream ${upstreamHost}:${upstreamPort}`);
-    } else {
-      lines.push(`  server upstream ${upstreamHost}:${upstreamPort} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${upstreamHost})`);
-    }
+const CONFIG_HEADER_LINES = [
+  "global",
+  "  log stdout format raw local0",
+  "  maxconn 256",
+  "  expose-experimental-directives",
+  "",
+  "defaults",
+  "  log global",
+  "  mode http",
+  "  option httplog",
+  "  option dontlognull",
+  "  timeout http-request 10s",
+  "  timeout connect 10s",
+  "  timeout client 10m",
+  "  timeout server 10m",
+];
+
+function listenerUpstream(name, entry) {
+  const upstream = new URL(entry.upstream);
+  if (upstream.protocol !== "https:" && upstream.protocol !== "http:") {
+    throw new ProxyConfigError(`provider '${name}' upstream must be an http:// or https:// URL (got '${upstream.protocol}')`);
   }
+  return upstream;
+}
+
+function listenerAuth(name, entry, keys) {
+  if (!entry.apiKeyEnv) return null;
+  const value = keys?.[entry.apiKeyEnv];
+  if (!value || !String(value).trim()) {
+    throw new ProxyConfigError(`provider '${name}' needs a non-empty ${entry.apiKeyEnv} in the provider key file — re-run bin/migrate-proxy-stage1.sh`);
+  }
+  return entry.apiKeyEnv;
+}
+
+function listenerPlan(name, entry, keys) {
+  const upstream = listenerUpstream(name, entry);
+  const tls = upstream.protocol === "https:";
+  return {
+    name,
+    port: entry.port,
+    listenName: `p_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`,
+    upstream,
+    tls,
+    upstreamPort: upstream.port || (tls ? "443" : "80"),
+    hostHeaderValue: upstream.port ? `${upstream.hostname}:${upstream.port}` : upstream.hostname,
+    getPaths: isLocalUpstream(entry.upstream) ? [...ALLOWED_GET_PATHS, ...ALLOWED_GET_PATHS_LOCAL] : ALLOWED_GET_PATHS,
+    apiKeyEnv: listenerAuth(name, entry, keys),
+  };
+}
+
+function renderListenerAuthLines(lines, plan) {
+  if (!plan.apiKeyEnv) {
+    lines.push("  http-request del-header Authorization");
+    lines.push("  http-request del-header x-api-key");
+    return;
+  }
+  lines.push(`  http-request set-header Authorization "Bearer \${${plan.apiKeyEnv}}"`);
+  lines.push("  http-request del-header x-api-key");
+}
+
+function renderServerLine(plan) {
+  const target = `${plan.upstream.hostname}:${plan.upstreamPort}`;
+  if (!plan.tls) return `  server upstream ${target}`;
+  return `  server upstream ${target} ssl verify required ca-file /etc/ssl/certs/ca-certificates.crt sni str(${plan.upstream.hostname})`;
+}
+
+function renderListenerLines(plan) {
+  const lines = [
+    "",
+    `listen ${plan.listenName}`,
+    `  bind *:${plan.port}`,
+    "  http-request normalize-uri fragment-strip",
+    "  http-request normalize-uri percent-decode-unreserved strict",
+    "  http-request normalize-uri path-merge-slashes",
+    "  http-request normalize-uri path-strip-dot",
+    "  http-request normalize-uri path-strip-dotdot full",
+    "  http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }",
+    "  http-request deny deny_status 403 if !METH_POST !METH_GET",
+    `  http-request deny deny_status 403 if METH_POST ${ALLOWED_POST_PATHS.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`,
+    `  http-request deny deny_status 403 if METH_GET ${plan.getPaths.map((p) => `!{ path_reg ^${p}$ }`).join(" ")}`,
+    "  http-request del-header X-Forwarded- -m beg",
+    "  http-request del-header Forwarded",
+    `  http-request set-header Host ${plan.hostHeaderValue}`,
+  ];
+  renderListenerAuthLines(lines, plan);
+  lines.push(renderServerLine(plan));
+  return lines;
+}
+
+export function haproxyConfig(store, keys) {
+  const plans = Object.entries(store.providers).map(([name, entry]) => listenerPlan(name, entry, keys));
+  const lines = [...CONFIG_HEADER_LINES];
+  for (const plan of plans) lines.push(...renderListenerLines(plan));
   lines.push("");
   return lines.join("\n");
 }
@@ -275,8 +356,7 @@ export function haproxyConfig(store, keys) {
 function haproxyVersionText(tool, pathOverride) {
   const cmd = tool === "docker" ? "docker" : "haproxy";
   const args = tool === "docker" ? ["run", "--rm", HAPROXY_IMAGE, "haproxy", "-v"] : ["-v"];
-  const env = pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env;
-  const r = spawnSync(cmd, args, { encoding: "utf8", env });
+  const r = spawnSync(cmd, args, { encoding: "utf8", env: envWithOptionalPath(pathOverride) });
   if (r.error || r.status !== 0) return undefined;
   return `${r.stdout ?? ""}${r.stderr ?? ""}`;
 }
@@ -300,57 +380,69 @@ function redactExpandedValues(text, envMap) {
   return out;
 }
 
+function envWithOptionalPath(pathOverride) {
+  return pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env;
+}
+
+function certifiedVersion(versionText) {
+  return (/version\s+([^\s,]+)/i.exec(versionText) ?? ["", "?"])[1];
+}
+
+function validateWithLocalHaproxy(configText, opts, localVersion) {
+  const parsed = haproxyVersionAtLeast(localVersion);
+  if (parsed === undefined) {
+    throw new ProxyConfigError(`could not read the local haproxy version — refusing to certify (normalize-uri needs >= ${HAPROXY_MIN_VERSION}); output was: ${localVersion.trim().split("\n")[0]}`);
+  }
+  if (parsed === false) {
+    throw new ProxyConfigError(`local haproxy is too old for this config: found ${(/version\s+\S+/i.exec(localVersion) ?? ["unknown version"])[0]} — normalize-uri needs >= ${HAPROXY_MIN_VERSION}; upgrade haproxy or re-run validate with colima running so the pinned ${HAPROXY_IMAGE} image validates instead`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "rpi-proxy-validate-"));
+  const file = join(dir, "haproxy.cfg");
+  writeFileSync(file, configText, { mode: 0o600 });
+  const extraEnv = opts.envFile ? parseEnvText(readFileSync(opts.envFile, "utf8")) : {};
+  const r = spawnSync("haproxy", ["-c", "-f", file], { encoding: "utf8", env: { ...envWithOptionalPath(opts.path), ...extraEnv } });
+  rmSync(dir, { recursive: true, force: true });
+  if (r.status !== 0) {
+    throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, extraEnv)}`);
+  }
+  return { tool: "haproxy", version: certifiedVersion(localVersion) };
+}
+
+function validateWithDocker(configText, opts, dockerVersion) {
+  if (haproxyVersionAtLeast(dockerVersion) !== true) {
+    throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
+  }
+  const runArgs = ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway"];
+  if (opts.envFile) runArgs.push("--env-file", opts.envFile);
+  runArgs.push(HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin");
+  const r = spawnSync("docker", runArgs, { encoding: "utf8", input: configText, env: envWithOptionalPath(opts.path) });
+  if (r.status !== 0) {
+    const dockerEnv = opts.envFile ? parseEnvText(readFileSync(opts.envFile, "utf8")) : {};
+    throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, dockerEnv)}`);
+  }
+  return { tool: "docker", version: certifiedVersion(dockerVersion) };
+}
+
 export function haproxyValidate(configText, opts = {}) {
   const pathOverride = opts.path;
   const localVersion = haproxyVersionText("haproxy", pathOverride);
-  if (localVersion !== undefined) {
-    const parsed = haproxyVersionAtLeast(localVersion);
-    if (parsed === undefined) {
-      throw new ProxyConfigError(`could not read the local haproxy version — refusing to certify (normalize-uri needs >= ${HAPROXY_MIN_VERSION}); output was: ${localVersion.trim().split("\n")[0]}`);
-    }
-    if (parsed === false) {
-      throw new ProxyConfigError(`local haproxy is too old for this config: found ${(/version\s+\S+/i.exec(localVersion) ?? ["unknown version"])[0]} — normalize-uri needs >= ${HAPROXY_MIN_VERSION}; upgrade haproxy or re-run validate with colima running so the pinned ${HAPROXY_IMAGE} image validates instead`);
-    }
-    const dir = mkdtempSync(join(tmpdir(), "rpi-proxy-validate-"));
-    const file = join(dir, "haproxy.cfg");
-    writeFileSync(file, configText, { mode: 0o600 });
-    const extraEnv = opts.envFile ? parseEnvText(readFileSync(opts.envFile, "utf8")) : {};
-    const r = spawnSync("haproxy", ["-c", "-f", file], { encoding: "utf8", env: { ...(pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env), ...extraEnv } });
-    rmSync(dir, { recursive: true, force: true });
-    if (r.status !== 0) {
-      throw new ProxyConfigError(`haproxy -c rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, extraEnv)}`);
-    }
-    const version = (/version\s+([^\s,]+)/i.exec(localVersion) ?? ["", "?"])[1];
-    return { tool: "haproxy", version };
-  }
+  if (localVersion !== undefined) return validateWithLocalHaproxy(configText, opts, localVersion);
   const dockerVersion = haproxyVersionText("docker", pathOverride);
-  if (dockerVersion !== undefined) {
-    if (haproxyVersionAtLeast(dockerVersion) !== true) {
-      throw new ProxyConfigError(`${HAPROXY_IMAGE} version unreadable or below the ${HAPROXY_MIN_VERSION} floor — pull a newer image or pin a newer tag; reported: ${dockerVersion.trim().split("\n")[0]}`);
-    }
-    const runArgs = ["run", "--rm", "-i", "--add-host", "host.docker.internal:host-gateway"];
-    if (opts.envFile) runArgs.push("--env-file", opts.envFile);
-    runArgs.push(HAPROXY_IMAGE, "haproxy", "-c", "-f", "/dev/stdin");
-    const r = spawnSync("docker", runArgs, { encoding: "utf8", input: configText, env: pathOverride !== undefined ? { ...process.env, PATH: pathOverride } : process.env });
-    if (r.status !== 0) {
-      const dockerEnv = opts.envFile ? parseEnvText(readFileSync(opts.envFile, "utf8")) : {};
-      throw new ProxyConfigError(`haproxy -c (${HAPROXY_IMAGE}) rejected the generated config:\n${redactExpandedValues(`${(r.stdout ?? "")}${r.stderr ?? ""}`, dockerEnv)}`);
-    }
-    const version = (/version\s+([^\s,]+)/i.exec(dockerVersion) ?? ["", "?"])[1];
-    return { tool: "docker", version };
-  }
+  if (dockerVersion !== undefined) return validateWithDocker(configText, opts, dockerVersion);
   throw new ProxyConfigError("cannot validate the proxy config: no haproxy on PATH and docker unavailable — install haproxy (brew install haproxy) or start colima, then re-run validate (validate is an explicit acceptance step; the launcher preflight never needs it)");
+}
+
+function dockerCliError(args, result, binary) {
+  const detail = binary ? (result.stderr || Buffer.alloc(0)).toString("utf8") : (result.stderr || result.stdout || "").trim();
+  const err = new ProxyConfigError(`docker ${args[0]} failed: ${detail}`);
+  err.dockerArgs = args;
+  return err;
 }
 
 function dockerCli(args) {
   const binary = args[0] === "cp" && args[args.length - 1] === "-";
   const r = spawnSync("docker", args, binary ? {} : { encoding: "utf8" });
-  if (r.status !== 0) {
-    const detail = binary ? (r.stderr || Buffer.alloc(0)).toString("utf8") : (r.stderr || r.stdout || "").trim();
-    const err = new ProxyConfigError(`docker ${args[0]} failed: ${detail}`);
-    err.dockerArgs = args;
-    throw err;
-  }
+  if (r.status !== 0) throw dockerCliError(args, r, binary);
   return binary ? r.stdout.toString("latin1") : (r.stdout ?? "");
 }
 
@@ -369,39 +461,53 @@ function labelValue(runDocker, inspectArgs, labelPath, label) {
   return Number.isFinite(n) ? n : Number.NaN;
 }
 
-export function reapOrphans(opts = {}) {
-  const runDocker = opts.docker ?? dockerCli;
-  const minAgeMs = opts.minAgeMs ?? REAP_MIN_AGE_MS;
-  const now = Date.now();
-  const removed = { containers: [], networks: [] };
+function reapAgePassed(runDocker, inspectArgs, labelPath, now, minAgeMs) {
+  const started = labelValue(runDocker, inspectArgs, labelPath, PROXY_LABEL_START);
+  return Number.isFinite(started) && now / 1000 - started >= minAgeMs / 1000;
+}
+
+function reapedContainerIds(runDocker, now, minAgeMs) {
   const ps = dockerOut(runDocker, ["ps", "-a", "--filter", `label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--format", "{{.ID}}|{{.State}}"]);
+  const removed = [];
   for (const line of ps.split("\n")) {
     if (!line.trim()) continue;
     const [id, state] = line.split("|");
     if (state === "running") continue;
-    const started = labelValue(runDocker, ["inspect", id], ".Config.Labels", PROXY_LABEL_START);
-    if (!Number.isFinite(started) || now / 1000 - started < minAgeMs / 1000) continue;
+    if (!reapAgePassed(runDocker, ["inspect", id], ".Config.Labels", now, minAgeMs)) continue;
     try {
       runDocker(["rm", "-f", id]);
-      removed.containers.push(id);
+      removed.push(id);
     } catch {
     }
   }
+  return removed;
+}
+
+function reapEmptyNetworks(runDocker, now, minAgeMs) {
   const nets = dockerOut(runDocker, ["network", "ls", "--filter", `label=${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--format", "{{.Name}}"]);
+  const removed = [];
   for (const name of nets.split("\n")) {
     if (!name.trim()) continue;
-    const started = labelValue(runDocker, ["network", "inspect", name], ".Labels", PROXY_LABEL_START);
-    if (!Number.isFinite(started) || now / 1000 - started < minAgeMs / 1000) continue;
+    if (!reapAgePassed(runDocker, ["network", "inspect", name], ".Labels", now, minAgeMs)) continue;
     const members = dockerOut(runDocker, ["network", "inspect", name, "--format", "{{len .Containers}}"]).trim();
-    if (members === "0") {
-      try {
-        runDocker(["network", "rm", name]);
-        removed.networks.push(name);
-      } catch {
-      }
+    if (members !== "0") continue;
+    try {
+      runDocker(["network", "rm", name]);
+      removed.push(name);
+    } catch {
     }
   }
   return removed;
+}
+
+export function reapOrphans(opts = {}) {
+  const runDocker = opts.docker ?? dockerCli;
+  const minAgeMs = opts.minAgeMs ?? REAP_MIN_AGE_MS;
+  const now = Date.now();
+  return {
+    containers: reapedContainerIds(runDocker, now, minAgeMs),
+    networks: reapEmptyNetworks(runDocker, now, minAgeMs),
+  };
 }
 
 function writeStore(storeDir, store, keys) {
@@ -560,25 +666,58 @@ async function waitUntilRunning(runDocker, containerName, attempts = 6) {
   return { state, logs };
 }
 
+function tarOctalField(header, start, end) {
+  return parseInt(header.toString("ascii", start, end).replace(/\0.*$/, "").trim() || "0", 8);
+}
+
+function tarHeaderFields(header) {
+  return {
+    size: parseInt(header.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(), 8),
+    type: header.toString("ascii", 156, 157),
+    name: header.toString("utf8", 0, 100).replace(/\0.*$/, ""),
+    mode: tarOctalField(header, 100, 108),
+    uid: tarOctalField(header, 108, 116),
+    gid: tarOctalField(header, 116, 124),
+  };
+}
+
+function tarSizeIsUsable(size) {
+  return Number.isFinite(size) && size >= 0;
+}
+
+function isTarFileTypeEntry(type) {
+  return type === "0" || type === "\0";
+}
+
+function isTarConfigEntryName(name) {
+  return name === "haproxy.cfg" || name.endsWith("/haproxy.cfg");
+}
+
+function isTarConfigEntry(type, name) {
+  return isTarFileTypeEntry(type) && isTarConfigEntryName(name);
+}
+
 function tarEntrySha256(buf) {
   let off = 0;
   let result;
   while (off + 512 <= buf.length) {
     const header = buf.subarray(off, off + 512);
     if (header.toString("ascii", 257, 262) !== "ustar") return result;
-    const size = parseInt(header.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(), 8);
-    if (!Number.isFinite(size) || size < 0) return result;
-    const dataEnd = off + 512 + size;
+    const fields = tarHeaderFields(header);
+    if (!tarSizeIsUsable(fields.size)) return result;
+    const dataEnd = off + 512 + fields.size;
     if (dataEnd > buf.length) return result;
-    const type = header.toString("ascii", 156, 157);
-    const name = header.toString("utf8", 0, 100).replace(/\0.*$/, "");
-    const mode = parseInt(header.toString("ascii", 100, 108).replace(/\0.*$/, "").trim() || "0", 8);
-    const uid = parseInt(header.toString("ascii", 108, 116).replace(/\0.*$/, "").trim() || "0", 8);
-    const gid = parseInt(header.toString("ascii", 116, 124).replace(/\0.*$/, "").trim() || "0", 8);
-    if ((type === "0" || type === "\0") && (name === "haproxy.cfg" || name.endsWith("/haproxy.cfg")) && !result) {
-      result = { name, bytes: size, mode, uid, gid, sha: createHash("sha256").update(buf.subarray(off + 512, dataEnd)).digest("hex") };
+    if (!result && isTarConfigEntry(fields.type, fields.name)) {
+      result = {
+        name: fields.name,
+        bytes: fields.size,
+        mode: fields.mode,
+        uid: fields.uid,
+        gid: fields.gid,
+        sha: createHash("sha256").update(buf.subarray(off + 512, dataEnd)).digest("hex"),
+      };
     }
-    off = dataEnd + ((512 - (size % 512)) % 512);
+    off = dataEnd + ((512 - (fields.size % 512)) % 512);
   }
   return result;
 }
