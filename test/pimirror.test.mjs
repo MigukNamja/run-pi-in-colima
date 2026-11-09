@@ -364,21 +364,24 @@ test("stamp constants match the actual templates and their baked payloads (CI-en
   const root = resolve(import.meta.dirname, "..");
   const payload = lib.match(/PIMIRROR_DOCKERFILE_PAYLOAD="([^"]+)"/);
   assert.ok(payload, "pimirror.sh must name the Dockerfile's baked payload");
+  const gitleaksPayload = lib.match(/PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS="([^"]+)"/);
+  assert.ok(gitleaksPayload, "pimirror.sh must name the ghfetch payload both Dockerfiles render in");
+  const ghBytes = readFileSync(resolve(root, gitleaksPayload[1]));
   const baked = [
-    ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE", readFileSync(resolve(root, payload[1]))],
-    ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK", null],
+    ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE", Buffer.concat([readFileSync(resolve(root, payload[1])), ghBytes])],
+    ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK", ghBytes],
   ];
   for (const [tpl, constant, extra] of baked) {
     const tplBytes = readFileSync(resolve(root, "bin", "lib", "tpl", tpl));
     const actual = createHash("sha256")
-      .update(extra ? Buffer.concat([tplBytes, extra]) : tplBytes)
+      .update(Buffer.concat([tplBytes, extra]))
       .digest("hex");
     const m = lib.match(new RegExp(`${constant}="([0-9a-f]{64})"`));
     assert.ok(m, `pimirror.sh must carry the ${constant} constant`);
     assert.equal(
       m[1],
       actual,
-      `${constant} drifted from bin/lib/tpl/${tpl}${extra ? ` + ${payload[1]}` : ""} — re-derive it in the same commit as the change`,
+      `${constant} drifted from bin/lib/tpl/${tpl} + its baked payloads — re-derive it in the same commit as the change`,
     );
   }
 });

@@ -81,6 +81,17 @@ smoke_interactive_config_writable() {
   fi
 }
 
+smoke_interactive_gitleaks() {
+  if docker run --rm --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e GITLEAKS_EXPECT="$GITLEAKS_VERSION" "$IMAGE" \
+      -c 'case "$(gitleaks version 2>&1)" in "v$GITLEAKS_EXPECT"|"$GITLEAKS_EXPECT") ;; *) exit 1 ;; esac'; then
+    info "gitleaks $GITLEAKS_VERSION verified in image (agent commits need no install)."
+  else
+    die "gitleaks smoke test failed — the image must carry the pinned gitleaks binary.
+  Steps: 1) check the gitleaks block in the Dockerfile; 2) re-run bin/init-repo.sh to rebuild.
+  Evidence: the probe's exit status is printed above."
+  fi
+}
+
 smoke_interactive_lists() {
   NPM_IMG_LIST=$(printf '%s ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
   loose_packaged_scan
@@ -182,6 +193,7 @@ smoke_interactive() {
   smoke_interactive_entrypoint
   smoke_interactive_pi_runs
   smoke_interactive_config_writable
+  smoke_interactive_gitleaks
   smoke_interactive_lists
   smoke_interactive_extensions
   smoke_interactive_tailscale
