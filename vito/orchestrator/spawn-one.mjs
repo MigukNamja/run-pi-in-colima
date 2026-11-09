@@ -87,7 +87,13 @@ export function installCancelHandlers(abort, onRequest = null) {
   const handler = () => {
     if (!requestAbort(abort)) return;
     try {
+      abort.onCancel?.();
+    } catch {}
+    try {
       abort.stopSandbox?.();
+    } catch {}
+    try {
+      abort.stopProxy?.();
     } catch {}
     onRequest?.();
   };
@@ -99,13 +105,17 @@ export function installCancelHandlers(abort, onRequest = null) {
   };
 }
 
-export function dropForeignSignalHandlers(abort) {
+export function signalListenerSnapshot() {
+  return new Map(CANCEL_SIGNALS.map((signal) => [signal, new Set(process.listeners(signal))]));
+}
+
+export function dropSignalHandlersAddedSince(snapshot, abort) {
   const own = abort?.signalHandler;
-  if (!own) return 0;
   let dropped = 0;
   for (const signal of CANCEL_SIGNALS) {
+    const before = snapshot?.get(signal) ?? new Set();
     for (const listener of process.listeners(signal)) {
-      if (listener === own) continue;
+      if (listener === own || before.has(listener)) continue;
       process.removeListener(signal, listener);
       dropped += 1;
     }
@@ -208,6 +218,15 @@ function agentLineSink(events, state) {
   };
 }
 
+function closeRecordOnSignal(state, { runsDir, runDir }) {
+  if (!state.record) return;
+  const sessionCopy = state.sandbox ? captureSessionFile(state.sandbox.worktreePath, join(runDir, "session.jsonl")) : null;
+  const patched = cancelIfLive(state.record, cancelPatch(state.sessionId, sessionCopy));
+  if (patched === state.record) return;
+  state.record = patched;
+  writeRunRecord(runsDir, state.record);
+}
+
 async function runAgent({
   record,
   task,
@@ -226,6 +245,7 @@ async function runAgent({
   abort,
 }) {
   const state = { record, sandbox: null, identity: null, exitCode: null, sessionId: null, failure: null };
+  abort.onCancel = () => closeRecordOnSignal(state, { runsDir, runDir });
   try {
     if (abort.requested) {
       state.record = cancelIfLive(state.record, { exitReason: "cancelled" });
@@ -245,8 +265,9 @@ async function runAgent({
     });
     abort.stopSandbox = () => state.identity?.stop?.();
     await ensureBranchExists(branch, repoRoot);
+    const signalsBeforeSandbox = signalListenerSnapshot();
     state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
-    dropForeignSignalHandlers(abort);
+    dropSignalHandlersAddedSince(signalsBeforeSandbox, abort);
     state.record = { ...state.record, worktree: state.sandbox.worktreePath };
     writeRunRecord(runsDir, state.record);
     if (abort.requested) {
@@ -461,6 +482,7 @@ async function orchestrateSpawn(args, ctx) {
   let proxy = null;
   try {
     proxy = await startProxyIfRequested(args, ctx.deps);
+    abort.stopProxy = () => void proxy?.teardown?.();
     const result = await runSpawn({
       task: args.task,
       runsDir: ctx.runsDir,

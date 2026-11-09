@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  dropForeignSignalHandlers,
+  dropSignalHandlersAddedSince,
   installCancelHandlers,
   makeAbort,
   parseSpawnArgs,
   requestAbort,
   runSpawn,
+  signalListenerSnapshot,
 } from "../spawn-one.mjs";
 import { cancelIfLive, createRunRecord, readRunRecord, runRecordPath } from "../src/run-record.mjs";
 import { readEvents } from "../src/events.mjs";
@@ -290,26 +291,27 @@ test("a cancel during an exec that never settles still closes the record cancell
   assert.equal(readRunRecord(runsDir, runId).status, "cancelled");
 });
 
-test("the sandbox's own hard-exit SIGTERM handler is dropped so our cancel is the only path", () => {
+test("signal listeners added while the sandbox is built are dropped; earlier ones are kept", () => {
   const abort = makeAbort();
+  const preexisting = () => {};
   const foreign = () => process.exit(1);
+  process.on("SIGTERM", preexisting);
   const detach = installCancelHandlers(abort);
-  process.on("SIGTERM", foreign);
-  process.on("SIGINT", foreign);
   try {
-    assert.ok(process.listeners("SIGTERM").includes(foreign));
-    assert.ok(process.listeners("SIGINT").includes(foreign));
-    assert.equal(dropForeignSignalHandlers(abort), 2);
+    const snapshot = signalListenerSnapshot();
+    process.on("SIGTERM", foreign);
+    process.on("SIGINT", foreign);
+    assert.equal(dropSignalHandlersAddedSince(snapshot, abort), 2);
     assert.equal(process.listeners("SIGTERM").includes(foreign), false);
     assert.equal(process.listeners("SIGINT").includes(foreign), false);
-    assert.ok(process.listeners("SIGTERM").includes(abort.signalHandler));
-    assert.ok(process.listeners("SIGINT").includes(abort.signalHandler));
+    assert.equal(process.listeners("SIGTERM").includes(preexisting), true);
+    assert.equal(process.listeners("SIGTERM").includes(abort.signalHandler), true);
   } finally {
     detach();
-    process.removeListener("SIGTERM", foreign);
+    process.removeListener("SIGTERM", preexisting);
     process.removeListener("SIGINT", foreign);
   }
-  assert.equal(dropForeignSignalHandlers(makeAbort()), 0);
+  assert.equal(dropSignalHandlersAddedSince(signalListenerSnapshot(), makeAbort()), 0);
 });
 
 const CHILD_SCRIPT = `
@@ -372,4 +374,40 @@ test("a cancel survives a sandbox that hard-exits on SIGTERM, in a real child pr
   assert.equal(stored.status, "cancelled");
   assert.equal(stored.exitReason, "cancelled");
   assert.ok(stored.closedAt);
+});
+
+test("a cancel that lands while the sandbox is still being built closes the record first", async () => {
+  const repo = initTempRepo();
+  const runsDir = mkdtempSync(join(tmpdir(), "vito-cancel-runs-"));
+  const runId = "20261109-120000-ca07";
+  const { factory, calls } = waitingHandle();
+  let statusSeenByVendorHandler = null;
+  const sandboxUnderSignal = async () => {
+    process.on("SIGTERM", () => {
+      statusSeenByVendorHandler = readRunRecord(runsDir, runId).status;
+    });
+    process.emit("SIGTERM");
+    return {
+      worktreePath: repo,
+      branch: `vito/${runId}`,
+      exec: async () => ({ stdout: "", stderr: "", exitCode: 0 }),
+      close: async () => {},
+    };
+  };
+  const { record } = await runSpawn({
+    task: "cancelled mid-build",
+    runsDir,
+    repoRoot: repo,
+    providerFactory: factory,
+    createSandboxImpl: sandboxUnderSignal,
+    runId,
+    handleSignals: true,
+    out: sink(),
+  });
+  assert.equal(statusSeenByVendorHandler, "cancelled");
+  assert.equal(record.status, "cancelled");
+  assert.equal(record.exitReason, "cancelled");
+  assert.ok(record.closedAt);
+  assert.ok(calls.stop >= 1);
+  assert.equal(readRunRecord(runsDir, runId).status, "cancelled");
 });
