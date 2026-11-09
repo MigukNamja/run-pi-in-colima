@@ -6,9 +6,9 @@ The cockpit the boss looks at: a React 19 SPA, vendored from the cockpit of
 
 It is a **snapshot, not a fork**: upstream owns the cockpit's shape, and this
 folder's job is to keep the snapshot honest — every file traceable to the commit
-it came from (`vendor-manifest.json`), every deviation named (`NOTICE`,
-[ADR-0037](../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md)),
-and a fixture stub that lets the surface run before a Vito server exists.
+it came from and every deviation declared in one ledger
+(`vendor-manifest.json`, per ADR-0037's strangler posture), and a fixture stub
+that lets the surface run before a Vito server exists.
 
 ## What crosses the seam
 
@@ -42,7 +42,7 @@ beyond `localStorage` view preferences.
 | `npm run build` | production bundle into `dist/` | written |
 | `npm run typecheck` | `tsc --noEmit` over `src/` + `test/` | zero errors |
 | `npm test` | vitest over `test/` only — including `check-vendor`, which re-hashes every vendored file against `vendor-manifest.json` | all pass |
-| `npm run check:vendor` | the same integrity check on its own: digests, file set, the declared hand edits | zero problems |
+| `npm run check:vendor` | the same integrity check on its own (an optional root argument checks a copy): digests, file set, the hand-edit ledger's structure | zero problems |
 
 **`server/stub.mjs`** — the fixture server. Zero dependencies, index-driven:
 `server/fixtures/index.json` is the only routing authority, and an unmatched
@@ -78,12 +78,17 @@ hand-edited.
 
 1. **Every vendored file traces to one commit, and something checks it.**
    `vendor-manifest.json` carries, per file, the upstream git blob sha *and* the
-   sha256 of the bytes committed here; the three hand edits are named
-   individually. `scripts/check-vendor.mjs` — run by `npm test` and available as
-   `npm run check:vendor` — recomputes every digest, fails on a vendored file the
-   manifest does not know, fails on a manifest entry whose file is gone, and
-   fails if the hand-edit set grows past the three declared paths. The upstream
-   side needs a clone; that is the importer recipe, not this check.
+   sha256 of the bytes committed here, and it is the **single ledger of hand
+   edits** (ADR-0037): a deviation declares itself on the file's entry —
+   `handEdit` with its reason — and is listed in `transformPolicy.handEdits`
+   with `handEditCount` matching. `scripts/check-vendor.mjs` — run by `npm test`
+   and available as `npm run check:vendor` — recomputes every digest and
+   enforces the ledger's structure: a vendored file the manifest does not know,
+   a manifest entry whose file is gone, a blank reason, a hand edit the list
+   does not name, a listed path no entry declares, and a count that disagrees
+   with the entries all fail. One deviation, one manifest entry — no second
+   list to edit. The upstream side needs a clone; that is the importer recipe,
+   not this check.
 2. **Upstream's tests are reference, not coverage.** All 370 vendored
    `*.test.ts(x)` files are kept unchanged so a future update can diff against
    them, and none of them runs here: they exercise cezar's own server, and 20
@@ -116,7 +121,7 @@ hand-edited.
 
 - [`NOTICE`](NOTICE) — provenance and the four documented modifications; the licence of every shipped asset.
 - [`vendor-manifest.json`](vendor-manifest.json) — the per-file provenance and digests.
-- [`../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md`](../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md) — why the snapshot is vendored, what "reference-only tests" means, and how an update is done.
+- [`../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md`](../../docs/adr/0037-vito-front-end-is-a-vendored-cezar-cockpit.md) — why the snapshot is vendored, the strangler posture and the single-ledger rule, what "reference-only tests" means, and how an update is done.
 - [`src/contract/`](src/contract) — the zod route contract; the closest thing this folder has to a server-side interface.
 - [`src/api-client/`](src/api-client) — the typed client and its URL scoping.
 - [`server/`](server) — the fixture stub; [`server/fixtures/index.json`](server/fixtures/index.json) is the route table of record.

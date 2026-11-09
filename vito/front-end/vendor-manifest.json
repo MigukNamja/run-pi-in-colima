@@ -1,5 +1,5 @@
 {
-  "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml",
+  "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml; a hand edit adds no new // or non-JSDoc /* */ line (ADR-0016) \u2014 JSDoc /** */ only where a header is load-bearing, otherwise no comment",
   "description": "Vendored snapshot provenance. upstreamBlob is the upstream git blob sha the file was copied from, BEFORE comment stripping; sha256 is the digest of the file as committed here.",
   "files": {
     "src/api-client/client.ts": {
@@ -4486,7 +4486,7 @@
       "src/test-setup.ts"
     ],
     "handEditCount": 3,
-    "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits, then compare digests against this manifest"
+    "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest \u2014 the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
 }

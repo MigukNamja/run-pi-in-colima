@@ -9,7 +9,9 @@ open-mercato/cezar (https://github.com/open-mercato/cezar), MIT licensed.
   provenance:       vendor-manifest.json maps every vendored file to its
                     upstream git blob sha at that commit (pre-strip content)
 
-Modifications against upstream, all recorded in docs/adr/0037:
+Modifications against upstream:
+
+Standing, snapshot-level modifications (these do not change per hand edit):
 
   1. Comment strip: `//` line comments, trailing `//` comments and non-JSDoc
      `/* */` blocks were removed before staging with this repo's comment gate
@@ -36,6 +38,18 @@ Modifications against upstream, all recorded in docs/adr/0037:
      cezar 0.19.0-dev at the commit above, sanitized of capturing-host paths;
      scripts/ — the corpus capture and the owner-run UI smoke; test/ — the
      coverage that actually runs.
+
+Per-file deviations from upstream bytes (hand edits) are declared in
+vendor-manifest.json — `files[path].handEdit` carries the reason,
+`transformPolicy.handEdits` lists the paths and `handEditCount` counts them,
+and `scripts/check-vendor.mjs` enforces the ledger's structure. That manifest
+is the single ledger (docs/adr/0037): a new hand edit is one manifest entry —
+the new digest, the reason, the list, the count — and neither this NOTICE nor
+the ADR needs a further edit. As vendored, the manifest declared exactly three:
+the AppType-shim cast at the createCezarClient call site in src/api/client.ts,
+the additive Ok<R> fallback in src/api-client/client.ts, and the lost
+`/// <reference types="vitest/jsdom" />` line in src/test-setup.ts (the same
+types come from tsconfig).
 
  licences
  --------
