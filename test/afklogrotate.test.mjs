@@ -58,6 +58,18 @@ const makeFailStub = (name) => {
 
 const POINTER_RE = /^◀ previous run archived to (afk-\d{8}-\d{6}(?:-\d+)?\.log) at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}$/m;
 
+function makeArchives(logs, names) {
+  const r = spawnSync(
+    "bash",
+    ["-c", 'd="$1"; shift; for n in "$@"; do printf "archive\\n" > "$d/$n" || exit 1; done', "archives", logs, ...names],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+}
+
+const archiveNames = (count, pad) =>
+  Array.from({ length: count }, (_, i) => `afk-20260101-1200${pad(String(i + 1))}.log`);
+
 test("#233 rotate: the finished log moves to a timestamped archive, byte-identical, and the pointer line replaces it", () => {
   const { dir, logs } = makeDir();
   try {
@@ -79,18 +91,25 @@ test("#233 rotate: the finished log moves to a timestamped archive, byte-identic
 });
 
 test("#233 rotate: a missing or empty log is a no-op — no archive, no pointer (acceptance: missing/empty no-ops)", () => {
-  for (const shape of ["missing", "empty"]) {
-    const { dir, logs } = makeDir();
-    try {
-      if (shape === "empty") writeFileSync(join(logs, "afk.log"), "");
-      const r = run(dir, "afklogrotate_rotate logs/afk.log");
-      assert.equal(r.status, 0, `${shape}: rc must stay 0 (${r.stderr})`);
-      assert.equal(r.stdout, "", `${shape}: nothing to archive, nothing printed`);
-      assert.equal(readdirSync(logs).length, shape === "empty" ? 1 : 0, `${shape}: no archive appears`);
-      if (shape === "empty") assert.equal(readFileSync(join(logs, "afk.log"), "utf8"), "", "an empty log is left as-is, no pointer noise");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const missing = makeDir();
+  try {
+    const r = run(missing.dir, "afklogrotate_rotate logs/afk.log");
+    assert.equal(r.status, 0, `missing: rc must stay 0 (${r.stderr})`);
+    assert.equal(r.stdout, "", "missing: nothing to archive, nothing printed");
+    assert.equal(readdirSync(missing.logs).length, 0, "missing: no archive appears");
+  } finally {
+    rmSync(missing.dir, { recursive: true, force: true });
+  }
+  const empty = makeDir();
+  try {
+    writeFileSync(join(empty.logs, "afk.log"), "");
+    const r = run(empty.dir, "afklogrotate_rotate logs/afk.log");
+    assert.equal(r.status, 0, `empty: rc must stay 0 (${r.stderr})`);
+    assert.equal(r.stdout, "", "empty: nothing to archive, nothing printed");
+    assert.equal(readdirSync(empty.logs).length, 1, "empty: no archive appears");
+    assert.equal(readFileSync(join(empty.logs, "afk.log"), "utf8"), "", "an empty log is left as-is, no pointer noise");
+  } finally {
+    rmSync(empty.dir, { recursive: true, force: true });
   }
 });
 
@@ -137,9 +156,7 @@ test("#233 rotate: a failed mv warns, returns non-zero, and the log keeps the fi
 test("#233 prune: the 10 most recent afk-*.log archives survive; an 11th rotation removes the oldest (acceptance boundary)", () => {
   const { dir, logs } = makeDir();
   try {
-    for (let i = 1; i <= 11; i++) {
-      writeFileSync(join(logs, `afk-20260101-1200${String(i).padStart(2, "0")}.log`), `archive ${i}\n`);
-    }
+    makeArchives(logs, archiveNames(11, (n) => n.padStart(2, "0")));
     const r = run(dir, "afklogrotate_prune logs");
     assert.equal(r.status, 0, r.stderr);
     const left = readdirSync(logs).sort();
@@ -157,9 +174,7 @@ test("#233 prune: the 10 most recent afk-*.log archives survive; an 11th rotatio
 test("#233 prune: the pattern is scoped to afk-*.log ONLY — afk.log, main-*.log, titles.tsv and captures never match", () => {
   const { dir, logs } = makeDir();
   try {
-    for (let i = 1; i <= 12; i++) {
-      writeFileSync(join(logs, `afk-20260101-1200${String(i).padStart(2, "0")}.log`), `archive ${i}\n`);
-    }
+    makeArchives(logs, archiveNames(12, (n) => n.padStart(2, "0")));
     writeFileSync(join(logs, "afk.log"), "the current log\n");
     writeFileSync(join(logs, "main-sandcastle-20261031-120000.log"), "the runner's per-run record\n");
     writeFileSync(join(logs, "titles.tsv"), "186\ttracker title\n");
@@ -179,9 +194,7 @@ test("#233 prune: the pattern is scoped to afk-*.log ONLY — afk.log, main-*.lo
 test("#233 prune: an explicit keep is honored (and an empty dir is a no-op)", () => {
   const { dir, logs } = makeDir();
   try {
-    for (let i = 1; i <= 5; i++) {
-      writeFileSync(join(logs, `afk-20260101-1200${i}.log`), `archive ${i}\n`);
-    }
+    makeArchives(logs, archiveNames(5, (n) => n));
     const r = run(dir, "afklogrotate_prune logs 2");
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(readdirSync(logs).sort(), ["afk-20260101-12004.log", "afk-20260101-12005.log"], "keep=2 keeps the two newest");
@@ -202,9 +215,7 @@ test("#233 prune: a delete failure warns and returns non-zero — never a crash"
   const { dir, logs } = makeDir();
   const stub = makeFailStub("rm");
   try {
-    for (let i = 1; i <= 11; i++) {
-      writeFileSync(join(logs, `afk-20260101-1200${String(i).padStart(2, "0")}.log`), `archive ${i}\n`);
-    }
+    makeArchives(logs, archiveNames(11, (n) => n.padStart(2, "0")));
     const r = run(dir, "afklogrotate_prune logs || echo rc=$?", { stub });
     assert.ok(r.stderr.includes("WARNING:") && r.stderr.includes("could not prune"), `the failure must warn:\n${r.stderr}`);
     assert.ok(r.stdout.includes("rc=1"), "prune must return non-zero for the caller to decide");
@@ -218,9 +229,7 @@ test("#233 run: the launcher entry never fails — rotate/prune failures degrade
   const { dir, logs } = makeDir();
   const stub = makeFailStub("rm");
   try {
-    for (let i = 1; i <= 11; i++) {
-      writeFileSync(join(logs, `afk-20260101-1200${String(i).padStart(2, "0")}.log`), `archive ${i}\n`);
-    }
+    makeArchives(logs, archiveNames(11, (n) => n.padStart(2, "0")));
     writeFileSync(join(logs, "afk.log"), RUN_CONTENT);
     const r = run(dir, "afklogrotate_run logs/afk.log; echo rc=$?", { stub });
     assert.ok(r.stdout.includes("rc=0"), `afklogrotate_run must never fail the launcher:\n${r.stdout} ${r.stderr}`);

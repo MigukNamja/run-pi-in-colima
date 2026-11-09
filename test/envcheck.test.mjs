@@ -439,15 +439,18 @@ test("#126/#357: both launcher templates call the no-arg shared preflight, which
   }
   assert.ok(lib.includes("bin/bootstrap-store.sh") && lib.includes("bin/migrate-proxy-stage1.sh"), "#357: the store-absent refusal names both remedies");
   assert.ok(!lib.includes("env_require_provider_keys") && !lib.includes("env_require_launcher_keys"), "#357: the deleted legacy gates are gone from the shared preflight");
-  for (const tpl of [TPL_AFK, TPL_TUI]) {
-    const src = readFileSync(tpl, "utf8");
-    assert.ok(/^launcher_preflight$/m.test(src), `${tpl} must delegate the preflight to launcherlib with no arguments (the store is the one source; #357)`);
-    assert.ok(!/launcher_preflight [A-Z_]/.test(src), `${tpl} must not pass key names to the preflight (#357)`);
-    for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", "FORWARD_EXCLUDE", "__PROVIDER_KEY_NAMES__"]) {
-      assert.ok(!src.includes(gone), `${tpl} must not keep the hand-copied ${gone} block — the module owns the check (#126, #357)`);
-    }
-  }
+  assertLauncherTemplate(TPL_AFK);
+  assertLauncherTemplate(TPL_TUI);
 });
+
+function assertLauncherTemplate(tpl) {
+  const src = readFileSync(tpl, "utf8");
+  assert.ok(/^launcher_preflight$/m.test(src), `${tpl} must delegate the preflight to launcherlib with no arguments (the store is the one source; #357)`);
+  assert.ok(!/launcher_preflight [A-Z_]/.test(src), `${tpl} must not pass key names to the preflight (#357)`);
+  for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", "FORWARD_EXCLUDE", "__PROVIDER_KEY_NAMES__"]) {
+    assert.ok(!src.includes(gone), `${tpl} must not keep the hand-copied ${gone} block — the module owns the check (#126, #357)`);
+  }
+}
 
 
 function requireKey(file, key) {
@@ -706,10 +709,8 @@ test("AFK launcher preflight gates via the module — the store-owned checks, no
     assert.ok(i > last, `launcherlib.sh must call the module checks in order (missing: ${re})`);
     last = i;
   }
-  for (const launcher of [AFK, resolve(import.meta.dirname, "..", "bin", "tui.sh")]) {
-    const src = readFileSync(launcher, "utf8");
-    assert.match(src, /^launcher_preflight$/m, `${launcher} must call the shared preflight with no arguments (#357: the store owns the names)`);
-  }
+  assert.match(readFileSync(AFK, "utf8"), /^launcher_preflight$/m, "bin/afk.sh must call the shared preflight with no arguments (#357: the store owns the names)");
+  assert.match(readFileSync(resolve(import.meta.dirname, "..", "bin", "tui.sh"), "utf8"), /^launcher_preflight$/m, "bin/tui.sh must call the shared preflight with no arguments (#357: the store owns the names)");
   for (const gone of ["env_warn_perms", "EMPTY_KEYED", "DECLARED=", "BAD_BAKED", 'env_require_key "$ENVF" "$k"', "env_require_provider_keys", "GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY"]) {
     assert.ok(!lib.includes(gone), `launcherlib.sh must not carry ${gone} (#126, #357: the store's providers.json derives the names)`);
   }
@@ -727,26 +728,25 @@ test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)",
   const root = resolve(import.meta.dirname, "..");
   const modelsFiles = renderableModelsFiles(root);
   assert.ok(modelsFiles.length > 0, "no models.json to render from — the committed fixture must exist");
+  const driver = [
+    "set -euo pipefail",
+    `cd ${JSON.stringify(root)}`,
+    "source bin/lib/render.sh",
+    "source bin/lib/sentences.sh",
+    "source bin/lib/providerkeys.sh",
+    `for m in ${modelsFiles.map((m) => JSON.stringify(m)).join(" ")}; do`,
+    '  pk_parse "$m"',
+    '  [[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$m is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }',
+    '  render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "${SENTENCE_ARGS[@]}"',
+    "  cmp bin/afk.sh.rendered bin/afk.sh",
+    "  rm -f bin/afk.sh.rendered",
+    '  printf \'LOCKSTEP-OK %s\\n\' "$m"',
+    "done",
+  ].join("\n");
+  const r = spawnSync("bash", ["-c", driver, "lockstep"], { encoding: "utf8" });
+  assert.equal(r.status, 0, `live launcher and rendered template diverged: ${r.stderr}`);
   for (const models of modelsFiles) {
-    const r = spawnSync(
-      "bash",
-      [
-        "-c",
-        'set -euo pipefail\n' +
-        'cd "$1"\n' +
-        'source bin/lib/render.sh\n' +
-        'source bin/lib/sentences.sh\n' +
-        'source bin/lib/providerkeys.sh\n' +
-        'pk_parse "$2"\n' +
-        '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-        'render_template bin/afk.sh.rendered bin/lib/tpl/afk.sh.tpl "${SENTENCE_ARGS[@]}"\n' +
-        'cmp bin/afk.sh.rendered bin/afk.sh\n' +
-        'rm -f bin/afk.sh.rendered\n',
-        "lockstep", root, models,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(r.status, 0, `live launcher and rendered template diverged (${models}): ${r.stderr}`);
+    assert.ok(r.stdout.includes(`LOCKSTEP-OK ${models}\n`), `lockstep verdict missing for ${models}`);
   }
 });
 
@@ -1176,12 +1176,17 @@ test("#334: semantic cross-pin — the shell matcher's verdict equals the INSTAL
   };
   const dir = mkdtempSync(join(tmpdir(), "envcheck-334-crosspin-"));
   const refuser = makeProxyRefuser(dir);
-  const envf = join(dir, "crosspin.env");
+  const shapeFiles = PARSER_SHAPES_334.map((s, i) => join(dir, `shape-${i}.env`));
+  const writer = ["set -euo pipefail"];
+  for (const [i, { content }] of PARSER_SHAPES_334.entries()) {
+    if (content === null) writer.push(`rm -f ${JSON.stringify(shapeFiles[i])}`);
+    else writer.push(`cat > ${JSON.stringify(shapeFiles[i])} <<'SHAPE_EOF_${i}'\n${content}SHAPE_EOF_${i}\n`);
+  }
+  const wr = spawnSync("bash", ["-c", writer.join("\n"), "shapes"], { encoding: "utf8" });
+  assert.equal(wr.status, 0, wr.stderr);
   try {
-    for (const { label, content, expect } of PARSER_SHAPES_334) {
-      if (content === null) rmSync(envf, { force: true });
-      else writeFileSync(envf, content);
-      const vars = await runGen(adapted(envf));
+    for (const [i, { label, content, expect }] of PARSER_SHAPES_334.entries()) {
+      const vars = await runGen(adapted(shapeFiles[i]));
       const distClass = !("GREENPT_API_KEY" in vars) ? "pass" : (vars.GREENPT_API_KEY === "" ? "ambient" : "valued");
       assert.equal(distClass, expect, `the installed parser itself must classify ${label} as ${expect} — the shape list's expectation drifted from the real parser`);
       const shell = shellVerdict334(refuser(content));
@@ -1198,19 +1203,27 @@ test("#334/#357: the provider sweep keeps the runner-parse semantics (whitespace
   try {
     const models = join(dir, "models.json");
     writeFileSync(models, JSON.stringify({ providers: { greenpt: { baseUrl: "http://llmproxy:8081/v1", apiKey: "no key required", models: [] } } }));
-    for (const [label, content] of [
-      ["leading spaces", `  GREENPT_API_KEY=${SECRET}\n`],
-      ["space before =", `GREENPT_API_KEY = ${SECRET}\n`],
-      ["CRLF", `GREENPT_API_KEY=${SECRET}\r\n`],
-    ]) {
-      withEnvFile(content, (f) => {
-        chmodSync(f, 0o600);
-        const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
-        assert.equal(r.status, 1, `${label}: must refuse`);
-        assert.match(r.stderr, /GREENPT_API_KEY/, `${label}: the name is named`);
-        assert.ok(!r.stderr.includes(SECRET), `${label}: the value is never echoed`);
-      });
-    }
+    withEnvFile(`  GREENPT_API_KEY=${SECRET}\n`, (f) => {
+      chmodSync(f, 0o600);
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
+      assert.equal(r.status, 1, "leading spaces: must refuse");
+      assert.match(r.stderr, /GREENPT_API_KEY/, "leading spaces: the name is named");
+      assert.ok(!r.stderr.includes(SECRET), "leading spaces: the value is never echoed");
+    });
+    withEnvFile(`GREENPT_API_KEY = ${SECRET}\n`, (f) => {
+      chmodSync(f, 0o600);
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
+      assert.equal(r.status, 1, "space before =: must refuse");
+      assert.match(r.stderr, /GREENPT_API_KEY/, "space before =: the name is named");
+      assert.ok(!r.stderr.includes(SECRET), "space before =: the value is never echoed");
+    });
+    withEnvFile(`GREENPT_API_KEY=${SECRET}\r\n`, (f) => {
+      chmodSync(f, 0o600);
+      const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
+      assert.equal(r.status, 1, "CRLF: must refuse");
+      assert.match(r.stderr, /GREENPT_API_KEY/, "CRLF: the name is named");
+      assert.ok(!r.stderr.includes(SECRET), "CRLF: the value is never echoed");
+    });
     withEnvFile(`export GREENPT_API_KEY=${SECRET}\n`, (f) => {
       chmodSync(f, 0o600);
       const r = runLib(`env_refuse_proxy_provider_env_entries "${f}" "${models}" GREENPT_API_KEY`);
@@ -1222,18 +1235,21 @@ test("#334/#357: the provider sweep keeps the runner-parse semantics (whitespace
 });
 
 test("#334: env_forward_empty_names reports runner-declared empty names only (parser semantics)", () => {
-  const cases = [
-    ["  GREENPT_API_KEY=\n", "GREENPT_API_KEY"],
-    ["KAPITSA_API_KEY = \n", "KAPITSA_API_KEY"],
-    ["GREENPT_API_KEY=\r\n", "GREENPT_API_KEY"],
-  ];
-  for (const [content, want] of cases) {
-    withEnvFile(content, (f) => {
-      const r = runLib(`env_forward_empty_names "${f}"`);
-      assert.equal(r.status, 0, r.stderr);
-      assert.equal(r.stdout.trim(), want);
-    });
-  }
+  withEnvFile("  GREENPT_API_KEY=\n", (f) => {
+    const r = runLib(`env_forward_empty_names "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "GREENPT_API_KEY");
+  });
+  withEnvFile("KAPITSA_API_KEY = \n", (f) => {
+    const r = runLib(`env_forward_empty_names "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "KAPITSA_API_KEY");
+  });
+  withEnvFile("GREENPT_API_KEY=\r\n", (f) => {
+    const r = runLib(`env_forward_empty_names "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "GREENPT_API_KEY");
+  });
   withEnvFile("export GREENPT_API_KEY=\n# GREENPT_API_KEY=\nGREENPT_API_KEY=  valued  \n", (f) => {
     const r = runLib(`env_forward_empty_names "${f}"`);
     assert.equal(r.status, 0, r.stderr);

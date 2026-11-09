@@ -237,17 +237,25 @@ for (const c of CASES) {
 }
 
 test("#126: an absent .env is FINE since #357 — the store is the one source, both launchers exec", () => {
-  for (const script of ["afk.sh", "tui.sh"]) {
-    const dir = sandbox(null);
-    try {
-      assert.ok(!existsSync(join(dir, ".sandcastle", ".env")), "the fixture ships no .env at all");
-      const r = launch(dir, script);
-      assert.equal(r.status, 0, `${script} must launch with no .env (the store's forwards.env is the one manifest): ${r.stderr}`);
-      assert.ok(!refusalLine(r), "no refusal for a store-only launch");
-      assert.deepEqual(npxLog(dir), [`--yes tsx .sandcastle/${script === "afk.sh" ? "main" : "tui"}.mts`], "the runner is exec'd");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const afk = sandbox(null);
+  try {
+    assert.ok(!existsSync(join(afk, ".sandcastle", ".env")), "the fixture ships no .env at all");
+    const r = launch(afk, "afk.sh");
+    assert.equal(r.status, 0, `afk.sh must launch with no .env (the store's forwards.env is the one manifest): ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for a store-only launch");
+    assert.deepEqual(npxLog(afk), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd");
+  } finally {
+    rmSync(afk, { recursive: true, force: true });
+  }
+  const tui = sandbox(null);
+  try {
+    assert.ok(!existsSync(join(tui, ".sandcastle", ".env")), "the fixture ships no .env at all");
+    const r = launch(tui, "tui.sh");
+    assert.equal(r.status, 0, `tui.sh must launch with no .env (the store's forwards.env is the one manifest): ${r.stderr}`);
+    assert.ok(!refusalLine(r), "no refusal for a store-only launch");
+    assert.deepEqual(npxLog(tui), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd");
+  } finally {
+    rmSync(tui, { recursive: true, force: true });
   }
 });
 
@@ -393,21 +401,33 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
 
 
 test("#126: a non-0600 .env (the user's stray file) still refuses the launch at BOTH launchers (was warn-only, #114)", () => {
-  for (const script of ["afk.sh", "tui.sh"]) {
-    const dir = sandbox(null);
-    writeFileSync(join(dir, ".sandcastle", ".env"), "GH_TOKEN=\n");
-    try {
-      chmodSync(join(dir, ".sandcastle", ".env"), 0o644);
-      const r = launch(dir, script);
-      assert.equal(r.status, 1, `${script} must refuse a world-readable .env; stderr: ${r.stderr}`);
-      const line = refusalLine(r);
-      assert.match(line, /^ERROR: /, `${script}'s refusal comes from the module's rendering`);
-      assert.match(line, /is not 0600 — chmod 600/, "the refusal must name the rule and the fix");
-      assert.ok(!r.stderr.includes("sk_valid_key") && !r.stdout.includes("sk_valid_key"), "the value must never be echoed");
-      assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const afk = sandbox(null);
+  writeFileSync(join(afk, ".sandcastle", ".env"), "GH_TOKEN=\n");
+  try {
+    chmodSync(join(afk, ".sandcastle", ".env"), 0o644);
+    const r = launch(afk, "afk.sh");
+    assert.equal(r.status, 1, `afk.sh must refuse a world-readable .env; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.match(line, /^ERROR: /, "afk.sh's refusal comes from the module's rendering");
+    assert.match(line, /is not 0600 — chmod 600/, "the refusal must name the rule and the fix");
+    assert.ok(!r.stderr.includes("sk_valid_key") && !r.stdout.includes("sk_valid_key"), "the value must never be echoed");
+    assert.deepEqual(npxLog(afk), [], "no build, no run — the refusal is pre-flight");
+  } finally {
+    rmSync(afk, { recursive: true, force: true });
+  }
+  const tui = sandbox(null);
+  writeFileSync(join(tui, ".sandcastle", ".env"), "GH_TOKEN=\n");
+  try {
+    chmodSync(join(tui, ".sandcastle", ".env"), 0o644);
+    const r = launch(tui, "tui.sh");
+    assert.equal(r.status, 1, `tui.sh must refuse a world-readable .env; stderr: ${r.stderr}`);
+    const line = refusalLine(r);
+    assert.match(line, /^ERROR: /, "tui.sh's refusal comes from the module's rendering");
+    assert.match(line, /is not 0600 — chmod 600/, "the refusal must name the rule and the fix");
+    assert.ok(!r.stderr.includes("sk_valid_key") && !r.stdout.includes("sk_valid_key"), "the value must never be echoed");
+    assert.deepEqual(npxLog(tui), [], "no build, no run — the refusal is pre-flight");
+  } finally {
+    rmSync(tui, { recursive: true, force: true });
   }
 });
 
@@ -500,28 +520,30 @@ function modelsCandidates(root) {
 test("committed bin/tui.sh stays byte-identical to the RENDERED installer template (lockstep)", () => {
   const candidates = modelsCandidates(ROOT);
   assert.ok(candidates.length > 0, "no models.json to render from — the committed fixture must exist");
-  for (const models of candidates) {
-    const r = spawnSync(
-      "bash",
-      [
-        "-c",
-        'set -euo pipefail\n' +
-        'cd "$1"\n' +
-        'SCRATCH="$(mktemp -d)"\n' +
-        'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
-        'source bin/lib/render.sh\n' +
-        'source bin/lib/sentences.sh\n' +
-        'source bin/lib/providerkeys.sh\n' +
-        'pk_parse "$2"\n' +
-        '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
-        'render_template "$SCRATCH/tui.sh.rendered" bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
-        'cmp "$SCRATCH/tui.sh.rendered" bin/tui.sh\n',
-        "lockstep", ROOT, models,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(r.status, 0, `live launcher and rendered template diverged (${models}): ${r.stderr}`);
-  }
+  const shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
+  const body =
+    'set -euo pipefail\n' +
+    'cd "$1"\n' +
+    'SCRATCH="$(mktemp -d)"\n' +
+    'trap \'rm -rf "$SCRATCH"\' EXIT\n' +
+    'source bin/lib/render.sh\n' +
+    'source bin/lib/sentences.sh\n' +
+    'source bin/lib/providerkeys.sh\n' +
+    'pk_parse "$2"\n' +
+    '[[ -z "$PK_REFUSAL_TEXT" && -n "$PK_REQUIRED_LIST" ]] || { echo "$2 is not provisionable: $PK_REFUSAL_TEXT" >&2; exit 1; }\n' +
+    'render_template "$SCRATCH/tui.sh.rendered" bin/lib/tpl/tui.sh.tpl "PROVIDER_KEY_NAMES=$PK_REQUIRED_LIST" "${SENTENCE_ARGS[@]}"\n' +
+    'cmp "$SCRATCH/tui.sh.rendered" bin/tui.sh\n';
+  const driver = [
+    "set -u",
+    "fail=0",
+    ...candidates.map(
+      (models) =>
+        `if ! bash -c ${shquote(body)} lockstep ${JSON.stringify(ROOT)} ${JSON.stringify(models)} 2>&1; then printf 'DIVERGED ${JSON.stringify(models)}\\n'; fail=1; fi`,
+    ),
+    "exit $fail",
+  ].join("\n");
+  const r = spawnSync("bash", ["-c", driver], { encoding: "utf8" });
+  assert.equal(r.status, 0, `live launcher and rendered template diverged:\n${r.stdout}`);
 });
 
 test("template + committed launcher: the no-arg shared preflight gates via the module — the store owns the names (#357), naive grep gone", () => {
@@ -554,21 +576,30 @@ test("committed bin/afk.sh (the other adapter) also calls the no-arg shared pref
 });
 
 test("ADR-0010: stale/missing render stamp refuses the launch before any re-pin or build", () => {
-  for (const [label, content] of [
-    ["stale stamp (foreign template hash)", DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64))],
-    ["missing stamp (pre-stamp installer render)", DF.replace(stamp("Dockerfile.tpl"), "")],
-  ]) {
-    const dir = sandbox(null);
-    try {
-      writeFileSync(join(dir, ".sandcastle", "Dockerfile"), content);
-      const r = launch(dir, "tui.sh");
-      assert.notEqual(r.status, 0, `${label}: the launch must refuse`);
-      assert.match(r.stderr, /rendered from an older template/, `${label}: the refusal names the drift`);
-      assert.match(r.stderr, /bin\/init-repo\.sh/, `${label}: the refusal carries the remedy`);
-      assert.deepEqual(npxLog(dir), [], `${label}: no build, no runner — the refusal precedes everything`);
-      assert.equal(readFileSync(join(dir, ".sandcastle", "Dockerfile"), "utf8"), content, `${label}: no re-pin happened either`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const stale = sandbox(null);
+  try {
+    const content = DF.replace(tplSha("Dockerfile.tpl"), "b".repeat(64));
+    writeFileSync(join(stale, ".sandcastle", "Dockerfile"), content);
+    const r = launch(stale, "tui.sh");
+    assert.notEqual(r.status, 0, "stale stamp (foreign template hash): the launch must refuse");
+    assert.match(r.stderr, /rendered from an older template/, "stale stamp: the refusal names the drift");
+    assert.match(r.stderr, /bin\/init-repo\.sh/, "stale stamp: the refusal carries the remedy");
+    assert.deepEqual(npxLog(stale), [], "stale stamp: no build, no runner — the refusal precedes everything");
+    assert.equal(readFileSync(join(stale, ".sandcastle", "Dockerfile"), "utf8"), content, "stale stamp: no re-pin happened either");
+  } finally {
+    rmSync(stale, { recursive: true, force: true });
+  }
+  const missing = sandbox(null);
+  try {
+    const content = DF.replace(stamp("Dockerfile.tpl"), "");
+    writeFileSync(join(missing, ".sandcastle", "Dockerfile"), content);
+    const r = launch(missing, "tui.sh");
+    assert.notEqual(r.status, 0, "missing stamp (pre-stamp installer render): the launch must refuse");
+    assert.match(r.stderr, /rendered from an older template/, "missing stamp: the refusal names the drift");
+    assert.match(r.stderr, /bin\/init-repo\.sh/, "missing stamp: the refusal carries the remedy");
+    assert.deepEqual(npxLog(missing), [], "missing stamp: no build, no runner — the refusal precedes everything");
+    assert.equal(readFileSync(join(missing, ".sandcastle", "Dockerfile"), "utf8"), content, "missing stamp: no re-pin happened either");
+  } finally {
+    rmSync(missing, { recursive: true, force: true });
   }
 });

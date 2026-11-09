@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const CONTRACT = resolve(ROOT, "bin", "lib", "seamcontract.sh");
@@ -84,8 +85,9 @@ test("#364: no converted consumer re-declares a contract-owned literal (negative
     ".sandcastle/outbox",
     "/home/agent/outbox",
   ];
+  const contents = readAllFiles(ROOT, consumers);
   for (const f of consumers) {
-    const content = readFileSync(resolve(ROOT, f), "utf8");
+    const content = contents.get(f).toString("utf8");
     for (const lit of owned) {
       assert.ok(!content.includes(lit),
         `${f} re-declares the contract-owned literal "${lit}" — the value lives in bin/lib/seamcontract.sh; read it via the contract emitters (render values, wiring values). If a NEW seam value is genuinely needed here, extend the contract first, then consume it.`);

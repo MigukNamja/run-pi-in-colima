@@ -23,10 +23,18 @@ const PKG = join(ROOT, "package.json");
 const doc = () => readFileSync(DOC, "utf8");
 const pkg = () => JSON.parse(readFileSync(PKG, "utf8"));
 
-function gitTracked(path) {
-  const r = spawnSync("git", ["ls-files", "--", path], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, `git ls-files ${path}: ${r.stderr}`);
-  return r.stdout.split("\n").filter(Boolean);
+function trackedCounts(paths) {
+  const unique = [...new Set(paths)];
+  const r = spawnSync("git", ["ls-files", "--", ...unique], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ls-files ${unique.join(" ")}: ${r.stderr}`);
+  const lines = r.stdout.split("\n").filter(Boolean);
+  const map = new Map(unique.map((p) => [p, 0]));
+  for (const line of lines) {
+    for (const p of unique) {
+      if (line === p || line.startsWith(`${p}/`)) map.set(p, map.get(p) + 1);
+    }
+  }
+  return map;
 }
 
 function steps() {
@@ -80,14 +88,18 @@ test("every hook, workflow and npm gate script is named, and every name resolves
   for (const workflow of readdirSync(WORKFLOWS).filter((f) => f.endsWith(".yml"))) {
     assert.ok(text.includes(workflow), `.github/workflows/${workflow} is not named in docs/architecture/gates.md`);
   }
-  for (const token of new Set(backticked(text, "[a-z0-9-]+\\.yml"))) {
-    assert.ok(
-      gitTracked(`.github/workflows/${token}`).length === 1,
+  const workflowTokens = [...new Set(backticked(text, "[a-z0-9-]+\\.yml"))];
+  const hookTokens = [...new Set(backticked(text, "\\.githooks/[A-Za-z0-9._-]+"))];
+  const tracked = trackedCounts([...workflowTokens.map((t) => `.github/workflows/${t}`), ...hookTokens]);
+  for (const token of workflowTokens) {
+    assert.equal(
+      tracked.get(`.github/workflows/${token}`),
+      1,
       `docs/architecture/gates.md names ${token}, which is not a tracked workflow file`,
     );
   }
-  for (const token of new Set(backticked(text, "\\.githooks/[A-Za-z0-9._-]+"))) {
-    assert.equal(gitTracked(token).length, 1, `docs/architecture/gates.md names ${token}, which is not tracked`);
+  for (const token of hookTokens) {
+    assert.equal(tracked.get(token), 1, `docs/architecture/gates.md names ${token}, which is not tracked`);
   }
   const scripts = pkg().scripts;
   const gateScripts = Object.entries(scripts)
@@ -110,19 +122,11 @@ test("every repo path the doc names is tracked, and every gate row names a swept
   const text = doc();
   const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/", "comment-gate/"];
   const exact = ["package.json", "AGENTS.md", ".gitleaks.toml"];
-  for (const token of new Set(backticked(text, "[\\.A-Za-z0-9_/-]+"))) {
-    const isPath = prefixes.some((p) => token.startsWith(p)) || exact.includes(token);
-    if (!isPath) continue;
-    const found = gitTracked(token.endsWith("/") ? token.slice(0, -1) : token);
-    assert.ok(found.length > 0, `docs/architecture/gates.md names ${token}, which is not tracked`);
-  }
-  const pkgScripts = pkg().scripts.test;
-  const globs = [...pkgScripts.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
-  const sweeps = (file) =>
-    globs.some((g) => {
-      const m = g.match(/^(.*)\/\*\.test\.mjs$/);
-      return m ? new RegExp(`^${m[1]}/[^/]+\\.test\\.mjs$`).test(file) : false;
-    });
+  const tokens = [...new Set(backticked(text, "[\\.A-Za-z0-9_/-]+"))];
+  const pathTokens = tokens
+    .filter((token) => prefixes.some((p) => token.startsWith(p)) || exact.includes(token))
+    .map((token) => (token.endsWith("/") ? token.slice(0, -1) : token));
+  const rowPaths = [];
   for (const cells of gateRows()) {
     const suite = cells[cells.length - 1];
     const paths = backticked(suite, "(?:[A-Za-z0-9_-]+/)?test/[A-Za-z0-9_./-]+\\.test\\.mjs");
@@ -131,8 +135,22 @@ test("every repo path the doc names is tracked, and every gate row names a swept
       continue;
     }
     assert.ok(paths.length >= 1, `a gate row must name its owning suite (or say "no in-repo suite"), got: ${suite}`);
+    rowPaths.push(paths);
+  }
+  const tracked = trackedCounts([...pathTokens, ...rowPaths.flat()]);
+  for (const token of pathTokens) {
+    assert.ok(tracked.get(token) > 0, `docs/architecture/gates.md names ${token}, which is not tracked`);
+  }
+  const pkgScripts = pkg().scripts.test;
+  const globs = [...pkgScripts.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
+  const sweeps = (file) =>
+    globs.some((g) => {
+      const m = g.match(/^(.*)\/\*\.test\.mjs$/);
+      return m ? new RegExp(`^${m[1]}/[^/]+\\.test\\.mjs$`).test(file) : false;
+    });
+  for (const paths of rowPaths) {
     for (const path of paths) {
-      assert.equal(gitTracked(path).length, 1, `owning suite ${path} is not tracked`);
+      assert.equal(tracked.get(path), 1, `owning suite ${path} is not tracked`);
       assert.ok(sweeps(path), `${path} is matched by no npm-test glob, so it never runs`);
     }
   }
@@ -141,8 +159,9 @@ test("every repo path the doc names is tracked, and every gate row names a swept
 test("every ADR the doc cites exists, and the doc's own ruling is one of them", () => {
   const cited = new Set([...doc().matchAll(/docs\/adr\/[0-9]{4}-[a-z0-9-]+\.md/g)].map((m) => m[0]));
   assert.ok(cited.size >= 3, `expected the gate rulings cited by path, found: ${[...cited].join(", ")}`);
+  const tracked = trackedCounts([...cited]);
   for (const path of cited) {
-    assert.equal(gitTracked(path).length, 1, `docs/architecture/gates.md cites ${path}, which is not tracked`);
+    assert.equal(tracked.get(path), 1, `docs/architecture/gates.md cites ${path}, which is not tracked`);
   }
   assert.ok(
     [...cited].some((p) => p.includes("0034")),

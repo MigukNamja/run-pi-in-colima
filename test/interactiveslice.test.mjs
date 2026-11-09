@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "interactiveslice.sh");
@@ -30,7 +31,8 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
   }
   if (!loose) rmSync(join(home, ".pi", "agent", "extensions", "loose-one"), { recursive: true, force: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
-  for (const name of ["docker", "gh"]) writeFileSync(join(dir, "stub", name), "#!/bin/sh\nexit 1\n");
+  writeFileSync(join(dir, "stub", "docker"), "#!/bin/sh\nexit 1\n");
+  writeFileSync(join(dir, "stub", "gh"), "#!/bin/sh\nexit 1\n");
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
   chmodSync(join(dir, "stub", "docker"), 0o755);
   chmodSync(join(dir, "stub", "gh"), 0o755);
@@ -124,9 +126,13 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
     assert.ok(tui.includes("env: { ...passthroughEnv, ...proxyPlan.forwarded },"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
+    const staged = readAllFiles(dir, HERDR_SRC_NAMES.map((n) => join(".sandcastle", n)));
+    const sources = readAllFiles(ROOT, HERDR_SRC_NAMES.map((n) => join("herdr", "src", n)));
     for (const name of HERDR_SRC_NAMES) {
-      const out = readFileSync(join(dir, ".sandcastle", name));
-      assert.ok(out.equals(readFileSync(join(ROOT, "herdr", "src", name))), `${name} must be the byte-exact copy of herdr/src/${name} (ADR-0029)`);
+      assert.ok(
+        staged.get(join(".sandcastle", name)).equals(sources.get(join("herdr", "src", name))),
+        `${name} must be the byte-exact copy of herdr/src/${name} (ADR-0029)`,
+      );
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -188,18 +194,32 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
-  for (const drop of drops) {
-    const { dir, home } = fixtureRepo();
-    const sdir = fixtureInstallerSkeleton(drop);
-    try {
-      const script = [
+  const base = fixtureRepo();
+  const baseSkeleton = fixtureInstallerSkeleton();
+  const shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
+  let cases;
+  try {
+    cases = drops.map((drop) => {
+      const tag = (drop.dropSrc ?? drop.dropTui).replace(/[^A-Za-z0-9]+/g, "-");
+      const dir = join(tmpdir(), `intslice-die-${tag}`);
+      const sdir = join(tmpdir(), `intslice-die-inst-${tag}`);
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(sdir, { recursive: true, force: true });
+      cpSync(base.dir, dir, { recursive: true });
+      cpSync(baseSkeleton, sdir, { recursive: true });
+      if (drop.dropSrc) rmSync(join(sdir, "herdr", "src", drop.dropSrc));
+      if (drop.dropTui) rmSync(join(sdir, "tui-run", "src", drop.dropTui));
+      return { ...drop, tag, dir, sdir, home: join(dir, "home") };
+    });
+    const caseScript = (c) =>
+      [
         "set -euo pipefail",
-        `cd ${JSON.stringify(dir)}`,
+        `cd ${JSON.stringify(c.dir)}`,
         'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
         'info() { :; }',
         'warn() { :; }',
-        `SCRIPT_DIR=${JSON.stringify(join(sdir, "bin"))}`,
-        `HOME=${JSON.stringify(home)}`,
+        `SCRIPT_DIR=${JSON.stringify(join(c.sdir, "bin"))}`,
+        `HOME=${JSON.stringify(c.home)}`,
         `MODEL_REF=${JSON.stringify(MODEL_REF)}`,
         `THINKING=${JSON.stringify(THINKING)}`,
         `IMAGE=${JSON.stringify(IMAGE)}`,
@@ -210,13 +230,40 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
         `source ${JSON.stringify(MODULE)}`,
         'phase_interactive_scaffold',
       ].join("\n");
-      const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
-      assert.notEqual(r.status, 0, `a missing ${drop.what} must die, not render garbage`);
-      assert.match(r.stderr, /ERROR: /, "the refusal must carry the host die() banner");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(sdir, { recursive: true, force: true });
+    const driver = [
+      "set -u",
+      "fail=0",
+      ...cases.flatMap((c) => {
+        const err = join(c.dir, "die.err");
+        return [
+          `if bash -c ${shquote(caseScript(c))} 2>${JSON.stringify(err)}; then`,
+          `  printf 'CASE ${c.tag}: UNEXPECTED-SUCCESS\\n'`,
+          "  fail=1",
+          `elif grep -q 'ERROR: ' ${JSON.stringify(err)}; then`,
+          `  printf 'CASE ${c.tag}: DIED-AS-REQUIRED\\n'`,
+          "else",
+          `  printf 'CASE ${c.tag}: BANNER-MISSING\\n'`,
+          `  cat ${JSON.stringify(err)}`,
+          "  fail=1",
+          "fi",
+        ];
+      }),
+      "exit $fail",
+    ].join("\n");
+    const r = spawnSync("bash", ["-c", driver], { encoding: "utf8" });
+    for (const c of cases) {
+      assert.match(r.stdout, new RegExp(`CASE ${c.tag}: DIED-AS-REQUIRED`), `a missing ${c.what} must die with the host die() banner, not render garbage`);
     }
+    assert.equal(r.status, 0, `every broken-template case must die, not render garbage:\n${r.stdout}`);
+  } finally {
+    if (cases) {
+      for (const c of cases) {
+        rmSync(c.dir, { recursive: true, force: true });
+        rmSync(c.sdir, { recursive: true, force: true });
+      }
+    }
+    rmSync(base.dir, { recursive: true, force: true });
+    rmSync(baseSkeleton, { recursive: true, force: true });
   }
 });
 
@@ -311,10 +358,14 @@ test("#374: a fresh repo gets prompt-history.ts and subagent/ provisioned from t
   try {
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
-    for (const rel of ["prompt-history.ts", "subagent/index.ts", "subagent/agents.ts"]) {
+    const pairRel = (rel) => join(".sandcastle", ".pi", "extensions", ...rel.split("/"));
+    const rels = ["prompt-history.ts", "subagent/index.ts", "subagent/agents.ts"];
+    const staged = readAllFiles(dir, rels.map(pairRel));
+    const sources = readAllFiles(ROOT, rels.map(pairRel));
+    for (const rel of rels) {
       assert.ok(existsSync(stagedPairPath(dir, rel)), `the repo-owned extension must exist after a fresh provision: ${rel}`);
       assert.ok(
-        readFileSync(stagedPairPath(dir, rel)).equals(readFileSync(join(PAIR_SRC, ...rel.split("/")))),
+        staged.get(pairRel(rel)).equals(sources.get(pairRel(rel))),
         `the staged ${rel} must be the byte-exact installer copy (the repo file is the ADR-0016-stripped source of truth)`,
       );
     }

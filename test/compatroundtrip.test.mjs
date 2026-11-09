@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 /**
  * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
@@ -91,6 +92,13 @@ function fixtureEnvBytes() {
   return readFileSync(join(HOST_STATE, "sandcastle.env"));
 }
 
+function existAll(root, relPaths) {
+  const uniq = [...new Set(relPaths)];
+  const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);
+  return new Set(r.stdout.split("\0").filter(Boolean));
+}
+
 function eraScaffoldFile(relative) {
   return readFileSync(join(SCAFFOLD, relative));
 }
@@ -139,23 +147,26 @@ function materialize(work, { modelRefMutation = "" } = {}) {
   const home = join(work, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules"), { recursive: true });
   cpSync(join(SCAFFOLD, ".sandcastle", "models.json"), join(home, ".pi", "agent", "models.json"));
-  for (const pkg of NPM_EXTENSIONS) {
+  const writes = NPM_EXTENSIONS.map((pkg) => {
     const pkgDir = join(home, ".pi", "agent", "npm", "node_modules", pkg);
-    mkdirSync(pkgDir, { recursive: true });
-    writeFileSync(join(pkgDir, "package.json"), `${JSON.stringify({ name: pkg, version: "9.9.9" })}\n`);
-  }
+    return `mkdir -p ${JSON.stringify(pkgDir)} && printf '%s\\n' ${JSON.stringify(JSON.stringify({ name: pkg, version: "9.9.9" }) + "\\n")} > ${JSON.stringify(join(pkgDir, "package.json"))}`;
+  }).join(" && ");
+  const pkgs = spawnSync("bash", ["-c", writes], { encoding: "utf8" });
+  assert.equal(pkgs.status, 0, `extension stubs failed: ${pkgs.stderr}`);
 
   const pathDir = join(work, "path");
   mkdirSync(pathDir);
-  for (const tool of TOOLS) {
-    for (const base of ["/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin"]) {
-      const src = join(base, tool);
-      if (existsSync(src)) {
-        symlinkSync(src, join(pathDir, tool));
-        break;
-      }
-    }
-  }
+  const tools = spawnSync(
+    "bash",
+    [
+      "-c",
+      `dir=${JSON.stringify(pathDir)}\nfor t in "$@"; do for b in /usr/bin /bin /usr/local/bin /opt/homebrew/bin; do if [ -e "$b/$t" ]; then ln -s "$b/$t" "$dir/$t"; break; fi; done; done`,
+      "tools",
+      ...TOOLS,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(tools.status, 0, `tool symlink farm failed: ${tools.stderr}`);
   writeFileSync(join(pathDir, "docker"), "#!/bin/sh\ncase \"$1\" in info) exit 0; esac\nexit 1\n");
   writeFileSync(join(pathDir, "gh"), "#!/bin/sh\nexit 1\n");
   writeFileSync(join(pathDir, "npm"), '#!/bin/sh\nprintf "npm neutralized: the offline harness must not invoke npm\\n" >&2\nexit 127\n');
@@ -310,11 +321,15 @@ test("the current installer re-provisions the pinned old scaffold offline and th
 
     const entries = sh(`source ${JSON.stringify(SHIPMANIFEST)} && printf '%s\\n' "\${SHIPMANIFEST_ENTRIES[@]}"`);
     assert.equal(entries.status, 0, `reading SHIPMANIFEST_ENTRIES failed: ${entries.stderr}`);
-    for (const entry of entries.stdout.split("\n").filter(Boolean)) {
-      assert.ok(existsSync(join(m.repo, entry)), `shipped manifest entry ${entry} must exist in the upgraded fixture`);
+    const entryList = entries.stdout.split("\n").filter(Boolean);
+    const existSet = existAll(m.repo, entryList);
+    const shippedBytes = readAllFiles(m.repo, entryList);
+    const currentBytes = readAllFiles(ROOT, entryList);
+    for (const entry of entryList) {
+      assert.ok(existSet.has(entry), `shipped manifest entry ${entry} must exist in the upgraded fixture`);
       if (!LAUNCHERS.includes(entry)) {
         assert.ok(
-          readFileSync(join(m.repo, entry)).equals(readFileSync(join(ROOT, entry))),
+          shippedBytes.get(entry).equals(currentBytes.get(entry)),
           `shipped ${entry} must be the current version, byte for byte`,
         );
       }

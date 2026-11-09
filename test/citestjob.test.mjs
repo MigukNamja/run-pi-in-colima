@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const VERDICT = join(ROOT, ".github", "scripts", "suite-log-verdict.sh");
@@ -115,14 +116,12 @@ test("the verdict refuses a run that never reached the bite test", () => {
 });
 
 test("the verdict is fail-closed: a log it cannot read as TAP is a failure", () => {
-  for (const [what, log] of [
-    ["a missing file", null],
-    ["an empty file", ""],
-    ["output with no TAP summary", "ok 1 - something\n"],
-  ]) {
-    const r = verdict(log);
-    assert.notEqual(r.status, 0, `${what} must not pass this job`);
-  }
+  const missing = verdict(null);
+  assert.notEqual(missing.status, 0, "a missing file must not pass this job");
+  const empty = verdict("");
+  assert.notEqual(empty.status, 0, "an empty file must not pass this job");
+  const untap = verdict("ok 1 - something\n");
+  assert.notEqual(untap.status, 0, "output with no TAP summary must not pass this job");
 });
 
 test("test.yml installs gitleaks before the suite and refuses a skip afterwards", () => {
@@ -154,13 +153,15 @@ test("the gitleaks pin lives once under .github/, and exactly the gitleaks workf
   const sha = /\b([0-9a-f]{64})\b/g;
   const action = readFileSync(ACTION, "utf8");
   assert.ok(asset.test(action) && sha.test(action), `the composite action must carry the version and sha256 (${ACTION})`);
-  for (const wf of readdirSync(WORKFLOWS)) {
-    const text = readFileSync(join(WORKFLOWS, wf), "utf8");
-    assert.ok(!asset.test(text), `${wf} must not carry its own copy of the pin — use ./.github/actions/install-gitleaks`);
+  const names = readdirSync(WORKFLOWS).sort();
+  const texts = readAllFiles(ROOT, names.map((wf) => join(".github", "workflows", wf)));
+  const textOf = (wf) => texts.get(join(".github", "workflows", wf)).toString("utf8");
+  for (const wf of names) {
+    assert.ok(!asset.test(textOf(wf)), `${wf} must not carry its own copy of the pin — use ./.github/actions/install-gitleaks`);
   }
   const GITLEAKS_USERS = ["secret-scan.yml", "test.yml"];
-  const installing = readdirSync(WORKFLOWS)
-    .filter((wf) => readFileSync(join(WORKFLOWS, wf), "utf8").includes("./.github/actions/install-gitleaks"))
+  const installing = names
+    .filter((wf) => textOf(wf).includes("./.github/actions/install-gitleaks"))
     .sort();
   assert.deepEqual(
     installing,
@@ -192,8 +193,9 @@ test("both Dockerfiles bake the same gitleaks pin CI installs and the hook hint 
   }
   const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
   assert.match(imagebuild, new RegExp(`GITLEAKS_VERSION=${version.replace(/\./g, "\\.")}`), "the smoke's expected version must track the pin");
-  for (const tpl of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
-    const text = readFileSync(join(ROOT, "bin", "lib", "tpl", tpl), "utf8");
+  const dockerfileTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl"), "utf8");
+  const dockerfileAfkTpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8");
+  for (const [tpl, text] of [["Dockerfile.tpl", dockerfileTpl], ["Dockerfile.afk.tpl", dockerfileAfkTpl]]) {
     assert.match(text, new RegExp(`GL_VERSION=${version.replace(/\./g, "\\.")};`), `${tpl} must bake gitleaks ${version} — the container's first commit must not need a download`);
     assert.match(text, /x86_64\) GL_ARCH=x64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the x64 digest`);
     assert.match(text, /aarch64\|arm64\) GL_ARCH=arm64; GL_SHA256=[0-9a-f]{64}/, `${tpl} must carry the arm64 digest (the sandbox host is arm64)`);
@@ -235,17 +237,16 @@ test("the printed install hint is arch-aware: the pinned pair follows uname -m (
     }
   };
 
-  for (const [arch, asset, sha] of [
-    ["x86_64", "gitleaks_8.30.1_linux_x64.tar.gz", "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"],
-    ["aarch64", ARM64_ASSET, ARM64_SHA],
-    ["arm64", ARM64_ASSET, ARM64_SHA],
-  ]) {
+  const expectArchBlock = (arch, asset, sha) => {
     const r = runHook(arch);
     assert.equal(r.status, 1, `${arch}: a missing gitleaks must still block (fail-closed)`);
     assert.match(r.stderr, /gitleaks is not installed/, `${arch}: the block reason must survive`);
     assert.match(r.stderr, new RegExp(asset.replace(/\./g, "\\.")), `${arch}: must print the matching pinned asset`);
     assert.ok(r.stderr.includes(sha), `${arch}: must print the matching pinned sha256`);
-  }
+  };
+  expectArchBlock("x86_64", "gitleaks_8.30.1_linux_x64.tar.gz", "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb");
+  expectArchBlock("aarch64", ARM64_ASSET, ARM64_SHA);
+  expectArchBlock("arm64", ARM64_ASSET, ARM64_SHA);
 
   const unknown = runHook("riscv64");
   assert.equal(unknown.status, 1, "an unpinned arch must still block (fail-closed)");

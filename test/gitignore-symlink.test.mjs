@@ -108,12 +108,25 @@ for (const [ignoreFile, entries] of ENTRIES) {
         const path = worktreePath(entry);
         makeParents(dir, path);
         symlinkSync(entry === "node_modules" ? liveTarget : `/nonexistent-target-${path.replace(/\//g, "-")}`, join(dir, path));
-        const probe = git(["check-ignore", "-v", path], dir);
-        assert.equal(probe.status, 0, `check-ignore must match the symlink ${entry}: ${probe.stderr}`);
-        const pattern = reportedPattern(probe);
+        paths.push(path);
+      }
+      const probe = git(["check-ignore", "-v", ...paths], dir);
+      assert.equal(probe.status, 0, `check-ignore must match every symlink: ${probe.stderr}`);
+      const patternFor = new Map(
+        probe.stdout
+          .trimEnd()
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => {
+            const tab = l.indexOf("\t");
+            return [l.slice(tab + 1), l.slice(0, tab).replace(/^\.gitignore:\d+:/, "")];
+          }),
+      );
+      for (const entry of entries) {
+        const pattern = patternFor.get(worktreePath(entry));
+        assert.notEqual(pattern, undefined, `check-ignore must match the symlink ${entry}`);
         assert.notEqual(pattern, `${entry}/`, "the directory-only trailing-slash form cannot match a symlink — this is the #351 trap");
         assert.equal(pattern, entry, `the matching pattern must be the slashless entry line for ${entry}`);
-        paths.push(path);
       }
       const add = git(["add", "-A", "--dry-run"], dir);
       assert.equal(add.status, 0);
@@ -129,24 +142,37 @@ for (const [ignoreFile, entries] of ENTRIES) {
     try {
       const mustIgnore = [];
       const mustPropose = [];
+      const probes = [];
       for (const entry of entries) {
         const path = worktreePath(entry);
         makeParents(dir, path);
         mkdirSync(join(dir, path), { recursive: true });
         writeFileSync(join(dir, path, "keep.txt"), "x\n");
-        const own = git(["check-ignore", "-v", `${path}/keep.txt`], dir);
-        assert.equal(own.status, 0, `the real directory ${entry} must stay ignored: ${own.stderr}`);
         mustIgnore.push(`${path}/keep.txt`);
         const nestedPath = `packages/x/${path}/keep.txt`;
         mkdirSync(dirname(join(dir, nestedPath)), { recursive: true });
         writeFileSync(join(dir, nestedPath), "x\n");
-        const nested = git(["check-ignore", "-v", nestedPath], dir);
-        if (anchored(entry)) {
-          assert.equal(nested.status, 1, `the anchored pattern ${entry} must not reach ${nestedPath}`);
-          mustPropose.push(nestedPath);
+        probes.push({ entry, own: `${path}/keep.txt`, nested: nestedPath, anchored: anchored(entry) });
+        if (anchored(entry)) mustPropose.push(nestedPath);
+        else mustIgnore.push(nestedPath);
+      }
+      const probe = git(["check-ignore", "-v", ...probes.flatMap((p) => [p.own, p.nested])], dir);
+      const patternFor = new Map(
+        probe.stdout
+          .trimEnd()
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => {
+            const tab = l.indexOf("\t");
+            return [l.slice(tab + 1), l.slice(0, tab).replace(/^\.gitignore:\d+:/, "")];
+          }),
+      );
+      for (const p of probes) {
+        assert.notEqual(patternFor.get(p.own), undefined, `the real directory ${p.entry} must stay ignored`);
+        if (p.anchored) {
+          assert.equal(patternFor.get(p.nested), undefined, `the anchored pattern ${p.entry} must not reach ${p.nested}`);
         } else {
-          assert.equal(nested.status, 0, `the unanchored pattern ${entry} must still match at depth: ${nested.stderr}`);
-          mustIgnore.push(nestedPath);
+          assert.notEqual(patternFor.get(p.nested), undefined, `the unanchored pattern ${p.entry} must still match at depth`);
         }
       }
       writeFileSync(join(dir, "visible.txt"), "x\n");

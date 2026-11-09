@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const INTERFACE_SECTION = "## Interface";
@@ -128,9 +129,9 @@ function assertInterfaceNames(folder, sectionText, entries, rationale) {
 function folderSources(folder) {
   const files = {};
   const dir = join(ROOT, folder, "src");
-  for (const f of readdirSync(dir).sort()) {
-    if (f.endsWith(".mjs")) files[`${folder}/src/${f}`] = readFileSync(join(dir, f), "utf8");
-  }
+  const names = readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort();
+  const sources = readAllFiles(ROOT, names.map((f) => `${folder}/src/${f}`));
+  for (const f of names) files[`${folder}/src/${f}`] = sources.get(`${folder}/src/${f}`).toString("utf8");
   return files;
 }
 

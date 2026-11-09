@@ -5,6 +5,7 @@ import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSy
 import { execSync, spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
@@ -76,12 +77,14 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
 });
 
 test("#194 every entry's owner test file exists and references the module", () => {
-  for (const [mod, entry] of Object.entries(MAP)) {
-    const owner = entry.owner.includes("/")
-      ? resolve(ROOT, `${entry.owner}.test.mjs`)
-      : resolve(ROOT, "test", `${entry.owner}.test.mjs`);
-    assert.ok(existsSync(owner), `${mod}: owner ${entry.owner}.test.mjs must exist`);
-    const bytes = readFileSync(owner, "utf8");
+  const relOf = (entry) => (entry.owner.includes("/") ? `${entry.owner}.test.mjs` : `test/${entry.owner}.test.mjs`);
+  const entries = Object.entries(MAP);
+  for (const [mod, entry] of entries) {
+    assert.ok(existsSync(resolve(ROOT, relOf(entry))), `${mod}: owner ${entry.owner}.test.mjs must exist`);
+  }
+  const texts = readAllFiles(ROOT, [...new Set(entries.map(([, e]) => relOf(e)))]);
+  for (const [mod, entry] of entries) {
+    const bytes = texts.get(relOf(entry)).toString("utf8");
     const needle = mod.startsWith("bin/") ? mod.split("/").pop() : mod;
     assert.ok(
       bytes.includes(needle),
@@ -297,12 +300,14 @@ test("#476 the JS map covers exactly the tracked JS surface — service sources,
 });
 
 test("#476 every JS entry's owner test exists and references the module (or its via name), and no entry is silent about how it is exercised", () => {
-  for (const [mod, entry] of Object.entries(JS_MAP)) {
-    const owner = entry.owner.includes("/")
-      ? resolve(ROOT, `${entry.owner}.test.mjs`)
-      : resolve(ROOT, "test", `${entry.owner}.test.mjs`);
-    assert.ok(existsSync(owner), `${mod}: owner ${entry.owner}.test.mjs must exist`);
-    const bytes = readFileSync(owner, "utf8");
+  const relOf = (entry) => (entry.owner.includes("/") ? `${entry.owner}.test.mjs` : `test/${entry.owner}.test.mjs`);
+  const entries = Object.entries(JS_MAP);
+  for (const [mod, entry] of entries) {
+    assert.ok(existsSync(resolve(ROOT, relOf(entry))), `${mod}: owner ${entry.owner}.test.mjs must exist`);
+  }
+  const texts = readAllFiles(ROOT, [...new Set(entries.map(([, e]) => relOf(e)))]);
+  for (const [mod, entry] of entries) {
+    const bytes = texts.get(relOf(entry)).toString("utf8");
     const needle = entry.via ?? mod.split("/").pop();
     assert.ok(
       bytes.includes(needle),

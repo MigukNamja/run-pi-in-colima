@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -32,8 +32,9 @@ const BASH4_ONLY = [
 
 test("host-side bash stays macOS /bin/bash 3.2 compatible — no bash-4-only constructs anywhere", () => {
   const violations = [];
+  const sources = readAllFiles(ROOT, hostBashFiles);
   for (const rel of hostBashFiles) {
-    const src = readFileSync(resolve(ROOT, rel), "utf8");
+    const src = sources.get(rel).toString("utf8");
     src.split("\n").forEach((line, i) => {
       for (const [re, label] of BASH4_ONLY) {
         if (re.test(line)) violations.push(`${rel}:${i + 1}: ${label}`);

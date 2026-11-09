@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const REPO = join(import.meta.dirname, "..");
 
@@ -17,12 +18,12 @@ const normalize = (s) =>
 const scanTargets = () => {
   const paths = [];
   for (const f of readdirSync(join(REPO, "bin/lib/tpl")).filter((f) => f.endsWith(".tpl")))
-    paths.push(join(REPO, "bin/lib/tpl", f));
+    paths.push(`bin/lib/tpl/${f}`);
   for (const dir of ["bin", "bin/lib", "test/e2e", ".sandcastle"]) {
     for (const f of readdirSync(join(REPO, dir)).filter((f) => /\.(sh|mts|mjs|example)$/.test(f)))
-      paths.push(join(REPO, dir, f));
+      paths.push(`${dir}/${f}`);
   }
-  paths.push(join(REPO, "README.md"));
+  paths.push("README.md");
   return paths.sort();
 };
 
@@ -47,9 +48,10 @@ describe(".env value-destination guard (#354/#357)", () => {
   });
 
   it("finds no value-destination instruction naming .sandcastle/.env anywhere in shipped text (#357: the store is the one source — no allowlist remains)", () => {
+    const texts = readAllFiles(REPO, scanTargets());
     const offenders = [];
-    for (const p of scanTargets()) {
-      const text = normalize(readFileSync(p, "utf8"));
+    for (const [p, buf] of texts) {
+      const text = normalize(buf.toString("utf8"));
       for (const m of text.matchAll(new RegExp(DESTINATION_RE.source, "gi"))) {
         offenders.push(`${p}: …${m[0].slice(0, 90)}…`);
       }
@@ -61,10 +63,9 @@ describe(".env value-destination guard (#354/#357)", () => {
     assert.ok(!existsSync(join(REPO, "bin", "lib", "envexample.sh")), "envexample.sh is deleted from the lib");
     assert.ok(!existsSync(join(REPO, ".sandcastle", ".env.example")), "the rendered .env.example is deleted from the repo");
     const offenders = [];
-    for (const p of scanTargets()) {
-      if (p.includes("test/e2e")) continue;
-      const text = readFileSync(p, "utf8");
-      if (text.includes(".env.example")) offenders.push(p);
+    const texts = readAllFiles(REPO, scanTargets().filter((p) => !p.includes("test/e2e")));
+    for (const [p, buf] of texts) {
+      if (buf.toString("utf8").includes(".env.example")) offenders.push(p);
     }
     assert.deepEqual(offenders, []);
   });

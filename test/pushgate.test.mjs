@@ -74,7 +74,14 @@ function withRepo(fn) {
     g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
 
     return fn({ dir, bin, home, calls, g, commit: (msg, files) => {
-      for (const [path, body] of Object.entries(files)) writeFileSync(join(dir, path), body);
+      const shq = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
+      const writes = Object.entries(files)
+        .map(([path, body]) => `printf '%s' ${shq(body)} > ${shq(join(dir, path))}`)
+        .join(" && ");
+      if (writes) {
+        const w = spawnSync("bash", ["-c", writes], { encoding: "utf8" });
+        assert.equal(w.status, 0, w.stderr);
+      }
       g("add", "-A");
       g("commit", "-q", "-m", msg);
       return g("rev-parse", "HEAD").trim();

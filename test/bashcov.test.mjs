@@ -13,12 +13,22 @@ const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const DOCTOR = resolve(ROOT, "bin", "afk-doctor.sh");
 
 function resolveBash() {
-  const candidates = [process.env.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"];
-  for (const candidate of candidates) {
-    if (!candidate || (candidate.includes("/") && !existsSync(candidate))) continue;
-    const probe = spawnSync(candidate, ["-c", 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'], { encoding: "utf8" });
-    if (probe.status !== 0) continue;
-    const [major, minor] = (probe.stdout || "0.0").split(".").map(Number);
+  const candidates = [process.env.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"].filter(Boolean);
+  const probe = spawnSync(
+    "bash",
+    [
+      "-c",
+      'for c in "$@"; do case "$c" in */*) [ -e "$c" ] || continue;; esac; v="$($c -c \'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"\' 2>/dev/null)" || { printf "%s FAIL\\n" "$c"; continue; }; printf "%s %s\\n" "$c" "$v"; done',
+      "bashcov-probe",
+      ...candidates,
+    ],
+    { encoding: "utf8" },
+  );
+  if (probe.status !== 0) return null;
+  for (const line of probe.stdout.split("\n")) {
+    const [candidate, version] = line.split(" ");
+    if (!candidate || !version || version === "FAIL") continue;
+    const [major, minor] = version.split(".").map(Number);
     if (major > 4 || (major === 4 && minor >= 2)) return candidate;
   }
   return null;
@@ -116,11 +126,12 @@ test("#194 exit contract: a failing command's status propagates; a green command
 test("#194 usage errors exit 2", () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
-    for (const args of [["--out", out], ["--bogus", "--", "true"]]) {
-      const r = spawnSync("bash", [TOOL, ...args], { encoding: "utf8", cwd: ROOT });
-      assert.equal(r.status, 2, `args ${JSON.stringify(args)} must be a usage error`);
-      assert.match(r.stderr, /bashcov:/, "usage errors explain themselves on stderr");
-    }
+    const r1 = spawnSync("bash", [TOOL, "--out", out], { encoding: "utf8", cwd: ROOT });
+    assert.equal(r1.status, 2, `args ["--out", <dir>] must be a usage error`);
+    assert.match(r1.stderr, /bashcov:/, "usage errors explain themselves on stderr");
+    const r2 = spawnSync("bash", [TOOL, "--bogus", "--", "true"], { encoding: "utf8", cwd: ROOT });
+    assert.equal(r2.status, 2, `args ["--bogus", "--", "true"] must be a usage error`);
+    assert.match(r2.stderr, /bashcov:/, "usage errors explain themselves on stderr");
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

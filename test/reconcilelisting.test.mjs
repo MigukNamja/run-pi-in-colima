@@ -5,6 +5,7 @@ import { appendFileSync, copyFileSync, mkdtempSync, mkdirSync, writeFileSync, re
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIST = join(ROOT, "test", "e2e", "reconcile-listing.sh");
@@ -80,16 +81,43 @@ function stageRepo(repo, home, { envKeys, gh, modelsRefs, forwards, stagedExtraR
 }
 
 function manifest(root) {
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      "cd \"$1\" || exit 9\nfind . -name .git -prune -o -type d -print0\nprintf '@@MANIFEST-DIRS-EOF@@\\0'\nfind . -name .git -prune -o -type f -print0",
+      "manifest",
+      root,
+    ],
+    { encoding: "utf8", maxBuffer: 1 << 26 },
+  );
+  assert.equal(r.status, 0, `manifest find over ${root} failed: ${r.stderr}`);
+  const [dirsBlob = "", filesBlob = ""] = r.stdout.split("@@MANIFEST-DIRS-EOF@@\0");
+  const dirs = dirsBlob.split("\0").filter((p) => p.length > 2).map((p) => p.slice(2));
+  const files = filesBlob.split("\0").filter((p) => p.length > 2).map((p) => p.slice(2));
+  const isDir = new Set(dirs);
+  const kids = new Map();
+  for (const p of [...dirs, ...files]) {
+    const cut = p.lastIndexOf("/");
+    const parent = cut === -1 ? "" : p.slice(0, cut);
+    if (!kids.has(parent)) kids.set(parent, []);
+    kids.get(parent).push({ name: p.slice(cut + 1), isDir: isDir.has(p) });
+  }
   const out = [];
-  const walk = (dir, rel) => {
-    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (e.name === ".git") continue;
-      const r = join(rel, e.name);
-      if (e.isDirectory()) { out.push(`d ${r}`); walk(join(dir, e.name), r); }
-      else out.push(`f ${r} ${createHash("sha256").update(readFileSync(join(dir, e.name))).digest("hex").slice(0, 16)}`);
+  const hashes = readAllFiles(root, files);
+  const emit = (dirRel, outRel) => {
+    const inner = dirRel === "" ? (n) => n : (n) => `${dirRel}/${n}`;
+    for (const e of (kids.get(dirRel) ?? []).slice().sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = outRel === "." ? e.name : `${outRel}/${e.name}`;
+      if (e.isDir) {
+        out.push(`d ${rel}`);
+        emit(inner(e.name), rel);
+      } else {
+        out.push(`f ${rel} ${createHash("sha256").update(hashes.get(inner(e.name))).digest("hex").slice(0, 16)}`);
+      }
     }
   };
-  walk(root, ".");
+  emit("", ".");
   return out.join("\n");
 }
 

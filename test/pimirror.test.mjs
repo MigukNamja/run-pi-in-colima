@@ -24,10 +24,15 @@ function run(script, { home = tmpdir(), env = {}, noPi = false } = {}) {
 
 function fakeHome(dir, pkgs) {
   const home = join(dir, "home");
-  for (const [pkg, ver] of Object.entries(pkgs)) {
-    const d = join(home, ".pi", "agent", "npm", "node_modules", pkg);
-    mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, "package.json"), JSON.stringify({ name: pkg, version: ver }) + "\n");
+  const script = Object.entries(pkgs)
+    .map(([pkg, ver]) => {
+      const d = join(home, ".pi", "agent", "npm", "node_modules", pkg);
+      return `mkdir -p ${JSON.stringify(d)} && printf '%s\\n' ${JSON.stringify(JSON.stringify({ name: pkg, version: ver }) + "\\n")} > ${JSON.stringify(join(d, "package.json"))}`;
+    })
+    .join(" && ");
+  if (script) {
+    const r = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
   }
   return home;
 }
@@ -65,14 +70,21 @@ function hostSettings(home, content) {
 test("semver gate accepts X.Y.Z (+ optional prerelease/build) and refuses everything else", () => {
   const ok = ["1.3.0", "0.44.0", "10.20.30", "1.2.3-beta.1", "1.2.3+build.5", "1.2.3-rc.1+meta", "1.2.3-dev-local"];
   const bad = ["", "1.2", "v1.3.0", "latest", "1.2.3.4", "01.2.3", "0.0.0-local", "0.0.0-dev.42", "1.2.x"];
+  const driver = [
+    "set -u",
+    "fail=0",
+    ...ok.map((v) => `pimirror_semver_ok ${JSON.stringify(v)} || { printf 'SEMVER-REJECTED %s\\n' ${JSON.stringify(v)}; fail=1; }`),
+    ...bad.map((v) => `if pimirror_semver_ok ${JSON.stringify(v)}; then printf 'SEMVER-ACCEPTED %s\\n' ${JSON.stringify(v)}; fail=1; fi`),
+    "exit $fail",
+  ].join("\n");
+  const r = run(driver);
   for (const v of ok) {
-    const r = run(`pimirror_semver_ok ${JSON.stringify(v)}`);
-    assert.equal(r.status, 0, `${v} must pass semver: ${r.stderr}`);
+    assert.ok(!r.stdout.includes(`SEMVER-REJECTED ${v}\n`), `${v} must pass semver`);
   }
   for (const v of bad) {
-    const r = run(`if pimirror_semver_ok ${JSON.stringify(v)}; then exit 0; else exit 3; fi`);
-    assert.equal(r.status, 3, `${JSON.stringify(v)} must be refused`);
+    assert.ok(!r.stdout.includes(`SEMVER-ACCEPTED ${v}\n`), `${JSON.stringify(v)} must be refused`);
   }
+  assert.equal(r.status, 0, `semver gate diverged:\n${r.stdout}`);
 });
 
 
@@ -371,10 +383,10 @@ test("stamp constants match the actual templates and their baked payloads (CI-en
     ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE", Buffer.concat([readFileSync(resolve(root, payload[1])), ghBytes])],
     ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK", ghBytes],
   ];
+  const tplBytes = Object.fromEntries(baked.map(([tpl]) => [tpl, readFileSync(resolve(root, "bin", "lib", "tpl", tpl))]));
   for (const [tpl, constant, extra] of baked) {
-    const tplBytes = readFileSync(resolve(root, "bin", "lib", "tpl", tpl));
     const actual = createHash("sha256")
-      .update(Buffer.concat([tplBytes, extra]))
+      .update(Buffer.concat([tplBytes[tpl], extra]))
       .digest("hex");
     const m = lib.match(new RegExp(`${constant}="([0-9a-f]{64})"`));
     assert.ok(m, `pimirror.sh must carry the ${constant} constant`);

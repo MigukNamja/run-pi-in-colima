@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
@@ -27,33 +28,79 @@ function ship(expression) {
   return r.stdout.split("\n").filter(Boolean);
 }
 
-function tracked(pattern) {
-  const r = spawnSync("git", ["ls-files", "--", pattern], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(r.status, 0, `git ls-files ${pattern}: ${r.stderr}`);
-  return r.stdout.split("\n").filter(Boolean);
-}
-
 const modules = () => ship("shipmanifest_service_entries");
-const folderOf = (module) => ship(`shipmanifest_service_source ${module}`)[0];
-const serviceFolders = () => [...new Set(modules().map(folderOf).filter((f) => f !== ".sandcastle"))].sort();
 const hostOnlyFolders = () => ship("shipmanifest_host_only_folders");
 
-function renderFolderSource(source, values) {
+function moduleFolders(names) {
+  const r = spawnSync(
+    "bash",
+    ["-c", `source ${JSON.stringify(SHIPMANIFEST)}; for m in "$@"; do printf '%s\\0' "$m=$(shipmanifest_service_source "$m")"; done`, "module-folders", ...names],
+    { cwd: ROOT, encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `shipmanifest_service_source over ${names.length} modules: ${r.stderr}`);
+  const map = new Map();
+  for (const seg of r.stdout.split("\0").filter(Boolean)) {
+    const eq = seg.indexOf("=");
+    map.set(seg.slice(0, eq), seg.slice(eq + 1));
+  }
+  return map;
+}
+
+const serviceFolders = () => [...new Set(moduleFolders(modules()).values())].filter((f) => f !== ".sandcastle").sort();
+
+function trackedCounts(paths) {
+  const uniq = [...new Set(paths)];
+  const r = spawnSync("git", ["ls-files", "--", ...uniq], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ls-files over ${uniq.length} paths: ${r.stderr}`);
+  const counts = new Map(uniq.map((p) => [p, 0]));
+  for (const p of r.stdout.split("\n").filter(Boolean)) counts.set(p, (counts.get(p) ?? 0) + 1);
+  return counts;
+}
+
+function trackedSuites(folders) {
+  const r = spawnSync("git", ["ls-files", "--", ...folders.map((f) => `${f}/test/*.test.mjs`)], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ls-files over ${folders.length} suite globs: ${r.stderr}`);
+  const byFolder = new Map(folders.map((f) => [f, []]));
+  for (const p of r.stdout.split("\n").filter(Boolean)) {
+    const f = folders.find((name) => p.startsWith(`${name}/test/`));
+    if (f) byFolder.get(f).push(p);
+  }
+  return byFolder;
+}
+
+function existAll(relPaths) {
+  const uniq = [...new Set(relPaths)];
+  const r = spawnSync("bash", ["-c", 'for p in "$@"; do [ -e "$p" ] && printf \'%s\\0\' "$p"; done\nexit 0', "exist-all", ...uniq], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, `existence probe over ${uniq.length} paths failed: ${r.stderr}`);
+  return new Set(r.stdout.split("\0").filter(Boolean));
+}
+
+function srcEntries(folders) {
+  const r = spawnSync(
+    "bash",
+    ["-c", 'for d in "$@"; do for e in "$d"/src/* "$d"/src/.[!.]*; do [ -e "$e" ] && printf \'%s\\0\' "$e"; done; done\nexit 0', "src-entries", ...folders],
+    { cwd: ROOT, encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `src listings over ${folders.length} folders failed: ${r.stderr}`);
+  const byFolder = new Map(folders.map((f) => [f, []]));
+  for (const p of r.stdout.split("\0").filter(Boolean)) {
+    const f = folders.find((name) => p.startsWith(`${name}/src/`));
+    if (f) byFolder.get(f).push(p.slice(f.length + 5));
+  }
+  return byFolder;
+}
+
+function renderFolderSources(pairs, values) {
+  if (pairs.length === 0) return new Map();
   const dir = mkdtempSync(join(tmpdir(), "servicefolder-render-"));
-  const dst = join(dir, "rendered");
   try {
-    const r = spawnSync(
-      "bash",
-      [
-        "-c",
-        `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)} && render_template ${JSON.stringify(dst)} ${JSON.stringify(source)} "$@" \"\${SENTENCE_ARGS[@]}\"`,
-        "render_template",
-        ...values,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(r.status, 0, `render of ${source} failed: ${r.stderr}`);
-    return readFileSync(dst);
+    const script = [
+      `source ${JSON.stringify(RENDER)} && source ${JSON.stringify(SENTENCES)}`,
+      ...pairs.map((p) => `render_template ${JSON.stringify(join(dir, p.tag))} ${JSON.stringify(p.source)} "$@" "\${SENTENCE_ARGS[@]}" || exit 1`),
+    ].join("\n");
+    const r = spawnSync("bash", ["-c", script, "render_template", ...values], { encoding: "utf8" });
+    assert.equal(r.status, 0, `renders of ${pairs.map((p) => p.source).join(", ")} failed: ${r.stderr}`);
+    return readAllFiles(dir, pairs.map((p) => p.tag));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -67,18 +114,22 @@ const seamTuiValues = () => {
 
 test("every service folder named by the ship manifest exists, owns its sources and suites, and carries the README contract", () => {
   const folders = serviceFolders();
+  const byModule = moduleFolders(modules());
   assert.ok(
     folders.length >= 1,
-    `a service folder exists only once shipmanifest_service_source names it (ADR-0024). Mapping read: ${modules().map((m) => `${m} -> ${folderOf(m)}`).join(", ")}. Recipe: ${GUIDE}`,
+    `a service folder exists only once shipmanifest_service_source names it (ADR-0024). Mapping read: ${[...byModule].map(([m, f]) => `${m} -> ${f}`).join(", ")}. Recipe: ${GUIDE}`,
   );
+  const existing = existAll(folders.flatMap((f) => [f, `${f}/README.md`, `${f}/src`, `${f}/test`]));
+  const readmes = readAllFiles(ROOT, folders.map((f) => `${f}/README.md`));
+  const suitesByFolder = trackedSuites(folders);
   for (const folder of folders) {
-    assert.ok(existsSync(join(ROOT, folder)), `${folder} is named by shipmanifest_service_source but does not exist — the mapping and the tree disagree`);
-    const readme = join(folder, "README.md");
+    assert.ok(existing.has(folder), `${folder} is named by shipmanifest_service_source but does not exist — the mapping and the tree disagree`);
+    const readme = `${folder}/README.md`;
     assert.ok(
-      existsSync(join(ROOT, readme)),
+      existing.has(readme),
       `${readme} is the service contract (#361's format) — a folder of sources without one is a directory, not a domain. Recipe: ${GUIDE}`,
     );
-    const text = readFileSync(join(ROOT, readme), "utf8");
+    const text = readmes.get(readme).toString("utf8");
     for (const section of CONTRACT_SECTIONS) {
       assert.ok(
         text.includes(section),
@@ -92,11 +143,11 @@ test("every service folder named by the ship manifest exists, owns its sources a
     );
     for (const sub of ["src", "test"]) {
       assert.ok(
-        existsSync(join(ROOT, folder, sub)),
+        existing.has(`${folder}/${sub}`),
         `${folder}/${sub}/ is missing — every service folder separates its sources (src/) from its suites (test/) (ADR-0028). Recipe: ${GUIDE}`,
       );
     }
-    const suites = tracked(`${folder}/test/*.test.mjs`);
+    const suites = suitesByFolder.get(folder);
     assert.ok(
       suites.length >= 1,
       `${folder}/test/ holds no tracked *.test.mjs — a service's suites move with its sources into test/ (ADR-0028); a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
@@ -111,18 +162,29 @@ test("every host-only folder named by the ship manifest exists with the folder s
     "the host-only declaration is exercised — comment-gate/ is the folder the category exists for (#422)",
   );
   const shippedNames = new Set(modules().map(stripTpl));
+  const svcFolders = serviceFolders();
+  const allEntries = ship("shipmanifest_entries");
+  const mods = modules();
+  const folderByModule = moduleFolders(mods);
+  const existing = existAll(folders.flatMap((f) => [f, `${f}/README.md`, `${f}/src`, `${f}/test`]));
+  const readmes = readAllFiles(ROOT, folders.map((f) => `${f}/README.md`));
+  const suitesByFolder = trackedSuites(folders);
+  const srcByFolder = srcEntries(folders);
+  const twinCounts = trackedCounts(
+    folders.flatMap((f) => srcByFolder.get(f).map((name) => `.sandcastle/${stripTpl(name)}`)),
+  );
   for (const folder of folders) {
-    assert.ok(existsSync(join(ROOT, folder)), `${folder} is declared host-only but does not exist — the manifest and the tree disagree`);
+    assert.ok(existing.has(folder), `${folder} is declared host-only but does not exist — the manifest and the tree disagree`);
     assert.ok(
-      !serviceFolders().includes(folder),
+      !svcFolders.includes(folder),
       `${folder} is declared host-only yet shipmanifest_service_source also maps shipped modules to it — a folder is one kind, never both`,
     );
-    const readme = join(folder, "README.md");
+    const readme = `${folder}/README.md`;
     assert.ok(
-      existsSync(join(ROOT, readme)),
+      existing.has(readme),
       `${readme} is the folder contract (ADR-0031) — a host-only folder is census-pinned to the same five-section shape. Recipe: ${GUIDE}`,
     );
-    const text = readFileSync(join(ROOT, readme), "utf8");
+    const text = readmes.get(readme).toString("utf8");
     for (const section of CONTRACT_SECTIONS) {
       assert.ok(
         text.includes(section),
@@ -143,36 +205,36 @@ test("every host-only folder named by the ship manifest exists with the folder s
     }
     for (const sub of ["src", "test"]) {
       assert.ok(
-        existsSync(join(ROOT, folder, sub)),
+        existing.has(`${folder}/${sub}`),
         `${folder}/${sub}/ is missing — the folder shape is src/ + test/ + README.md (ADR-0028). Recipe: ${GUIDE}`,
       );
     }
-    const suites = tracked(`${folder}/test/*.test.mjs`);
+    const suites = suitesByFolder.get(folder);
     assert.ok(
       suites.length >= 1,
       `${folder}/test/ holds no tracked *.test.mjs — the folder's suites move with its sources (ADR-0028); a suite that stays elsewhere is the navigation this whole pattern exists to remove`,
     );
-    for (const module of modules()) {
+    for (const module of mods) {
       assert.notEqual(
-        folderOf(module),
+        folderByModule.get(module),
         folder,
         `${module} maps to ${folder} through shipmanifest_service_source, but the folder is declared host-only — ships-nowhere means the payload mapping never names it`,
       );
     }
-    for (const entry of ship("shipmanifest_entries")) {
+    for (const entry of allEntries) {
       assert.ok(
         !entry.startsWith(`${folder}/`),
         `SHIPMANIFEST_ENTRIES names ${entry} inside host-only folder ${folder} — installer-private means the ship list never touches it`,
       );
     }
-    for (const f of readdirSync(join(ROOT, folder, "src"))) {
+    for (const f of srcByFolder.get(folder)) {
       const name = stripTpl(f);
       assert.ok(
         !shippedNames.has(name),
         `${folder}/src/${f} shares its module name with a shipped module (${name}) — the payload census would read it as a rendered twin`,
       );
       assert.equal(
-        tracked(`.sandcastle/${name}`).length,
+        twinCounts.get(`.sandcastle/${name}`),
         0,
         `${folder}/src/${name} must have no .sandcastle/ rendered twin — host-only means the payload tree never carries it`,
       );
@@ -181,52 +243,69 @@ test("every host-only folder named by the ship manifest exists with the folder s
 });
 
 test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy matches its source (byte-identity, or render-equivalence for placeholder-carrying sources)", () => {
-  for (const module of modules()) {
-    const folder = folderOf(module);
+  const mods = modules();
+  const folderByModule = moduleFolders(mods);
+  const counts = trackedCounts(
+    mods.flatMap((module) => {
+      const folder = folderByModule.get(module);
+      return folder === ".sandcastle" ? [] : [`${folder}/src/${module}`, `${folder}/src/${module}.tpl`, `.sandcastle/${module}`];
+    }),
+  );
+  const isTplModule = (module) => {
+    const folder = folderByModule.get(module);
+    return folder !== ".sandcastle" && counts.get(`${folder}/src/${module}.tpl`) === 1;
+  };
+  const readPaths = mods.flatMap((module) => {
+    const folder = folderByModule.get(module);
+    if (folder === ".sandcastle") return [];
+    const source = counts.get(`${folder}/src/${module}.tpl`) === 1 ? `${folder}/src/${module}.tpl` : `${folder}/src/${module}`;
+    return isTplModule(module) ? [source, `.sandcastle/${module}`, `test/fixtures/templates/${module}.golden`] : [source, `.sandcastle/${module}`];
+  });
+  const buffers = readAllFiles(ROOT, readPaths);
+  const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
+    .map((k) => `delete process.env.${k};`)
+    .join("\n");
+  const renders = renderFolderSources(
+    mods.filter(isTplModule).map((module) => ({ source: `${folderByModule.get(module)}/src/${module}.tpl`, tag: module })),
+    [`MODEL_REF=${MODEL_REF}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`, `GUARD_DELETES=${guardDeletes}`, ...seamTuiValues()],
+  );
+  for (const module of mods) {
+    const folder = folderByModule.get(module);
     if (folder === ".sandcastle") continue;
     const plain = `${folder}/src/${module}`;
     const tplSource = `${plain}.tpl`;
-    const isTpl = tracked(tplSource).length === 1;
+    const isTpl = counts.get(tplSource) === 1;
     const source = isTpl ? tplSource : plain;
     assert.equal(
-      tracked(source).length, 1,
+      counts.get(source), 1,
       `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028/0030)`,
     );
     const rendered = `.sandcastle/${module}`;
     assert.ok(
-      tracked(rendered).length === 1,
+      counts.get(rendered) === 1,
       `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
     );
     if (isTpl) {
-      const srcText = readFileSync(join(ROOT, source), "utf8");
+      const srcText = buffers.get(source).toString("utf8");
       assert.ok(
         PLACEHOLDER.test(srcText),
         `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the ADR-0030 branch for placeholder-carrying rendered sources, and this file does not qualify`,
       );
       const goldenPath = join(TEMPLATES_FIXTURES, `${module}.golden`);
-      const golden = readFileSync(goldenPath);
-      const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
-        .map((k) => `delete process.env.${k};`)
-        .join("\n");
-      const bytes = renderFolderSource(source, [
-        `MODEL_REF=${MODEL_REF}`,
-        `THINKING=${THINKING}`,
-        `IMAGE=${IMAGE}`,
-        `GUARD_DELETES=${guardDeletes}`,
-        ...seamTuiValues(),
-      ]);
+      const golden = buffers.get(`test/fixtures/templates/${module}.golden`);
+      const bytes = renders.get(module);
       assert.ok(
         bytes.equals(golden),
         `${source} rendered with the frozen value set drifted from the frozen golden ${goldenPath} — templategolden and this guard share the reference renders, never a second renderer (ADR-0030)`,
       );
       assert.ok(
-        readFileSync(join(ROOT, rendered)).equals(golden),
+        buffers.get(rendered).equals(golden),
         `${rendered} has drifted from the ${source} render — edit the folder source and re-provision (bin/init-repo.sh), never the rendered copy (ADR-0030). Recipe: ${GUIDE}`,
       );
     } else {
       assert.deepEqual(
-        readFileSync(join(ROOT, rendered)),
-        readFileSync(join(ROOT, source)),
+        buffers.get(rendered),
+        buffers.get(source),
         `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
       );
     }
@@ -497,8 +576,10 @@ const SYMBOL_DEMAND_RATIONALE = "every symbol an outside consumer imports is the
 const CLI_DEMAND_RATIONALE = "a renamed or dropped subcommand or flag must be renamed in the contract too (ADR-0031)";
 
 test("the Interface section names every module file under src/ — the inventory spine covers rendered templates too, because the glob is src/* and never src/*.mjs (tui-run's only source is the rendered tui.mts.tpl, ADR-0030)", () => {
-  for (const surface of serviceSurfaces().values()) {
-    const section = interfaceSectionOf(readFileSync(join(ROOT, surface.name, "README.md"), "utf8"), surface.name);
+  const surfaces = serviceSurfaces();
+  const readmes = readAllFiles(ROOT, [...surfaces.keys()].map((f) => `${f}/README.md`));
+  for (const surface of surfaces.values()) {
+    const section = interfaceSectionOf(readmes.get(`${surface.name}/README.md`).toString("utf8"), surface.name);
     for (const srcFile of surface.srcFiles) {
       assert.ok(
         section.includes(srcFile),
@@ -509,16 +590,20 @@ test("the Interface section names every module file under src/ — the inventory
 });
 
 test("every public entry point the mechanical derivation finds is named in the Interface section — the derivation reads static imports in tracked .mts/.ts/.mjs sources and .tpl render templates, import lines a render script prints as heredoc text, and bash dynamic-import property reads where the importing file names exactly one shipped module; it attributes a re-exported symbol to the module that declares it and fails loudly on a consumer reference it cannot classify (ADR-0031)", () => {
-  for (const surface of serviceSurfaces().values()) {
-    const section = interfaceSectionOf(readFileSync(join(ROOT, surface.name, "README.md"), "utf8"), surface.name);
+  const surfaces = serviceSurfaces();
+  const readmes = readAllFiles(ROOT, [...surfaces.keys()].map((f) => `${f}/README.md`));
+  for (const surface of surfaces.values()) {
+    const section = interfaceSectionOf(readmes.get(`${surface.name}/README.md`).toString("utf8"), surface.name);
     const demands = [...surface.symbolDemands].map(([name, d]) => ({ name, module: d.module, via: `imported by ${[...d.via].sort().join(", ")}` }));
     assertInterfaceCovers(surface.name, section, demands, SYMBOL_DEMAND_RATIONALE);
   }
 });
 
 test("every case-token subcommand and usage-line flag of a shipped CLI module is named in the Interface section (ADR-0031)", () => {
-  for (const surface of serviceSurfaces().values()) {
-    const section = interfaceSectionOf(readFileSync(join(ROOT, surface.name, "README.md"), "utf8"), surface.name);
+  const surfaces = serviceSurfaces();
+  const readmes = readAllFiles(ROOT, [...surfaces.keys()].map((f) => `${f}/README.md`));
+  for (const surface of surfaces.values()) {
+    const section = interfaceSectionOf(readmes.get(`${surface.name}/README.md`).toString("utf8"), surface.name);
     assertInterfaceCovers(surface.name, section, surface.cliDemands, CLI_DEMAND_RATIONALE);
   }
 });

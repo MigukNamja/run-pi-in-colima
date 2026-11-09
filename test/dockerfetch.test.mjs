@@ -340,16 +340,17 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = 
 
 function assertInstalls(fx, which) {
   for (const tool of which) {
-    const p = join(fx.bin, tool);
-    assert.ok(existsSync(p), `BIN/${tool} must be installed`);
-    const r = spawnSync(p, { encoding: "utf8", timeout: 30000 });
-    assert.equal(r.status, 0, `BIN/${tool} must be executable`);
-    assert.match(r.stdout, new RegExp(`${tool}-test-binary`), `BIN/${tool} must be the served payload's bytes`);
+    assert.ok(existsSync(join(fx.bin, tool)), `BIN/${tool} must be installed`);
   }
   if (which.includes("uv")) {
     const uvx = join(fx.bin, "uvx");
     assert.ok(existsSync(uvx), "BIN/uvx must be symlinked");
     assert.equal(readlinkSync(uvx), "uv");
+  }
+  const r = spawnSync("sh", ["-c", which.map((tool) => `"${join(fx.bin, tool)}" || exit 1`).join("\n")], { encoding: "utf8", timeout: 30000 });
+  assert.equal(r.status, 0, `every installed tool must be executable: ${r.stderr}`);
+  for (const tool of which) {
+    assert.match(r.stdout, new RegExp(`${tool}-test-binary`), `BIN/${tool} must be the served payload's bytes`);
   }
 }
 

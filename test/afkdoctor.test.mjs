@@ -323,21 +323,19 @@ test("a pinned cron line present verbatim is OK; commented out or replaced degra
 });
 
 test("an unparsable pin is DOWN with the reason and the re-wire remedy — never sourced, never a crash", () => {
-  const cases = [
-    ["AFK_SCHEDULER_KIND=systemd\n", /invalid pin \(pin has unknown AFK_SCHEDULER_KIND 'systemd'\) — re-run: bin\/afk-doctor\.sh wire/],
-    ["AFK_SCHEDULER_KIND=launchd\n", /invalid pin \(pin says launchd but has no AFK_SCHEDULER_LABEL\) — re-run: bin\/afk-doctor\.sh wire/],
-    ["AFK_SCHEDULER_KIND=cron\n", /invalid pin \(pin says cron but has no AFK_SCHEDULER_CRON_MATCH\) — re-run: bin\/afk-doctor\.sh wire/],
-    ["AFK_SCHEDULER_KIND=launchd\nAFK_SCHEDULER_LABEL=x\nNOT_A_KNOWN_KEY=y\n", /invalid pin \(pin file has unknown key 'NOT_A_KNOWN_KEY'\) — re-run: bin\/afk-doctor\.sh wire/],
-    ["just some prose\n", /invalid pin \(pin file has a line that is not KEY=VALUE\) — re-run: bin\/afk-doctor\.sh wire/],
-  ];
-  for (const [content, pattern] of cases) {
+  const invalidPin = (content, pattern) => {
     const dir = fixtureRepo({});
     writePin(dir, content);
     const r = runDoctor(dir, ["check"]);
     assert.equal(r.status, 1, `${content}: expected exit 1, got ${r.status}: ${r.stderr}`);
     assert.match(theLine(r, "invalid-pin"), pattern);
     rmSync(dir, { recursive: true, force: true });
-  }
+  };
+  invalidPin("AFK_SCHEDULER_KIND=systemd\n", /invalid pin \(pin has unknown AFK_SCHEDULER_KIND 'systemd'\) — re-run: bin\/afk-doctor\.sh wire/);
+  invalidPin("AFK_SCHEDULER_KIND=launchd\n", /invalid pin \(pin says launchd but has no AFK_SCHEDULER_LABEL\) — re-run: bin\/afk-doctor\.sh wire/);
+  invalidPin("AFK_SCHEDULER_KIND=cron\n", /invalid pin \(pin says cron but has no AFK_SCHEDULER_CRON_MATCH\) — re-run: bin\/afk-doctor\.sh wire/);
+  invalidPin("AFK_SCHEDULER_KIND=launchd\nAFK_SCHEDULER_LABEL=x\nNOT_A_KNOWN_KEY=y\n", /invalid pin \(pin file has unknown key 'NOT_A_KNOWN_KEY'\) — re-run: bin\/afk-doctor\.sh wire/);
+  invalidPin("just some prose\n", /invalid pin \(pin file has a line that is not KEY=VALUE\) — re-run: bin\/afk-doctor\.sh wire/);
 });
 
 test("BLOCKED surfaces the probe's first ERROR line, collapsed and without the pre-ERROR noise", () => {
@@ -472,13 +470,7 @@ test("the OK cache is served verbatim within the TTL and never re-probes; DOWN a
 });
 
 test("last log is the newest afk*.log mtime, humanized (<1m, m, h, d), and never when there are no logs", () => {
-  const cases = [
-    [45, "<1m"],
-    [300, "5m"],
-    [10830, "3h"],
-    [26 * 86400, "26d"],
-  ];
-  for (const [age, want] of cases) {
+  const lastLogAge = (age, want) => {
     const dir = fixtureRepo({});
     launchctlLists(dir, ["com.zeta.afk-queue"]);
     plistFor(dir, "com.zeta.afk-queue");
@@ -487,7 +479,11 @@ test("last log is the newest afk*.log mtime, humanized (<1m, m, h, d), and never
     assert.equal(r.status, 0, r.stderr);
     assert.ok(theLine(r, `age-${want}`).endsWith(` | last log ${want}`), `expected last log ${want}, got: ${r.stdout}`);
     rmSync(dir, { recursive: true, force: true });
-  }
+  };
+  lastLogAge(45, "<1m");
+  lastLogAge(300, "5m");
+  lastLogAge(10830, "3h");
+  lastLogAge(26 * 86400, "26d");
   const newestWins = fixtureRepo({});
   launchctlLists(newestWins, ["com.zeta.afk-queue"]);
   plistFor(newestWins, "com.zeta.afk-queue");
@@ -649,8 +645,7 @@ test("wire lists every candidate with its state and writes the right kind for ea
 });
 
 test("the confirm prompt accepts Y, yes and YES like y; n aborts without writing", () => {
-  const accept = ["Y", "yes", "YES"];
-  for (const answer of accept) {
+  const accepts = (answer) => {
     const dir = fixtureRepo({});
     plistFor(dir, "com.zeta.afk-queue");
     launchctlLists(dir, ["com.zeta.afk-queue"]);
@@ -659,7 +654,10 @@ test("the confirm prompt accepts Y, yes and YES like y; n aborts without writing
     assert.match(readFileSync(PIN(dir), "utf8"), /^AFK_SCHEDULER_KIND=launchd$/m);
     assert.ok(!existsSync(ZSHRC(dir)), `${answer}: the hook was declined`);
     rmSync(dir, { recursive: true, force: true });
-  }
+  };
+  accepts("Y");
+  accepts("yes");
+  accepts("YES");
   const decline = fixtureRepo({});
   plistFor(decline, "com.zeta.afk-queue");
   launchctlLists(decline, ["com.zeta.afk-queue"]);
@@ -814,27 +812,26 @@ test("the AFK probe's refusal is byte-identical to a direct launcher_preflight i
 });
 
 test("--preflight combines with nothing: --rebuild, --name, positionals, and --attach each refuse with the contract line", () => {
-  const combos = [
-    ["afk.sh", ["--preflight", "--rebuild"]],
-    ["afk.sh", ["--preflight", "--name", "w"]],
-    ["afk.sh", ["--preflight", "extra"]],
-    ["afk.sh", ["--rebuild", "--preflight"]],
-    ["afk.sh", ["--preflight", "--name=w"]],
-    ["tui.sh", ["--preflight", "--attach"]],
-    ["tui.sh", ["--preflight", "extra"]],
-  ];
-  for (const [launcher, args] of combos) {
+  const refusesCombo = (launcher, args) => {
     const dir = fixtureRepo({ real: true });
     const r = runLauncher(dir, launcher, args);
-    assert.notEqual(r.status, 0, `${launcher} ${args.join(" ")} must refuse`);
-    assert.ok(!r.stdout.includes("preflight: OK"), `${launcher} ${args.join(" ")} must not print the OK line`);
+    const label = `${launcher} ${args.join(" ")}`;
+    assert.notEqual(r.status, 0, `${label} must refuse`);
+    assert.ok(!r.stdout.includes("preflight: OK"), `${label} must not print the OK line`);
     assert.match(
       r.stderr,
       /combines with nothing — re-run \.\/bin\/(afk|tui)\.sh --preflight alone; --(name|attach) and --(rebuild|attach) belong to a real launch\./,
-      `${launcher} ${args.join(" ")} names the probe's contract`,
+      `${label} names the probe's contract`,
     );
     rmSync(dir, { recursive: true, force: true });
-  }
+  };
+  refusesCombo("afk.sh", ["--preflight", "--rebuild"]);
+  refusesCombo("afk.sh", ["--preflight", "--name", "w"]);
+  refusesCombo("afk.sh", ["--preflight", "extra"]);
+  refusesCombo("afk.sh", ["--rebuild", "--preflight"]);
+  refusesCombo("afk.sh", ["--preflight", "--name=w"]);
+  refusesCombo("tui.sh", ["--preflight", "--attach"]);
+  refusesCombo("tui.sh", ["--preflight", "extra"]);
 });
 
 test("help stays help: --preflight --help and -h render the usage header, never the probe; tui --preflight --help refuses", () => {
@@ -868,12 +865,15 @@ const E2E_SKIP = (() => {
     return "skip: opt-in only — set AFK_DOCTOR_E2E=1 on a scheduler host (the offline suites above cover the state machine; see test/e2e/host-wizard.sh for the manual pattern)";
   }
   const missing = [];
-  for (const t of ["launchctl", "docker"]) {
-    try {
-      execSync(`command -v ${t}`, { stdio: "ignore" });
-    } catch {
-      missing.push(t);
-    }
+  try {
+    execSync("command -v launchctl", { stdio: "ignore" });
+  } catch {
+    missing.push("launchctl");
+  }
+  try {
+    execSync("command -v docker", { stdio: "ignore" });
+  } catch {
+    missing.push("docker");
   }
   if (missing.length) {
     return `skip: ${missing.join(" and ")} unavailable — the E2E stanza needs a real scheduler host with a running docker (colima)`;
