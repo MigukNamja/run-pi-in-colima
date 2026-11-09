@@ -7,24 +7,33 @@
  * the check up afterwards. These tests drive the hook as git does, through
  * stdin, over a throwaway repo with stub tools, so the assertions are about
  * which steps run, in which order, and what a human is told when one refuses.
- * The fixture's PATH is sanitised to the stub bin plus the directory of the
- * node running the test (#463): the comment step invokes bare node, so the
- * interpreter under test must be the one the gate finds, wherever the host
- * keeps it.
+ * The fixture's PATH is sanitised to the stub bin plus a fixture dir that
+ * symlinks the node running the test (#463): the comment step invokes bare
+ * node, so the interpreter under test must be the one the gate finds, without
+ * dragging in the node binary's own directory or /usr/local/bin — either would
+ * leak a system-installed gitleaks (image-baked since #497) into the
+ * missing-tool simulations.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const VERIFY = join(ROOT, ".github", "scripts", "verify-local.sh");
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
-const NODE_BIN = dirname(process.execPath);
+let FIXTURE_NODE_BIN = null;
+function fixtureNodeBin() {
+  if (!FIXTURE_NODE_BIN) {
+    FIXTURE_NODE_BIN = mkdtempSync(join(tmpdir(), "pushgate-node-"));
+    symlinkSync(process.execPath, join(FIXTURE_NODE_BIN, "node"));
+  }
+  return FIXTURE_NODE_BIN;
+}
 const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
 const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
 
@@ -81,7 +90,7 @@ function pushEnv(repo, extra = {}) {
   return {
     ...process.env,
     HOME: repo.home,
-    PATH: `${repo.bin}:${NODE_BIN}:/usr/local/bin:/usr/bin:/bin`,
+    PATH: `${repo.bin}:${fixtureNodeBin()}:/usr/bin:/bin`,
     FAKE_CALLS: repo.calls,
     ...extra,
   };

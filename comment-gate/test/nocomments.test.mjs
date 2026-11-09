@@ -16,7 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -559,14 +559,16 @@ test("hook e2e: gitleaks-missing blocks before the comment gate ever runs (order
   withHookSandbox((dir, g) => {
     writeFileSync(join(dir, "app.sh"), "#!/bin/sh\necho base\necho x # trailing\n");
     g("add", "app.sh");
-    const nodeDir = dirname(process.execPath);
+    const fixtureNode = join(dir, ".node-bin");
+    mkdirSync(fixtureNode, { recursive: true });
+    symlinkSync(process.execPath, join(fixtureNode, "node"));
     const stubUname = join(dir, ".arch-bin");
     mkdirSync(stubUname, { recursive: true });
     writeFileSync(join(stubUname, "uname"), "#!/bin/sh\necho x86_64\n", { mode: 0o755 });
     const r = spawnSync("bash", [join(ROOT, ".githooks", "pre-commit")], {
       cwd: dir,
       encoding: "utf8",
-      env: { PATH: `${stubUname}:${nodeDir}:/usr/bin:/bin`, HOME: join(dir, "no-gitleaks-home"), PI_CODING_AGENT: "1" },
+      env: { PATH: `${stubUname}:${fixtureNode}:/usr/bin:/bin`, HOME: join(dir, "no-gitleaks-home"), PI_CODING_AGENT: "1" },
     });
     assert.equal(r.status, 1, `expected gitleaks-missing block, got:\n${r.stdout}${r.stderr}`);
     assert.match(r.stderr, /gitleaks is not installed/, "the gitleaks missing-binary branch must fire first");
