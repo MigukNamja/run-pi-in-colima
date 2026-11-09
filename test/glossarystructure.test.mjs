@@ -99,6 +99,7 @@ const FROZEN_TERMS = [
   "frontier query",
   "gated reconcile merge (#267, ADR-0014)",
   "GLOSSARY-MAP.md",
+  "health scoping (#513)",
   "held frame",
   "herdr broker addressing",
   "host deploy key",

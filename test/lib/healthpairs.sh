@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+ROOT="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
+sh="$ROOT/bin/lib/shipmanifest.sh"
+[ -f "$sh" ] || exit 0
+. "$sh"
+seen=""
+for name in $(shipmanifest_service_entries); do
+  case " $seen " in *" $name "*) continue ;; esac
+  seen="$seen $name"
+  src="$(shipmanifest_service_source "$name")"
+  canon="$src/src/$name"
+  if [ ! -f "$ROOT/$canon" ] && [ -f "$ROOT/$src/src/$name.tpl" ]; then
+    canon="$src/src/$name.tpl"
+  fi
+  printf '%s=%s\n' ".sandcastle/$name" "$canon"
+done
+exit 0

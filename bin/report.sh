@@ -20,11 +20,13 @@ One execution writes both of this repo's reports into .scratch/reports/<UTC stam
                              .mjs lines; --trace adds coverage/summary.txt (the bash
                              line-coverage table) and bashcov-lcov.info (the same
                              lines as lcov, ingested beside js-lcov.info)
-  health   code-health.md    repowise per-file scores and findings recomputed over
-                             the working tree (health --recompute --format md); the
-                             report runs repowise init (no editor setup) before the
-                             ingest when .repowise/config.yaml is absent, then
-                             ingests every capture it finds
+  health   code-health.md    repowise scores recomputed over the working tree
+                             (health --recompute --format json), rendered by the
+                             scoping layer: the whole-tree headline plus authored,
+                             vendored (vito/front-end/) and rendered-mirror scopes;
+                             repowise init (no editor setup) runs first when
+                             .repowise/config.yaml is absent, then every capture
+                             found is ingested
            health-gate.md    this change's findings against REPORT_BASE
            complexity.txt    npm run complexity (the A1-A4 graph baseline)
 
@@ -45,6 +47,10 @@ env:
   REPORT_NPM       the npm program the steps shell out to (default npm)
   REPORT_BASHCOV   the line tracer (default test/lib/bashcov.sh; used only with --trace)
   REPORT_V8TOLCOV  the V8-to-lcov converter (default test/lib/v8tolcov.mjs)
+  REPORT_HEALTHSCOPE
+                   the scoping renderer (default test/lib/healthscope.mjs)
+  REPORT_HEALTHPAIRS
+                   the rendered-pair deriver (default test/lib/healthpairs.sh)
   REPORT_REPOWISE  the repowise program; a value that is not executable skips
                    the health steps, PATH and the pinned venv are the fallback
 
@@ -111,6 +117,9 @@ mkdir -p "$OUT" || {
   exit 1
 }
 REPORT_V8TOLCOV="${REPORT_V8TOLCOV:-$ROOT/test/lib/v8tolcov.mjs}"
+REPORT_HEALTHSCOPE="${REPORT_HEALTHSCOPE:-$ROOT/test/lib/healthscope.mjs}"
+REPORT_HEALTHPAIRS="${REPORT_HEALTHPAIRS:-$ROOT/test/lib/healthpairs.sh}"
+REPORT_SCOPING=""
 SUMMARY="$OUT/SUMMARY.md"
 REPORT_FRESHNESS_TITLES="Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness); Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)"
 FAILED=()
@@ -156,31 +165,51 @@ report_find_repowise() {
   return 1
 }
 
+report_health_frame() {
+  printf '%s\n\n' "# Code health — $STAMP"
+  printf '%s\n\n' "coverage basis: $REPORT_BASIS"
+}
+
+report_health_pass() {
+  case "$REPORT_BASIS" in
+    "measured — "*) report_pass 'code health' 'code-health.md' ;;
+    "estimated — the measured capture"*) report_pass 'code health' "estimated: the coverage capture was not ingested — code-health.md" ;;
+    *) report_pass 'code health' "estimated: no coverage input — code-health.md" ;;
+  esac
+}
+
 report_health_scores() {
-  local rw rc
+  local rw rc raw="$OUT/health-raw.json" md="$OUT/code-health.md" scoping="$OUT/scoping-line.txt" p
+  local pairs=() pair_args=()
   rw="$(report_find_repowise)"
   if [ -z "$rw" ]; then
-    printf '%s\n' "# Code health — $STAMP" "" "repowise is not installed on this host." "" \
-      "install: uv tool install repowise==0.60.1" >"$OUT/code-health.md"
+    report_health_frame >"$md"
+    printf '%s\n' "repowise is not installed on this host." "" "install: uv tool install repowise==0.60.1" >>"$md"
     : >"$OUT/code-health.err"
     report_skip 'code health' 'repowise missing — install: uv tool install repowise==0.60.1 (ADR-0032 pins the version)'
     return 0
   fi
-  {
-    printf '%s\n\n' "# Code health — $STAMP"
-    printf '%s\n\n' "coverage basis: $REPORT_BASIS"
-    "$rw" health --recompute --format md
-  } >"$OUT/code-health.md" 2>"$OUT/code-health.err"
+  "$rw" health --recompute --format json >"$raw" 2>"$OUT/code-health.err"
   rc=$?
   if [ "$rc" -eq 0 ]; then
-    case "$REPORT_BASIS" in
-      "measured — "*) report_pass 'code health' 'code-health.md' ;;
-      "estimated — the measured capture"*) report_pass 'code health' "estimated: the coverage capture was not ingested — code-health.md" ;;
-      *) report_pass 'code health' "estimated: no coverage input — code-health.md" ;;
-    esac
-  else
-    report_fail 'code health' "repowise health exited $rc — code-health.err"
+    if [ -f "$REPORT_HEALTHPAIRS" ]; then
+      while IFS= read -r p; do pairs+=("$p"); done < <(bash "$REPORT_HEALTHPAIRS" "$ROOT")
+    fi
+    for p in ${pairs[@]+"${pairs[@]}"}; do pair_args+=("--pair" "$p"); done
+    if node "$REPORT_HEALTHSCOPE" --json "$raw" ${pair_args[@]+"${pair_args[@]}"} --stamp "$STAMP" --basis "$REPORT_BASIS" --scoping "$scoping" >"$md" 2>"$OUT/healthscope.err"; then
+      REPORT_SCOPING="$(cat "$scoping" 2>/dev/null)"
+    else
+      report_health_frame >"$md"
+      printf '%s\n\n' "scoping unavailable — the scoping layer could not read this repowise output (healthscope.err); the raw scores follow:" >>"$md"
+      cat "$raw" >>"$md"
+      REPORT_SCOPING="scoping: unavailable — the scoping layer could not read this repowise output; the raw scores are in code-health.md"
+    fi
+    report_health_pass
+    return 0
   fi
+  report_health_frame >"$md"
+  cat "$raw" >>"$md"
+  report_fail 'code health' "repowise health exited $rc — code-health.err"
   return 0
 }
 
@@ -400,6 +429,10 @@ report_host_render_notes
   if [ -n "$REPORT_BASIS" ]; then
     printf '\n%s\n\n' '## Coverage basis'
     printf '%s\n' "coverage basis: $REPORT_BASIS"
+  fi
+  if [ -n "$REPORT_SCOPING" ]; then
+    printf '\n%s\n\n' '## Scoping'
+    printf '%s\n' "$REPORT_SCOPING"
   fi
   printf '\n%s\n\n' '## Verdict'
   printf '%s\n' "- ${#RAN[@]} passed, ${#FAILED[@]} failed, ${#SKIPPED[@]} skipped"
