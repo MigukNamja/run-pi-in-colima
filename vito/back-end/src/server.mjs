@@ -114,41 +114,59 @@ function notFound(res, message) {
   throw new StewardHttpError(404, message);
 }
 
+const RUN_ROUTE = /^\/api\/vito\/runs\/([^/]+)(\/cancel|\/events)?$/;
+
 async function apiRequest(req, res, ctx, url) {
   const { pathname } = url;
-  const method = req.method ?? "GET";
-  if (pathname === "/api/vito/health") {
-    if (method !== "GET") throw new StewardHttpError(405, "method not allowed on /api/vito/health");
-    return replyJson(res, 200, {
-      ok: true,
-      runsDir: ctx.config.runsDir,
-      steward: { pid: process.pid, since: ctx.startedAt },
-      activeRunId: ctx.supervisor.activeRunId,
-    });
-  }
-  if (pathname === "/api/vito/runs") {
-    if (method === "GET") return replyJson(res, 200, listRunRows(ctx.config.runsDir, { controllableId: ctx.supervisor.activeRunId }));
-    if (method === "POST") return handleStart(req, res, ctx);
-    throw new StewardHttpError(405, "method not allowed on /api/vito/runs");
-  }
-  const match = /^\/api\/vito\/runs\/([^/]+)(\/cancel|\/events)?$/.exec(pathname);
+  if (pathname === "/api/vito/health") return handleHealth(req, res, ctx);
+  if (pathname === "/api/vito/runs") return handleRuns(req, res, ctx);
+  const match = RUN_ROUTE.exec(pathname);
   if (!match) return notFound(res, `no steward surface at '${pathname}'`);
+  return handleRunRoute(req, res, ctx, url, match);
+}
+
+function handleHealth(req, res, ctx) {
+  if (req.method !== "GET") throw new StewardHttpError(405, "method not allowed on /api/vito/health");
+  return replyJson(res, 200, {
+    ok: true,
+    runsDir: ctx.config.runsDir,
+    steward: { pid: process.pid, since: ctx.startedAt },
+    activeRunId: ctx.supervisor.activeRunId,
+  });
+}
+
+function handleRuns(req, res, ctx) {
+  const method = req.method ?? "GET";
+  if (method === "GET") return replyJson(res, 200, listRunRows(ctx.config.runsDir, { controllableId: ctx.supervisor.activeRunId }));
+  if (method === "POST") return handleStart(req, res, ctx);
+  throw new StewardHttpError(405, "method not allowed on /api/vito/runs");
+}
+
+function handleRunRoute(req, res, ctx, url, match) {
   const id = decodeURIComponent(match[1]);
   if (!validRunId(id)) return notFound(res, `unknown run '${id}'`);
   const action = match[2];
-  if (action === "/cancel") {
-    if (!cancelTargetExists(ctx, id)) {
-      throw new StewardHttpError(404, ctx.supervisor.failureFor(id) ?? `unknown run '${id}'`);
-    }
-    if (method !== "POST") throw new StewardHttpError(405, "method not allowed on a run cancel");
-    const result = ctx.supervisor.cancel(id);
-    return replyJson(res, 202, { id: result.id, status: "cancelling" });
+  if (action === "/cancel") return handleCancel(req, res, ctx, id);
+  if (action === "/events") return handleEventsRoute(req, res, ctx, id, url);
+  return handleRunRecord(req, res, ctx, id);
+}
+
+function handleCancel(req, res, ctx, id) {
+  if (!cancelTargetExists(ctx, id)) {
+    throw new StewardHttpError(404, ctx.supervisor.failureFor(id) ?? `unknown run '${id}'`);
   }
-  if (action === "/events") {
-    if (method !== "GET") throw new StewardHttpError(405, "method not allowed on a run event stream");
-    return handleEvents(req, res, ctx, id, url);
-  }
-  if (method !== "GET") throw new StewardHttpError(405, "method not allowed on a run record");
+  if (req.method !== "POST") throw new StewardHttpError(405, "method not allowed on a run cancel");
+  const result = ctx.supervisor.cancel(id);
+  return replyJson(res, 202, { id: result.id, status: "cancelling" });
+}
+
+function handleEventsRoute(req, res, ctx, id, url) {
+  if ((req.method ?? "GET") !== "GET") throw new StewardHttpError(405, "method not allowed on a run event stream");
+  return handleEvents(req, res, ctx, id, url);
+}
+
+function handleRunRecord(req, res, ctx, id) {
+  if ((req.method ?? "GET") !== "GET") throw new StewardHttpError(405, "method not allowed on a run record");
   const row = runDetailRow(ctx.config.runsDir, id, { controllableId: ctx.supervisor.activeRunId });
   if (!row) {
     throw new StewardHttpError(404, ctx.supervisor.failureFor(id) ?? `unknown run '${id}'`);
@@ -231,80 +249,102 @@ function handleEvents(req, res, ctx, id, url) {
     "cache-control": "no-cache",
     connection: "keep-alive",
   });
+  const state = replayEvents(req, res, eventsFile, url);
+  const tailer = new EventTailer(eventsFile);
+  let timer = null;
+  const cleanup = () => closeEventStream(res, ctx, state, timer, cleanup);
+  timer = setInterval(() => tailEvents(tailer, res, ctx, id, state, cleanup), ctx.config.ssePollMs);
+  timer.unref?.();
+  res.on("close", cleanup);
+  ctx.streams.add(cleanup);
+  tailEvents(tailer, res, ctx, id, state, cleanup);
+}
+
+function replayEvents(req, res, eventsFile, url) {
   const lastEventId = requestedLastEventId(req, url);
   const replay = lastEventFrames(eventsFile).filter((frame) => frame.seq > lastEventId);
   const state = { lastSeq: Math.max(lastEventId, ...replay.map((frame) => frame.seq), 0), heartbeatAt: Date.now(), closed: false };
   for (const frame of replay) res.write(sseFrame(frame));
-  const tailer = new EventTailer(eventsFile);
-  let timer = null;
-  const cleanup = () => {
-    if (state.closed) return;
-    state.closed = true;
-    if (timer) clearInterval(timer);
-    ctx.streams.delete(cleanup);
-    if (!res.writableEnded) {
-      try {
-        res.end();
-      } catch {}
+  return state;
+}
+
+function closeEventStream(res, ctx, state, timer, cleanup) {
+  if (state.closed) return;
+  state.closed = true;
+  if (timer) clearInterval(timer);
+  ctx.streams.delete(cleanup);
+  if (res.writableEnded) return;
+  try {
+    res.end();
+  } catch {}
+}
+
+function writeChunk(res, chunk) {
+  try {
+    res.write(chunk);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function endQuietly(res, cleanup) {
+  try {
+    res.end();
+  } catch {}
+  cleanup();
+}
+
+function failStream(res, e, cleanup) {
+  cleanup();
+  if (res.destroyed) return;
+  try {
+    res.write(`event: error\ndata: ${JSON.stringify({ error: e?.message ?? String(e) })}\n\n`);
+    res.end();
+  } catch {}
+}
+
+function writeNewFrames(res, frames, state, cleanup) {
+  for (const frame of frames) {
+    if (frame.seq <= state.lastSeq) continue;
+    state.lastSeq = frame.seq;
+    if (!writeChunk(res, sseFrame(frame))) {
+      cleanup();
+      return false;
     }
-  };
-  const endQuietly = () => {
-    try {
-      res.end();
-    } catch {}
-    cleanup();
-  };
-  const failStream = (e) => {
-    cleanup();
-    if (!res.destroyed) {
-      try {
-        res.write(`event: error\ndata: ${JSON.stringify({ error: e?.message ?? String(e) })}\n\n`);
-        res.end();
-      } catch {}
-    }
-  };
-  const tick = () => {
-    if (state.closed || res.destroyed) return cleanup();
-    let frames = [];
-    let live = null;
-    try {
-      frames = tailer.poll();
-      live = readRunRecordOr(ctx.config.runsDir, id);
-    } catch (e) {
-      return failStream(e);
-    }
-    for (const frame of frames) {
-      if (frame.seq <= state.lastSeq) continue;
-      state.lastSeq = frame.seq;
-      try {
-        res.write(sseFrame(frame));
-      } catch {
-        return cleanup();
-      }
-      state.heartbeatAt = Date.now();
-    }
-    if (!live) return endQuietly();
-    if (TERMINAL_STATUSES.includes(live.status)) {
-      try {
-        res.write(sseStatus(live.status));
-        res.end();
-      } catch {}
-      return cleanup();
-    }
-    if (Date.now() - state.heartbeatAt >= ctx.config.sseHeartbeatMs) {
-      try {
-        res.write(sseHeartbeat());
-      } catch {
-        return cleanup();
-      }
-      state.heartbeatAt = Date.now();
-    }
-  };
-  timer = setInterval(tick, ctx.config.ssePollMs);
-  timer.unref?.();
-  res.on("close", cleanup);
-  ctx.streams.add(cleanup);
-  tick();
+    state.heartbeatAt = Date.now();
+  }
+  return true;
+}
+
+function endTerminalStream(res, status, cleanup) {
+  writeChunk(res, sseStatus(status));
+  try {
+    res.end();
+  } catch {}
+  cleanup();
+}
+
+function maybeHeartbeat(res, ctx, state, cleanup) {
+  if (Date.now() - state.heartbeatAt < ctx.config.sseHeartbeatMs) return;
+  if (!writeChunk(res, sseHeartbeat())) return cleanup();
+  state.heartbeatAt = Date.now();
+}
+
+function tailEvents(tailer, res, ctx, id, state, cleanup) {
+  if (state.closed || res.destroyed) return cleanup();
+  let frames = [];
+  let live = null;
+  try {
+    frames = tailer.poll();
+    live = readRunRecordOr(ctx.config.runsDir, id);
+  } catch (e) {
+    return failStream(res, e, cleanup);
+  }
+  if (!writeNewFrames(res, frames, state, cleanup)) return;
+  if (!live) return endQuietly(res, cleanup);
+  if (TERMINAL_STATUSES.includes(live.status)) return endTerminalStream(res, live.status, cleanup);
+  maybeHeartbeat(res, ctx, state, cleanup);
 }
 
 const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
