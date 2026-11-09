@@ -15,6 +15,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | `bin/init-repo.sh` | The installer: one provisioning writes both slices, both launchers and both images; flags, refusal ordering, dispatch before any docker work. | invoked as `bin/init-repo.sh` | [`test/init-repo-behavior.test.mjs`](../../test/init-repo-behavior.test.mjs) |
 | `bin/afk-doctor.sh` | The scheduler doctor: will the queue fire, and would the launch pass — one DOWN/OK/BLOCKED line naming the exact repair. | invoked as `bin/afk-doctor.sh` | [`test/afkdoctor.test.mjs`](../../test/afkdoctor.test.mjs) |
 | `bin/report.sh` | The report generator: one execution writes code health (repowise scores, the change's gate findings, the complexity baseline) and the tests+coverage report into `.scratch/reports/<UTC stamp>/`, with a `SUMMARY.md` verdict. | invoked as `bin/report.sh` (or `npm run report`) | [`test/report.test.mjs`](../../test/report.test.mjs) |
+| `bin/vito.sh` | The Vito launcher: no arguments starts the steward and the prototype page on loopback (one run at a time, `VITO_STEWARD_PORT` default 4400, Ctrl-C stops it and its child); `--cockpit` keeps the fixture stub + vite; `--spawn` still runs one task in the foreground with the servers left up. | invoked as `bin/vito.sh` | [`test/vitoscript.test.mjs`](../../test/vitoscript.test.mjs) |
 
 ## The launch gates
 

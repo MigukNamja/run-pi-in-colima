@@ -37,7 +37,8 @@
       "statsize": 0,
       "storebootstrap": 1,
       "tsname": 0,
-      "tui": 3
+      "tui": 3,
+      "vito": 0
     },
     "A3_depth": {
       "afk": {
@@ -147,6 +148,9 @@
       },
       "tui": {
         "loc": 58
+      },
+      "vito": {
+        "loc_per_fn": 19
       }
     },
     "A4_edges": [

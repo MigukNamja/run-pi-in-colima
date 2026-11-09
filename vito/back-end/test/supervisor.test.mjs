@@ -30,9 +30,12 @@ if (mode === "norecord") process.exit(7);
 mkdirSync(join(runsDir, id), { recursive: true });
 writeFileSync(join(runsDir, id, "record.json"), JSON.stringify({ id, status: "running", task: "fake task", createdAt: new Date().toISOString() }));
 console.log("fake child up for " + id);
-if (mode === "hang") setInterval(() => {}, 1000);
-if (mode === "stubborn") process.on("SIGTERM", () => {});
-process.on("SIGTERM", () => process.exit(0));
+if (mode === "stubborn") {
+  process.on("SIGTERM", () => console.log("stubborn: ignoring SIGTERM"));
+} else {
+  process.on("SIGTERM", () => process.exit(0));
+}
+if (mode !== "ok") setInterval(() => {}, 1000);
 `;
 
 function makeSetup({ mode = "ok", termGraceMs = 4000, shutdownGraceMs = 4000 } = {}) {

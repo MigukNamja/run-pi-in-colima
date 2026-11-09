@@ -64,4 +64,5 @@ without a body; any other method under `/` is 405; any other path is 404.
 - `src/supervisor.mjs` — child lifecycle, cancel, failure stash.
 - `src/runs.mjs` — reads and projects orchestrator run records.
 - `src/events.mjs` — event-log replay/tail helpers, SSE frame encoding.
+- `src/static.mjs` — the prototype's four files, confined to `vito/prototype` and traversal-safe.
 - `test/` — node:test suites; run from the repo root with `npm test`.

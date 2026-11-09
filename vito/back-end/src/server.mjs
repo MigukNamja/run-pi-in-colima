@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { TERMINAL_STATUSES } from "../../orchestrator/src/run-record.mjs";
 import { listRunRows, readRunRecordOr, runDetailRow, validRunId } from "./runs.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
+import { serveStatic } from "./static.mjs";
 import { EventTailer, lastEventFrames, sseFrame, sseHeartbeat, sseStatus } from "./events.mjs";
 
 export function stewardConfig(options = {}) {
@@ -106,7 +107,7 @@ async function handleRequest(req, res, ctx) {
   if (pathname.startsWith("/api/vito/")) {
     return apiRequest(req, res, ctx, url);
   }
-  return notFound(res, `no steward surface at '${pathname}'`);
+  return serveStatic(req, res, ctx.config.prototypeDir, pathname);
 }
 
 function notFound(res, message) {
