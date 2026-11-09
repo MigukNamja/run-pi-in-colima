@@ -40,6 +40,29 @@ const stripTrailingDots = (s) => s.replace(/\.+$/, "");
 const normPhrase = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 
+function caseArmFlags(arm) {
+  const patEnd = arm.indexOf(")");
+  if (patEnd < 0) return null;
+  const flags = [];
+  for (const raw of arm.slice(0, patEnd).split("|")) {
+    const flag = raw.trim();
+    if (/^--?[A-Za-z][\w-]*$/.test(flag)) flags.push(flag);
+  }
+  return { flags, removed: /was removed/.test(arm) };
+}
+
+function mergeCaseFlagSets(armsSrc) {
+  const accepted = new Set();
+  const removed = new Set();
+  for (const arm of armsSrc.split(";;")) {
+    const parsed = caseArmFlags(arm);
+    if (!parsed) continue;
+    const into = parsed.removed ? removed : accepted;
+    for (const flag of parsed.flags) into.add(flag);
+  }
+  return { accepted, removed };
+}
+
 export function parseFlagSets(src) {
   const loopAt = src.indexOf("while [[ $# -gt 0 ]]; do");
   if (loopAt < 0) throw new Error("doctrace: arg-parse loop not found in init-repo.sh");
@@ -49,19 +72,7 @@ export function parseFlagSets(src) {
   const endRel = src.slice(bodyStart).match(/^[ \t]*esac\b/m);
   const endAt = endRel ? bodyStart + endRel.index : -1;
   if (endAt < 0) throw new Error("doctrace: arg-parse case block not terminated");
-  const accepted = new Set();
-  const removed = new Set();
-  for (const arm of src.slice(bodyStart, endAt).split(";;")) {
-    const patEnd = arm.indexOf(")");
-    if (patEnd < 0) continue;
-    const isRemoved = /was removed/.test(arm);
-    for (const raw of arm.slice(0, patEnd).split("|")) {
-      const flag = raw.trim();
-      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue;
-      (isRemoved ? removed : accepted).add(flag);
-    }
-  }
-  return { accepted, removed };
+  return mergeCaseFlagSets(src.slice(bodyStart, endAt));
 }
 
 export function parseModuleCliFlags(src, label) {
@@ -71,19 +82,18 @@ export function parseModuleCliFlags(src, label) {
   const bodyStart = caseAt + anchor.length;
   const endAt = src.indexOf("\n  esac", bodyStart);
   if (endAt < 0) throw new Error(`doctrace: module CLI case block not terminated in ${label}`);
-  const accepted = new Set();
-  const removed = new Set();
-  for (const arm of src.slice(bodyStart, endAt).split(";;")) {
-    const patEnd = arm.indexOf(")");
-    if (patEnd < 0) continue;
-    const isRemoved = /was removed/.test(arm);
-    for (const raw of arm.slice(0, patEnd).split("|")) {
-      const flag = raw.trim();
-      if (!/^--?[A-Za-z][\w-]*$/.test(flag)) continue;
-      (isRemoved ? removed : accepted).add(flag);
+  return mergeCaseFlagSets(src.slice(bodyStart, endAt));
+}
+
+function assignmentsIn(src) {
+  const out = [];
+  for (const line of src.split("\n")) {
+    for (const m of line.matchAll(/(?:^|[;\s])([A-Z][A-Z0-9_]*)=("[^"]*"|'[^']*'|[^;\s]+)/g)) {
+      if (m[1] === "HOME") continue;
+      out.push({ name: m[1], rhs: m[2].replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1") });
     }
   }
-  return { accepted, removed };
+  return out;
 }
 
 export function buildVarMap(sources) {
@@ -93,12 +103,7 @@ export function buildVarMap(sources) {
     map.get(name).push({ file, rhs });
   };
   for (const { file, src } of sources) {
-    for (const line of src.split("\n")) {
-      for (const m of line.matchAll(/(?:^|[;\s])([A-Z][A-Z0-9_]*)=("[^"]*"|'[^']*'|[^;\s]+)/g)) {
-        if (m[1] === "HOME") continue;
-        put(file, m[1], m[2].replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1"));
-      }
-    }
+    for (const a of assignmentsIn(src)) put(file, a.name, a.rhs);
   }
   return map;
 }
@@ -225,21 +230,20 @@ function tracePaths(text, ctx, targets, skips) {
   for (const m of text.matchAll(ABS_PATH)) skips.push({ kind: "path-absolute", token: stripTrailingDots(m[1]) });
 }
 
+function classifyLongFlag(flag, ctx) {
+  const bare = flag.slice(2);
+  if (ctx.flagSets.accepted.has(flag) || ctx.flagSets.removed.has(flag)) {
+    return { kind: "flag", token: flag, ok: true, how: ctx.flagSets.removed.has(flag) ? "removed-of-record" : "installer-accepted" };
+  }
+  if (EXTERNAL_LONG_FLAGS.has(bare)) return { skip: { kind: "flag-external", token: flag } };
+  return { kind: "flag", token: flag, ok: false, how: "long flag is neither installer-accepted, removed-of-record, nor known external surface" };
+}
+
 function traceFlags(text, ctx, targets, skips) {
   for (const m of text.matchAll(FLAG)) {
-    const flag = m[1];
-    if (flag.startsWith("--")) {
-      const bare = flag.slice(2);
-      if (ctx.flagSets.accepted.has(flag) || ctx.flagSets.removed.has(flag)) {
-        targets.push({ kind: "flag", token: flag, ok: true, how: ctx.flagSets.removed.has(flag) ? "removed-of-record" : "installer-accepted" });
-      } else if (EXTERNAL_LONG_FLAGS.has(bare)) {
-        skips.push({ kind: "flag-external", token: flag });
-      } else {
-        targets.push({ kind: "flag", token: flag, ok: false, how: "long flag is neither installer-accepted, removed-of-record, nor known external surface" });
-      }
-    } else {
-      skips.push({ kind: "flag-external", token: flag });
-    }
+    const r = m[1].startsWith("--") ? classifyLongFlag(m[1], ctx) : { skip: { kind: "flag-external", token: m[1] } };
+    if (r.skip) skips.push(r.skip);
+    else targets.push(r);
   }
 }
 

@@ -12,6 +12,17 @@ const SELECT = resolve(ROOT, "test", "lib", "bashcov-select.sh");
 const SENTENCES = resolve(ROOT, "bin", "lib", "sentences.sh");
 const DOCTOR = resolve(ROOT, "bin", "afk-doctor.sh");
 
+function bashVersionAtLeast42(version) {
+  const [major, minor] = version.split(".").map(Number);
+  return major > 4 || (major === 4 && minor >= 2);
+}
+
+function tracedCandidate(line) {
+  const [candidate, version] = line.split(" ");
+  if (!candidate || !version || version === "FAIL") return null;
+  return bashVersionAtLeast42(version) ? candidate : null;
+}
+
 function resolveBash() {
   const candidates = [process.env.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"].filter(Boolean);
   const probe = spawnSync(
@@ -26,10 +37,8 @@ function resolveBash() {
   );
   if (probe.status !== 0) return null;
   for (const line of probe.stdout.split("\n")) {
-    const [candidate, version] = line.split(" ");
-    if (!candidate || !version || version === "FAIL") continue;
-    const [major, minor] = version.split(".").map(Number);
-    if (major > 4 || (major === 4 && minor >= 2)) return candidate;
+    const found = tracedCandidate(line);
+    if (found) return found;
   }
   return null;
 }

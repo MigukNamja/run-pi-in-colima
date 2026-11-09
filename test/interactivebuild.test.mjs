@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -168,56 +168,91 @@ test("matching hash + fresh pi-state skips the build and every probe (exactly on
   }
 });
 
-test("stale hash with fresh pi-state: plain rebuild, then probes in the documented order, writes last", () => {
+let staleScenarioCache;
+function staleScenario() {
+  if (staleScenarioCache) return staleScenarioCache;
   const repo = fixtureRepo();
-  try {
-    seedHash(repo, "stale-not-the-hash\n");
-    seedState(repo, EXPECTED_MANIFEST + "\n");
-    const r = runPhase(repo);
-    assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
-    const dc = dockerCalls(repo);
-    assert.equal(dc.length, 13, `expected freshness inspect + existence inspect + 8 probe runs + 4 stop-path calls (run/stop/inspect/rm, #225); got:\n${dc.join("\n")}`);
-    assert.match(dc[0], /^docker image inspect /, "1. freshness inspect");
-    assert.match(dc[1], /^docker image inspect /, "2. post-build existence inspect");
-    assert.match(dc[2], /^docker run --rm --entrypoint sh .*sandcastle-entrypoint\.sh/, "3. wrapper/permission probe");
-    assert.match(dc[3], /^docker run --rm --entrypoint pi .*--version/, "4. pi --version probe");
-    assert.match(dc[4], /^docker run --rm --entrypoint sh .*\.sandcastle-config/, "5. writability probe");
-    assert.match(dc[5], /^docker run --rm --entrypoint sh .*gitleaks version/, "6. gitleaks presence + pinned-version probe (#497)");
-    assert.match(dc[6], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "7. extensions + tools probe");
-    assert.match(dc[7], /^docker run --rm --entrypoint sh .*ts-trial/, "8. tailscale binaries + double-start guard probe (#219)");
-    assert.match(dc[8], /^docker run -d --name sandcastle-hold-probe/, "9. stop-path probe: real ENTRYPOINT+CMD, detached (#225)");
-    assert.match(dc[9], /^docker stop sandcastle-hold-probe/, "10. stop-path probe: docker stop (the TERM the holder must trap)");
-    assert.match(dc[10], /^docker inspect --format/, "11. stop-path probe: exit-code read (0 = trap fired; 137 = broken)");
-    assert.match(dc[11], /^docker rm sandcastle-hold-probe/, "12. stop-path probe: cleanup");
-    assert.match(dc[12], /^docker run --rm --entrypoint pi .* list/, "13. pi list probe");
-    assert.equal(npxCalls(repo).length, 1, "exactly one build");
-    assert.ok(!npxCalls(repo)[0].includes("--dockerfile"), "the installer builds the default .sandcastle/ context — the rendered Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative, and --dockerfile would flip the context to the repo root (#283's regression)");
-    assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/, "the tag must stay explicit through image_ensure");
-    assert.ok(!dc.some((l) => /docker rmi|builder prune/.test(l)), "fresh pi-state must take the PLAIN build path (no cache defeat, #153)");
-    const seq = [
-      "Building image sandcastle:c4fixture",
-      "Smoke test:",
-      "entrypoint wrapper present, pi config dir writable, config not baked.",
-      "pi runs inside the image as your UID.",
-      "pi config dir is writable by the runtime user.",
-      "gitleaks 8.30.1 verified in image (agent commits need no install).",
-      "extensions verified in image",
-      "tailscale verified in image (binaries + pidfile-guarded single daemon).",
-      "stop-path teardown verified in image (CMD holder traps SIGTERM, exits clean).",
-      "pi list inside the image:",
-      "Egress note:",
-    ];
-    let pos = -1;
-    for (const m of seq) {
-      const at = r.stdout.indexOf(m, pos + 1);
-      assert.ok(at > pos, `step out of order or missing: "${m}"`);
-      pos = at;
-    }
-    assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n");
-    assert.equal(readIf(join(repo, ".sandcastle", ".pi-state")), EXPECTED_MANIFEST + "\n");
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
+  seedHash(repo, "stale-not-the-hash\n");
+  seedState(repo, EXPECTED_MANIFEST + "\n");
+  const r = runPhase(repo);
+  staleScenarioCache = { repo, r };
+  return staleScenarioCache;
+}
+after(() => {
+  if (staleScenarioCache) rmSync(staleScenarioCache.repo, { recursive: true, force: true });
+});
+
+test("stale hash with fresh pi-state: the phase passes and stages exactly 13 docker calls, freshness inspect then existence inspect", () => {
+  const { repo, r } = staleScenario();
+  const dc = dockerCalls(repo);
+  assert.equal(r.status, 0, `phase failed: ${r.stderr}`);
+  assert.equal(dc.length, 13, `expected freshness inspect + existence inspect + 8 probe runs + 4 stop-path calls (run/stop/inspect/rm, #225); got:\n${dc.join("\n")}`);
+  assert.match(dc[0], /^docker image inspect /, "1. freshness inspect");
+  assert.match(dc[1], /^docker image inspect /, "2. post-build existence inspect");
+});
+
+test("stale hash with fresh pi-state: probes 1-4 run in the documented order — wrapper, pi version, writability, gitleaks (#497)", () => {
+  const { repo } = staleScenario();
+  const dc = dockerCalls(repo);
+  assert.match(dc[2], /^docker run --rm --entrypoint sh .*sandcastle-entrypoint\.sh/, "3. wrapper/permission probe");
+  assert.match(dc[3], /^docker run --rm --entrypoint pi .*--version/, "4. pi --version probe");
+  assert.match(dc[4], /^docker run --rm --entrypoint sh .*\.sandcastle-config/, "5. writability probe");
+  assert.match(dc[5], /^docker run --rm --entrypoint sh .*gitleaks version/, "6. gitleaks presence + pinned-version probe (#497)");
+});
+
+test("stale hash with fresh pi-state: probes 5-7 — extensions, tailscale guard (#219), and the stop-path hold starts detached (#225)", () => {
+  const { repo } = staleScenario();
+  const dc = dockerCalls(repo);
+  assert.match(dc[6], /^docker run --rm --entrypoint sh .*npm\/node_modules/, "7. extensions + tools probe");
+  assert.match(dc[7], /^docker run --rm --entrypoint sh .*ts-trial/, "8. tailscale binaries + double-start guard probe (#219)");
+  assert.match(dc[8], /^docker run -d --name sandcastle-hold-probe/, "9. stop-path probe: real ENTRYPOINT+CMD, detached (#225)");
+});
+
+test("stale hash with fresh pi-state: the stop-path probe stops, reads the trap's exit code, cleans up, and the pi list probe closes the sequence (#225)", () => {
+  const { repo } = staleScenario();
+  const dc = dockerCalls(repo);
+  assert.match(dc[9], /^docker stop sandcastle-hold-probe/, "10. stop-path probe: docker stop (the TERM the holder must trap)");
+  assert.match(dc[10], /^docker inspect --format/, "11. stop-path probe: exit-code read (0 = trap fired; 137 = broken)");
+  assert.match(dc[11], /^docker rm sandcastle-hold-probe/, "12. stop-path probe: cleanup");
+  assert.match(dc[12], /^docker run --rm --entrypoint pi .* list/, "13. pi list probe");
+});
+
+test("stale hash with fresh pi-state: exactly one plain build through image_ensure, in the default .sandcastle context (#153, #283)", () => {
+  const { repo } = staleScenario();
+  const dc = dockerCalls(repo);
+  assert.equal(npxCalls(repo).length, 1, "exactly one build");
+  assert.ok(!npxCalls(repo)[0].includes("--dockerfile"), "the installer builds the default .sandcastle/ context — the rendered Dockerfile's COPY paths (entrypoint.sh, .pi/) are .sandcastle-relative, and --dockerfile would flip the context to the repo root (#283's regression)");
+  assert.match(npxCalls(repo)[0], /docker build-image --image-name sandcastle:c4fixture/, "the tag must stay explicit through image_ensure");
+  assert.ok(!dc.some((l) => /docker rmi|builder prune/.test(l)), "fresh pi-state must take the PLAIN build path (no cache defeat, #153)");
+});
+
+test("stale hash with fresh pi-state: the console narrates the probes in the documented order", () => {
+  const { r } = staleScenario();
+  const seq = [
+    "Building image sandcastle:c4fixture",
+    "Smoke test:",
+    "entrypoint wrapper present, pi config dir writable, config not baked.",
+    "pi runs inside the image as your UID.",
+    "pi config dir is writable by the runtime user.",
+    "gitleaks 8.30.1 verified in image (agent commits need no install).",
+    "extensions verified in image",
+    "tailscale verified in image (binaries + pidfile-guarded single daemon).",
+    "stop-path teardown verified in image (CMD holder traps SIGTERM, exits clean).",
+    "pi list inside the image:",
+    "Egress note:",
+  ];
+  let pos = -1;
+  for (const m of seq) {
+    const at = r.stdout.indexOf(m, pos + 1);
+    assert.ok(at > pos, `step out of order or missing: "${m}"`);
+    pos = at;
   }
+});
+
+test("stale hash with fresh pi-state: the run writes the build hash and pi-state manifest last", () => {
+  const { repo } = staleScenario();
+  assert.equal(readIf(join(repo, ".sandcastle", ".image-build-hash")), EXPECTED_HASH + "\n");
+  assert.equal(readIf(join(repo, ".sandcastle", ".pi-state")), EXPECTED_MANIFEST + "\n");
 });
 
 test("pi-state drift forces the cache-defeating rebuild before the build (#153)", () => {

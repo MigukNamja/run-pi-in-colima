@@ -58,23 +58,36 @@ FIXTURE="$WORK/e2e-smoke"
 SMOKE_HOME="$WORK/home"
 IMG_TUI=""
 IMG_AFK=""
-cleanup() {
-  local rc=$? f
-  if [[ "$rc" -ne 0 ]]; then
-    for f in "$WORK"/*.err; do
-      [[ -f "$f" ]] || continue
-      printf '[e2e] ---- captured %s (tail) ----\n' "${f##*/}" >&2
-      tail -n 15 "$f" >&2
-    done
-  fi
+cleanup_dump_err_tails() {
+  local f
+  for f in "$WORK"/*.err; do
+    [[ -f "$f" ]] || continue
+    printf '[e2e] ---- captured %s (tail) ----\n' "${f##*/}" >&2
+    tail -n 15 "$f" >&2
+  done
+}
+
+cleanup_rmi_leftovers() {
   # tag from a crashed run would be silently REUSED by docker, not rebuilt —
   # the freshness check keys on the hash file inside the fixture, which dies
   # with it, so a leftover image must not survive the run).
   [[ -n "$IMG_TUI" ]] && docker rmi -f "$IMG_TUI" >/dev/null 2>&1 || true
   [[ -n "$IMG_AFK" ]] && docker rmi -f "$IMG_AFK" >/dev/null 2>&1 || true
+}
+
+cleanup_workdir() {
   if [[ -n "${WORK:-}" && -d "$WORK" && "$WORK" == */e2e-smoke.* ]]; then
     rm -rf "$WORK"
   fi
+}
+
+cleanup() {
+  local rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    cleanup_dump_err_tails
+  fi
+  cleanup_rmi_leftovers
+  cleanup_workdir
   exit $rc
 }
 trap cleanup EXIT INT TERM

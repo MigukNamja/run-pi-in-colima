@@ -171,7 +171,7 @@ test("run_wizard is an orchestrator: stage banners in order, stage work in helpe
   assert.match(bodyOf("wizard_backup"), /^  PRE_KEEP=/m, "PRE_KEEP is collected inside the backup helper");
   assert.match(bodyOf("wizard_source_forwards"), /FORWARDS="\$STORE_DIR\/forwards\.env"/, "the forwards path is established inside the source helper");
   assert.match(bodyOf("wizard_source_forwards"), /env_forwardable_names \.sandcastle\/forwards\.mjs/, "the vocabulary read lives in the source helper");
-  assert.match(bodyOf("wizard_verify_credentials"), /\.stage2move/, "the stage-2 de-key move lives in the credentials helper");
+  assert.match(bodyOf("wizard_dekey_env_line"), /\.stage2move/, "the stage-2 de-key move lives in the credentials helper");
   assert.match(bodyOf("wizard_verify_launch_ready"), /launcher_preflight \$PROVIDER_NAMES/, "the launch-readiness gate lives in its own helper");
   assert.match(bodyOf("wizard_summary"), /ROLLBACK/, "the rollback recipe lives in the summary helper");
   for (const v of ["BACKUP_DIR", "PRE_KEEP", "HOST_NAMES", "PROVIDER_NAMES", "VOCAB", "FORWARDS"]) {

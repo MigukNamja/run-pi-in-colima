@@ -80,14 +80,16 @@ test("every verify-local step has exactly one gate row, and every row naming ver
   assert.equal(new Set(rowSteps).size, rowSteps.length, "each verify-local step owns one row (a duplicated step row drifts)");
 });
 
-test("every hook, workflow and npm gate script is named, and every name resolves", () => {
-  const text = doc();
+function assertHooksAndWorkflowsNamed(text) {
   for (const hook of readdirSync(HOOKS)) {
     assert.ok(text.includes(`.githooks/${hook}`), `.githooks/${hook} is not named in docs/architecture/gates.md`);
   }
   for (const workflow of readdirSync(WORKFLOWS).filter((f) => f.endsWith(".yml"))) {
     assert.ok(text.includes(workflow), `.github/workflows/${workflow} is not named in docs/architecture/gates.md`);
   }
+}
+
+function assertBacktickedWiringTracked(text) {
   const workflowTokens = [...new Set(backticked(text, "[a-z0-9-]+\\.yml"))];
   const hookTokens = [...new Set(backticked(text, "\\.githooks/[A-Za-z0-9._-]+"))];
   const tracked = trackedCounts([...workflowTokens.map((t) => `.github/workflows/${t}`), ...hookTokens]);
@@ -101,6 +103,9 @@ test("every hook, workflow and npm gate script is named, and every name resolves
   for (const token of hookTokens) {
     assert.equal(tracked.get(token), 1, `docs/architecture/gates.md names ${token}, which is not tracked`);
   }
+}
+
+function assertGateScriptsNamed(text) {
   const scripts = pkg().scripts;
   const gateScripts = Object.entries(scripts)
     .filter(([, cmd]) => /verify-local\.sh|graphscan\.py|complexity\.test\.mjs|repowise/.test(cmd))
@@ -116,16 +121,25 @@ test("every hook, workflow and npm gate script is named, and every name resolves
     const name = token.slice("npm run ".length);
     assert.ok(name in scripts, `docs/architecture/gates.md names "${token}", which package.json does not define`);
   }
+}
+
+test("every hook, workflow and npm gate script is named, and every name resolves", () => {
+  const text = doc();
+  assertHooksAndWorkflowsNamed(text);
+  assertBacktickedWiringTracked(text);
+  assertGateScriptsNamed(text);
 });
 
-test("every repo path the doc names is tracked, and every gate row names a swept owning suite", () => {
-  const text = doc();
+function docPathTokens(text) {
   const prefixes = ["bin/", "test/", "docs/", ".github/", ".githooks/", ".pi/", "comment-gate/"];
   const exact = ["package.json", "AGENTS.md", ".gitleaks.toml"];
   const tokens = [...new Set(backticked(text, "[\\.A-Za-z0-9_/-]+"))];
-  const pathTokens = tokens
+  return tokens
     .filter((token) => prefixes.some((p) => token.startsWith(p)) || exact.includes(token))
     .map((token) => (token.endsWith("/") ? token.slice(0, -1) : token));
+}
+
+function gateRowSuitePaths() {
   const rowPaths = [];
   for (const cells of gateRows()) {
     const suite = cells[cells.length - 1];
@@ -137,10 +151,31 @@ test("every repo path the doc names is tracked, and every gate row names a swept
     assert.ok(paths.length >= 1, `a gate row must name its owning suite (or say "no in-repo suite"), got: ${suite}`);
     rowPaths.push(paths);
   }
-  const tracked = trackedCounts([...pathTokens, ...rowPaths.flat()]);
-  for (const token of pathTokens) {
+  return rowPaths;
+}
+
+function assertPathsTracked(tokens, extra) {
+  const tracked = trackedCounts([...tokens, ...extra]);
+  for (const token of tokens) {
     assert.ok(tracked.get(token) > 0, `docs/architecture/gates.md names ${token}, which is not tracked`);
   }
+  return tracked;
+}
+
+function assertOwningSuitesSwept(rowPaths, tracked, sweeps) {
+  for (const paths of rowPaths) {
+    for (const path of paths) {
+      assert.equal(tracked.get(path), 1, `owning suite ${path} is not tracked`);
+      assert.ok(sweeps(path), `${path} is matched by no npm-test glob, so it never runs`);
+    }
+  }
+}
+
+test("every repo path the doc names is tracked, and every gate row names a swept owning suite", () => {
+  const text = doc();
+  const pathTokens = docPathTokens(text);
+  const rowPaths = gateRowSuitePaths();
+  const tracked = assertPathsTracked(pathTokens, rowPaths.flat());
   const pkgScripts = pkg().scripts.test;
   const globs = [...pkgScripts.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
   const sweeps = (file) =>
@@ -148,12 +183,7 @@ test("every repo path the doc names is tracked, and every gate row names a swept
       const m = g.match(/^(.*)\/\*\.test\.mjs$/);
       return m ? new RegExp(`^${m[1]}/[^/]+\\.test\\.mjs$`).test(file) : false;
     });
-  for (const paths of rowPaths) {
-    for (const path of paths) {
-      assert.equal(tracked.get(path), 1, `owning suite ${path} is not tracked`);
-      assert.ok(sweeps(path), `${path} is matched by no npm-test glob, so it never runs`);
-    }
-  }
+  assertOwningSuitesSwept(rowPaths, tracked, sweeps);
 });
 
 test("every ADR the doc cites exists, and the doc's own ruling is one of them", () => {

@@ -36,17 +36,26 @@ const T1_PREFIXES = {
 
 const stripComments = (src) => src.replace(/^[ \t]*#.*$/gm, "");
 
+function quotedDepthStep(depth, c) {
+  if (c === "(" || c === "{") return depth + 1;
+  if (c === ")" || c === "}") return depth - 1;
+  return depth;
+}
+
+function opensSubstitution(src, i) {
+  return src[i] === "$" && (src[i + 1] === "(" || src[i + 1] === "{");
+}
+
 function closeQuote(src, start) {
   let depth = 0;
   for (let i = start + 1; i < src.length; i++) {
     const c = src[i];
     if (c === "\\") { i++; continue; }
     if (depth > 0) {
-      if (c === "(" || c === "{") depth++;
-      else if (c === ")" || c === "}") depth--;
+      depth = quotedDepthStep(depth, c);
       continue;
     }
-    if (c === "$" && (src[i + 1] === "(" || src[i + 1] === "{")) { depth++; i++; continue; }
+    if (opensSubstitution(src, i)) { depth++; i++; continue; }
     if (c === '"') return i;
   }
   return src.length;

@@ -197,39 +197,48 @@ wizard_verify_store() {
   good "store permissions hold (dir 0700, key file 0600)"
 }
 
-wizard_forwards_extend() {
-  if [[ -n "$valued" ]]; then
-    ext_names=""
-    for k in $valued; do
-      if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
-        fwd_val="$(env_declared_value "$FORWARDS" "$k")"
-        env_val="$(env_declared_value "$ENVF" "$k")"
-        [[ "$fwd_val" == "$env_val" ]] || warn "$FORWARDS already supplies $k with a different value — the store copy is authoritative; .env's old value stays in the backup."
-      else
-        ext_names="$ext_names $k"
-      fi
-    done
-    if [[ -n "$ext_names" ]]; then
-      sed_exprs=""
-      for k in $ext_names; do sed_exprs="$sed_exprs -e /^${k}=/d"; done
-      if [[ -f "$FORWARDS" ]]; then
-        ( umask 077; sed $sed_exprs "$FORWARDS" > "$FORWARDS.fwtmp" ) || die "could not stage $FORWARDS.fwtmp from the existing forwards.env — check the store directory permissions, then paste the output back."
-        fw_mode="$(fmode "$FORWARDS")"
-        [[ "$fw_mode" == "600" ]] || note "forwards.env exists but is not 0600 (got $fw_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
-      else
-        ( umask 077; : > "$FORWARDS.fwtmp" ) || die "could not stage $FORWARDS.fwtmp — check the store directory permissions, then paste the output back."
-      fi
-      appended=""
-      for k in $ext_names; do
-        k_val="$(env_declared_value "$ENVF" "$k")"
-        ( umask 077; printf '%s=%s\n' "$k" "$k_val" >> "$FORWARDS.fwtmp" ) || die "could not append $k to $FORWARDS.fwtmp — check the store directory permissions, then paste the output back."
-        appended="$appended $k"
-      done
-      mv "$FORWARDS.fwtmp" "$FORWARDS"
-      chmod 600 "$FORWARDS"
-      good "wrote the missing forward(s) into $FORWARDS (0600):$appended"
+forwards_conflicts() {
+  for k in $valued; do
+    if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
+      fwd_val="$(env_declared_value "$FORWARDS" "$k")"
+      env_val="$(env_declared_value "$ENVF" "$k")"
+      [[ "$fwd_val" == "$env_val" ]] || warn "$FORWARDS already supplies $k with a different value — the store copy is authoritative; .env's old value stays in the backup."
+    else
+      ext_names="$ext_names $k"
     fi
+  done
+}
+
+forwards_stage_fresh_copy() {
+  if [[ -f "$FORWARDS" ]]; then
+    ( umask 077; sed $sed_exprs "$FORWARDS" > "$FORWARDS.fwtmp" ) || die "could not stage $FORWARDS.fwtmp from the existing forwards.env — check the store directory permissions, then paste the output back."
+    fw_mode="$(fmode "$FORWARDS")"
+    [[ "$fw_mode" == "600" ]] || note "forwards.env exists but is not 0600 (got $fw_mode) — chmod 600 $FORWARDS before relying on it (the launcher refuses it otherwise)."
+  else
+    ( umask 077; : > "$FORWARDS.fwtmp" ) || die "could not stage $FORWARDS.fwtmp — check the store directory permissions, then paste the output back."
   fi
+}
+
+forwards_append_missing() {
+  appended=""
+  for k in $ext_names; do
+    k_val="$(env_declared_value "$ENVF" "$k")"
+    ( umask 077; printf '%s=%s\n' "$k" "$k_val" >> "$FORWARDS.fwtmp" ) || die "could not append $k to $FORWARDS.fwtmp — check the store directory permissions, then paste the output back."
+    appended="$appended $k"
+  done
+}
+
+wizard_forwards_extend() {
+  ext_names=""
+  forwards_conflicts
+  [[ -n "$ext_names" ]] || return 0
+  sed_exprs=""
+  for k in $ext_names; do sed_exprs="$sed_exprs -e /^${k}=/d"; done
+  forwards_stage_fresh_copy
+  forwards_append_missing
+  mv "$FORWARDS.fwtmp" "$FORWARDS"
+  chmod 600 "$FORWARDS"
+  good "wrote the missing forward(s) into $FORWARDS (0600):$appended"
 }
 
 wizard_forwards_supply_notes() {
@@ -278,11 +287,28 @@ wizard_credentials_env_clean() {
   good "host $HOST_MODELS untouched (read-only input, as designed)"
 }
 
-wizard_verify_credentials() {
+wizard_store_keys_present() {
   for k in $PROVIDER_NAMES; do
     grep -qE "^${k}=." "$STORE_DIR/provider-keys.env" || die "store is missing $k (or its value is empty) in provider-keys.env — paste the store listing back (never the values)."
   done
   good "store holds every derived provider key: $PROVIDER_NAMES"
+}
+
+wizard_dekey_env_line() {
+  k="$1"
+  tmpf="$ENVF.stage2move"
+  ( umask 077; sed "s/^[[:space:]]*${k}=.*/${k}=/" "$ENVF" > "$tmpf" && mv "$tmpf" "$ENVF" ) || die "could not rewrite $ENVF for the $k move — paste the output back."
+  chmod 600 "$ENVF"
+}
+
+wizard_shadow_warnings() {
+  for k in $shadowed; do
+    warn "$k still carries a value in .env but $FORWARDS does not supply it — the launcher's valued-line gate refuses this state at launch; add ${k}=value to $FORWARDS (0600) or delete the line from .env, then run bin/tui.sh --preflight."
+  done
+}
+
+wizard_verify_credentials() {
+  wizard_store_keys_present
   wizard_credentials_keep_intact
   dekeyed=""
   shadowed=""
@@ -290,18 +316,14 @@ wizard_verify_credentials() {
     k_val="$(env_declared_value "$ENVF" "$k" 2>/dev/null || true)"
     [[ -z "$k_val" ]] && continue
     if [[ -n "$(env_declared_value "$FORWARDS" "$k" 2>/dev/null || true)" ]]; then
-      tmpf="$ENVF.stage2move"
-      ( umask 077; sed "s/^[[:space:]]*${k}=.*/${k}=/" "$ENVF" > "$tmpf" && mv "$tmpf" "$ENVF" ) || die "could not rewrite $ENVF for the $k move — paste the output back."
-      chmod 600 "$ENVF"
+      wizard_dekey_env_line "$k"
       dekeyed="$dekeyed $k"
     else
       shadowed="$shadowed $k"
     fi
   done
   [[ -z "$dekeyed" ]] || good "moved$dekeyed value(s) out of .env — the manifest is names-only; $FORWARDS is the one source (stage 2, #337)"
-  for k in $shadowed; do
-    warn "$k still carries a value in .env but $FORWARDS does not supply it — the launcher's valued-line gate refuses this state at launch; add ${k}=value to $FORWARDS (0600) or delete the line from .env, then run bin/tui.sh --preflight."
-  done
+  wizard_shadow_warnings
   wizard_credentials_env_clean
 }
 
