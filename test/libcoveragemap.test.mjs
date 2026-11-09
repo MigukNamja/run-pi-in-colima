@@ -226,7 +226,7 @@ const JS_MAP = {
   ),
   "herdr/src/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table" },
   "herdr/src/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "readdir-copies and imports it from a tmpdir like the broker family (#476)" },
-  "tui-run/src/pipatch.mjs": { mode: "direct", owner: "tui-run/test/pipatch", note: "spawns node on the source per case AND byte-pins the rendered twin — both sides visible (#476)" },
+  "tui-run/src/pipatch.mjs": { mode: "direct", owner: "tui-run/test/pipatch", note: "spawns node on the source per case, exercises the exported verify/VERIFY_CHECKS in-process (the assertion path #487 added), and byte-pins the rendered twin — all three sides visible (#476)" },
   "tui-run/src/tui.mts.tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares the rendered output; herdrbroker and herdrrestore carry the twin-side pins" },
   "vmguard/src/vmguard.mjs": { mode: "direct", owner: "vmguard/test/vmguard", note: "imports the guard in-process; the container-side entry is the rendered twin" },
   "vito/orchestrator/spawn-one.mjs": { mode: "direct", owner: "vito/orchestrator/test/spawn-one", note: "imports the spawner in-process (macOS-only provider gap is #479, not coverage)" },
