@@ -218,7 +218,7 @@ test("Dockerfile.afk tracks the live provisioned copy with the pin recovered fro
   try {
     assert.ok(
       Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(readFileSync(live)),
-      "the provisioned Dockerfile.afk diverged from the current template render at its own pins — re-run bin/init-repo.sh (or launch bin/afk.sh once)",
+      "the provisioned Dockerfile.afk diverged from the current template render at its own pins — re-run: ./bin/init-repo.sh . --skip-build",
     );
   } finally {
     cleanup();
@@ -253,7 +253,7 @@ test("Dockerfile tracks the live provisioned copy with the pins recovered from i
   try {
     assert.ok(
       Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(readFileSync(live)),
-      "the provisioned Dockerfile diverged from the current template render at its own pins — re-run bin/init-repo.sh (or launch bin/tui.sh once)",
+      "the provisioned Dockerfile diverged from the current template render at its own pins — re-run: ./bin/init-repo.sh . --skip-build",
     );
   } finally {
     cleanup();

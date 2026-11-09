@@ -127,7 +127,7 @@
         "loc_per_fn": 16
       },
       "report": {
-        "loc_per_fn": 20
+        "loc_per_fn": 19
       },
       "seamcontract": {
         "loc_per_fn": 3

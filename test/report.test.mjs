@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -44,6 +44,22 @@ function fixture(opts = {}) {
       'case "${1:-}" in',
       '  run) printf "%s\\n" "complexity ok"; exit "${FAKE_COMPLEXITY_RC:-0}" ;;',
       "  test)",
+      '    probe="$(dirname "$0")/skip-probe.test.mjs"',
+      '    if [ -f "$probe" ]; then',
+      '      printf "%s\\n" "$*" > "$(dirname "$0")/npm-args.txt"',
+      '      printf "%s\\n" "${NODE_OPTIONS-}" > "$(dirname "$0")/node-options.txt"',
+      '      pat=""',
+      '      for a in "$@"; do',
+      '        case "$a" in --test-skip-pattern=*) pat="${a#--test-skip-pattern=}" ;; esac',
+      '      done',
+      '      unset NODE_TEST_CONTEXT',
+      '      if [ -n "$pat" ]; then',
+      '        node --test --test-reporter=tap "--test-skip-pattern=$pat" "$probe"',
+      '      else',
+      '        node --test --test-reporter=tap "$probe"',
+      '      fi',
+      '      exit $?',
+      '    fi',
       '    printf "%s\\n" "# tests 3" "# pass 3" "# fail 0" "# skipped 0"',
       '    exit "${FAKE_SUITE_RC:-0}"',
       "    ;;",
@@ -51,6 +67,17 @@ function fixture(opts = {}) {
       "exit 0",
     ].join("\n"),
   );
+  if (opts.probe) {
+    writeFileSync(
+      join(bin, "skip-probe.test.mjs"),
+      [
+        'import { test } from "node:test";',
+        'test("probe pin tracks the live copy (freshness)", () => {});',
+        'test("probe pin tracks the live copy", () => {});',
+        "",
+      ].join("\n"),
+    );
+  }
   const v8emit = opts.v8 === false
     ? []
     : [
@@ -375,4 +402,182 @@ test("#423 bad arguments refuse with exit 2 before any report work", () => {
   const help = run(["--help"]);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /usage: bin\/report\.sh/);
+});
+
+const FRESHNESS_PINS = [
+  "Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness)",
+  "Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)",
+];
+
+function suiteTestFiles() {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const globs = [...pkg.scripts.test.matchAll(/"([^"]*\/\*\.test\.mjs)"/g)].map((m) => m[1]);
+  assert.ok(globs.length >= 5, `package.json's test script lost its glob list — the census derives the suite's files from it: ${pkg.scripts.test}`);
+  const files = [];
+  for (const g of globs) {
+    const dir = resolve(ROOT, g.slice(0, -"*.test.mjs".length));
+    for (const e of readdirSync(dir)) {
+      if (e.endsWith(".test.mjs")) files.push(join(dir, e));
+    }
+  }
+  return files;
+}
+
+function suiteTestTitles() {
+  const titles = [];
+  const re = /(?<=^|\s)(?:test|it)(?:\.(?:only|skip|todo|concurrent))?\(\s*(["'`])((?:\\.|(?!\1).)*)\1/g;
+  for (const f of suiteTestFiles()) {
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(re)) {
+      titles.push({ file: f, title: m[2].replace(/\\(["'`])/g, "$1") });
+    }
+  }
+  return titles;
+}
+
+test("#505 census: report.sh's (freshness) skip pattern and its disclosure list cover exactly the suite's two freshness pins, no more and no fewer", () => {
+  const census = suiteTestTitles();
+  assert.ok(census.length > 1000, `the census found only ${census.length} titles — the suite-file derivation broke`);
+  const fresh = census.filter((t) => t.title.endsWith("(freshness)"));
+  assert.deepEqual(
+    fresh.map((t) => t.title).sort(),
+    [...FRESHNESS_PINS].sort(),
+    "the suite's (freshness) census drifted: a freshness test was renamed or untagged (a stale host render would silently re-enter report runs) or a new (freshness)-tagged test appeared (report.sh's skip pattern would silently exclude it) — update the census here together with bin/report.sh's skip pattern and its REPORT_FRESHNESS_TITLES disclosure",
+  );
+  const src = readFileSync(SCRIPT, "utf8");
+  const deliveryCount = [...src.matchAll(/--test-skip-pattern=/g)].length;
+  assert.equal(
+    deliveryCount,
+    2,
+    "the escaped pattern must appear exactly twice in report.sh — once in the NODE_OPTIONS delivery into the suite run, once in the SUMMARY disclosure naming the mechanism; any other placement (e.g. a --test-skip-pattern flag appended after npm's file globs) is parsed by node as a positional argument and never reaches the test runner's filter (proven on node v22.23.3: 1705 tests ran with the flag trailing, 1703 with NODE_OPTIONS), so it would only look like the mechanism",
+  );
+  assert.ok(
+    /NODE_OPTIONS=[^\n]*--test-skip-pattern=/.test(src),
+    "the skip pattern must ride NODE_OPTIONS into the suite run — see the count assertion above for why the trailing-flag channel is inert",
+  );
+  const assignMatch = src.match(/--test-skip-pattern=((?:\\\\|\\\$|[^\s"'])+)/);
+  assert.ok(assignMatch, "bin/report.sh lost its --test-skip-pattern delivery — the freshness pins would run in report runs and a stale host render would turn the whole 8-minute report red");
+  const pattern = new RegExp(assignMatch[1].replace(/\\\\/g, "\\").replace(/\\\$/g, "$"));
+  assert.deepEqual(
+    fresh.filter((t) => pattern.test(t.title)).map((t) => t.title).sort(),
+    [...FRESHNESS_PINS].sort(),
+    "the pattern that reaches node's filter no longer matches exactly the two freshness pins — an unescaped (freshness) is a regex group matching names ending in 'freshness', not '(freshness)', so the pins would run again and a renamed pin would silently re-enter report runs",
+  );
+  const stray = census.filter((t) => !t.title.endsWith("(freshness)") && pattern.test(t.title));
+  assert.deepEqual(
+    stray.map((t) => `${t.file}: ${t.title}`),
+    [],
+    "the skip pattern matches a test that is not (freshness)-tagged — that test would be silently excluded from report runs without belonging to this guarded class",
+  );
+  const listMatch = src.match(/^REPORT_FRESHNESS_TITLES="([^"]*)"$/m);
+  assert.ok(listMatch, "bin/report.sh lost its REPORT_FRESHNESS_TITLES disclosure list — the summary would no longer name the excluded checks");
+  const listed = listMatch[1].split("; ");
+  assert.deepEqual(
+    listed.sort(),
+    [...FRESHNESS_PINS].sort(),
+    "the disclosure list must name exactly the two freshness pins — a reader of SUMMARY.md would otherwise be misled about which checks a report run skips",
+  );
+});
+
+test("#505: the (freshness) skip pattern rides the bashcov wrapper into npm's node invocation and keeps the freshness pin out of the TAP stream", () => {
+  const f = fixture({ probe: true });
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--only", "tests", "--out", out], green(f));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /PASS tests/, "the suite step stays green with the skip pattern in place");
+    assert.equal(
+      readFileSync(join(f.dir, "bin", "npm-args.txt"), "utf8"),
+      "test -- --test-reporter=tap\n",
+      "npm's trailing args must carry only the reporter — the pattern rides NODE_OPTIONS, since trailing flags after npm's file globs never reach node's filter",
+    );
+    const nodeOptions = readFileSync(join(f.dir, "bin", "node-options.txt"), "utf8").trimEnd();
+    assert.ok(
+      nodeOptions.endsWith("--test-skip-pattern=\\(freshness\\)$"),
+      `NODE_OPTIONS must carry the escaped, anchored pattern into the suite's node invocation — got: ${JSON.stringify(nodeOptions)}`,
+    );
+    const log = readFileSync(join(out, "tests.log"), "utf8");
+    assert.match(log, /^ok 1 - probe pin tracks the live copy$/m, "the sibling probe test still ran");
+    assert.doesNotMatch(log, /\(freshness\)/, "the freshness-tagged probe test was excluded by the pattern, not run and not failed");
+    assert.match(log, /^# tests 1$/m, "the TAP summary counts only the sibling — node's name filter omits the excluded pin from the stream entirely");
+    assert.match(log, /^# fail 0$/m);
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+const HOST_STAMP = (sha) => `FROM scratch\n# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`;
+const HOST_NOTE = (f) => `- **NOTE** \`host render\` — .sandcastle/${f} host render stale — ./bin/init-repo.sh . --skip-build`;
+
+function pimirrorShas() {
+  const r = spawnSync(
+    "bash",
+    [
+      "-c",
+      [
+        "set -euo pipefail",
+        `source ${JSON.stringify(join(ROOT, "bin", "lib", "pimirror.sh"))}`,
+        'printf "%s\\n" "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"',
+      ].join("\n"),
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `pimirror stamp probe failed: ${r.stderr}`);
+  const [df, afk] = r.stdout.split("\n");
+  return { df, afk };
+}
+
+function hostState(opts = {}) {
+  const f = fixture(opts.stubOpts);
+  const repo = join(f.dir, "repo");
+  mkdirSync(join(repo, "bin", "lib"), { recursive: true });
+  mkdirSync(join(repo, ".sandcastle"), { recursive: true });
+  copyFileSync(join(ROOT, "bin", "lib", "pimirror.sh"), join(repo, "bin", "lib", "pimirror.sh"));
+  for (const [name, content] of Object.entries(opts.host ?? {})) {
+    writeFileSync(join(repo, ".sandcastle", name), content);
+  }
+  const g = spawnSync("git", ["init", "-q"], { cwd: repo, encoding: "utf8" });
+  assert.equal(g.status, 0, g.stderr);
+  return { ...f, repo };
+}
+
+test("#505: a stale host render adds one note row naming the file and the runnable remedy, and the verdict never changes", () => {
+  const shas = pimirrorShas();
+  const f = hostState({
+    host: {
+      "Dockerfile": HOST_STAMP("0".repeat(64)),
+      "Dockerfile.afk": HOST_STAMP(shas.afk),
+    },
+  });
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--only", "tests", "--out", out], green(f), f.repo);
+    assert.equal(r.status, 0, r.stdout + r.stderr, "stale host-render state is a note, never a failed run");
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.ok(summary.includes(HOST_NOTE("Dockerfile")), `the note must name the stale file and the remedy:\n${summary}`);
+    assert.ok(!summary.includes(HOST_NOTE("Dockerfile.afk")), "a fresh render gets no note");
+    assert.equal([...summary.matchAll(/^- \*\*NOTE\*\* `host render`/gm)].length, 1, "exactly one note row for the one stale file");
+    assert.match(summary, /2 passed, 0 failed, 1 skipped/, "the note is not a step — the verdict counts are untouched");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#505: missing, unreadable or malformed .sandcastle state produces the same note, never a pass/fail", () => {
+  const f = hostState({
+    host: {
+      "Dockerfile": HOST_STAMP("deadbeef"),
+    },
+  });
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--only", "tests", "--out", out], green(f), f.repo);
+    assert.equal(r.status, 0, r.stdout + r.stderr, "malformed or missing host-render state is a note, never a failed run");
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.ok(summary.includes(HOST_NOTE("Dockerfile")), `the malformed stamp's note is the same note as the stale one:\n${summary}`);
+    assert.ok(summary.includes(HOST_NOTE("Dockerfile.afk")), `the missing file's note is the same note as the stale one:\n${summary}`);
+    assert.match(summary, /2 passed, 0 failed, 1 skipped/, "the note is not a step — the verdict counts are untouched");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
 });

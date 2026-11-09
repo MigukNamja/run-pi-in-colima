@@ -99,6 +99,7 @@ mkdir -p "$OUT" || {
 }
 REPORT_V8TOLCOV="${REPORT_V8TOLCOV:-$ROOT/test/lib/v8tolcov.mjs}"
 SUMMARY="$OUT/SUMMARY.md"
+REPORT_FRESHNESS_TITLES="Dockerfile.afk tracks the live provisioned copy with the pin recovered from it (freshness); Dockerfile tracks the live provisioned copy with the pins recovered from it (freshness)"
 FAILED=()
 SKIPPED=()
 RAN=()
@@ -124,6 +125,10 @@ report_mark() {
 report_pass() { RAN+=("$1"); report_mark PASS "$1" "${2:-}"; }
 report_skip() { SKIPPED+=("$1"); report_mark SKIP "$1" "${2:-}"; }
 report_fail() { FAILED+=("$1"); report_mark FAIL "$1" "${2:-}"; }
+report_note() {
+  printf '%s\n' "- **NOTE** \`$1\` — $2" >>"$SUMMARY"
+  printf '   NOTE %s — %s\n' "$1" "$2"
+}
 
 report_find_repowise() {
   if [ -n "${REPORT_REPOWISE:-}" ]; then
@@ -237,20 +242,22 @@ report_step_jscoverage() {
 }
 
 report_step_tests() {
-  local bc npm rc counts
+  local bc npm rc counts n disclosure
   bc="${REPORT_BASHCOV:-$ROOT/test/lib/bashcov.sh}"
   npm="${REPORT_NPM:-npm}"
   if [ ! -f "$bc" ]; then
     report_skip 'tests' "no line tracer at $bc"
     return 0
   fi
-  NODE_V8_COVERAGE="$OUT/coverage/v8" bash "$bc" --out "$OUT/coverage" -- "$npm" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
+  NODE_V8_COVERAGE="$OUT/coverage/v8" NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--test-skip-pattern=\\(freshness\\)\$" bash "$bc" --out "$OUT/coverage" -- "$npm" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
   rc=$?
   counts="$(grep -E '^# (tests|pass|fail|skipped) ' "$OUT/tests.log" 2>/dev/null | tr '\n' ' ')"
+  n="$(printf '%s' "$REPORT_FRESHNESS_TITLES" | awk -F'; ' '{print NF}')"
+  disclosure="excludes $n host-provisioning checks via NODE_OPTIONS --test-skip-pattern='\\(freshness\\)\$' — $REPORT_FRESHNESS_TITLES — plain npm test on the host still runs them, so a green report does not mean the host render matched"
   case "$rc" in
-    0) report_pass 'tests' "tests.log · ${counts:-no TAP summary}" ;;
+    0) report_pass 'tests' "tests.log · ${counts:-no TAP summary} · $disclosure" ;;
     3) report_skip 'tests' "the tracer captured nothing (needs bash >= 4.2) — tests.log" ;;
-    *) report_fail 'tests' "suite exit $rc · ${counts:-no TAP summary} — tests.log" ;;
+    *) report_fail 'tests' "suite exit $rc · ${counts:-no TAP summary} · $disclosure" ;;
   esac
   [ -f "$OUT/coverage/summary.txt" ] && cp "$OUT/coverage/summary.txt" "$OUT/coverage-summary.txt"
   return 0
@@ -281,6 +288,38 @@ report_coverage_artifact() {
   fi
 }
 
+report_host_render_stamp() {
+  local file="$1" want="$2" got=""
+  [ -n "$want" ] || { printf 'unknown\n'; return 0; }
+  [ -r "$file" ] || { printf 'unknown\n'; return 0; }
+  got="$(sed -nE 's/^# ADR-0010 render stamp: tpl [^ ]+ sha256:([0-9a-f]{64}).*/\1/p' "$file" | head -n 1)"
+  if [ -z "$got" ]; then
+    printf 'unknown\n'
+  elif [ "$got" = "$want" ]; then
+    printf 'ok\n'
+  else
+    printf 'stale\n'
+  fi
+  return 0
+}
+
+report_host_render_notes() {
+  local pim="$ROOT/bin/lib/pimirror.sh" host="$ROOT/.sandcastle" df want
+  [ -f "$pim" ] && . "$pim"
+  for df in Dockerfile Dockerfile.afk; do
+    if [ "$df" = Dockerfile ]; then
+      want="${PIMIRROR_TPL_SHA_DOCKERFILE:-}"
+    else
+      want="${PIMIRROR_TPL_SHA_DOCKERFILE_AFK:-}"
+    fi
+    case "$(report_host_render_stamp "$host/$df" "$want")" in
+      ok) ;;
+      *) report_note 'host render' ".sandcastle/$df host render stale — ./bin/init-repo.sh . --skip-build" ;;
+    esac
+  done
+  return 0
+}
+
 branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" || branch=unknown
 head="$(git rev-parse --short HEAD 2>/dev/null)" || head=unknown
 {
@@ -297,6 +336,7 @@ REPORT_BASIS=""
 
 if report_want tests; then report_step_tests; report_step_coverage; report_step_jscoverage; fi
 if report_want health; then report_step_health; fi
+report_host_render_notes
 
 {
   printf '\n%s\n\n' '## Artifacts'
