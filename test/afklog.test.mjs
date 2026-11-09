@@ -352,6 +352,7 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "\n" + RULE + "\n✔ ISSUE #186 closed on merge — 1 commit synced to main · tracker state: closed · a1b2c3d #186: close the loop\n" + RULE + "\n\n" +
     "\n" + RULE + "\n■ RUN END — 1 issue touched: #186 · 1 commit synced to main\n" + RULE + "\n\n" +
     "==> The AFK run's end-of-run sync refused — this run's commits are safe on the staging branch (afk/staging).\n" +
+    "==> The AFK run's sync is testing the merged tree before landing — afk/staging is ahead of main and the merge is not a fast-forward; dependency install + the suite run in a throwaway worktree, up to 600s each, output captured (silence here is expected).\n" +
     "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch.\n" +
     "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n";
@@ -363,6 +364,7 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "✔ ISSUE #186 closed on merge — 1 commit synced to main · tracker state: closed · a1b2c3d #186: close the loop\n" +
     "■ RUN END — 1 issue touched: #186 · 1 commit synced to main\n" +
     "==> The AFK run's end-of-run sync refused — this run's commits are safe on the staging branch (afk/staging).\n" +
+    "==> The AFK run's sync is testing the merged tree before landing — afk/staging is ahead of main and the merge is not a fast-forward; dependency install + the suite run in a throwaway worktree, up to 600s each, output captured (silence here is expected).\n" +
     "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch.\n" +
     "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n",
