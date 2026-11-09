@@ -592,9 +592,19 @@ function readAllowlist(base = ROOT) {
   return rules;
 }
 
+function readRuleFileLines(rules) {
+  const linesByFile = new Map();
+  for (const r of rules) {
+    if (!linesByFile.has(r.file)) linesByFile.set(r.file, readFileSync(join(ROOT, r.file), "utf8").split("\n"));
+  }
+  return linesByFile;
+}
+
 test("allowlist: header pins match the live leading blocks (sha256-pinned, drift = failure)", () => {
-  for (const r of readAllowlist().filter((x) => x.kind === "leading-header")) {
-    const lines = readFileSync(join(ROOT, r.file), "utf8").split("\n");
+  const rules = readAllowlist().filter((x) => x.kind === "leading-header");
+  const linesByFile = readRuleFileLines(rules);
+  for (const r of rules) {
+    const lines = linesByFile.get(r.file);
     let lead = 0;
     for (const line of lines) {
       const t = line.trim();
@@ -608,13 +618,13 @@ test("allowlist: header pins match the live leading blocks (sha256-pinned, drift
 });
 
 test("allowlist: text rules still match a line in their file (staleness pin)", () => {
-  for (const r of readAllowlist().filter((x) => x.kind === "text")) {
-    const hit = readFileSync(join(ROOT, r.file), "utf8")
-      .split("\n")
-      .some((l) => {
-        const n = l.replace(/\s+/g, " ").trim();
-        return n === r.text || n.endsWith(r.text);
-      });
+  const rules = readAllowlist().filter((x) => x.kind === "text");
+  const linesByFile = readRuleFileLines(rules);
+  for (const r of rules) {
+    const hit = linesByFile.get(r.file).some((l) => {
+      const n = l.replace(/\s+/g, " ").trim();
+      return n === r.text || n.endsWith(r.text);
+    });
     assert.ok(hit, `stale allowlist text rule for ${r.file}: ${r.text.slice(0, 60)}`);
   }
 });

@@ -1,38 +1,63 @@
 /**
- * scan-py.mjs — Python detection via the real tokenizer: `python3 -c` with a
- * tokenize-based probe program reports comment tokens (line, column); the
- * shebang on line 1 is re-classified here. The probe is the differential
- * oracle for every other language in comment-gate/test/nocomments.test.mjs.
+ * scan-py.mjs — Python detection via the real tokenizer: one `python3 -c`
+ * probe run per call reports comment tokens (line, column); the shebang on
+ * line 1 is re-classified here. The probe is the differential oracle for
+ * every other language in comment-gate/test/nocomments.test.mjs. scanPyBatch
+ * tokenizes any number of sources in one probe run (#489); scanPy is its
+ * single-source form, so per-file scanning keeps its exact failure shape —
+ * a tokenize failure surfaces as `python3 tokenize failed: unknown tokenize
+ * failure`, the same detail the per-file run produced.
  */
 
 import { spawnSync } from "node:child_process";
 
 export const PY_SPAN_PROG = `
-import tokenize, json, sys, io
-data = sys.stdin.buffer.read()
-if not data.endswith(b"\\n"):
-    data += b"\\n"
+import tokenize, json, sys, io, base64
+req = json.loads(sys.stdin.buffer.read().decode("utf-8"))
 out = []
-try:
-    for t in tokenize.tokenize(io.BytesIO(data).readline):
-        if t.type == tokenize.COMMENT:
-            out.append([t.start[0], t.start[1], t.end[0], t.end[1]])
-except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
-    print(json.dumps({"error": str(exc)}))
-    sys.exit(1)
+for data64 in req:
+    data = base64.b64decode(data64)
+    if not data.endswith(b"\\n"):
+        data += b"\\n"
+    spans = []
+    try:
+        for t in tokenize.tokenize(io.BytesIO(data).readline):
+            if t.type == tokenize.COMMENT:
+                spans.append([t.start[0], t.start[1], t.end[0], t.end[1]])
+    except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
+        out.append({"error": str(exc)})
+    else:
+        out.append(spans)
 print(json.dumps(out))
 `;
 
 export function scanPy(text) {
+  const [result] = scanPyBatch([text]);
+  if (result.error) throw new Error(result.error);
+  return result.spans;
+}
+
+export function scanPyBatch(texts) {
   const r = spawnSync("python3", ["-c", PY_SPAN_PROG], {
-    input: Buffer.from(text, "utf8"),
-    maxBuffer: 64 * 1024 * 1024,
+    input: Buffer.from(JSON.stringify(texts.map((t) => Buffer.from(t, "utf8").toString("base64"))), "utf8"),
+    maxBuffer: 256 * 1024 * 1024,
   });
   if (r.error || r.status !== 0) {
     const detail = (r.stderr || r.error?.message || "unknown tokenize failure").toString().trim();
     throw new Error(`python3 tokenize failed: ${detail}`);
   }
-  return pyTokens(text, JSON.parse(r.stdout.toString("utf8")));
+  const parsed = JSON.parse(r.stdout.toString("utf8"));
+  if (!Array.isArray(parsed) || parsed.length !== texts.length) {
+    throw new Error("python3 tokenize failed: unknown tokenize failure");
+  }
+  return texts.map((text, i) => pyBatchResult(text, parsed[i]));
+}
+
+function pyBatchResult(text, res) {
+  if (res === null || typeof res !== "object" || Array.isArray(res) || typeof res.error !== "string") {
+    return { spans: pyTokens(text, res) };
+  }
+  return { error: "python3 tokenize failed: unknown tokenize failure" };
 }
 
 function pyTokens(text, toks) {

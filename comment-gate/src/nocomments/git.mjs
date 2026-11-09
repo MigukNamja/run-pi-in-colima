@@ -3,7 +3,10 @@
  * name-status and -U0 diff parsing (with C-quoted path decoding, #297),
  * added-line ranges, and index-content reads. `check --staged` and
  * `check --base` are its only consumers; whole-file mode never spawns git
- * beyond the root probe and `ls-files`.
+ * beyond the root probe and `ls-files`. The index read is a snapshot:
+ * one `cat-file --batch` over every requested path (#489), with the
+ * per-path worktree fallback preserved for paths the batch cannot resolve
+ * (unmerged entries) — the same trigger the per-path read used.
  */
 
 import { spawnSync } from "node:child_process";
@@ -160,12 +163,43 @@ export function inRanges(ranges, line) {
   return ranges.some(([a, b]) => line >= a && line <= b);
 }
 
-export function stagedContent(root, path) {
-  const r = git(["cat-file", "-p", `:${path}`]);
-  if (r.status === 0) return r.stdout.toString("utf8");
-  try {
-    return readFileSync(join(root, path), "utf8");
-  } catch {
-    throw new Error(`cannot read staged content for ${path}: ${r.stderr.trim()}`);
+export function stagedContents(root, paths) {
+  const unique = [...new Set(paths)];
+  if (unique.length === 0) return new Map();
+  const refs = unique.map((p) => `:${p}`);
+  const r = git(["cat-file", "--batch"], { input: Buffer.from(`${refs.join("\n")}\n`, "utf8") });
+  if (r.status !== 0) throw new Error(`git cat-file --batch failed: ${r.stderr.trim()}`);
+  return withWorktreeFallback(root, parseBatchContents(unique, r.stdout));
+}
+
+function parseBatchContents(paths, batchOut) {
+  const contents = new Map();
+  let pos = 0;
+  for (const p of paths) {
+    const nl = batchOut.indexOf(0x0a, pos);
+    if (nl < 0) throw new Error("git cat-file --batch ended early");
+    const header = batchOut.toString("utf8", pos, nl);
+    pos = nl + 1;
+    if (header.endsWith(" missing")) {
+      contents.set(p, null);
+      continue;
+    }
+    const size = Number(header.slice(header.lastIndexOf(" ") + 1));
+    if (!(size >= 0) || pos + size > batchOut.length) throw new Error("git cat-file --batch malformed response");
+    contents.set(p, batchOut.toString("utf8", pos, pos + size));
+    pos += size + 1;
   }
+  return contents;
+}
+
+function withWorktreeFallback(root, contents) {
+  for (const [p, got] of contents) {
+    if (got !== null) continue;
+    try {
+      contents.set(p, readFileSync(join(root, p), "utf8"));
+    } catch {
+      throw new Error(`cannot read staged content for ${p}: absent from the index and unreadable in the worktree`);
+    }
+  }
+  return contents;
 }

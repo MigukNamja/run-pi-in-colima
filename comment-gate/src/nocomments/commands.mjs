@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { resolveLang, looksBinary } from "./lang.mjs";
-import { git, repoRoot, nameStatusPaths, addedRangesFromDiff, stagedContent } from "./git.mjs";
+import { git, repoRoot, nameStatusPaths, addedRangesFromDiff, stagedContents } from "./git.mjs";
 import { collectFindings, trackedInScope } from "./findings.mjs";
 import { bannedSpans } from "./scan.mjs";
 import { buildFixed, verifyStripped } from "./fix.mjs";
@@ -68,19 +68,19 @@ function buildCheckEntries(opts, root) {
 function stagedEntries(root) {
   const statuses = nameStatusPaths(["diff", "--cached", "--name-status", "-z"]);
   const ranges = addedRangesFromDiff(["diff", "--cached", "-U0"]);
+  const contents = stagedContents(root, statuses.map(({ dst }) => dst));
   const entries = [];
   for (const { dst } of statuses) {
-    const entry = stagedEntry(root, dst, ranges);
+    const entry = stagedEntry(dst, contents.get(dst), ranges.get(dst) || []);
     if (entry) entries.push(entry);
   }
   return entries;
 }
 
-function stagedEntry(root, dst, ranges) {
+function stagedEntry(dst, content, ranges) {
   if (!resolveLang(dst)) return null;
-  const content = stagedContent(root, dst);
   if (looksBinary(Buffer.from(content, "utf8"))) return null;
-  return { path: dst, content, ranges: ranges.get(dst) || [] };
+  return { path: dst, content, ranges };
 }
 
 function baseEntries(base, root) {
@@ -89,31 +89,41 @@ function baseEntries(base, root) {
   const mergeBase = mb.stdout.toString().trim();
   const statuses = nameStatusPaths(["diff", "--name-status", "-z", mergeBase, "HEAD"]);
   const ranges = addedRangesFromDiff(["diff", "-U0", mergeBase, "HEAD"]);
+  const contents = worktreeContents(root, statuses.map(({ dst }) => dst));
   const entries = [];
   for (const { dst } of statuses) {
-    const entry = worktreeEntry(root, dst, ranges.get(dst) || []);
+    const entry = worktreeEntry(dst, contents.get(dst), ranges.get(dst) || []);
     if (entry) entries.push(entry);
   }
   return { entries };
 }
 
-function worktreeEntry(root, p, ranges) {
-  if (!resolveLang(p)) return null;
-  let content;
-  try {
-    content = readFileSync(join(root, p), "utf8");
-  } catch {
-    return null;
+function worktreeContents(root, paths) {
+  const contents = new Map();
+  for (const p of paths) {
+    if (contents.has(p)) continue;
+    try {
+      contents.set(p, readFileSync(join(root, p), "utf8"));
+    } catch {
+      contents.set(p, null);
+    }
   }
+  return contents;
+}
+
+function worktreeEntry(p, content, ranges) {
+  if (!resolveLang(p)) return null;
+  if (content === null) return null;
   if (looksBinary(Buffer.from(content, "utf8"))) return null;
   return { path: p, content, ranges };
 }
 
 function fileEntries(opts, root) {
   const paths = opts.all ? trackedInScope(root) : opts.files.map((f) => relative(root, resolve(f)));
+  const contents = worktreeContents(root, paths);
   const entries = [];
   for (const p of paths) {
-    const entry = worktreeEntry(root, p, null);
+    const entry = worktreeEntry(p, contents.get(p), null);
     if (entry) entries.push(entry);
   }
   return entries;
@@ -149,9 +159,11 @@ export async function cmdFix(args) {
     return usage();
   }
   const root = repoRoot();
+  const targets = fixTargets(opts, root);
+  const contents = worktreeContents(root, targets);
   let failed = false;
-  for (const p of fixTargets(opts, root)) {
-    if (await fixOne(root, p, opts)) failed = true;
+  for (const p of targets) {
+    if (await fixOne(root, p, contents.get(p), opts)) failed = true;
   }
   if (failed) return EXIT_FINDINGS;
   return fixExitNote(opts);
@@ -188,11 +200,13 @@ function parseFixArgs(args) {
   return opts;
 }
 
-async function fixOne(root, p, opts) {
+async function fixOne(root, p, content, opts) {
   const lang = resolveLang(p);
   if (!lang) return false;
-  const content = fixRead(root, p);
-  if (content === null) return false;
+  if (content === null) {
+    process.stderr.write(`nocomments fix: skip (unreadable): ${p}\n`);
+    return false;
+  }
   let spans;
   try {
     spans = bannedSpans(content, lang);
@@ -204,15 +218,6 @@ async function fixOne(root, p, opts) {
   if (live.length === 0) return false;
   if (opts.dryRun) return fixDryRun(content, p, live);
   return fixWrite(root, { path: p, content, lang, spans: live });
-}
-
-function fixRead(root, p) {
-  try {
-    return readFileSync(join(root, p), "utf8");
-  } catch {
-    process.stderr.write(`nocomments fix: skip (unreadable): ${p}\n`);
-    return null;
-  }
 }
 
 function fixDryRun(content, p, spans) {

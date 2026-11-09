@@ -20,5 +20,9 @@ export function scanText(text, lang) {
 }
 
 export function bannedSpans(text, lang) {
-  return scanText(text, lang).filter((s) => s.kind === "comment");
+  return bannedSpansFrom(scanText(text, lang));
+}
+
+export function bannedSpansFrom(spans) {
+  return spans.filter((s) => s.kind === "comment");
 }
