@@ -411,3 +411,19 @@ test("a cancel that lands while the sandbox is still being built closes the reco
   assert.ok(calls.stop >= 1);
   assert.equal(readRunRecord(runsDir, runId).status, "cancelled");
 });
+
+test("the cancel handler closes the record, removes the container, then the proxy network", () => {
+  const abort = makeAbort();
+  const order = [];
+  abort.onCancel = () => order.push("record");
+  abort.stopSandbox = () => order.push("stop");
+  abort.stopSandboxSync = () => order.push("rm-f");
+  abort.stopProxy = () => order.push("proxy");
+  const detach = installCancelHandlers(abort);
+  try {
+    process.emit("SIGTERM");
+  } finally {
+    detach();
+  }
+  assert.deepEqual(order, ["record", "stop", "rm-f", "proxy"]);
+});

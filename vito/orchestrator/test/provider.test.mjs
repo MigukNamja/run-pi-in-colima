@@ -42,7 +42,7 @@ function flagValue(args, flag) {
 
 test("the creator owns container identity: deterministic name and vito.* labels", async () => {
   const log = [];
-  const { provider, containerName, labels, stop } = vitoDocker(
+  const { provider, containerName, labels, stop, stopSync } = vitoDocker(
     { runId: "20261108-181530-ab12", task: "do a thing", createdAt: "2026-11-08T18:15:30.000Z" },
     { runDocker: fakeRunDocker(log) },
   );
@@ -60,6 +60,7 @@ test("the creator owns container identity: deterministic name and vito.* labels"
   assert.equal(flagValue(args, "--name"), "vito-20261108-181530-ab12");
   assert.equal(flagValue(args, "--label"), "vito.run-id=20261108-181530-ab12");
   assert.equal(typeof stop, "function");
+  assert.equal(typeof stopSync, "function");
   assert.equal(handle.worktreePath, "/home/agent/workspace");
 });
 

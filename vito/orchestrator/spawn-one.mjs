@@ -93,6 +93,9 @@ export function installCancelHandlers(abort, onRequest = null) {
       abort.stopSandbox?.();
     } catch {}
     try {
+      abort.stopSandboxSync?.();
+    } catch {}
+    try {
       abort.stopProxy?.();
     } catch {}
     onRequest?.();
@@ -264,6 +267,7 @@ async function runAgent({
       env: { PI_CODING_AGENT_SESSION_DIR: SESSION_DIR_IN_SANDBOX },
     });
     abort.stopSandbox = () => state.identity?.stop?.();
+    abort.stopSandboxSync = () => state.identity?.stopSync?.();
     await ensureBranchExists(branch, repoRoot);
     const signalsBeforeSandbox = signalListenerSnapshot();
     state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
