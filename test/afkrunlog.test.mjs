@@ -126,6 +126,26 @@ function laggedTailStub(dir, lag = "0.3", lagF = "6") {
   return stubDir;
 }
 
+/**
+ * Seam: BSD/macOS `wc` right-aligns its count in a fixed-width field and prints
+ * it that way even for a stdin redirect ("    1543"), where GNU wc prints
+ * "1543". The follower's growth check reads that size as a string, so this shim
+ * reproduces a BSD host on Linux: every numeric field is padded to width 8,
+ * exactly as the three macOS samples do. Verified against macOS output widths,
+ * and it changes nothing else about the run.
+ */
+function paddedWcStub(dir) {
+  const real = spawnSync("bash", ["-c", "command -v wc"], { encoding: "utf8" }).stdout.trim();
+  assert.ok(real, "the delegation target (the unstubbed PATH's wc) must resolve");
+  const stubDir = join(dir, "padwc");
+  mkdirSync(stubDir);
+  writeFileSync(join(stubDir, "wc"), `#!/usr/bin/env sh
+real=${real}
+"$real" "$@" | awk '{ for (i = 1; i <= NF; i++) { if ($i ~ /^[0-9]+$/) printf "%8d", $i; else if (i == 1) printf "%s", $i; else printf " %s", $i } print "" }'
+`, { mode: 0o755 });
+  return stubDir;
+}
+
 const FULL_SCRIPT = [
   "afkrunlog_header .sandcastle/logs/afk.log sandcastle:fixture",
   "afk_run_logged .sandcastle/logs/afk.log bin/lib/afklog.awk .sandcastle/logs/titles.tsv bash child.sh .sandcastle/logs/sandcastle-20260101-120000-abcdef.log",
@@ -224,6 +244,32 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
     assert.equal(r.stderr, "", `no job-death noise may reach the launcher's stderr: ${r.stderr}`);
     assert.ok(elapsed < 15000, `teardown must stay prompt (took ${elapsed}ms)`);
     assert.deepEqual(orphanFollowers("sandcastle-20260101-120000-abcdef"), [], "no follower may outlive afk_run_logged's return");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Seam: the follower decides whether to read the run log by comparing
+ * `wc -c`'s output against the previous integer, and it rejects the value
+ * outright when it is not all digits. BSD wc right-aligns the count in a
+ * fixed-width field, so on macOS every legitimate size arrived as
+ * "    1543", matched the garbage guard, and reset the offset — the follower
+ * then never read a byte and no live banner could reach the human log. This
+ * pin runs the same pipeline with that padding on PATH, so the class stays
+ * guarded on Linux, where GNU wc never exposes it.
+ */
+test("#186 the follower reads a run log whose size wc pads with leading blanks (BSD wc): padding must not read as garbage", () => {
+  const dir = makeSandbox();
+  try {
+    const stubDir = paddedWcStub(dir);
+    const r = run(dir, FULL_SCRIPT, { PATH: `${stubDir}:${process.env.PATH}` });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^rc=0$/m, `stdout:\n${r.stdout}`);
+    const log = readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8");
+    assert.match(log, /^  agent branch: .+ · raw run log: tail -F .+$/m, `the startup pair must still reach the log through the stdout chain:\n${log}`);
+    assert.match(log, /^✓ ISSUE #9 : \[title unresolved\]$/m, `the follower must read the run log and decorate its marker into the human log:\n${log}`);
+    assert.ok(!log.includes("AFK✔"), `the raw marker must never leak into the human log:\n${log}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

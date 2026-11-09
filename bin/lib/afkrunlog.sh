@@ -89,6 +89,8 @@ afkrunlog_follower_script() {
           if ! sz=$(wc -c <"$rlog" 2>/dev/null); then
             return 1
           fi
+          set -- $sz
+          sz=${1-}
           case $sz in
             ""|*[!0-9]*) sz=$((off - 1)) ;;
           esac
