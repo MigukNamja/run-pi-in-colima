@@ -239,17 +239,11 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
   });
 }
 
-async function sendRequest(request: unknown): Promise<void> {
+async function sendRequest(request: unknown): Promise<boolean> {
   if (await sendRequestAttempt(request, 500)) {
-    return;
+    return true;
   }
-  if (await sendRequestAttempt(request, 1500)) {
-    return;
-  }
-  if (!markerDead) {
-    markerDead = true;
-    writeMarker("dead");
-  }
+  return sendRequestAttempt(request, 1500);
 }
 
 type AgentState = "working" | "blocked" | "idle";
@@ -267,7 +261,7 @@ function nextReportSeq(): number {
   return reportSeq;
 }
 
-function sendState(state: AgentState, message?: string, seq = nextReportSeq()): Promise<void> {
+function sendState(state: AgentState, message?: string, seq = nextReportSeq()): Promise<boolean> {
   return sendRequest({
     id: `${source}:${Date.now()}:${Math.random().toString(36).slice(2)}`,
     method: "pane.report_agent",
@@ -302,7 +296,10 @@ async function drainStateQueue(): Promise<void> {
     while (queuedState) {
       const next = queuedState;
       queuedState = undefined;
-      await sendState(next.state, next.message, next.seq);
+      if (!(await sendState(next.state, next.message, next.seq)) && !markerDead) {
+        markerDead = true;
+        writeMarker("dead");
+      }
     }
   } finally {
     sendInFlight = false;
@@ -312,7 +309,7 @@ async function drainStateQueue(): Promise<void> {
   }
 }
 
-export default function (pi) {
+export default function herdrAgentState(pi) {
   if (!enabled()) {
     debug(
       `DISABLED env=${HERDR_ENV} addr=${brokerAddr ? "set" : "UNSET"} token=${brokerToken ? "set" : "UNSET"} pane=${paneId ? "set" : "UNSET"}`,
@@ -349,7 +346,7 @@ export default function (pi) {
     queueState(next.state, next.message);
   }
 
-  pi.events.on("herdr:blocked", (data) => {
+  function onBlocked(data) {
     if (!rootSession) {
       return;
     }
@@ -365,9 +362,9 @@ export default function (pi) {
     blockedCount += 1;
     blockedMessage = data.label;
     publishState();
-  });
+  }
 
-  pi.on("session_start", async (event, ctx) => {
+  async function onSessionStart(event, ctx) {
     if (ctx?.mode !== "tui") {
       debug(`session_start mode=${ctx?.mode} — not TUI, inert`);
       return;
@@ -375,22 +372,27 @@ export default function (pi) {
     rootSession = true;
     agentActive = ctx?.isIdle?.() === false;
     publishState(true);
-  });
+  }
 
-  pi.on("agent_start", (_event, ctx) => {
+  function onAgentStart(_event, ctx) {
     if (!rootSession) {
       return;
     }
     agentActive = true;
     publishState();
-  });
+  }
 
-  pi.on("agent_settled", (_event, ctx) => {
+  function onAgentSettled(_event, ctx) {
     if (!rootSession || ctx?.isIdle?.() !== true) {
       return;
     }
 
     agentActive = false;
     publishState();
-  });
+  }
+
+  pi.events.on("herdr:blocked", onBlocked);
+  pi.on("session_start", onSessionStart);
+  pi.on("agent_start", onAgentStart);
+  pi.on("agent_settled", onAgentSettled);
 }

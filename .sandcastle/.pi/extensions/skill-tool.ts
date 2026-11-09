@@ -33,6 +33,42 @@ const SKILL_PARAMS = Type.Object({
 
 const NAME_RE = /^[a-z0-9][a-z0-9._-]*$/;
 
+type SkillToolResult = {
+	content: Array<{ type: "text"; text: string }>;
+	isError?: boolean;
+	details?: { name?: string; path?: string };
+};
+
+function loadSkillFromRoot(root: string, name: string): SkillToolResult | undefined {
+	const path = join(root, name, "SKILL.md");
+	if (!existsSync(path)) return undefined;
+	try {
+		const real = realpathSync(path);
+		if (!real.startsWith(realpathSync(root))) {
+			return {
+				content: [{ type: "text", text: `Skill '${name}' resolves outside the skills root; refused.` }],
+				isError: true,
+			};
+		}
+		const text = readFileSync(real, "utf8");
+		return {
+			content: [
+				{
+					type: "text",
+					text: `Loaded skill '${name}' from ${path}. References inside the skill are relative to ${join(root, name)}:\n\n${text}`,
+				},
+			],
+			details: { name, path },
+		};
+	} catch (err) {
+		return {
+			content: [{ type: "text", text: `Failed to read ${path}: ${String(err)}` }],
+			isError: true,
+			details: { path },
+		};
+	}
+}
+
 export default function skillToolExtension(pi: ExtensionAPI) {
 	const roots = (): string[] =>
 		[
@@ -59,7 +95,7 @@ export default function skillToolExtension(pi: ExtensionAPI) {
 				"Use the skill tool when a document or skill says to 'call the Skill tool with <skill>' or 'invoke the skill <skill>': pass the named skill as `name` (lowercase, e.g. 'grilling').",
 			],
 			parameters: SKILL_PARAMS,
-			async execute(_toolCallId, params) {
+			async execute(_toolCallId, params): Promise<SkillToolResult> {
 				const name = params.name.trim().toLowerCase();
 				if (!NAME_RE.test(name)) {
 					return {
@@ -73,34 +109,8 @@ export default function skillToolExtension(pi: ExtensionAPI) {
 					};
 				}
 				for (const root of roots()) {
-					const path = join(root, name, "SKILL.md");
-					if (existsSync(path)) {
-						try {
-							const real = realpathSync(path);
-							if (!real.startsWith(realpathSync(root))) {
-								return {
-									content: [{ type: "text", text: `Skill '${name}' resolves outside the skills root; refused.` }],
-									isError: true,
-								};
-							}
-							const text = readFileSync(real, "utf8");
-							return {
-								content: [
-									{
-										type: "text",
-										text: `Loaded skill '${name}' from ${path}. References inside the skill are relative to ${join(root, name)}:\n\n${text}`,
-									},
-								],
-								details: { name, path },
-							};
-						} catch (err) {
-							return {
-								content: [{ type: "text", text: `Failed to read ${path}: ${String(err)}` }],
-								isError: true,
-								details: { path },
-							};
-						}
-					}
+					const loaded = loadSkillFromRoot(root, name);
+					if (loaded) return loaded;
 				}
 				return {
 					content: [

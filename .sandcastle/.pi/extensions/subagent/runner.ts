@@ -1,9 +1,8 @@
 import * as fs from "node:fs";
-import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
 import type { AgentConfig } from "./agents.ts";
 import { getFinalOutput } from "./output.ts";
-import { runSubagentProcess } from "./spawn.ts";
+import { type SpawnHooks, type SpawnOutcome, runSubagentProcess } from "./spawn.ts";
 import { writePromptToTempFile } from "./temp-prompt.ts";
 import {
 	type DispatchDefaults,
@@ -52,6 +51,111 @@ function buildArgs(
 	return args;
 }
 
+export interface AgentRun {
+	result: SingleResult;
+	args: string[];
+	cwd: string;
+	hooks: SpawnHooks;
+	cleanup: () => void;
+}
+
+export interface AgentRunOptions {
+	agent: AgentConfig;
+	agentName: string;
+	task: string;
+	dispatchDefaults: DispatchDefaults;
+	defaultCwd: string;
+	cwd: string | undefined;
+	step: number | undefined;
+	onUpdate: OnUpdateCallback | undefined;
+	makeDetails: (results: SingleResult[]) => SubagentDetails;
+}
+
+export function unknownAgentResult(
+	agents: AgentConfig[],
+	agentName: string,
+	task: string,
+	step: number | undefined,
+): SingleResult {
+	const available = agents.map((a) => `"${a.name}"`).join(", ") || "none";
+	return {
+		agent: agentName,
+		agentSource: "unknown",
+		task,
+		exitCode: 1,
+		messages: [],
+		stderr: `Unknown agent: "${agentName}". Available agents: ${available}.`,
+		usage: zeroUsage(),
+		step,
+	};
+}
+
+function cleanupTempPrompt(tmpPromptPath: string | null, tmpPromptDir: string | null): void {
+	if (tmpPromptPath)
+		try {
+			fs.unlinkSync(tmpPromptPath);
+		} catch {
+		}
+	if (tmpPromptDir)
+		try {
+			fs.rmdirSync(tmpPromptDir);
+		} catch {
+		}
+}
+
+export async function startAgentRun(opts: AgentRunOptions): Promise<AgentRun> {
+	const result: SingleResult = {
+		agent: opts.agentName,
+		agentSource: opts.agent.source,
+		task: opts.task,
+		exitCode: 0,
+		messages: [],
+		stderr: "",
+		usage: zeroUsage(),
+		model: opts.agent.model ?? opts.dispatchDefaults.model,
+		step: opts.step,
+	};
+
+	let tmpPromptDir: string | null = null;
+	let tmpPromptPath: string | null = null;
+	if (opts.agent.systemPrompt.trim()) {
+		const tmp = await writePromptToTempFile(opts.agent.name, opts.agent.systemPrompt);
+		tmpPromptDir = tmp.dir;
+		tmpPromptPath = tmp.filePath;
+	}
+
+	const emitUpdate = () => {
+		opts.onUpdate?.({
+			content: [{ type: "text", text: getFinalOutput(result.messages) || "(running...)" }],
+			details: opts.makeDetails([result]),
+		});
+	};
+
+	return {
+		result,
+		args: buildArgs(opts.agent, opts.dispatchDefaults, opts.task, tmpPromptPath),
+		cwd: opts.cwd ?? opts.defaultCwd,
+		hooks: {
+			onMessage: (msg) => absorbMessage(result, msg),
+			onStderr: (chunk) => {
+				result.stderr += chunk;
+			},
+			onEvent: emitUpdate,
+		},
+		cleanup: () => cleanupTempPrompt(tmpPromptPath, tmpPromptDir),
+	};
+}
+
+export function finishAgentRun(run: AgentRun, outcome: SpawnOutcome): SingleResult {
+	run.result.exitCode = outcome.exitCode;
+	try {
+		if (outcome.wasAborted) throw new Error("Subagent was aborted");
+		return run.result;
+	} finally {
+		run.cleanup();
+	}
+}
+
 export async function runSingleAgent(
 	defaultCwd: string,
 	dispatchDefaults: DispatchDefaults,
@@ -65,78 +169,8 @@ export async function runSingleAgent(
 	makeDetails: (results: SingleResult[]) => SubagentDetails,
 ): Promise<SingleResult> {
 	const agent = agents.find((a) => a.name === agentName);
+	if (!agent) return unknownAgentResult(agents, agentName, task, step);
 
-	if (!agent) {
-		const available = agents.map((a) => `"${a.name}"`).join(", ") || "none";
-		return {
-			agent: agentName,
-			agentSource: "unknown",
-			task,
-			exitCode: 1,
-			messages: [],
-			stderr: `Unknown agent: "${agentName}". Available agents: ${available}.`,
-			usage: zeroUsage(),
-			step,
-		};
-	}
-
-	const currentResult: SingleResult = {
-		agent: agentName,
-		agentSource: agent.source,
-		task,
-		exitCode: 0,
-		messages: [],
-		stderr: "",
-		usage: zeroUsage(),
-		model: agent.model ?? dispatchDefaults.model,
-		step,
-	};
-
-	const emitUpdate = () => {
-		if (onUpdate) {
-			onUpdate({
-				content: [{ type: "text", text: getFinalOutput(currentResult.messages) || "(running...)" }],
-				details: makeDetails([currentResult]),
-			});
-		}
-	};
-
-	let tmpPromptDir: string | null = null;
-	let tmpPromptPath: string | null = null;
-
-	try {
-		if (agent.systemPrompt.trim()) {
-			const tmp = await writePromptToTempFile(agent.name, agent.systemPrompt);
-			tmpPromptDir = tmp.dir;
-			tmpPromptPath = tmp.filePath;
-		}
-
-		const outcome = await runSubagentProcess(
-			buildArgs(agent, dispatchDefaults, task, tmpPromptPath),
-			cwd ?? defaultCwd,
-			signal,
-			{
-				onMessage: (msg) => absorbMessage(currentResult, msg),
-				onStderr: (chunk) => {
-					currentResult.stderr += chunk;
-				},
-				onEvent: emitUpdate,
-			},
-		);
-
-		currentResult.exitCode = outcome.exitCode;
-		if (outcome.wasAborted) throw new Error("Subagent was aborted");
-		return currentResult;
-	} finally {
-		if (tmpPromptPath)
-			try {
-				fs.unlinkSync(tmpPromptPath);
-			} catch {
-			}
-		if (tmpPromptDir)
-			try {
-				fs.rmdirSync(tmpPromptDir);
-			} catch {
-			}
-	}
+	const run = await startAgentRun({ agent, agentName, task, dispatchDefaults, defaultCwd, cwd, step, onUpdate, makeDetails });
+	return finishAgentRun(run, await runSubagentProcess(run.args, run.cwd, signal, run.hooks));
 }

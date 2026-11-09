@@ -2,16 +2,22 @@ import { copyToClipboard, type ExtensionAPI } from "@earendil-works/pi-coding-ag
 
 export const SNAPSHOT_GLOBAL = "__sandcastleClipboardSnapshot";
 
+type OpenFence = { char: string; len: number };
+
+function closesOpenFence(m: RegExpExecArray | null, open: OpenFence | null): boolean {
+	return open !== null && m !== null && m[1][0] === open.char && m[1].length >= open.len;
+}
+
 export function extractFencedBlocks(text: string): string[] {
 	const blocks: string[] = [];
-	let open: { char: string; len: number } | null = null;
+	let open: OpenFence | null = null;
 	let buf: string[] = [];
 	for (const raw of text.split("\n")) {
 		const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
 		const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
 		if (!open && m) {
 			open = { char: m[1][0], len: m[1].length };
-		} else if (open && m && m[1][0] === open.char && m[1].length >= open.len) {
+		} else if (closesOpenFence(m, open)) {
 			blocks.push(buf.join("\n"));
 			open = null;
 			buf = [];
@@ -38,18 +44,25 @@ function squash(text: string): { flat: string; at: number[] } {
 	return { flat, at };
 }
 
-export function snapSelectionToSource(selection: string, blocks: string[]): string | undefined {
-	const rows = selection.split("\n");
+function trimFenceRows(rows: string[]): string[] {
 	while (rows.length && isFenceRow(rows[0])) rows.shift();
 	while (rows.length && isFenceRow(rows[rows.length - 1])) rows.pop();
-	const { flat: want } = squash(rows.join("\n"));
+	return rows;
+}
+
+function matchBlockAgainstSelection(block: string, want: string, found: Set<string>): void {
+	const { flat, at } = squash(block);
+	const start = flat.indexOf(want);
+	if (start === -1) return;
+	found.add(block.slice(at[start], at[start + want.length - 1] + 1));
+}
+
+export function snapSelectionToSource(selection: string, blocks: string[]): string | undefined {
+	const { flat: want } = squash(trimFenceRows(selection.split("\n")).join("\n"));
 	if (!want) return undefined;
 	const found = new Set<string>();
 	for (const block of blocks) {
-		const { flat, at } = squash(block);
-		const start = flat.indexOf(want);
-		if (start === -1) continue;
-		found.add(block.slice(at[start], at[start + want.length - 1] + 1));
+		matchBlockAgainstSelection(block, want, found);
 	}
 	return found.size === 1 ? [...found][0] : undefined;
 }

@@ -2,14 +2,18 @@ import type { Message } from "@earendil-works/pi-ai";
 import { PER_TASK_OUTPUT_CAP } from "./limits.ts";
 import type { DisplayItem, SingleResult, UsageStats } from "./types.ts";
 
+function lastAssistantText(msg: Message): string | undefined {
+	if (msg.role !== "assistant") return undefined;
+	for (const part of msg.content) {
+		if (part.type === "text") return part.text;
+	}
+	return undefined;
+}
+
 export function getFinalOutput(messages: Message[]): string {
 	for (let i = messages.length - 1; i >= 0; i--) {
-		const msg = messages[i];
-		if (msg.role === "assistant") {
-			for (const part of msg.content) {
-				if (part.type === "text") return part.text;
-			}
-		}
+		const text = lastAssistantText(messages[i]);
+		if (text !== undefined) return text;
 	}
 	return "";
 }

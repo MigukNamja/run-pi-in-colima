@@ -59,47 +59,55 @@ function parseToolList(value: unknown): string[] | undefined {
 	return tools.length > 0 ? tools : undefined;
 }
 
-function loadAgentsFromDir(dir: string, source: "user" | "project"): AgentConfig[] {
-	const agents: AgentConfig[] = [];
-
-	if (!fs.existsSync(dir)) {
-		return agents;
-	}
-
-	let entries: fs.Dirent[];
+function readAgentDirEntries(dir: string): fs.Dirent[] | null {
+	if (!fs.existsSync(dir)) return null;
 	try {
-		entries = fs.readdirSync(dir, { withFileTypes: true });
+		return fs.readdirSync(dir, { withFileTypes: true });
 	} catch {
-		return agents;
+		return null;
 	}
+}
 
+function isAgentEntry(entry: fs.Dirent): boolean {
+	return entry.name.endsWith(".md") && (entry.isFile() || entry.isSymbolicLink());
+}
+
+function readAgentSource(filePath: string): string | null {
+	try {
+		return fs.readFileSync(filePath, "utf-8");
+	} catch {
+		return null;
+	}
+}
+
+function agentFromSource(filePath: string, content: string, source: "user" | "project"): AgentConfig | null {
+	const { frontmatter, body } = parseFrontmatter<AgentFrontmatter>(content);
+	if (typeof frontmatter.name !== "string" || typeof frontmatter.description !== "string") return null;
+	return {
+		name: frontmatter.name,
+		description: frontmatter.description,
+		tools: parseToolList(frontmatter.tools),
+		model: typeof frontmatter.model === "string" ? frontmatter.model : undefined,
+		systemPrompt: body,
+		source,
+		filePath,
+	};
+}
+
+function loadAgentsFromDir(dir: string, source: "user" | "project"): AgentConfig[] {
+	const entries = readAgentDirEntries(dir);
+	if (!entries) return [];
+
+	const agents: AgentConfig[] = [];
 	for (const entry of entries) {
-		if (!entry.name.endsWith(".md")) continue;
-		if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+		if (!isAgentEntry(entry)) continue;
 
 		const filePath = path.join(dir, entry.name);
-		let content: string;
-		try {
-			content = fs.readFileSync(filePath, "utf-8");
-		} catch {
-			continue;
-		}
+		const content = readAgentSource(filePath);
+		if (content === null) continue;
 
-		const { frontmatter, body } = parseFrontmatter<AgentFrontmatter>(content);
-
-		if (typeof frontmatter.name !== "string" || typeof frontmatter.description !== "string") {
-			continue;
-		}
-
-		agents.push({
-			name: frontmatter.name,
-			description: frontmatter.description,
-			tools: parseToolList(frontmatter.tools),
-			model: typeof frontmatter.model === "string" ? frontmatter.model : undefined,
-			systemPrompt: body,
-			source,
-			filePath,
-		});
+		const agent = agentFromSource(filePath, content, source);
+		if (agent) agents.push(agent);
 	}
 
 	return agents;
