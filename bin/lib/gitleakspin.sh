@@ -83,45 +83,51 @@ gitleakspin_notice() {
   return 0
 }
 
+gitleakspin_int_or() {
+  case "$1" in
+    ''|*[!0-9]*) printf '%s' "$2" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+gitleakspin_attempt_due() {
+  local attempt
+  attempt="$(gitleakspin_int_or "$(gitleakspin_read_field attempt "$1")" 0)"
+  (( $2 - attempt >= $3 ))
+}
+
+gitleakspin_lock_clear() {
+  local lock="$1" lts
+  [[ -d "$lock" ]] || return 0
+  lts="$(cat "$lock/ts" 2>/dev/null)"
+  case "$lts" in
+    ''|*[!0-9]*) gitleakspin_attempt_due "$2" "$3" "$4" || return 1 ;;
+    *) (( $3 - lts >= 60 )) || return 1 ;;
+  esac
+  rm -rf "$lock" 2>/dev/null
+}
+
+gitleakspin_claim_lock() {
+  local cache="$1" lock="$2" now="$3" ttl="$4"
+  gitleakspin_attempt_due "$cache" "$now" "$ttl" || return 1
+  gitleakspin_lock_clear "$lock" "$cache" "$now" "$ttl" || return 1
+  mkdir -p "$(dirname "$cache")" 2>/dev/null || return 1
+  mkdir "$lock" 2>/dev/null || return 1
+  printf '%s\n' "$now" > "$lock/ts" 2>/dev/null || true
+  gitleakspin_attempt_due "$cache" "$now" "$ttl" && return 0
+  rm -rf "$lock" 2>/dev/null || true
+  return 1
+}
+
 gitleakspin_refresh() {
-  local cache lock now attempt latest prev ttl lts
+  local cache lock now ttl latest prev
   cache="$(gitleakspin_cache_file)"
   lock="${cache}.lock"
   now="$(date +%s 2>/dev/null)" || return 0
-  case "$now" in ''|*[!0-9]*) return 0 ;; esac
-  ttl="${GITLEAKS_PIN_TTL_SECONDS:-86400}"
-  case "$ttl" in ''|*[!0-9]*) ttl=86400 ;; esac
-  attempt=0
-  [[ -f "$cache" ]] && attempt="$(gitleakspin_read_field attempt "$cache")"
-  case "$attempt" in ''|*[!0-9]*) attempt=0 ;; esac
-  if (( now - attempt < ttl )); then
-    return 0
-  fi
-  if [[ -d "$lock" ]]; then
-    lts="$(cat "$lock/ts" 2>/dev/null)"
-    case "$lts" in
-      ''|*[!0-9]*)
-        if (( now - attempt < ttl )); then
-          return 0
-        fi
-        ;;
-      *)
-        if (( now - lts < 60 )); then
-          return 0
-        fi
-        ;;
-    esac
-    rm -rf "$lock" 2>/dev/null || return 0
-  fi
-  mkdir -p "$(dirname "$cache")" 2>/dev/null || return 0
-  mkdir "$lock" 2>/dev/null || return 0
-  printf '%s\n' "$now" > "$lock/ts" 2>/dev/null || true
-  attempt="$(gitleakspin_read_field attempt "$cache")"
-  case "$attempt" in ''|*[!0-9]*) attempt=0 ;; esac
-  if (( now - attempt < ttl )); then
-    rm -rf "$lock" 2>/dev/null || true
-    return 0
-  fi
+  now="$(gitleakspin_int_or "$now" 0)"
+  (( now > 0 )) || return 0
+  ttl="$(gitleakspin_int_or "${GITLEAKS_PIN_TTL_SECONDS:-86400}" 86400)"
+  gitleakspin_claim_lock "$cache" "$lock" "$now" "$ttl" || return 0
   prev="$(gitleakspin_read_field latest "$cache")"
   gitleakspin_write_cache "$cache" "$now" "$prev" \
     || { rm -rf "$lock" 2>/dev/null; return 0; }
