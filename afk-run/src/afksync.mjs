@@ -244,7 +244,14 @@ async function runMergedSuite({ wt, gate, logPath }) {
   };
 }
 
-async function gateMergedTree({ root, tree, gate, branch }) {
+function gateProgressLine({ branch, hostBranch, gate }) {
+  return (
+    `==> The AFK run's sync is testing the merged tree before landing — ${branch} is ahead of ${hostBranch} and the merge is not a fast-forward; ` +
+    `dependency install + the suite run in a throwaway worktree, up to ${gate.timeoutSecs}s each, output captured (silence here is expected).\n`
+  );
+}
+
+async function gateMergedTree({ root, tree, gate, branch, hostBranch, out }) {
   const probe = git(
     ["commit-tree", tree, "-p", "HEAD", "-p", branch, "-m", `suite-gate probe: merged tree of ${branch} (never referenced by any branch)`],
     root,
@@ -280,6 +287,7 @@ async function gateMergedTree({ root, tree, gate, branch }) {
         detail: "suite gate misconfigured",
       };
     }
+    out.write(gateProgressLine({ branch, hostBranch, gate }));
     const installed = await installMergedDeps({ wt, gate, logPath });
     if (installed) return installed;
     return await runMergedSuite({ wt, gate, logPath });
@@ -317,12 +325,12 @@ function performMerge({ root, branch, hostBranch, commits }) {
   };
 }
 
-async function reconcileNonFf({ root, branch, hostBranch, commits, gate }) {
+async function reconcileNonFf({ root, branch, hostBranch, commits, gate, out }) {
   const capability = checkCapability({ root, gate });
   if (capability) return capability;
   const probed = probeMergedTree({ root, branch, hostBranch });
   if (probed.refusal) return probed.refusal;
-  const gated = await gateMergedTree({ root, tree: probed.tree, gate, branch });
+  const gated = await gateMergedTree({ root, tree: probed.tree, gate, branch, hostBranch, out });
   if (gated) return gated;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
@@ -415,7 +423,7 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
   }
   let rec;
   try {
-    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gate: suiteGate });
+    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gate: suiteGate, out });
   } catch (e) {
     rec = {
       kind: "unknown",

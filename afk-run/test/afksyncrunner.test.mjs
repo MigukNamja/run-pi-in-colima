@@ -76,6 +76,28 @@ test("ff-only happy path: the staging branch lands on main and is deleted, only 
     assert.equal(h.rev(BRANCH), null, "the branch is gone");
     assert.match(stderr, /AFK sync: .*fast-forwarded into main/);
     assert.match(stderr, /staging branch deleted/);
+    assert.doesNotMatch(stderr, /testing the merged tree/, "a fast-forward never announces a suite gate it does not run");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("gated reconcile announces the wait before it starts: one console-visible line names the branch, the host branch and the bound", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 7 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    const line = stderr.split("\n").find((l) => l.includes("testing the merged tree"));
+    assert.ok(line, `the wait is announced before the silent gate:\n${stderr}`);
+    assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines — an unprefixed line is invisible on the terminal");
+    assert.match(line, /afk\/staging is ahead of main/);
+    assert.match(line, /up to 7s each/, "the bound is the gate's own timeoutSecs, never an invented number");
+    assert.ok(stderr.indexOf(line) < stderr.indexOf("gated non-ff reconcile merge"), "the announcement precedes the verdict, not the other way round");
   } finally {
     h.cleanup();
   }
