@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   CAP_RETRY_MS,
   CONTAINER_MEMORY,
@@ -223,6 +223,39 @@ test("several containers on the run network are each capped and sampled", () => 
     assert.deepEqual(docker.calls.find((c) => c[0] === "stats"), ["stats", "--no-stream", "--format", STATS_FORMAT, ID, second]);
     guard.stop();
   });
+});
+
+test("a tick touches the log once: one mkdir and one append per tick, whatever the event count", () => {
+  const second = "fedcba9876543210";
+  const docker = fakeDocker({ ids: [ID, second] });
+  const mkdirs = [];
+  const appends = [];
+  const guard = startVmGuard({
+    network: "net",
+    logPath: "/vmguard-counts/logs/vmguard.jsonl",
+    run: docker.run,
+    autoStart: false,
+    warn: () => {},
+    mkdirFn: (dir) => mkdirs.push(dir),
+    appendFn: (path, text) => appends.push({ path, text }),
+  });
+  guard.tick();
+  guard.tick();
+  guard.stop();
+  assert.deepEqual(mkdirs, ["/vmguard-counts/logs", "/vmguard-counts/logs", "/vmguard-counts/logs"], "one mkdir per write, never per event");
+  assert.equal(appends.length, 3, "two ticks plus the stop record: three writes, not one per event");
+  assert.deepEqual(
+    appends.map(({ path }) => path),
+    ["/vmguard-counts/logs/vmguard.jsonl", "/vmguard-counts/logs/vmguard.jsonl", "/vmguard-counts/logs/vmguard.jsonl"],
+    "every write lands on the log path",
+  );
+  const events = appends.flatMap(({ text }) => text.split("\n").filter(Boolean).map((line) => JSON.parse(line).event));
+  assert.deepEqual(
+    events,
+    ["discover", "cap-applied", "cap-applied", "stats", "stats", "stopped"],
+    "the batched writes carry the same records in the order the per-event writes produced",
+  );
+  for (const { text } of appends) assert.ok(text.endsWith("\n"), "each write carries whole JSONL lines");
 });
 
 test("an unreadable memory value is a failed cap, not a false success", () => {

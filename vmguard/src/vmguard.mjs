@@ -50,13 +50,23 @@ export function parseStatsLines(text) {
   return samples;
 }
 
-function vmguardRecord(S, entry) {
-  if (!S.logPath) return;
+function vmguardCollect(S, entries, entry) {
+  entries.push({ ts: S.now().toISOString(), run: S.runId, ...entry });
+}
+
+function vmguardFlush(S, entries) {
+  if (!S.logPath || entries.length === 0) return;
   try {
-    mkdirSync(dirname(S.logPath), { recursive: true });
-    appendFileSync(S.logPath, `${JSON.stringify({ ts: S.now().toISOString(), run: S.runId, ...entry })}\n`);
+    S.mkdir(dirname(S.logPath));
+    S.append(S.logPath, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
   } catch {
   }
+}
+
+function vmguardRecord(S, entry) {
+  const entries = [];
+  vmguardCollect(S, entries, entry);
+  vmguardFlush(S, entries);
 }
 
 function vmguardDiscover(S) {
@@ -67,56 +77,63 @@ function vmguardDiscover(S) {
     .filter(Boolean);
 }
 
-function vmguardCapOne(S, id) {
+function vmguardCapOne(S, entries, id) {
   const raw = docker(S.run, ["inspect", "--format", "{{.HostConfig.Memory}}", id]).trim();
   const current = Number(raw);
   if (!Number.isFinite(current)) throw new Error(`unreadable memory limit '${raw}' on ${id}`);
   if (current > 0 && current <= S.memoryBytes) {
     S.capped.add(id);
-    vmguardRecord(S, { event: "cap-present", container: id, memory: current, target: S.memoryBytes });
+    vmguardCollect(S, entries, { event: "cap-present", container: id, memory: current, target: S.memoryBytes });
     return;
   }
   docker(S.run, ["update", "--memory", S.memory, "--memory-swap", S.memory, id]);
   S.capped.add(id);
-  vmguardRecord(S, { event: "cap-applied", container: id, memory: current, target: S.memoryBytes });
+  vmguardCollect(S, entries, { event: "cap-applied", container: id, memory: current, target: S.memoryBytes });
 }
 
-function vmguardSample(S, ids) {
+function vmguardSample(S, entries, ids) {
   const samples = parseStatsLines(docker(S.run, ["stats", "--no-stream", "--format", STATS_FORMAT, ...ids]));
-  for (const sampleLine of samples) vmguardRecord(S, { event: "stats", ...sampleLine });
-  if (samples.length === 0) vmguardRecord(S, { event: "stats-unparsed", containers: ids.length });
+  for (const sampleLine of samples) vmguardCollect(S, entries, { event: "stats", ...sampleLine });
+  if (samples.length === 0) vmguardCollect(S, entries, { event: "stats-unparsed", containers: ids.length });
 }
 
-function vmguardTick(S) {
+function vmguardTickBody(S, entries) {
   let ids;
   try {
     ids = vmguardDiscover(S);
   } catch (error) {
-    vmguardRecord(S, { event: "discover-failed", error: message(error) });
+    vmguardCollect(S, entries, { event: "discover-failed", error: message(error) });
     S.warn(`vmguard: cannot list sandbox containers (${message(error)})`);
     return false;
   }
   if (ids.length !== S.discovered) {
-    vmguardRecord(S, { event: "discover", containers: ids.length, ids });
+    vmguardCollect(S, entries, { event: "discover", containers: ids.length, ids });
     S.discovered = ids.length;
   }
   if (ids.length === 0) return false;
   for (const id of ids) {
     if (S.capped.has(id)) continue;
     try {
-      vmguardCapOne(S, id);
+      vmguardCapOne(S, entries, id);
     } catch (error) {
-      vmguardRecord(S, { event: "cap-failed", container: id, error: message(error) });
+      vmguardCollect(S, entries, { event: "cap-failed", container: id, error: message(error) });
       S.warn(`vmguard: could not cap ${id} at ${S.memory} (${message(error)}) — retrying`);
     }
   }
   try {
-    vmguardSample(S, ids);
+    vmguardSample(S, entries, ids);
   } catch (error) {
-    vmguardRecord(S, { event: "stats-failed", error: message(error) });
+    vmguardCollect(S, entries, { event: "stats-failed", error: message(error) });
     S.warn(`vmguard: docker stats failed (${message(error)})`);
   }
   return ids.every((id) => S.capped.has(id));
+}
+
+function vmguardTick(S) {
+  const entries = [];
+  const everyCapped = vmguardTickBody(S, entries);
+  vmguardFlush(S, entries);
+  return everyCapped;
 }
 
 function vmguardSchedule(S, delay) {
@@ -148,6 +165,8 @@ export function startVmGuard(options = {}) {
     now: nowFn,
     setTimer: options.setTimeoutFn ?? setTimeout,
     clearTimer: options.clearTimeoutFn ?? clearTimeout,
+    mkdir: options.mkdirFn ?? ((dir) => mkdirSync(dir, { recursive: true })),
+    append: options.appendFn ?? appendFileSync,
     runId: options.runId ?? `${process.pid}-${nowFn().getTime()}`,
     capped: new Set(),
     discovered: -1,
