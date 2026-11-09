@@ -223,10 +223,10 @@ report_coverage_basis() {
     REPORT_BASIS="estimated — no JS/TS line coverage was ingested for this report; the untested column is pairing-based reach (the suites spawn child processes and run temp-dir copies, which import-graph pairing cannot see), not a coverage measurement"
   elif [ -z "$rw" ]; then
     REPORT_BASIS="measured capture, unconsumed — coverage/js-lcov.info exists (this report's suite run) but repowise is missing, so the scores below were not recomputed against it"
-  elif "$rw" coverage add "$OUT/coverage/js-lcov.info" "PATH=$ROOT" >"$OUT/coverage-ingest.log" 2>&1; then
+  elif "$rw" coverage add "$OUT/coverage/js-lcov.info" >"$OUT/coverage-ingest.log" 2>&1; then
     REPORT_BASIS="measured — coverage/js-lcov.info (this report's suite run, V8 line coverage including spawned child processes) was ingested before scoring; for .mjs files the untested column is a coverage measurement"
   else
-    REPORT_BASIS="estimated — the measured capture (coverage/js-lcov.info) could not be ingested (coverage-ingest.log; repowise init may not have run on this host)"
+    REPORT_BASIS="estimated — the measured capture (coverage/js-lcov.info) could not be ingested (coverage-ingest.log; ingest needs repowise init to have run on this host — a one-time prerequisite, rerun the report after it)"
   fi
 }
 report_step_health() {

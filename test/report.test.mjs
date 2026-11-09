@@ -24,7 +24,12 @@ function fixture(opts = {}) {
     "repowise",
     [
       'if [ "${1:-}" = "coverage" ]; then',
-      '  exit "${FAKE_COVERAGE_RC:-0}"',
+      '  printf "%s\\n" "$*" > "$(dirname "$0")/coverage-args.txt"',
+      '  if [ "${2:-}" = "add" ] && [ "$#" -eq 3 ] && [ -f "${3:-}" ] && case "${3:-}" in */coverage/js-lcov.info) true ;; *) false ;; esac; then',
+      '    exit "${FAKE_COVERAGE_RC:-0}"',
+      "  fi",
+      '  printf "coverage add refused argv (%s): one existing coverage/js-lcov.info path, nothing else\\n" "$*" >&2',
+      '  exit 64',
       "fi",
       'if [ "${1:-}" = "health" ] && [ "${2:-}" = "check" ]; then',
       '  printf "%s\\n" "# gate — ${3:-}"',
@@ -164,6 +169,11 @@ test("#423 one execution writes both reports and every artifact the summary name
     assert.match(lcov, /DA:1,1/, "the fixture's exercised lines are recorded as hit");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /# scores --recompute/, "the scores are recomputed over the working tree, so no prior index is needed");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /coverage basis: measured/, "the scores' header names the ingested coverage");
+    assert.match(
+      readFileSync(join(f.dir, "bin", "coverage-args.txt"), "utf8"),
+      /^coverage add \S+\/coverage\/js-lcov\.info\n$/,
+      "the ingest call is the bare report path — every positional is a report file to the real CLI, so the PATH=<root> form (#510) matched no file and the capture was never ingested",
+    );
     assert.match(readFileSync(join(out, "health-gate.md"), "utf8"), /# gate — HEAD\.\.\.HEAD/, "the gate names the range it judged");
     assert.match(readFileSync(join(out, "tests.log"), "utf8"), /# pass 3/, "the TAP log is the suite's own output");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
@@ -301,7 +311,30 @@ test("#476 a failed ingest falls back to the estimated basis and names the log",
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(summary, /coverage basis: estimated — the measured capture \(coverage\/js-lcov\.info\) could not be ingested/);
     assert.match(summary, /coverage-ingest\.log/);
+    assert.match(summary, /ingest needs repowise init/, "the fallback states the confirmed one-time prerequisite (an uninitialized index crashes ingest), never '(may not have run)'");
     assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: the coverage capture was not ingested — code-health\.md/, "the ingest failure is named on the verdict line, not only in the basis section");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#510 the repowise stub is an argv contract: it refuses the PATH= ingest call and accepts only the bare report path", () => {
+  const f = fixture();
+  try {
+    const lcov = join(f.dir, "coverage", "js-lcov.info");
+    mkdirSync(join(f.dir, "coverage"));
+    writeFileSync(lcov, "TN:js\nSF:afk-run/src/afkqueue.mjs\nDA:1,1\nLF:1\nLH:1\nend_of_record\n");
+    const refused = spawnSync(f.repowise, ["coverage", "add", lcov, `PATH=${f.dir}`], { encoding: "utf8" });
+    assert.equal(refused.status, 64, "the PATH=<root> positional is a report path to repowise 0.60.1 and matches no file — the stub must refuse it, never exit 0 on argv shape");
+    assert.match(refused.stderr, /coverage add refused argv/, "the refusal says what it refused, so a fallback basis is diagnosable from the log");
+    assert.match(readFileSync(join(f.dir, "bin", "coverage-args.txt"), "utf8"), /PATH=/, "the refused argv is recorded before the refusal");
+    const accepted = spawnSync(f.repowise, ["coverage", "add", lcov], { encoding: "utf8" });
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.match(
+      readFileSync(join(f.dir, "bin", "coverage-args.txt"), "utf8"),
+      /^coverage add \S+coverage\/js-lcov\.info\n$/,
+      "the accepted argv is the bare report path — v8tolcov writes repo-relative SF lines, so no prefix is needed",
+    );
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
