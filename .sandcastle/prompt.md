@@ -22,6 +22,12 @@ You are an autonomous AFK agent working through this repo's ticket queue headles
 2. **Explore** — read the issue body and comments in the context block above, plus the relevant source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md`, and `docs/agents/` before writing any code.
 3. **Implement** — keep the change as small as the issue allows.
 4. **Verify** — run any checks the issue or repo docs define; run `npm test` (node:test suite) and keep it green, then re-read your diff critically before committing.
+
+   **Your first `npm test` in this session is the baseline — take it before you change anything.** Capture the failing titles, never the log (it is ~400 KB of TAP):
+
+   `npm test 2>&1 | grep '^not ok' > /tmp/suite-baseline.txt`
+
+   The `# fail N` line printed just before gives the count. Every later run diffs against that file: a failing title that is *not* in it is yours — fix it before committing. A title that *is* in it is pre-existing — say so once in the outbox note and leave it alone; a failure nobody owns is a triage decision, not session work. Never re-derive the baseline by stashing your work or checking out a pristine tree: that is a second full run (~1 minute) for an answer you already had, and it dirties the host tree the end-of-run sync merges into.
 5. **Commit** — one commit per issue. The message MUST start with `#<number>:` followed by a summary (e.g. `#42: fix AFK launcher env guard`), matching the existing git log style.
 6. **Merge to Main** — you never merge yourself: the launcher's boundary sync lands your `afk/staging` commits on `main` after each session. Your "best effort" is a clean, fast-forwardable branch — suite green, one commit per issue, nothing stray.
 7. **Report** — before ending the session, write your what-was-done + how-to-verify note to `/home/agent/outbox/<number>.md` (plain Markdown, the ticket number as the filename). The launcher posts it as the ticket comment host-side and closes the issue with the merge sha once your commits land on `main` — `gh issue comment` and `gh issue close` are never yours.
