@@ -1,6 +1,6 @@
 # ADR-0040: the report runs untraced by default; the bash line table rides `--trace`
 
-**Status:** Accepted · 2026-11-09 · supersedes ADR-0038's tracing default (the V8 half stands unchanged) · lands `bin/report.sh --trace`, the report's untraced default and the report fixtures' two-tier pins · resolves #506 (epic #475) · relates ADR-0038 (V8 coverage with child attribution), ADR-0039 (the summary never advertises an unwritten artifact), ADR-0016 (rationale lives here, not in code)
+**Status:** Accepted · 2026-11-09 · **ingest amended by #512: the traced run's bash lcov is ingested beside the V8 lcov (one `coverage add` call, the report owns index init), so `--trace` now measures shell for the health basis too — the untraced default and the two-tier invocation here stand unchanged** · supersedes ADR-0038's tracing default (the V8 half stands unchanged) · lands `bin/report.sh --trace`, the report's untraced default and the report fixtures' two-tier pins · resolves #506 (epic #475) · relates ADR-0038 (V8 coverage with child attribution), ADR-0039 (the summary never advertises an unwritten artifact), ADR-0016 (rationale lives here, not in code)
 
 ## Context
 

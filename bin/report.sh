@@ -17,11 +17,14 @@ One execution writes both of this repo's reports into .scratch/reports/<UTC stam
                              spawned children); the bash line tracer runs only
                              with --trace
            coverage/         js-lcov.info + js-coverage-summary.txt are the measured
-                             .mjs lines; --trace adds coverage/summary.txt, the bash
-                             line-coverage table
+                             .mjs lines; --trace adds coverage/summary.txt (the bash
+                             line-coverage table) and bashcov-lcov.info (the same
+                             lines as lcov, ingested beside js-lcov.info)
   health   code-health.md    repowise per-file scores and findings recomputed over
-                             the working tree (health --recompute --format md); a
-                             fresh clone needs no index; js-lcov.info ingested first
+                             the working tree (health --recompute --format md); the
+                             report runs repowise init (no editor setup) before the
+                             ingest when .repowise/config.yaml is absent, then
+                             ingests every capture it finds
            health-gate.md    this change's findings against REPORT_BASE
            complexity.txt    npm run complexity (the A1-A4 graph baseline)
 
@@ -217,16 +220,37 @@ report_complexity() {
 }
 
 report_coverage_basis() {
-  local rw
+  local rw rc
+  local -a files=()
   rw="$(report_find_repowise)"
-  if [ ! -f "$OUT/coverage/js-lcov.info" ]; then
-    REPORT_BASIS="estimated — no JS/TS line coverage was ingested for this report; the untested column is pairing-based reach (the suites spawn child processes and run temp-dir copies, which import-graph pairing cannot see), not a coverage measurement"
+  [ -f "$OUT/coverage/js-lcov.info" ] && files+=("$OUT/coverage/js-lcov.info")
+  [ -f "$OUT/coverage/bashcov-lcov.info" ] && files+=("$OUT/coverage/bashcov-lcov.info")
+  if [ "${#files[@]}" -eq 0 ]; then
+    REPORT_BASIS="estimated — no JS/TS or shell line coverage was ingested for this report; the untested column is pairing-based reach (the suites spawn child processes and run temp-dir copies, which import-graph pairing cannot see), not a coverage measurement"
   elif [ -z "$rw" ]; then
-    REPORT_BASIS="measured capture, unconsumed — coverage/js-lcov.info exists (this report's suite run) but repowise is missing, so the scores below were not recomputed against it"
-  elif "$rw" coverage add "$OUT/coverage/js-lcov.info" >"$OUT/coverage-ingest.log" 2>&1; then
-    REPORT_BASIS="measured — coverage/js-lcov.info (this report's suite run, V8 line coverage including spawned child processes) was ingested before scoring; for .mjs files the untested column is a coverage measurement"
+    REPORT_BASIS="measured capture, unconsumed — coverage capture exists (this report's suite run) but repowise is missing, so the scores below were not recomputed against it"
   else
-    REPORT_BASIS="estimated — the measured capture (coverage/js-lcov.info) could not be ingested (coverage-ingest.log; ingest needs repowise init to have run on this host — a one-time prerequisite, rerun the report after it)"
+    : >"$OUT/coverage-ingest.log"
+    if [ ! -f "$ROOT/.repowise/config.yaml" ]; then
+      "$rw" init --no-editor-setup >>"$OUT/coverage-ingest.log" 2>&1
+    fi
+    if "$rw" coverage add "${files[@]}" >>"$OUT/coverage-ingest.log" 2>&1; then
+      case "${files[*]}" in
+        *"bashcov-lcov.info"*)
+          if [ "${#files[@]}" -eq 2 ]; then
+            REPORT_BASIS="measured — coverage/js-lcov.info (V8 line coverage including spawned child processes) and coverage/bashcov-lcov.info (the bash tracer's candidate lines) were ingested before scoring; for .mjs and shell (bin/*.sh) files the untested column is a coverage measurement"
+          else
+            REPORT_BASIS="measured — coverage/bashcov-lcov.info (the bash tracer's candidate lines) was ingested before scoring; for shell (bin/*.sh) files the untested column is a coverage measurement"
+          fi
+          ;;
+        *)
+          REPORT_BASIS="measured — coverage/js-lcov.info (this report's suite run, V8 line coverage including spawned child processes) was ingested before scoring; for .mjs files the untested column is a coverage measurement"
+          ;;
+      esac
+    else
+      rc=$?
+      REPORT_BASIS="estimated — the measured capture (coverage/) could not be ingested (repowise coverage add exited $rc — coverage-ingest.log; init runs automatically when .repowise/config.yaml is absent, so rerun the report if this persists)"
+    fi
   fi
 }
 report_step_health() {
@@ -307,10 +331,13 @@ report_coverage_artifact() {
     c="not produced: summary.txt (the bash table — pass --trace to measure it)"
   fi
   [ -f "$OUT/coverage/js-lcov.info" ] || c="$c${c:+; }not produced: js-lcov.info (the measured .mjs lines — no capture was converted)"
+  if [ "$REPORT_TRACE" -eq 1 ]; then
+    [ -f "$OUT/coverage/bashcov-lcov.info" ] || c="$c${c:+; }not produced: bashcov-lcov.info (the measured shell lines — the tracer wrote none)"
+  fi
   if [ -n "$c" ]; then
     printf '%s\n' "- \`coverage/\` — per-file coverage tree; $c"
   else
-    printf '%s\n' "- \`coverage/\` — per-file coverage tree (summary.txt is the bash table, js-lcov.info the measured .mjs lines)"
+    printf '%s\n' "- \`coverage/\` — per-file coverage tree (summary.txt is the bash table, js-lcov.info the measured .mjs lines, bashcov-lcov.info the measured shell lines)"
   fi
 }
 

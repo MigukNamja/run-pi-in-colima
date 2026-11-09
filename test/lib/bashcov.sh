@@ -29,7 +29,9 @@ REAL_BASH="$(bashcov_select_bash ${CANDIDATES[@]+"${CANDIDATES[@]}"})" || REAL_B
 TRACE_DIR="$OUT/trace"
 LINES_DIR="$OUT/lines"
 SUMMARY="$OUT/summary.txt"
+LCOV="$OUT/bashcov-lcov.info"
 rm -rf "$TRACE_DIR" "$LINES_DIR"
+rm -f "$LCOV"
 mkdir -p "$TRACE_DIR" "$LINES_DIR" "$OUT"
 
 TRACERC="$OUT/tracerc"
@@ -131,8 +133,9 @@ while IFS= read -r rel; do
   cov="$(awk -v F="$rel" '
     $1 == F { covered[$2] = 1 } END { n = 0; for (l in covered) n++; print n }
   ' "$NORM_PAIRS")"
-  all="$(awk -v F="$rel" -v Q="'" '
-    # heredoc body delimiter for the <<WORD that opens on this line
+  CAND="$TRACE_DIR/cand.tmp"
+  HITS="$TRACE_DIR/hits.tmp"
+  awk -v Q="'" '
     function hd_delim(s,   p, rest, ch, closeq, d) {
       p = index(s, "<<")
       if (p == 0) return ""
@@ -161,15 +164,15 @@ while IFS= read -r rel; do
       }
       d = hd_delim(s)
       if (d != "") {
-        # the body starts after this line unless the delimiter terminates it
         if (s != d && s != d";") { inhd = 1; hdend = d; next }
       }
       if (prevcont) { prevcont = (line ~ /\\$/); next }
       prevcont = (line ~ /\\$/)
-      total++
+      print NR
     }
-    END { print total + 0 }
-  ' "$ROOT/$rel")"
+  ' "$ROOT/$rel" | sort -n >"$CAND"
+  all="$(awk 'END { print NR }' "$CAND")"
+  lcov_all="$all"
   pct="0.0"
   if [[ "$all" -gt 0 ]]; then
     # heredoc-opening lines execute but are not counted as candidates — cap
@@ -182,6 +185,15 @@ while IFS= read -r rel; do
   # executed-line sets, for diffing/debugging (artifact alongside the table)
   relsafe="${rel//\//_}"
   awk -v F="$rel" '$1 == F { print $2 }' "$NORM_PAIRS" | sort -n >"$LINES_DIR/$relsafe.lines"
+  if [[ "$all" -gt 0 ]]; then
+    awk -v F="$rel" '$1 == F { print $2 }' "$NORM_PAIRS" | sort -nu >"$HITS"
+    {
+      printf 'SF:%s\n' "$rel"
+      awk 'NR==FNR { cands[++n] = $1; next } { h[$1] = 1 } END { for (i = 1; i <= n; i++) { hit = (cands[i] in h) ? 1 : 0; if (hit) lh++; printf "DA:%d,%d\n", cands[i], hit } printf "LH:%d\n", lh + 0 }' "$CAND" "$HITS"
+      printf 'LF:%s\n' "$lcov_all"
+      printf 'end_of_record\n'
+    } >>"$LCOV"
+  fi
   TOTAL_COV=$((TOTAL_COV + cov)); TOTAL_ALL=$((TOTAL_ALL + all))
 done <"$TRACE_DIR/measured.tmp"
 
@@ -193,7 +205,9 @@ TP="100.0"
   printf 'percentages are a lower bound on executed candidate lines (multi-line\n'
   printf 'strings cannot trace); the per-module answers are the coverage map\n'
   printf '(test/libcoveragemap.test.mjs), not this table.\n'
-  printf 'suite exit status: %s\n\n' "$STATUS"
+  printf 'suite exit status: %s\n' "$STATUS"
+  printf 'lcov written: %s (SF paths are repo-relative; candidates only — the\n'
+  printf 'same candidate model as the table, so LF is the table total)\n\n' "${LCOV#"$OUT"/}"
   printf '%-46s %13s %8s\n' 'file' 'covered/total' 'pct'
   cat "$TABLE"
   printf '%-46s %6s/%-5s %6s%%\n' 'TOTAL' "$TOTAL_COV" "$TOTAL_ALL" "$TP"

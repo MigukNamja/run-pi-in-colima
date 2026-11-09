@@ -58,6 +58,26 @@ __GHFETCH_PRINTF_ARGS__
     GL_ACTUAL="$(/usr/local/bin/gitleaks version 2>&1)"; \
     case "$GL_ACTUAL" in *"${GL_VERSION}"*) ;; *) echo "gitleaks version mismatch: expected ${GL_VERSION}, got ${GL_ACTUAL}" >&2; exit 1 ;; esac
 
+RUN set -e; \
+    case "$(uname -m)" in \
+      x86_64|aarch64|arm64) ;; \
+      *) echo "unsupported architecture for the repowise install: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    RW_VERSION=0.60.1; \
+    apt-get update && apt-get install -y python3-dev python3-venv gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*; \
+    mkdir -p /opt/tree-sitter-headers/tree_sitter; \
+    curl -fsSL -o /opt/tree-sitter-headers/tree_sitter/parser.h \
+      https://raw.githubusercontent.com/tree-sitter/tree-sitter/v0.24.7/lib/src/parser.h; \
+    printf '%s  %s\n' a1f6ef161fbaf48a0e10fca90ef5290a062462b307b3898aa562993853b9f80a \
+      /opt/tree-sitter-headers/tree_sitter/parser.h | sha256sum -c -; \
+    python3 -m venv /opt/repowise; \
+    CPATH=/opt/tree-sitter-headers /opt/repowise/bin/pip install --quiet --no-cache-dir --disable-pip-version-check "repowise==${RW_VERSION}"; \
+    rm -rf /opt/tree-sitter-headers; \
+    ln -s /opt/repowise/bin/repowise /usr/local/bin/repowise; \
+    RW_ACTUAL="$(repowise --version 2>&1)"; \
+    case "$RW_ACTUAL" in *"version ${RW_VERSION}"*) ;; *) echo "repowise version mismatch: expected ${RW_VERSION}, got ${RW_ACTUAL}" >&2; exit 1 ;; esac
+
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
 

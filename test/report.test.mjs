@@ -23,13 +23,20 @@ function fixture(opts = {}) {
     bin,
     "repowise",
     [
+      'printf "%s\\n" "$*" >> "$(dirname "$0")/repowise-calls.txt"',
       'if [ "${1:-}" = "coverage" ]; then',
-      '  printf "%s\\n" "$*" > "$(dirname "$0")/coverage-args.txt"',
-      '  if [ "${2:-}" = "add" ] && [ "$#" -eq 3 ] && [ -f "${3:-}" ] && case "${3:-}" in */coverage/js-lcov.info) true ;; *) false ;; esac; then',
-      '    exit "${FAKE_COVERAGE_RC:-0}"',
-      "  fi",
-      '  printf "coverage add refused argv (%s): one existing coverage/js-lcov.info path, nothing else\\n" "$*" >&2',
+      '  if [ "${2:-}" = "add" ] && [ "$#" -ge 3 ]; then',
+      '    ok=1',
+      '    for p in "${@:3}"; do',
+      '      case "$p" in */coverage/js-lcov.info|*/coverage/bashcov-lcov.info) [ -f "$p" ] || ok=0 ;; *) ok=0 ;; esac',
+      '    done',
+      '    [ "$ok" -eq 1 ] && exit "${FAKE_COVERAGE_RC:-0}"',
+      '  fi',
+      '  printf "coverage add refused argv (%s): only existing coverage/js-lcov.info and coverage/bashcov-lcov.info paths, nothing else\\n" "$*" >&2',
       '  exit 64',
+      "fi",
+      'if [ "${1:-}" = "init" ]; then',
+      '  exit "${FAKE_INIT_RC:-0}"',
       "fi",
       'if [ "${1:-}" = "health" ] && [ "${2:-}" = "check" ]; then',
       '  printf "%s\\n" "# gate — ${3:-}"',
@@ -112,7 +119,7 @@ function fixture(opts = {}) {
       'mkdir -p "$out/lines"',
       ...(opts.table === false
         ? []
-        : ['printf "%s\\n" "TOTAL 3/4 75.0%" >"$out/summary.txt"', 'printf "%s\\n" "1" >"$out/lines/bin_report.sh.lines"']),
+        : ['printf "%s\\n" "TOTAL 3/4 75.0%" >"$out/summary.txt"', 'printf "%s\\n" "1" >"$out/lines/bin_report.sh.lines"', 'printf "SF:bin/report.sh\\nDA:1,1\\nLF:1\\nLH:1\\nend_of_record\\n" >"$out/bashcov-lcov.info"']),
       '"$@"',
     ].join("\n"),
   );
@@ -169,11 +176,17 @@ test("#423 one execution writes both reports and every artifact the summary name
     assert.match(lcov, /DA:1,1/, "the fixture's exercised lines are recorded as hit");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /# scores --recompute/, "the scores are recomputed over the working tree, so no prior index is needed");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /coverage basis: measured/, "the scores' header names the ingested coverage");
+    const calls = readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8").trim().split("\n");
+    const add = calls.find((c) => c.startsWith("coverage add "));
     assert.match(
-      readFileSync(join(f.dir, "bin", "coverage-args.txt"), "utf8"),
-      /^coverage add \S+\/coverage\/js-lcov\.info\n$/,
-      "the ingest call is the bare report path — every positional is a report file to the real CLI, so the PATH=<root> form (#510) matched no file and the capture was never ingested",
+      add,
+      /^coverage add \S+\/coverage\/js-lcov\.info \S+\/coverage\/bashcov-lcov\.info$/,
+      "the traced run ingests both captures in one call — every positional is a report file to the real CLI, so the PATH=<root> form (#510) matched no file and the capture was never ingested",
     );
+    const initAt = calls.findIndex((c) => c.startsWith("init "));
+    if (initAt !== -1) {
+      assert.ok(initAt < calls.indexOf(add), "init (when the index marker is absent on this host) precedes the ingest");
+    }
     assert.match(readFileSync(join(out, "health-gate.md"), "utf8"), /# gate — HEAD\.\.\.HEAD/, "the gate names the range it judged");
     assert.match(readFileSync(join(out, "tests.log"), "utf8"), /# pass 3/, "the TAP log is the suite's own output");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
@@ -284,7 +297,7 @@ test("#423 --only narrows the run to the named report", () => {
   }
 });
 
-test("#476 a run whose tracer captures no V8 data skips js coverage and labels the health basis estimated", () => {
+test("#512 a traced run with no V8 data still measures the shell — the basis is measured for shell, and js coverage skips", () => {
   const f = fixture({ v8: false });
   try {
     const out = join(f.dir, "reports");
@@ -293,8 +306,8 @@ test("#476 a run whose tracer captures no V8 data skips js coverage and labels t
     assert.match(r.stdout, /SKIP js coverage — no V8 coverage was captured/);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
     assert.match(summary, /5 passed, 0 failed, 1 skipped/);
-    assert.match(summary, /coverage basis: estimated — no JS\/TS line coverage was ingested/, "the health report is named as pairing-based reach, not a measurement");
-    assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: no coverage input — code-health\.md/, "the verdict line carries the estimated marker, never an unqualified PASS");
+    assert.match(summary, /coverage basis: measured — coverage\/bashcov-lcov\.info \(the bash tracer's candidate lines\) was ingested before scoring; for shell \(bin\/\*\.sh\) files the untested column is a coverage measurement/, "the shell capture alone makes the basis measured for shell — the ticket's reason to ingest it");
+    assert.match(summary, /- \*\*PASS\*\* `code health` — code-health\.md/, "the verdict stays unqualified on a measured input");
     assert.ok(!existsSync(join(out, "coverage", "js-lcov.info")), "no lcov is fabricated without a capture");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
@@ -309,32 +322,98 @@ test("#476 a failed ingest falls back to the estimated basis and names the log",
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /PASS js coverage/, "the conversion itself still passed");
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
-    assert.match(summary, /coverage basis: estimated — the measured capture \(coverage\/js-lcov\.info\) could not be ingested/);
+    assert.match(summary, /coverage basis: estimated — the measured capture \(coverage\/\) could not be ingested/);
     assert.match(summary, /coverage-ingest\.log/);
-    assert.match(summary, /ingest needs repowise init/, "the fallback states the confirmed one-time prerequisite (an uninitialized index crashes ingest), never '(may not have run)'");
+    assert.match(summary, /repowise coverage add exited 1/, "the fallback names the failing command and its exit, never '(may not have run)'");
+    assert.match(summary, /init runs automatically when \.repowise\/config\.yaml is absent/, "the fallback names the init prerequisite the report itself now satisfies");
     assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: the coverage capture was not ingested — code-health\.md/, "the ingest failure is named on the verdict line, not only in the basis section");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
 });
 
-test("#510 the repowise stub is an argv contract: it refuses the PATH= ingest call and accepts only the bare report path", () => {
+test("#512 the repowise stub is an argv contract: it refuses anything but the existing report paths, one or both", () => {
   const f = fixture();
   try {
     const lcov = join(f.dir, "coverage", "js-lcov.info");
+    const blcov = join(f.dir, "coverage", "bashcov-lcov.info");
     mkdirSync(join(f.dir, "coverage"));
     writeFileSync(lcov, "TN:js\nSF:afk-run/src/afkqueue.mjs\nDA:1,1\nLF:1\nLH:1\nend_of_record\n");
+    writeFileSync(blcov, "TN:bash\nSF:bin/report.sh\nDA:1,1\nLF:1\nLH:1\nend_of_record\n");
     const refused = spawnSync(f.repowise, ["coverage", "add", lcov, `PATH=${f.dir}`], { encoding: "utf8" });
     assert.equal(refused.status, 64, "the PATH=<root> positional is a report path to repowise 0.60.1 and matches no file — the stub must refuse it, never exit 0 on argv shape");
     assert.match(refused.stderr, /coverage add refused argv/, "the refusal says what it refused, so a fallback basis is diagnosable from the log");
-    assert.match(readFileSync(join(f.dir, "bin", "coverage-args.txt"), "utf8"), /PATH=/, "the refused argv is recorded before the refusal");
+    assert.match(readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8"), /PATH=/, "the refused argv is recorded before the refusal");
     const accepted = spawnSync(f.repowise, ["coverage", "add", lcov], { encoding: "utf8" });
     assert.equal(accepted.status, 0, accepted.stderr);
+    const acceptedBoth = spawnSync(f.repowise, ["coverage", "add", blcov, lcov], { encoding: "utf8" });
+    assert.equal(acceptedBoth.status, 0, acceptedBoth.stderr);
     assert.match(
-      readFileSync(join(f.dir, "bin", "coverage-args.txt"), "utf8"),
-      /^coverage add \S+coverage\/js-lcov\.info\n$/,
-      "the accepted argv is the bare report path — v8tolcov writes repo-relative SF lines, so no prefix is needed",
+      readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8"),
+      /^coverage add \S+coverage\/bashcov-lcov\.info \S+coverage\/js-lcov\.info\n$/m,
+      "both captures ride one call in either order — that is the form report.sh issues on a traced run",
     );
+    const missing = spawnSync(f.repowise, ["coverage", "add", join(f.dir, "coverage", "absent.info")], { encoding: "utf8" });
+    assert.equal(missing.status, 64, "a path matching no file is refused (#510: the missing-file case must stay loud)");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+function gitFixture(opts = {}) {
+  const f = fixture(opts);
+  const id = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  spawnSync("git", ["init", "-q", f.dir], { encoding: "utf8" });
+  mkdirSync(join(f.dir, "afk-run", "src"), { recursive: true });
+  writeFileSync(join(f.dir, "afk-run", "src", "afkqueue.mjs"), "export const q = 1;\n");
+  f.v8tolcov = join(f.dir, "bin", "v8tolcov.mjs");
+  writeFileSync(
+    f.v8tolcov,
+    [
+      'import { mkdirSync, writeFileSync } from "node:fs";',
+      'const i = process.argv.indexOf("--out");',
+      'const out = i !== -1 ? process.argv[i + 1] : ".";',
+      'mkdirSync(out, { recursive: true });',
+      'writeFileSync(out + "/js-lcov.info", "TN:js\\nSF:afk-run/src/afkqueue.mjs\\nDA:1,1\\nLF:1\\nLH:1\\nend_of_record\\n");',
+      'writeFileSync(out + "/js-summary.txt", "1 file, 1 line, 100%\\n");',
+    ].join("\n") + "\n",
+  );
+  spawnSync("git", ["-C", f.dir, "commit", "--allow-empty", "-q", "-m", "fixture"], { env: { ...process.env, ...id } });
+  return f;
+}
+
+test("#512 the report initializes the index itself when .repowise/config.yaml is absent — init first, then one ingest with both captures", () => {
+  const f = gitFixture();
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--trace", "--out", out], { ...green(f), REPORT_V8TOLCOV: f.v8tolcov }, f.dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8").trim().split("\n");
+    assert.equal(calls[0], "init --no-editor-setup", "init runs first — ingest needs an index, and the report owns the prerequisite (no editor files: --no-editor-setup)");
+    assert.equal(
+      calls[1],
+      calls[1].match(/^coverage add \S+coverage\/js-lcov\.info \S+coverage\/bashcov-lcov\.info$/)?.[0],
+      "then one ingest carrying both captures",
+    );
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /coverage basis: measured — coverage\/js-lcov\.info \(V8 line coverage including spawned child processes\) and coverage\/bashcov-lcov\.info \(the bash tracer's candidate lines\) were ingested before scoring/);
+    assert.match(summary, /for \.mjs and shell \(bin\/\*\.sh\) files the untested column is a coverage measurement/, "the basis names both measured languages — the wording this ticket exists to land");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#512 a report on an already-initialized index never calls init", () => {
+  const f = gitFixture();
+  mkdirSync(join(f.dir, ".repowise"));
+  writeFileSync(join(f.dir, ".repowise", "config.yaml"), "present: true\n");
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--trace", "--out", out], { ...green(f), REPORT_V8TOLCOV: f.v8tolcov }, f.dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8").trim().split("\n");
+    assert.ok(!calls.some((c) => c.startsWith("init ")), "the marker short-circuits init — no redundant index build per run");
+    assert.ok(calls.some((c) => c.startsWith("coverage add ")), "the ingest still runs");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
@@ -347,7 +426,7 @@ test("#476 --only health on a report without a capture keeps the estimated basis
     const r = run(["--only", "health", "--out", out], green(f));
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
-    assert.match(summary, /coverage basis: estimated — no JS\/TS line coverage was ingested/);
+    assert.match(summary, /coverage basis: estimated — no JS\/TS or shell line coverage was ingested/);
     assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: no coverage input/, "the health-only run carries the same estimated marker");
     assert.match(readFileSync(join(out, "code-health.md"), "utf8"), /coverage basis: estimated/);
     assert.ok(!existsSync(join(out, "coverage-ingest.log")), "nothing was ingested — there was nothing to ingest");

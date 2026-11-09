@@ -61,6 +61,11 @@ image_build_maybe_forced() {
   if [[ "${2:-0}" -eq 1 ]]; then image_build_forced "$1" "${3:-}"; else image_build "$1" "${3:-}"; fi
 }
 
+repowise_ci_pin() {
+  sed -nE 's/^[[:space:]]*REPOWISE_VERSION:[[:space:]]*"([^"]+)".*/\1/p' \
+    "$IMAGEBUILD_DIR/../../.github/workflows/quality-gate.yml" | head -n 1
+}
+
 image_smoke_afk() {
   local img="$1"
   printf '==> Smoke test: gh + perms + entrypoint + git credential inside %s ...\n' "$img"
@@ -76,6 +81,19 @@ image_smoke_afk() {
     git config --system --get-regexp "^url\\..*insteadof$" | grep -q "https://github.com/" || exit 5
   ' || { printf 'ERROR: smoke test failed in %s (gh=2, perms=3, entrypoint=4, git credential=5, gitleaks=6) — inspect: docker run --rm --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
   printf '==> smoke test passed (gh present, gitleaks pinned version present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired).\n'
+  local rw_pin
+  rw_pin="$(repowise_ci_pin)" \
+    || { printf 'ERROR: cannot read REPOWISE_VERSION from the quality-gate workflow — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
+  [[ -n "$rw_pin" ]] \
+    || { printf 'ERROR: REPOWISE_VERSION not found in the quality-gate workflow — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
+  printf '==> Smoke test: repowise pinned version + offline init inside %s (--network none) ...\n' "$img"
+  docker run --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REPOWISE_EXPECT="$rw_pin" -e DO_NOT_TRACK=1 "$img" -c '
+    case "$(repowise --version 2>&1)" in *"version $REPOWISE_EXPECT"*) ;; *) exit 6 ;; esac
+    d="$(mktemp -d)" && cd "$d" && git init -q . || exit 8
+    repowise init >/dev/null 2>&1 || exit 8
+    test -f .repowise/config.yaml || exit 8
+  ' || { printf 'ERROR: repowise smoke failed in %s (version mismatch=6, offline init=8) — inspect: docker run --rm --network none --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
+  printf '==> repowise smoke passed (pinned repowise on PATH, init builds its index with no network).\n'
 }
 
 image_ensure() {
