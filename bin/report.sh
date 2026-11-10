@@ -26,7 +26,9 @@ One execution writes both of this repo's reports into .scratch/reports/<UTC stam
                              vendored (vito/front-end/) and rendered-mirror scopes;
                              repowise init (no editor setup) runs first when
                              .repowise/config.yaml is absent, then every capture
-                             found is ingested
+                             found is ingested; a refused ingest re-inits the
+                             index once and retries before the basis falls back
+                             to estimated
            health-gate.md    this change's findings against REPORT_BASE
            complexity.txt    npm run complexity (the A1-A4 graph baseline)
 
@@ -263,7 +265,15 @@ report_coverage_basis() {
     if [ ! -f "$ROOT/.repowise/config.yaml" ]; then
       "$rw" init --no-editor-setup >>"$OUT/coverage-ingest.log" 2>&1
     fi
-    if "$rw" coverage add "${files[@]}" >>"$OUT/coverage-ingest.log" 2>&1; then
+    "$rw" coverage add "${files[@]}" >>"$OUT/coverage-ingest.log" 2>&1
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      printf '%s\n' "coverage add exited $rc — .repowise/config.yaml present does not mean the index exists or knows this worktree; running 'repowise init --no-editor-setup' once and retrying the same ingest" >>"$OUT/coverage-ingest.log"
+      "$rw" init --no-editor-setup >>"$OUT/coverage-ingest.log" 2>&1
+      "$rw" coverage add "${files[@]}" >>"$OUT/coverage-ingest.log" 2>&1
+      rc=$?
+    fi
+    if [ "$rc" -eq 0 ]; then
       case "${files[*]}" in
         *"bashcov-lcov.info"*)
           if [ "${#files[@]}" -eq 2 ]; then
@@ -277,8 +287,7 @@ report_coverage_basis() {
           ;;
       esac
     else
-      rc=$?
-      REPORT_BASIS="estimated — the measured capture (coverage/) could not be ingested (repowise coverage add exited $rc — coverage-ingest.log; init runs automatically when .repowise/config.yaml is absent, so rerun the report if this persists)"
+      REPORT_BASIS="estimated — the measured capture (coverage/) could not be ingested (repowise coverage add exited $rc even after one 'repowise init --no-editor-setup' re-init and retry — coverage-ingest.log)"
     fi
   fi
 }

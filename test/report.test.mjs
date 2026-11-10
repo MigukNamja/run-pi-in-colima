@@ -30,7 +30,16 @@ function fixture(opts = {}) {
       '    for p in "${@:3}"; do',
       '      case "$p" in */coverage/js-lcov.info|*/coverage/bashcov-lcov.info) [ -f "$p" ] || ok=0 ;; *) ok=0 ;; esac',
       '    done',
-      '    [ "$ok" -eq 1 ] && exit "${FAKE_COVERAGE_RC:-0}"',
+      '    if [ "$ok" -eq 1 ]; then',
+      '      n="$(cat "$(dirname "$0")/add-count.txt" 2>/dev/null || printf 0)"',
+      '      n=$((n + 1))',
+      '      printf "%s\\n" "$n" > "$(dirname "$0")/add-count.txt"',
+      '      if [ "${FAKE_COVERAGE_REFUSES_ONCE:-0}" = "1" ] && [ "$n" -eq 1 ]; then',
+      '        printf "No index yet. Run repowise init once before adding coverage.\\n" >&2',
+      '        exit 1',
+      '      fi',
+      '      exit "${FAKE_COVERAGE_RC:-0}"',
+      '    fi',
       '  fi',
       '  printf "coverage add refused argv (%s): only existing coverage/js-lcov.info and coverage/bashcov-lcov.info paths, nothing else\\n" "$*" >&2',
       '  exit 64',
@@ -329,8 +338,9 @@ test("#476 a failed ingest falls back to the estimated basis and names the log",
     assert.match(summary, /coverage basis: estimated — the measured capture \(coverage\/\) could not be ingested/);
     assert.match(summary, /coverage-ingest\.log/);
     assert.match(summary, /repowise coverage add exited 1/, "the fallback names the failing command and its exit, never '(may not have run)'");
-    assert.match(summary, /init runs automatically when \.repowise\/config\.yaml is absent/, "the fallback names the init prerequisite the report itself now satisfies");
+    assert.match(summary, /even after one 'repowise init --no-editor-setup' re-init and retry/, "the fallback says the report already re-inited and retried — a persisting failure is a broken ingest, not a missing prerequisite a rerun would fix");
     assert.match(summary, /- \*\*PASS\*\* `code health` — estimated: the coverage capture was not ingested — code-health\.md/, "the ingest failure is named on the verdict line, not only in the basis section");
+    assert.match(readFileSync(join(out, "coverage-ingest.log"), "utf8"), /coverage add exited 1 — .*running 'repowise init --no-editor-setup' once and retrying/, "the log records the refusal, the re-init it triggered and why");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
@@ -437,6 +447,31 @@ test("#512 a report on an already-initialized index never calls init", () => {
     const calls = readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8").trim().split("\n");
     assert.ok(!calls.some((c) => c.startsWith("init ")), "the marker short-circuits init — no redundant index build per run");
     assert.ok(calls.some((c) => c.startsWith("coverage add ")), "the ingest still runs");
+  } finally {
+    rmSync(f.dir, { recursive: true, force: true });
+  }
+});
+
+test("#526 a present .repowise/config.yaml does not keep a refused ingest down: the run re-inits once, retries the identical argv and lands measured", () => {
+  const f = gitFixture();
+  mkdirSync(join(f.dir, ".repowise"));
+  writeFileSync(join(f.dir, ".repowise", "config.yaml"), "present: true\n");
+  try {
+    const out = join(f.dir, "reports");
+    const r = run(["--trace", "--out", out], { ...green(f), REPORT_V8TOLCOV: f.v8tolcov, FAKE_COVERAGE_REFUSES_ONCE: "1" }, f.dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = readFileSync(join(f.dir, "bin", "repowise-calls.txt"), "utf8").trim().split("\n");
+    const adds = calls.map((c, i) => (c.startsWith("coverage add ") ? i : -1)).filter((i) => i !== -1);
+    const initAt = calls.findIndex((c) => c.startsWith("init "));
+    assert.equal(adds.length, 2, "the ingest ran twice — the original and the post-re-init retry");
+    assert.ok(initAt > adds[0] && initAt < adds[1], "init sits between the two ingests — the config.yaml marker still keeps it off the happy path");
+    assert.equal(calls[initAt], "init --no-editor-setup", "the repair is the same no-editor-setup init the absent-config path runs");
+    assert.equal(calls[adds[1]], calls[adds[0]], "the retry carries the identical argv — the refusal was the index, never the capture");
+    const summary = readFileSync(join(out, "SUMMARY.md"), "utf8");
+    assert.match(summary, /coverage basis: measured — coverage\/js-lcov\.info \(V8 line coverage including spawned child processes\) and coverage\/bashcov-lcov\.info/, "one run on an index that refused the first ingest still lands measured");
+    const log = readFileSync(join(out, "coverage-ingest.log"), "utf8");
+    assert.match(log, /coverage add exited 1/, "the log names the refusal and its exit");
+    assert.match(log, /running 'repowise init --no-editor-setup' once and retrying the same ingest/, "the log says a re-init happened and why — a reader can still tell a broken ingest from an absent capture");
   } finally {
     rmSync(f.dir, { recursive: true, force: true });
   }
