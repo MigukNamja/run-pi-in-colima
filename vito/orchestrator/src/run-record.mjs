@@ -44,7 +44,7 @@ export function containerNameForRun(runId) {
   return `vito-${runId}`;
 }
 
-export function createRunRecord({ runId, task, createdAt = new Date().toISOString(), baseBranch = null, baseCommit = null, attachments = [] }) {
+export function createRunRecord({ runId, task, createdAt = new Date().toISOString(), baseBranch = null, baseCommit = null, attachments = [], model = null }) {
   return {
     id: runId,
     status: "queued",
@@ -53,6 +53,7 @@ export function createRunRecord({ runId, task, createdAt = new Date().toISOStrin
     baseBranch,
     baseCommit,
     attachments,
+    model,
     worktree: null,
     container: {
       name: containerNameForRun(runId),

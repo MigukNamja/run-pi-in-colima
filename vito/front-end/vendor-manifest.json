@@ -1443,8 +1443,9 @@
     },
     "src/contract/runs.ts": {
       "upstreamBlob": "13fa43b23e44b1fd650f5d2cd42e67484366c824",
-      "sha256": "88a666c18f0fea962c55bb89c02fb0d5d12307d74ebdc271122e86adcda720a8",
-      "bytes": 68128
+      "sha256": "bb3d7f96d29e8e04cba30c4f4b089786bb20372a5761913f856a9a1bc7607df9",
+      "bytes": 68965,
+      "handEdit": "#520: POST /runs gains the Vito steward's optional baseBranch key, and the ApiRun projection's baseBranch/closedAt/container keys are typed — the facts page reads what the steward answers"
     },
     "src/contract/secrets.ts": {
       "upstreamBlob": "294667d999c47c359a13a3837e4e17bb8459c03d",
@@ -3065,9 +3066,9 @@
     },
     "src/routes/new-task.tsx": {
       "upstreamBlob": "0b149bd046188fcfcc144327daeab069e726d5df",
-      "sha256": "9329f0596e6b1b8a999adc7cfac08b193db47c657d5ee179e38c6b9fedbe78f0",
-      "bytes": 47112,
-      "handEdit": "#517: the /new composer is pi-only — the RunnerPill, its account/model plumbing and the GlobalLink import are removed; the runner is pinned to pi, the start gate reads the live providers/status answer, and taskBody posts runner:\"pi\" with runnerExplicit"
+      "sha256": "7a2e446ffff838c42827cdc6523f46c999ca7b856deb65d78b0aea291d5b1dce",
+      "bytes": 47475,
+      "handEdit": "#517: the /new composer is pi-only — the RunnerPill, its account/model plumbing and the GlobalLink import are removed; the runner is pinned to pi, the start gate reads the live providers/status answer, and taskBody posts runner. #520: a visible note names the controls that only render (skill/workflow picker, variants, scheduling, toggles) so the unwired ones are stated, not silent"
     },
     "src/routes/not-found.tsx": {
       "upstreamBlob": "cd06309a25d2619d22388080e481996b5ac61e2d",
@@ -4256,8 +4257,9 @@
     },
     "src/routes/task-workspace/task-workspace.tsx": {
       "upstreamBlob": "19435c5c4e8b29fbf634a6dfc19308b813fb0538",
-      "sha256": "80ee0ac767fd5fdd2b93ff8e7dc609607342c350b64b06ff2387b6ef51e853f2",
-      "bytes": 37472
+      "sha256": "5d94744ccc606ff30c927c0af57ff77a7152ee6a01c396f050a7c76ec63b1168",
+      "bytes": 6006,
+      "handEdit": "#520: /tasks/:id is converted to the facts-only run page — it polls GET /api/v1/runs/:id (stopping at a terminal status) and renders status/task/model/branch/worktree/container/timestamps/attachment names; every workspace read the steward cannot answer is gone, and view deep links land here"
     },
     "src/routes/task-workspace/terminal-drawer.test.tsx": {
       "upstreamBlob": "c701567661dc1c41358aaad853c3f40a86eea564",
@@ -4495,6 +4497,7 @@
       "src/api/client.ts",
       "src/api/queries.test.tsx",
       "src/api/queries.ts",
+      "src/contract/runs.ts",
       "src/contract/workspace.ts",
       "src/routes/new-task-draft.test.ts",
       "src/routes/new-task-draft.ts",
@@ -4503,9 +4506,10 @@
       "src/routes/new-task-project.test.tsx",
       "src/routes/new-task.test.tsx",
       "src/routes/new-task.tsx",
+      "src/routes/task-workspace/task-workspace.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 13,
+    "handEditCount": 15,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"

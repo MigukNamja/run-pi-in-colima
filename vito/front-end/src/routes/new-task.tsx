@@ -576,6 +576,10 @@ export function NewTaskRoute() {
               autoLand: config.data?.landing === 'auto' && config.data.landingBlocked === null,
             })}
           </p>
+          <p data-slot="vito-unwired-note" className="mx-auto mt-2 max-w-md text-ui text-muted-foreground/80 max-md:text-sm">
+            This cockpit is Vito's: the task text, the model and the attachments reach the run. The skill and
+            workflow picker, variants, scheduling and the toggles below only render — they are not wired yet.
+          </p>
         </header>
 
         {scheduleRecovery && (

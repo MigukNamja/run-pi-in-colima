@@ -14,7 +14,7 @@ const INDEX = JSON.parse(readFileSync(join(REAL_FIXTURES, "index.json"), "utf8")
 const UUID_RUN = "5ed7de85-eb39-4607-b197-ce0db4a7f8a8";
 
 function stubSupervisor() {
-  return { activeRunId: null, dispose: async () => {}, cancel: () => {}, failureFor: () => null, startReadiness: () => ({ ok: true }) };
+  return { activeRunId: null, dispose: async () => {}, cancel: () => {}, failureFor: () => null, startReadiness: () => ({ ok: true }), start: () => "20261109-090909-stub1" };
 }
 
 function makeSteward({ fixturesDir = REAL_FIXTURES, unmatchedLog = null, runsDir = null, supervisor = stubSupervisor() } = {}) {
@@ -224,18 +224,18 @@ test("#516 mutations never read fixtures: POST to a fixture-only path is 501 and
   }
 });
 
-test("#516 POST /api/v1/p/:projectId/runs keeps its honest 400 refusal (until #6)", async () => {
+test("#520 POST /api/v1/p/:projectId/runs starts a run and answers the id; a body without a task still refuses", async () => {
   const steward = makeSteward();
   try {
     const base = await listen(steward);
     const valid = await get(base, "/api/v1/p/workspace/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: "do the thing" }) });
-    assert.equal(valid.status, 400);
-    assert.match(JSON.parse(valid.text).error, /not wired yet \(#6\)/);
+    assert.equal(valid.status, 201);
+    assert.deepEqual(JSON.parse(valid.text), { id: "20261109-090909-stub1" });
+    const unscoped = await get(base, "/api/v1/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: "x" }) });
+    assert.equal(unscoped.status, 201);
     const noTask = await get(base, "/api/v1/p/workspace/runs", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.equal(noTask.status, 400);
     assert.match(JSON.parse(noTask.text).error, /task is required/);
-    const unscoped = await get(base, "/api/v1/runs", { method: "POST" });
-    assert.equal(unscoped.status, 400);
     const garbage = await get(base, "/api/v1/runs", { method: "POST", headers: { "content-type": "application/json" }, body: "not json" });
     assert.equal(garbage.status, 400);
     assert.match(JSON.parse(garbage.text).error, /task is required/);
@@ -286,7 +286,11 @@ test("#516 GET /api/v1/runs/:id projects the run record onto the cockpit shape, 
       createdAt: "2026-11-09T10:10:10.000Z",
       startedAt: "2026-11-09T10:10:11.000Z",
       branch: "vito/20261109-101010-abc123",
-      worktree: { name: "/tmp/vito-worktrees/20261109-101010-abc123" },
+      baseBranch: "main",
+      model: "greenpt/glm-5.3-flash",
+      worktree: "/tmp/vito-worktrees/20261109-101010-abc123",
+      container: { name: "vito-20261109-101010-abc123" },
+      attachments: [{ name: "shot.png", bytes: 3, mediaType: "image/png" }],
     });
     const base = await listen(steward);
     const res = await get(base, `/api/v1/runs/20261109-101010-abc123`);
@@ -298,14 +302,19 @@ test("#516 GET /api/v1/runs/:id projects the run record onto the cockpit shape, 
     assert.equal(body.workflow, "direct");
     assert.equal(body.runner, "pi");
     assert.equal(body.status, "running");
+    assert.equal(body.model, "greenpt/glm-5.3-flash");
+    assert.equal(body.baseBranch, "main");
+    assert.deepEqual(body.container, { name: "vito-20261109-101010-abc123" });
+    assert.deepEqual(body.taskImages, ["shot.png"]);
     assert.equal(body.createdAt, "2026-11-09T10:10:10.000Z");
     assert.equal(body.startedAt, "2026-11-09T10:10:11.000Z");
+    assert.equal(body.closedAt, undefined);
     assert.equal(body.finishedAt, undefined, "an open run has no finishedAt");
     assert.equal(body.tokensUsed, 0);
     assert.equal(body.archived, false);
     assert.equal(body.branch, "vito/20261109-101010-abc123");
     assert.equal(body.worktreePath, "/tmp/vito-worktrees/20261109-101010-abc123");
-    assert.equal(body.error, undefined);
+    assert.equal(body.error, undefined, "an open run carries no error");
     assert.deepEqual(body.steps, []);
     const scoped = await get(base, `/api/v1/p/workspace/runs/20261109-101010-abc123`);
     assert.equal(scoped.status, 200);
@@ -379,7 +388,8 @@ test("#516 the guards fire before the table: a cross-origin mutation is 403, a p
     assert.equal(evil.status, 403);
     assert.match(JSON.parse(evil.text).error, /origin 'http:\/\/evil\.example' is not allowed/);
     const loopback = await get(base, "/api/v1/p/workspace/runs", { method: "POST", headers: { origin: "http://localhost:5173", "content-type": "application/json" }, body: JSON.stringify({ task: "x" }) });
-    assert.equal(loopback.status, 400, "a loopback origin passes the guard and reaches the refusal");
+    assert.equal(loopback.status, 201, "a loopback origin passes the guard and reaches the run start");
+    assert.equal(JSON.parse(loopback.text).id, "20261109-090909-stub1");
   } finally {
     await steward.close();
   }

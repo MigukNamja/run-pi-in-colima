@@ -422,6 +422,7 @@ export async function runSpawn({
       baseBranch: resolvedBase.baseBranch,
       baseCommit: resolvedBase.baseCommit,
       attachments: stagedAttachments,
+      model,
     });
     const recordFile = writeRunRecord(runsDir, record);
     const runDir = join(runsDir, runId);

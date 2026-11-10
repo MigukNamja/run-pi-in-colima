@@ -41,6 +41,7 @@ test("a fresh record is queued and carries creator-owned container identity", ()
   assert.equal(record.exitReason, null);
   assert.equal(record.baseBranch, null);
   assert.equal(record.baseCommit, null);
+  assert.equal(record.model, null);
   assert.deepEqual(record.attachments, []);
   const based = createRunRecord({
     runId: "r2",
@@ -48,9 +49,11 @@ test("a fresh record is queued and carries creator-owned container identity", ()
     baseBranch: "main",
     baseCommit: "abc123",
     attachments: [{ name: "a.png", bytes: 3, mediaType: "image/png" }],
+    model: "greenpt/glm-5.3-flash",
   });
   assert.equal(based.baseBranch, "main");
   assert.equal(based.baseCommit, "abc123");
+  assert.equal(based.model, "greenpt/glm-5.3-flash");
   assert.deepEqual(based.attachments, [{ name: "a.png", bytes: 3, mediaType: "image/png" }]);
 });
 

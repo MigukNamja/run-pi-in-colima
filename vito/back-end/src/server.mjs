@@ -46,6 +46,7 @@ export function createSteward(options = {}) {
     if (ctx.closed) return;
     ctx.closed = true;
     for (const cleanup of [...streams]) cleanup();
+    cockpit.dispose();
     await supervisor.dispose();
     const closed = new Promise((resolveClose) => server.close(resolveClose));
     server.closeAllConnections?.();

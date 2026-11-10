@@ -469,6 +469,12 @@ export type RunRecord = z.infer<typeof runRecordSchema>;
  */
 export const apiRunSchema = runRecordSchema.extend({
   usage: processUsageSchema.optional(),
+  /** Vito-steward extensions to the run detail answer: the ref the run forked from, the
+   *  instant the orchestrator closed the record (`finishedAt`'s own source), and the run
+   *  container's name. cezar never sends these; a Vito run always carries the last two. */
+  baseBranch: z.string().optional(),
+  closedAt: z.string().optional(),
+  container: z.object({ name: z.string() }).optional(),
 });
 export type ApiRun = z.infer<typeof apiRunSchema>;
 
@@ -1231,6 +1237,11 @@ export const createRunInputBaseSchema = z
      *  a dispatch tree, with the user's limits. Omit for an ordinary task. Ignored — the run is
      *  still created — on a server with `capabilities.dispatch` off. */
     dispatch: dispatchIntentSchema.optional(),
+    /** The ref the run forks from, instead of the server checkout's HEAD. The Vito steward's
+     *  `POST /runs` accepts it (it becomes `spawn-one --base`); a client that omits it forks
+     *  from HEAD. The composer sends none: its branch pill reads the captured repo fixture, and
+     *  posting a captured ref as the fork base would fork every run from a stale tree. */
+    baseBranch: z.string().trim().min(1).max(200).optional(),
   });
 
 /** A task may be attachments alone (a pasted screenshot is a brief), but never nothing at all. */

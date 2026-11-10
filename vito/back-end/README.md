@@ -33,6 +33,22 @@ Static surface (prototype page, served from `vito/prototype`): `GET /` →
 `index.html`, `/app.js`, `/lib.mjs`, `/styles.css`; HEAD answers like GET
 without a body; any other method under `/` is 405; any other path is 404.
 
+## Cockpit surface (`/api/v1`)
+
+The same listener also answers the vendored cockpit's `/api/v1` shape
+(`src/cockpit.mjs`), so the React cockpit can run against the real steward:
+
+| Route | Method | Behaviour |
+| --- | --- | --- |
+| `/api/v1/health`, `/api/v1/config`, `/api/v1/providers`, `/api/v1/models` | GET | Live answers: process/runner health, an honest minimal config (`defaultRunner: "pi"`, one run at a time), provider status (pi connected only when the host's `.sandcastle/models.json` exists), and pi's host model catalog. |
+| `/api/v1/p/:projectId/runs` | POST | Start a run: body `{task, model?, baseBranch?, images?, workflow?}` per the cockpit contract → `201 {id, warnings?}`. Unwired-but-harmless keys (variants, scheduling, toggles) start the run without them and say so in `warnings`; unwired-and-refusing ones (runner ≠ `pi`, workflow, steps, multiple variants, dispatch, readOnly, staged upload ids) are a 400 that creates nothing. Inline base64 attachments (≤20, ≤28 MB total) are decoded to a staging dir and passed to the child; 409 maps a live run, 503 a failed orchestrator preflight. |
+| `/api/v1/runs/:id` | GET | Projection of the run's `record.json` (status, task, model, branch, worktree, container, timestamps, attachment names, error when failed); 404 for an unknown id. |
+| `/api/v1/runs/:id/events`, `/api/v1/ws`, telemetry `POST`s | mixed | SSE tail of the run's event log, the cockpit's WebSocket upgrade, and 204-drop telemetry. |
+
+Everything else under `/api/v1` answers from the captured fixtures
+(`COCKPIT_FIXTURE_ALLOWLIST`); an unmatched request is a 404/501 plus a line in
+the unmatched log.
+
 ## Invariants
 
 - Binds `127.0.0.1` only. A request whose `Host` is not `127.0.0.1[:port]` /

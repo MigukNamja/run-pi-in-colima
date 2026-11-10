@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { readRunRecordOr, RunRecordError, titleOf, validRunId } from "./runs.mjs";
 import { DEFAULT_MODEL } from "../../orchestrator/src/default-model.mjs";
+import { safeAttachmentName } from "../../orchestrator/src/attachments.mjs";
 import { isDiscoveryRunner, piModelCatalog, unavailableCatalog } from "./models.mjs";
 
 const API_PREFIX = "/api/v1";
@@ -13,6 +15,36 @@ const RUN_READ_PATTERN = /^\/(?:p\/[^/]+\/)?runs\/([^/]+)$/;
 const TELEMETRY_POST_PATTERN = /^\/telemetry\/(?:page|event|error)$/;
 const SSE_PATTERN = /^\/(?:p\/[^/]+\/)?(?:workspace\/)?(?:events|webhooks\/events)$/;
 const WS_PATH = `${API_PREFIX}/ws`;
+
+const DEFAULT_WORKFLOW = "quick-task";
+const MAX_ATTACHMENTS_PER_MESSAGE = 20;
+const MAX_ATTACHMENTS_TOTAL_BASE64 = 28_000_000;
+const ATTACHMENT_UPLOAD_MISSING = "attachment upload expired — attach the file again";
+const IGNORED_CREATE_KEYS = [
+  "autonomous",
+  "generateFollowups",
+  "worktree",
+  "newBranch",
+  "branch",
+  "agentProfile",
+  "reasoningEffort",
+  "systemPrompt",
+  "todoId",
+];
+const EXTENSION_FOR_MEDIA_TYPE = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+  "application/pdf": "pdf",
+  "text/plain": "txt",
+  "text/markdown": "md",
+  "text/csv": "csv",
+  "application/json": "json",
+  "application/zip": "zip",
+  "text/html": "html",
+};
 
 export const COCKPIT_FIXTURE_ALLOWLIST = [
   "GET_v1_projects.json",
@@ -181,10 +213,115 @@ function answerModels(res, url, ctx) {
   return replyJson(res, 200, piModelCatalog(ctx.config.modelsStorePath));
 }
 
-function runRefusal(taskGiven) {
-  return taskGiven
-    ? { error: "starting runs from the cockpit is not wired yet (#6) — the run was not created" }
-    : { error: 'task is required (POST JSON {"task": "…"})' };
+function runsPostRefusal(body) {
+  if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body)) {
+    return { error: 'task is required (POST JSON {"task": "…"})' };
+  }
+  if (typeof body.task !== "string" || body.task.trim() === "") {
+    return { error: 'task is required (POST JSON {"task": "…"})' };
+  }
+  if (body.runner !== undefined && body.runner !== "pi") {
+    return { error: `runner '${body.runner}' is not wired in the Vito steward — only 'pi' starts a run, so the run was not created` };
+  }
+  if (body.workflow !== undefined && (typeof body.workflow !== "string" || body.workflow !== DEFAULT_WORKFLOW)) {
+    return { error: `workflow '${body.workflow}' is not wired in the Vito steward — only the built-in '${DEFAULT_WORKFLOW}' starts a run, so the run was not created` };
+  }
+  if (body.steps !== undefined) {
+    return { error: "steps (skills) are not wired in the Vito steward — the run was not created" };
+  }
+  if (body.variants !== undefined) {
+    if (!Number.isInteger(body.variants) || body.variants < 1) {
+      return { error: "variants must be a positive integer" };
+    }
+    if (body.variants > 1) {
+      return { error: `variants ${body.variants} is not wired in the Vito steward — one run at a time, so the run was not created` };
+    }
+  }
+  if (body.dispatch != null) {
+    return { error: "dispatch is not wired in the Vito steward — the run was not created" };
+  }
+  if (body.readOnly === true) {
+    return { error: "readOnly (Ask) is not wired in the Vito steward — the run was not created" };
+  }
+  if (body.model !== undefined && (typeof body.model !== "string" || body.model.trim() === "")) {
+    return { error: "model must be a non-empty string when given" };
+  }
+  if (body.baseBranch !== undefined && (typeof body.baseBranch !== "string" || body.baseBranch.trim() === "")) {
+    return { error: "baseBranch must be a non-empty string when given" };
+  }
+  return null;
+}
+
+function decodeAttachments(images, stagingDir) {
+  if (images === undefined) return { paths: [] };
+  if (!Array.isArray(images)) return { error: "images must be a list of attachments" };
+  if (images.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    return { error: `${images.length} attachments exceed the limit of ${MAX_ATTACHMENTS_PER_MESSAGE} per message` };
+  }
+  const taken = new Set(existsSync(stagingDir) ? readdirSync(stagingDir) : []);
+  const paths = [];
+  let totalBase64 = 0;
+  for (const entry of images) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      return { error: "each attachment must be an object" };
+    }
+    if (entry.uploadId !== undefined) {
+      return { error: `${ATTACHMENT_UPLOAD_MISSING} (this steward keeps no staged uploads — send the bytes inline)` };
+    }
+    if (typeof entry.mediaType !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(entry.mediaType)) {
+      return { error: "each attachment needs a mediaType like image/png" };
+    }
+    if (typeof entry.data !== "string" || entry.data.length === 0 || entry.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(entry.data)) {
+      return { error: "each attachment's data must be base64" };
+    }
+    if (entry.name !== undefined && (typeof entry.name !== "string" || entry.name.length > 255)) {
+      return { error: "attachment name must be a string of at most 255 characters" };
+    }
+    totalBase64 += entry.data.length;
+    if (totalBase64 > MAX_ATTACHMENTS_TOTAL_BASE64) {
+      return { error: "attachments too large — the inline base64 crosses the contract's total" };
+    }
+    let name;
+    try {
+      name = entry.name !== undefined ? safeAttachmentName(entry.name) : null;
+    } catch {
+      name = null;
+    }
+    if (!name || name === "." || name === "..") {
+      const ext = EXTENSION_FOR_MEDIA_TYPE[entry.mediaType] ?? "bin";
+      name = `attachment-${paths.length + 1}.${ext}`;
+    }
+    name = uniqueStagingName(name, taken);
+    taken.add(name);
+    let bytes;
+    try {
+      bytes = Buffer.from(entry.data, "base64");
+    } catch {
+      return { error: "each attachment's data must be base64" };
+    }
+    const file = join(stagingDir, name);
+    writeFileSync(file, bytes);
+    paths.push(file);
+  }
+  return { paths };
+}
+
+function uniqueStagingName(name, taken) {
+  if (!taken.has(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let n = 2; ; n++) {
+    const candidate = `${stem}-${n}${ext}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+function removeStaging(dir) {
+  if (!dir) return;
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {}
 }
 
 function projectRun(record) {
@@ -196,14 +333,22 @@ function projectRun(record) {
     runner: "pi",
     status: record.status,
     createdAt: record.createdAt,
-    startedAt: record.startedAt,
     finishedAt: record.closedAt,
     tokensUsed: 0,
     archived: false,
     branch: record.branch,
     steps: [],
   };
-  if (record.worktree?.name) body.worktreePath = record.worktree.name;
+  if (record.model) body.model = record.model;
+  if (record.baseBranch) body.baseBranch = record.baseBranch;
+  if (record.startedAt) body.startedAt = record.startedAt;
+  if (record.closedAt) body.closedAt = record.closedAt;
+  if (typeof record.worktree === "string") body.worktreePath = record.worktree;
+  if (typeof record.container?.name === "string") body.container = { name: record.container.name };
+  const names = (Array.isArray(record.attachments) ? record.attachments : [])
+    .map((a) => (a && typeof a.name === "string" ? a.name : null))
+    .filter((name) => name !== null);
+  if (names.length > 0) body.taskImages = names;
   if (record.status === "failed" && record.exitReason) body.error = record.exitReason;
   return body;
 }
@@ -294,10 +439,32 @@ function logUnmatched(ctx, line) {
   } catch {}
 }
 
-async function answerRunsPost(req, res) {
+async function answerRunsPost(req, res, ctx) {
   const body = await readTaskBody(req);
-  const taskGiven = body !== null && body !== undefined && typeof body === "object" && typeof body.task === "string" && body.task.trim() !== "";
-  return replyJson(res, 400, runRefusal(taskGiven));
+  const refusal = runsPostRefusal(body);
+  if (refusal) return replyJson(res, 400, refusal);
+  const stagingDir = mkdtempSync(join(tmpdir(), "vito-steward-attachments-"));
+  const decoded = decodeAttachments(body.images, stagingDir);
+  if (decoded.error) {
+    removeStaging(stagingDir);
+    return replyJson(res, 400, { error: decoded.error });
+  }
+  const warnings = IGNORED_CREATE_KEYS.filter((key) => body[key] !== undefined && body[key] !== null)
+    .map((key) => `${key} is not wired in the Vito steward — the run started without it`);
+  let id;
+  try {
+    id = ctx.supervisor.start(body.task.trim(), {
+      model: body.model ? body.model.trim() : undefined,
+      base: body.baseBranch ? body.baseBranch.trim() : undefined,
+      attachments: decoded.paths,
+    });
+  } catch (e) {
+    removeStaging(stagingDir);
+    throw e;
+  }
+  removeStaging(ctx.attachmentStaging);
+  ctx.attachmentStaging = stagingDir;
+  return replyJson(res, 201, { id, ...(warnings.length > 0 ? { warnings } : {}) });
 }
 
 function buildRouteTable(fixtureRows) {
@@ -311,7 +478,7 @@ function buildRouteTable(fixtureRows) {
         return m ? { id: decodeURIComponent(m[1]) } : null;
       } },
     ...fixtureRows.map((row) => ({ method: "GET", kind: "fixture", row, match: (path) => (path === row.path ? {} : null) })),
-    { method: "POST", kind: "runs-refusal", match: (path) => (RUNS_POST_PATTERN.test(path) ? {} : null) },
+    { method: "POST", kind: "runs-create", match: (path) => (RUNS_POST_PATTERN.test(path) ? {} : null) },
     { method: "POST", kind: "telemetry-drop", match: (path) => (TELEMETRY_POST_PATTERN.test(path) ? {} : null) },
     { method: "GET", kind: "sse", match: (path) => (SSE_PATTERN.test(path) ? {} : null) },
   ];
@@ -352,12 +519,17 @@ export function createCockpit(options = {}) {
     gitVersion,
     runtimeId: randomUUID(),
     unmatchedLog: options.unmatchedLog ?? null,
+    attachmentStaging: null,
   };
 
   return {
     request: (req, res, url) => cockpitRequest(req, res, url, ctx),
     upgrade: (req, socket) => cockpitUpgrade(req, socket),
     table: fixtureTable,
+    dispose: () => {
+      removeStaging(ctx.attachmentStaging);
+      ctx.attachmentStaging = null;
+    },
   };
 }
 
@@ -376,7 +548,7 @@ async function cockpitRequest(req, res, url, ctx) {
     if (route.kind === "live-models") return answerModels(res, url, ctx);
     if (route.kind === "run-read") return answerRunRead(res, hit.id, ctx.config.runsDir);
     if (route.kind === "fixture") return serveFixtureBytes(res, route.row);
-    if (route.kind === "runs-refusal") return answerRunsPost(req, res);
+    if (route.kind === "runs-create") return answerRunsPost(req, res, ctx);
     if (route.kind === "telemetry-drop") return res.writeHead(204).end();
     if (route.kind === "sse") return serveIdleSse(res, ctx.streams);
   }
