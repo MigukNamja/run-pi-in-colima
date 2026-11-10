@@ -15,13 +15,12 @@ import {
   SquareIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link as GlobalLink, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 
 import { Link, useNavigate } from '@/lib/project-router'
 
 import { createRun, getLaunchKey, putConfig, putUiState } from '@/api/client'
 import { useProjectScope } from '@/api/project-scope-context'
-import { hasAccountChoice, useAgentAccounts, useSelectedAccountCheck } from '@/api/agent-accounts'
 import {
   queryKeys,
   useConfig,
@@ -42,14 +41,13 @@ import type {
   DeferredCreateInput,
   ProjectListEntry,
   RepoResponse,
-  Runner,
 } from '@open-mercato/cezar-api-client'
 import { TwinkleBackdrop } from '@/components/centered-state'
 import { Composer, type ComposerHandle } from '@/components/composer/composer'
 import { ComposerTips } from '@/components/composer-tips'
 import { DispatchToggle } from '@/components/dispatch-toggle'
 import { ghostChip, useOnboardingWrite } from '@/components/onboarding-kit'
-import { PickerPill, RunnerPill, chevron, chipClass } from '@/components/picker-pill'
+import { PickerPill, chevron, chipClass } from '@/components/picker-pill'
 import { PromptTemplateMenu } from '@/components/prompt-template-menu'
 import { ReasoningEffortPill } from '@/components/reasoning-effort-pill'
 import { SourcePill } from '@/components/source-pill'
@@ -74,7 +72,7 @@ import {
   orderSkillsByUsage,
 } from '@/lib/skills'
 import { cn } from '@/lib/utils'
-import { usableRunners } from '@/lib/provider-status'
+import { providerStatusFor, usableRunners } from '@/lib/provider-status'
 
 import {
   bookmarkletRunBody,
@@ -103,7 +101,6 @@ import {
   reasoningEffortsForModel,
   resolveReasoningEffort,
   resolveModel,
-  resolveRunner,
   looksLikeQuestion,
   projectDefaultSource,
   resolveSource,
@@ -246,12 +243,20 @@ export function NewTaskRoute() {
 
   const providers = useProviderStatus()
   const runners = usableRunners(providers.data)
+  const piReady = runners.includes('pi')
+  const providersReady = providers.isSuccess && piReady
+  const piRow = piReady ? undefined : providerStatusFor(providers.data, 'pi')
+  const startRefusal = () =>
+    providers.isPending
+      ? 'Checking that pi can start…'
+      : providers.isError
+        ? 'Could not check whether pi can start.'
+        : piRow?.hint
+          ? `pi cannot start: ${piRow.hint}`
+          : 'pi is not ready to start on this host.'
+  const runner = providersReady ? 'pi' : null
   const defaultRunner = config.data?.defaultRunner
-  const preferredRunner = defaultRunner ?? 'claude'
-  const runner = runners.length > 0 ? resolveRunner(draft.runner, runners, preferredRunner) : null
-  const displayRunner = runner ?? preferredRunner
-  const providersReady = providers.isSuccess && runners.length > 0
-  const catalog = useRunnerModels(displayRunner)
+  const catalog = useRunnerModels('pi')
   const modelsLocked = config.data?.modelsLocked === true
   const models = runner === null
     ? []
@@ -265,13 +270,6 @@ export function NewTaskRoute() {
   const reasoningEfforts = runner === null
     ? []
     : reasoningEffortsForModel(runner, model, catalog.data)
-  const { accounts: accountChoices, repoAccount } = useAgentAccounts()
-  const agentProfile = accountChoices.some(
-    (choice) => choice.provider === displayRunner && choice.id === draft.agentProfile,
-  )
-    ? draft.agentProfile
-    : null
-  const accountCheck = useSelectedAccountCheck(displayRunner, agentProfile ?? repoAccount?.[displayRunner])
 
   const providersWereReady = useRef(false)
   useEffect(() => {
@@ -487,10 +485,8 @@ export function NewTaskRoute() {
         model,
         reasoningEffort,
         modelsLocked,
-        runner: runner ?? defaultRunner ?? 'claude',
-        runnerExplicit: draft.runner !== null,
-        agentProfile,
-        defaultRunner,
+        runner: 'pi',
+        runnerExplicit: true,
         variants,
         images: submitted,
         worktree: worktreeOn,
@@ -510,17 +506,7 @@ export function NewTaskRoute() {
   const submit = async (text: string, submitted: AttachmentEntry[]) => {
     if (scheduleRequest.current) throw new Error('Recover the original schedule before starting another task.')
     if (!providersReady || runner === null) {
-      throw new Error(
-        providers.isPending
-          ? 'Checking agent providers…'
-          : providers.isError
-            ? 'Provider authentication could not be verified.'
-            : 'Connect an agent provider before starting a task.',
-      )
-    }
-    if (accountCheck.blocked !== null) {
-      const blocked = await accountCheck.verify()
-      if (blocked !== null) throw new Error(blocked)
+      throw new Error(startRefusal())
     }
     if (!sourcesReady) {
       throw new Error('Still loading workflows and skills — try again in a second.')
@@ -617,13 +603,7 @@ export function NewTaskRoute() {
           sendLabel={startChoice ? 'Schedule task' : undefined}
           submitDisabled={!!scheduleRecovery || recovering || !sourcesReady || (!!startChoice && !scheduleReady)}
           disabled={!providersReady}
-          disabledReason={
-            providers.isPending
-              ? 'Checking agent providers…'
-              : providers.isError
-                ? 'Provider authentication could not be verified.'
-                : 'Connect an agent provider before starting a task.'
-          }
+          disabledReason={startRefusal()}
           autocompleteSkills
           sendShortcut="↵"
           sendMenu={
@@ -663,24 +643,6 @@ export function NewTaskRoute() {
                 workflows={workflowList}
                 onPick={(next) => update({ source: next })}
               />
-              {}
-              {runners.length > 1 || runners.some((id) => hasAccountChoice(accountChoices, id)) ? (
-                <RunnerPill
-                  runners={runners}
-                  value={displayRunner}
-                  accounts={accountChoices}
-                  account={agentProfile}
-                  repoAccount={repoAccount}
-                  onPick={(next, picked) =>
-                    update({
-                      runner: next,
-                      agentProfile: picked,
-                      ...(next === displayRunner ? {} : { model: null, reasoningEffort: null }),
-                    })
-                  }
-                  disabled={!providersReady}
-                />
-              ) : null}
               <PickerPill
                 slot="model-pill"
                 ariaLabel="Model"
@@ -695,10 +657,10 @@ export function NewTaskRoute() {
                 }
                 onPick={(next) => update({ model: next, reasoningEffort: null })}
                 options={models.map((m) => ({ value: m.id, label: m.label, desc: m.desc }))}
-                status={modelCatalogStatus(displayRunner, catalog.data, catalog.isError)}
+                status={modelCatalogStatus('pi', catalog.data, catalog.isError)}
               />
               <ReasoningEffortPill
-                runner={displayRunner}
+                runner="pi"
                 model={model}
                 value={reasoningEffort}
                 options={reasoningEfforts}
@@ -769,7 +731,7 @@ export function NewTaskRoute() {
                 onChange={changeDispatch}
                 onSettingsOpenChange={setDispatchSettingsOpen}
                 runners={runners}
-                parentRunner={displayRunner}
+                parentRunner="pi"
                 parentModels={models}
               />
               {repo.data?.info ? <PillDivider /> : null}
@@ -808,23 +770,6 @@ export function NewTaskRoute() {
             </>
           }
         />
-
-        {accountCheck.blocked !== null ? (
-          <p
-            data-slot="account-signed-out"
-            role="alert"
-            className="mt-2 rounded-md border border-destructive/30 bg-destructive/[0.07] px-3 py-1.5 text-xs text-muted-foreground"
-          >
-            {accountCheck.blocked}{' '}
-            {}
-            <GlobalLink
-              to="/settings/global/accounts"
-              className="font-medium text-foreground underline underline-offset-2"
-            >
-              Agent accounts
-            </GlobalLink>
-          </p>
-        ) : null}
 
         {dispatchOn && (dispatchSettingsOpen || dispatchHintFlash) ? (
           <p

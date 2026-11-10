@@ -63,9 +63,9 @@ const HEALTH: HealthResponse = {
   runtimeId: '00000000-0000-4000-8000-000000000001',
   repoRoot: '/home/u/cezar',
   repo: { root: '/home/u/cezar', branch: 'main' },
-  defaultRunner: 'claude',
+  defaultRunner: 'pi',
   checks: [
-    { name: 'claude', available: true, version: '2.0.44' },
+    { name: 'pi', available: true },
     { name: 'git', available: true, version: '2.43.0' },
   ],
   forge: null,
@@ -105,12 +105,7 @@ const REGISTRY: ProjectsResponse = {
 }
 
 const PROVIDERS: ProviderStatusResponse = {
-  providers: [
-    { provider: 'claude', status: 'connected', enabled: true },
-    { provider: 'codex', status: 'disconnected', enabled: true },
-    { provider: 'opencode', status: 'not-installed', enabled: true },
-    { provider: 'cursor', status: 'not-installed', enabled: true },
-  ],
+  providers: [{ provider: 'pi', status: 'connected', enabled: true }],
 }
 
 /** Each project ships its OWN skills — the pill's whole promise. */
@@ -188,10 +183,10 @@ function serve({
       if (path === '/api/v1/config' && method === 'GET')
         return json({
           baseBranch: null,
-          defaultRunner: 'claude',
+          defaultRunner: 'pi',
           systemPrompt: null,
           branchNaming: null,
-          defaultModels: pick({ claude: 'sonnet' }, { claude: 'opus' }),
+          defaultModels: pick({ pi: 'anthropic/claude-sonnet-5' }, { pi: 'anthropic/claude-opus-4-8' }),
         })
       if (path === '/api/v1/runs' && method === 'POST') return json({ id: 'run-1' }, 201)
       return json({ error: `unmocked ${method} ${url}` }, 404)
@@ -311,7 +306,7 @@ describe('switching project', () => {
     await waitFor(() => expect(sourceRefs()).toEqual([null, 'ship-storefront', 'release-train']))
 
     await waitFor(() =>
-      expect(document.querySelector('[data-slot="model-pill"]')!.textContent).toContain('opus'),
+      expect(document.querySelector('[data-slot="model-pill"]')!.textContent).toContain('claude-opus-4.8'),
     )
   })
 

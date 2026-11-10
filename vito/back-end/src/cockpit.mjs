@@ -13,7 +13,6 @@ const SSE_PATTERN = /^\/(?:p\/[^/]+\/)?(?:workspace\/)?(?:events|webhooks\/event
 const WS_PATH = `${API_PREFIX}/ws`;
 
 export const COCKPIT_FIXTURE_ALLOWLIST = [
-  "GET_v1_providers_status.json",
   "GET_v1_projects.json",
   "GET_v1_repo.json",
   "GET_v1_ui-state.json",
@@ -132,6 +131,17 @@ function liveHealth(ctx) {
     bootProject: "default",
     steward: { pid: process.pid, since: ctx.startedAt, uptimeSeconds: Math.round((Date.now() - ctx.startedAtMs) / 1000) },
     activeRunId: ctx.supervisor.activeRunId ?? null,
+  };
+}
+
+function liveProviderStatus(ctx) {
+  const ready = ctx.supervisor.startReadiness();
+  return {
+    providers: [
+      ready.ok
+        ? { provider: "pi", status: "connected", enabled: true }
+        : { provider: "pi", status: "disconnected", enabled: true, hint: ready.reason },
+    ],
   };
 }
 
@@ -282,6 +292,7 @@ function buildRouteTable(fixtureRows) {
   return [
     { method: "GET", kind: "live-health", match: (path) => (path === "/health" || path === "/workspace/health" ? {} : null) },
     { method: "GET", kind: "live-config", match: (path) => (path === "/config" ? {} : null) },
+    { method: "GET", kind: "live-providers", match: (path) => (path === "/providers/status" ? {} : null) },
     { method: "GET", kind: "run-read", match: (path) => {
         const m = RUN_READ_PATTERN.exec(path);
         return m ? { id: decodeURIComponent(m[1]) } : null;
@@ -348,6 +359,7 @@ async function cockpitRequest(req, res, url, ctx) {
     if (!hit) continue;
     if (route.kind === "live-health") return replyJson(res, 200, liveHealth(ctx));
     if (route.kind === "live-config") return replyJson(res, 200, liveConfig());
+    if (route.kind === "live-providers") return replyJson(res, 200, liveProviderStatus(ctx));
     if (route.kind === "run-read") return answerRunRead(res, hit.id, ctx.config.runsDir);
     if (route.kind === "fixture") return serveFixtureBytes(res, route.row);
     if (route.kind === "runs-refusal") return answerRunsPost(req, res);

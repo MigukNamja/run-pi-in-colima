@@ -14,7 +14,7 @@ const INDEX = JSON.parse(readFileSync(join(REAL_FIXTURES, "index.json"), "utf8")
 const UUID_RUN = "5ed7de85-eb39-4607-b197-ce0db4a7f8a8";
 
 function stubSupervisor() {
-  return { activeRunId: null, dispose: async () => {}, cancel: () => {}, failureFor: () => null };
+  return { activeRunId: null, dispose: async () => {}, cancel: () => {}, failureFor: () => null, startReadiness: () => ({ ok: true }) };
 }
 
 function makeSteward({ fixturesDir = REAL_FIXTURES, unmatchedLog = null, runsDir = null, supervisor = stubSupervisor() } = {}) {
@@ -70,6 +70,46 @@ test("#516 an allowlist name the corpus lacks fails the steward loudly, at load"
     assert.throws(() => loadFixtureTable(empty, ["GET_v1_x.json"]), CockpitCorpusError, /missing/);
   } finally {
     rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("#517 GET /api/v1/providers/status answers pi from the steward's start preflight, never the captured fixture", async () => {
+  const steward = makeSteward();
+  try {
+    const base = await listen(steward);
+    const res = await get(base, "/api/v1/providers/status");
+    assert.equal(res.status, 200);
+    const body = JSON.parse(res.text);
+    const fixtureBody = JSON.parse(readFileSync(join(REAL_FIXTURES, "api", "GET_v1_providers_status.json"), "utf8"));
+    assert.notEqual(res.text, JSON.stringify(fixtureBody), "the live answer must not be the captured 11-runner lie");
+    assert.deepEqual(body, { providers: [{ provider: "pi", status: "connected", enabled: true }] });
+    assert.ok(!Object.hasOwn(body.providers[0], "hint"), "a ready pi row carries no hint");
+  } finally {
+    await steward.close();
+  }
+});
+
+test("#517 a refused preflight disconnects pi and carries the reason a real start would refuse with", async () => {
+  const refused = {
+    ...stubSupervisor(),
+    startReadiness: () => ({ ok: false, reason: "ERROR: /repo/.sandcastle/models.json missing — run bin/init-repo.sh to provision" }),
+  };
+  const steward = makeSteward({ supervisor: refused });
+  try {
+    const base = await listen(steward);
+    const res = await get(base, "/api/v1/providers/status");
+    assert.equal(res.status, 200, "a refused preflight is an answer, not an error — the row says why");
+    const body = JSON.parse(res.text);
+    assert.deepEqual(body, {
+      providers: [{
+        provider: "pi",
+        status: "disconnected",
+        enabled: true,
+        hint: "ERROR: /repo/.sandcastle/models.json missing — run bin/init-repo.sh to provision",
+      }],
+    });
+  } finally {
+    await steward.close();
   }
 });
 

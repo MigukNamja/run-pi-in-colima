@@ -22,11 +22,6 @@ import { RUNNERS, type TaskSource } from './new-task-form'
 export interface NewTaskDraft {
   text: string
   source: TaskSource | null
-  runner: Runner | null
-  /** Per-task agent account (spec 2026-07-29-agent-profiles). `null` = follow the project's own
-   *  selection, which is what every draft that never touched the control means. Sticky like the
-   *  other pickers — which login a repo's work runs under is a way of working, not a whim. */
-  agentProfile: string | null
   model: string | null
   /** Per-task Codex effort. `null` means leave the native default untouched. */
   reasoningEffort: string | null
@@ -176,8 +171,6 @@ export function composerRunModeNote(input: {
 const EMPTY: NewTaskDraft = {
   text: '',
   source: null,
-  runner: null,
-  agentProfile: null,
   model: null,
   reasoningEffort: null,
   variants: 1,
@@ -211,8 +204,6 @@ function normalize(raw: unknown): NewTaskDraft {
   return {
     text: typeof obj.text === 'string' ? obj.text : '',
     source: isSource(obj.source) ? obj.source : null,
-    runner: typeof obj.runner === 'string' ? (obj.runner as Runner) : null,
-    agentProfile: typeof obj.agentProfile === 'string' ? obj.agentProfile : null,
     model: typeof obj.model === 'string' ? obj.model : null,
     reasoningEffort: typeof obj.reasoningEffort === 'string' ? obj.reasoningEffort : null,
     variants: obj.variants === 2 || obj.variants === 3 ? obj.variants : 1,

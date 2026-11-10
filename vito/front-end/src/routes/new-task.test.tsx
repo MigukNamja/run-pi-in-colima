@@ -1,12 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '@/api/query-client'
 import { workspaceQueryKeys } from '@/api/queries'
 import type {
-  AgentProfilesResponse,
   ConfigResponse,
   HealthResponse,
   ProviderStatusResponse,
@@ -21,10 +20,11 @@ import { readDraft, resetDraft, writeDraft } from './new-task-draft'
 import { NewTaskRoute } from './new-task'
 
 /**
- * The /new screen against a mocked API: picker data flows (runner hidden on single-backend
- * hosts, model presets switching per runner, variants gated on git), the EXACT submit bodies
- * (workflow vs skill vs variants — the wire contract with POST /api/v1/runs), lastTask
- * persistence, draft survival across unmounts, ?skill/?ref prefill, and the suggested chips.
+ * The /new screen against a mocked API: the pi-only composer (no runner pill, model presets from
+ * the pi presets, variants gated on git), the EXACT submit bodies (workflow vs skill vs variants —
+ * the wire contract with POST /api/v1/runs), the pi start gate (provider status from Vito's own
+ * preflight), lastTask persistence, draft survival across unmounts, ?skill/?ref prefill, and the
+ * suggested chips.
  */
 
 beforeAll(() => {
@@ -57,67 +57,30 @@ const HEALTH: HealthResponse = {
   bootProject: 'default',
   repoRoot: '/repo',
   repo: { root: '/repo', branch: 'main' },
-  defaultRunner: 'claude',
+  defaultRunner: 'pi',
   checks: [
-    { name: 'claude', available: true, version: '2.0.44' },
+    { name: 'pi', available: true },
     { name: 'git', available: true, version: '2.43.0' },
   ],
   forge: null,
   capabilities: { localHandoff: true, terminal: false, designMode: false, tokenMetrics: true, tokenUsageMetrics: true, costMetrics: true, followups: true, singleProject: false, automations: false, webhooks: false, dispatch: false },
 }
 
-const HEALTH_MULTI: HealthResponse = {
-  ...HEALTH,
-  checks: [
-    { name: 'claude', available: true },
-    { name: 'codex', available: true },
-    { name: 'git', available: true },
-  ],
-}
-
-const HEALTH_ALL: HealthResponse = {
-  ...HEALTH,
-  checks: [
-    { name: 'claude', available: true },
-    { name: 'codex', available: true },
-    { name: 'opencode', available: true },
-    { name: 'git', available: true },
-  ],
-}
-
 const HEALTH_NO_GIT: HealthResponse = {
   ...HEALTH,
   repo: null,
-  checks: [{ name: 'claude', available: true }],
+  checks: [{ name: 'pi', available: true }],
 }
 
+/** The steward's whole answer: one row, pi, from its own start preflight. */
 const PROVIDERS_CONNECTED: ProviderStatusResponse = {
-  providers: [
-    { provider: 'claude', status: 'connected', enabled: true },
-    { provider: 'codex', status: 'disconnected', enabled: true },
-    { provider: 'opencode', status: 'not-installed', enabled: true },
-    { provider: 'cursor', status: 'not-installed', enabled: true },
-  ],
+  providers: [{ provider: 'pi', status: 'connected', enabled: true }],
 }
 
-/** Two usable runners (claude + codex). Cursor stays not-installed so multi-backend
- *  scenarios stay a 2-choice pill unless a test opts Cursor in explicitly. */
-const PROVIDERS_MULTI: ProviderStatusResponse = {
-  providers: [
-    { provider: 'claude', status: 'connected', enabled: true },
-    { provider: 'codex', status: 'connected', enabled: true },
-    { provider: 'opencode', status: 'disconnected', enabled: true },
-    { provider: 'cursor', status: 'not-installed', enabled: true },
-  ],
-}
-
-const PROVIDERS_NONE: ProviderStatusResponse = {
-  providers: [
-    { provider: 'claude', status: 'disconnected', enabled: true },
-    { provider: 'codex', status: 'not-installed', enabled: true },
-    { provider: 'opencode', status: 'disconnected', enabled: true },
-    { provider: 'cursor', status: 'disconnected', enabled: true },
-  ],
+/** The refusal shape: pi disconnected with the reason a real start would print. */
+const MODELS_JSON_HINT = 'ERROR: /repo/.sandcastle/models.json missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo)'
+const PROVIDERS_REFUSED: ProviderStatusResponse = {
+  providers: [{ provider: 'pi', status: 'disconnected', enabled: true, hint: MODELS_JSON_HINT }],
 }
 
 const SKILLS: Skill[] = [
@@ -146,7 +109,7 @@ const REPO_NO_GIT: RepoResponse = { info: null, status: [], log: [], branches: [
 
 const CONFIG: ConfigResponse = {
   baseBranch: null,
-  defaultRunner: 'claude',
+  defaultRunner: 'pi',
   systemPrompt: null,
   branchNaming: null,
   defaultModels: {},
@@ -226,11 +189,6 @@ function serve(overrides: {
   createRunStatus?: number
   /** What `GET /api/v1/launch-key` answers — the bookmarklet auto-start secret. */
   launchKey?: string
-  /** Agent accounts (spec 2026-07-29-agent-profiles). Omitted answers a 404, which is how every
-   *  pre-existing test here keeps a composer with no account pill at all. */
-  agentProfiles?: AgentProfilesResponse
-  /** What `GET …/agent-profiles/:id/status` probes, per account id — read per request. */
-  accountStatus?: Record<string, 'connected' | 'disconnected'>
 } = {}) {
   const data = {
     health: HEALTH,
@@ -271,24 +229,6 @@ function serve(overrides: {
           ? data.providerStatus()
           : json(data.providerStatus, data.providerStatusStatus)
       }
-      if (url === '/api/v1/models?runner=codex') {
-        return json({
-          runner: 'codex',
-          models: [{
-            id: 'gpt-future',
-            label: 'gpt-future',
-            description: 'Newest',
-            reasoningEfforts: [
-              { id: 'low', description: 'Faster' },
-              { id: 'high', description: 'More thorough' },
-            ],
-          }],
-          source: 'live',
-          stale: false,
-        })
-      }
-      if (url === '/api/v1/models?runner=claude') return json({ runner: 'claude', models: [{ id: 'opus', label: 'opus', description: 'Opus 5' }, { id: 'sonnet', label: 'sonnet', description: 'Sonnet 5' }], source: 'live', stale: false })
-      if (url === '/api/v1/models?runner=cursor') return json({ runner: 'cursor', models: [{ id: 'composer-2.5', label: 'Composer 2.5', description: '' }], source: 'live', stale: false })
       if (url === '/api/v1/skills') {
         if (data.skillsStatus === 'pending') return new Promise<never>(() => {})
         return json(data.skills, data.skillsStatus)
@@ -307,15 +247,8 @@ function serve(overrides: {
           ? data.config()
           : json({ ...CONFIG, ...data.config })
       if (url === '/api/v1/config' && method === 'PUT')
-        return json({ baseBranch: (body as { baseBranch: string | null }).baseBranch, defaultRunner: 'claude' })
+        return json({ baseBranch: (body as { baseBranch: string | null }).baseBranch, defaultRunner: 'pi' })
       if (url === '/api/v1/workspace/config' && method === 'GET') return json(data.workspaceConfig)
-      if (url === '/api/v1/workspace/agent-profiles' && method === 'GET' && data.agentProfiles) {
-        return json(data.agentProfiles)
-      }
-      const accountStatus = url.match(/^\/api\/v1\/workspace\/agent-profiles\/([^/?]+)\/status/)
-      if (accountStatus && data.accountStatus?.[accountStatus[1]!]) {
-        return json({ status: { provider: 'claude', status: data.accountStatus[accountStatus[1]!], profileId: accountStatus[1] } })
-      }
       return json({ error: `unmocked ${method} ${url}` }, 404)
     }),
   )
@@ -441,142 +374,34 @@ describe('picker data flows', () => {
     expect(document.querySelector('[data-slot="model-pill"]')).not.toBeNull()
   })
 
-  it('shows the runner pill with >1 backend, and switching runner swaps the model presets', async () => {
-    serve({ health: HEALTH_MULTI, providerStatus: PROVIDERS_MULTI })
+  it('the model pill offers the pi presets, and picking one rides the body', async () => {
+    serve()
     renderNewTask()
     await pillReady()
 
-    const runnerPill = () => document.querySelector('[data-slot="runner-pill"]') as HTMLElement
-    await waitFor(() => expect(runnerPill()).not.toBeNull())
-    expect(runnerPill().textContent).toContain('claude')
-
-    fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
-    let options = await screen.findAllByRole('menuitemradio')
-    expect(options.map((o) => o.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining('opus'), expect.stringContaining('sonnet')]),
-    )
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
-
-    fireEvent.pointerDown(runnerPill())
-    options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((o) => o.textContent?.includes('codex')) as HTMLElement)
-    await waitFor(() => expect(runnerPill().textContent).toContain('codex'))
-    expect((document.querySelector('[data-slot="model-pill"]') as HTMLElement).textContent).toContain('auto')
-    fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
-    await waitFor(() => {
-      const labels = screen.getAllByRole('menuitemradio').map((o) => o.textContent ?? '')
-      expect(labels.some((l) => l.includes('gpt-future'))).toBe(true)
-      expect(labels.some((l) => l.includes('opus'))).toBe(false)
-    })
-  })
-
-  it('shows effort only for a concrete discovered Codex model and posts an explicit choice', async () => {
-    serve({ health: HEALTH_MULTI, providerStatus: PROVIDERS_MULTI })
-    renderNewTask()
-    await pillReady()
-
-    fireEvent.pointerDown(document.querySelector('[data-slot="runner-pill"]') as HTMLElement)
-    let options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((option) => option.textContent?.includes('codex')) as HTMLElement)
-
-    expect(document.querySelector('[data-slot="effort-pill"]')).toBeNull()
-    fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
-    let discovered: HTMLElement | undefined
-    await waitFor(() => {
-      discovered = screen.getAllByRole('menuitemradio').find((option) => option.textContent?.includes('gpt-future'))
-      expect(discovered).toBeDefined()
-    })
-    fireEvent.click(discovered as HTMLElement)
-    await waitFor(() => expect(document.querySelector('[data-slot="effort-pill"]')).not.toBeNull())
-
-    fireEvent.pointerDown(document.querySelector('[data-slot="effort-pill"]') as HTMLElement)
-    options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((option) => option.textContent?.includes('high')) as HTMLElement)
-    fireEvent.change(textarea(), { target: { value: 'Think it through' } })
+    const modelPill = () => document.querySelector('[data-slot="model-pill"]') as HTMLElement
+    expect(modelPill().textContent).toContain('auto')
+    fireEvent.pointerDown(modelPill())
+    const options = await screen.findAllByRole('menuitemradio')
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringContaining('auto'),
+      expect.stringContaining('claude-opus-4.8'),
+      expect.stringContaining('claude-sonnet-5'),
+      expect.stringContaining('gpt-5.1'),
+    ])
+    fireEvent.click(options.find((o) => o.textContent?.includes('claude-sonnet-5')) as HTMLElement)
+    await waitFor(() => expect(modelPill().textContent).toContain('claude-sonnet-5'))
+    fireEvent.change(textarea(), { target: { value: 'Pin the pi model' } })
     await startTask()
-
-    expect(postedBody()).toMatchObject({
-      task: 'Think it through',
-      runner: 'codex',
-      model: 'gpt-future',
-      reasoningEffort: 'high',
-    })
-  })
-
-  it('excludes disconnected providers from the runner choices even when health detects them', async () => {
-    serve({ health: HEALTH_ALL, providerStatus: PROVIDERS_MULTI })
-    renderNewTask()
-    await pillReady()
-
-    const runnerPill = document.querySelector('[data-slot="runner-pill"]') as HTMLElement
-    fireEvent.pointerDown(runnerPill)
-    const options = await screen.findAllByRole('menuitemradio')
-    expect(options.map((option) => option.textContent)).toEqual([
-      expect.stringContaining('claude'),
-      expect.stringContaining('codex'),
-    ])
-    expect(options.some((option) => option.textContent?.includes('opencode'))).toBe(false)
-  })
-
-  it('excludes connected but disabled providers while retaining an enabled runner choice', async () => {
-    serve({
-      health: HEALTH_ALL,
-      providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'connected', enabled: false },
-          { provider: 'codex', status: 'connected', enabled: true },
-          { provider: 'opencode', status: 'connected', enabled: false },
-          { provider: 'cursor', status: 'connected', enabled: false },
-        ],
-      },
-    })
-    renderNewTask()
-    await pillReady()
-
-    expect(document.querySelector('[data-slot="runner-pill"]')).toBeNull()
-    expect(textarea().disabled).toBe(false)
-  })
-
-  it('offers Cursor in the runner pill when the provider is connected and enabled', async () => {
-    serve({
-      health: {
-        ...HEALTH,
-        checks: [
-          { name: 'claude', available: true },
-          { name: 'codex', available: true },
-          { name: 'cursor', available: true },
-          { name: 'git', available: true },
-        ],
-      },
-      providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'connected', enabled: true },
-          { provider: 'codex', status: 'disconnected', enabled: true },
-          { provider: 'opencode', status: 'not-installed', enabled: true },
-          { provider: 'cursor', status: 'connected', enabled: true },
-        ],
-      },
-    })
-    renderNewTask()
-    await pillReady()
-
-    const runnerPill = document.querySelector('[data-slot="runner-pill"]') as HTMLElement
-    await waitFor(() => expect(runnerPill).not.toBeNull())
-    fireEvent.pointerDown(runnerPill)
-    const options = await screen.findAllByRole('menuitemradio')
-    expect(options.map((option) => option.textContent)).toEqual([
-      expect.stringContaining('claude'),
-      expect.stringContaining('cursor'),
-    ])
+    expect(postedBody()).toMatchObject({ runner: 'pi', model: 'anthropic/claude-sonnet-5' })
   })
 
   it('drops a persisted model preset that belongs to another runner', async () => {
     writeDraft({
-      text: '', source: null, runner: 'codex', agentProfile: null, model: 'claude-opus-4-8', reasoningEffort: null, variants: 1,
+      text: '', source: null, model: 'opus', reasoningEffort: null, variants: 1,
       worktree: null, autonomous: null, generateFollowups: null, dispatch: null,
     })
-    serve({ health: HEALTH_MULTI, providerStatus: PROVIDERS_MULTI })
+    serve()
     renderNewTask()
     await pillReady()
 
@@ -584,7 +409,7 @@ describe('picker data flows', () => {
     await waitFor(() => expect(modelPill.textContent).toContain('auto'))
     fireEvent.pointerDown(modelPill)
     const options = await screen.findAllByRole('menuitemradio')
-    expect(options.some((option) => option.textContent?.includes('claude-opus-4-8'))).toBe(false)
+    expect(options.some((option) => option.textContent?.includes('Deep reasoning'))).toBe(false)
   })
 
   describe('the run-mode note (#793)', () => {
@@ -793,7 +618,7 @@ describe('clearing the picked skill or workflow', () => {
     expect(screen.queryByPlaceholderText('search skills & workflows…')).toBeNull()
     fireEvent.change(textarea(), { target: { value: 'Ship it plain' } })
     await startTask()
-    expect(postedBody()).toEqual({ task: 'Ship it plain', workflow: 'quick-task' })
+    expect(postedBody()).toEqual({ task: 'Ship it plain', workflow: 'quick-task', runner: 'pi' })
   })
 
   it('offers no ✕ while nothing is picked — there is nothing to clear', async () => {
@@ -877,8 +702,8 @@ describe('clearing the picked skill or workflow', () => {
 })
 
 
-describe('provider authentication gate', () => {
-  it('keeps a pending status honest without claiming that providers are missing', async () => {
+describe('the pi start gate', () => {
+  it('keeps a pending status honest without claiming that pi is missing', async () => {
     let release!: (response: Response) => void
     serve({
       providerStatus: () =>
@@ -890,9 +715,9 @@ describe('provider authentication gate', () => {
 
     await waitFor(() => expect(sourcePill().textContent).toContain('Skill'))
     expect(textarea().disabled).toBe(true)
-    expect(textarea().placeholder).toBe('Checking agent providers…')
+    expect(textarea().placeholder).toBe('Checking that pi can start…')
     expect(screen.queryByRole('link', { name: 'Configure providers' })).toBeNull()
-    expect(document.body.textContent).not.toContain('Connect an agent provider')
+    expect(document.body.textContent).not.toContain('pi cannot start')
 
     release(
       new Response(JSON.stringify(PROVIDERS_CONNECTED), {
@@ -902,53 +727,40 @@ describe('provider authentication gate', () => {
     )
   })
 
-  it('disables Start and links to project-aware provider settings when none connect', async () => {
-    serve({ providerStatus: PROVIDERS_NONE })
+  it('disables Start and explains why when the steward refuses pi, linking to provider settings', async () => {
+    serve({ providerStatus: PROVIDERS_REFUSED })
     renderNewTask('/p/acme/new')
 
-    await waitFor(() =>
-      expect(textarea().placeholder).toBe('Connect an agent provider before starting a task.'),
-    )
+    await waitFor(() => expect(textarea().placeholder).toBe(`pi cannot start: ${MODELS_JSON_HINT}`))
     expect((screen.getByRole('button', { name: 'Start task' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByRole('link', { name: 'Configure providers' }).getAttribute('href')).toBe(
       '/p/acme/settings/agents#providers',
     )
   })
 
-  it('disables submission with verification-failed copy and setup guidance on a status error', async () => {
-    serve({ providerStatus: { providers: [] }, providerStatusStatus: 404 })
+  it('disables submission when the status answer errors', async () => {
+    serve({ providerStatusStatus: 404 })
     renderNewTask()
 
-    await waitFor(() =>
-      expect(textarea().placeholder).toBe('Provider authentication could not be verified.'),
-    )
+    await waitFor(() => expect(textarea().placeholder).toBe('Could not check whether pi can start.'))
     expect((screen.getByRole('button', { name: 'Start task' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByRole('link', { name: 'Configure providers' }).getAttribute('href')).toBe(
       '/settings/agents#providers',
     )
   })
 
-  it('one connected provider suppresses the runner pill but leaves submission enabled', async () => {
-    serve({
-      health: { ...HEALTH_MULTI, defaultRunner: 'codex' },
-      providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'disconnected', enabled: true },
-          { provider: 'codex', status: 'connected', enabled: true },
-          { provider: 'opencode', status: 'not-installed', enabled: true },
-          { provider: 'cursor', status: 'not-installed', enabled: true },
-        ],
-      },
-    })
+  it('pi connected is the whole gate: no runner pill, no account pill, Start enabled', async () => {
+    serve()
     renderNewTask()
     await pillReady()
 
     expect(document.querySelector('[data-slot="runner-pill"]')).toBeNull()
-    fireEvent.change(textarea(), { target: { value: 'Use the only connected provider' } })
+    expect(document.querySelector('[data-slot="account-pill"]')).toBeNull()
+    fireEvent.change(textarea(), { target: { value: 'Use the only runner there is' } })
     expect((screen.getByRole('button', { name: 'Start task' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('can safely omit the runner while boot health is pending because project config is authoritative', async () => {
+  it('the body names pi even while boot health is still pending — the runner is not a discovery question', async () => {
     const delayedHealth = deferredJson<HealthResponse>()
     serve({ health: delayedHealth.fetch })
     renderNewTask()
@@ -957,50 +769,12 @@ describe('provider authentication gate', () => {
     fireEvent.change(textarea(), { target: { value: 'Start before health resolves' } })
     await startTask()
 
-    expect((postedBody() as Record<string, unknown>).runner).toBeUndefined()
+    expect((postedBody() as Record<string, unknown>).runner).toBe('pi')
     delayedHealth.release(HEALTH)
   })
 
-  it('posts an explicit connected fallback when the configured default is disconnected', async () => {
-    serve({
-      providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'disconnected', enabled: true },
-          { provider: 'codex', status: 'connected', enabled: true },
-          { provider: 'opencode', status: 'not-installed', enabled: true },
-          { provider: 'cursor', status: 'not-installed', enabled: true },
-        ],
-      },
-    })
-    renderNewTask()
-    await pillReady()
-    fireEvent.change(textarea(), { target: { value: 'Fall back safely' } })
-    await startTask()
-
-    expect((postedBody() as Record<string, unknown>).runner).toBe('codex')
-  })
-
-  it('stays enabled when one provider is connected and another status is unknown', async () => {
-    serve({
-      providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'unknown', enabled: true },
-          { provider: 'codex', status: 'connected', enabled: true },
-          { provider: 'opencode', status: 'not-installed', enabled: true },
-          { provider: 'cursor', status: 'not-installed', enabled: true },
-        ],
-      },
-    })
-    renderNewTask()
-    await pillReady()
-    fireEvent.change(textarea(), { target: { value: 'Known-good provider wins' } })
-    await startTask()
-
-    expect((postedBody() as Record<string, unknown>).runner).toBe('codex')
-  })
-
   it('a status refresh enables an already-open form without a reload', async () => {
-    let current = PROVIDERS_NONE
+    let current = PROVIDERS_REFUSED
     serve({
       providerStatus: () =>
         Promise.resolve(
@@ -1011,9 +785,7 @@ describe('provider authentication gate', () => {
         ),
     })
     const { client } = renderNewTask()
-    await waitFor(() =>
-      expect(textarea().placeholder).toBe('Connect an agent provider before starting a task.'),
-    )
+    await waitFor(() => expect(textarea().disabled).toBe(true))
 
     current = PROVIDERS_CONNECTED
     await client.invalidateQueries({ queryKey: workspaceQueryKeys.providerStatus })
@@ -1035,6 +807,7 @@ describe('submit', () => {
       task: 'Fix the flaky worktree test',
       steps: [{ id: 'task', name: 'om-fix', skill: 'om-fix', prompt: '{{task}}' }],
       autonomous: true,
+      runner: 'pi',
     })
     await waitFor(() => expect(location()).toBe('/tasks/run-9'))
     await waitFor(() =>
@@ -1049,7 +822,7 @@ describe('submit', () => {
 
   it('a SKILL run with ui-state unavailable omits skillUsage rather than wiping the map', async () => {
     writeDraft({
-      text: '', source: { source: 'skill', ref: 'om-fix' }, runner: null, agentProfile: null, model: null, reasoningEffort: null,
+      text: '', source: { source: 'skill', ref: 'om-fix' }, model: null, reasoningEffort: null,
       variants: 1, worktree: null, autonomous: null, generateFollowups: null, dispatch: null,
     })
     serve({ createRun: { id: 'run-9' }, uiStateStatus: 404 })
@@ -1072,7 +845,7 @@ describe('submit', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start task' }).hasAttribute('disabled')).toBe(false))
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify', runner: 'pi' })
     expect(screen.queryByText(/Still loading workflows and skills/)).toBeNull()
   })
 
@@ -1105,7 +878,7 @@ describe('submit', () => {
     fireEvent.change(textarea(), { target: { value: 'Ship it' } })
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'fix-and-verify', runner: 'pi' })
   })
 
   it('NO source posts the plain quick-task, records lastTask:null and no recency entry', async () => {
@@ -1115,7 +888,7 @@ describe('submit', () => {
     fireEvent.change(textarea(), { target: { value: 'Ship it' } })
     await startTask()
 
-    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'quick-task' })
+    expect(postedBody()).toEqual({ task: 'Ship it', workflow: 'quick-task', runner: 'pi' })
     await waitFor(() =>
       expect(requests.find((r) => r.method === 'PUT' && r.url === '/api/v1/ui-state')?.body).toEqual({
         lastTask: null,
@@ -1200,7 +973,7 @@ describe('submit', () => {
 
     fireEvent.pointerDown(document.querySelector('[data-slot="model-pill"]') as HTMLElement)
     let options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((o) => o.textContent?.includes('sonnet')) as HTMLElement)
+    fireEvent.click(options.find((o) => o.textContent?.includes('claude-sonnet-5')) as HTMLElement)
     await waitFor(() => expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0))
 
     fireEvent.pointerDown(document.querySelector('[data-slot="variants-pill"]') as HTMLElement)
@@ -1216,18 +989,17 @@ describe('submit', () => {
     expect(postedBody()).toEqual({
       task: 'Race two attempts',
       workflow: 'quick-task',
-      model: 'sonnet',
+      model: 'anthropic/claude-sonnet-5',
       variants: 2,
+      runner: 'pi',
     })
     await waitFor(() => expect(location()).toBe('/tasks/v-a'))
   })
 
   it('shows a locked native default but omits it from the direct run request', async () => {
-    writeDraft({ ...readDraft(), model: 'opus' })
     serve({
-      providerStatus: PROVIDERS_MULTI,
       config: {
-        defaultModels: { claude: 'native-sonnet', codex: 'gpt-5.6-codex' },
+        defaultModels: { pi: 'anthropic/claude-sonnet-5' },
         modelsLocked: true,
       },
     })
@@ -1235,58 +1007,27 @@ describe('submit', () => {
     await pillReady()
 
     const modelPill = document.querySelector('[data-slot="model-pill"]') as HTMLElement
-    expect(modelPill.textContent).toContain('native-sonnet')
-    expect(modelPill.textContent).not.toContain('opus')
+    await waitFor(() => expect(modelPill.textContent).toContain('claude-sonnet-5'))
     expect(modelPill.tagName).toBe('SPAN')
     expect(modelPill.querySelector('svg')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Model' })).toBeNull()
-
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Runner' }))
-    const runnerOptions = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(runnerOptions.find((option) => option.textContent?.includes('Codex')) as HTMLElement)
-    await waitFor(() => expect(modelPill.textContent).toContain('gpt-5.6-codex'))
 
     fireEvent.change(textarea(), { target: { value: 'Use native settings' } })
     await startTask()
     expect(postedBody()).toEqual({
       task: 'Use native settings',
       workflow: 'quick-task',
-      runner: 'codex',
+      runner: 'pi',
     })
   })
 
-  it('single-backend hosts omit `runner` when it matches the server default', async () => {
+  it('always sends runner:"pi" — the composer never asks which agent', async () => {
     serve()
     renderNewTask()
     await pillReady()
-    fireEvent.change(textarea(), { target: { value: 'no runner key' } })
+    fireEvent.change(textarea(), { target: { value: 'the one runner' } })
     await startTask()
-    expect((postedBody() as Record<string, unknown>).runner).toBeUndefined()
-  })
-
-  it('uses the active project default rather than the boot project health default', async () => {
-    serve({ health: { ...HEALTH, defaultRunner: 'codex' }, config: { defaultRunner: 'claude' } })
-    renderNewTask()
-    await pillReady()
-    fireEvent.change(textarea(), { target: { value: 'follow the project default' } })
-    await startTask()
-    expect((postedBody() as Record<string, unknown>).runner).toBeUndefined()
-  })
-
-  it('sends an explicit runner pick when boot health claims that runner is the default', async () => {
-    serve({
-      health: { ...HEALTH_MULTI, defaultRunner: 'codex' },
-      config: { defaultRunner: 'claude' },
-      providerStatus: PROVIDERS_MULTI,
-    })
-    renderNewTask()
-    await pillReady()
-    fireEvent.pointerDown(document.querySelector('[data-slot="runner-pill"]') as HTMLElement)
-    const options = await screen.findAllByRole('menuitemradio')
-    fireEvent.click(options.find((option) => option.textContent?.includes('codex')) as HTMLElement)
-    fireEvent.change(textarea(), { target: { value: 'pin codex' } })
-    await startTask()
-    expect(postedBody()).toMatchObject({ runner: 'codex' })
+    expect((postedBody() as Record<string, unknown>).runner).toBe('pi')
   })
 
   it('defaults follow-up generation on, but posts and remembers an explicit opt-out', async () => {
@@ -1531,7 +1272,6 @@ describe('bookmarklet auto-start', () => {
     const delayedConfig = deferredJson<ConfigResponse>()
     const delayedProviders = deferredJson<ProviderStatusResponse>()
     serve({
-      health: { ...HEALTH, defaultRunner: 'codex' },
       config: delayedConfig.fetch,
       providerStatus: delayedProviders.fetch,
     })
@@ -1601,16 +1341,7 @@ describe('bookmarklet auto-start', () => {
   })
 
   it('keeps the prefilled composer when the saved server default is disconnected', async () => {
-    serve({
-      providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'disconnected', enabled: true },
-          { provider: 'codex', status: 'connected', enabled: true },
-          { provider: 'opencode', status: 'not-installed', enabled: true },
-          { provider: 'cursor', status: 'not-installed', enabled: true },
-        ],
-      },
-    })
+    serve({ providerStatus: PROVIDERS_REFUSED })
     renderNewTask('/new?skill=deploy&ref=hello&auto=1&key=k-real')
     await waitFor(() => expect(textarea().value).toBe('hello'))
 
@@ -1620,14 +1351,8 @@ describe('bookmarklet auto-start', () => {
 
   it('keeps the prefilled composer when the saved server default is disabled', async () => {
     serve({
-      config: { defaultRunner: 'claude' },
       providerStatus: {
-        providers: [
-          { provider: 'claude', status: 'connected', enabled: false },
-          { provider: 'codex', status: 'connected', enabled: true },
-          { provider: 'opencode', status: 'not-installed', enabled: true },
-          { provider: 'cursor', status: 'not-installed', enabled: true },
-        ],
+        providers: [{ provider: 'pi', status: 'connected', enabled: false }],
       },
     })
     renderNewTask('/new?skill=deploy&ref=hello&auto=1&key=k-real')
@@ -1637,13 +1362,11 @@ describe('bookmarklet auto-start', () => {
     expect(screen.queryByTestId('elsewhere')).toBeNull()
   })
 
-  it('keeps the prefilled composer disabled and does not POST when none are connected', async () => {
-    serve({ providerStatus: PROVIDERS_NONE })
+  it('keeps the prefilled composer disabled and does not POST when the preflight refuses pi', async () => {
+    serve({ providerStatus: PROVIDERS_REFUSED })
     renderNewTask('/new?skill=deploy&ref=hello&auto=1&key=k-real')
 
-    await waitFor(() =>
-      expect(textarea().placeholder).toBe('Connect an agent provider before starting a task.'),
-    )
+    await waitFor(() => expect(textarea().placeholder).toBe(`pi cannot start: ${MODELS_JSON_HINT}`))
     expect(textarea().value).toBe('hello')
     expect(runsPosted()).toHaveLength(0)
     expect(screen.getByRole('link', { name: 'Configure providers' })).toBeTruthy()
@@ -1850,226 +1573,6 @@ describe('prompt templates on the new-task composer', () => {
 })
 
 
-/** One extra Claude login beside the discovered defaults. */
-const ACCOUNTS: AgentProfilesResponse = {
-  defaults: {},
-  editable: true,
-  profileCapableProviders: ['claude', 'codex'],
-  selections: {},
-  profiles: [
-    {
-      id: 'default',
-      provider: 'claude',
-      label: 'Default',
-      configDir: '/home/u/.claude',
-      path: '/home/u/.claude',
-      exists: true,
-      looksValid: true,
-      isDefault: true,
-      status: { provider: 'claude', status: 'connected' },
-      files: [],
-    },
-    {
-      id: 'klaudiusz',
-      provider: 'claude',
-      label: 'Klaudiusz',
-      configDir: '~/.claude-klaudiusz',
-      path: '/home/u/.claude-klaudiusz',
-      exists: true,
-      looksValid: true,
-      isDefault: false,
-      status: { provider: 'claude', status: 'connected', profileId: 'work' },
-      files: [],
-    },
-  ],
-}
-
-/** The one pill that now carries both: which agent, and which of that agent's logins. */
-const runnerPill = () => document.querySelector('[data-slot="runner-pill"]') as HTMLElement | null
-
-/** Open a PickerPill and click the option whose label contains `match`. */
-const pickFrom = async (pill: HTMLElement, match: string) => {
-  fireEvent.pointerDown(pill)
-  const options = await screen.findAllByRole('menuitemradio')
-  fireEvent.click(options.find((o) => o.textContent?.includes(match)) as HTMLElement)
-}
-
-/**
- * The account lives INSIDE the runner pill (spec 2026-07-29-agent-profiles): "which agent" and
- * "which of my logins for that agent" are one decision, and the composer row already carries six
- * pills. The account defaults to whatever the repo is set to and is overridable per task.
- */
-describe('the composer runner pill carries the account', () => {
-  it('adds nothing when no second login exists — the zero-config composer is unchanged', async () => {
-    serve({
-      agentProfiles: { ...ACCOUNTS, profiles: ACCOUNTS.profiles.filter((p: (typeof ACCOUNTS)['profiles'][number]) => p.isDefault) },
-    })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(document.querySelector('[data-slot="model-pill"]')).not.toBeNull())
-    expect(runnerPill()).toBeNull()
-    expect(document.querySelector('[data-slot="account-pill"]')).toBeNull()
-  })
-
-  it('lists every agent-and-login as ONE flat row, on a single-runner host too', async () => {
-    serve({ agentProfiles: ACCOUNTS })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()).not.toBeNull())
-
-    fireEvent.pointerDown(runnerPill()!)
-    const options = await screen.findAllByRole('menuitemradio')
-    expect(options.map((o) => o.textContent?.replace(/\s+/g, ' '))).toEqual([
-      'claude · Default/home/u/.claude'.replace(/\s+/g, ' '),
-      'claude · Klaudiusz~/.claude-klaudiusz'.replace(/\s+/g, ' '),
-    ])
-    expect(options[1]?.textContent).toContain('~/.claude-klaudiusz')
-  })
-
-  it('starts on the account the repo is set to, without the user picking anything', async () => {
-    serve({
-      agentProfiles: { ...ACCOUNTS, selections: { '/repo': { claude: 'klaudiusz' } } },
-    })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('claude · Klaudiusz'))
-
-    fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-    await startTask()
-    expect(postedBody()).not.toHaveProperty('agentProfile')
-  })
-
-  it('sends `default` explicitly when the repo points elsewhere — not an absent key', async () => {
-    serve({
-      agentProfiles: { ...ACCOUNTS, selections: { '/repo': { claude: 'klaudiusz' } } },
-    })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('claude · Klaudiusz'))
-
-    await pickFrom(runnerPill()!, 'Default')
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('claude · Default'))
-    fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-    await startTask()
-
-    expect(postedBody()).toMatchObject({ agentProfile: 'default' })
-  })
-
-  it('sends the picked account on the wire', async () => {
-    serve({ agentProfiles: ACCOUNTS })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()).not.toBeNull())
-
-    await pickFrom(runnerPill()!, 'Klaudiusz')
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('claude · Klaudiusz'))
-    fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-    await startTask()
-
-    expect(postedBody()).toMatchObject({ agentProfile: 'klaudiusz' })
-  })
-
-  it('sends NOTHING when the repo default is left alone', async () => {
-    serve({ agentProfiles: ACCOUNTS })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()).not.toBeNull())
-
-    fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-    await startTask()
-    expect(postedBody()).not.toHaveProperty('agentProfile')
-  })
-
-  it('switches back to the discovered account after picking another', async () => {
-    serve({ agentProfiles: ACCOUNTS })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()).not.toBeNull())
-
-    await pickFrom(runnerPill()!, 'Klaudiusz')
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('claude · Klaudiusz'))
-    await pickFrom(runnerPill()!, 'Default')
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('claude · Default'))
-
-    fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-    await startTask()
-    expect(postedBody()).toMatchObject({ agentProfile: 'default' })
-  })
-
-  describe('a signed-out selected account', () => {
-    const SIGNED_OUT_MESSAGE =
-      'Claude Code account "Klaudiusz" is not signed in. Sign it in under Settings → Agent accounts, or choose another account for this task.'
-    const signedOut = (): AgentProfilesResponse => ({
-      ...ACCOUNTS,
-      selections: { '/repo': { claude: 'klaudiusz' } },
-      profiles: ACCOUNTS.profiles.map((profile: (typeof ACCOUNTS)['profiles'][number]) =>
-        profile.isDefault ? profile : { ...profile, status: { provider: 'claude', status: 'disconnected', profileId: 'klaudiusz' } }),
-    })
-
-    it('says so before Start, and does not post a run the server would refuse', async () => {
-      serve({ agentProfiles: signedOut(), accountStatus: { klaudiusz: 'disconnected' } })
-      renderNewTask()
-      await pillReady()
-      const alert = await waitFor(() => {
-        const node = document.querySelector('[data-slot="account-signed-out"]')
-        expect(node).not.toBeNull()
-        return node as HTMLElement
-      })
-      expect(alert.textContent).toContain(SIGNED_OUT_MESSAGE)
-      expect(within(alert).getByRole('link', { name: 'Agent accounts' }).getAttribute('href')).toBe('/settings/global/accounts')
-
-      fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Start task' }))
-      await waitFor(() => expect(requests.some((r) => r.url.endsWith('/klaudiusz/status?refresh=1'))).toBe(true))
-      await screen.findAllByText(SIGNED_OUT_MESSAGE)
-      expect(requests.some((r) => r.method === 'POST' && r.url === '/api/v1/runs')).toBe(false)
-      expect(textarea().value).toBe('do the thing')
-    })
-
-    it('starts once the fresh probe finds the account signed in — a terminal login is honoured', async () => {
-      const accountStatus: Record<string, 'connected' | 'disconnected'> = { klaudiusz: 'disconnected' }
-      serve({ agentProfiles: signedOut(), accountStatus })
-      renderNewTask()
-      await pillReady()
-      await waitFor(() => expect(document.querySelector('[data-slot="account-signed-out"]')).not.toBeNull())
-
-      accountStatus.klaudiusz = 'connected'
-      fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-      await startTask()
-      expect(postedBody()).not.toHaveProperty('agentProfile')
-    })
-
-    it('never blocks on the listing alone — its cached status can be arbitrarily old', async () => {
-      serve({ agentProfiles: signedOut(), accountStatus: { klaudiusz: 'connected' } })
-      renderNewTask()
-      await pillReady()
-      await waitFor(() => expect(requests.some((r) => r.url.endsWith('/klaudiusz/status'))).toBe(true))
-
-      fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-      await startTask()
-      expect(document.querySelector('[data-slot="account-signed-out"]')).toBeNull()
-    })
-  })
-
-  it('drops an account belonging to another runner when the runner switches', async () => {
-    serve({ agentProfiles: ACCOUNTS, health: HEALTH_MULTI, providerStatus: PROVIDERS_MULTI })
-    renderNewTask()
-    await pillReady()
-    await waitFor(() => expect(runnerPill()).not.toBeNull())
-
-    await pickFrom(runnerPill()!, 'Klaudiusz')
-    await waitFor(() => expect(runnerPill()?.textContent).toContain('Klaudiusz'))
-
-    await pickFrom(runnerPill()!, 'codex')
-
-    await waitFor(() => expect(runnerPill()?.textContent?.trim()).toBe('codex'))
-    fireEvent.change(textarea(), { target: { value: 'do the thing' } })
-    await startTask()
-    expect(postedBody()).not.toHaveProperty('agentProfile')
-  })
-})
-
-
 describe('the Dispatch toggle', () => {
   const HEALTH_DISPATCH: HealthResponse = {
     ...HEALTH,
@@ -2185,50 +1688,34 @@ describe('the Dispatch toggle', () => {
     expect((postedBody() as Record<string, unknown>).dispatch).toEqual({ maxSubtasks: 10, inFlight: 2 })
   })
 
-  it('the settings offer the host runners and the model catalog of the chosen subtask runner', async () => {
-    const toggle = await readyWithDispatch({ health: { ...HEALTH_DISPATCH, checks: HEALTH_MULTI.checks }, providerStatus: PROVIDERS_MULTI })
+  it('the dispatch settings offer pi as the only subtask runner, with the pi presets as models', async () => {
+    const toggle = await readyWithDispatch()
     fireEvent.click(settingsTrigger()!)
     await waitFor(() => expect(settings()).not.toBeNull())
 
     const runner = screen.getByLabelText('Subtask runner') as HTMLSelectElement
-    expect(Array.from(runner.options).map((o) => o.value)).toEqual(['', 'claude', 'codex'])
+    expect(Array.from(runner.options).map((o) => o.value)).toEqual(['', 'pi'])
     const model = () => screen.getByLabelText('Subtask model') as HTMLSelectElement
-    await waitFor(() => expect(Array.from(model().options).map((o) => o.value)).toEqual(['', 'opus', 'sonnet']))
+    await waitFor(() =>
+      expect(Array.from(model().options).map((o) => o.value)).toEqual([
+        '',
+        'anthropic/claude-opus-4-8',
+        'anthropic/claude-sonnet-5',
+        'openai/gpt-5.1',
+      ]),
+    )
 
-    fireEvent.change(model(), { target: { value: 'sonnet' } })
-    expect(readDraft().dispatch).toEqual({ model: 'sonnet' })
-    fireEvent.change(runner, { target: { value: 'codex' } })
-    expect(readDraft().dispatch).toEqual({ runner: 'codex' })
-    await waitFor(() => expect(Array.from(model().options).map((o) => o.value)).toEqual(['', 'gpt-future']))
-    fireEvent.change(model(), { target: { value: 'gpt-future' } })
-    expect(readDraft().dispatch).toEqual({ runner: 'codex', model: 'gpt-future' })
+    fireEvent.change(model(), { target: { value: 'anthropic/claude-sonnet-5' } })
+    expect(readDraft().dispatch).toEqual({ model: 'anthropic/claude-sonnet-5' })
     fireEvent.change(screen.getByLabelText('Budget per subtask'), { target: { value: '2.5' } })
-    expect(readDraft().dispatch).toEqual({ runner: 'codex', model: 'gpt-future', budgetUsd: 2.5 })
+    expect(readDraft().dispatch).toEqual({ model: 'anthropic/claude-sonnet-5', budgetUsd: 2.5 })
 
     fireEvent.change(runner, { target: { value: '' } })
     expect(readDraft().dispatch).toEqual({ budgetUsd: 2.5 })
-    await waitFor(() => expect(Array.from(model().options).map((o) => o.value)).toEqual(['', 'opus', 'sonnet']))
 
     fireEvent.click(document.querySelector('[data-slot="dispatch-settings-switch"]')!)
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(readDraft().dispatch).toBeNull()
-  })
-
-  it("a Codex subtask under a Claude parent can pin a Codex model, and it rides the body", async () => {
-    await readyWithDispatch({ health: { ...HEALTH_DISPATCH, checks: HEALTH_MULTI.checks }, providerStatus: PROVIDERS_MULTI })
-    fireEvent.click(settingsTrigger()!)
-    await waitFor(() => expect(settings()).not.toBeNull())
-
-    fireEvent.change(screen.getByLabelText('Subtask runner'), { target: { value: 'codex' } })
-    const model = () => screen.getByLabelText('Subtask model') as HTMLSelectElement
-    await waitFor(() => expect(Array.from(model().options).map((o) => o.value)).toEqual(['', 'gpt-future']))
-    fireEvent.change(model(), { target: { value: 'gpt-future' } })
-
-    fireEvent.change(textarea(), { target: { value: 'Fan this out to codex' } })
-    await startTask()
-    const body = postedBody() as Record<string, unknown>
-    expect(body.dispatch).toEqual({ runner: 'codex', model: 'gpt-future' })
-    expect(body).not.toHaveProperty('model')
   })
 
   it('the keyboard reaches the settings with ArrowDown', async () => {

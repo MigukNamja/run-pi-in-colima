@@ -3016,13 +3016,15 @@
     },
     "src/routes/new-task-draft.test.ts": {
       "upstreamBlob": "1d48aeed1d9d00b5a9e10975d2690f27f3067ea5",
-      "sha256": "eb068f9865f3b1a630a7f15945217365b293aa37604f5b9d505f426170ca6841",
-      "bytes": 15737
+      "sha256": "68ccc7e5f4a662c4f11aaf4f68e5c80a976a1f7de987fecb332cdbf4d019cbae",
+      "bytes": 15353,
+      "handEdit": "#517: draft fixtures drop the removed runner/agentProfile keys; dispatch-intent normalization tests keep their subtask runner"
     },
     "src/routes/new-task-draft.ts": {
       "upstreamBlob": "5c4d398962cc7eee458e5adc64be4a7eb580be2f",
-      "sha256": "7ae15da99bd9d0f0bb98e337449c197b59410179ce034647bd26b54d516762df",
-      "bytes": 17979
+      "sha256": "8305b2d1952e3af9f1138c3e1488f0a8e6c949d529d31907629ec3faebe9175d",
+      "bytes": 17438,
+      "handEdit": "#517: the draft no longer remembers a runner or an agent profile \u2014 NewTaskDraft, its empty value and the normalize function drop those keys; dispatch intents keep their subtask runner"
     },
     "src/routes/new-task-form.test.ts": {
       "upstreamBlob": "0e74d40e22dbd9555041173d71291201297aea26",
@@ -3046,18 +3048,21 @@
     },
     "src/routes/new-task-project.test.tsx": {
       "upstreamBlob": "fb9a406f704b075243d86649abfb341c73f9766c",
-      "sha256": "a41b6c2d2966ccd7f582e3fc421183a2182ecb5fb66ec8883d9df4bcf8f432fa",
-      "bytes": 16647
+      "sha256": "18a3ca845fd47c6cff5381ef90052fb89ae0639aaa202790dd58ddfe09ef72c7",
+      "bytes": 16442,
+      "handEdit": "#517: providers and config fixtures serve pi only; the project-switch model assertion reads the pi preset ids"
     },
     "src/routes/new-task.test.tsx": {
       "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
-      "sha256": "7c6a5be0a08f0a3bbb2a00880e19cc782d5b74645e7578196f2bffc074e772b6",
-      "bytes": 109963
+      "sha256": "12601733d380c464e38598050c31b2c321f7ac20e8a1377895cd9daf5daafe7a",
+      "bytes": 87689,
+      "handEdit": "#517: fixtures and expectations rewritten for the pi-only composer \u2014 one-provider status fixtures, no runner-pill/account suites, the pi start gate copy, and submit bodies carrying runner:\"pi\""
     },
     "src/routes/new-task.tsx": {
       "upstreamBlob": "0b149bd046188fcfcc144327daeab069e726d5df",
-      "sha256": "6ad78da4584d323817f77fa94dc6a94a0ff67ca35f79be76ae8bc1f8451591fc",
-      "bytes": 49421
+      "sha256": "9329f0596e6b1b8a999adc7cfac08b193db47c657d5ee179e38c6b9fedbe78f0",
+      "bytes": 47112,
+      "handEdit": "#517: the /new composer is pi-only \u2014 the RunnerPill, its account/model plumbing and the GlobalLink import are removed; the runner is pinned to pi, the start gate reads the live providers/status answer, and taskBody posts runner:\"pi\" with runnerExplicit"
     },
     "src/routes/not-found.tsx": {
       "upstreamBlob": "cd06309a25d2619d22388080e481996b5ac61e2d",
@@ -4481,11 +4486,16 @@
   "transformPolicy": {
     "mechanical": "comment-gate/src/nocomments.mjs fix (JSDoc, shebangs and the pinned workflow forms survive) — applied to every file, recorded by the digest change alone",
     "handEdits": [
-      "src/api/client.ts",
       "src/api-client/client.ts",
+      "src/api/client.ts",
+      "src/routes/new-task-draft.test.ts",
+      "src/routes/new-task-draft.ts",
+      "src/routes/new-task-project.test.tsx",
+      "src/routes/new-task.test.tsx",
+      "src/routes/new-task.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 3,
+    "handEditCount": 8,
     "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest \u2014 the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"

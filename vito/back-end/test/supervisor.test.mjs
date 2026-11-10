@@ -126,6 +126,19 @@ test("preflightOrchestrator demands the models file and passes verbatim refusals
   });
 });
 
+test("#517 startReadiness answers ok when the injected preflight passes and carries the refusal's reason when it throws", () => {
+  const refusing = new Supervisor({
+    runsDir: mkdtempSync(join(tmpdir(), "steward-sup-")),
+    spawnOnePath: "spawn-one.mjs",
+    repoRoot: "/repo",
+    command: "node",
+    preflight: () => { throw new StewardHttpError(503, "ERROR: /repo/.sandcastle/models.json missing"); },
+  });
+  assert.deepEqual(refusing.startReadiness(), { ok: false, reason: "ERROR: /repo/.sandcastle/models.json missing" });
+  const { supervisor } = makeSetup();
+  assert.deepEqual(supervisor.startReadiness(), { ok: true });
+});
+
 test("cancel signals the child's group once, then escalates to SIGKILL", async () => {
   const { supervisor, runsDir, exits } = makeSetup({ mode: "stubborn", termGraceMs: 60 });
   const id = supervisor.start("stubborn task");

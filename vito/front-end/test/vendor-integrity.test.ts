@@ -53,7 +53,7 @@ describe('vendor integrity — the manifest has a consumer', () => {
     expect(result.problems, result.problems.join('\n')).toEqual([])
     expect(result.ok).toBe(true)
     expect(result.checked).toBeGreaterThan(800)
-    expect(result.handEdits).toBe(3)
+    expect(result.handEdits).toBe(8)
   })
 
   it('passes with a fourth declared hand edit that touched only the manifest and the file', () => {
@@ -63,7 +63,7 @@ describe('vendor integrity — the manifest has a consumer', () => {
       const result = checkVendor(dir)
       expect(result.problems, result.problems.join('\n')).toEqual([])
       expect(result.ok).toBe(true)
-      expect(result.handEdits).toBe(4)
+      expect(result.handEdits).toBe(9)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -72,13 +72,13 @@ describe('vendor integrity — the manifest has a consumer', () => {
   it('derives the success message count instead of hard-coding it', () => {
     const committed = runCli(ROOT)
     expect(committed.status).toBe(0)
-    expect(committed.stdout).toContain('3 declared hand edits live in vendor-manifest.json')
+    expect(committed.stdout).toContain('8 declared hand edits live in vendor-manifest.json')
     const dir = scratchCopy()
     try {
       declareFourthHandEdit(dir)
       const fourth = runCli(dir)
       expect(fourth.status).toBe(0)
-      expect(fourth.stdout).toContain('4 declared hand edits live in vendor-manifest.json')
+      expect(fourth.stdout).toContain('9 declared hand edits live in vendor-manifest.json')
       expect(fourth.stdout).not.toContain('three declared ones')
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -178,7 +178,7 @@ describe('vendor integrity — the manifest has a consumer', () => {
       })
       const result = checkVendor(dir)
       expect(result.ok).toBe(false)
-      expect(result.problems.join('\n')).toContain('transformPolicy.handEditCount is 4 but the file entries derive 3')
+      expect(result.problems.join('\n')).toContain('transformPolicy.handEditCount is 9 but the file entries derive 8')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

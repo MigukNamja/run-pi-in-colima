@@ -86,6 +86,15 @@ export class Supervisor {
     return this.#live?.id ?? null;
   }
 
+  startReadiness() {
+    try {
+      this.#preflight({ repoRoot: this.#repoRoot, command: this.#command, spawnSyncImpl: this.#spawnSyncImpl });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: e?.message ?? String(e) };
+    }
+  }
+
   start(task) {
     if (this.#live) {
       throw new StewardHttpError(409, `a run is already live (run ${this.#live.id}) — cancel it or wait for it to finish before starting another`);

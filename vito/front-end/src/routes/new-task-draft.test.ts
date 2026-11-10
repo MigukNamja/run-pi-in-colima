@@ -23,8 +23,6 @@ const EMPTY_DRAFT = {
   reasoningEffort: null,
   text: '',
   source: null,
-  runner: null,
-  agentProfile: null,
   model: null,
   variants: 1,
   worktree: null,
@@ -118,8 +116,6 @@ describe('the new-task draft store', () => {
     expect(readDraft()).toEqual({
       text: '',
       source: null,
-      runner: null,
-      agentProfile: null,
       model: null,
       reasoningEffort: null,
       variants: 1,
@@ -134,8 +130,6 @@ describe('the new-task draft store', () => {
     writeDraft({
       text: 'fix it',
       source: { source: 'skill', ref: 'om-fix' },
-      runner: 'codex',
-      agentProfile: null,
       model: 'gpt-5-codex',
       reasoningEffort: 'high',
       variants: 2,
@@ -164,8 +158,6 @@ describe('the new-task draft store', () => {
     writeDraft({
       text: 'shipped',
       source: { source: 'skill', ref: 'om-fix' },
-      runner: null,
-      agentProfile: null,
       model: 'opus',
       reasoningEffort: null,
       variants: 3,
@@ -178,8 +170,6 @@ describe('the new-task draft store', () => {
     expect(readDraft()).toEqual({
       text: '',
       source: null,
-      runner: null,
-      agentProfile: null,
       model: 'opus',
       reasoningEffort: null,
       variants: 3,
@@ -194,8 +184,6 @@ describe('the new-task draft store', () => {
     writeDraft({
       text: 'do not lose me',
       source: { source: 'skill', ref: 'om-fix' },
-      runner: 'claude',
-      agentProfile: null,
       model: 'sonnet',
       reasoningEffort: null,
       variants: 2,
@@ -221,8 +209,6 @@ describe('the new-task draft store', () => {
     expect(readDraft()).toEqual({
       text: '',
       source: null,
-      runner: null,
-      agentProfile: null,
       model: null,
       reasoningEffort: null,
       variants: 1,
@@ -237,8 +223,6 @@ describe('the new-task draft store', () => {
     expect(readDraft()).toEqual({
       text: '',
       source: null,
-      runner: null,
-      agentProfile: null,
       model: null,
       reasoningEffort: null,
       variants: 1,
@@ -282,7 +266,7 @@ describe('the new-task attachment store', () => {
 
 describe('handOffComposition', () => {
   it('moves the text and the attachments to the arriving project', () => {
-    writeDraft({ ...EMPTY_DRAFT, text: 'fix the flake', runner: 'codex' }, null)
+    writeDraft({ ...EMPTY_DRAFT, text: 'fix the flake' }, null)
     writeAttachments([shot('screenshot.png')], null)
 
     expect(handOffComposition(null, 'shop')).toEqual({ moved: true })
