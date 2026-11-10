@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -29,7 +29,7 @@ const CHILD = [
   "printf '%s\\n' \"AFK✔ #9 closed it\" >> \"$rlog\"",
   "printf '%s\\n' \"firehose-one\" >> \"$rlog\"",
   "printf '%s\\n' \"firehose-two\" >> \"$rlog\"",
-  'sleep "${AFKRUNLOG_TEST_CHILD_SLEEP:-0.4}"',
+  'sleep "${AFKRUNLOG_TEST_CHILD_SLEEP:-0.25}"',
   "",
 ].join("\n");
 
@@ -39,7 +39,7 @@ const CHILD_LATE = [
   'rlog="$1"',
   "printf '%s\\n' \"[Agent] Started on branch sandcastle/20260101-120000-abcdef\"",
   "printf '%s\\n' \"  tail -f $rlog\"",
-  'sleep "${AFKRUNLOG_TEST_LATE_SLEEP:-1}"',
+  'sleep "${AFKRUNLOG_TEST_LATE_SLEEP:-0.6}"',
   "printf '%s\\n' \"AFK▶ #187 late banners still arrive live\" >> \"$rlog\"",
   "",
 ].join("\n");
@@ -63,11 +63,26 @@ function run(dir, script, extraEnv = {}) {
     TMPDIR: join(dir, "tmp"),
     AFKRUNLOG_POLL: "0.05",
   };
-  return spawnSync(
-    "bash",
-    ["-c", `set -euo pipefail\nsource ${JSON.stringify(MODULE)}\n${script}`],
-    { cwd: dir, encoding: "utf8", env, timeout: 30000 },
-  );
+  const outPath = join(dir, "spawn-stdout.txt");
+  const errPath = join(dir, "spawn-stderr.txt");
+  const outFd = openSync(outPath, "w");
+  const errFd = openSync(errPath, "w");
+  try {
+    const r = spawnSync(
+      "bash",
+      ["-c", `set -euo pipefail\nsource ${JSON.stringify(MODULE)}\n${script}`],
+      { cwd: dir, encoding: "utf8", env, timeout: 30000, stdio: ["ignore", outFd, errFd] },
+    );
+    return {
+      status: r.status,
+      signal: r.signal,
+      stdout: readFileSync(outPath, "utf8"),
+      stderr: readFileSync(errPath, "utf8"),
+    };
+  } finally {
+    closeSync(outFd);
+    closeSync(errFd);
+  }
 }
 
 function orphanFollowers(marker) {
@@ -230,7 +245,7 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
     const t0 = Date.now();
     const r = run(dir, script, {
       PATH: `${stubDir}:${process.env.PATH}`,
-      AFKRUNLOG_TEST_LATE_SLEEP: "1",
+      AFKRUNLOG_TEST_LATE_SLEEP: "0.6",
       AFKRUNLOG_DRAIN_TRIES: "30",
     });
     const elapsed = Date.now() - t0;
@@ -415,7 +430,7 @@ test("#320 ten full fixture runs in a row: no stderr noise, every child rc passe
       "afkrunlog_cleanup",
       "",
     ].join("\n");
-    const r = run(dir, script, { AFKRUNLOG_TEST_CHILD_SLEEP: "0.1" });
+    const r = run(dir, script, { AFKRUNLOG_TEST_CHILD_SLEEP: "0.1", AFKRUNLOG_POLL: "0.02" });
     assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
     assert.equal(r.stderr, "", `no job-death noise may reach the launcher's stderr: ${r.stderr}`);
     assert.deepEqual(r.stdout.match(/^loop-rc=(\d+)$/gm), Array(10).fill("loop-rc=0"), `stdout:\n${r.stdout}`);

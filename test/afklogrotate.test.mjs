@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -249,7 +249,15 @@ test("#233 acceptance: a tail -F held across a rotation shows the pointer line a
     const script = [
       "set -u",
       "cd logs",
-      "tail -F -n +1 -- afk.log > tail.out 2>&1 &",
+      "AW=''",
+      "[[ -z \"$(awk -W interactive 'BEGIN{exit 0}' </dev/null 2>&1)\" ]] && AW='-W interactive'",
+      "SB=''",
+      "command -v stdbuf >/dev/null 2>&1 && SB=stdbuf || { command -v gstdbuf >/dev/null 2>&1 && SB=gstdbuf; }",
+      "if [[ -n \"$SB\" ]]; then",
+      "  $SB -o0 tail -F -n +1 -- afk.log 2>&1 | awk $AW '{ print; fflush() }' > tail.out 2>&1 &",
+      "else",
+      "  tail -F -n +1 -- afk.log 2>&1 | awk $AW '{ print; fflush() }' > tail.out 2>&1 &",
+      "fi",
       "tpid=$!",
       "sleep 0.4",
       `source ${JSON.stringify(MODULE)}`,
@@ -259,11 +267,27 @@ test("#233 acceptance: a tail -F held across a rotation shows the pointer line a
       '  grep -q "◀ previous run archived" tail.out && break',
       "  sleep 0.2",
       "done",
-      "kill $tpid 2>/dev/null || true",
-      "wait $tpid 2>/dev/null || true",
+      'kill "$tpid" 2>/dev/null || true',
+      'tailpid="$(pgrep -P $$ -x tail || true)"',
+      '[[ -z "$tailpid" ]] || kill "$tailpid" 2>/dev/null || true',
+      'tailpid2="$(pgrep -P $$ -x stdbuf || true)"',
+      '[[ -z "$tailpid2" ]] || kill "$tailpid2" 2>/dev/null || true',
+      "wait 2>/dev/null || true",
       "cat tail.out",
     ].join("\n");
-    const r = spawnSync("bash", ["-c", script], { cwd: dir, encoding: "utf8", timeout: 20000 });
+    const outPath = join(dir, "spawn-stdout.txt");
+    const errPath = join(dir, "spawn-stderr.txt");
+    const outFd = openSync(outPath, "w");
+    const errFd = openSync(errPath, "w");
+    let r;
+    try {
+      r = spawnSync("bash", ["-c", script], { cwd: dir, encoding: "utf8", timeout: 20000, stdio: ["ignore", outFd, errFd] });
+    } finally {
+      closeSync(outFd);
+      closeSync(errFd);
+    }
+    r.stdout = readFileSync(outPath, "utf8");
+    r.stderr = readFileSync(errPath, "utf8");
     assert.equal(r.status, 0, r.stderr);
     const out = r.stdout;
     assert.ok(out.includes("▶ AFK RUN — image sandcastle:fixture"), "the held tail saw the finished run's content first");

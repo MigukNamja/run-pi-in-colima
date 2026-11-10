@@ -147,7 +147,7 @@ test("#181 tracker state: gh answers → closed / still open, and still-open fla
 test("#181 tracker state: a hung gh degrades to 'tracker unavailable' — bounded, never wedges the run end", () => {
   const { dir, git } = makeRepo();
   try {
-    const stub = makeStub(join(dir, "stub"), "sleep 30; printf 'CLOSED\\n'");
+    const stub = makeStub(join(dir, "stub"), "sleep 30 </dev/null >/dev/null 2>&1; printf 'CLOSED\\n'");
     const r = run(dir, [
       "afkreport_pin_base",
       'git commit -q --allow-empty -m "#181: slow tracker"',

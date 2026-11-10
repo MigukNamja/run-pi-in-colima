@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
@@ -77,8 +77,14 @@ function sandbox(envContent, storeOpts = {}) {
   const npxStub = join(dir, "stub", "npx");
   writeFileSync(dockerStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nexit 0\n');
   writeFileSync(npxStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\nexit 0\n');
+  const curlStub = join(dir, "stub", "curl");
+  writeFileSync(curlStub, '#!/usr/bin/env bash\nexit 22\n');
+  const ghStub = join(dir, "stub", "gh");
+  writeFileSync(ghStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GH_LOG"\nexit 0\n');
   chmodSync(dockerStub, 0o755);
   chmodSync(npxStub, 0o755);
+  chmodSync(curlStub, 0o755);
+  chmodSync(ghStub, 0o755);
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
   writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
@@ -145,17 +151,33 @@ function setEnv(dir, envContent) {
 
 function launch(dir, script) {
   const home = join(dir, "home");
-  return spawnSync("bash", [join(dir, "bin", script)], {
-    encoding: "utf8",
-    cwd: dir,
-    env: {
-      ...process.env,
-      HOME: home,
-      PATH: `${join(dir, "stub")}:${process.env.PATH}`,
-      DOCKER_LOG: join(dir, "docker.log"),
-      NPX_LOG: join(dir, "npx.log"),
-    },
-  });
+  const outPath = join(dir, "spawn-stdout.txt");
+  const errPath = join(dir, "spawn-stderr.txt");
+  const outFd = openSync(outPath, "w");
+  const errFd = openSync(errPath, "w");
+  let r;
+  try {
+    r = spawnSync("bash", [join(dir, "bin", script)], {
+      encoding: "utf8",
+      cwd: dir,
+      timeout: 60000,
+      stdio: ["ignore", outFd, errFd],
+      env: {
+        ...process.env,
+        HOME: home,
+        PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+        DOCKER_LOG: join(dir, "docker.log"),
+        NPX_LOG: join(dir, "npx.log"),
+        GH_LOG: join(dir, "gh.log"),
+      },
+    });
+  } finally {
+    closeSync(outFd);
+    closeSync(errFd);
+  }
+  r.stdout = readFileSync(outPath, "utf8");
+  r.stderr = readFileSync(errPath, "utf8");
+  return r;
 }
 
 const refusalLine = (r) => {
@@ -213,7 +235,7 @@ for (const c of CASES) {
         if (secret) assert.ok(!r.stderr.includes(secret[0]) && !r.stdout.includes(secret[0]), "the value must never be echoed");
         assert.deepEqual(npxLog(dir), [], "the image build must never be invoked on a refused launch");
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
       }
     });
   }
@@ -267,7 +289,7 @@ test("#357: a stray .env from the pre-#357 era is the user's file — names-only
     assert.ok(!refusalLine(r), "no refusal for the de-keyed legacy file");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -315,7 +337,7 @@ test("#113: empty-string apiKey on a third provider refuses BEFORE any build (re
     assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
     assert.deepEqual(npxLog(dir), [], "the runner must never exec");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -330,7 +352,7 @@ test("#113: empty-string apiKey on an expected provider refuses with the empty-s
     assert.match(line, /greenpt/, "refusal must name the provider");
     assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -344,7 +366,7 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
     assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd as before");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -366,7 +388,7 @@ test("#124: empty-string apiKey on a third provider refuses BEFORE any build (re
     assert.ok(!/build/.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
     assert.deepEqual(npxLog(dir), [], "the runner must never exec");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -381,7 +403,7 @@ test("#124: empty-string apiKey on an expected provider refuses with the empty-s
     assert.match(line, /greenpt/, "refusal must name the provider");
     assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -395,7 +417,7 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
     assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd as before");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -468,7 +490,7 @@ test("#219/#357: missing TAILSCALE_AUTHKEY from the store's forwards.env refuses
     assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on a missing launcher key: ${dlog}`);
     assert.deepEqual(npxLog(dir), [], "the runner must never exec");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -480,7 +502,7 @@ test("#219/#357: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh — t
     assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the tui-scoped key");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; no refusal");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -493,7 +515,7 @@ test("valid keys → afk.sh passes the gate and execs the runner (no build)", ()
     assert.ok(!refusalLine(r), "no refusal on a valid .env");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; the build is never invoked");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -505,7 +527,7 @@ test("valid keys → tui.sh passes the gate and execs the runner (no build)", ()
     assert.ok(!refusalLine(r), "no refusal on a valid .env");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd; the build is never invoked");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 

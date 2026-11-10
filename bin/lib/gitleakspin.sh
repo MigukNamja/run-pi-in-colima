@@ -16,7 +16,7 @@ gitleakspin_read_field() {
 gitleakspin_write_cache() {
   local cache="$1" attempt="$2" latest="$3" tmp
   mkdir -p "$(dirname "$cache")" 2>/dev/null || return 1
-  tmp="${cache}.tmp.$$"
+  tmp="${cache}.tmp.$$.${BASHPID:-0}"
   printf 'attempt=%s\n' "$attempt" > "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
   if [[ -n "$latest" ]]; then
     printf 'latest=%s\n' "$latest" >> "$tmp" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
@@ -112,11 +112,10 @@ gitleakspin_claim_lock() {
   gitleakspin_attempt_due "$cache" "$now" "$ttl" || return 1
   gitleakspin_lock_clear "$lock" "$cache" "$now" "$ttl" || return 1
   mkdir -p "$(dirname "$cache")" 2>/dev/null || return 1
+  gitleakspin_write_cache "$cache" "$now" "$(gitleakspin_read_field latest "$cache")" 2>/dev/null || return 1
   mkdir "$lock" 2>/dev/null || return 1
   printf '%s\n' "$now" > "$lock/ts" 2>/dev/null || true
-  gitleakspin_attempt_due "$cache" "$now" "$ttl" && return 0
-  rm -rf "$lock" 2>/dev/null || true
-  return 1
+  return 0
 }
 
 gitleakspin_refresh() {

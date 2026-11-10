@@ -176,7 +176,7 @@ const CURL_STUB = [
   "#!/usr/bin/env bash",
   'printf \'%s\\n\' "$*" >> "${GL_LOG:?}"',
   'case "${GL_MODE:-answer}" in',
-  "  hang) sleep 30 ;;",
+  "  hang) sleep 30 </dev/null >/dev/null 2>&1 ;;",
   "  fail22) exit 22 ;;",
   "  limited) printf '%s\\n' '{\"message\":\"API rate limit exceeded for 1.2.3.4.\",\"documentation_url\":\"https://docs.github.com\"}'; exit 0 ;;",
   "esac",
@@ -192,7 +192,7 @@ const GH_STUB = [
   '  "issue list") printf \'%s\\n\' $\'186\\tstub title\' ;;',
   '  *"releases/latest"*)',
   '    case "${GH_MODE:-answer}" in',
-  "      hang) sleep 30 ;;",
+  "      hang) sleep 30 </dev/null >/dev/null 2>&1 ;;",
   "      fail) exit 1 ;;",
   "      limited) printf '%s\\n' '{\"message\":\"API rate limit exceeded\"}' ;;",
   "      *) printf '%s\\n' 'v8.31.0' ;;",
@@ -562,22 +562,24 @@ test("#498 the launcher probe arms make zero calls and print no notice, even wit
   }
 });
 
-test("#498 a launch against a never-answering network still completes promptly — the refresh is backgrounded and bounded", () => {
+test("#498 a launch against a never-answering network still completes promptly — the refresh is backgrounded and bounded", async () => {
   const dir = launcherSandbox();
   try {
     const t0 = Date.now();
     const t = launchLauncher(dir, "tui.sh", { env: { GH_MODE: "hang" } });
     const wallT = Date.now() - t0;
     assert.equal(t.status, 0, `tui.sh must not block on the hung fetch: ${t.stderr}`);
-    assert.ok(wallT < 20000, `tui.sh returned in ${wallT}ms — blocking would be 30s+`);
+    assert.ok(wallT < 5000, `tui.sh returned in ${wallT}ms — a blocking launch holds the caller past the 8s fetch timeout`);
     assert.ok(!t.stdout.includes("gitleaks:"), "no cache, no claim — silence");
+    const callDeadline = Date.now() + 2000;
+    while (logLines(join(dir, "gh.log"), "releases/latest").length < 1 && Date.now() < callDeadline) await new Promise((r) => setTimeout(r, 25));
     const callsT = logLines(join(dir, "gh.log"), "releases/latest").length;
     assert.equal(callsT, 1, `the backgrounded refresh fired exactly once, got ${callsT}`);
 
     const a = launchLauncher(dir, "afk.sh", { env: { GH_MODE: "hang" } });
-    assert.equal(a.status, 0, `afk.sh must not block on the hung fetch: ${a.stderr}`);
     const wallA = Date.now() - t0;
-    assert.ok(wallA < 60000, `afk.sh full run returned ${wallA}ms after tui's start — a blocking refresh would stall on the 30s hang`);
+    assert.equal(a.status, 0, `afk.sh must not block on the hung fetch: ${a.stderr}`);
+    assert.ok(wallA < 10000, `afk.sh full run returned ${wallA}ms after tui's start — a blocking refresh would stall on the 30s hang`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -647,7 +649,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     for (const [name, src] of [["bin/afk.sh", afkSrc], ["bin/tui.sh", tuiSrc]]) {
       assert.ok(src.includes("command -v gitleakspin_notice"), `${name} guards the module's absence`);
       assert.ok(src.includes("gitleakspin_notice"), `${name} calls the notice`);
-      assert.ok(src.includes("( gitleakspin_refresh </dev/null >/dev/null 2>&1 ) &"), `${name} backgrounds the refresh with all fds redirected`);
+      assert.ok(src.includes("( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &"), `${name} backgrounds the refresh with all fds redirected`);
       const probeIdx = src.indexOf(name === "bin/afk.sh" ? "AFK preflight: OK" : "TUI preflight: OK");
       const noticeIdx = src.indexOf("gitleakspin_notice");
       assert.ok(probeIdx !== -1 && noticeIdx > probeIdx, `${name}: the probe arm must exit before the notice block`);

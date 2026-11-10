@@ -168,18 +168,13 @@ test("matching hash + fresh pi-state skips the build and every probe (exactly on
   }
 });
 
-let staleScenarioCache;
-function staleScenario() {
-  if (staleScenarioCache) return staleScenarioCache;
-  const repo = fixtureRepo();
-  seedHash(repo, "stale-not-the-hash\n");
-  seedState(repo, EXPECTED_MANIFEST + "\n");
-  const r = runPhase(repo);
-  staleScenarioCache = { repo, r };
-  return staleScenarioCache;
-}
+const staleScenarioRepo = fixtureRepo();
+seedHash(staleScenarioRepo, "stale-not-the-hash\n");
+seedState(staleScenarioRepo, EXPECTED_MANIFEST + "\n");
+const staleScenarioRun = runPhase(staleScenarioRepo);
+const staleScenario = () => ({ repo: staleScenarioRepo, r: staleScenarioRun });
 after(() => {
-  if (staleScenarioCache) rmSync(staleScenarioCache.repo, { recursive: true, force: true });
+  rmSync(staleScenarioRepo, { recursive: true, force: true });
 });
 
 test("stale hash with fresh pi-state: the phase passes and stages exactly 13 docker calls, freshness inspect then existence inspect", () => {

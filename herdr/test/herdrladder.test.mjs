@@ -11,6 +11,12 @@ const PANE = "pane-ladder";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function waitFor(cond, { timeoutMs = 2000, step = 5 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (!cond() && Date.now() < deadline) await sleep(step);
+  return cond();
+}
+
 function shippedModule(dir) {
   const p = join(dir, "herdr-ladder.mjs");
   writeFileSync(p, readFileSync(TPL, "utf8"));
@@ -116,7 +122,7 @@ test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed 
     assert.ok(seqOf(reports[0]) > 1e12, "the fallback seq rides the Date.now() scale (GT rule 3)");
     assert.equal(reportsFor(h.events, mod.BROKER_SOURCE).length, 0, "the broker source is never written by the fallback");
     h.setWorking(true);
-    await sleep(80);
+    assert.ok(await waitFor(() => reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 2), "the working change produces the second fallback report");
     const after = reportsFor(h.events, mod.FALLBACK_SOURCE);
     assert.equal(after.length, 2);
     assert.match(after[1], /--state working/);
@@ -190,8 +196,7 @@ test("§5.2 signal 2: a FRESH dead marker engages; the construction-time snapsho
   try {
     const ladder1 = mod.startHerdrLadder(h1.opts());
     writeFileSync(h1.markerPath, "dead 1700000000000\n");
-    await sleep(80);
-    assert.equal(ladder1.tier(), "fallback", "a fresh dead write (bytes changed this run) must engage signal 2");
+    assert.ok(await waitFor(() => ladder1.tier() === "fallback"), "a fresh dead write (bytes changed this run) must engage signal 2");
     ladder1.stop();
   } finally {
     h1.cleanup();
@@ -206,8 +211,7 @@ test("§5.2 signal 2: a FRESH dead marker engages; the construction-time snapsho
     await sleep(80);
     assert.equal(ladder2.tier(), "broker", "a fresh ok write clears the dead flag without engaging");
     writeFileSync(h2.markerPath, "dead 1700000000002\n");
-    await sleep(80);
-    assert.equal(ladder2.tier(), "fallback", "a fresh dead write after the ok engages");
+    assert.ok(await waitFor(() => ladder2.tier() === "fallback"), "a fresh dead write after the ok engages");
     ladder2.stop();
   } finally {
     h2.cleanup();
@@ -221,14 +225,14 @@ test("§5.1/§5.3 fallback tier: change-driven reports only — idle/working voc
     const ladder = mod.startHerdrLadder(h.opts());
     ladder.engageFallback();
     h.setWorking(true);
-    await sleep(80);
+    assert.ok(await waitFor(() => reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 2), "the engage's first report plus the change-driven one");
     h.setWorking(true);
     await sleep(50);
     let reports = reportsFor(h.events, mod.FALLBACK_SOURCE);
     assert.equal(reports.length, 2, "the engage's first report + one change-driven report; no duplicates while unchanged");
     assert.match(reports[1], /--state working/);
     h.setWorking(false);
-    await sleep(80);
+    assert.ok(await waitFor(() => reportsFor(h.events, mod.FALLBACK_SOURCE).length >= 3), "the change back to idle produces the third report");
     reports = reportsFor(h.events, mod.FALLBACK_SOURCE);
     assert.equal(reports.length, 3);
     assert.match(reports[2], /--state idle/);
@@ -268,12 +272,10 @@ test("§5.3/§5.4 recovery: rebind while down, then healthy + marker ok + stabil
     h.setListening(false);
     const ladder = mod.startHerdrLadder(h.opts({ socketPath: probe.path, stabilizeMs: 60 }));
     writeFileSync(h.markerPath, "dead 1700000000000\n");
-    await sleep(80);
+    assert.ok(await waitFor(() => h.events.includes("rebind")), "the fresh dead marker engages the fallback and the ladder rebinds while down (§5.4)");
     assert.equal(ladder.tier(), "fallback");
-    assert.ok(h.events.includes("rebind"), "the ladder must rebind the fork's baked addr:port while down (§5.4)");
     writeFileSync(h.markerPath, "ok 1700000000001\n");
-    await sleep(250);
-    assert.equal(ladder.tier(), "broker", "recovery after the stabilization window");
+    assert.ok(await waitFor(() => ladder.tier() === "broker"), "recovery after the stabilization window");
     const resumeIdx = h.events.indexOf("resume");
     const relIdx = h.events.findIndex((e) => isRelease(e, mod.FALLBACK_SOURCE));
     assert.ok(relIdx >= 0, "the fallback source is released on recovery");
@@ -303,8 +305,7 @@ test("§5.3 stabilization window: health must hold continuously — a reset rest
     assert.equal(ladder.tier(), "fallback", "health dropped before the window elapsed → no recovery");
     assert.ok(h.events.some((e) => e.startsWith("log recovery candidacy reset")), "the reset is logged");
     const probe2 = await probeTarget(h.dir, "probe-a.sock");
-    await sleep(350);
-    assert.equal(ladder.tier(), "broker", "recovery only after the full window following the reset");
+    assert.ok(await waitFor(() => ladder.tier() === "broker", { timeoutMs: 1000 }), "recovery only after the full window following the reset");
     ladder.stop();
     probe2.server.close();
   } finally {

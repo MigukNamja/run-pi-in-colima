@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
@@ -50,7 +50,7 @@ function fakeUpstream(sockPath) {
   });
 }
 
-function talk(port, frames, { timeoutMs = 1500 } = {}) {
+function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
   return new Promise((res) => {
     const sock = net.createConnection({ host: "127.0.0.1", port });
     const lines = [];
@@ -79,6 +79,7 @@ function talk(port, frames, { timeoutMs = 1500 } = {}) {
         lines.push(buf.slice(0, nl));
         buf = buf.slice(nl + 1);
       }
+      if (expect > 0 && lines.length >= expect) finish();
     });
     sock.on("close", () => finish());
   });
@@ -153,6 +154,8 @@ const awaitUpstream = async (upstream, n) => {
   const deadline = Date.now() + 2000;
   while (upstream.seen.length < n && Date.now() < deadline) await sleep(25);
 };
+
+describe("herdr broker suite", { concurrency: 8 }, () => {
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
   assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
@@ -361,7 +364,7 @@ test("end-to-end over loopback: hello admits the connection, the forged report r
           agent_session_path: "/host/repo/.sandcastle/pi-sessions/x.jsonl",
           resume_argv: ["docker", "exec", "-it"],
         }),
-      ]);
+      ], { expect: 2 });
       assert.deepEqual(JSON.parse(r.lines[0]), { id: "h1", result: { ok: true } }, "hello ack");
       assert.deepEqual(JSON.parse(r.lines[1]), { id: "r1", result: { ok: true } }, "herdr's ack relayed verbatim");
       assert.equal(upstream.seen.length, 1, "exactly one frame forwarded upstream");
@@ -402,7 +405,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
     writeFileSync(join(dir, "sandbox-id"), "abcdef123456\n");
     writeFileSync(join(sessionsDir, "s1.jsonl"), "{}\n");
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       const forwards = logLines.filter((l) => l.startsWith("-> "));
       assert.ok(
@@ -414,14 +417,17 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
       assert.ok(/seq=\d+/.test(metaLine), "the audited forward carries its post-rewrite seq");
       assert.ok(metaLine.includes(`pane=${PANE}`), "the audited forward carries the pane");
 
-      await talk(broker.port, [hello(broker.token), { id: "m1", method: "pane.clear_agent_authority", params: {} }]);
-      await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })]);
+      await talk(broker.port, [hello(broker.token), { id: "m1", method: "pane.clear_agent_authority", params: {} }], { expect: 2 });
+      await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })], { expect: 2 });
       assert.ok(logLines.some((l) => l.includes("REJECTED pane.clear_agent_authority (disallowed)")), "disallowed-method rejection audited");
       assert.ok(logLines.some((l) => l.includes('REJECTED pane.report_agent (invalid: bad state "evil")')), "bad-state rejection audited");
 
       broker.pause();
-      await talk(broker.port, [hello(broker.token), report({ id: "h1", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 600 });
-      assert.ok(logLines.some((l) => l.startsWith("HELD pane.report_agent ")), "held frames are audited");
+      await talk(broker.port, [hello(broker.token), report({ id: "h1", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 600, expect: 1 });
+      assert.ok(
+        await waitFor(() => logLines.some((l) => l.startsWith("HELD pane.report_agent "))),
+        "held frames are audited",
+      );
       broker.resume();
     } finally {
       broker.stop();
@@ -440,7 +446,7 @@ test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork
     const mod = await import(shippedModule(dir));
     const { broker, upstream, cleanup } = await startBroker(mod);
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a" }), report({ id: "b" })]);
+      await talk(broker.port, [hello(broker.token), report({ id: "a" }), report({ id: "b" })], { expect: 3 });
       await awaitUpstream(upstream, 2);
       assert.equal(upstream.seen.length, 2);
       const [s1, s2] = [upstream.seen[0].params.seq, upstream.seen[1].params.seq];
@@ -487,11 +493,11 @@ test("negatives: wrong token → unauthorized + close; disallowed method → met
       sock.on("error", () => {});
       const send = (f) => sock.write(`${JSON.stringify(f)}\n`);
       send(hello(broker.token));
-      await sleep(80);
+      await waitFor(() => lines.length >= 1);
       send({ id: "m1", method: "pane.clear_agent_authority", params: {} });
-      await sleep(80);
+      await waitFor(() => lines.length >= 2);
       send(report({ id: "r9" }));
-      await sleep(120);
+      await waitFor(() => lines.length >= 3);
       sock.destroy();
       assert.match(lines[0] ?? "", /"ok":true/, "hello ack");
       assert.match(lines[1] ?? "", /method_not_allowed/, "disallowed method rejected");
@@ -499,12 +505,12 @@ test("negatives: wrong token → unauthorized + close; disallowed method → met
       assert.equal(upstream.seen.length, 1, "only the allowed frame was forwarded");
       assert.ok(logLines.some((l) => l.includes("disallowed")));
 
-      const bad = await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })]);
+      const bad = await talk(broker.port, [hello(broker.token), report({ id: "bs", state: "evil" })], { expect: 2 });
       assert.match(bad.lines[1] ?? "", /"code":"invalid"/);
       const missing = await talk(broker.port, [
         hello(broker.token),
         { id: "ms", method: "pane.report_agent", params: { pane_id: PANE, source: SOURCE, agent: AGENT, seq: 1 } },
-      ]);
+      ], { expect: 2 });
       assert.match(missing.lines[1] ?? "", /"code":"invalid"/);
       assert.equal(upstream.seen.length, 1, "rejected reports never reach herdr.sock");
       assert.ok(logLines.some((l) => l.includes("bad state")), "bad-state rejection logged");
@@ -573,7 +579,10 @@ test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame b
         received.push(lines);
         sockets.push(s);
       }
-      await sleep(450);
+      await waitFor(() =>
+        received.some((lines) => lines.some((l) => l.includes("cap_exceeded")))
+        && received.some((lines, i) => lines.some((l) => l.includes("cap_exceeded")) && (sockets[i].destroyed || sockets[i].readyState !== "open")),
+      );
       const refused = received.findIndex((lines) => lines.some((l) => l.includes("cap_exceeded")));
       assert.ok(refused >= 0, "the overflow connection gets an error frame — never silence (#420)");
       assert.match(received[refused][0] ?? "", /concurrent-connection cap \(2\)/, "the frame names the enforced cap");
@@ -617,10 +626,10 @@ test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed f
     });
     assert.ok(broker);
     try {
-      const r = await talk(broker.port, [hello(broker.token), report({ id: "u1" })]);
+      const r = await talk(broker.port, [hello(broker.token), report({ id: "u1" })], { expect: 2 });
       assert.match(r.lines[1] ?? "", /upstream_failed/, "error frame relayed to the client");
       assert.ok(logLines.some((l) => l.includes("upstream dial FAILED")), "upstream failure logged (engage signal #1 lives with the ladder, #67)");
-      const again = await talk(broker.port, [hello(broker.token), report({ id: "u2" })]);
+      const again = await talk(broker.port, [hello(broker.token), report({ id: "u2" })], { expect: 2 });
       assert.match(again.lines[1] ?? "", /upstream_failed/, "broker keeps serving after an upstream failure");
     } finally {
       broker.stop();
@@ -664,7 +673,7 @@ test("#298: a hung upstream times out into an upstream_timeout error frame — t
       });
       assert.ok(broker);
       try {
-        const r = await talk(broker.port, [hello(broker.token), report({ id: "t1" })], { timeoutMs: 1200 });
+        const r = await talk(broker.port, [hello(broker.token), report({ id: "t1" })], { timeoutMs: 1200, expect: 2 });
         assert.equal(r.lines.length, 2, "hello ack plus an error frame — no reply-less wedge");
         const err = JSON.parse(r.lines[1]);
         assert.equal(err.id, "t1", "the error frame answers the pending request's own id");
@@ -698,7 +707,7 @@ test("#298: a clean upstream end-of-stream yields an upstream_failed error frame
       });
       assert.ok(broker);
       try {
-        const r = await talk(broker.port, [hello(broker.token), report({ id: "e1" })], { timeoutMs: 1200 });
+        const r = await talk(broker.port, [hello(broker.token), report({ id: "e1" })], { timeoutMs: 1200, expect: 2 });
         assert.equal(r.lines.length, 2, "hello ack plus an error frame");
         const err = JSON.parse(r.lines[1]);
         assert.equal(err.id, "e1");
@@ -778,7 +787,7 @@ test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic �
       await new Promise((res) => sock.on("connect", res));
       sock.write(`${JSON.stringify(hello(broker.token))}\n`);
       for (let i = 0; i < 20; i++) {
-        await sleep(15);
+        await sleep(5);
         sock.write(`${JSON.stringify(report({ id: `s${i}` }))}\n`);
       }
       await awaitUpstream(upstream, 20);
@@ -846,9 +855,9 @@ test("#303: a displaced held frame is refused explicitly (superseded) — the di
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
-      const pa = talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 800 });
+      const pa = talk(broker.port, [hello(broker.token), report({ id: "p1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 800, expect: 2 });
       await sleep(150);
-      const pb = talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: Date.now() * 1000 })], { timeoutMs: 2500 });
+      const pb = talk(broker.port, [hello(broker.token), report({ id: "p2", state: "blocked", seq: Date.now() * 1000 })], { timeoutMs: 2500, expect: 2 });
       const ra = await pa;
       assert.equal(ra.lines.length, 2, "the displaced client gets the hello ack plus exactly one refusal frame");
       const refusal = JSON.parse(ra.lines[1]);
@@ -881,7 +890,7 @@ test("#303: pausing with a held frame outstanding refuses that client (paused) �
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
-      const ph = talk(broker.port, [hello(broker.token), report({ id: "h1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 800 });
+      const ph = talk(broker.port, [hello(broker.token), report({ id: "h1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 800, expect: 2 });
       await sleep(150);
       assert.equal(upstream.seen.length, 0, "the frame is held, not forwarded");
       broker.pause();
@@ -922,7 +931,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
     const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
       broker.pause();
@@ -932,7 +941,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
       broker.resume();
       await sleep(120);
       assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })]);
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 4);
       assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
       assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /second\.jsonl$/, "the re-report maps the newest observed session");
@@ -964,14 +973,14 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
     writeFileSync(join(sessionsDir, "first.jsonl"), "{}\n");
     const metaFrames = () => upstream.seen.filter((f) => f.method === "pane.report_agent_session");
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })]);
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
 
       const rel = await talk(broker.port, [
         hello(broker.token),
         { id: "rel1", method: "pane.release_agent", params: { pane_id: PANE, seq: 1 } },
-      ]);
+      ], { expect: 2 });
       assert.deepEqual(JSON.parse(rel.lines[1]), { id: "rel1", result: { ok: true } }, "the release is accepted upstream");
       await awaitUpstream(upstream, 3);
 
@@ -980,7 +989,7 @@ test("restore leg: an accepted release clears the paneHeld latch — no metadata
       assert.equal(metaFrames().length, 1, "no metadata after the release — the latch cleared, the restore leg is gated off");
       assert.match(logLines.join("\n"), /pane RELEASED upstream/, "the unlatch is loud");
 
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })]);
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { expect: 2 });
       await awaitUpstream(upstream, 5);
       assert.ok(metaFrames().length >= 2, "the next accepted state report re-arms the restore leg");
       assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /second\.jsonl$/, "the re-report maps the newest session");
@@ -1051,7 +1060,7 @@ test("tier controls: pause between the session forward's send and its resolution
       const deadline = Date.now() + 2000;
       while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
       assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400, expect: 2 });
       await awaitUpstream({ seen }, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
       broker.pause();
@@ -1068,7 +1077,7 @@ test("tier controls: pause between the session forward's send and its resolution
       broker.resume();
       await sleep(80);
       assert.equal(metaFrames().length, 1, "resume alone must not re-report metadata — re-gated on pane authority");
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400, expect: 2 });
       await awaitUpstream({ seen }, 4);
       assert.ok(metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent (a mid-flight re-latch would shadow it)");
       assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /only\.jsonl$/, "the re-report carries the same session");
@@ -1107,7 +1116,7 @@ test("tier controls: pause AND resume both land inside the session ack's window 
       const deadline = Date.now() + 2000;
       while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
       assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400, expect: 2 });
       await awaitUpstream({ seen }, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
       broker.pause();
@@ -1118,7 +1127,7 @@ test("tier controls: pause AND resume both land inside the session ack's window 
       await sleep(60);
       assert.equal(metaFrames().length, 1, "the resolution sends nothing upstream");
       assert.ok(logLines.some((l) => l.includes("latch dropped")), "the late ack is loud even when the tier already recovered (§5.2/§5.3)");
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400, expect: 2 });
       await awaitUpstream({ seen }, 4);
       assert.ok(metaFrames().length >= 2, "the reclaimed tier's resume metadata IS re-sent despite the in-window pause+resume");
       assert.match(metaFrames()[metaFrames().length - 1].params.agent_session_path, /only\.jsonl$/, "the re-report carries the same session");
@@ -1157,12 +1166,12 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
       const deadline = Date.now() + 2000;
       while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
       assert.ok(logLines.some((l) => l.includes("RESUME session observed")), "the poll observed the session file");
-      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a1", state: "working", seq: Date.now() * 1000 })], { timeoutMs: 400, expect: 2 });
       await awaitUpstream({ seen }, 2);
       assert.equal(metaFrames().length, 1, "the accepted state report installed authority → metadata forwarded");
       broker.pause();
       broker.resume();
-      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400 });
+      await talk(broker.port, [hello(broker.token), report({ id: "a2", state: "idle", seq: Date.now() * 1000 })], { timeoutMs: 400, expect: 2 });
       await awaitUpstream({ seen }, 3);
       assert.equal(metaFrames().length, 1, "the re-earn's own metadata flush is metaInFlight-gated — no second forward yet");
       releaseAck();
@@ -1198,7 +1207,7 @@ test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial er
     });
     assert.ok(broker);
     try {
-      await talk(broker.port, [hello(broker.token), report({ id: "f1" })], { timeoutMs: 800 });
+      await talk(broker.port, [hello(broker.token), report({ id: "f1" })], { timeoutMs: 800, expect: 2 });
       await sleep(150);
       assert.equal(failures.length, 1, "the hook fires for the failed forward");
       assert.match(String(failures[0]), /ENOENT|ECONNREFUSED|EACCES/, "the hook carries the dial error code (the ladder hangs off this, §5.2)");
@@ -1242,7 +1251,7 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
       assert.equal(await broker.rebind(), true, "rebind succeeds");
       assert.equal(broker.port, baked, "the rebind must restore the EXACT port the fork dials — a fresh ephemeral port strands the channel (prototype v4 failure, v6 fix)");
       assert.equal(broker.isListening(), true);
-      const r = await talk(broker.port, [hello(broker.token), report({ id: "rb1" })]);
+      const r = await talk(broker.port, [hello(broker.token), report({ id: "rb1" })], { expect: 2 });
       assert.match(r.lines[0] ?? "", /"ok":true/, "hello authenticates on the rebound listener");
       await awaitUpstream(upstream, 1);
       assert.equal(upstream.seen.length, 1, "the rebound broker forwards again");
@@ -1417,13 +1426,14 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
     // (~2.1s with the fork's two-strike timings); a happy dial resolves in
     // one strike with no marker write. Poll for either, then let both
     // strikes play out before reading the surfaces.
-    const deadline = Date.now() + 4000;
+    const deadline = Date.now() + 8000;
     while (Date.now() < deadline) {
       const d = existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "";
       if (existsSync(${JSON.stringify(markerPath)}) || (d.match(/dial /g) || []).length >= 2) break;
-      await new Promise((r) => setTimeout(r, 100));
+      if (/ dial \\S+ ok$/m.test(d)) break;
+      await new Promise((r) => setTimeout(r, 25));
     }
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 150));
     const debug = existsSync(${JSON.stringify(debugPath)}) ? readFileSync(${JSON.stringify(debugPath)}, "utf8") : "";
     const marker = existsSync(${JSON.stringify(markerPath)}) ? readFileSync(${JSON.stringify(markerPath)}, "utf8") : null;
     console.log(JSON.stringify({ marker, debug }));
@@ -1547,6 +1557,18 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
       const lines = [];
       let buf = "";
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try {
+          sock.destroy();
+        } catch {
+        }
+        res(lines);
+      };
+      const timer = setTimeout(finish, 2000);
+      timer.unref?.();
       sock.on("connect", () => sock.write("not json at all — just garbage\n"));
       sock.on("data", (d) => {
         buf += d.toString();
@@ -1555,8 +1577,9 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
           lines.push(buf.slice(0, nl));
           buf = buf.slice(nl + 1);
         }
+        if (lines.length >= 1) finish();
       });
-      sock.on("close", () => res(lines));
+      sock.on("close", () => finish());
       sock.on("error", () => {});
     });
     assert.equal(garbageLog.length, 1, "exactly one error frame — the refusal reaches the caller, never silence (#420)");
@@ -2070,4 +2093,6 @@ test("#329 watchdog: the poll timer is unref'd — a bare process holding a star
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
 });

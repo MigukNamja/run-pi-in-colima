@@ -93,7 +93,9 @@ const readSentences = (names) => {
 const stubEnv = () => {
   const dir = mkdtempSync(join(tmpdir(), "tsname-stub-"));
   writeFileSync(join(dir, "docker"), "#!/bin/sh\nexit 1\n");
+  writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(dir, "docker"), 0o755);
+  chmodSync(join(dir, "gh"), 0o755);
   return { dir, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } };
 };
 

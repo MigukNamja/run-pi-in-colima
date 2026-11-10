@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -43,7 +43,16 @@ const STUB_NPX = [
   '  printf \'%s\\n\' "  tail -f ' + LOGPATH + '"',
   "fi",
   'printf \'%s\\n\' "STUB-SLEEPING"   # liveness marker: the run is in flight from here',
-  'sleep "${AFKLIVE_PAIR_DELAY:-0}"   # the run works while the tail follows',
+  'if [[ -n "${AFKLIVE_PAIR_DELAY:-}" ]]; then',
+  '  sleep "${AFKLIVE_PAIR_DELAY}"   # an explicit delay keeps the run in flight for the in-flight timing tests',
+  'else',
+  '  if [[ -z "${AFKLIVE_NO_PAIR:-}" ]]; then',
+  '    for _ in $(seq 1 200); do   # no explicit delay: exit once the follower has rendered the pick — evidence, not a hope-margin',
+  '      [[ -f .sandcastle/logs/afk.log ]] && grep -q "▶ ISSUE #186" .sandcastle/logs/afk.log 2>/dev/null && break',
+  '      sleep 0.05',
+  '    done',
+  '  fi',
+  'fi',
   'if [[ -n "${AFKLIVE_LATE:-}" ]]; then',
   "  {",
   '    printf \'%s\\n\' "Iteration 2/3"',
@@ -62,12 +71,12 @@ const STUB_NPX = [
   "    printf '%s' \"AFK▶ #188 fused-marker banner lands live without any newline\"",
   '    sleep "${AFKLIVE_FUSED_DELAY:-3}"',
   "    printf '%s' \" — prose continues and then AFK✔ #188 closed\"",
-  "    sleep 1",
+  "    sleep 0.4   # the close sits unterminated for a full tail cycle — the stall this pins",
   "    printf '%s\\n' \"\"",
   '    printf \'%s\\n\' "Iteration 2/3"',
   '    printf \'%s\\n\' "Agent signaled completion after 2 iteration(s)."',
   "  } >> \"" + LOGPATH + "\"",
-  "  sleep 1.5   # a real run keeps working after its completion line — the tail gets a read window before the R4 kill",
+  "  sleep 0.6   # a real run keeps working after its completion line — the tail gets a read window before the R4 kill",
   "fi",
   'if [[ -n "${AFKLIVE_WALL:-}" ]]; then printf \'%s\' "$AFKLIVE_WALL" >&2; fi',
   'exit "${AFKLIVE_EXIT:-0}"',
@@ -81,7 +90,7 @@ function launcherTail() {
   return src.slice(at);
 }
 
-function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "", late = false, fused = false, fusedDelay = "" } = {}) {
+function harness({ pairDelay = "", exit = "0", noPair = false, wall = "", ghMode = "", ghTimeout = "", late = false, fused = false, fusedDelay = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "afklive-e2e-"));
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, "stub"), { recursive: true });
@@ -100,7 +109,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
     "#!/usr/bin/env bash",
     'case "${AFKLIVE_GH_MODE:-' + GH_MODE_DEFAULT + '}" in',
     "  fail) exit 1 ;;",
-    "  hang) sleep 30 ;;",
+    "  hang) sleep 30 </dev/null >/dev/null 2>&1 ;;",
     "  *) printf '%s\\n' $'186\\tlive banners reach the human log (tracker)' ; printf '%s\\n' $'187\\tlate banners still arrive live' ;",
     "     if [[ -n \"${AFKLIVE_FUSED:-}\" ]]; then printf \'%s\\n\' $'188\\tfused-marker banner lands live (tracker)'; fi ;;",
     "esac",
@@ -121,7 +130,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
     dir,
     env: () => ({
       ...process.env,
-      AFKLIVE_PAIR_DELAY: pairDelay,
+      ...(pairDelay ? { AFKLIVE_PAIR_DELAY: pairDelay } : {}),
       AFKLIVE_EXIT: String(exit),
       ...(noPair ? { AFKLIVE_NO_PAIR: "1" } : {}),
       ...(wall ? { AFKLIVE_WALL: wall } : {}),
@@ -134,13 +143,33 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
       TMPDIR: join(dir, "tmp"),
     }),
     script,
-    run: () =>
-      spawnSync("bash", ["-c", script], {
-        encoding: "utf8",
-        cwd: dir,
-        env: h.env(),
-      }),
-    runAsync: () => spawn("bash", ["-c", script], { cwd: dir, env: h.env() }),
+    guardedScript: () => {
+      const shq = (s) => `'` + s.replace(/'/g, `'\\''`) + `'`;
+      return `setsid bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;
+    },
+    run: () => {
+      const outPath = join(dir, "spawn-stdout.txt");
+      const errPath = join(dir, "spawn-stderr.txt");
+      const outFd = openSync(outPath, "w");
+      const errFd = openSync(errPath, "w");
+      let r;
+      try {
+        r = spawnSync("bash", ["-c", h.guardedScript()], {
+          encoding: "utf8",
+          cwd: dir,
+          env: h.env(),
+          timeout: 120000,
+          stdio: ["ignore", outFd, errFd],
+        });
+      } finally {
+        closeSync(outFd);
+        closeSync(errFd);
+      }
+      r.stdout = readFileSync(outPath, "utf8");
+      r.stderr = readFileSync(errPath, "utf8");
+      return r;
+    },
+    runAsync: () => spawn("bash", ["-c", h.guardedScript()], { cwd: dir, env: h.env() }),
     afklog: () => readFileSync(join(dir, ".sandcastle", "logs", "afk.log"), "utf8"),
     archive: () => {
       const logs = join(dir, ".sandcastle", "logs");
@@ -148,7 +177,7 @@ function harness({ pairDelay = "1.5", exit = "0", noPair = false, wall = "", ghM
       assert.ok(archives.length > 0, "the success path must leave a timestamped archive of the finished log");
       return readFileSync(join(logs, archives[archives.length - 1]), "utf8");
     },
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+    cleanup: () => rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 }),
   };
   return h;
 }
@@ -395,7 +424,7 @@ test("#193 e2e: a HUNG gh cannot wedge the launch — the watchdog kills it, the
 });
 
 test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flight, log keeps every byte (async spawn)", async () => {
-  const h = harness({ pairDelay: "5", exit: "0", late: true });
+  const h = harness({ pairDelay: "2.5", exit: "0", late: true });
   try {
     const proc = h.runAsync();
     let stdout = "";
@@ -418,8 +447,8 @@ test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flig
     for (const n of [LAUNCH, "▶ ISSUE #186"])
       assert.ok(seen.has(n), `console never carried ${n}; stdout:\n${stdout}\nstderr:\n${stderr}`);
     const inFlightMs = seen.get("▶ ISSUE #186") - seen.get(LAUNCH);
-    assert.ok(inFlightMs >= 0 && inFlightMs < 5000 * 0.8,
-      `pick signal observed ${inFlightMs}ms after the launch line — the stub stays in flight for 5000ms, so this looks like post-run flush, not live arrival`);
+    assert.ok(inFlightMs >= 0 && inFlightMs < 2500 * 0.8,
+      `pick signal observed ${inFlightMs}ms after the launch line — the stub stays in flight for 2500ms, so this looks like post-run flush, not live arrival`);
     assert.ok(seen.has("▶ ISSUE #187"), `console never carried the late pick; stdout:\n${stdout}`);
     assert.ok(seen.get("▶ ISSUE #187") > seen.get("▶ ISSUE #186"), "the late pick must follow the first");
     const log = h.archive();
@@ -438,7 +467,7 @@ test("#253+#263 e2e: signals reach the filtered console WHILE the run is in flig
 });
 
 test("#266 e2e: a fused (unterminated) marker renders its banner WHILE the run is in flight, exactly once (async spawn)", async () => {
-  const h = harness({ pairDelay: "0.5", exit: "0", fused: true, fusedDelay: "3" });
+  const h = harness({ pairDelay: "0.5", exit: "0", fused: true, fusedDelay: "1.5" });
   try {
     const proc = h.runAsync();
     let stdout = "";
@@ -463,11 +492,11 @@ test("#266 e2e: a fused (unterminated) marker renders its banner WHILE the run i
     for (const n of [LAUNCH, PICK, CLOSE])
       assert.ok(seen.has(n), `console never carried ${n}; stdout:\n${stdout}\nstderr:\n${stderr}`);
     const pickMs = seen.get(PICK) - seen.get(LAUNCH);
-    assert.ok(pickMs >= 0 && pickMs < (0.5 + 3) * 1000 * 0.8,
+    assert.ok(pickMs >= 0 && pickMs < (0.5 + 1.5) * 1000 * 0.8,
       `fused pick observed ${pickMs}ms after the launch line — the stub stays in flight, so this looks like post-run flush, not live arrival`);
     const closeMs = seen.get(CLOSE) - seen.get(LAUNCH);
     assert.ok(closeMs > pickMs, "the fused close must follow the pick");
-    assert.ok(closeMs < (0.5 + 3 + 1) * 1000, `fused close observed ${closeMs}ms after launch — past the stub's earliest exit, looks like end-of-turn flush`);
+    assert.ok(closeMs < (0.5 + 1.5 + 0.4) * 1000, `fused close observed ${closeMs}ms after launch — past the stub's earliest exit, looks like end-of-turn flush`);
     const log = h.archive();
     assert.equal(count(log, "▶ ISSUE #188"), 1, "exactly one pick banner in the log");
     assert.equal(count(log, "✓ ISSUE #188"), 1, "exactly one close banner in the log — no double render");

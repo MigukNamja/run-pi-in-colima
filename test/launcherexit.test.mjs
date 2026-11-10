@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -63,6 +63,12 @@ function sandbox() {
     '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\n[[ -n "${NPX_ENV_DUMP:-}" ]] && env > "$NPX_ENV_DUMP"\n[[ -n "${NPX_EXIT:-}" ]] && exit "$NPX_EXIT"\nexit 0\n',
   );
   chmodSync(npxStub, 0o755);
+  const curlStub = join(dir, "stub", "curl");
+  writeFileSync(curlStub, '#!/usr/bin/env bash\nexit 22\n');
+  chmodSync(curlStub, 0o755);
+  const ghStub = join(dir, "stub", "gh");
+  writeFileSync(ghStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GH_LOG"\nexit 0\n');
+  chmodSync(ghStub, 0o755);
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
   writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
@@ -109,20 +115,36 @@ function sandbox() {
 }
 
 function launch(dir, script, extraEnv = {}, extraArgs = []) {
-  return spawnSync("bash", [join(dir, "bin", script), ...extraArgs], {
-    encoding: "utf8",
-    cwd: dir,
-    env: {
-      ...process.env,
-      HOME: join(dir, "home"),
-      PATH: `${join(dir, "stub")}:${process.env.PATH}`,
-      DOCKER_LOG: join(dir, "docker.log"),
-      NPX_LOG: join(dir, "npx.log"),
-      HERDR_PANE_ID: "",
-      HERDR_ENV: "",
-      ...extraEnv,
-    },
-  });
+  const outPath = join(dir, "spawn-stdout.txt");
+  const errPath = join(dir, "spawn-stderr.txt");
+  const outFd = openSync(outPath, "w");
+  const errFd = openSync(errPath, "w");
+  let r;
+  try {
+    r = spawnSync("bash", [join(dir, "bin", script), ...extraArgs], {
+      encoding: "utf8",
+      cwd: dir,
+      timeout: 60000,
+      stdio: ["ignore", outFd, errFd],
+      env: {
+        ...process.env,
+        HOME: join(dir, "home"),
+        PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+        DOCKER_LOG: join(dir, "docker.log"),
+        NPX_LOG: join(dir, "npx.log"),
+        GH_LOG: join(dir, "gh.log"),
+        HERDR_PANE_ID: "",
+        HERDR_ENV: "",
+        ...extraEnv,
+      },
+    });
+  } finally {
+    closeSync(outFd);
+    closeSync(errFd);
+  }
+  r.stdout = readFileSync(outPath, "utf8");
+  r.stderr = readFileSync(errPath, "utf8");
+  return r;
 }
 
 const refusalLine = (r) => {
@@ -146,7 +168,7 @@ test("#167 tui passthrough: the runner's status IS the launcher's (exec is load-
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "build skipped (seeded hash + pi-state); the runner was exec'd");
     assert.ok(!refusalLine(r), "no refusal on the happy path");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -163,7 +185,7 @@ test("#167 afk launcher-owned refusal exits 1 (main.mts missing — bin/afk.sh's
     assert.ok(line.includes("run bin/init-repo.sh"), `refusal must state the fix: ${line}`);
     assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -179,7 +201,7 @@ test("#167 tui launcher-owned refusal exits 1 (tui.mts missing — bin/tui.sh's 
     assert.ok(line.includes("run bin/init-repo.sh"), `refusal must state the fix: ${line}`);
     assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 
@@ -202,7 +224,7 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
       "the runner never execs — the smoke gate stops the launch after the build",
     );
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
   }
 });
 

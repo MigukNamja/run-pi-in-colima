@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+
+const WATCHDOG_MS = 300000;
+
+const argv = process.argv.slice(2);
+const globs = [];
+const extra = [];
+for (const a of argv) {
+  if (a.includes("*") && a.endsWith(".test.mjs")) globs.push(a);
+  else extra.push(a);
+}
+if (globs.length === 0) {
+  console.error("test-parallel: no *.test.mjs globs on the command line");
+  process.exit(1);
+}
+
+const A_PREFIXES = ["test/", "credential-proxy/", "comment-gate/"];
+const shardA = [];
+const shardB = [];
+for (const g of globs) {
+  (A_PREFIXES.some((p) => g === p || g.startsWith(p)) ? shardA : shardB).push(g);
+}
+if (shardA.length === 0 || shardB.length === 0) {
+  shardA.push(...shardB);
+  shardB.length = 0;
+  shardB.push(...shardA.splice(Math.ceil(shardA.length / 2)));
+}
+
+const runShard = (g) =>
+  spawn(process.execPath, ["--test", "--test-concurrency=10", ...extra, ...g], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+const shards = [
+  { name: "shard A", child: runShard(shardA), out: [], err: [] },
+  { name: "shard B", child: runShard(shardB), out: [], err: [] },
+].filter((s) => s.child);
+
+for (const s of shards) {
+  s.child.stdout.setEncoding("utf8");
+  s.child.stderr.setEncoding("utf8");
+  s.child.stdout.on("data", (d) => s.out.push(d));
+  s.child.stderr.on("data", (d) => s.err.push(d));
+}
+
+let rc = 0;
+const watchdog = setTimeout(() => {
+  process.stderr.write(
+    `test-parallel: WATCHDOG — ${WATCHDOG_MS / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
+  );
+  for (const s of shards) s.child.kill("SIGKILL");
+  process.exitCode = 1;
+  finish();
+}, WATCHDOG_MS);
+watchdog.unref();
+
+let done = 0;
+const finish = () => {
+  for (const s of shards) {
+    if (s.out.length) process.stdout.write(s.out.join(""));
+    if (s.err.length) process.stderr.write(s.err.join(""));
+  }
+  process.exit(process.exitCode === 1 ? 1 : rc);
+};
+
+for (const s of shards) {
+  s.child.on("close", (code, signal) => {
+    if (code !== 0) {
+      process.stderr.write(
+        `test-parallel: ${s.name} exited rc=${code ?? "signal:" + signal} (globs: ${s.child.spawnargs.filter((a) => a.includes(".test.mjs") && a.includes("*")).join(" ")})\n`,
+      );
+      rc = code ?? 1;
+    }
+    if (++done === shards.length) finish();
+  });
+}

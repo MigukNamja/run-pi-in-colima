@@ -89,7 +89,7 @@ grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
 source bin/lib/gitleakspin.sh 2>/dev/null || true
 if command -v gitleakspin_notice >/dev/null 2>&1; then
   gitleakspin_notice
-  ( gitleakspin_refresh </dev/null >/dev/null 2>&1 ) &
+  ( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &
 fi
 
 MAIN=.sandcastle/main.mts DF=.sandcastle/Dockerfile.afk
