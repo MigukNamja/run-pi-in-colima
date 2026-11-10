@@ -1,9 +1,11 @@
 import { useParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, type ReactNode } from 'react'
 
 import { runQueryOptions } from '@/api/queries'
-import type { ApiRun } from '@open-mercato/cezar-api-client'
+import { ApiError } from '@/api/client'
+import { subscribeTopic } from '@/api/ws'
+import type { ApiRun, RunStatus } from '@open-mercato/cezar-api-client'
 import { CenteredState } from '@/components/centered-state'
 import { StatusDot } from '@/components/status-dot'
 import { statusLabel, statusTone } from '@/lib/automation-format'
@@ -13,12 +15,47 @@ const RUN_POLL_MS = 4000
 
 const TERMINAL_RUN_STATUSES = ['done', 'failed', 'cancelled'] as const
 
+const RUN_STATUSES: readonly RunStatus[] = ['queued', 'running', 'waiting', 'review', 'done', 'failed', 'cancelled']
+
+function isRunStatus(value: unknown): value is RunStatus {
+  return typeof value === 'string' && (RUN_STATUSES as readonly string[]).includes(value)
+}
+
 /**
  * The facts page's polling rule: every few seconds while the run can still move, never once it
  * is terminal. Exported so the polling contract is testable without a server.
  */
 export function runPollInterval(status: string | undefined): number | false {
   return status !== undefined && (TERMINAL_RUN_STATUSES as readonly string[]).includes(status) ? false : RUN_POLL_MS
+}
+
+/**
+ * Fold one `run:<id>` frame (`{kind: 'run-status', id, status, startedAt, closedAt, exitReason}`)
+ * into the cached record. Only the fields the steward's projection derives from those keys move;
+ * anything malformed, foreign-id or a frame that would un-finish a terminal run leaves the cached
+ * record untouched. Exported so the fold is table-testable without a socket.
+ */
+export function mergeRunStatus(run: ApiRun, data: unknown): ApiRun {
+  if (typeof data !== 'object' || data === null) return run
+  const frame = data as {
+    kind?: unknown
+    id?: unknown
+    status?: unknown
+    startedAt?: unknown
+    closedAt?: unknown
+    exitReason?: unknown
+  }
+  if (frame.kind !== 'run-status' || frame.id !== run.id) return run
+  if (!isRunStatus(frame.status)) return run
+  if ((TERMINAL_RUN_STATUSES as readonly string[]).includes(run.status)) return run
+  const next: ApiRun = { ...run, status: frame.status }
+  if (typeof frame.startedAt === 'string') next.startedAt = frame.startedAt
+  if (typeof frame.closedAt === 'string') {
+    next.closedAt = frame.closedAt
+    next.finishedAt = frame.closedAt
+  }
+  if (frame.status === 'failed' && typeof frame.exitReason === 'string') next.error = frame.exitReason
+  return next
 }
 
 function FactRow({ label, children }: { label: string; children: ReactNode }) {
@@ -118,10 +155,25 @@ export function RunFacts({ run }: { run: ApiRun }) {
  * `/tasks/:id` — the Vito steward's run page. It polls `GET /api/v1/runs/:id` every few seconds
  * and stops at a terminal status; a `view` deep link lands here too, because every workspace
  * view beyond the facts is a read this steward does not answer.
+ *
+ * The steward's `/api/v1/ws` socket layers immediacy on top of that poll, never instead of it:
+ * the route holds a `run:<id>` subscription and folds each frame into the cached record between
+ * polls (so a transition shows up the moment the steward sees it, not on the next tick), while
+ * the poll keeps running at its own interval whatever the socket does — a refused or dropped
+ * socket costs the immediacy, not the freshness. The subscription also ends the poll early: a
+ * terminal frame lands in the cache and `runPollInterval` stops the interval from there.
  */
 export function TaskWorkspaceRoute({ view: _view }: { view?: string }) {
   const { id } = useParams<{ id: string }>()
+  const queryClient = useQueryClient()
   const run = useQuery({ ...runQueryOptions(id ?? ''), enabled: Boolean(id), refetchInterval: (query) => runPollInterval(query.state.data?.status) })
+
+  useEffect(() => {
+    if (!id) return
+    return subscribeTopic(`run:${id}`, (data) => {
+      queryClient.setQueryData<ApiRun>(runQueryOptions(id).queryKey, (current) => (current ? mergeRunStatus(current, data) : current))
+    })
+  }, [id, queryClient])
 
   if (run.isPending) {
     return (

@@ -4257,9 +4257,9 @@
     },
     "src/routes/task-workspace/task-workspace.tsx": {
       "upstreamBlob": "19435c5c4e8b29fbf634a6dfc19308b813fb0538",
-      "sha256": "5d94744ccc606ff30c927c0af57ff77a7152ee6a01c396f050a7c76ec63b1168",
-      "bytes": 6006,
-      "handEdit": "#520: /tasks/:id is converted to the facts-only run page — it polls GET /api/v1/runs/:id (stopping at a terminal status) and renders status/task/model/branch/worktree/container/timestamps/attachment names; every workspace read the steward cannot answer is gone, and view deep links land here"
+      "sha256": "406b13d3cef9303715ec39d6a26664f787724ee117755546a7fffa3d4ee3df37",
+      "bytes": 8506,
+      "handEdit": "#520: /tasks/:id is converted to the facts-only run page — it polls GET /api/v1/runs/:id (stopping at a terminal status) and renders status/task/model/branch/worktree/container/timestamps/attachment names; every workspace read the steward cannot answer is gone, and view deep links land here. #522: the route adds a run:<id> socket subscription next to the poll — mergeRunStatus folds each run-status frame into the cached record between polls (a terminal frame also stops the poll early), polling stays unconditional as the fallback, and the missing ApiError import the typecheck needed rides along"
     },
     "src/routes/task-workspace/terminal-drawer.test.tsx": {
       "upstreamBlob": "c701567661dc1c41358aaad853c3f40a86eea564",

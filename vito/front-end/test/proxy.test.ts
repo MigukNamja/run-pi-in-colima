@@ -67,11 +67,11 @@ it('#516 a POST through the real vite proxy reaches the steward guards as a loop
   const res = await fetch(`${viteBase}/api/v1/p/workspace/runs`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: viteBase },
-    body: JSON.stringify({ task: 'prove the proxy' }),
+    body: JSON.stringify({ task: 'prove the proxy', runner: 'codex' }),
   })
   expect(res.status).toBe(400)
   const body = (await res.json()) as { error: string }
-  expect(body.error).toMatch(/not wired yet \(#6\)/)
+  expect(body.error).toMatch(/runner 'codex' is not wired in the Vito steward/)
 })
 
 it('#516 the proxy still forwards a foreign origin so the steward can 403 it', async () => {
@@ -100,3 +100,27 @@ it('#516 an allowlisted fixture read proxied by vite is byte-identical', async (
   const raw = Buffer.from(await res.arrayBuffer())
   expect(raw.equals(expected)).toBe(true)
 })
+
+it('#522 the vite proxy upgrades /api/v1/ws to the steward and a subscribe answers with a steward frame', async () => {
+  const ws = new WebSocket(`${viteBase.replace(/^http/, 'ws')}/api/v1/ws`)
+  const messages: unknown[] = []
+  const opened = new Promise<void>((done, fail) => {
+    ws.onopen = () => done()
+    ws.onerror = () => fail(new Error('the upgrade through the proxy failed'))
+    setTimeout(() => fail(new Error('the upgrade never completed')), 10_000)
+  })
+  const nextMessage = new Promise<unknown>((done, fail) => {
+    ws.onmessage = (event) => {
+      messages.push(JSON.parse(String(event.data)) as unknown)
+      done(messages[messages.length - 1])
+    }
+    setTimeout(() => fail(new Error(`no frame arrived; got ${JSON.stringify(messages)}`)), 10_000)
+  })
+  await opened
+  ws.send(JSON.stringify({ type: 'subscribe', topic: 'run:20990101-000000-wstest' }))
+  const frame = (await nextMessage) as { type: string; topic?: string; error?: string }
+  expect(frame.type).toBe('error')
+  expect(frame.topic).toBe('run:20990101-000000-wstest')
+  expect(frame.error).toMatch(/unknown run '20990101-000000-wstest'/)
+  ws.close()
+}, 20_000)
