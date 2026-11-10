@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { classifyMergeFailure, defaultShapeGate, endOfRunSync, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH } from "../src/afksync.mjs";
+import { runQueue } from "../src/afkqueue.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -817,6 +818,319 @@ test("#483 land: a throwing post-merge closure never fails the sync — it warns
     assert.equal(r.outcome, "synced");
     assert.match(stderr, /WARNING: the post-merge closure step threw \(closure exploded\) — the merge has landed/);
     assert.match(stderr, /staging branch deleted/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+const syncedSuiteGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+
+const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+
+function runSyncInChildWithGitShim(h, gate, failLine) {
+  const shimDir = join(h.dir, "shim-bin");
+  mkdirSync(shimDir, { recursive: true });
+  writeFileSync(join(shimDir, "git"), `#!/bin/sh\n${failLine}\nexec '${REAL_GIT}' "$@"\n`);
+  chmodSync(join(shimDir, "git"), 0o755);
+  const f = join(h.dir, "sync-child.mjs");
+  writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "src", "afksync.mjs"))};
+const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }, suiteGate: JSON.parse(process.argv[3]) });
+process.stdout.write(JSON.stringify(r));
+`);
+  const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gate)], {
+    cwd: h.dir,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },
+  });
+  rmSync(f, { force: true });
+  rmSync(shimDir, { recursive: true, force: true });
+  assert.equal(r.status, 0, `child failed: ${r.stderr}`);
+  return { result: JSON.parse(r.stdout), stderr: r.stderr };
+}
+
+function movedMainFixture() {
+  const h = fixture();
+  h.commitOn();
+  writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+  h.git(["add", "moved.txt"]);
+  h.git(["commit", "-q", "-m", "human commit mid-run"]);
+  return h;
+}
+
+function strandedFixture() {
+  const h = fixture();
+  h.commitOn("shared.txt");
+  writeFileSync(join(h.dir, "shared.txt"), "main side\n");
+  h.git(["add", "shared.txt"]);
+  h.git(["commit", "-q", "-m", "human commit mid-run"]);
+  return h;
+}
+
+test("#529 versionAtLeast: the minimum itself passes (the loop falls through to true) and an unparseable side refuses", () => {
+  assert.equal(versionAtLeast("git version 2.38"), true, "every component equal exhausts the loop — the fall-through return is the exact-minimum branch");
+  assert.equal(versionAtLeast("git version 2.38.0"), true);
+  assert.equal(versionAtLeast("git version 2.37.9"), false);
+  assert.equal(versionAtLeast("git version 2.39.5"), true);
+  assert.equal(versionAtLeast("git version 2.99"), true);
+  assert.equal(versionAtLeast("garbage"), false, "an unparseable version refuses");
+  assert.equal(versionAtLeast("git version 2.39.5", "not-a-version"), false, "an unparseable minimum refuses");
+  assert.equal(versionAtLeast(null), false);
+  assert.equal(versionAtLeast(undefined), false);
+});
+
+test("#529 reconcile plumbing: a failed read-only merge pre-check (git merge-tree) refuses fail-closed before any merge", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, `if [ "$1" = "merge-tree" ]; then echo "merge-tree: simulated plumbing failure" >&2; exit 128; fi`);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /read-only merge pre-check \(git merge-tree\) failed/);
+    assert.match(stderr, /merge-tree: simulated plumbing failure/);
+    assert.match(stderr, /will not attempt a real merge without a clean pre-check \(fail closed\)/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 reconcile plumbing: a failed commit-tree refuses fail-closed — the merged tree is never materialized", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, `if [ "$1" = "commit-tree" ]; then echo "commit-tree: simulated plumbing failure" >&2; exit 128; fi`);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /materializing the merged tree for the suite gate \(git commit-tree\) failed/);
+    assert.match(stderr, /commit-tree: simulated plumbing failure/);
+    assert.match(stderr, /no merge was attempted/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 reconcile plumbing: a failed worktree checkout refuses fail-closed — git's real output is the diagnosis", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, `if [ "$1" = "worktree" ] && [ "$2" = "add" ]; then echo "worktree add: simulated plumbing failure" >&2; exit 128; fi`);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /checking out the merged tree into a throwaway worktree failed/);
+    assert.match(stderr, /worktree add: simulated plumbing failure/);
+    assert.match(stderr, /no merge was attempted/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 gated reconcile: a suite gate with no test command refuses fail-closed — no untested tree ever lands", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: [], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.equal(r.detail, "suite gate misconfigured");
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /the suite gate is misconfigured \(no test command\)/);
+    assert.match(stderr, /fail closed: no untested tree ever lands/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 reconcileFailedFf: a tree dirtied after the first preflight refuses at the re-check — the merge is never attempted dirty", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn("base.txt");
+    writeFileSync(join(h.dir, "base.txt"), "main side\n");
+    h.git(["add", "base.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const dirtGate = { argv: ["sh", "-c", "printf 'dirt\\n' >> base.txt"], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { shapeGate: dirtGate, suiteGate: syncedSuiteGate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "preflight", `stderr: ${stderr}`);
+    assert.equal(r.deleted, false);
+    assert.equal(h.rev("main"), mainBefore, "main untouched");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /uncommitted changes in this clone/);
+    assert.match(stderr, /commits are safe on the staging branch/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 reconcileFailedFf: a merge failure the classifier does not recognize refuses as unknown, git's real output attached", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn("collide.txt");
+    writeFileSync(join(h.dir, "collide.txt"), "untracked on main\n");
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: syncedSuiteGate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "unknown", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "main untouched — the merge never started");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /merge failed for an unrecognized reason/);
+    assert.match(stderr, /untracked working tree files would be overwritten/, "git's real output reaches the guide, not a swallow");
+    assert.match(stderr, /work through the steps under it by hand/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 reconcileFailedFf: an unexpected throw inside the gated reconcile refuses as unknown — the host branch is left untouched", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [42], testArgv: ["true"], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "unknown", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /the gated reconcile merge failed unexpectedly/);
+    assert.match(stderr, /the host branch was left untouched/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 runBounded: a suite log that cannot be reopened for the test run fails the gate — the error is the record, never a silent pass", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: ["sh", "-c", 'd="$(dirname "$(dirname "$(pwd)")")/tmp"; for f in "$d"/*.log; do if [ -f "$f" ]; then rm -f "$f" && ln -s "$f" "$f"; fi; done'],
+      testArgv: ["true"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.match(r.detail, /cannot write/);
+    assert.match(r.detail, /ELOOP/, "the reopened log path is a self-symlink — the open fails, the gate fails closed");
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /the merged tree's suite run failed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 exitFunnel: a merge-blocked filing whose catch-write throws still funnels — the strand is reported with the bug blocked", async () => {
+  const h = strandedFixture();
+  try {
+    const chunks = [];
+    const errC = {
+      stream: {
+        write: (s) => {
+          if (String(s).includes("could not be filed")) throw new Error("errOut exploded on the filing catch");
+          chunks.push(s);
+        },
+      },
+      text: () => chunks.join(""),
+    };
+    const outC = collector();
+    const gh = async () => {
+      throw new Error("gh: outage");
+    };
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, out: outC.stream, errOut: errC.stream });
+    assert.equal(r.exitCode, 1);
+    assert.ok(r.summary.failed >= 1);
+    assert.match(errC.text(), /filing the merge-blocked bug failed/, "the funnel's own guard caught the escape and relayed it");
+    assert.doesNotMatch(errC.text(), /could not be filed/, "the escaping write never landed in errOut");
+    assert.match(outC.text(), /· stranded \d+ · bug blocked/, "the summary line names the strand and the blocked filing");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 exitFunnel: an exit merge-blocked sweep that throws past its guards is caught — the summary still prints", async () => {
+  const h = strandedFixture();
+  try {
+    const chunks = [];
+    const errC = {
+      stream: {
+        write: (s) => {
+          if (String(s).includes("close exploded")) throw new Error("errOut exploded on the close catch");
+          chunks.push(s);
+        },
+      },
+      text: () => chunks.join(""),
+    };
+    const outC = collector();
+    const head = h.rev("HEAD");
+    const bug = { number: 401, title: "blocked", body: `<!-- afk:merge-blocked tip=${head} -->\nrepair attempts failed: 0`, labels: [] };
+    let lists = 0;
+    const gh = async (args) => {
+      if (args[0] === "issue" && args[1] === "list") {
+        lists++;
+        if (lists <= 2) throw new Error("gh: outage");
+        return JSON.stringify([bug]);
+      }
+      throw new Error("gh: close exploded");
+    };
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, out: outC.stream, errOut: errC.stream });
+    assert.equal(r.exitCode, 1);
+    assert.match(errC.text(), /the exit merge-blocked sweep failed/, "the funnel caught the escaping sweep error");
+    assert.doesNotMatch(errC.text(), /close exploded/, "the escaping write never landed in errOut");
+    assert.match(outC.text(), /· stranded \d+ · bug blocked/);
+    assert.match(outC.text(), /AFK queue summary/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 runQueue: a crash inside the loop is funneled, not lost — failed counts, lastRefusal recorded, exit 1", async () => {
+  const h = fixture();
+  try {
+    const chunks = [];
+    let outWrites = 0;
+    const outC = {
+      stream: {
+        write: (s) => {
+          outWrites++;
+          if (outWrites === 1) throw new Error("out exploded");
+          chunks.push(s);
+        },
+      },
+      text: () => chunks.join(""),
+    };
+    const errC = collector();
+    const gh = async (args) => {
+      if (args[0] === "issue" && args[1] === "list") {
+        return JSON.stringify([{ number: 260, title: "the work", body: "plain body", comments: [], labels: [] }]);
+      }
+      if (args[0] === "api") {
+        const n = Number(String(args[1]).match(/(\d+)$/)[1]);
+        return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: 0 } });
+      }
+      return "";
+    };
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, out: outC.stream, errOut: errC.stream });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "queue loop crashed");
+    assert.equal(r.summary.failed, 1);
+    assert.match(errC.text(), /the loop crashed/, "the crash is announced on stderr with its stack");
+    assert.match(errC.text(), /out exploded/);
+    assert.match(outC.text(), /AFK queue summary/, "the summary still prints after the crash");
   } finally {
     h.cleanup();
   }

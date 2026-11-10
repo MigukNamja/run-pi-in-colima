@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../src/afklock.mjs";
@@ -491,6 +491,22 @@ test("#483 acquireFreshTake: a non-EEXIST mkdir failure is a crash, not a refusa
   try {
     writeFileSync(join(h.dir, "just-a-file"), "x\n");
     assert.throws(() => acquireLock({ lockDir: join(h.dir, "just-a-file", "afk.lock"), repoDir: h.dir }), /ENOTDIR/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#529 acquireLock: a dangling lock symlink refuses after both take attempts fail — the final unreadable-holder refusal", () => {
+  const h = fixture();
+  try {
+    symlinkSync(join(h.dir, "gone-lock-target"), lockPath(h.dir));
+    const r = acquireLock({ lockDir: lockPath(h.dir), repoDir: h.dir });
+    assert.equal(r.acquired, false, "the symlink exists to mkdir, so both fresh takes lose");
+    assert.equal(r.holder, null, "no holder is nameable — the link points at nothing");
+    assert.match(r.message, /holder is unreadable/);
+    assert.match(r.message, /held for 0s/);
+    assert.equal(lstatSync(lockPath(h.dir)).isSymbolicLink(), true, "nothing was acquired, so nothing was removed — the dangling link survives");
+    assert.equal(existsSync(`${lockPath(h.dir)}.stale-note.json`), false, "no stale note is written — there was no stale holder to record");
   } finally {
     h.cleanup();
   }
