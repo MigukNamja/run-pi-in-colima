@@ -278,7 +278,7 @@ test("a service contract edit escalates to its consumers, and a rendered source 
   contract.commit("vito/back-end/README.md");
   const contractPlan = plan(contract.dir);
   assert.equal(contractPlan.status, 0, contractPlan.stderr);
-  assert.deepEqual(names(contractPlan.json), ["vito/back-end", "vito/prototype"]);
+  assert.deepEqual(names(contractPlan.json), ["vito/back-end", "vito/front-end"]);
   rmSync(contract.dir, { recursive: true, force: true });
 
   const rendered = tempRepo();

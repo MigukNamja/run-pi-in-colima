@@ -146,6 +146,23 @@ test("health answers on loopback with steward metadata", async () => {
   }
 });
 
+test("the root is not a page: a one-line 404 JSON points at the cockpit", async () => {
+  const steward = makeSteward();
+  const { port } = await steward.listen();
+  try {
+    const root = await request(port, "GET", "/");
+    assert.equal(root.status, 404);
+    assert.match(String(root.headers["content-type"]), /^application\/json/);
+    assert.equal(root.text.split("\n").length, 1, "the answer is one line, not a page");
+    assert.match(JSON.parse(root.text).error, /127\.0\.0\.1:5173/);
+    const stray = await request(port, "GET", "/index.html");
+    assert.equal(stray.status, 404);
+    assert.match(String(stray.headers["content-type"]), /^application\/json/);
+  } finally {
+    await steward.close();
+  }
+});
+
 test("foreign Host headers and cross-origin mutations get 403", async () => {
   const steward = makeSteward();
   const { port } = await steward.listen();

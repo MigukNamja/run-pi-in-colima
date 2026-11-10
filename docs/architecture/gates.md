@@ -68,7 +68,7 @@ What the runner reads, in order:
 1. **The touched set** is every path in `base...HEAD`, the index, the worktree, and untracked non-ignored files. A path the diff does not touch cannot select a domain.
 2. **A global trigger selects every domain** — `domains.json`, `package.json`, `package-lock.json`, `.gitleaks.toml`, `.complexity-baseline.json`, `.githooks/`, `.github/`. The verification surface itself moved, so a reduction is not safe.
 3. **A touched path selects its owning domain.** Ownership is a prefix, and exactly one domain owns a path.
-4. **A touched contract path selects its consumers.** A service's `README.md` (its `## Interface`) or the source a consumer imports or spawns: moving the steward's README runs the prototype, whose page reads it. Rendering inputs — the `src/` a service is rendered from — select the host, because the host ships them.
+4. **A touched contract path selects its consumers.** A service's `README.md` (its `## Interface`) or the source a consumer imports or spawns: moving the steward's README runs `vito/front-end`, whose cockpit consumes its `/api/v1` table. Rendering inputs — the `src/` a service is rendered from — select the host, because the host ships them.
 5. **The contract group always runs** — the root pins that read across domains (this map, the enforcement inventory, the service-folder contract, the glossary structure, the path-level seam values, the scaffold payload, the AFK slice, the contract codes, the coverage map, the offline half of the docker smoke). A domain-only run still proves the change did not break what the other domains read.
 6. **Exemptions are named, never silent** — `docs/`, `vito/README.md`, `vito/STORY.md`. A docs-only diff selects no domain, runs the contract group, and says both out loud.
 7. **An unowned path fails the plan.** A new folder, a malformed `domains.json`, a base ref that does not resolve, or an empty contract group exits `1`. Scoping never turns "I don't know what this is" into "nothing to run".
@@ -87,9 +87,8 @@ The domain table:
 | `tui-run` | `tui-run/` | `tui-run/README.md` → `host` |
 | `vmguard` | `vmguard/` | `vmguard/README.md` → `host` |
 | `vito/front-end` | `vito/front-end/` | `vito/front-end/README.md`, `vito/front-end/src/contract/`, `vito/front-end/vendor-manifest.json` → no consumer yet (#516) |
-| `vito/back-end` | `vito/back-end/` | `vito/back-end/README.md` → `vito/prototype` |
+| `vito/back-end` | `vito/back-end/` | `vito/back-end/README.md` → `vito/front-end` |
 | `vito/orchestrator` | `vito/orchestrator/` | `vito/orchestrator/README.md`, `vito/orchestrator/spawn-one.mjs`, `vito/orchestrator/src/` → `vito/back-end` |
-| `vito/prototype` | `vito/prototype/` | `vito/prototype/README.md` → no consumer; #521 deletes or promotes it |
 
 Two consequences worth stating, because they are the point of the reduction:
 

@@ -5,7 +5,6 @@ import { TERMINAL_STATUSES } from "../../orchestrator/src/run-record.mjs";
 import { createCockpit } from "./cockpit.mjs";
 import { listRunRows, readRunRecordOr, runDetailRow, validRunId } from "./runs.mjs";
 import { StewardHttpError, Supervisor } from "./supervisor.mjs";
-import { serveStatic } from "./static.mjs";
 import { EventTailer, lastEventFrames, sseFrame, sseHeartbeat, sseStatus } from "./events.mjs";
 
 export function stewardConfig(options = {}) {
@@ -15,7 +14,6 @@ export function stewardConfig(options = {}) {
     runsDir: options.runsDir ?? join(repoRoot, "vito", "orchestrator", ".runs"),
     spawnOnePath: options.spawnOnePath ?? join(repoRoot, "vito", "orchestrator", "spawn-one.mjs"),
     modelsStorePath: options.modelsStorePath ?? join(repoRoot, ".sandcastle", "models.json"),
-    prototypeDir: options.prototypeDir ?? join(repoRoot, "vito", "prototype"),
     fixturesDir: options.fixturesDir ?? join(repoRoot, "vito", "front-end", "server", "fixtures"),
     unmatchedLog: options.unmatchedLog ?? process.env.VITO_STEWARD_UNMATCHED_LOG ?? null,
     host: options.host ?? "127.0.0.1",
@@ -117,7 +115,7 @@ async function handleRequest(req, res, ctx, cockpit) {
   if (pathname.startsWith("/api/vito/")) {
     return apiRequest(req, res, ctx, url);
   }
-  return serveStatic(req, res, ctx.config.prototypeDir, pathname);
+  return notFound(res, pathname === "/" ? "no page is served here — the Vito cockpit is at http://127.0.0.1:5173/" : `no steward surface at '${pathname}'`);
 }
 
 function notFound(res, message) {

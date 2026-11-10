@@ -1,11 +1,11 @@
 /**
  * Seam: vito/back-end/README.md (## Interface) ↔ vito/back-end/src/server.mjs.
- * The steward's route table is a published contract: vito/prototype calls it,
- * and #516 will serve the cockpit's /api/v1 from the same records. This pin
- * derives both directions — every row in the README's Interface table is a
- * route the router answers with that method, and every route the router answers
- * appears in the table — so a new surface without a documented row, or a row
- * whose method the router refuses, fails here rather than in a browser.
+ * The steward's route table is a published contract: the cockpit's /api/v1
+ * adapter and the internal /api/vito table both live in this pin, which derives
+ * both directions — every row in the README's Interface table is a route the
+ * router answers with that method, and every route the router answers appears
+ * in the table — so a new surface without a documented row, or a row whose
+ * method the router refuses, fails here rather than in a browser.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

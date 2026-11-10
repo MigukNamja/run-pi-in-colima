@@ -8,8 +8,8 @@ projects them.
 
 ## What crosses the seam
 
-- In: one `task` string per accepted run; HTTP requests from the prototype page
-  or a local client.
+- In: one `task` string per accepted run; HTTP requests from the cockpit (vite proxies
+  `/api` to this listener) or a local client.
 - Out: JSON projections of orchestrator run records; an SSE stream of an
   orchestrator event log; a spawned `node vito/orchestrator/spawn-one.mjs`
   child per run (one at a time).
@@ -18,7 +18,13 @@ projects them.
 
 ## Interface
 
-All API paths are prefixed `/api/vito`.
+All API paths are prefixed `/api/vito`. This is the steward's **internal** API —
+the route table over its own supervisor, run projections and event tail; the
+`/api/v1` cockpit surface below is an adapter served by the same listener over
+the same internals. It is not vestigial: do not delete it as one.
+
+No page is served at `/`: any non-API path is a 404 JSON error, and the root's
+message names the cockpit at `http://127.0.0.1:5173/`.
 
 | Route | Method | Behaviour |
 | --- | --- | --- |
@@ -28,10 +34,6 @@ All API paths are prefixed `/api/vito`.
 | `/api/vito/runs/:id` | GET | Row plus `container`, `proxy`, `sessionId`, `eventCount`, `lastSeq`; 404 when the record is absent (falling back to a stashed spawn-failure message when the child died before writing a record) |
 | `/api/vito/runs/:id/cancel` | POST | SIGTERM the child's process group, SIGKILL after 10 s → `202`; 409 for a foreign/already-cancelled run; 404 for an unknown id |
 | `/api/vito/runs/:id/events` | GET | SSE: replay of the last complete ≤2000 events (`id:` = seq), then tail-poll at 400 ms with `: ping` heartbeats; ends with an `event: status` frame when the record reaches a terminal status; honours `Last-Event-ID` header or `?lastEventId=` |
-
-Static surface (prototype page, served from `vito/prototype`): `GET /` →
-`index.html`, `/app.js`, `/lib.mjs`, `/styles.css`; HEAD answers like GET
-without a body; any other method under `/` is 405; any other path is 404.
 
 ## Cockpit surface (`/api/v1`)
 
@@ -80,5 +82,4 @@ the unmatched log.
 - `src/supervisor.mjs` — child lifecycle, cancel, failure stash.
 - `src/runs.mjs` — reads and projects orchestrator run records.
 - `src/events.mjs` — event-log replay/tail helpers, SSE frame encoding.
-- `src/static.mjs` — the prototype's four files, confined to `vito/prototype` and traversal-safe.
 - `test/` — node:test suites; run from the repo root with `npm test`.
