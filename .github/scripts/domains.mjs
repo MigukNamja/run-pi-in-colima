@@ -221,17 +221,23 @@ function verdictOf(root, logPath, entry) {
   return verdict.status ?? 1;
 }
 
-function childEnv() {
+const NODE_OPTIONS_REPORTER_RE = /--test-reporter(?:-destination)?(?:(?:=|\s+)(?:'[^']*'|"[^"]*"|\S*))?(?![^\s=])/g;
+
+function childEnv(tap) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.CI = "true";
+  if (tap) {
+    const rest = (env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim();
+    env.NODE_OPTIONS = rest ? `${rest} --test-reporter=tap` : "--test-reporter=tap";
+  }
   return env;
 }
 
 function runCommand(root, name, entry, index, logBase) {
   const logPath = `${logBase}.${safeName(name)}-${index}.log`;
-  const result = spawnSync("bash", ["-c", entry.command], { cwd: root, encoding: "utf8", env: childEnv() });
+  const result = spawnSync("bash", ["-c", entry.command], { cwd: root, encoding: "utf8", env: childEnv(entry.tap) });
   const content = `${result.stdout || ""}${result.stderr || ""}`;
   writeFileSync(logPath, content);
   if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${entry.command}\n${content}\n`);

@@ -178,7 +178,7 @@ test("#413: the script states its own limit — local commands are not independe
 
 const PIN = "import { test } from 'node:test';\ntest('the fixture pin', () => {});\n";
 
-function scopedRepo() {
+function scopedRepo(extraEnv = {}, opts = {}) {
   return withTempRepo((dir, g, script) => {
     mkdirSync(join(dir, "other"), { recursive: true });
     writeFileSync(join(dir, "other", "other.mjs"), "export const OTHER = 1;\n");
@@ -221,9 +221,14 @@ function scopedRepo() {
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
     g("add", "-A");
     g("commit", "-q", "-m", "touch the app");
-    const scoped = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
-    const all = run(["--only", "suite", "--all"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
-    return { scoped, all };
+    const log = join(dir, "suite-run.log");
+    const scoped = run(["--only", "suite"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_LOG: log, ...extraEnv } });
+    const entryLogs = {
+      app: readFileSync(`${log}.app-0.log`, "utf8"),
+      contract: readFileSync(`${log}.contract-0.log`, "utf8"),
+    };
+    const all = opts.all === false ? null : run(["--only", "suite", "--all"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_LOG: `${log}-all`, ...extraEnv } });
+    return { scoped, all, entryLogs };
   });
 }
 
@@ -249,6 +254,41 @@ test("#523: a touched domain runs its suite, an untouched one is named as skippe
   assert.equal(all.status, 0, `--all must pass, got:\n${all.out}`);
   assert.match(all.stdout, /PASS other/);
   assert.match(all.stdout, /2 domain suites passed, 0 failed, 0 could not run/);
+});
+
+test("#535: an inherited spec reporter cannot refuse a passing suite — the runner pins TAP for tap entries", () => {
+  const { scoped, entryLogs } = scopedRepo({ NODE_OPTIONS: "--test-reporter=spec" }, { all: false });
+  assert.equal(scoped.status, 0, `a spec reporter in NODE_OPTIONS must not refuse a passing tree, got:\n${scoped.out}`);
+  assert.match(scoped.stdout, /PASS suite/);
+  assert.match(scoped.stdout, /PASS app/);
+  for (const [name, log] of Object.entries(entryLogs)) {
+    assert.equal([...log.matchAll(/^# tests /gm)].length, 1, `the ${name} entry log must carry exactly one TAP summary, got:\n${log}`);
+  }
+});
+
+test("#535: a spec reporter with a destination is stripped too — a stray destination must not move the TAP out of the log", () => {
+  const { scoped, entryLogs } = scopedRepo({ NODE_OPTIONS: "--test-reporter=spec --test-reporter-destination=/dev/null" }, { all: false });
+  assert.equal(scoped.status, 0, `a pinned reporter plus a destination must not refuse a passing tree, got:\n${scoped.out}`);
+  for (const [name, log] of Object.entries(entryLogs)) {
+    assert.equal([...log.matchAll(/^# tests /gm)].length, 1, `the ${name} entry log must carry exactly one TAP summary, got:\n${log}`);
+  }
+});
+
+test("#535: the split spelling (--test-reporter spec) is stripped as well", () => {
+  const { scoped, entryLogs } = scopedRepo({ NODE_OPTIONS: "--test-reporter spec" }, { all: false });
+  assert.equal(scoped.status, 0, `the split reporter spelling must not refuse a passing tree, got:\n${scoped.out}`);
+  for (const [name, log] of Object.entries(entryLogs)) {
+    assert.equal([...log.matchAll(/^# tests /gm)].length, 1, `the ${name} entry log must carry exactly one TAP summary, got:\n${log}`);
+  }
+});
+
+test("#535: every other NODE_OPTIONS option survives the pin — a quoted skip pattern still reaches the child", () => {
+  const { scoped, entryLogs } = scopedRepo({ NODE_OPTIONS: '--test-skip-pattern="the fixture pin"' }, { all: false });
+  assert.equal(scoped.status, 0, `the quoted skip pattern must survive the strip untouched and the run must stay green, got:\n${scoped.out}`);
+  assert.ok(!/ok 1 - the fixture pin/.test(entryLogs.app), `the quoted skip pattern must reach the child and filter the pin, got:\n${entryLogs.app}`);
+  for (const [name, log] of Object.entries(entryLogs)) {
+    assert.equal([...log.matchAll(/^# tests /gm)].length, 1, `the ${name} entry log must carry exactly one TAP summary, got:\n${log}`);
+  }
 });
 
 function withFakeRepowise(fn, status = 0) {
