@@ -634,3 +634,10 @@ test("#157 wiring: bin/tui.sh calls the drift check; bin/afk.sh must NOT (ADR-00
   const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
   assert.match(slice, /NPM_EXTENSIONS in bin\/init-repo\.sh/, "the provision report states that the list is repo-owned (#157 option 3)");
 });
+
+test("#528 decorate refuses a quoted token with shell-special characters (no injection through the pin)", () => {
+  const r = run(`pimirror_decorate_list '"bad;name" '`);
+  assert.notEqual(r.status, 0, "a quoted token with shell metacharacters must be refused");
+  assert.match(r.stderr, /unexpected package token/, "the refusal names the token shape");
+  assert.equal(r.stdout, "", "nothing is emitted for a refused list");
+});

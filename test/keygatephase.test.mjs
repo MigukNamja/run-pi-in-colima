@@ -240,3 +240,37 @@ test("#131/#357: GH_TOKEN keeps its separate refusal, store-shaped — the forwa
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("#528 kg_report_providers relays the pk_parse notes — a keyless provider's note is printed through the info loop", () => {
+  const dir = mkdtempSync(join(tmpdir(), "keygate-notes-"));
+  try {
+    const home = join(dir, "pihome");
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify({
+      providers: {
+        greenpt: { baseUrl: "http://host.docker.internal:8001/v1", apiKey: "no key required", models: [{ id: "splash" }] },
+      },
+    }, null, 2) + "\n");
+    const script = [
+      "set -euo pipefail",
+      `cd ${JSON.stringify(dir)}`,
+      'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
+      'info() { printf \'INFO: %s\\n\' "$*"; }',
+      'warn() { :; }',
+      `HOME=${JSON.stringify(home)}`,
+      `MODELS_SRC=${JSON.stringify(join(home, ".pi", "agent", "models.json"))}`,
+      `source ${JSON.stringify(MODULE)}`,
+      'pk_parse "$MODELS_SRC"',
+      'kg_report_providers > notes.txt 2> err.txt',
+      "",
+    ].join("\n");
+    const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env: process.env });
+    assert.equal(r.status, 0, `report must pass: ${r.stderr}`);
+    const notes = readFileSync(join(dir, "notes.txt"), "utf8");
+    assert.match(notes, /^INFO: provider 'greenpt' is keyless \(sentinel "no key required"\)/m,
+      "the keyless note reaches the info stream through the PK_NOTES loop");
+    assert.equal(readFileSync(join(dir, "err.txt"), "utf8"), "", "no warnings on a clean keyless parse");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

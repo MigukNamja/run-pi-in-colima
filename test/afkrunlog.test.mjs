@@ -498,3 +498,29 @@ test("#287 afkrunlog_header truncates and writes the deterministic run header; a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#528 afkrunlog_stop_tail kills a live follower pid and drains a second time (the fallback-kill arm)", () => {
+  const dir = makeSandbox();
+  try {
+    const script = [
+      "AFKRUNLOG_WORK=\"$(mktemp -d \"${TMPDIR:-/tmp}/afkrunlog.XXXXXX\")\"",
+      'tailpid="$AFKRUNLOG_WORK/runlog-tail.pid"',
+      'stopf="$AFKRUNLOG_WORK/runlog-tail.stop"',
+      'drained="$AFKRUNLOG_WORK/runlog-tail.drained"',
+      'touch "$drained"',
+      "sleep 30 & echo $! > \"$tailpid\"",
+      'tp="$(cat "$tailpid")"',
+      "afkrunlog_stop_tail",
+      'wrc=0; wait "$tp" 2>/dev/null || wrc=$?',
+      'if kill -0 "$tp" 2>/dev/null; then state=alive; else state=gone; fi',
+      'printf "wrc=%s state=%s stopf=%s\\n" "$wrc" "$state" "$([ -e "$stopf" ] && echo yes || echo no)"',
+      "",
+    ].join("\n");
+    const r = run(dir, script, { AFKRUNLOG_DRAIN_TICK: "0.05" });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.match(r.stdout, /^wrc=143 state=gone stopf=yes$/m,
+      "the live pid must be signalled (wait reports the TERM), the pid file consulted, and the stop flag touched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

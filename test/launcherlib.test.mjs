@@ -160,7 +160,7 @@ test("launcher_ensure_image: per-kind shape (stamp, pi-state, smoke battery) and
     copyModules(dir);
     mkdirSync(join(dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(dir, "bin", "tui.sh"), "#!/usr/bin/env bash\n");
-    writeFileSync(join(dir, ".sandcastle", "tui.mts"), "export const runner = 'x';\n// imageName: sandcastle:tui-fixture\n");
+    writeFileSync(join(dir, ".sandcastle", "tui.mts"), "export const runner = 'x';\n// imageName: \"sandcastle:tui-fixture\"\n");
     writeFileSync(join(dir, ".sandcastle", "main.mts"), "export const runner = 'x';\n// imageName: sandcastle:afk-fixture\n");
     const df = join(dir, ".sandcastle", "Dockerfile");
     const dfa = join(dir, ".sandcastle", "Dockerfile.afk");
@@ -214,5 +214,40 @@ test("the lib sources only shipped modules and no launcher runs its own preamble
     assert.ok(!src.includes("env_check_permissions"), `${tpl} must not hand-copy the env gate`);
     assert.ok(!src.includes("pimirror_stamp_ok"), `${tpl} must not hand-copy the stamp gate`);
     assert.match(src, /source bin\/lib\/launcherlib\.sh 2>\/dev\/null/, `${tpl} must source the shared preamble`);
+  }
+});
+
+test("#528 launcher_ensure_image narrates a pimirror refresh change before ensuring the image", () => {
+  const dir = mkdtempSync(join(tmpdir(), "launcherlib-refresh-"));
+  try {
+    copyModules(dir);
+    mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(dir, ".sandcastle", "tui.mts"), "export const runner = 'x';\n// imageName: \"sandcastle:tui-fixture\"\n");
+    writeFileSync(join(dir, ".sandcastle", "Dockerfile"), "FROM scratch\n");
+    writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), "#!/bin/sh\n");
+    writeFileSync(join(dir, ".sandcastle", "models.json"), "{}\n");
+    const script = [
+      "set -euo pipefail",
+      `cd ${JSON.stringify(dir)}`,
+      `source ${JSON.stringify(LIB)}`,
+      'pimirror_stamp_ok() { return 0; }',
+      'pimirror_refresh() { printf changed; }',
+      'ENSURE_ARGS=""',
+      'image_ensure() { ENSURE_ARGS="$*"; }',
+      'PIMIRROR_TPL_SHA_DOCKERFILE=stub-sha',
+      'REBUILD=0',
+      'launcher_ensure_image .sandcastle/tui.mts .sandcastle/Dockerfile tui 0 > out.txt 2> err.txt',
+      '{ printf "ensure=%s\\n" "$ENSURE_ARGS"; } >> out.txt',
+      "",
+    ].join("\n");
+    const r = bashProbe(script, { cwd: ROOT, env: stubDocker(dir) });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}\nstdout:\n${r.stdout}`);
+    const out = readFileSync(join(dir, "out.txt"), "utf8");
+    assert.match(out, /^==> Host pi versions drifted from \.sandcastle\/Dockerfile — re-pinned; image rebuilds this launch\.$/m,
+      "the changed-refresh note prints before the image is ensured");
+    assert.match(out, /^ensure=sandcastle:tui-fixture \.sandcastle\/Dockerfile \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0 $/m,
+      "the interactive freshness set (including the rebuild flag) is handed to image_ensure");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

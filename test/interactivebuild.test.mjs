@@ -411,3 +411,28 @@ test("the pi-list failure is a warning, not a die — and its temp file is clean
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("#528 smoke_stop_path tears down the probe and dies with the remedy when the stop probe fails", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ibuild-stopfail-"));
+  try {
+    const script = [
+      "set -euo pipefail",
+      `cd ${JSON.stringify(repo)}`,
+      'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
+      'info() { printf \'==> %s\\n\' "$*"; }',
+      'warn() { :; }',
+      `source ${JSON.stringify(MODULE)}`,
+      'docker() { return 1; }',
+      `IMAGE=${JSON.stringify(IMAGE)}`,
+      "smoke_stop_path",
+      "",
+    ].join("\n");
+    const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env: process.env });
+    assert.equal(r.status, 9, `the die must carry exit 9, got ${r.status}: ${r.stderr}`);
+    assert.match(r.stderr, /ERROR: Stop-path smoke test failed/, "the refusal names the failed stop-path probe");
+    assert.match(r.stderr, /sandcastle-hold\.sh/, "the remedy points at the hold trap");
+    assert.equal(r.stdout, "", "the success banner never prints");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

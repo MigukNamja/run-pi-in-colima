@@ -1744,3 +1744,22 @@ test("#347: valued provider-named lines stay the provider gate's business — th
     assert.equal(r.status, 0, r.stderr);
   });
 });
+
+test("#528 env_declared_names: a key whose first character is not a letter is skipped, valid siblings still declared", () => {
+  withEnvFile("GH_TOKEN=github_pat_e2e\n1BAD_START=y\n_OK=z\n", (f) => {
+    const r = runLib(`env_declared_names "${f}"`);
+    assert.equal(r.status, 0, r.stderr);
+    const names = r.stdout.split("\n").filter(Boolean);
+    assert.deepEqual(names, ["GH_TOKEN", "_OK"], "the digit-leading key is not a declared name; letter/underscore-leading keys are");
+  });
+});
+
+test("#528 env_assert_key_agreement refuses a non-string (object) apiKey — same empty_credential class, provider named", () => {
+  withModels(JSON.stringify({ providers: { greenpt: { apiKey: { nested: "sk-object" } }, tensorx: { apiKey: "${TENSORX_API_KEY}" } } }), (m) => {
+    const r = runLib(`env_assert_key_agreement "${m}" GREENPT_API_KEY TENSORX_API_KEY`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /empty-string apiKey/, "a non-string apiKey lands in the empty_credential class (parse-owner parity)");
+    assert.match(r.stderr, /greenpt/);
+    assert.ok(!r.stderr.includes("sk-object"), "the value must never be echoed");
+  });
+});

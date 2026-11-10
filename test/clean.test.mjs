@@ -528,3 +528,22 @@ test("clean_trim_dockerignore seam: a mixed .dockerignore is trimmed with its ow
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("clean seam: clean_dockerignore reports untouched (and keeps the file) when no entry matches", () => {
+  const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
+  const dir = mkdtempSync(join(tmpdir(), "clean-seam-"));
+  try {
+    const f = join(dir, ".dockerignore");
+    writeFileSync(f, "dist/\nnode_modules/\n");
+    const r = spawnSync(
+      "bash",
+      ["-c", 'source "$LIB" && clean_dockerignore "$1" "${@:2}"', "x", f, ...INSTALLER_ENTRIES],
+      { encoding: "utf8", env: { ...process.env, LIB } },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "untouched", "no installer entry present → untouched, not removed");
+    assert.equal(readFileSync(f, "utf8"), "dist/\nnode_modules/\n", "the file survives untouched");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
