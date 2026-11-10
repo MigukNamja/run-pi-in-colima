@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StewardHttpError, Supervisor, missingModelsMessage, preflightOrchestrator, tailChars } from "../src/supervisor.mjs";
@@ -29,6 +29,7 @@ if (mode === "fail") { console.error("boom: orchestrator exploded"); process.exi
 if (mode === "norecord") process.exit(7);
 mkdirSync(join(runsDir, id), { recursive: true });
 writeFileSync(join(runsDir, id, "record.json"), JSON.stringify({ id, status: "running", task: "fake task", createdAt: new Date().toISOString() }));
+writeFileSync(join(runsDir, id, "argv.json"), JSON.stringify(process.argv.slice(2)));
 console.log("fake child up for " + id);
 if (mode === "stubborn") {
   process.on("SIGTERM", () => console.log("stubborn: ignoring SIGTERM"));
@@ -88,6 +89,44 @@ test("start refuses a second child while one is live", async () => {
       return true;
     });
     supervisor.cancel(first);
+    await waitFor(() => !supervisor.activeRunId, "the child to die");
+  } finally {
+    await supervisor.dispose();
+  }
+});
+
+test("start extends the child's argv with model, base and repeatable attachments", async () => {
+  const { supervisor, runsDir } = makeSetup({ mode: "hang" });
+  try {
+    const id = supervisor.start("task with extras", {
+      model: "zai/glm-4.7",
+      base: "main",
+      attachments: ["/tmp/a note.txt", "/tmp/second.png"],
+    });
+    const argvFile = join(runsDir, id, "argv.json");
+    await waitFor(() => existsSync(argvFile), "the child to write its argv");
+    const argv = JSON.parse(readFileSync(argvFile, "utf8"));
+    assert.equal(argv[0], "task with extras");
+    const runIdIndex = argv.indexOf("--run-id");
+    assert.equal(argv[runIdIndex + 1], id, "the run-id flag stays in place ahead of the options");
+    assert.deepEqual(argv.slice(runIdIndex + 2), ["--model", "zai/glm-4.7", "--base", "main", "--attachment", "/tmp/a note.txt", "--attachment", "/tmp/second.png"]);
+    supervisor.cancel(id);
+    await waitFor(() => !supervisor.activeRunId, "the child to die");
+  } finally {
+    await supervisor.dispose();
+  }
+});
+
+test("start without options spawns exactly the base argv — no empty flags", async () => {
+  const { supervisor, runsDir } = makeSetup({ mode: "hang" });
+  try {
+    const id = supervisor.start("plain task");
+    const argvFile = join(runsDir, id, "argv.json");
+    await waitFor(() => existsSync(argvFile), "the child to write its argv");
+    const argv = JSON.parse(readFileSync(argvFile, "utf8"));
+    const runIdIndex = argv.indexOf("--run-id");
+    assert.deepEqual(argv.slice(runIdIndex + 2), []);
+    supervisor.cancel(id);
     await waitFor(() => !supervisor.activeRunId, "the child to die");
   } finally {
     await supervisor.dispose();

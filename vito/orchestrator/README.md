@@ -10,16 +10,27 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
 
 - **one run directory** — `vito/orchestrator/.runs/<runId>/` (machine-local, gitignored):
   `record.json` (the run record), `events.ndjson` (the append-only event capture),
-  `session.jsonl` (copy of the pi session file, when pi produced one). The record is the
-  orchestration state; the event log is raw evidence; the session copy is conversation state.
+  `session.jsonl` (copy of the pi session file, when pi produced one), and `attachments/` —
+  the staged copies of files passed with `--attachment`, mounted read-only into the sandbox at
+  `/home/agent/attachments`. Attachment staging is copied bytes as regular files (never
+  symlinks or archives); a run's `attachments/` lives exactly as long as the rest of the run
+  directory — nothing is deleted at run end, so the evidence outlives the sandbox, and the
+  teardown that removes the sandbox's worktree/container does **not** touch the run directory.
+  Retention is the operator's call: delete the run directory (or prune old runs under `.runs/`)
+  when its evidence is no longer needed — the attachment copies go with it, and the original
+  files the operator staged from are never touched.
 - **container identity** — the creator's choice, stamped onto `docker run`: the deterministic
   name `vito-<runId>` (for humans and `docker` commands) and the labels `vito.run-id=<runId>`
   (the identity of record, queryable: `docker ps -a --filter label=vito.run-id=<runId>`),
   `vito.task`, `vito.created-at`. A stale container holding the deterministic name is refused,
   never reused; the label, not the name, says who a container belongs to.
-- **the branch** — `vito/<runId>`, created by the spawn against the repo HEAD, checked out into
-  the worktree sandcastle makes. A second spawn claiming an already-recorded branch refuses
-  instead of clobbering.
+- **the branch** — `vito/<runId>`, created by the spawn and checked out into the worktree
+  sandcastle makes. It forks from the run's **base**: `--base <branch>` names it explicitly,
+  otherwise the base is the spawn's checked-out branch (its resolved commit sha is kept on the
+  record as `baseCommit`). A second spawn claiming an already-recorded branch refuses instead
+  of clobbering; a run branch that already exists in the repo refuses too; a base that does
+  not resolve refuses before any record or container exists; two runs may share a base — the
+  base is read, never claimed.
 
 ## Interface
 
@@ -28,9 +39,22 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
 - `src/run-record.mjs` — the run record: vocabulary (`queued|running|waiting|review|done|failed|cancelled`),
   the legal-transition table (queued→running/cancelled; running/waiting/review→everything
   terminal; terminal states are final; `startedAt` set on running, `closedAt` on first terminal),
-  `createRunRecord` (creator-stamped container identity inside the record), the atomic write
+  `createRunRecord` (creator-stamped container identity inside the record, plus the run's base
+  fields `baseBranch`/`baseCommit` and the attachment manifest `[{name, bytes, mediaType?}]` —
+  metadata only, never the bytes), the atomic write
   (`.tmp` + rename, no torn reads, no tmp residue), and `claimBranch` (the refuse-don't-clobber
-  check). `makeRunId` produces `<UTC stamp>-<hex4>` — docker-name-safe, time-sortable.
+  check, which also refuses a branch name that already exists in the repo). `makeRunId`
+  produces `<UTC stamp>-<hex4>` — docker-name-safe, time-sortable.
+- `src/attachments.mjs` — the attachment staging seam (#519): `stageAttachments(runsDir, runId,
+  sources)` copies each source into `.runs/<runId>/attachments/` under a basename-only safe
+  name (`..` and separators stripped, collisions suffixed `-2`, `-3`, … — never overwritten,
+  spaces and unicode preserved), refuses a missing, unreadable, directory or oversized source
+  **before the run directory exists** (so a refused source leaves nothing behind) and enforces
+  the per-file, total-bytes and count limits. `attachmentMounts(dir)` returns the single
+  read-only mount `dir → /home/agent/attachments` (the sandbox path constant
+  `ATTACHMENTS_SANDBOX_PATH` is the same one the task preamble names), and
+  `attachmentsPreamble(attachments)` renders the task preamble listing the in-sandbox paths
+  (empty string when there are no attachments, so the task text reaches pi untouched).
 - `src/events.mjs` — the event log: one JSON object per line, `{"seq":<n>,"line":"<raw pi JSONL>"}`.
   `seq` is monotonic from 1 and survives a reopen (a torn final line — a crash mid-write — is
   truncated at the last complete line on open, so the sequence can never fork). A corrupt
@@ -53,13 +77,19 @@ concurrency, landing and restart/reconcile (S0/P6) are deliberately not here.
   `proxySummaryOf(handle)` is the `{ runId, network, container }` triple the run record carries.
 - `spawn-one.mjs` — the orchestration: parse args → **start the credential proxy** (unless
   `--no-proxy`; a missing or invalid store refuses here with `ProxyConfigError`, before any
-  record, container or network exists — the CLI prints the reason and exits non-zero) → claim
-  branch → write `record.json` (queued) → running (with `proxy` = `{ runId, network, container }`
+  record, container or network exists — the CLI prints the reason and exits non-zero) → resolve
+  the base (`--base <branch>`, else the checked-out branch, via `git rev-parse --verify`; an
+  unresolvable base refuses before any record or container exists) → claim
+  branch → stage attachments (a refusal — missing source, over-size, count — also lands before
+  any record exists) → write `record.json` (queued) → running (with `proxy` = `{ runId, network, container }`
   once the sidecar is up; it stays `null` only under `--no-proxy`, so the record distinguishes a
   store failure from a container-level DNS failure) → create provider + sandbox (real worktree
-  under `.sandcastle/worktrees/vito-<runId>`, on the proxy's per-run network — `llmproxy`
-  resolves; models.json mounted read-only keeps the keyless sentinel) → `pi -p --mode json
-  --model <ref>` with the task on stdin and `onLine` appending every raw line to
+  under `.sandcastle/worktrees/vito-<runId>` forked from the base commit, on the proxy's per-run
+  network — `llmproxy`
+  resolves; models.json mounted read-only keeps the keyless sentinel; with attachments, the run
+  folder's `attachments/` is mounted read-only at `/home/agent/attachments`) → `pi -p --mode json
+  --model <ref>` with the task on stdin — preceded by the attachment preamble naming the
+  in-sandbox paths when attachments exist — and `onLine` appending every raw line to
   `events.ndjson` (session id extracted from the `{"type":"session","id":…}` line) → copy the
   newest session file → done/failed by pi's exit code → with `--close` close the sandbox
   (dirty worktree preserved, clean removed) and keep the record, else stop the container and
@@ -83,6 +113,8 @@ handle, forwards cross, provider-key values and `DOCKER_HOST` never do.
 node vito/orchestrator/spawn-one.mjs "do the thing"            # container kept, worktree kept
 node vito/orchestrator/spawn-one.mjs "do the thing" --close    # sandbox closed after the run
 node vito/orchestrator/spawn-one.mjs "task" --model greenpt/glm-5.3-flash:medium --no-proxy
+node vito/orchestrator/spawn-one.mjs "task" --base main        # fork the run branch from main
+node vito/orchestrator/spawn-one.mjs "task" --attachment "./screenshot 1.png" --attachment ./spec.md
 ```
 
 Success signal: the run directory printed first (`record:`/`events:` lines), then the final

@@ -241,7 +241,13 @@ test("an orchestration failure after a cancel lands as cancelled, never failed",
     handleSignals: false,
     out,
   });
-  await waitFor(() => readRunRecord(runsDir, "20261109-120000-ca04").status === "running", "running status");
+  await waitFor(() => {
+    try {
+      return readRunRecord(runsDir, "20261109-120000-ca04").status === "running";
+    } catch {
+      return false;
+    }
+  }, "running status");
   requestAbort(abort);
   gate.resolve();
   const { record, failure } = await runPromise;

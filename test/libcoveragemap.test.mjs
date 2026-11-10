@@ -235,6 +235,7 @@ const JS_MAP = {
   "tui-run/src/tui.mts.tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares the rendered output; herdrbroker and herdrrestore carry the twin-side pins" },
   "vmguard/src/vmguard.mjs": { mode: "direct", owner: "vmguard/test/vmguard", note: "imports the guard in-process; the container-side entry is the rendered twin" },
   "vito/orchestrator/spawn-one.mjs": { mode: "direct", owner: "vito/orchestrator/test/spawn-one", note: "imports the spawner in-process (macOS-only provider gap is #479, not coverage)" },
+  "vito/orchestrator/src/attachments.mjs": { mode: "direct", owner: "vito/orchestrator/test/attachments", note: "#519: imports the attachment staging/mount/preamble surface in-process" },
   "vito/orchestrator/src/events.mjs": { mode: "direct", owner: "vito/orchestrator/test/events", note: "imports the event envelope in-process" },
   "vito/orchestrator/src/default-model.mjs": { mode: "direct", owner: "vito/orchestrator/test/spawn-one", note: "#518: the one hand-maintained model default; spawn-one's own suite pins the re-export lockstep and the bare-id shape" },
   "vito/orchestrator/src/provider.mjs": { mode: "direct", owner: "vito/orchestrator/test/provider", note: "imports the provider registry in-process" },

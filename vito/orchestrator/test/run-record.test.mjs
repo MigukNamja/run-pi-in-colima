@@ -39,6 +39,19 @@ test("a fresh record is queued and carries creator-owned container identity", ()
   assert.equal(record.worktree, null);
   assert.equal(record.session, null);
   assert.equal(record.exitReason, null);
+  assert.equal(record.baseBranch, null);
+  assert.equal(record.baseCommit, null);
+  assert.deepEqual(record.attachments, []);
+  const based = createRunRecord({
+    runId: "r2",
+    task: "t",
+    baseBranch: "main",
+    baseCommit: "abc123",
+    attachments: [{ name: "a.png", bytes: 3, mediaType: "image/png" }],
+  });
+  assert.equal(based.baseBranch, "main");
+  assert.equal(based.baseCommit, "abc123");
+  assert.deepEqual(based.attachments, [{ name: "a.png", bytes: 3, mediaType: "image/png" }]);
 });
 
 test("transitions are legal-only", () => {
@@ -82,6 +95,19 @@ test("a second spawn on the same branch refuses instead of clobbering", () => {
   });
   assert.equal(claimBranch(runsDir, branchForRun("second")), null);
   assert.equal(readRunRecord(runsDir, "first").status, "running");
+});
+
+test("a branch name that already exists in the repo refuses to claim; two runs may share a base", () => {
+  const runsDir = tempRunsDir();
+  assert.throws(() => claimBranch(runsDir, "vito/taken", { existsInRepo: true }), (e) => {
+    assert.ok(e instanceof BranchClaimError);
+    assert.match(e.message, /branch 'vito\/taken' already exists in the repo/);
+    return true;
+  });
+  assert.equal(claimBranch(runsDir, "vito/free", { existsInRepo: false }), null);
+  const first = transitionRunRecord(createRunRecord({ runId: "one", task: "t" }), "running");
+  writeRunRecord(runsDir, first);
+  assert.equal(claimBranch(runsDir, branchForRun("two")), null, "a shared base is only read, never claimed");
 });
 
 test("findRunByBranch scans an empty or missing runs dir as unclaimed", () => {

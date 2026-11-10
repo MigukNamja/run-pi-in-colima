@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createSandbox } from "@ai-hero/sandcastle";
+import { ATTACHMENTS_DIR_NAME, AttachmentError, attachmentMounts, attachmentsPreamble, stageAttachments } from "./src/attachments.mjs";
 import {
   BranchClaimError,
   branchForRun,
@@ -23,7 +24,7 @@ export { DEFAULT_MODEL };
 export const DEFAULT_IMAGE = "sandcastle:run-pi-in-colima-afk";
 export const SESSION_DIR_IN_SANDBOX = "/home/agent/workspace/.sandcastle/pi-sessions";
 const USAGE =
-  'usage: node spawn-one.mjs "task text" [--run-id <id>] [--close] [--model <ref>] [--image <tag>] [--no-proxy]';
+  'usage: node spawn-one.mjs "task text" [--run-id <id>] [--close] [--model <ref>] [--image <tag>] [--base <branch>] [--attachment <path>]... [--no-proxy]';
 
 export const RUN_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
@@ -31,11 +32,13 @@ export class SpawnArgsError extends Error {}
 
 export function parseSpawnArgs(argv, defaults = {}) {
   const positional = [];
+  const attachments = [];
   let close = false;
   let model = defaults.model;
   let image = defaults.image;
   let useProxy = defaults.useProxy ?? true;
   let runId = defaults.runId;
+  let base = defaults.base;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--close") {
@@ -49,6 +52,13 @@ export function parseSpawnArgs(argv, defaults = {}) {
     } else if (arg === "--image") {
       image = argv[++i];
       if (!image) throw new SpawnArgsError("--image needs a value");
+    } else if (arg === "--base") {
+      base = argv[++i];
+      if (!base) throw new SpawnArgsError("--base needs a value");
+    } else if (arg === "--attachment") {
+      const path = argv[++i];
+      if (!path) throw new SpawnArgsError("--attachment needs a value");
+      attachments.push(path);
     } else if (arg === "--no-proxy") {
       useProxy = false;
     } else if (arg.startsWith("--")) {
@@ -64,7 +74,7 @@ export function parseSpawnArgs(argv, defaults = {}) {
       `--run-id '${runId}' is not container-name safe (allowed: letters, digits, '_', '.', '-', starting alphanumeric)`,
     );
   }
-  return { task, close, model, image, useProxy, runId };
+  return { task, close, model, image, useProxy, runId, base, attachments };
 }
 
 export function makeAbort() {
@@ -156,11 +166,54 @@ export function runGit(args, cwd) {
   });
 }
 
-export async function ensureBranchExists(branch, repoRoot) {
+export async function branchExistsInRepo(repoRoot, branch) {
   try {
-    await runGit(["rev-parse", "--verify", `refs/heads/${branch}`], repoRoot);
+    await runGit(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], repoRoot);
+    return true;
   } catch {
-    await runGit(["branch", branch], repoRoot);
+    return false;
+  }
+}
+
+async function revParseCommit(repoRoot, ref) {
+  try {
+    return (await runGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], repoRoot)).trim();
+  } catch {
+    return null;
+  }
+}
+
+export class BaseBranchError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BaseBranchError";
+  }
+}
+
+export async function resolveBaseBranch(repoRoot, requestedBase) {
+  if (requestedBase !== undefined && requestedBase !== "") {
+    const commit = await revParseCommit(repoRoot, requestedBase);
+    if (commit === null) {
+      throw new BaseBranchError(`base branch '${requestedBase}' does not exist — pass a branch or commit that resolves (git rev-parse --verify)`);
+    }
+    return { baseBranch: requestedBase, baseCommit: commit };
+  }
+  const name = (await runGit(["rev-parse", "--abbrev-ref", "HEAD"], repoRoot)).trim();
+  if (name && name !== "HEAD") {
+    const commit = await revParseCommit(repoRoot, `refs/heads/${name}`);
+    if (commit === null) {
+      throw new BaseBranchError(`the checked-out branch '${name}' has no commits — pass --base <branch>`);
+    }
+    return { baseBranch: name, baseCommit: commit };
+  }
+  return { baseBranch: null, baseCommit: await revParseHead(repoRoot) };
+}
+
+async function revParseHead(repoRoot) {
+  try {
+    return (await runGit(["rev-parse", "--verify", "--quiet", "HEAD"], repoRoot)).trim();
+  } catch {
+    throw new BaseBranchError("HEAD has no commits and no --base was given — pass --base <branch>");
   }
 }
 
@@ -238,6 +291,7 @@ async function runAgent({
   repoRoot,
   model,
   branch,
+  baseCommit,
   runDir,
   runId,
   createdAt,
@@ -269,9 +323,8 @@ async function runAgent({
     });
     abort.stopSandbox = () => state.identity?.stop?.();
     abort.stopSandboxSync = () => state.identity?.stopSync?.();
-    await ensureBranchExists(branch, repoRoot);
     const signalsBeforeSandbox = signalListenerSnapshot();
-    state.sandbox = await createSandboxImpl({ branch, sandbox: state.identity.provider, cwd: repoRoot });
+    state.sandbox = await createSandboxImpl({ branch, baseBranch: baseCommit, sandbox: state.identity.provider, cwd: repoRoot });
     dropSignalHandlersAddedSince(signalsBeforeSandbox, abort);
     state.record = { ...state.record, worktree: state.sandbox.worktreePath };
     writeRunRecord(runsDir, state.record);
@@ -280,10 +333,11 @@ async function runAgent({
       writeRunRecord(runsDir, state.record);
       return state;
     }
+    const stdin = attachmentsPreamble(state.record.attachments) + task;
     const outcome = await Promise.race([
       settleExec(
         state.sandbox.exec(piPrintCommand(model), {
-          stdin: task,
+          stdin,
           onLine: agentLineSink(events, state),
         }),
       ),
@@ -342,6 +396,8 @@ export async function runSpawn({
   model,
   close = false,
   runId = makeRunId(),
+  base,
+  attachments = [],
   providerFactory,
   proxySummary = null,
   createSandboxImpl = createSandbox,
@@ -354,10 +410,19 @@ export async function runSpawn({
     ? installCancelHandlers(abort, () => out.write(`cancel requested: closing run ${runId} as cancelled\n`))
     : () => {};
   try {
+    const resolvedBase = await resolveBaseBranch(repoRoot, base);
     const branch = branchForRun(runId);
-    claimBranch(runsDir, branch);
+    claimBranch(runsDir, branch, { existsInRepo: await branchExistsInRepo(repoRoot, branch) });
+    const stagedAttachments = stageAttachments(runsDir, runId, attachments);
     const createdAt = now().toISOString();
-    let record = createRunRecord({ runId, task, createdAt });
+    let record = createRunRecord({
+      runId,
+      task,
+      createdAt,
+      baseBranch: resolvedBase.baseBranch,
+      baseCommit: resolvedBase.baseCommit,
+      attachments: stagedAttachments,
+    });
     const recordFile = writeRunRecord(runsDir, record);
     const runDir = join(runsDir, runId);
     const eventsFile = join(runDir, "events.ndjson");
@@ -372,6 +437,7 @@ export async function runSpawn({
       repoRoot,
       model,
       branch,
+      baseCommit: resolvedBase.baseCommit,
       runDir,
       runId,
       createdAt,
@@ -395,7 +461,7 @@ export async function runSpawn({
   }
 }
 
-export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
+export function makeProviderFactory({ imageName, mounts, attachmentsDirFor = null, proxy, deps = {} }) {
   return ({ runId, task, createdAt, env }) =>
     vitoDocker(
       {
@@ -403,7 +469,7 @@ export function makeProviderFactory({ imageName, mounts, proxy, deps = {} }) {
         task,
         createdAt,
         imageName,
-        mounts,
+        mounts: [...mounts, ...attachmentMounts(attachmentsDirFor?.(runId))],
         noSignalHandlers: true,
         env: { ...env, ...(proxy?.env ?? {}) },
         network: proxy?.network,
@@ -458,6 +524,14 @@ function orchestrationExit(e, err) {
     err.write(`${e.message}\n`);
     return 1;
   }
+  if (e instanceof BaseBranchError) {
+    err.write(`ERROR: ${e.message}\n`);
+    return 1;
+  }
+  if (e instanceof AttachmentError) {
+    err.write(`ERROR: ${e.message}\n`);
+    return 1;
+  }
   if (e instanceof ProxyConfigError) {
     err.write(`ERROR: ${e.message}\n`);
     return 1;
@@ -495,9 +569,12 @@ async function orchestrateSpawn(args, ctx) {
       model: args.model,
       close: args.close,
       runId: args.runId,
+      base: args.base,
+      attachments: args.attachments,
       providerFactory: makeProviderFactory({
         imageName: args.image,
         mounts: configMounts(ctx.repoRoot),
+        attachmentsDirFor: (runId) => join(ctx.runsDir, runId, ATTACHMENTS_DIR_NAME),
         proxy,
         deps: ctx.deps.docker ?? {},
       }),

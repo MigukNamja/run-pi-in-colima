@@ -44,12 +44,15 @@ export function containerNameForRun(runId) {
   return `vito-${runId}`;
 }
 
-export function createRunRecord({ runId, task, createdAt = new Date().toISOString() }) {
+export function createRunRecord({ runId, task, createdAt = new Date().toISOString(), baseBranch = null, baseCommit = null, attachments = [] }) {
   return {
     id: runId,
     status: "queued",
     task,
     branch: branchForRun(runId),
+    baseBranch,
+    baseCommit,
+    attachments,
     worktree: null,
     container: {
       name: containerNameForRun(runId),
@@ -131,12 +134,15 @@ export function findRunByBranch(runsDir, branch) {
   return readRunRecords(runsDir).find((record) => record.branch === branch) ?? null;
 }
 
-export function claimBranch(runsDir, branch) {
+export function claimBranch(runsDir, branch, { existsInRepo = false } = {}) {
   const existing = findRunByBranch(runsDir, branch);
   if (existing) {
     throw new BranchClaimError(
       `branch '${branch}' is already claimed by run '${existing.id}' (status ${existing.status}) — refusing to clobber`,
     );
+  }
+  if (existsInRepo) {
+    throw new BranchClaimError(`branch '${branch}' already exists in the repo — refusing to claim it`);
   }
   return null;
 }

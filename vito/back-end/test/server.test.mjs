@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import http from "node:http";
@@ -21,6 +21,7 @@ const mode = process.env.FAKE_MODE ?? "ok";
 if (mode === "fail") { console.error("boom: orchestrator exploded"); process.exit(3); }
 mkdirSync(join(runsDir, id), { recursive: true });
 writeFileSync(join(runsDir, id, "record.json"), JSON.stringify({ id, status: "running", task, createdAt: new Date().toISOString() }));
+writeFileSync(join(runsDir, id, "argv.json"), JSON.stringify(process.argv.slice(2)));
 console.log("fake child up for " + id);
 if (mode === "hang") setInterval(() => {}, 1000);
 process.on("SIGTERM", () => process.exit(0));
@@ -216,6 +217,49 @@ test("POST /runs validates the body", async () => {
     assert.equal(noTask.status, 400);
     const huge = await request(port, "POST", "/api/vito/runs", { body: JSON.stringify({ task: "x".repeat(70 * 1024) }) });
     assert.equal(huge.status, 413);
+    const badModel = await request(port, "POST", "/api/vito/runs", { body: JSON.stringify({ task: "t", model: 7 }) });
+    assert.equal(badModel.status, 400);
+    const badBase = await request(port, "POST", "/api/vito/runs", { body: JSON.stringify({ task: "t", base: "" }) });
+    assert.equal(badBase.status, 400);
+    const badAttachments = await request(port, "POST", "/api/vito/runs", { body: JSON.stringify({ task: "t", attachments: "a.png" }) });
+    assert.equal(badAttachments.status, 400);
+    const badAttachmentItem = await request(port, "POST", "/api/vito/runs", { body: JSON.stringify({ task: "t", attachments: ["ok.png", 5] }) });
+    assert.equal(badAttachmentItem.status, 400);
+  } finally {
+    await steward.close();
+  }
+});
+
+test("POST /runs passes model, base and attachments through to the child argv", async () => {
+  const steward = makeSteward({ mode: "hang" });
+  const { port } = await steward.listen();
+  try {
+    const started = await request(port, "POST", "/api/vito/runs", {
+      body: JSON.stringify({
+        task: "use the files",
+        model: "zai/glm-4.7",
+        base: "main",
+        attachments: ["/tmp/pic one.png", "/tmp/two.pdf"],
+      }),
+    });
+    assert.equal(started.status, 202);
+    const id = JSON.parse(started.text).id;
+    const argvFile = join(steward.config.runsDir, id, "argv.json");
+    await waitFor(() => existsSync(argvFile), "the child to write its argv");
+    const argv = JSON.parse(readFileSync(argvFile, "utf8"));
+    const runIdIndex = argv.indexOf("--run-id");
+    assert.deepEqual(argv.slice(runIdIndex + 2), [
+      "--model",
+      "zai/glm-4.7",
+      "--base",
+      "main",
+      "--attachment",
+      "/tmp/pic one.png",
+      "--attachment",
+      "/tmp/two.pdf",
+    ]);
+    await request(port, "POST", `/api/vito/runs/${id}/cancel`);
+    await waitFor(() => steward.supervisor.activeRunId === null, "the child to die");
   } finally {
     await steward.close();
   }

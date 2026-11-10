@@ -95,13 +95,17 @@ export class Supervisor {
     }
   }
 
-  start(task) {
+  start(task, options = {}) {
     if (this.#live) {
       throw new StewardHttpError(409, `a run is already live (run ${this.#live.id}) — cancel it or wait for it to finish before starting another`);
     }
     this.#preflight({ repoRoot: this.#repoRoot, command: this.#command, spawnSyncImpl: this.#spawnSyncImpl });
     const id = makeRunId();
-    const proc = this.#spawnImpl(this.#command, [...this.#baseArgs, task, "--run-id", id], {
+    const argv = [...this.#baseArgs, task, "--run-id", id];
+    if (options.model) argv.push("--model", options.model);
+    if (options.base) argv.push("--base", options.base);
+    for (const attachment of options.attachments ?? []) argv.push("--attachment", attachment);
+    const proc = this.#spawnImpl(this.#command, argv, {
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: this.#env,
