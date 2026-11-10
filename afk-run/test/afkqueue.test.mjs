@@ -1429,11 +1429,15 @@ test("#508 setup: runQueue forwards the sandbox setup hook into run(), the comma
     const hook = run.captured[0].hooks?.sandbox?.onSandboxReady?.[0];
     assert.equal(typeof hook?.command, "string", "hooks.sandbox.onSandboxReady[0].command is forwarded — presence alone is not enough");
     const cmd = hook.command;
-    assert.match(cmd, /npm ci --no-audit --no-fund --loglevel=error --fetch-retries=3/, "the install command itself");
-    const inner = cmd.match(/timeout (\d+) npm ci/);
+    assert.ok(!cmd.includes("\n"), "the hook command is one line — every line of it is echoed into the raw run log (#524) and a multi-line command dumps the whole script there");
+    assert.match(cmd, /^bash afk-run\/src\/sandbox-setup\.sh/, "the command invokes the tracked script the worktree carries — #524 moved the body out of the hook definition");
+    assert.match(cmd, /\|\| true$/, "a missing or failing script must not abort setup — the worst case is the AFK setup status-unavailable line, never a dead session");
+    const script = readFileSync(resolve(ROOT, "afk-run", "src", "sandbox-setup.sh"), "utf8");
+    assert.match(script, /npm ci --no-audit --no-fund --loglevel=error --fetch-retries=3/, "the install command itself");
+    const inner = script.match(/timeout (\d+) npm ci/);
     assert.ok(inner, "the install runs under an inner timeout bound");
-    assert.match(cmd, /\/home\/agent\/outbox\/setup-status\.txt/, "the status file path is the outbox mount");
-    assert.match(cmd.trimEnd(), /exit 0$/, "the wrapper's terminal exit is 0 — fail-soft, never aborting setup");
+    assert.match(script, /\/home\/agent\/outbox\/setup-status\.txt/, "the status file path is the outbox mount");
+    assert.match(script.trimEnd(), /exit 0$/, "the wrapper's terminal exit is 0 — fail-soft, never aborting setup");
     assert.ok(Number(inner[1]) * 1000 < hook.timeoutMs, "the inner bound must fire strictly before the outer timeoutMs, or no marker is ever written");
 
     const custom = { sandbox: { onSandboxReady: [{ command: "true", timeoutMs: 1 }] } };
