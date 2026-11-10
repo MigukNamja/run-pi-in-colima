@@ -33,6 +33,7 @@ export function mergeBlockedLabel(kind) {
   switch (kind) {
     case "non-ff":
     case "suite":
+    case "shape":
     case "hook":
       return "ready-for-agent";
     default:
@@ -63,7 +64,7 @@ export function defaultSuiteGate(env = process.env) {
   };
 }
 
-async function runBounded(cwd, argv, timeoutSecs, logPath) {
+async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
   let fd;
   try {
     fd = openSync(logPath, "a");
@@ -71,7 +72,7 @@ async function runBounded(cwd, argv, timeoutSecs, logPath) {
     return { status: -1, timedOut: false, error: `cannot write ${logPath}: ${e?.message ?? e}` };
   }
   try {
-    const child = spawn(argv[0], argv.slice(1), { cwd, stdio: ["ignore", fd, fd], detached: true });
+    const child = spawn(argv[0], argv.slice(1), { cwd, stdio: ["ignore", fd, fd], detached: true, ...(env ? { env } : {}) });
     return await new Promise((res) => {
       let settled = false;
       let timedOut = false;
@@ -107,6 +108,64 @@ function tailOf(logPath, maxLines = 40) {
     return readFileSync(logPath, "utf8").trimEnd().split("\n").slice(-maxLines).join("\n");
   } catch {
     return "(no captured output)";
+  }
+}
+
+export function defaultShapeGate() {
+  return {
+    argv: ["bash", ".github/scripts/verify-local.sh", "--only", "health"],
+    timeoutSecs: 120,
+  };
+}
+
+function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }) {
+  const why = timedOut
+    ? `the shape gate exceeded the hard ${timeoutSecs}s bound and was killed — no unratified tree lands; raise the bound only if repowise is legitimately slow, never to wave the gate.`
+    : error
+      ? `the shape gate could not run (${error}) — the landing is refused until the gate can run (fail closed).`
+      : `the shape gate refused — this branch introduces or worsens a code-shape finding at high severity or above (repowise's finding lines, file:line included, are the output below).`;
+  return (
+    `${why}\n` +
+    `Re-run it by hand, exactly the command the boundary ran:\n` +
+    `    VERIFY_BASE=$(git merge-base ${hostBranch} ${branch}) VERIFY_HEAD=${branch} bash .github/scripts/verify-local.sh --only health\n` +
+    `Fix the finding in the change and commit to ${branch} — the next boundary re-runs the gate and lands; nothing reached ${hostBranch}.`
+  );
+}
+
+async function runShapeGate({ root, branch, hostBranch, gate, out }) {
+  if (!Array.isArray(gate.argv) || gate.argv.length === 0) {
+    return {
+      repair: "the shape gate is misconfigured (no command) — the tree cannot be shape-checked, so nothing lands (fail closed: an unchecked tree never lands).",
+      mergeErr: null,
+      detail: "shape gate misconfigured",
+    };
+  }
+  const mb = git(["merge-base", "HEAD", branch], root);
+  if (mb.status !== 0) return null;
+  const base = (mb.stdout || "").trim();
+  if (!base) return null;
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const stamp = `afk-shape-${process.pid}-${Date.now().toString(36)}`;
+  const logPath = join(root, "tmp", `${stamp}.log`);
+  try {
+    const r = await runBounded(root, gate.argv, gate.timeoutSecs, logPath, { ...process.env, VERIFY_BASE: base, VERIFY_HEAD: branch });
+    const captured = tailOf(logPath);
+    if (r.status === 0) {
+      const skipLine = captured.split("\n").find((l) => l.includes("SKIP health"));
+      if (skipLine) {
+        out.write(
+          `==> The AFK run's sync skipped the shape gate — ${skipLine.trim()} — the landing proceeds; shape debt stays unratcheted on this host (ADR-0032).\n`,
+        );
+      }
+      return null;
+    }
+    return {
+      repair: shapeRepair({ hostBranch, branch, timedOut: r.timedOut, timeoutSecs: gate.timeoutSecs, error: r.status === -1 ? r.error : null }),
+      mergeErr: captured,
+      detail: captured.trim() || `the shape gate exited ${r.status}`,
+    };
+  } finally {
+    rmSync(logPath, { force: true });
   }
 }
 
@@ -446,6 +505,7 @@ export async function endOfRunSync({
   deleteOnSuccess = true,
   onLanded = null,
   suiteGate = defaultSuiteGate(),
+  shapeGate = defaultShapeGate(),
   out = process.stderr,
 } = {}) {
   const root = resolve(repoRoot);
@@ -461,6 +521,14 @@ export async function endOfRunSync({
   const state = boundaryState({ root, branch, base, deleteOnSuccess });
   if (!state) return nothingToSyncResult();
   const { commits, preMergeHead } = state;
+
+  if (commits > 0) {
+    const shape = await runShapeGate({ root, branch, hostBranch, gate: shapeGate, out });
+    if (shape) {
+      printRefusal({ branch, hostBranch, repair: shape.repair, mergeErr: shape.mergeErr, out });
+      return { outcome: "refused", kind: "shape", deleted: false, commits, detail: shape.detail };
+    }
+  }
 
   const merge = git(["merge", "--ff-only", branch], root);
   if (merge.status === 0) {

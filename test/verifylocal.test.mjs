@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -249,4 +249,93 @@ test("#523: a touched domain runs its suite, an untouched one is named as skippe
   assert.equal(all.status, 0, `--all must pass, got:\n${all.out}`);
   assert.match(all.stdout, /PASS other/);
   assert.match(all.stdout, /2 domain suites passed, 0 failed, 0 could not run/);
+});
+
+function withFakeRepowise(fn, status = 0) {
+  const dir = mkdtempSync(join(tmpdir(), "verifylocal-rw-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  const fake = join(bin, "repowise");
+  writeFileSync(
+    fake,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit ${status}\n`,
+  );
+  chmodSync(fake, 0o755);
+  const g = (...args) => {
+    const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "test@example.com");
+  g("config", "user.name", "Test");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "base");
+  g("checkout", "-q", "-b", "feature");
+  writeFileSync(join(dir, "app.mjs"), "export const BASE = 2;\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "the branch change");
+  const log = join(dir, "rw-args.log");
+  writeFileSync(log, "");
+  try {
+    return fn(
+      dir,
+      () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+      (extraEnv = {}) =>
+        run(["--only", "health"], {
+          cwd: dir,
+          env: {
+            PATH: `${bin}:/usr/bin:/bin`,
+            FAKE_RW_LOG: log,
+            VERIFY_BASE: "main",
+            ...extraEnv,
+          },
+        }),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("#525: VERIFY_HEAD selects the head rev the health step judges — the AFK boundary pins the staging branch over the merge-base", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    const r = runHealth({ VERIFY_HEAD: "feature" });
+    assert.equal(r.status, 0, `a green fake repowise must pass the health step, got:\n${r.out}`);
+    assert.match(r.stdout, /PASS health/);
+    assert.deepEqual(args(), ["health", "check", "main...feature", "--fail-on", "worsened", "--fail-at", "high"]);
+  });
+});
+
+test("#525: without VERIFY_HEAD the health step judges the working HEAD — the workflow and pre-existing behavior are unchanged", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    const r = runHealth();
+    assert.equal(r.status, 0, `got:\n${r.out}`);
+    assert.deepEqual(args(), ["health", "check", "main...HEAD", "--fail-on", "worsened", "--fail-at", "high"]);
+  });
+});
+
+test("#525: a red health verdict refuses the run — the boundary's fail-closed path", () => {
+  withFakeRepowise(
+    (dir, args, runHealth) => {
+      const r = runHealth({ VERIFY_HEAD: "feature" });
+      assert.equal(r.status, 1, `a red repowise must fail the step, got:\n${r.out}`);
+      assert.match(r.out, /FAIL health/);
+      assert.match(r.out, /0 passed, 1 failed, 0 skipped/);
+    },
+    1,
+  );
+});
+
+test("#525: a missing repowise skips the health step loudly with its install line — the skip is never a silent pass", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    const r = run(["--only", "health"], {
+      cwd: dir,
+      env: { PATH: "/usr/bin:/bin", VERIFY_BASE: "main", VERIFY_HEAD: "feature" },
+    });
+    assert.equal(r.status, 0, `a missing tool must skip (exit 0), got:\n${r.out}`);
+    assert.match(r.out, /SKIP health — install repowise: uv tool install repowise==0\.60\.1 \(ADR-0032 pins the version\)/);
+    assert.match(r.out, /skipped: health/);
+    assert.deepEqual(args(), [], "no repowise on PATH means no repowise call was made");
+  });
 });

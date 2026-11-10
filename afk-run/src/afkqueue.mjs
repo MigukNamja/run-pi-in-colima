@@ -217,6 +217,20 @@ function bugForStrand(bugs, tip, root) {
   return bugs.find((bug) => mergeBlockedTips(bug.body).some(inStrand)) ?? bugs[0] ?? null;
 }
 
+function mergeBlockedRepairStep(kind) {
+  if (kind === "shape") {
+    return (
+      `2. Fix the finding and commit to \`${STAGING_BRANCH}\`: the shape gate refuses an unchanged re-run, so \`bin/afk.sh\` alone would re-refuse — ` +
+      `reduce the finding named in the captured output (repowise's lines carry the file:line), \`npm test\` green, commit; the next boundary re-runs the gate ` +
+      `(\`VERIFY_BASE=$(git merge-base main ${STAGING_BRANCH}) VERIFY_HEAD=${STAGING_BRANCH} bash .github/scripts/verify-local.sh --only health\`) and lands.`
+    );
+  }
+  return (
+    `2. Re-run \`bin/afk.sh\`: the boundary itself reconcile-merges a clean non-ff (gates: read-only merge-tree pre-check, the merged tree's suite under a hard bound, hooks active) — ` +
+    `or, in a repair session, merge main INTO \`${STAGING_BRANCH}\` OR rebase \`${STAGING_BRANCH}\` onto main, suite green either way; the boundary then lands.`
+  );
+}
+
 function mergeBlockedBody({ tip, count, kind, refs, detail, repairFailures, update }) {
   const tail = String(detail ?? "").trim();
   return [
@@ -236,7 +250,7 @@ function mergeBlockedBody({ tip, count, kind, refs, detail, repairFailures, upda
     "",
     "Repair (the launcher's own path only):",
     "1. `bash bin/lib/afksync.sh --preflight` — fix only what it names; its refusal is the floor.",
-    `2. Re-run \`bin/afk.sh\`: the boundary itself reconcile-merges a clean non-ff (gates: read-only merge-tree pre-check, the merged tree's suite under a hard bound, hooks active) — or, in a repair session, merge main INTO \`${STAGING_BRANCH}\` OR rebase \`${STAGING_BRANCH}\` onto main, suite green either way; the boundary then lands.`,
+    mergeBlockedRepairStep(kind),
     `Never: hand-merge \`${STAGING_BRANCH}\` host-side without the preflight, reset or stash the host tree, bypass hooks (\`--no-verify\`), force-push, or rewrite main's landed history.`,
     "Acceptance: staging merged or repaired-and-landed — every recorded tip an ancestor of the host branch (or patch-equivalent after a rebase repair), staging deleted, this bug closed with the landing sha.",
   ]
@@ -462,6 +476,7 @@ const SESSION_RULES = [
   "- The ticket body and its comments are already embedded above; `gh` has no credential inside this sandbox, so never run it. Read the source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md` and `docs/agents/` instead.",
   "- Work EXACTLY the ticket in this context block. If it is unlandable (needs decisions or work only a human can make), commit nothing, write the explanation to the outbox note, print `AFK⏸ #<n> blocked` — the issue stays open and the launcher moves on.",
   "- Implement small, verify (`npm test` green), then commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects. If `node_modules` is absent, read `/home/agent/outbox/setup-status.txt` for the provisioning outcome — a missing dependency tree is the environment, not your commit.",
+  "- After committing, run the boundary's shape gate — `VERIFY_BASE=$(git merge-base main afk/staging) VERIFY_HEAD=afk/staging bash .github/scripts/verify-local.sh --only health` — and keep committing fixes until it exits 0; record its verdict (green, skipped, or the finding) in the outbox note. The boundary re-runs this same check before landing, and a red verdict strands the whole branch on `afk/staging`.",
   "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
   "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
   "- Print `AFK▶ #<n> <title>` (one line, nothing after the title) when you start; print `AFK✔` NEVER — closure is the launcher's, and its boundary banners render the close.",
@@ -919,6 +934,7 @@ export async function runQueue({
   outboxDir = join(resolve(repoRoot), ".sandcastle", "outbox"),
   promptFileFallback = FALLBACK_BODY,
   suiteGate = null,
+  shapeGate = null,
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
@@ -933,7 +949,7 @@ export async function runQueue({
   const onLanded = ({ preMergeHead, head, hostBranch, via }) =>
     closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via });
 
-  const syncArgs = { repoRoot: root, onLanded, out: errOut, ...(suiteGate ? { suiteGate } : {}) };
+  const syncArgs = { repoRoot: root, onLanded, out: errOut, ...(suiteGate ? { suiteGate } : {}), ...(shapeGate ? { shapeGate } : {}) };
 
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   for (const n of landedIssueNumbers(root)) state.landed.add(n);

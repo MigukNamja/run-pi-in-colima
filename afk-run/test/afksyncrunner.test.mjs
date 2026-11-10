@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { classifyMergeFailure, endOfRunSync, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH } from "../src/afksync.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -13,6 +13,10 @@ const QUEUE_MTS = resolve(import.meta.dirname, "..", "src", "afkqueue.mjs");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const BRANCH = STAGING_BRANCH;
+
+const greenShapeGate = { argv: ["true"], timeoutSecs: 5 };
+const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs:12 fn_runsPostRefusal CCN 25 (was 20)' >&2; exit 1"], timeoutSecs: 5 };
+const skipShapeGate = { argv: ["sh", "-c", "echo '== health'; echo '   SKIP health — install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)'; exit 0"], timeoutSecs: 5 };
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "afksynrunner-"));
@@ -56,7 +60,7 @@ function collector() {
 
 async function runSync(h, opts = {}) {
   const c = collector();
-  const r = await endOfRunSync({ repoRoot: h.dir, out: c.stream, ...opts });
+  const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...opts });
   return { r, stderr: c.text() };
 }
 
@@ -181,7 +185,7 @@ test("mid-merge (MERGE_HEAD left by an interactive session): classified via the 
 function runSyncInChild(h, extraOpts = "") {
   const f = join(h.dir, "sync-child.mjs");
   writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "src", "afksync.mjs"))};
-const r = await endOfRunSync({ repoRoot: process.argv[2]${extraOpts ? `, ${extraOpts}` : ""} });
+const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }${extraOpts ? `, ${extraOpts}` : ""} });
 process.stdout.write(JSON.stringify(r));
 `);
   const r = spawnSync(process.execPath, [f, h.dir], { cwd: h.dir, encoding: "utf8" });
@@ -191,6 +195,157 @@ process.stdout.write(JSON.stringify(r));
 }
 
 const countOf = (s, re) => (s.match(re) ?? []).length;
+
+test("the default shape gate is the local mirror's health step, over the merge-base with VERIFY_HEAD pinned to the staging branch", async () => {
+  assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health"]);
+  assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health"]);
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "gate-args.txt"), "");
+    const mainBefore = h.rev("main");
+    const gate = {
+      argv: ["sh", "-c", "printf '%s %s' \"$VERIFY_BASE\" \"$VERIFY_HEAD\" > gate-args.txt"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { shapeGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    const [base, head] = readFileSync(join(h.dir, "gate-args.txt"), "utf8").trim().split(/\s+/);
+    assert.equal(head, BRANCH, "VERIFY_HEAD is the staging branch name — the gate judges the branch, not the host HEAD");
+    assert.equal(h.rev(head), h.rev(BRANCH), "and in this repo that name resolves to the branch tip");
+    assert.equal(base, mainBefore, "VERIFY_BASE is the merge-base of the host branch and the staging branch");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("the shape gate judges only the branch's own changes: over a moved main, the base is the merge-base, never main's new tip", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    writeFileSync(join(h.dir, "gate-args.txt"), "");
+    const mainBefore = h.rev("main");
+    const mbBefore = h.git(["merge-base", "main", BRANCH]).stdout.trim();
+    const gate = {
+      argv: ["sh", "-c", "printf '%s %s' \"$VERIFY_BASE\" \"$VERIFY_HEAD\" > gate-args.txt"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.via, "reconcile", "the fixture is the non-ff path");
+    const [base] = readFileSync(join(h.dir, "gate-args.txt"), "utf8").trim().split(/\s+/);
+    assert.equal(base, mbBefore, "the base is the merge-base — main's intervening commits are not re-judged, so a multi-ticket invocation never re-judges landed tickets");
+    assert.notEqual(base, mainBefore, "main's tip is not the base once main has moved under the branch");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a red shape gate refuses before the landing: kind shape, main untouched, the branch kept, the findings and the re-run command in the guide", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { shapeGate: redShapeGate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "shape");
+    assert.equal(r.deleted, false);
+    assert.equal(h.rev("main"), mainBefore, "host HEAD unchanged — nothing reached main");
+    assert.equal(h.rev(BRANCH), tip, "the commits stay on the staging branch");
+    assert.match(stderr, /commits are safe on the staging branch/);
+    assert.match(stderr, /CRITICAL src\/hotspot\.mjs:12 fn_runsPostRefusal CCN 25/, "repowise's own finding lines reach the guide");
+    assert.match(stderr, /introduces or worsens a code-shape finding at high severity or above/);
+    assert.match(stderr, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health/, "the exact re-run command");
+    assert.match(stderr, /Fix the finding in the change and commit to afk\/staging/);
+    assert.match(r.detail, /CRITICAL src\/hotspot\.mjs:12/, "the captured output is the refusal detail the merge-blocked bug carries");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a green shape gate lands: no shape line, the ordinary landing output", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const { r, stderr } = await runSync(h, { shapeGate: greenShapeGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), tip);
+    assert.doesNotMatch(stderr, /shape gate/, "a green gate is silent — the landing line alone");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("no repowise on the host: the step's own SKIP health line is relayed on a console-visible line and the sync lands — ADR-0032's environment stance", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const { r, stderr } = await runSync(h, { shapeGate: skipShapeGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), tip, "the landing proceeds");
+    const line = stderr.split("\n").find((l) => l.includes("SKIP health"));
+    assert.ok(line, `the SKIP relay exists:\n${stderr}`);
+    assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines — the skip must ride one");
+    assert.match(line, /shape debt stays unratcheted on this host \(ADR-0032\)/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("the reconcile path runs the shape gate exactly once — before the ff attempt, never again inside the gated reconcile", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    writeFileSync(join(h.dir, "gate-count.txt"), "0");
+    const gate = {
+      argv: ["sh", "-c", "printf %s \"$(($(cat gate-count.txt) + 1))\" > gate-count.txt"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.via, "reconcile");
+    assert.equal(readFileSync(join(h.dir, "gate-count.txt"), "utf8").trim(), "1", "one gate run for a landing that crosses both the ff attempt and the reconcile");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a wedged shape gate is killed at the hard bound — a refusal, never a silent hang", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const gate = { argv: ["sleep", "30"], timeoutSecs: 2 };
+    const t0 = Date.now();
+    const { r, stderr } = await runSync(h, { shapeGate: gate });
+    assert.ok(Date.now() - t0 < 20000, `the bound must actually fire (took ${Date.now() - t0}ms)`);
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "shape");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.match(stderr, /exceeded the hard 2s bound/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a staging branch with nothing ahead of HEAD (up-to-date landing) never runs the shape gate — there is nothing to judge", async () => {
+  const h = fixture();
+  try {
+    const base = h.rev("main");
+    h.git(["branch", BRANCH, base]);
+    const { r, stderr } = await runSync(h, { shapeGate: redShapeGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.commits, 0);
+    assert.doesNotMatch(stderr, /shape gate/, "no commits ahead — no gate run, so even a red gate cannot refuse an empty landing");
+  } finally {
+    h.cleanup();
+  }
+});
 
 test("#263 RC-1 preflight refusal: the named repair reaches the parent's stderr exactly once (indented), never raw; e.stderr stays populated", async () => {
   const h = fixture();

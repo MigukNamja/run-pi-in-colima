@@ -32,6 +32,9 @@ flags:
 
 env:
   VERIFY_BASE   base ref to compare against (default origin/main)
+  VERIFY_HEAD   head ref the health step judges (default HEAD) — the AFK boundary
+                pins it to afk/staging over the merge-base, so only the branch's own
+                changes are judged (ADR-0042)
   VERIFY_LOG    where the suite's TAP log lands (default a temp file)
 
 This is not independent verification: it is the same commands the workflows define, on your
@@ -85,6 +88,7 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { printf 'verify-local: n
 cd "$ROOT" || exit 1
 
 BASE="${VERIFY_BASE:-origin/main}"
+HEAD_REF="${VERIFY_HEAD:-HEAD}"
 LOG="${VERIFY_LOG:-$(mktemp -t verify-local-XXXXXX.log)}"
 FAILED=()
 PASSED=()
@@ -140,7 +144,7 @@ step_workflows() {
 step_health() {
   local rw
   rw="$(find_repowise)" || return 3
-  "$rw" health check "$BASE...HEAD" --fail-on worsened --fail-at high
+  "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high
 }
 
 step_complexity() {

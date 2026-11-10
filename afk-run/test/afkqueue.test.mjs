@@ -13,7 +13,7 @@ import {
   runQueue,
   stagingStranded,
 } from "../src/afkqueue.mjs";
-import { STAGING_BRANCH } from "../src/afksync.mjs";
+import { mergeBlockedLabel, STAGING_BRANCH } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const BRANCH = STAGING_BRANCH;
@@ -184,7 +184,7 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, run, agent, maxTickets, suiteGate, outC = collector(), errC = collector(), env, hooks } = {}) {
+async function runQ(h, { gh, run, agent, maxTickets, suiteGate, shapeGate = greenShapeGate, outC = collector(), errC = collector(), env, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
   try {
@@ -195,6 +195,7 @@ async function runQ(h, { gh, run, agent, maxTickets, suiteGate, outC = collector
       gh,
       ...(maxTickets !== undefined ? { maxTickets } : {}),
       ...(suiteGate !== undefined ? { suiteGate } : {}),
+      ...(shapeGate ? { shapeGate } : {}),
       ...(hooks !== undefined ? { hooks } : {}),
       out: outC.stream,
       errOut: errC.stream,
@@ -208,6 +209,9 @@ async function runQ(h, { gh, run, agent, maxTickets, suiteGate, outC = collector
 
 const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
 const redGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["false"], timeoutSecs: 5 };
+
+const greenShapeGate = { argv: ["true"], timeoutSecs: 5 };
+const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs:12 fn_ccn CCN 25 (was 20)' >&2; exit 1"], timeoutSecs: 5 };
 
 
 test("#260 pick: lowest-numbered open ready-for-agent issue wins; blocked and tried tickets are skipped; an empty queue drains", async () => {
@@ -412,6 +416,53 @@ test("#267 repair: a suite-gate refusal gets exactly one repair session, then st
   } finally {
     h.cleanup();
   }
+});
+
+test("#525 a shape-gate refusal is agent-actionable: exactly one repair session, then the merge-blocked bug carries the fix-the-finding repair", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const mainBefore = h.rev("main");
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, shapeGate: redShapeGate });
+    assert.equal(r.exitCode, 1, err);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /stop: sync refused \(shape\)/);
+    assert.match(out, /stranded 1 · bug #400 filed/);
+    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session, same budget as a suite red");
+    assert.match(err, /CRITICAL src\/hotspot\.mjs:12/, "repowise's finding lines reach the run log");
+    assert.match(err, /commits are safe on the staging branch/);
+    assert.equal(gh.creates.length, 1);
+    assert.equal(mergeBlockedLabel("shape"), "ready-for-agent");
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a shape red is agent-actionable — the agent can fix its own finding");
+    assert.match(gh.creates[0].title, /— shape/);
+    assert.match(gh.creates[0].body, /classified reason: shape/);
+    assert.match(gh.creates[0].body, /Fix the finding and commit to `afk\/staging`/, "the repair names the finding fix, never a bare re-run — re-running bin\/afk.sh would re-refuse");
+    assert.match(gh.creates[0].body, /VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health/, "the re-run command is in the bug body for the next repair session");
+    assert.match(gh.creates[0].body, /CRITICAL src\/hotspot\.mjs:12/, "the captured gate output rides the bug body");
+    assert.equal(gh.closes.length, 0, "nothing reached main → nothing is closed");
+    assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
+    assert.equal(h.rev("main"), mainBefore, "host HEAD unchanged");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#525 the merge-blocked label vocabulary is unchanged for the existing kinds", () => {
+  assert.equal(mergeBlockedLabel("non-ff"), "ready-for-agent");
+  assert.equal(mergeBlockedLabel("suite"), "ready-for-agent");
+  assert.equal(mergeBlockedLabel("hook"), "ready-for-agent");
+  assert.equal(mergeBlockedLabel("merge"), "ready-for-human");
+  assert.equal(mergeBlockedLabel("unknown"), "ready-for-human");
+});
+
+test("#525 the generated ticket prompt carries the boundary's shape-gate command and the verdict-line duty", () => {
+  const p = buildTicketPrompt({ issue: { number: 525, title: "the work", body: "the spec body" }, recentCommits: [] });
+  assert.match(p, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health/, "the exact command the boundary will run");
+  assert.match(p, /keep committing fixes until it exits 0/);
+  assert.match(p, /record its verdict \(green, skipped, or the finding\) in the outbox note/);
+  assert.match(p, /a red verdict strands the whole branch on `afk\/staging`/);
 });
 
 test("#426 chooser: the boundary refusal's one repair session, once it lands, counts as landed and the invocation continues to its natural end", async () => {

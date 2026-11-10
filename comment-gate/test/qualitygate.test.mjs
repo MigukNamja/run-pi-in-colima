@@ -1,8 +1,10 @@
 /**
- * Seam: the repowise health ratchet is one policy expressed in three files —
+ * Seam: the repowise health ratchet is one policy expressed in four files —
  * the CI workflow definition (inert: Actions is usage-blocked, see ADR-0033),
- * the pre-push hook (the executor, advisory about environment only) and
- * package.json's `quality` script (the human's one-liner). This suite holds
+ * the pre-push hook (the executor, advisory about environment only),
+ * package.json's `quality` script (the human's one-liner) and the local
+ * mirror's health step (the AFK boundary's executor via `--only health`,
+ * ADR-0042). This suite holds
  * them to the same flags and the same pinned version so they cannot drift
  * apart, and pins the properties the hook's skip path promises.
  */
@@ -15,6 +17,8 @@ const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKFLOW = join(ROOT, ".github", "workflows", "quality-gate.yml");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const PACKAGE = join(ROOT, "package.json");
+const MIRROR = join(ROOT, ".github", "scripts", "verify-local.sh");
+const BOUNDARY = join(ROOT, "afk-run", "src", "afksync.mjs");
 
 const read = (path) => readFileSync(path, "utf8");
 const FLAGS = ["--fail-on worsened", "--fail-at high"];
@@ -83,4 +87,25 @@ test("#416: the health ratchet is the advisory step, never the block — the thr
   const ratchet = hook.indexOf("repowise-gate: ratcheting");
   assert.ok(gate > 0 && ratchet > gate, "comments/secrets/complexity run before the shape ratchet");
   assert.match(hook, /--strict/, "the blocking gates refuse a run whose tool is missing");
+});
+
+test("#525: the local mirror's health step carries the ADR-0032 flags and the pinned version in its skip hint, and the AFK boundary routes through it", () => {
+  const mirror = read(MIRROR);
+  const workflow = read(WORKFLOW);
+  const pin = workflow.match(/REPOWISE_VERSION:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/)[1];
+  for (const flag of FLAGS) {
+    assert.ok(mirror.includes(flag), `verify-local.sh's health step must carry ${flag} — it is the AFK boundary's executor, and a weaker threshold there would be a bypass`);
+  }
+  assert.ok(
+    mirror.includes(`repowise==${pin}`),
+    `the mirror's skip hint must name the CI pin (${pin}) — a skip that installs a different repowise would ratchet against a different policy`,
+  );
+  const boundary = read(BOUNDARY);
+  assert.match(
+    boundary,
+    /\["bash", "\.github\/scripts\/verify-local\.sh", "--only", "health"\]/,
+    "the boundary's default gate routes through the mirror's health step — the flags live in exactly one place",
+  );
+  assert.doesNotMatch(boundary, /--fail-on|fail-at/, "the boundary module must not restate the threshold policy");
+  assert.match(boundary, /VERIFY_HEAD/, "the boundary pins VERIFY_HEAD so the mirror judges the staging branch, not the host HEAD");
 });
