@@ -1578,6 +1578,149 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
   }
 });
 
+test("#530: an unparseable request frame after auth logs its own rejection class, answers invalid and closes the connection", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const mod = await import(shippedModule(dir));
+  const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
+  try {
+    const outcome = await new Promise((res) => {
+      const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
+      const lines = [];
+      let buf = "";
+      sock.on("connect", () => {
+        sock.write(`${JSON.stringify(hello(broker.token))}\n`);
+        sock.write("not json at all — just garbage\n");
+      });
+      sock.on("data", (d) => {
+        buf += d.toString();
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          lines.push(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+        }
+      });
+      sock.on("close", () => res({ lines }));
+      sock.on("error", () => {});
+    });
+    assert.equal(outcome.lines.length, 2, "hello ack, then the refusal frame — the server closed the socket after it");
+    assert.match(outcome.lines[0] ?? "", /"ok":true/, "the authenticated hello still acks");
+    assert.match(outcome.lines[1] ?? "", /"id":"\?"/, "unparseable input carries no id — the frame answers with the placeholder id");
+    assert.match(outcome.lines[1] ?? "", /"code":"invalid"/);
+    assert.match(outcome.lines[1] ?? "", /frame is not a JSON line/, "the reason is the request-gate wording, distinct from the hello gate's");
+    assert.equal(upstream.seen.length, 0, "garbage never reaches herdr.sock");
+    assert.ok(
+      logLines.some((l) => l.includes("REJECTED unparseable frame 1 — closing")),
+      `the post-auth unparseable frame logs its own class with the request-frame number (got: ${JSON.stringify(logLines)})`,
+    );
+  } finally {
+    cleanup();
+    broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#530: listener onError — a bind failure before the first listening fails closed (no broker handle); after resolution it marks the listener down and a ladder rebind onto a squatted port re-runs it with its close refusal swallowed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const siblings = dirname(shippedModule(dir));
+    const { createContext } = await import(pathToFileURL(join(siblings, "herdr-broker-context.mjs")).href);
+    const { startListener } = await import(pathToFileURL(join(siblings, "herdr-broker-listen.mjs")).href);
+    const wire = (ctx) => {
+      for (const slot of ["rejectWith", "rejectAndClose", "handleHello", "handleRequest", "forwardAllowed", "refuseHeld", "reportSessionMeta", "pause", "resume", "onConnection", "watchdogTick"]) {
+        ctx[slot] = () => {};
+      }
+      return ctx;
+    };
+
+    const earlyLog = [];
+    let resolveEarly;
+    const early = new Promise((r) => (resolveEarly = r));
+    const earlyCtx = wire(createContext({
+      socketPath: join(dir, "early.sock"),
+      paneId: PANE,
+      log: (line) => earlyLog.push(line),
+      containerRemovalPollMs: 0,
+    }));
+    startListener(earlyCtx, resolveEarly);
+    earlyCtx.server.emit("error", Object.assign(new Error("bind refused"), { code: "EMFILE" }));
+    assert.equal(await early, undefined, "a bind failure before the first listening resolves no broker handle — fail closed");
+    assert.equal(earlyCtx.resolved, false, "no listening event may have landed before the failure");
+    assert.ok(
+      earlyLog.some((l) => l.includes("FAIL CLOSED: bind 127.0.0.1 failed: EMFILE — broker not started; scrape tier runs from t0 (spec §3.2)")),
+      `the pre-resolution failure logs the FAIL CLOSED line with the error code (got: ${JSON.stringify(earlyLog)})`,
+    );
+    earlyCtx.stop();
+
+    const lateLog = [];
+    let resolveLate;
+    const late = new Promise((r) => (resolveLate = r));
+    const lateCtx = wire(createContext({
+      socketPath: join(dir, "late.sock"),
+      paneId: PANE,
+      log: (line) => lateLog.push(line),
+      containerRemovalPollMs: 0,
+    }));
+    startListener(lateCtx, resolveLate);
+    const handle = await late;
+    assert.ok(handle, "a healthy bind resolves the broker handle");
+    lateCtx.server.emit("error", Object.assign(new Error("port stolen"), { code: "EADDRINUSE" }));
+    assert.equal(lateCtx.listening, false, "the handler marks the listener down");
+    assert.equal(handle.isListening(), false, "isListening() reflects the marked-down state for the ladder tick");
+    assert.ok(
+      lateLog.some((l) => l.includes("broker listener ERROR (EADDRINUSE) — marked down; the ladder rebinds the same addr:port (spec §5.4)")),
+      `the resolved failure logs the marked-down line (got: ${JSON.stringify(lateLog)})`,
+    );
+
+    const squatter = net.createServer();
+    await new Promise((r) => squatter.listen(handle.port, "127.0.0.1", r));
+    try {
+      assert.equal(await lateCtx.rebind(), false, "the ladder's rebind fails while another process holds the addr:port");
+      const errors = lateLog.filter((l) => l.includes("broker listener ERROR (EADDRINUSE)"));
+      assert.equal(errors.length, 2, `the rebind's EADDRINUSE re-runs the handler, whose server.close() now refuses and is swallowed (got: ${JSON.stringify(lateLog)})`);
+    } finally {
+      squatter.close();
+      lateCtx.stop();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#530: a session poll over an unreadable sessions dir returns null every tick — the leg survives, and a dir created later is observed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  const sessionsDir = join(dir, "never-created", ".sandcastle", "pi-sessions");
+  const logLines = [];
+  const mod = await import(shippedModule(dir));
+  const broker = await mod.startHerdrBroker({
+    socketPath: join(dir, "herdr.sock"),
+    paneId: PANE,
+    sessionsDir,
+    containerIdPath: join(dir, "sandbox-id"),
+    sessionPollMs: 20,
+    containerRemovalPollMs: 0,
+    log: (line) => logLines.push(line),
+  });
+  assert.ok(broker, "broker must start with a socket path and a pane id");
+  try {
+    await sleep(80);
+    assert.ok(
+      !logLines.some((l) => l.includes("RESUME session observed")),
+      `no session may be observed while the dir cannot be read (got: ${JSON.stringify(logLines)})`,
+    );
+    mkdirSync(sessionsDir, { recursive: true });
+    writeFileSync(join(sessionsDir, "late.jsonl"), "{}\n");
+    const deadline = Date.now() + 2000;
+    while (!logLines.some((l) => l.includes("RESUME session observed")) && Date.now() < deadline) await sleep(10);
+    assert.ok(
+      logLines.some((l) => l.includes("RESUME session observed: late.jsonl")),
+      `the same leg observes the session the moment the dir exists — the throwing ticks returned null and were swallowed (got: ${JSON.stringify(logLines)})`,
+    );
+  } finally {
+    broker.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the fork is never host-synced — the installer cannot clobber the transport diff", () => {
   const installer = readFileSync(resolve(import.meta.dirname, "..", "..", "bin", "init-repo.sh"), "utf8");
   const loose = installer.slice(installer.indexOf("LOOSE_EXTENSIONS=("), installer.indexOf("\n)", installer.indexOf("LOOSE_EXTENSIONS=(")));
