@@ -72,6 +72,7 @@
       "purpose": "the Mac host tree: launchers, installer, gates, build/freshness, the scaffold payload and the whole root suite",
       "paths": [
         "bin/",
+        "scripts/",
         "test/",
         ".sandcastle/",
         ".pi/",

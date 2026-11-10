@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+import { readdirSync } from "node:fs";
 
 const WATCHDOG_MS = 300000;
 
@@ -16,10 +17,26 @@ if (globs.length === 0) {
 }
 
 const A_PREFIXES = ["test/", "credential-proxy/", "comment-gate/"];
+const B_FILES = new Set(["test/afklive.test.mjs", "test/afkrunlog.test.mjs", "test/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];
 for (const g of globs) {
-  (A_PREFIXES.some((p) => g === p || g.startsWith(p)) ? shardA : shardB).push(g);
+  const m = g.match(/^(.*)\/\*\.test\.mjs$/);
+  if (!m) {
+    console.error(`test-parallel: glob ${g} is not a <dir>/*.test.mjs glob`);
+    process.exit(1);
+  }
+  const dir = m[1] + "/";
+  const files = readdirSync(m[1]).filter((f) => f.endsWith(".test.mjs")).sort();
+  if (files.length === 0) {
+    console.error(`test-parallel: glob ${g} matches no file under ${dir}`);
+    process.exit(1);
+  }
+  for (const f of files) {
+    const p = `${dir}${f}`;
+    const toA = !B_FILES.has(p) && A_PREFIXES.some((q) => p === q || p.startsWith(q));
+    (toA ? shardA : shardB).push(p);
+  }
 }
 if (shardA.length === 0 || shardB.length === 0) {
   shardA.push(...shardB);
@@ -68,7 +85,7 @@ for (const s of shards) {
   s.child.on("close", (code, signal) => {
     if (code !== 0) {
       process.stderr.write(
-        `test-parallel: ${s.name} exited rc=${code ?? "signal:" + signal} (globs: ${s.child.spawnargs.filter((a) => a.includes(".test.mjs") && a.includes("*")).join(" ")})\n`,
+        `test-parallel: ${s.name} exited rc=${code ?? "signal:" + signal} (files: ${s.child.spawnargs.filter((a) => a.endsWith(".test.mjs")).join(" ")})\n`,
       );
       rc = code ?? 1;
     }

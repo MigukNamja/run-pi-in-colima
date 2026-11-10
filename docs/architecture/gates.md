@@ -79,7 +79,7 @@ The domain table:
 
 | Domain | Paths it owns | Contracts it publishes → consumers |
 |--------|---------------|-----------------------------------|
-| `host` | `bin/`, `test/`, `.sandcastle/`, `.pi/`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `push.config.sh`, `.dockerignore`, `.gitignore` | none — the host consumes every service contract |
+| `host` | `bin/`, `scripts/`, `test/`, `.sandcastle/`, `.pi/`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `push.config.sh`, `.dockerignore`, `.gitignore` | none — the host consumes every service contract |
 | `comment-gate` | `comment-gate/` | `comment-gate/README.md` → `host` |
 | `credential-proxy` | `credential-proxy/` | `credential-proxy/README.md` → `host` |
 | `afk-run` | `afk-run/` | `afk-run/README.md` → `host` |
