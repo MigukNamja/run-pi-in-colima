@@ -213,97 +213,204 @@ function answerModels(res, url, ctx) {
   return replyJson(res, 200, piModelCatalog(ctx.config.modelsStorePath));
 }
 
+const RUNS_POST_REFUSALS = [
+  refuseBodyShape,
+  refuseTask,
+  refuseRunner,
+  refuseWorkflow,
+  refuseSteps,
+  refuseVariants,
+  refuseDispatch,
+  refuseReadOnly,
+  refuseModel,
+  refuseBaseBranch,
+];
+
 function runsPostRefusal(body) {
+  for (const refuse of RUNS_POST_REFUSALS) {
+    const error = refuse(body);
+    if (error) return { error };
+  }
+  return null;
+}
+
+function refuseBodyShape(body) {
   if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body)) {
-    return { error: 'task is required (POST JSON {"task": "…"})' };
+    return 'task is required (POST JSON {"task": "…"})';
   }
+  return null;
+}
+
+function refuseTask(body) {
   if (typeof body.task !== "string" || body.task.trim() === "") {
-    return { error: 'task is required (POST JSON {"task": "…"})' };
+    return 'task is required (POST JSON {"task": "…"})';
   }
+  return null;
+}
+
+function refuseRunner(body) {
   if (body.runner !== undefined && body.runner !== "pi") {
-    return { error: `runner '${body.runner}' is not wired in the Vito steward — only 'pi' starts a run, so the run was not created` };
+    return `runner '${body.runner}' is not wired in the Vito steward — only 'pi' starts a run, so the run was not created`;
   }
+  return null;
+}
+
+function refuseWorkflow(body) {
   if (body.workflow !== undefined && (typeof body.workflow !== "string" || body.workflow !== DEFAULT_WORKFLOW)) {
-    return { error: `workflow '${body.workflow}' is not wired in the Vito steward — only the built-in '${DEFAULT_WORKFLOW}' starts a run, so the run was not created` };
+    return `workflow '${body.workflow}' is not wired in the Vito steward — only the built-in '${DEFAULT_WORKFLOW}' starts a run, so the run was not created`;
   }
+  return null;
+}
+
+function refuseSteps(body) {
   if (body.steps !== undefined) {
-    return { error: "steps (skills) are not wired in the Vito steward — the run was not created" };
+    return "steps (skills) are not wired in the Vito steward — the run was not created";
   }
-  if (body.variants !== undefined) {
-    if (!Number.isInteger(body.variants) || body.variants < 1) {
-      return { error: "variants must be a positive integer" };
-    }
-    if (body.variants > 1) {
-      return { error: `variants ${body.variants} is not wired in the Vito steward — one run at a time, so the run was not created` };
-    }
+  return null;
+}
+
+function refuseVariants(body) {
+  if (body.variants === undefined) return null;
+  if (!Number.isInteger(body.variants) || body.variants < 1) {
+    return "variants must be a positive integer";
   }
+  if (body.variants > 1) {
+    return `variants ${body.variants} is not wired in the Vito steward — one run at a time, so the run was not created`;
+  }
+  return null;
+}
+
+function refuseDispatch(body) {
   if (body.dispatch != null) {
-    return { error: "dispatch is not wired in the Vito steward — the run was not created" };
+    return "dispatch is not wired in the Vito steward — the run was not created";
   }
+  return null;
+}
+
+function refuseReadOnly(body) {
   if (body.readOnly === true) {
-    return { error: "readOnly (Ask) is not wired in the Vito steward — the run was not created" };
+    return "readOnly (Ask) is not wired in the Vito steward — the run was not created";
   }
+  return null;
+}
+
+function refuseModel(body) {
   if (body.model !== undefined && (typeof body.model !== "string" || body.model.trim() === "")) {
-    return { error: "model must be a non-empty string when given" };
+    return "model must be a non-empty string when given";
   }
+  return null;
+}
+
+function refuseBaseBranch(body) {
   if (body.baseBranch !== undefined && (typeof body.baseBranch !== "string" || body.baseBranch.trim() === "")) {
-    return { error: "baseBranch must be a non-empty string when given" };
+    return "baseBranch must be a non-empty string when given";
   }
   return null;
 }
 
 function decodeAttachments(images, stagingDir) {
   if (images === undefined) return { paths: [] };
-  if (!Array.isArray(images)) return { error: "images must be a list of attachments" };
-  if (images.length > MAX_ATTACHMENTS_PER_MESSAGE) {
-    return { error: `${images.length} attachments exceed the limit of ${MAX_ATTACHMENTS_PER_MESSAGE} per message` };
-  }
-  const taken = new Set(existsSync(stagingDir) ? readdirSync(stagingDir) : []);
-  const paths = [];
-  let totalBase64 = 0;
+  const shapeError = attachmentsShapeError(images);
+  if (shapeError) return { error: shapeError };
+  const state = {
+    taken: new Set(existsSync(stagingDir) ? readdirSync(stagingDir) : []),
+    paths: [],
+    totalBase64: 0,
+  };
   for (const entry of images) {
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      return { error: "each attachment must be an object" };
-    }
-    if (entry.uploadId !== undefined) {
-      return { error: `${ATTACHMENT_UPLOAD_MISSING} (this steward keeps no staged uploads — send the bytes inline)` };
-    }
-    if (typeof entry.mediaType !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(entry.mediaType)) {
-      return { error: "each attachment needs a mediaType like image/png" };
-    }
-    if (typeof entry.data !== "string" || entry.data.length === 0 || entry.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(entry.data)) {
-      return { error: "each attachment's data must be base64" };
-    }
-    if (entry.name !== undefined && (typeof entry.name !== "string" || entry.name.length > 255)) {
-      return { error: "attachment name must be a string of at most 255 characters" };
-    }
-    totalBase64 += entry.data.length;
-    if (totalBase64 > MAX_ATTACHMENTS_TOTAL_BASE64) {
-      return { error: "attachments too large — the inline base64 crosses the contract's total" };
-    }
-    let name;
-    try {
-      name = entry.name !== undefined ? safeAttachmentName(entry.name) : null;
-    } catch {
-      name = null;
-    }
-    if (!name || name === "." || name === "..") {
-      const ext = EXTENSION_FOR_MEDIA_TYPE[entry.mediaType] ?? "bin";
-      name = `attachment-${paths.length + 1}.${ext}`;
-    }
-    name = uniqueStagingName(name, taken);
-    taken.add(name);
-    let bytes;
-    try {
-      bytes = Buffer.from(entry.data, "base64");
-    } catch {
-      return { error: "each attachment's data must be base64" };
-    }
-    const file = join(stagingDir, name);
-    writeFileSync(file, bytes);
-    paths.push(file);
+    const error = stageAttachment(entry, stagingDir, state);
+    if (error) return { error };
   }
-  return { paths };
+  return { paths: state.paths };
+}
+
+function attachmentsShapeError(images) {
+  if (!Array.isArray(images)) return "images must be a list of attachments";
+  if (images.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    return `${images.length} attachments exceed the limit of ${MAX_ATTACHMENTS_PER_MESSAGE} per message`;
+  }
+  return null;
+}
+
+function stageAttachment(entry, stagingDir, state) {
+  const shapeError = attachmentShapeError(entry, state.totalBase64);
+  if (shapeError) return shapeError;
+  state.totalBase64 += entry.data.length;
+  const name = attachmentStagingName(entry, state);
+  let bytes;
+  try {
+    bytes = Buffer.from(entry.data, "base64");
+  } catch {
+    return "each attachment's data must be base64";
+  }
+  const file = join(stagingDir, name);
+  writeFileSync(file, bytes);
+  state.paths.push(file);
+  return null;
+}
+
+function attachmentShapeError(entry, totalBase64) {
+  return (
+    attachmentObjectError(entry) ??
+    attachmentMediaTypeError(entry) ??
+    attachmentDataError(entry) ??
+    attachmentNameError(entry) ??
+    attachmentTotalError(entry, totalBase64)
+  );
+}
+
+function attachmentObjectError(entry) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+    return "each attachment must be an object";
+  }
+  if (entry.uploadId !== undefined) {
+    return `${ATTACHMENT_UPLOAD_MISSING} (this steward keeps no staged uploads — send the bytes inline)`;
+  }
+  return null;
+}
+
+function attachmentMediaTypeError(entry) {
+  if (typeof entry.mediaType !== "string" || !/^[\w.+-]+\/[\w.+-]+$/.test(entry.mediaType)) {
+    return "each attachment needs a mediaType like image/png";
+  }
+  return null;
+}
+
+function attachmentDataError(entry) {
+  if (typeof entry.data !== "string" || entry.data.length === 0 || entry.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(entry.data)) {
+    return "each attachment's data must be base64";
+  }
+  return null;
+}
+
+function attachmentNameError(entry) {
+  if (entry.name !== undefined && (typeof entry.name !== "string" || entry.name.length > 255)) {
+    return "attachment name must be a string of at most 255 characters";
+  }
+  return null;
+}
+
+function attachmentTotalError(entry, totalBase64) {
+  if (totalBase64 + entry.data.length > MAX_ATTACHMENTS_TOTAL_BASE64) {
+    return "attachments too large — the inline base64 crosses the contract's total";
+  }
+  return null;
+}
+
+function attachmentStagingName(entry, state) {
+  let name = null;
+  try {
+    name = entry.name !== undefined ? safeAttachmentName(entry.name) : null;
+  } catch {
+    name = null;
+  }
+  if (!name || name === "." || name === "..") {
+    const ext = EXTENSION_FOR_MEDIA_TYPE[entry.mediaType] ?? "bin";
+    name = `attachment-${state.paths.length + 1}.${ext}`;
+  }
+  name = uniqueStagingName(name, state.taken);
+  state.taken.add(name);
+  return name;
 }
 
 function uniqueStagingName(name, taken) {
