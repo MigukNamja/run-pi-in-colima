@@ -186,7 +186,7 @@ function serve({
           defaultRunner: 'pi',
           systemPrompt: null,
           branchNaming: null,
-          defaultModels: pick({ pi: 'anthropic/claude-sonnet-5' }, { pi: 'anthropic/claude-opus-4-8' }),
+          defaultModels: pick({ pi: 'greenpt/glm-5.3-flash' }, { pi: 'tensorx/qwen/qwen3.8-2.4t-a95b' }),
         })
       if (path === '/api/v1/runs' && method === 'POST') return json({ id: 'run-1' }, 201)
       return json({ error: `unmocked ${method} ${url}` }, 404)
@@ -306,7 +306,7 @@ describe('switching project', () => {
     await waitFor(() => expect(sourceRefs()).toEqual([null, 'ship-storefront', 'release-train']))
 
     await waitFor(() =>
-      expect(document.querySelector('[data-slot="model-pill"]')!.textContent).toContain('claude-opus-4.8'),
+      expect(document.querySelector('[data-slot="model-pill"]')!.textContent).toContain('qwen3.8-2.4t-a95b'),
     )
   })
 

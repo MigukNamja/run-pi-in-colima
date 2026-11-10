@@ -10,6 +10,7 @@ import type {
   HealthResponse,
   ProviderStatusResponse,
   RepoResponse,
+  RunnerModelCatalogResponse,
   Skill,
   WorkspaceConfigResponse,
   WorkflowsResponse,
@@ -107,6 +108,29 @@ const REPO: RepoResponse = {
 
 const REPO_NO_GIT: RepoResponse = { info: null, status: [], log: [], branches: [], checkedOutElsewhere: {}, baseBranch: null }
 
+/** The steward's live pi catalog — the host store's ids, verbatim, in the store's order (#518).
+ *  An id may carry slashes and colons; the picker never re-splits them. */
+const MODELS: RunnerModelCatalogResponse = {
+  runner: 'pi',
+  source: 'live',
+  stale: false,
+  models: [
+    { id: 'greenpt/glm-5.3-flash', label: 'GLMv5.3f', description: '128k ctx · $0.11 in, $0.44 out per M · reasoning' },
+    { id: 'greenpt/deepseek-v4.1-flash', label: 'DSv4.1f', description: '128k ctx · $0.22 in, $1.10 out per M · reasoning' },
+    { id: 'greenpt/deepseek-v4.1-flash-1017', label: 'DSv4.1f-1017', description: '128k ctx · $0.36 in, $1.45 out per M · reasoning' },
+    { id: 'greenpt/minimax-m2.5', label: 'minimax-m2.5', description: '128k ctx · $0.33 in, $1.32 out per M · reasoning' },
+    { id: 'greenpt/glm-5.3', label: 'glm-5.3', description: '128k ctx · $1.10 in, $4.40 out per M · reasoning' },
+    { id: 'greenpt/kimi-k3', label: 'kimi-k3', description: '128k ctx · $3.30 in, $16.50 out per M · reasoning' },
+    { id: 'kapitsa/qwen3.8-27b', label: 'local Qwen3.8-27B-Q4', description: '128k ctx · $0.11 in, $0.44 out per M · reasoning' },
+    { id: 'splash/unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M', label: 'local Qwen3.8-27B-Q4', description: '128k ctx · $0.11 in, $0.44 out per M · reasoning' },
+    { id: 'tensorx/deepseek/deepseek-v4.1-flash-1017', label: 'tensorx/deepseek/deepseek-v4.1-flash-1017', description: '1M ctx · $0.50 in, $1.50 out per M · reasoning' },
+    { id: 'tensorx/z-ai/glm-5.3-flash', label: 'z-ai/glm-5.3-flash', description: '1M ctx · $0.20 in, $0.50 out per M · reasoning' },
+    { id: 'tensorx/z-ai/glm-5.3', label: 'z-ai/glm-5.3', description: '1M ctx · $1.75 in, $4.50 out per M · reasoning' },
+    { id: 'tensorx/moonshotai/kimi-k3.1-pro', label: 'moonshotai/kimi-k3.1-pro', description: '1M ctx · $3.00 in, $15.00 out per M · reasoning' },
+    { id: 'tensorx/qwen/qwen3.8-2.4t-a95b', label: 'qwen/qwen3.8-2.4t-a95b', description: '256k ctx · $2.50 in, $6.00 out per M · reasoning' },
+  ],
+}
+
 const CONFIG: ConfigResponse = {
   baseBranch: null,
   defaultRunner: 'pi',
@@ -177,6 +201,9 @@ function serve(overrides: {
   skills?: Skill[]
   workflows?: WorkflowsResponse
   repo?: RepoResponse
+  /** The live pi model catalog, or a request that never settles (`'pending'`); an error falls
+   *  through to the unmocked 404, which is itself the fallback-path case. */
+  models?: RunnerModelCatalogResponse | (() => Promise<Response>) | 'pending'
   uiState?: Record<string, unknown>
   /** Non-2xx `GET /api/v1/ui-state` answers (the query-errored path: `data` stays undefined). */
   uiStateStatus?: number
@@ -199,6 +226,7 @@ function serve(overrides: {
     skills: SKILLS,
     workflows: WORKFLOWS,
     repo: REPO,
+    models: MODELS as RunnerModelCatalogResponse | (() => Promise<Response>) | 'pending',
     uiState: {},
     uiStateStatus: 200,
     skillsStatus: 200 as number | 'pending',
@@ -238,6 +266,10 @@ function serve(overrides: {
         return json(data.workflows, data.workflowsStatus)
       }
       if (url === '/api/v1/repo') return json(data.repo)
+      if (url === '/api/v1/models?runner=pi') {
+        if (data.models === 'pending') return new Promise<never>(() => {})
+        return typeof data.models === 'function' ? data.models() : json(data.models)
+      }
       if (url === '/api/v1/launch-key') return json({ key: data.launchKey })
       if (url === '/api/v1/ui-state' && method === 'GET') return json(data.uiState, data.uiStateStatus)
       if (url === '/api/v1/ui-state' && method === 'PUT') return json(body ?? {})
@@ -374,7 +406,7 @@ describe('picker data flows', () => {
     expect(document.querySelector('[data-slot="model-pill"]')).not.toBeNull()
   })
 
-  it('the model pill offers the pi presets, and picking one rides the body', async () => {
+  it('the model pill offers the store: auto first, then the host store ids verbatim (#518)', async () => {
     serve()
     renderNewTask()
     await pillReady()
@@ -383,17 +415,41 @@ describe('picker data flows', () => {
     expect(modelPill().textContent).toContain('auto')
     fireEvent.pointerDown(modelPill())
     const options = await screen.findAllByRole('menuitemradio')
-    expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringContaining('auto'),
-      expect.stringContaining('claude-opus-4.8'),
-      expect.stringContaining('claude-sonnet-5'),
-      expect.stringContaining('gpt-5.1'),
-    ])
-    fireEvent.click(options.find((o) => o.textContent?.includes('claude-sonnet-5')) as HTMLElement)
-    await waitFor(() => expect(modelPill().textContent).toContain('claude-sonnet-5'))
+    const names = options.map((o) => o.textContent)
+    expect(names).toHaveLength(14)
+    expect(names[0]).toContain('auto')
+    expect(names[1]).toContain('GLMv5.3f')
+    expect(names).toContain('tensorx/qwen/qwen3.8-2.4t-a95b')
+    expect(names).not.toContain(expect.stringContaining('gpt-5.1'))
+    expect(names).not.toContain(expect.stringContaining('claude-opus-4.8'))
+    fireEvent.click(options.find((o) => o.textContent?.includes('qwen3.8-2.4t-a95b')) as HTMLElement)
+    await waitFor(() => expect(modelPill().textContent).toContain('qwen3.8-2.4t-a95b'))
     fireEvent.change(textarea(), { target: { value: 'Pin the pi model' } })
     await startTask()
-    expect(postedBody()).toMatchObject({ runner: 'pi', model: 'anthropic/claude-sonnet-5' })
+    expect(postedBody()).toMatchObject({ runner: 'pi', model: 'tensorx/qwen/qwen3.8-2.4t-a95b' })
+  })
+
+  it('the model pill falls back to auto alone while the store is unreachable, and never resurrects the removed presets', async () => {
+    serve({ models: { runner: 'pi', models: [], source: 'unavailable', stale: false } })
+    renderNewTask()
+    await pillReady()
+
+    const modelPill = document.querySelector('[data-slot="model-pill"]') as HTMLElement
+    await waitFor(() => expect(modelPill.textContent).toContain('auto'))
+    fireEvent.pointerDown(modelPill)
+    const options = await screen.findAllByRole('menuitemradio')
+    expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining('auto')])
+    expect(screen.queryByText('Latest pi models unavailable')).not.toBeNull()
+  })
+
+  it('the model pill names a stale catalog, and keeps the store ids it already answered with', async () => {
+    serve({ models: { ...MODELS, stale: true } })
+    renderNewTask()
+    await pillReady()
+
+    const modelPill = document.querySelector('[data-slot="model-pill"]') as HTMLElement
+    await waitFor(() => expect(modelPill.textContent).toContain('auto'))
+    expect(screen.queryByText('Using cached pi model list')).not.toBeNull()
   })
 
   it('drops a persisted model preset that belongs to another runner', async () => {
@@ -999,7 +1055,7 @@ describe('submit', () => {
   it('shows a locked native default but omits it from the direct run request', async () => {
     serve({
       config: {
-        defaultModels: { pi: 'anthropic/claude-sonnet-5' },
+        defaultModels: { pi: 'greenpt/glm-5.3-flash' },
         modelsLocked: true,
       },
     })
@@ -1007,7 +1063,7 @@ describe('submit', () => {
     await pillReady()
 
     const modelPill = document.querySelector('[data-slot="model-pill"]') as HTMLElement
-    await waitFor(() => expect(modelPill.textContent).toContain('claude-sonnet-5'))
+    await waitFor(() => expect(modelPill.textContent).toContain('GLMv5.3f'))
     expect(modelPill.tagName).toBe('SPAN')
     expect(modelPill.querySelector('svg')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Model' })).toBeNull()
@@ -1688,7 +1744,7 @@ describe('the Dispatch toggle', () => {
     expect((postedBody() as Record<string, unknown>).dispatch).toEqual({ maxSubtasks: 10, inFlight: 2 })
   })
 
-  it('the dispatch settings offer pi as the only subtask runner, with the pi presets as models', async () => {
+  it('the dispatch settings offer pi as the only subtask runner, with the store as its models', async () => {
     const toggle = await readyWithDispatch()
     fireEvent.click(settingsTrigger()!)
     await waitFor(() => expect(settings()).not.toBeNull())
@@ -1699,16 +1755,14 @@ describe('the Dispatch toggle', () => {
     await waitFor(() =>
       expect(Array.from(model().options).map((o) => o.value)).toEqual([
         '',
-        'anthropic/claude-opus-4-8',
-        'anthropic/claude-sonnet-5',
-        'openai/gpt-5.1',
+        ...MODELS.models.map((m) => m.id),
       ]),
     )
 
-    fireEvent.change(model(), { target: { value: 'anthropic/claude-sonnet-5' } })
-    expect(readDraft().dispatch).toEqual({ model: 'anthropic/claude-sonnet-5' })
+    fireEvent.change(model(), { target: { value: 'tensorx/qwen/qwen3.8-2.4t-a95b' } })
+    expect(readDraft().dispatch).toEqual({ model: 'tensorx/qwen/qwen3.8-2.4t-a95b' })
     fireEvent.change(screen.getByLabelText('Budget per subtask'), { target: { value: '2.5' } })
-    expect(readDraft().dispatch).toEqual({ model: 'anthropic/claude-sonnet-5', budgetUsd: 2.5 })
+    expect(readDraft().dispatch).toEqual({ model: 'tensorx/qwen/qwen3.8-2.4t-a95b', budgetUsd: 2.5 })
 
     fireEvent.change(runner, { target: { value: '' } })
     expect(readDraft().dispatch).toEqual({ budgetUsd: 2.5 })

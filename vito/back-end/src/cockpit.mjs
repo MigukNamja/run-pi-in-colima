@@ -3,6 +3,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { spawnSync } from "node:child_process";
 import { readRunRecordOr, RunRecordError, titleOf, validRunId } from "./runs.mjs";
+import { DEFAULT_MODEL } from "../../orchestrator/src/default-model.mjs";
+import { isDiscoveryRunner, piModelCatalog, unavailableCatalog } from "./models.mjs";
 
 const API_PREFIX = "/api/v1";
 
@@ -34,7 +36,6 @@ export const COCKPIT_FIXTURE_ALLOWLIST = [
   "GET_v1_automations.json",
   "GET_v1_workspace_skills-update.json",
   "GET_v1_workspace_skills-update_projectId_workspace.json",
-  "GET_v1_models.json",
 ];
 
 export class CockpitCorpusError extends Error {}
@@ -97,7 +98,7 @@ function repoFacts(repoRoot) {
 
 function liveHealth(ctx) {
   const repo = repoFacts(ctx.config.repoRoot);
-  const modelsJson = join(ctx.config.repoRoot, ".sandcastle", "models.json");
+  const modelsJson = ctx.config.modelsStorePath;
   const modelsReady = existsSync(modelsJson);
   return {
     version: ctx.version,
@@ -151,7 +152,7 @@ function liveConfig() {
     defaultRunner: "pi",
     systemPrompt: null,
     branchNaming: null,
-    defaultModels: {},
+    defaultModels: { pi: DEFAULT_MODEL },
     modelsLocked: false,
     maxParallel: 1,
     memoryLimitMb: null,
@@ -167,6 +168,17 @@ function liveConfig() {
     askSkill: null,
     teamSkills: false,
   };
+}
+
+function answerModels(res, url, ctx) {
+  const runner = url.searchParams.get("runner") ?? "";
+  if (!isDiscoveryRunner(runner)) {
+    return replyJson(res, 400, { error: `runner '${runner}' has no host model discovery` });
+  }
+  if (runner !== "pi") {
+    return replyJson(res, 200, unavailableCatalog(runner, `${runner} has no host installation on this machine`));
+  }
+  return replyJson(res, 200, piModelCatalog(ctx.config.modelsStorePath));
 }
 
 function runRefusal(taskGiven) {
@@ -293,6 +305,7 @@ function buildRouteTable(fixtureRows) {
     { method: "GET", kind: "live-health", match: (path) => (path === "/health" || path === "/workspace/health" ? {} : null) },
     { method: "GET", kind: "live-config", match: (path) => (path === "/config" ? {} : null) },
     { method: "GET", kind: "live-providers", match: (path) => (path === "/providers/status" ? {} : null) },
+    { method: "GET", kind: "live-models", match: (path) => (path === "/models" ? {} : null) },
     { method: "GET", kind: "run-read", match: (path) => {
         const m = RUN_READ_PATTERN.exec(path);
         return m ? { id: decodeURIComponent(m[1]) } : null;
@@ -360,6 +373,7 @@ async function cockpitRequest(req, res, url, ctx) {
     if (route.kind === "live-health") return replyJson(res, 200, liveHealth(ctx));
     if (route.kind === "live-config") return replyJson(res, 200, liveConfig());
     if (route.kind === "live-providers") return replyJson(res, 200, liveProviderStatus(ctx));
+    if (route.kind === "live-models") return answerModels(res, url, ctx);
     if (route.kind === "run-read") return answerRunRead(res, hit.id, ctx.config.runsDir);
     if (route.kind === "fixture") return serveFixtureBytes(res, route.row);
     if (route.kind === "runs-refusal") return answerRunsPost(req, res);

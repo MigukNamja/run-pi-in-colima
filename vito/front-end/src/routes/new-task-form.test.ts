@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MODEL_DISCOVERY_RUNNERS, runnerDiscoversModels } from '@open-mercato/cezar-api-client'
-import type { BackendCheck, Skill, WorkflowDef } from '@open-mercato/cezar-api-client'
+import type { BackendCheck, RunnerModelCatalogResponse, Skill, WorkflowDef } from '@open-mercato/cezar-api-client'
 
 import {
   looksLikeQuestion,
@@ -167,13 +167,46 @@ describe('model option resolution', () => {
   })
 
   it('exactly the runners with a host catalog discover their models', () => {
-    expect(MODEL_DISCOVERY_RUNNERS).toEqual(['claude', 'codex', 'opencode', 'cursor', 'junie', 'antigravity', 'kimi'])
+    expect(MODEL_DISCOVERY_RUNNERS).toEqual(['claude', 'codex', 'opencode', 'cursor', 'junie', 'antigravity', 'kimi', 'pi'])
     expect(MODEL_DISCOVERY_RUNNERS.every((runner) => runnerDiscoversModels(runner))).toBe(true)
   })
 
   it('reports Cursor catalog status the same way', () => {
     expect(modelCatalogStatus('cursor', { runner: 'cursor', models: [], source: 'unavailable', stale: false })).toBe('Latest Cursor models unavailable')
     expect(modelCatalogStatus('cursor', undefined, true)).toBe('Latest Cursor models unavailable')
+  })
+
+  it('pi: auto alone until the host store answers, then the store ids verbatim (#518)', () => {
+    expect(modelsForRunner('pi').map((m) => m.id)).toEqual([''])
+    const catalog: RunnerModelCatalogResponse = {
+      runner: 'pi',
+      models: [
+        { id: 'greenpt/glm-5.3-flash', label: 'GLMv5.3f', description: '128k ctx' },
+        { id: 'tensorx/qwen/qwen3.8-2.4t-a95b', label: 'qwen/qwen3.8-2.4t-a95b', description: '256k ctx' },
+      ],
+      source: 'live',
+      stale: false,
+    }
+    expect(modelsForRunner('pi', catalog).map((m) => m.id)).toEqual([
+      '',
+      'greenpt/glm-5.3-flash',
+      'tensorx/qwen/qwen3.8-2.4t-a95b',
+    ])
+  })
+
+  it('pi: the removed hand-maintained presets stay gone even when the store answers nothing', () => {
+    expect(
+      modelsForRunner('pi', { runner: 'pi', models: [], source: 'unavailable', stale: false }).map((m) => m.id),
+    ).toEqual([''])
+    for (const gone of ['anthropic/claude-opus-4-8', 'anthropic/claude-sonnet-5', 'openai/gpt-5.1']) {
+      expect(MODELS_BY_RUNNER.pi.map((m) => m.id)).not.toContain(gone)
+    }
+  })
+
+  it('names pi catalog status the same way', () => {
+    expect(modelCatalogStatus('pi', { runner: 'pi', models: [], source: 'unavailable', stale: false })).toBe('Latest pi models unavailable')
+    expect(modelCatalogStatus('pi', undefined, true)).toBe('Latest pi models unavailable')
+    expect(modelCatalogStatus('pi', { runner: 'pi', models: [], source: 'live', stale: true })).toBe('Using cached pi model list')
   })
 
   it('copilot stays OUT of discovery: free text plus its own presets, and no /models request', () => {

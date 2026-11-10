@@ -18,6 +18,7 @@ import {
 } from "../spawn-one.mjs";
 import { createRunRecord, readRunRecord, runRecordPath, transitionRunRecord, writeRunRecord } from "../src/run-record.mjs";
 import { readEvents } from "../src/events.mjs";
+import { DEFAULT_MODEL as SHARED_DEFAULT_MODEL } from "../src/default-model.mjs";
 
 const PI_LINES = [
   `{"type":"session","id":"test-session","version":"0.1.0"}`,
@@ -322,6 +323,8 @@ test("parseSpawnArgs handles the documented surface and refuses the rest", () =>
 });
 
 test("pi command quoting and session-id extraction", () => {
+  assert.equal(DEFAULT_MODEL, SHARED_DEFAULT_MODEL, "spawn-one re-exports the shared default — one hand-maintained model value in the tree (vito/orchestrator/src/default-model.mjs)");
+  assert.ok(SHARED_DEFAULT_MODEL.includes("/"), "the default is a bare provider/model id — pi's own reasoning-effort default applies (#518)");
   assert.equal(piPrintCommand("greenpt/glm-5.3-flash:medium"), `pi -p --mode json --model 'greenpt/glm-5.3-flash:medium'`);
   assert.equal(piPrintCommand(`evil'$(rm -rf /)`), `pi -p --mode json --model 'evil'\\''$(rm -rf /)'`);
   assert.equal(extractSessionId(PI_LINES[0]), "test-session");

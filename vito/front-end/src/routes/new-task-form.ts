@@ -66,13 +66,14 @@ export interface ModelPreset {
 /**
  * Static model presets per runner. `id: ''` is always "auto" — no model flag, the runner decides.
  *
- * For a runner that discovers (`MODEL_DISCOVERY_RUNNERS` — claude, codex, opencode, cursor) this list is
+ * For a runner that discovers (`MODEL_DISCOVERY_RUNNERS` — claude, codex, opencode, cursor, pi) this list is
  * only the FALLBACK, used when the host catalog has nothing to offer; a live catalog replaces it.
  * Nothing dated may be listed for those — pinned ids (`claude-opus-4-8`, `gpt-5.1-codex`) are
- * exactly the drift discovery exists to end (#794 for OpenCode, #784 for Claude). Claude
- * therefore keeps only its tier aliases, which stay true across every rollout because the CLI
- * resolves them itself; Codex, OpenCode and Cursor list `auto` alone. pi has no host catalog yet, so its
- * entries are the real picker contents rather than a fallback.
+ * exactly the drift discovery exists to end (#794 for OpenCode, #784 for Claude, #518 for pi).
+ * Claude therefore keeps only its tier aliases, which stay true across every rollout because the
+ * CLI resolves them itself; Codex, OpenCode, Cursor and pi list `auto` alone — pi's picker
+ * contents are the host's `.sandcastle/models.json` store, and a second copy here is the drift
+ * #518 ended.
  */
 export const MODELS_BY_RUNNER: Record<Runner, readonly ModelPreset[]> = {
   claude: [
@@ -96,9 +97,6 @@ export const MODELS_BY_RUNNER: Record<Runner, readonly ModelPreset[]> = {
   ],
   pi: [
     { id: '', label: 'auto', desc: 'Use your pi default model' },
-    { id: 'anthropic/claude-opus-4-8', label: 'claude-opus-4.8', desc: 'via Anthropic' },
-    { id: 'anthropic/claude-sonnet-5', label: 'claude-sonnet-5', desc: 'via Anthropic' },
-    { id: 'openai/gpt-5.1', label: 'gpt-5.1', desc: 'via OpenAI' },
   ],
   copilot: [
     { id: '', label: 'auto', desc: 'Let Copilot pick the model' },
@@ -138,9 +136,9 @@ const NATIVE_MODEL_ID_PREFIX: Partial<Record<Runner, RegExp>> = {
 }
 
 /** Runners that pick with the canonical `provider/model` convention and span every provider the
- *  host has configured, so an id they list is never EXCLUSIVE to them: pi offers
- *  `openai/gpt-5.1` as a preset and OpenCode serves the very same model from the very same
- *  provider. Their presets are therefore skipped when judging another runner's id.
+ *  host has configured, so an id they list is never EXCLUSIVE to them: pi and OpenCode pick from
+ *  the same host provider catalog, so the very same model can be served to either. Their presets
+ *  are therefore skipped when judging another runner's id.
  *
  *  This is the cockpit's half of the rule the server states structurally — a runner with no
  *  default provider cannot be contradicted, which is why `KNOWN_PRESETS_BY_RUNNER.pi` is empty
@@ -212,6 +210,7 @@ const DISCOVERY_RUNNER_LABEL: Record<ModelDiscoveryRunner, string> = {
   cursor: 'Cursor',
   antigravity: 'Antigravity',
   kimi: 'Kimi',
+  pi: 'pi',
 }
 
 export function modelCatalogStatus(

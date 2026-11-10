@@ -179,7 +179,7 @@ test("#516 precedence: GET /api/v1/config is Vito's defaults, never the captured
     assert.equal(body.baseBranch, "main");
     assert.equal(body.maxParallel, 1);
     assert.equal(body.taskWorkspace, "worktree");
-    assert.deepEqual(body.defaultModels, {});
+    assert.deepEqual(body.defaultModels, { pi: "greenpt/glm-5.3-flash" }, "#518: the pill preselects the shared spawn default");
     assert.deepEqual(body.requiredChecks, []);
     assert.equal(body.modelsLocked, false);
   } finally {

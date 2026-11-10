@@ -1,5 +1,5 @@
 {
-  "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml; a hand edit adds no new // or non-JSDoc /* */ line (ADR-0016) \u2014 JSDoc /** */ only where a header is load-bearing, otherwise no comment",
+  "commentPolicy": "JSDoc kept; //, trailing //, non-JSDoc /* */ stripped via comment-gate fix before staging; upstream test fixtures allowlisted in .gitleaks.toml; a hand edit adds no new // or non-JSDoc /* */ line (ADR-0016) — JSDoc /** */ only where a header is load-bearing, otherwise no comment",
   "description": "Vendored snapshot provenance. upstreamBlob is the upstream git blob sha the file was copied from, BEFORE comment stripping; sha256 is the digest of the file as committed here.",
   "files": {
     "src/api-client/client.ts": {
@@ -196,13 +196,15 @@
     },
     "src/api/queries.test.tsx": {
       "upstreamBlob": "18d2e723b7ac13cd9a2bda6d81aa715221868ca0",
-      "sha256": "78ca743a4a00871b2a5966771ff5e9f2cd84b169bc2710f81745831081e6fcdc",
-      "bytes": 56162
+      "sha256": "b33abd54c746e7595d1eb972dec4ffc1911b9fb98a1d6a3149ca439d7bb00bb1",
+      "bytes": 56199,
+      "handEdit": "#518: the useRunnerModels table gains the pi case — the workspace loads pi’s catalog from its own cache entry"
     },
     "src/api/queries.ts": {
       "upstreamBlob": "574c5fae417469f8cc1da183fec8f9c0083057cf",
-      "sha256": "71f7989dcd9a3a1ca4c5993445f755ae4d88006d490ae50408a373adbae00685",
-      "bytes": 116682
+      "sha256": "180b47e1ba47d9c060a364f58feee5ded0542a58a2f9d2600d80d64f0f733a82",
+      "bytes": 116661,
+      "handEdit": "#518: the useRunnerModels doc no longer calls pi the fallback-path runner — it reads the host’s model store"
     },
     "src/api/query-client.ts": {
       "upstreamBlob": "89084163003a595523cc4437349e14da2729689c",
@@ -1516,8 +1518,9 @@
     },
     "src/contract/workspace.ts": {
       "upstreamBlob": "889ef48a49141dd282bff8475b4bb20d712f6622",
-      "sha256": "a02065e5f070ef2da8e96e5a7cc40bc9f5ddf1fde41a23fb699564e2850da719",
-      "bytes": 35435
+      "sha256": "cf09b8c78e6a8671dfb50d3105315aa1c6a22b8a3bed97c74d296551a3c63812",
+      "bytes": 35481,
+      "handEdit": "#518: pi joins model discovery — modelDiscoveryRunnerSchema gains pi (the host’s .sandcastle/models.json store) and the route JSDoc names the query form"
     },
     "src/contract/worktree-lifecycle.ts": {
       "upstreamBlob": "82ca8c3f373bc64eb567c9ab18742135a24a0ce4",
@@ -3024,17 +3027,19 @@
       "upstreamBlob": "5c4d398962cc7eee458e5adc64be4a7eb580be2f",
       "sha256": "8305b2d1952e3af9f1138c3e1488f0a8e6c949d529d31907629ec3faebe9175d",
       "bytes": 17438,
-      "handEdit": "#517: the draft no longer remembers a runner or an agent profile \u2014 NewTaskDraft, its empty value and the normalize function drop those keys; dispatch intents keep their subtask runner"
+      "handEdit": "#517: the draft no longer remembers a runner or an agent profile — NewTaskDraft, its empty value and the normalize function drop those keys; dispatch intents keep their subtask runner"
     },
     "src/routes/new-task-form.test.ts": {
       "upstreamBlob": "0e74d40e22dbd9555041173d71291201297aea26",
-      "sha256": "6b6abc1e94b4cf216d7c57e7ddaa67e06d1d88174b4d3d7c1afe543adeacbf16",
-      "bytes": 25978
+      "sha256": "7ebfd67f3fd659c806713028260adacd7b881a3492eeafe176dda80bdf912351",
+      "bytes": 27528,
+      "handEdit": "#518: pi joins discovery in the picker tests — discovery set names pi, auto-then-store-ids, the removed presets stay gone, catalog status wording"
     },
     "src/routes/new-task-form.ts": {
       "upstreamBlob": "346c074684d6df4eee32d7897a6a89f5d960b89f",
-      "sha256": "51b7327e46a80b8be730459af3c3a68bb8fe25a7013472781ee6e1849e3df5a7",
-      "bytes": 21867
+      "sha256": "6318609498a8c1974db3d84179773f9b52e4f82c5c18b33fe380d7f9ec5b91b7",
+      "bytes": 21677,
+      "handEdit": "#518: the pi preset list is the host model store — MODELS_BY_RUNNER.pi drops to auto alone, DISCOVERY_RUNNER_LABEL names pi, and the preset/provider-spanning JSDoc no longer calls pi’s presets real picker contents"
     },
     "src/routes/new-task-params.test.ts": {
       "upstreamBlob": "2f3220615f64ee77391b8787a21d76344edba633",
@@ -3048,21 +3053,21 @@
     },
     "src/routes/new-task-project.test.tsx": {
       "upstreamBlob": "fb9a406f704b075243d86649abfb341c73f9766c",
-      "sha256": "18a3ca845fd47c6cff5381ef90052fb89ae0639aaa202790dd58ddfe09ef72c7",
-      "bytes": 16442,
-      "handEdit": "#517: providers and config fixtures serve pi only; the project-switch model assertion reads the pi preset ids"
+      "sha256": "19e725ac289eb1cadbe521622a9c9cca6a959ca20163331abc3479614ac6500e",
+      "bytes": 16445,
+      "handEdit": "#517: providers and config fixtures serve pi only; the project-switch model assertion reads the pi preset ids; #518: the project-scoped default model fixtures use store ids instead of the removed pi presets"
     },
     "src/routes/new-task.test.tsx": {
       "upstreamBlob": "fdab7599f60f295104d4a0a46c7f45535db03a05",
-      "sha256": "12601733d380c464e38598050c31b2c321f7ac20e8a1377895cd9daf5daafe7a",
-      "bytes": 87689,
-      "handEdit": "#517: fixtures and expectations rewritten for the pi-only composer \u2014 one-provider status fixtures, no runner-pill/account suites, the pi start gate copy, and submit bodies carrying runner:\"pi\""
+      "sha256": "ba611ed6409f228258c706076aaa3dad1c3a6a23772ae6a15591ffc5bddd47db",
+      "bytes": 91580,
+      "handEdit": "#517: fixtures and expectations rewritten for the pi-only composer — one-provider status fixtures, no runner-pill/account suites, the pi start gate copy, and submit bodies carrying runner:\"pi\"; #518: the /new suite serves the live pi catalog — the pill offers auto plus the store ids, the fallback is auto alone, the dispatch settings list the store"
     },
     "src/routes/new-task.tsx": {
       "upstreamBlob": "0b149bd046188fcfcc144327daeab069e726d5df",
       "sha256": "9329f0596e6b1b8a999adc7cfac08b193db47c657d5ee179e38c6b9fedbe78f0",
       "bytes": 47112,
-      "handEdit": "#517: the /new composer is pi-only \u2014 the RunnerPill, its account/model plumbing and the GlobalLink import are removed; the runner is pinned to pi, the start gate reads the live providers/status answer, and taskBody posts runner:\"pi\" with runnerExplicit"
+      "handEdit": "#517: the /new composer is pi-only — the RunnerPill, its account/model plumbing and the GlobalLink import are removed; the runner is pinned to pi, the start gate reads the live providers/status answer, and taskBody posts runner:\"pi\" with runnerExplicit"
     },
     "src/routes/not-found.tsx": {
       "upstreamBlob": "cd06309a25d2619d22388080e481996b5ac61e2d",
@@ -4488,15 +4493,20 @@
     "handEdits": [
       "src/api-client/client.ts",
       "src/api/client.ts",
+      "src/api/queries.test.tsx",
+      "src/api/queries.ts",
+      "src/contract/workspace.ts",
       "src/routes/new-task-draft.test.ts",
       "src/routes/new-task-draft.ts",
+      "src/routes/new-task-form.test.ts",
+      "src/routes/new-task-form.ts",
       "src/routes/new-task-project.test.tsx",
       "src/routes/new-task.test.tsx",
       "src/routes/new-task.tsx",
       "src/test-setup.ts"
     ],
-    "handEditCount": 8,
-    "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest \u2014 the manifest is the one ledger of them"
+    "handEditCount": 13,
+    "importer": "re-clone the upstream commit, re-run the comment strip, re-apply the hand edits this manifest declares, then compare digests against this manifest — the manifest is the one ledger of them"
   },
   "upstreamUrl": "https://github.com/open-mercato/cezar/commit/49aa091141add2c48f62eb45210b245136fad9da"
 }

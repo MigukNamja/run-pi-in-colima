@@ -48,12 +48,14 @@ function runCli(root: string) {
 }
 
 describe('vendor integrity — the manifest has a consumer', () => {
+  const committedHandEdits = () => JSON.parse(readFileSync(join(ROOT, 'vendor-manifest.json'), 'utf8')).transformPolicy.handEditCount as number
+
   it('passes on the tree as committed', () => {
     const result = checkVendor(ROOT)
     expect(result.problems, result.problems.join('\n')).toEqual([])
     expect(result.ok).toBe(true)
     expect(result.checked).toBeGreaterThan(800)
-    expect(result.handEdits).toBe(8)
+    expect(result.handEdits).toBe(committedHandEdits())
   })
 
   it('passes with a fourth declared hand edit that touched only the manifest and the file', () => {
@@ -63,22 +65,23 @@ describe('vendor integrity — the manifest has a consumer', () => {
       const result = checkVendor(dir)
       expect(result.problems, result.problems.join('\n')).toEqual([])
       expect(result.ok).toBe(true)
-      expect(result.handEdits).toBe(9)
+      expect(result.handEdits).toBe(committedHandEdits() + 1)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   })
 
   it('derives the success message count instead of hard-coding it', () => {
+    const base = committedHandEdits()
     const committed = runCli(ROOT)
     expect(committed.status).toBe(0)
-    expect(committed.stdout).toContain('8 declared hand edits live in vendor-manifest.json')
+    expect(committed.stdout).toContain(`${base} declared hand edits live in vendor-manifest.json`)
     const dir = scratchCopy()
     try {
       declareFourthHandEdit(dir)
       const fourth = runCli(dir)
       expect(fourth.status).toBe(0)
-      expect(fourth.stdout).toContain('9 declared hand edits live in vendor-manifest.json')
+      expect(fourth.stdout).toContain(`${base + 1} declared hand edits live in vendor-manifest.json`)
       expect(fourth.stdout).not.toContain('three declared ones')
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -173,12 +176,15 @@ describe('vendor integrity — the manifest has a consumer', () => {
   it('catches a handEditCount that disagrees with the file entries', () => {
     const dir = scratchCopy()
     try {
+      const before = JSON.parse(readFileSync(join(dir, 'vendor-manifest.json'), 'utf8')).transformPolicy.handEditCount
       editManifest(dir, (manifest) => {
         manifest.transformPolicy.handEditCount += 1
       })
       const result = checkVendor(dir)
       expect(result.ok).toBe(false)
-      expect(result.problems.join('\n')).toContain('transformPolicy.handEditCount is 9 but the file entries derive 8')
+      expect(result.problems.join('\n')).toContain(
+        `transformPolicy.handEditCount is ${before + 1} but the file entries derive ${before}`,
+      )
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

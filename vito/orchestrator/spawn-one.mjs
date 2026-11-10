@@ -17,8 +17,9 @@ import {
 import { EventLog } from "./src/events.mjs";
 import { vitoDocker } from "./src/provider.mjs";
 import { ProxyConfigError, proxySummaryOf, startCredProxy } from "./src/proxy.mjs";
+import { DEFAULT_MODEL } from "./src/default-model.mjs";
 
-export const DEFAULT_MODEL = "greenpt/glm-5.3-flash:medium";
+export { DEFAULT_MODEL };
 export const DEFAULT_IMAGE = "sandcastle:run-pi-in-colima-afk";
 export const SESSION_DIR_IN_SANDBOX = "/home/agent/workspace/.sandcastle/pi-sessions";
 const USAGE =

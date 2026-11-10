@@ -14,6 +14,7 @@ export function stewardConfig(options = {}) {
     repoRoot,
     runsDir: options.runsDir ?? join(repoRoot, "vito", "orchestrator", ".runs"),
     spawnOnePath: options.spawnOnePath ?? join(repoRoot, "vito", "orchestrator", "spawn-one.mjs"),
+    modelsStorePath: options.modelsStorePath ?? join(repoRoot, ".sandcastle", "models.json"),
     prototypeDir: options.prototypeDir ?? join(repoRoot, "vito", "prototype"),
     fixturesDir: options.fixturesDir ?? join(repoRoot, "vito", "front-end", "server", "fixtures"),
     unmatchedLog: options.unmatchedLog ?? process.env.VITO_STEWARD_UNMATCHED_LOG ?? null,
