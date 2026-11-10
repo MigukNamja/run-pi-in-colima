@@ -332,6 +332,7 @@ function withFakeRepowise(fn, status = 0) {
             ...extraEnv,
           },
         }),
+      bin,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -367,15 +368,105 @@ test("#525: a red health verdict refuses the run — the boundary's fail-closed 
   );
 });
 
-test("#525: a missing repowise skips the health step loudly with its install line — the skip is never a silent pass", () => {
-  withFakeRepowise((dir, args, runHealth) => {
-    const r = run(["--only", "health"], {
+function minimalPathDir() {
+  const bin = mkdtempSync(join(tmpdir(), "verifylocal-minpath-"));
+  for (const tool of ["git", "mktemp"]) {
+    const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+    assert.ok(found, `the fixture needs ${tool} on the host`);
+    symlinkSync(found, join(bin, tool));
+  }
+  return bin;
+}
+
+test("#525, #536: a missing repowise skips the health step loudly with its install line — missing means missing on any host", () => {
+  withTempRepo((dir, g, script) => {
+    const home = mkdtempSync(join(tmpdir(), "verifylocal-emptyhome-"));
+    const scratch = minimalPathDir();
+    try {
+      const r = run(["--only", "health"], {
+        cwd: dir,
+        script,
+        env: { PATH: scratch, HOME: home, VERIFY_BASE: "main", VERIFY_HEAD: "feature" },
+      });
+      assert.equal(r.status, 0, `a missing tool must skip (exit 0), got:\n${r.out}`);
+      assert.match(r.out, /SKIP health — install repowise: uv tool install repowise==0\.60\.1 \(ADR-0032 pins the version and carries the arm64 parser\.h \+ CPATH recipe\)/);
+      assert.match(r.out, /skipped: health/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
+
+test("#536: a set-but-missing REPOWISE_BIN is authoritative — the search is never consulted and no repowise runs", () => {
+  withFakeRepowise((dir, args, runHealth, bin) => {
+    const missing = join(dir, "no-such-repowise");
+    const r = runHealth({ REPOWISE_BIN: missing, VERIFY_HEAD: "feature" });
+    assert.equal(r.status, 0, `a broken override must skip (exit 0), got:\n${r.out}`);
+    assert.match(r.out, /SKIP health — install repowise/);
+    assert.deepEqual(args(), [], "the fake on PATH must never run once REPOWISE_BIN is set");
+    const strict = run(["--only", "health", "--strict"], {
       cwd: dir,
-      env: { PATH: "/usr/bin:/bin", VERIFY_BASE: "main", VERIFY_HEAD: "feature" },
+      env: { PATH: `${bin}:/usr/bin:/bin`, REPOWISE_BIN: missing, VERIFY_BASE: "main", VERIFY_HEAD: "feature" },
     });
-    assert.equal(r.status, 0, `a missing tool must skip (exit 0), got:\n${r.out}`);
-    assert.match(r.out, /SKIP health — install repowise: uv tool install repowise==0\.60\.1 \(ADR-0032 pins the version\)/);
-    assert.match(r.out, /skipped: health/);
-    assert.deepEqual(args(), [], "no repowise on PATH means no repowise call was made");
+    assert.equal(strict.status, 1, `strict must fail a step whose tool is genuinely absent, got:\n${strict.out}`);
+    assert.match(strict.out, /FAIL health — the step cannot run here: install repowise/);
+    assert.match(strict.out, /0 passed, 1 failed, 0 skipped/);
+  });
+});
+
+test("#536: an executable REPOWISE_BIN replaces the search — PATH and the pinned venv are never consulted", () => {
+  withFakeRepowise(
+    (dir, args, runHealth) => {
+      const venvLog = join(dir, "venv-args.log");
+      writeFileSync(venvLog, "");
+      const home = mkdtempSync(join(tmpdir(), "verifylocal-venvhome-"));
+      const venvBin = join(home, ".local", "repowise-venv", "bin");
+      mkdirSync(venvBin, { recursive: true });
+      writeFileSync(
+        join(venvBin, "repowise"),
+        `#!${BASH}\nprintf '%s\\n' "$@" >> ${JSON.stringify(venvLog)}\nexit 0\n`,
+        { mode: 0o755 },
+      );
+      const green = join(dir, "green-repowise");
+      writeFileSync(
+        green,
+        `#!${BASH}\nprintf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit 0\n`,
+        { mode: 0o755 },
+      );
+      try {
+        const r = runHealth({ REPOWISE_BIN: green, HOME: home, VERIFY_HEAD: "feature" });
+        assert.equal(r.status, 0, `the override must run the health step, got:\n${r.out}`);
+        assert.match(r.stdout, /PASS health/);
+        assert.deepEqual(args(), ["health", "check", "main...feature", "--fail-on", "worsened", "--fail-at", "high"]);
+        assert.equal(readFileSync(venvLog, "utf8"), "", "the pinned-venv candidate must not run once REPOWISE_BIN is set");
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+    1,
+  );
+});
+
+test("#536: the pinned-venv fallback runs a repowise at $HOME/.local/repowise-venv/bin when PATH has none", () => {
+  withFakeRepowise((dir, args, runHealth) => {
+    const home = mkdtempSync(join(tmpdir(), "verifylocal-venvhome-"));
+    const venvBin = join(home, ".local", "repowise-venv", "bin");
+    mkdirSync(venvBin, { recursive: true });
+    writeFileSync(
+      join(venvBin, "repowise"),
+      `#!${BASH}\nprintf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const scratch = minimalPathDir();
+    try {
+      const r = runHealth({ PATH: scratch, HOME: home, VERIFY_HEAD: "feature" });
+      assert.equal(r.status, 0, `the venv fallback must run the health step, got:\n${r.out}`);
+      assert.match(r.stdout, /PASS health/);
+      assert.deepEqual(args(), ["health", "check", "main...feature", "--fail-on", "worsened", "--fail-at", "high"]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });

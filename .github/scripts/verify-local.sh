@@ -36,6 +36,10 @@ env:
                 pins it to afk/staging over the merge-base, so only the branch's own
                 changes are judged (ADR-0042)
   VERIFY_LOG    where the suite's TAP log lands (default a temp file)
+  REPOWISE_BIN  the repowise binary the health step runs — an executable value
+                replaces the whole search (PATH and the pinned venv are not
+                consulted); a set but missing value skips the step; unset means
+                the default search: PATH, then ~/.local/repowise-venv/bin
 
 This is not independent verification: it is the same commands the workflows define, on your
 machine. The macOS job's purpose — catching GNU-vs-BSD divergence — is only
@@ -101,7 +105,7 @@ hint_for() {
   case "$1" in
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
-    health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)" ;;
+    health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
     suite) printf '%s\n' "install node (the suite's runtime); a domain's own toolchain is named on its SKIP line" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
@@ -120,6 +124,10 @@ find_actionlint() {
 }
 
 find_repowise() {
+  if [ -n "${REPOWISE_BIN:-}" ]; then
+    if [ -x "$REPOWISE_BIN" ]; then printf '%s\n' "$REPOWISE_BIN"; return 0; fi
+    return 1
+  fi
   if command -v repowise >/dev/null 2>&1; then command -v repowise; return 0; fi
   if [ -x "$HOME/.local/repowise-venv/bin/repowise" ]; then printf '%s\n' "$HOME/.local/repowise-venv/bin/repowise"; return 0; fi
   return 1
