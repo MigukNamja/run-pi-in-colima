@@ -39,10 +39,14 @@ the run page renders none of them; those pages keep their pollers.
 Mechanics: one tail per topic polls the run record at the steward's existing
 `ssePollMs`, so frames inherit the record's write discipline (`transitionRunRecord`
 only writes on real transitions — the frame rate is the transition rate, not
-the poll rate). `updatedAt`-only changes emit nothing. Pings every 30 s; a
-silent client is closed after the ping budget; clients that never send a valid
-first frame are dropped. The upgrade traverses the real vite proxy
-(`ws: true`), proven by `vito/front-end/test/proxy.test.ts`.
+the poll rate). `updatedAt`-only changes emit nothing. The steward pings every
+30 s and answers a client `ping` with a `pong`; it keeps no pong bookkeeping
+and drops no connection for silence — that half of liveness is the client's
+(`src/api/ws.ts`'s 70 s heartbeat watchdog closes and reconnects). A client
+frame that is not JSON, or a message type the steward does not know, is
+ignored rather than answered; only a malformed frame (bad opcode, over-limit
+length, orphan continuation) closes the socket. The upgrade traverses the real
+vite proxy (`ws: true`), proven by `vito/front-end/test/proxy.test.ts`.
 
 ## The layering on the run page
 
