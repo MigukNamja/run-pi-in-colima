@@ -20,6 +20,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
+import { verifyStripped } from "../src/nocomments/fix.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const TOOL = join(ROOT, "comment-gate", "src", "nocomments.mjs");
@@ -70,6 +71,7 @@ const BASH_FIXTURES = [
   { name: "comment after case paren", code: 'case $1 in\n  a) echo one ;; # c\nesac\n', comment: true },
   { name: "comment after semicolon", code: 'echo a; # c\necho b\n', comment: true },
   { name: "comment inside backticks", code: 'echo "`echo hi # c`"\n', comment: true },
+  { name: "closed backtick substitution, comment after it", code: 'x=`echo hi`\n# comment\n', comment: true },
 ];
 
 for (const f of BASH_FIXTURES) {
@@ -183,12 +185,21 @@ test("py differential: docstrings are not comments", () => {
   assert.equal(r.status, 0);
 });
 
+test("py differential: a file tokenize cannot read is an internal error, exit 2", () => {
+  const file = scratch("probe.py", "x = (1,\n");
+  const r = spawnSync(process.execPath, [TOOL, "check", file], { encoding: "utf8", cwd: ROOT });
+  assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
+  assert.match(r.stderr, /python3 tokenize failed/);
+});
+
 /** ----- yaml ----- */
 const YAML_FIXTURES = [
   { name: "hash inside quoted value", code: 'k: "a # b"\n', comment: false },
   { name: "hash without preceding space", code: "k: a#b\n", comment: false },
   { name: "trailing comment", code: "k: v # c\n", comment: true },
   { name: "block scalar content is data", code: "run: |\n  echo x\n  # data line\n", comment: false },
+  { name: "block intro whose content never deepens releases the block", code: "run: |\nvalue\n  # c\n", comment: true },
+  { name: "block intro with only blank lines after stays inert", code: "run: |\n\n\n", comment: false },
   { name: "folded scalar content is data", code: "run: >\n  echo x # data\n", comment: false },
   { name: "comment after block intro", code: "run: | # c\n  echo x\n", comment: true },
   { name: "sequence item comment", code: "items:\n  - a\n  # c\n  - b\n", comment: true },
@@ -427,6 +438,27 @@ test("fix: python output is AST-identical to the original", () => {
   assert.equal(r.text, '#!/usr/bin/env python3\nx = 1\nS = "# not"\n');
 });
 
+test("fix: a python strip that would change the AST is refused by the verdict gate", async () => {
+  const problem = await verifyStripped("x = 1\n", "y = 1\n", "py", "probe.py");
+  assert.equal(problem, "python AST check failed (divergent) — not writing");
+});
+
+test("fix: a file the scanner cannot tokenize is reported and the file is untouched", () => {
+  const code = "x = (1,\n";
+  const r = fix("probe.py", code);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /python3 tokenize failed/);
+  assert.equal(r.text, code, "file must be untouched");
+});
+
+test("fix: unreadable file is skipped with a note and the run stays clean", () => {
+  const missing = join(tmpdir(), `nocomments-gone-${process.pid}.mjs`);
+  rmSync(missing, { force: true });
+  const r = spawnSync(process.execPath, [TOOL, "fix", missing], { encoding: "utf8", cwd: ROOT });
+  assert.equal(r.status, 0, `tool said:\n${r.stdout}${r.stderr}`);
+  assert.match(r.stderr, /skip \(unreadable\)/);
+});
+
 test("fix: refuses @ts- directives (semantic change, #275 lesson 2)", () => {
   const code = "// @ts-expect-error - suppressed diagnostic\nconst x = bad();\n";
   const r = fix("probe.ts", code);
@@ -467,6 +499,12 @@ test("scope: language resolution honors the single-owner exclusion list", () => 
 test("usage: check with no mode and no files exits 2", () => {
   const r = spawnSync(process.execPath, [TOOL, "check"], { encoding: "utf8", cwd: ROOT });
   assert.equal(r.status, 2);
+});
+
+test("usage: fix with no files and no --all refuses to guess (exit 2)", () => {
+  const r = spawnSync(process.execPath, [TOOL, "fix"], { encoding: "utf8", cwd: ROOT });
+  assert.equal(r.status, 2, `tool said:\n${r.stdout}${r.stderr}`);
+  assert.match(r.stderr, /refusing to guess/);
 });
 
 /** ----- hook e2e ----- */
