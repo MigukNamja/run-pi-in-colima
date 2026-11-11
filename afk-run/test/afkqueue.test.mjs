@@ -184,7 +184,7 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, run, agent, maxTickets, suiteGate, shapeGate = greenShapeGate, outC = collector(), errC = collector(), env, hooks } = {}) {
+async function runQ(h, { gh, run, agent, maxTickets, suiteGate = greenGate, shapeGate = greenShapeGate, outC = collector(), errC = collector(), env, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
   try {
@@ -413,6 +413,32 @@ test("#267 repair: a suite-gate refusal gets exactly one repair session, then st
     assert.match(gh.creates[0].body, /classified reason: suite/);
     assert.match(gh.creates[0].body, /repair attempts failed: 1/, "the repair attempt is counted in the bug body");
     assert.ok(!gh.edits.some((e) => e.addLabel), "one genuine failure never escalates — the threshold is two");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 a red whole-tree gate on the fast-forward path strands the ticket the same way: exactly one repair session, then the merge-blocked bug", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const mainBefore = h.rev("main");
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
+    assert.equal(r.exitCode, 1, err);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session");
+    assert.match(prompts[1], /repair session/);
+    assert.match(prompts[1], /one repair attempt this invocation/);
+    assert.match(out, /stop: sync refused \(suite\)/);
+    assert.match(out, /stranded 1 · bug #400 filed/);
+    assert.equal(gh.creates.length, 1);
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a red whole-tree gate is agent-actionable, whatever the merge mechanics were");
+    assert.match(gh.creates[0].body, /classified reason: suite/);
+    assert.match(gh.creates[0].body, /repair attempts failed: 1/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published — the fast-forward never happened under a red gate");
+    assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
   } finally {
     h.cleanup();
   }

@@ -250,6 +250,7 @@ test("#421 endOfRunSync: the synced shape the queue branches on — via ff, dele
       repoRoot: h.dir,
       onLanded: (hook) => landed.push(hook),
       shapeGate: { argv: ["true"], timeoutSecs: 5 },
+      suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 },
       out: collector().stream,
     });
     assert.deepEqual(keysOf(r), ["commits", "deleted", "detail", "head", "kind", "outcome", "preMergeHead", "via"]);

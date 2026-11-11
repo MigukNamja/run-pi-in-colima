@@ -226,8 +226,8 @@ function mergeBlockedRepairStep(kind) {
     );
   }
   return (
-    `2. Re-run \`bin/afk.sh\`: the boundary itself reconcile-merges a clean non-ff (gates: read-only merge-tree pre-check, the merged tree's suite under a hard bound, hooks active) — ` +
-    `or, in a repair session, merge main INTO \`${STAGING_BRANCH}\` OR rebase \`${STAGING_BRANCH}\` onto main, suite green either way; the boundary then lands.`
+    `2. Re-run \`bin/afk.sh\`: the boundary itself reconcile-merges a clean non-ff (gates: read-only merge-tree pre-check, the whole-tree gate — \`CI=true npm run verify -- --all --strict\` — under a hard bound, hooks active) — ` +
+    `or, in a repair session, merge main INTO \`${STAGING_BRANCH}\` OR rebase \`${STAGING_BRANCH}\` onto main, the gate green either way; the boundary then lands.`
   );
 }
 
@@ -429,7 +429,7 @@ async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = nul
     via === "absorb"
       ? "This boundary first absorbed main into the staging branch (main had moved under the run) — landed via staging absorb."
       : via === "reconcile"
-        ? "This boundary landed via the launcher's gated non-ff reconcile merge (read-only merge-tree pre-check; the merged tree passed the suite under a hard bound; hooks active) — no agent session was spent on the divergence."
+        ? "This boundary landed via the launcher's gated non-ff reconcile merge (read-only merge-tree pre-check; the whole tree passed the landing gate under a hard bound; hooks active) — no agent session was spent on the divergence."
         : "";
   const body = [
     `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,

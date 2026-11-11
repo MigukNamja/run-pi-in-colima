@@ -72,7 +72,7 @@ test("ff-only happy path: the staging branch lands on main and is deleted, only 
     const base = h.rev("main");
     const tip = h.commitOn();
     assert.notEqual(tip, base);
-    const { r, stderr } = await runSync(h);
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(r.deleted, true, "the resolve path deletes the staging branch after the merge landed");
     assert.equal(r.kind, null);
@@ -81,7 +81,8 @@ test("ff-only happy path: the staging branch lands on main and is deleted, only 
     assert.equal(h.rev(BRANCH), null, "the branch is gone");
     assert.match(stderr, /AFK sync: .*fast-forwarded into main/);
     assert.match(stderr, /staging branch deleted/);
-    assert.doesNotMatch(stderr, /testing the merged tree/, "a fast-forward never announces a suite gate it does not run");
+    assert.match(stderr, /testing the whole tree before landing/, "the fast-forward tests the staging tip's tree before it publishes (#541)");
+    assert.doesNotMatch(stderr, /testing the merged tree/, "only the non-ff path tests a merged tree");
   } finally {
     h.cleanup();
   }
@@ -209,7 +210,7 @@ test("the default shape gate is the local mirror's health step, over the merge-b
       argv: ["sh", "-c", "printf '%s %s' \"$VERIFY_BASE\" \"$VERIFY_HEAD\" > gate-args.txt"],
       timeoutSecs: 5,
     };
-    const { r, stderr } = await runSync(h, { shapeGate: gate });
+    const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     const [base, head] = readFileSync(join(h.dir, "gate-args.txt"), "utf8").trim().split(/\s+/);
     assert.equal(head, BRANCH, "VERIFY_HEAD is the staging branch name — the gate judges the branch, not the host HEAD");
@@ -271,7 +272,7 @@ test("a green shape gate lands: no shape line, the ordinary landing output", asy
   const h = fixture();
   try {
     const tip = h.commitOn();
-    const { r, stderr } = await runSync(h, { shapeGate: greenShapeGate });
+    const { r, stderr } = await runSync(h, { shapeGate: greenShapeGate, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), tip);
     assert.doesNotMatch(stderr, /shape gate/, "a green gate is silent — the landing line alone");
@@ -284,7 +285,7 @@ test("no repowise on the host: the step's own SKIP health line is relayed on a c
   const h = fixture();
   try {
     const tip = h.commitOn();
-    const { r, stderr } = await runSync(h, { shapeGate: skipShapeGate });
+    const { r, stderr } = await runSync(h, { shapeGate: skipShapeGate, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), tip, "the landing proceeds");
     const line = stderr.split("\n").find((l) => l.includes("SKIP health"));
@@ -407,7 +408,7 @@ test("non-ff with a refusing gate (default npm ci in a fixture without a lockfil
     assert.equal(r.deleted, false);
     assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
     assert.equal(h.rev("main"), mainBefore, "main untouched — no untested tree ever lands");
-    assert.match(stderr, /dependency install for the merged-tree suite gate failed/);
+    assert.match(stderr, /dependency install for the whole-tree gate failed/);
     assert.match(stderr, /npm error/, "npm's real output reaches the guide");
     assert.match(stderr, /fail closed/);
   } finally {
@@ -464,8 +465,8 @@ test("#267 gated reconcile (suite red): refuses without landing; the captured su
     assert.equal(r.kind, "suite", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "no untested tree ever lands — main is untouched");
     assert.ok(h.rev(BRANCH), "the staging branch survives");
-    assert.match(stderr, /the merged tree's suite run failed/);
-    assert.match(stderr, /no untested tree ever lands/);
+    assert.match(stderr, /the whole-tree gate's verify run \(CI=true npm run verify -- --all --strict\) failed/);
+    assert.match(stderr, /no unverified tree ever lands/);
     assert.match(stderr, /suite-explosion/, "the captured suite output reaches the guide");
     assert.match(stderr, /repair session/);
   } finally {
@@ -564,7 +565,7 @@ test("catch-reconcile: a rejected run's commits sync by the same path and the br
   try {
     const base = h.rev("main");
     const tip = h.commitOn();
-    const { r, stderr } = await runSync(h, { deleteOnSuccess: false, base });
+    const { r, stderr } = await runSync(h, { deleteOnSuccess: false, base, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(r.deleted, false, "the catch path must never delete the branch — even on success");
     assert.equal(h.rev("main"), tip, "the commits landed on main");
@@ -626,7 +627,7 @@ test("catch path without a pinned base (direct main.mts invocation): falls back 
   const h = fixture();
   try {
     const tip = h.commitOn();
-    const { r } = await runSync(h, { deleteOnSuccess: false, base: "" });
+    const { r } = await runSync(h, { deleteOnSuccess: false, base: "", suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderrOf(r)}`);
     assert.equal(r.deleted, false);
     assert.equal(h.rev("main"), tip);
@@ -749,7 +750,7 @@ test("#483 land: a staging branch checked out in a second worktree refuses delet
     const add = h.git(["worktree", "add", wt, BRANCH]);
     assert.equal(add.status, 0, add.stderr);
     try {
-      const { r, stderr } = await runSync(h, {});
+      const { r, stderr } = await runSync(h, { suiteGate: greenGate });
       assert.equal(r.outcome, "synced");
       assert.equal(r.deleted, false);
       assert.match(stderr, /WARNING: the merge landed but deleting afk\/staging failed/);
@@ -814,7 +815,7 @@ test("#483 land: a throwing post-merge closure never fails the sync — it warns
   const h = fixture();
   try {
     h.commitOn();
-    const { r, stderr } = await runSync(h, { onLanded: async () => { throw new Error("closure exploded"); } });
+    const { r, stderr } = await runSync(h, { onLanded: async () => { throw new Error("closure exploded"); }, suiteGate: greenGate });
     assert.equal(r.outcome, "synced");
     assert.match(stderr, /WARNING: the post-merge closure step threw \(closure exploded\) — the merge has landed/);
     assert.match(stderr, /staging branch deleted/);
@@ -906,7 +907,7 @@ test("#529 reconcile plumbing: a failed commit-tree refuses fail-closed — the 
     assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    assert.match(stderr, /materializing the merged tree for the suite gate \(git commit-tree\) failed/);
+    assert.match(stderr, /materializing the merged tree for the whole-tree gate \(git commit-tree\) failed/);
     assert.match(stderr, /commit-tree: simulated plumbing failure/);
     assert.match(stderr, /no merge was attempted/);
   } finally {
@@ -924,7 +925,7 @@ test("#529 reconcile plumbing: a failed worktree checkout refuses fail-closed �
     assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    assert.match(stderr, /checking out the merged tree into a throwaway worktree failed/);
+    assert.match(stderr, /checking out the publishable tree into a throwaway worktree failed/);
     assert.match(stderr, /worktree add: simulated plumbing failure/);
     assert.match(stderr, /no merge was attempted/);
   } finally {
@@ -944,7 +945,7 @@ test("#529 gated reconcile: a suite gate with no test command refuses fail-close
     assert.equal(r.detail, "suite gate misconfigured");
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    assert.match(stderr, /the suite gate is misconfigured \(no test command\)/);
+    assert.match(stderr, /the whole-tree gate is misconfigured \(no test command\)/);
     assert.match(stderr, /fail closed: no untested tree ever lands/);
   } finally {
     h.cleanup();
@@ -1028,7 +1029,7 @@ test("#529 runBounded: a suite log that cannot be reopened for the test run fail
     assert.match(r.detail, /ELOOP/, "the reopened log path is a self-symlink — the open fails, the gate fails closed");
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    assert.match(stderr, /the merged tree's suite run failed/);
+    assert.match(stderr, /the whole-tree gate's verify run \(CI=true npm run verify -- --all --strict\) failed/);
   } finally {
     h.cleanup();
   }
@@ -1131,6 +1132,189 @@ test("#529 runQueue: a crash inside the loop is funneled, not lost — failed co
     assert.match(errC.text(), /the loop crashed/, "the crash is announced on stderr with its stack");
     assert.match(errC.text(), /out exploded/);
     assert.match(outC.text(), /AFK queue summary/, "the summary still prints after the crash");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 the whole-tree gate on the fast-forward path tests the staging tip's tree, records the pass, and runs once per landing", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const mainBefore = h.rev("main");
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), tip, "main fast-forwarded to the branch tip");
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(marks.length, 1, `the gate ran exactly once for this landing: ${stderr}`);
+    const tipTree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
+    assert.equal(marks[0], tipTree, "the tested tree is the staging tip's tree — never a merged tree, never main's");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
+    assert.deepEqual(rec, { tip, head: mainBefore, tree: tipTree, testedAt: rec.testedAt }, "the pass records the tested tree and both tips");
+    assert.match(rec.testedAt, /^\d{4}-\d{2}-\d{2}T/, "the record is timestamped");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 a red whole-tree gate refuses the fast-forward: no publish, no success, no pass recorded", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", "echo gate-explosion >&2; exit 3"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.equal(r.deleted, false, "a refusal never deletes the staging branch");
+    assert.equal(h.rev("main"), mainBefore, "nothing published — the fast-forward never happened");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    const exists = (p) => { try { readFileSync(p); return true; } catch { return false; } };
+    assert.equal(exists(join(h.dir, ".sandcastle", "last-suite-pass.json")), false, "a failed run records nothing — no pass to reuse");
+    assert.match(stderr, /the whole-tree gate's verify run \(CI=true npm run verify -- --all --strict\) failed/);
+    assert.match(stderr, /no unverified tree ever lands/);
+    assert.match(stderr, /gate-explosion/, "the captured gate output reaches the guide");
+    assert.match(stderr, /repair session/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 a whole-tree gate that wedges past its hard bound is killed — a refusal, never a silent skip (fast-forward path)", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sleep", "30"], timeoutSecs: 2 };
+    const t0 = Date.now();
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    const took = Date.now() - t0;
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.ok(took < 20000, `the bound must actually fire (took ${took}ms)`);
+    assert.match(stderr, /exceeded the hard 2s bound/);
+    assert.match(stderr, /AFK_TEST_TIMEOUT_SECS/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.ok(h.rev(BRANCH), "the staging branch survives the timeout refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 a whole-tree gate whose install cannot run refuses fail-closed — a step that cannot run is not a pass", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: ["definitely-not-a-real-binary-541"], testArgv: ["true"], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    const exists = (p) => { try { readFileSync(p); return true; } catch { return false; } };
+    assert.equal(exists(join(h.dir, ".sandcastle", "last-suite-pass.json")), false, "no pass recorded — an unrunnable step proves nothing");
+    assert.match(stderr, /dependency install for the whole-tree gate failed/);
+    assert.match(stderr, /fail closed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 the non-ff boundary tests the merged tree, and a fresh publishable head forces a rerun — a pass is never reused across tickets", async () => {
+  const h = fixture();
+  try {
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const mkGate = () => ({
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`],
+      timeoutSecs: 5,
+    });
+    h.commitOn("t1.txt");
+    const first = await runSync(h, { suiteGate: mkGate() });
+    assert.equal(first.r.outcome, "synced", `stderr: ${first.stderr}`);
+    assert.equal(first.r.via, "ff");
+    const tip2 = h.commitOn("t2.txt");
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const second = await runSync(h, { suiteGate: mkGate() });
+    assert.equal(second.r.outcome, "synced", `stderr: ${second.stderr}`);
+    assert.equal(second.r.via, "reconcile", "main moved under the run — the boundary reconcile-merges");
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(marks.length, 2, "the landing gate ran again — the recorded pass never covers a different ticket's tree");
+    const mergedTree = h.git(["rev-parse", "main^{tree}"]).stdout.trim();
+    assert.equal(marks[1], mergedTree, "the non-ff boundary tests the merged tree — main's tree after the reconcile merge is exactly that merge");
+    const tip2Tree = h.git(["rev-parse", `${tip2}^{tree}`]).stdout.trim();
+    assert.notEqual(marks[1], tip2Tree, "the tested tree is the merged tree, not the staging tip's");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
+    assert.equal(rec.tree, mergedTree, "the record tracks the merged tree after the reconcile landing");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 a recorded pass is reused only while the tested tree and both tips are unchanged — a foreign merge failure never re-runs the gate", async () => {
+  const h = fixture();
+  try {
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`],
+      timeoutSecs: 5,
+    };
+    const tip = h.commitOn();
+    const failLine = `if [ "$1" = "merge" ] && [ "$2" = "--ff-only" ]; then echo "simulated foreign merge failure" >&2; exit 128; fi`;
+    const first = runSyncInChildWithGitShim(h, gate, failLine);
+    assert.equal(first.result.outcome, "refused");
+    assert.equal(first.result.kind, "unknown", `stderr: ${first.stderr}`);
+    assert.match(first.stderr, /testing the whole tree before landing/, "the gate ran before the failed merge");
+    const afterFirst = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(afterFirst.length, 1, "the gate ran exactly once before the refusal");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
+    assert.equal(rec.tip, tip, "the pass survived the refusal — the refusal was not the gate's");
+    const second = await runSync(h, { suiteGate: gate });
+    assert.equal(second.r.outcome, "synced", `stderr: ${second.stderr}`);
+    assert.equal(second.r.via, "ff");
+    assert.match(second.stderr, /reuses the recorded whole-tree pass/, "the retry reuses the pass — same tree, same tips");
+    const afterSecond = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(afterSecond.length, 1, "the gate did not re-run for the identical publishable head");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#541 a nothing-to-sync boundary never runs the whole-tree gate — a red gate still lands an up-to-date branch", async () => {
+  const h = fixture();
+  try {
+    h.git(["branch", BRANCH, h.rev("main")]);
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.commits, 0);
+    assert.equal(r.deleted, true);
+    const exists = (p) => { try { readFileSync(p); return true; } catch { return false; } };
+    assert.equal(exists(marksPath), false, "zero commits → no gate, no worktree, no install");
+    assert.doesNotMatch(stderr, /whole-tree gate/);
   } finally {
     h.cleanup();
   }

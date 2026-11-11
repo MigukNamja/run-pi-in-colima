@@ -22,6 +22,11 @@ Dockerfile.afk
 # the next launch for the reconciliation note. Machine-local, never committed.
 last-sync-refused
 
+# #541: the whole-tree gate's recorded pass (staging tip, host head, tested
+# tree). Machine-local, never committed — the gate reuses a pass only while
+# all three keys are unchanged; a clone re-records its own.
+last-suite-pass.json
+
 # AFK scheduler pin (#355): wire mode writes the host's scheduler choice here
 # (0600). Machine-local, never committed — a clone re-wires its own with
 # bin/afk-doctor.sh wire; the doctor cache lives under the ignored logs/.
