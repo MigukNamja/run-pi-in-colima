@@ -372,11 +372,14 @@ export const MAX_REDS_SHOWN = 3;
 
 export function failingTestsFrom(text) {
   const names = [];
+  const seen = new Set();
   for (const line of String(text ?? "").split("\n")) {
     const m = /^not ok \d+ - (.*)$/.exec(line.trimEnd());
     if (!m) continue;
     const name = m[1].replace(/\\#/g, "#").trim();
-    if (name && !names.includes(name)) names.push(name);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
   }
   return names;
 }
