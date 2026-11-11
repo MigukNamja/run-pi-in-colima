@@ -53,6 +53,10 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Prompt prefix cost
+
+What one session's prompt prefix costs, how to measure it, and what each lever would save: `docs/agents/prefill.md` (composition table, measurement command, recorded baseline, lever table).
+
 ### Architecture map
 
 - `docs/architecture/domain-map.md` is the architecture's entry point: seven
