@@ -1,7 +1,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 export const STAGING_BRANCH = "afk/staging";
 
@@ -273,6 +273,59 @@ function tailOf(logPath, maxLines = 40) {
   }
 }
 
+export function domainStatusRows(stream) {
+  const announced = [];
+  const outcomes = new Map();
+  const marks = new Map();
+  const canon = (name) => {
+    if (announced.includes(name)) return name;
+    const prefixed = announced.filter((a) => a.startsWith(`${name} `));
+    return prefixed.length === 1 ? prefixed[0] : name;
+  };
+  for (const line of String(stream ?? "").split("\n")) {
+    let m = /^\s*RUN\s+(.+?)\s+—/.exec(line);
+    if (m) {
+      if (!announced.includes(m[1])) announced.push(m[1]);
+      continue;
+    }
+    m = /^\s*(PASS|FAIL|SKIP)\s+(.+?)\s+—/.exec(line);
+    if (m) {
+      outcomes.set(canon(m[2]), m[1] === "PASS" ? "pass" : m[1] === "FAIL" ? "fail" : "skipped");
+      continue;
+    }
+    m = /^\s*contract group:\s*(PASS|FAIL)\s+—/.exec(line);
+    if (m) {
+      outcomes.set(canon("contract group"), m[1] === "PASS" ? "pass" : "fail");
+      continue;
+    }
+    m = /^domains:\s*(.+?)\s+progressing\s+—\s+(\d+)s elapsed/.exec(line);
+    if (m) marks.set(canon(m[1]), Number(m[2]));
+  }
+  return announced.map((name) => {
+    const outcome = outcomes.get(name);
+    const mark = marks.get(name);
+    const state = outcome
+      ? (outcome === "pass" ? "finished — PASS" : outcome === "fail" ? "finished — FAIL" : "did not run (skipped)")
+      : "still running at the kill";
+    const markSuffix = Number.isFinite(mark)
+      ? ` — last progress mark ${mark}s elapsed`
+      : outcome
+        ? ""
+        : " — no progress mark yet";
+    return { name, cell: `${state}${markSuffix}` };
+  });
+}
+
+export function domainStatusTable(stream) {
+  const header = "Where each domain stood when the verify run was killed:";
+  const rows = domainStatusRows(stream);
+  if (rows.length === 0) {
+    return `${header}\n    (the captured output carries no domains-runner lines — the kill landed before the domains runner announced any domain)`;
+  }
+  const width = Math.max(...rows.map((r) => r.name.length));
+  return `${header}\n${rows.map((r) => `    ${r.name.padEnd(width)}  ${r.cell}`).join("\n")}`;
+}
+
 export function defaultShapeGate() {
   return {
     argv: ["bash", ".github/scripts/verify-local.sh", "--only", "health", "--strict"],
@@ -482,7 +535,7 @@ function manifestRequires(root) {
   return out;
 }
 
-function keepGateLog({ root, wt, logPath, refusal }) {
+function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
   if (!refusal) return refusal;
   let kept = null;
   let text = "";
@@ -499,7 +552,13 @@ function keepGateLog({ root, wt, logPath, refusal }) {
   refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} — the throwaway worktree that produced it is already removed.`;
   const reds = failingTestsFrom(text);
   if (reds.length > 0) refusal.reds = reds;
-  const domains = keepDomainLogs({ root, wt, stamp: logPath.split("/").pop().replace(/\.log$/, "") });
+  const durable = verifyLog ? existsSync(dirname(verifyLog)) : false;
+  if (durable) {
+    refusal.repair =
+      `${refusal.repair}\nEvery domain's own TAP log — passing domains included — is kept under .sandcastle/logs/${basename(dirname(verifyLog))}/ ` +
+      `(${basename(verifyLog)} there is the domains runner's merged TAP stream).`;
+  }
+  const domains = durable ? null : keepDomainLogs({ root, wt, stamp: logPath.split("/").pop().replace(/\.log$/, "") });
   if (domains) {
     refusal.repair = `${refusal.repair}\nEvery domain suite's own TAP log is kept under .sandcastle/logs/${domains}/ — the failing domain's per-test assertion text (the per-test assertion, the error, the timing) lives there, not in the captured tail above.`;
   }
@@ -558,18 +617,21 @@ async function installMergedDeps({ wt, root, gate, logPath }) {
   return installManifestRequires({ wt, root, gate, logPath });
 }
 
-async function runMergedSuite({ wt, gate, logPath }) {
-  const test = await runBounded(wt, gate.testArgv, gate.timeoutSecs, logPath, { ...process.env, CI: "true" });
+async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
+  const env = { ...process.env, CI: "true" };
+  if (verifyLog) env.VERIFY_LOG = verifyLog;
+  const test = await runBounded(wt, gate.testArgv, gate.timeoutSecs, logPath, env);
   if (test.status === 0) return null;
   if (!test.timedOut) {
     const gap = hostToolGap(readGateLog(logPath));
     if (gap) return hostToolGapRefusal({ gap, logPath });
   }
+  const table = test.timedOut ? `\n${domainStatusTable(readGateLog(logPath))}` : "";
   return {
     kind: "suite",
     repair:
       test.timedOut
-        ? `the whole-tree gate's verify run (CI=true npm run verify -- --all --strict) exceeded the hard ${gate.timeoutSecs}s bound (AFK_TEST_TIMEOUT_SECS) and was killed — no unverified tree ever lands; the captured partial output is below. Raise AFK_TEST_TIMEOUT_SECS only if the whole-tree run is legitimately slow, never to wave the gate.`
+        ? `the whole-tree gate's verify run (CI=true npm run verify -- --all --strict) exceeded the hard ${gate.timeoutSecs}s bound (AFK_TEST_TIMEOUT_SECS) and was killed — no unverified tree ever lands; the captured partial output is below. Raise AFK_TEST_TIMEOUT_SECS only if the whole-tree run is legitimately slow, never to wave the gate.${table}`
         : "the whole-tree gate's verify run (CI=true npm run verify -- --all --strict) failed in the throwaway worktree — no unverified tree ever lands; the captured output is below. Residual: a repair session (merge main INTO the staging branch, or rebase the staging branch onto main — the gate green either way).",
     mergeErr: tailOf(logPath),
     detail: `whole-tree gate ${test.timedOut ? "timed out" : "failed"}: ${test.error ?? ""}`.trim(),
@@ -859,15 +921,19 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
   const wtBase = `afk-reconcile-${process.pid}-${Date.now().toString(36)}`;
   const wt = join(root, "tmp", wtBase);
   const logPath = join(root, "tmp", `${wtBase}.log`);
+  const verifyLog = join(root, ".sandcastle", "logs", `gate-${wtBase}`, "verify-local.log");
   try {
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: "" });
     if (added.refusal) return added.refusal;
     out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
     const installed = await installMergedDeps({ wt, root, gate, logPath });
-    if (installed) return keepGateLog({ root, wt, logPath, refusal: installed });
-    const suite = await runMergedSuite({ wt, gate, logPath });
-    if (suite) return keepGateLog({ root, wt, logPath, refusal: suite });
+    if (installed) return keepGateLog({ root, wt, logPath, refusal: installed, verifyLog });
+    const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
+    if (suite) return keepGateLog({ root, wt, logPath, refusal: suite, verifyLog });
     recordPassBestEffort({ root, keys, out });
+    try {
+      rmSync(dirname(verifyLog), { recursive: true, force: true });
+    } catch {}
     return null;
   } finally {
     git(["worktree", "remove", "--force", wt], root);

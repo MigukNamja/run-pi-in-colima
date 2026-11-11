@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
@@ -1367,6 +1367,101 @@ test("#541 a whole-tree gate that wedges past its hard bound is killed — a ref
     assert.match(stderr, /AFK_TEST_TIMEOUT_SECS/);
     assert.equal(h.rev("main"), mainBefore, "nothing published");
     assert.ok(h.rev(BRANCH), "the staging branch survives the timeout refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#558 a timed-out whole-tree gate names where every domain stood and keeps the evidence reachable", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const tip = h.rev(BRANCH);
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: [
+        "sh",
+        "-c",
+        [
+          "echo '   RUN  host — every domain (--all)'",
+          "echo '   RUN  afk-run — every domain (--all)'",
+          "echo '   RUN  comment-gate — every domain (--all)'",
+          "echo '   RUN  contract group — 10 always-run cross-domain pins'",
+          "echo '   PASS host — node --test test/'",
+          "echo '   FAIL afk-run — node --test afk-run/test/ exited 1'",
+          "echo 'domains: contract group progressing — 15s elapsed, 2048 B captured since the previous line'",
+          "echo '   PASS comment-gate — node --test comment-gate/test/'",
+          "mkdir -p \"$(dirname \"$VERIFY_LOG\")\" && printf '%s\\n' '# contract: node --test test/afkslice.test.mjs' > \"$VERIFY_LOG\"",
+          "sleep 30",
+        ].join("; "),
+      ],
+      timeoutSecs: 1,
+    };
+    const t0 = Date.now();
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    const took = Date.now() - t0;
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.ok(took < 20000, `the bound must actually fire (took ${took}ms)`);
+    assert.match(stderr, /exceeded the hard 1s bound/);
+    assert.match(stderr, /AFK_TEST_TIMEOUT_SECS/);
+    assert.match(stderr, /^ {4}Where each domain stood when the verify run was killed:$/m);
+    assert.match(stderr, /^ {8}host\s+finished — PASS$/m);
+    assert.match(stderr, /^ {8}afk-run\s+finished — FAIL$/m);
+    assert.match(stderr, /^ {8}comment-gate\s+finished — PASS$/m);
+    assert.match(stderr, /^ {8}contract group\s+still running at the kill — last progress mark 15s elapsed$/m, `the unfinished domain is named with its last mark:\n${stderr}`);
+    const kept = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+\.log)/);
+    assert.ok(kept, `the refusal names the kept captured log:\n${stderr}`);
+    assert.ok(existsSync(join(h.dir, ".sandcastle", "logs", kept[1])), "the captured gate log still exists at assertion time");
+    const durable = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+)\/ \(verify-local\.log/);
+    assert.ok(durable, `the refusal names the durable per-domain TAP directory:\n${stderr}`);
+    assert.ok(existsSync(join(h.dir, ".sandcastle", "logs", durable[1], "verify-local.log")), "the durable TAP directory and its merged stream still exist at assertion time");
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the timeout refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#558 a green whole-tree gate leaves no gate-evidence directory behind — the pass record alone survives", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: [
+        "sh",
+        "-c",
+        `mkdir -p "$(dirname "$VERIFY_LOG")" && printf '%s\\n' '# host: ok' > "$VERIFY_LOG"`,
+      ],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
+    assert.equal(rec.tip, tip, "the pass record is written as before");
+    const leftovers = h.sh("ls -A .sandcastle/logs 2>/dev/null || true").stdout.trim();
+    assert.equal(leftovers, "", `no gate-evidence directory survives a green run:\n${leftovers}`);
+    const tmp = h.sh("ls -A tmp 2>/dev/null | wc -l").stdout.trim();
+    assert.equal(tmp, "0", "the throwaway worktree and its log are removed as before");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#558 the timeout table falls back honestly when the kill landed before the domains runner announced anything", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sleep", "30"], timeoutSecs: 2 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "suite");
+    assert.match(stderr, /the captured output carries no domains-runner lines — the kill landed before the domains runner announced any domain/);
+    assert.doesNotMatch(stderr, /still running at the kill/);
   } finally {
     h.cleanup();
   }
