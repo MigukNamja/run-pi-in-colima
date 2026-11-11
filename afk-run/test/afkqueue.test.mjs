@@ -184,7 +184,7 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, run, agent, maxTickets, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, outC = collector(), errC = collector(), env, hooks } = {}) {
+async function runQ(h, { gh, run, agent, maxTickets, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, outC = collector(), errC = collector(), env, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
   const prevBase = process.env.AFKREPORT_BASE;
@@ -196,6 +196,9 @@ async function runQ(h, { gh, run, agent, maxTickets, suiteGate = greenGate, shap
       agent: agent ?? agentSession(HEALTHY_SESSION),
       gh,
       ...(maxTickets !== undefined ? { maxTickets } : {}),
+      ...(sessionRetries !== undefined ? { sessionRetries } : {}),
+      retryBackoffMs,
+      ...(sleep !== undefined ? { sleep } : {}),
       ...(suiteGate !== undefined ? { suiteGate } : {}),
       ...(shapeGate ? { shapeGate } : {}),
       ...(deepGate ? { deepGate } : {}),
@@ -386,7 +389,7 @@ test("#260 absorb: one attempt — an absorb session that still refuses stops th
     const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(out, /stop: absorb failed/, "the absorb that still refuses stops the invocation");
+    assert.match(out, /stop: sync refused \(non-ff\)/, "the absorb that still refuses stops the invocation once the queue drains");
     assert.match(out, /stranded 1 · bug #400 filed/, "the exit hook files the merge-blocked bug — never a silent strand");
     assert.match(err, /the gated reconcile found a conflict/);
     assert.equal(gh.creates.length, 1, "exactly one merge-blocked bug");
@@ -626,7 +629,7 @@ test("#300 escalation: a second genuine failure — the absorb that still refuse
     const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(out, /stop: absorb failed/);
+    assert.match(out, /stop: sync refused \(non-ff\)/);
     assert.match(err, /two consecutive failed repair attempts on the merge-blocked bug \(#420\)/);
     const relabel = gh.edits.find((e) => e.number === 420 && e.addLabel === "ready-for-human");
     assert.ok(relabel, "the second genuine failure relabels the bug");
@@ -750,25 +753,25 @@ test("#418 escalation in the sweep: the threshold is crossed at startup before a
   }
 });
 
-test("#300 empty repair: a repair session that produces no commits is a failed attempt, not a skip", async () => {
+test("#300 empty repair: the landing is retried without a session and a drained queue still ends normally", async () => {
   const h = fixture();
   try {
     const orphan = "cd".repeat(20);
     const gh = fakeGh({
-      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${orphan} -->\\nrefs: #300\\nrepair attempts failed: 1`, labels: ["ready-for-agent"] }],
+      issues: [{ number: 500, title: "AFK cannot merge afk/staging to main — suite", body: `<!-- afk:merge-blocked tip=${orphan} -->\nrefs: #300\nrepair attempts failed: 1`, labels: ["ready-for-agent"] }],
       blocked: { 500: 1 },
     });
     const prompts = [];
     const run = fakeRun(h, [() => {}], prompts);
     const { r, out, err } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 1, "a repair that produces nothing is a failed attempt, not a natural end");
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(out, /failed 1 · stop: repair failed — the session produced no commits/);
+    assert.equal(r.exitCode, 0, "an empty repair re-runs the landing, finds nothing, and the drained queue ends the invocation");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 0 });
+    assert.match(out, /stop: no unblocked, untried ticket/);
     assert.doesNotMatch(out, /skipped 1/);
     assert.match(prompts[0], /repair session/);
     assert.match(prompts[0], /bug #500/);
-    assert.match(err, /running ONE repair session/);
-    assert.equal(gh.comments.length, 0, "nothing is stranded at the stop — the open bug is not updated");
+    assert.match(err, /the repair session produced no commits — the landing is retried without a session/);
+    assert.equal(gh.comments.length, 0, "nothing is stranded — the open bug is not updated");
     assert.equal(gh.edits.length, 0);
     assert.equal(gh.closes.length, 0);
   } finally {
@@ -776,20 +779,22 @@ test("#300 empty repair: a repair session that produces no commits is a failed a
   }
 });
 
-test("#300 empty absorb: an absorb session that produces no commits fails the invocation instead of counting a skip", async () => {
+test("#300 empty absorb: the landing is retried without a session and the queue moves on to the next ticket", async () => {
   const h = fixture();
   try {
-    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\\n");
-    h.commitFixed("main", "main moved after the refusal", "main\\n");
+    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\n");
+    h.commitFixed("main", "main moved after the refusal", "main\n");
     const gh = fakeGh({ issues: [{ number: 300, title: "the strand's ticket" }] });
     const prompts = [];
-    const run = fakeRun(h, [() => h.git(["branch", "-f", BRANCH, "main"])], prompts);
-    const { r, out } = await runQ(h, { gh, run, suiteGate: greenGate });
-    assert.equal(r.exitCode, 1);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(out, /failed 1 · stop: absorb failed — the session produced no commits/);
-    assert.doesNotMatch(out, /skipped 1/);
+    const run = fakeRun(h, [() => h.git(["branch", "-f", BRANCH, "main"]), () => h.commitStaging("#300: the ticket work")], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: greenGate });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "an empty absorb is not a failure — the next ticket lands");
+    assert.match(prompts[0], /absorb session/);
+    assert.match(prompts[1], /Ticket #300/, "the queue picks the next ticket after the retried landing");
+    assert.deepEqual(gh.closes.map((c) => c.number), [300]);
     assert.equal(gh.creates.length, 0, "nothing is stranded — no bug is filed");
+    assert.doesNotMatch(out, /skipped 1/);
   } finally {
     h.cleanup();
   }
@@ -980,15 +985,15 @@ test("#260 closure: a tracker state query that fails leaves the issue open with 
 });
 
 
-test("#260 guard: an errored final turn still syncs and closes what landed, then exits 1 with the branch preserved", async () => {
+test("#260 guard: an errored final turn still syncs and closes what landed, then the queue ends normally", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
     const run = fakeRun(h, [() => h.commitStaging("#260: work done before the model died")], [],
       { iterations: [{ sessionId: "s1" }] });
     const { r, err } = await runQ(h, { gh, run, agent: agentSession(ERRORED_SESSION) });
-    assert.equal(r.exitCode, 1);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.equal(r.exitCode, 0, "the work landed, so the errored turn is not the invocation's failure");
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
     assert.match(err, /final model turn errored \(model exploded\)/);
     assert.equal(h.rev("main"), h.rev("HEAD"), "the landed work still syncs (the guard is deferred until after the sync)");
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "close-implies-merged holds even for an errored turn");
@@ -1012,7 +1017,7 @@ test("#260 guard: a healthy session is never flagged (the guard must not break a
 });
 
 
-test("#260 rejected run: run() rejecting after a successful run reconciles the commits and closes the landed ticket, then exits 1", async () => {
+test("#260 rejected run: run() rejecting after a successful run reconciles the commits and closes the landed ticket", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
@@ -1021,9 +1026,10 @@ test("#260 rejected run: run() rejecting after a successful run reconciles the c
       throw new Error("release failed after a successful run (upstream #1048)");
     };
     const { r, err } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 1);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.equal(r.exitCode, 0, "the commits landed, so the rejection does not end the invocation as a failure");
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
     assert.match(err, /AFK run rejected: release failed/);
+    assert.match(err, /landed anyway, so the queue moves on/);
     assert.equal(h.rev("main"), h.rev("HEAD"), "the staging branch's commits were reconciled onto main");
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the landed work is closed — close-implies-merged");
     assert.notEqual(h.rev(BRANCH), null, "the reconcile path never deletes the branch");
@@ -1261,7 +1267,7 @@ test("#356 wiring: main.mts mounts the outbox and the queue loop owns the postin
   assert.match(queue, /await gh\(\[\"issue\", \"comment\", String\(number\), \"--body\", note\]\)/, "the launcher posts the note host-side");
 });
 
-test("#483 a rejected session with nothing on staging still fails the invocation through the cleanup path", async () => {
+test("#483 a rejected session with nothing on staging retries the ticket, then trips the no-progress breaker", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
@@ -1272,7 +1278,8 @@ test("#483 a rejected session with nothing on staging still fails the invocation
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 }, "the cleanup path counts the rejection as failed");
     assert.match(err, /AFK run rejected: session exploded/);
-    assert.match(out, /stop: run rejected/);
+    assert.match(err, /retrying the same ticket \(attempt 2 of 3\)/);
+    assert.match(out, /stop: 3 sessions in a row made no progress/);
     assert.doesNotMatch(err, /merge-blocked bug/, "nothing is stranded, so nothing is filed");
   } finally {
     h.cleanup();
@@ -1760,6 +1767,127 @@ test("#542 a red deep gate at the boundary refuses the landing: the run is not s
     const bug = gh.creates.find((c) => /merge/i.test(c.title ?? ""));
     assert.ok(bug, "the stranded commits file the merge-blocked bug");
     assert.ok((bug.labels ?? []).includes("ready-for-agent"), "the deep refusal's bug is ready-for-agent — the next session repairs it");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#579 a ticket session that fails once is retried and the queue keeps landing", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 500, title: "a" }, { number: 501, title: "b" }] });
+    const prompts = [];
+    let call = 0;
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      call++;
+      if (call === 1) throw new Error("docker release failed (upstream #1048)");
+      if (call === 2) h.commitStaging("#500: work");
+      if (call === 3) h.commitStaging("#501: work");
+      return { iterations: [{ sessionId: `s${call}` }] };
+    };
+    const { r, err } = await runQ(h, { gh, run, sessionRetries: 2 });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "a retried ticket lands and the next one lands too");
+    assert.match(err, /AFK run rejected: docker release failed/);
+    assert.match(err, /retrying the same ticket \(attempt 2 of 3\)/);
+    assert.equal(prompts.length, 3);
+    assert.match(prompts[1], /Ticket #500/, "the retry re-serves the same ticket, not the next one");
+    assert.deepEqual(gh.closes.map((c) => c.number), [500, 501]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#579 a ticket whose retries are exhausted is skipped and the next ticket still lands", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 500, title: "a" }, { number: 501, title: "b" }] });
+    const prompts = [];
+    let call = 0;
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      call++;
+      if (call <= 2) throw new Error("the model gateway is down");
+      h.commitStaging("#501: work");
+      return { iterations: [{ sessionId: `s${call}` }] };
+    };
+    const { r, out, err } = await runQ(h, { gh, run, sessionRetries: 1 });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 1 }, "the skipped ticket is the one failure; the next ticket lands");
+    assert.match(err, /retrying the same ticket \(attempt 2 of 2\)/);
+    assert.match(err, /#500 — it stays open; the queue moves on/);
+    assert.match(out, /stop: no unblocked, untried ticket/);
+    assert.deepEqual(gh.closes.map((c) => c.number), [501], "the failed ticket stays open; the landed one closes");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#579 a gate refusal no longer ends the invocation while tickets remain", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 500, title: "a" }, { number: 501, title: "b" }] });
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["false"], timeoutSecs: 5 };
+    const prompts = [];
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      const call = prompts.length;
+      if (call === 1) h.commitStaging("#500: work");
+      if (call === 2) gate.testArgv = ["true"];
+      if (call === 3) h.commitStaging("#501: work");
+      return { iterations: [{ sessionId: `s${call}` }] };
+    };
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: gate });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(prompts.length, 3, "the repair session ran, the landing was retried, then the queue picked the next ticket");
+    assert.match(prompts[1], /repair session/, "the red gate spends exactly one repair session");
+    assert.match(prompts[2], /Ticket #501/, "the queue keeps moving after the gate refusal");
+    assert.deepEqual(gh.closes.map((c) => c.number).sort(), [500, 501], "both tickets' work landed and both are closed");
+    assert.match(out, /stop: no unblocked, untried ticket/, "the invocation ends when the queue drains, not at the first refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#579 three consecutive refusals stop the invocation with the strand preserved", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 500, title: "a" }, { number: 501, title: "b" }, { number: 502, title: "c" }, { number: 503, title: "d" }] });
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["false"], timeoutSecs: 5 };
+    const prompts = [];
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      const call = prompts.length;
+      if (call !== 2) h.commitStaging(`#${500 + call - (call > 2 ? 1 : 0)}: work`);
+      return { iterations: [{ sessionId: `s${call}` }] };
+    };
+    const { r, out } = await runQ(h, { gh, run, suiteGate: gate });
+    assert.equal(r.exitCode, 1, "the third consecutive refusal ends the invocation");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 3 });
+    assert.equal(prompts.length, 4, "one repair session, then three refused boundary attempts");
+    assert.match(out, /stop: sync refused \(suite\)/);
+    assert.match(out, /stranded 3/, "every session's commits are preserved on the staging branch");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#579 the retry waits the configured backoff", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 500, title: "a" }] });
+    const slept = [];
+    let call = 0;
+    const run = async () => {
+      call++;
+      if (call === 1) throw new Error("transient");
+      h.commitStaging("#500: work");
+      return { iterations: [{ sessionId: `s${call}` }] };
+    };
+    const { r } = await runQ(h, { gh, run, retryBackoffMs: 250, sleep: async (ms) => slept.push(ms) });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(slept, [250], "one retry waits exactly the configured backoff");
   } finally {
     h.cleanup();
   }

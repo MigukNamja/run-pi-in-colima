@@ -5,7 +5,11 @@ import { join, resolve } from "node:path";
 import { defaultDeepGate, endOfRunSync, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
-const DEFAULT_MAX_TICKETS = 10;
+const DEFAULT_MAX_TICKETS = 0;
+const DEFAULT_SESSION_RETRIES = 2;
+const MAX_CONSECUTIVE_FAILURES = 3;
+const MAX_CONSECUTIVE_REFUSALS = 3;
+const DEFAULT_RETRY_BACKOFF_MS = 2000;
 const SUBJECT_SCAN_LIMIT = 500;
 const MERGE_BLOCKED_TAG = "afk:merge-blocked";
 const OUTBOX_FILE = (number) => `${number}.md`;
@@ -456,7 +460,7 @@ export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null 
   const landedSet = landed ?? landedIssueNumbers(repoRoot);
   let filtered = 0;
   for (const issue of open) {
-    if (tried.has(issue.number) || landedSet.has(issue.number)) {
+    if (tried.has(issue.number) || landedSet.has(issue.number) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE)) {
       filtered++;
       continue;
     }
@@ -603,6 +607,11 @@ function parseMaxTickets(v) {
   return /^\d+$/.test(s) ? Number.parseInt(s, 10) : DEFAULT_MAX_TICKETS;
 }
 
+function parseNonNegative(v, fallback) {
+  const s = String(v ?? "").trim();
+  return /^\d+$/.test(s) ? Number.parseInt(s, 10) : fallback;
+}
+
 function summaryLine(summary, stopReason, strandedPiece = "") {
   return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece} · stop: ${stopReason}`;
 }
@@ -625,6 +634,12 @@ function loopState() {
     lastRefusal: null,
     repairFailures: 0,
     startupStop: null,
+    retryAction: null,
+    retryAttempts: 0,
+    resyncPending: false,
+    consecutiveFailures: 0,
+    consecutiveRefusals: 0,
+    refusalStopReason: null,
   };
 }
 
@@ -710,13 +725,32 @@ function repairResumeAction(state) {
   if (!state.repairPending) return null;
   state.repairPending = false;
   state.repairBugNumber = null;
+  state.retryAttempts = 0;
   return { mode: "repair", pick: null, repairBug: null };
+}
+
+function retryAction(state) {
+  if (!state.retryAction) return null;
+  const a = state.retryAction;
+  state.retryAction = null;
+  return a;
+}
+
+function resyncAction(state) {
+  if (!state.resyncPending) return null;
+  state.resyncPending = false;
+  return { mode: "resync", pick: null, repairBug: null };
 }
 
 function absorbAction(state) {
   if (!state.pendingAbsorb) return null;
   if (state.absorbUsed) {
-    return { mode: "stop", stopReason: "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", exitCode: 1 };
+    state.pendingAbsorb = false;
+    state.retryAttempts = 0;
+    state.consecutiveFailures++;
+    state.consecutiveRefusals++;
+    state.refusalStopReason = "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above";
+    return refusalStop(state) ?? null;
   }
   state.absorbUsed = true;
   return { mode: "absorb", pick: null, repairBug: null };
@@ -739,13 +773,15 @@ async function pickOrStop({ gh, root, state, errOut }) {
 }
 
 async function drainedQueueAction({ state, gh, pick, errOut }) {
+  if (state.consecutiveRefusals > 0) return { mode: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
   const repairBug = state.repairExtraUsed ? null : await drainedQueueRepair({ state, gh, errOut });
   if (repairBug) return { mode: "repair", pick: null, repairBug };
   return { mode: "stop", stopReason: pick.reason, exitCode: 0 };
 }
 
 async function nextAction({ state, maxTickets, gh, root, errOut }) {
-  const early = repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
+  const early =
+    retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
   if (early) return early;
   const { pick, action } = await pickOrStop({ gh, root, state, errOut });
   if (action) return action;
@@ -763,52 +799,140 @@ function composePrompt({ mode, pick, repairBugNumber, lastRefusal, recent, templ
   return buildTicketPrompt({ issue: pick.issue, recentCommits: recent }) + "\n\n" + template;
 }
 
-async function cleanupStop({ mode, state, summary, syncArgs, stopReason, detail, errOut }) {
-  state.lastRefusal = { kind: "unknown", detail };
-  const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
-  if (cleanup.outcome === "refused" && mode !== "ticket") state.repairFailures++;
-  summary.failed++;
-  return { next: "stop", stopReason, exitCode: 1 };
+function progressReset(state) {
+  state.consecutiveFailures = 0;
+  state.consecutiveRefusals = 0;
+  state.refusalStopReason = null;
+  state.retryAction = null;
+  state.retryAttempts = 0;
 }
 
-async function guardRun({ rejected, runResult, mode, postNote, agent, root, state, summary, syncArgs, errOut }) {
+function noProgressStop(state, why) {
+  return {
+    next: "stop",
+    stopReason: `${MAX_CONSECUTIVE_FAILURES} sessions in a row made no progress — ${why}`,
+    exitCode: 1,
+  };
+}
+
+function refusalStop(state) {
+  if (state.consecutiveRefusals >= MAX_CONSECUTIVE_REFUSALS) {
+    return { next: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
+  }
+  if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+    return noProgressStop(state, "the boundary cannot land the work");
+  }
+  return null;
+}
+
+async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail }) {
+  state.lastRefusal = { kind: "unknown", detail };
+  const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
+  if (cleanup.outcome === "refused") {
+    if (mode !== "ticket") state.repairFailures++;
+    summary.failed++;
+    return {
+      next: "stop",
+      stopReason: `sync refused (${cleanup.kind ?? "unknown"}) — the failed session's committed work could not land; the repair guide is above`,
+      exitCode: 1,
+    };
+  }
+  if (cleanup.outcome === "synced") {
+    summary.landed++;
+    progressReset(state);
+    errOut.write(`AFK queue: ${stopReason} — the work the session did commit landed anyway, so the queue moves on.\n`);
+    return { next: "continue" };
+  }
+  return { next: "unlanded" };
+}
+
+async function failedSessionOutcome({
+  action,
+  state,
+  summary,
+  syncArgs,
+  errOut,
+  stopReason,
+  detail,
+  sessionRetries,
+  retryBackoffMs,
+  sleep,
+}) {
+  const landed = await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail });
+  if (landed.next !== "unlanded") return landed;
+  state.consecutiveFailures++;
+  if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+    summary.failed++;
+    return noProgressStop(state, "the environment cannot run a session");
+  }
+  if (action.mode === "ticket" && state.retryAttempts < sessionRetries) {
+    state.retryAttempts++;
+    state.retryAction = action;
+    if (retryBackoffMs > 0) await sleep(retryBackoffMs);
+    errOut.write(
+      `AFK queue: ${stopReason} on #${action.pick.issue.number} — retrying the same ticket (attempt ${state.retryAttempts + 1} of ${sessionRetries + 1}).\n`,
+    );
+    return { next: "continue" };
+  }
+  state.retryAttempts = 0;
+  summary.failed++;
+  if (action.mode === "ticket") {
+    errOut.write(`AFK queue: ${stopReason} on #${action.pick.issue.number} — it stays open; the queue moves on.\n`);
+    return { next: "continue" };
+  }
+  state.resyncPending = true;
+  errOut.write(`AFK queue: ${stopReason} — the landing is retried without a session before the queue moves on.\n`);
+  return { next: "continue" };
+}
+
+async function guardRun({ rejected, runResult, mode, postNote, agent, root, state, summary, errOut }) {
   if (rejected) {
     errOut.write(`AFK run rejected: ${rejected?.message ?? rejected}\n`);
-    return await cleanupStop({ mode, state, summary, syncArgs, stopReason: "run rejected", detail: `run rejected: ${rejected?.message ?? rejected}`, errOut });
+    return { next: "failed", stopReason: "run rejected", detail: `run rejected: ${rejected?.message ?? rejected}` };
   }
   if (postNote) await postNote();
   const turnError = await finalTurnError(agent, root, runResult);
   if (turnError) {
-    errOut.write(`AFK guard: final model turn errored (${turnError}) — exiting 1 after the sync (see #17/#18).\n`);
-    return await cleanupStop({ mode, state, summary, syncArgs, stopReason: "errored final turn", detail: `final model turn errored: ${turnError}`, errOut });
+    errOut.write(`AFK guard: final model turn errored (${turnError}) — syncing what landed before the ticket's fate is decided.\n`);
+    return { next: "failed", stopReason: "errored final turn", detail: `final model turn errored: ${turnError}` };
   }
   const aheadCount = stagingCommitsAfterSession(root);
   if (aheadCount === null || aheadCount === "0") {
     if (mode !== "ticket") {
       state.repairFailures++;
-      summary.failed++;
-      return { next: "stop", stopReason: `${mode} failed — the session produced no commits`, exitCode: 1 };
+      state.resyncPending = true;
+      errOut.write(
+        `AFK queue: the ${mode} session produced no commits — the landing is retried without a session before the queue moves on.\n`,
+      );
+      return { next: "continue" };
     }
-    summary.skipped++;
-    state.pendingAbsorb = false;
+    summarySkip(state, summary);
     return { next: "continue" };
   }
   return { next: "sync" };
 }
 
-function syncedOutcome({ mode, state, summary }) {
+function summarySkip(state, summary) {
+  summary.skipped++;
+  state.pendingAbsorb = false;
+  state.consecutiveFailures = 0;
+  state.retryAttempts = 0;
+}
+
+function syncedOutcome({ sync, mode, state, summary }) {
   if (mode === "absorb") summary.absorbed++;
-  else summary.landed++;
+  else if ((sync?.commits ?? 1) > 0) summary.landed++;
+  progressReset(state);
   state.pendingAbsorb = false;
   return { next: "continue" };
 }
 
-function nothingToSyncOutcome(summary) {
-  summary.skipped++;
+function nothingToSyncOutcome({ mode, summary }) {
+  if (mode !== "resync") summary.skipped++;
   return { next: "continue" };
 }
 
-function nonFfOutcome({ mode, state, summary, errOut }) {
+function nonFfOutcome({ sync, mode, state, summary, errOut }) {
   if (mode !== "absorb" && !state.pendingAbsorb) {
     if (mode === "repair") state.repairFailures++;
     state.pendingAbsorb = true;
@@ -817,9 +941,7 @@ function nonFfOutcome({ mode, state, summary, errOut }) {
     );
     return { next: "continue" };
   }
-  if (mode !== "ticket") state.repairFailures++;
-  summary.failed++;
-  return { next: "stop", stopReason: "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above", exitCode: 1 };
+  return refusedOutcome({ sync, mode, state, summary });
 }
 
 function repairOutcome({ sync, mode, state, errOut }) {
@@ -835,14 +957,19 @@ function repairOutcome({ sync, mode, state, errOut }) {
 function refusedOutcome({ sync, mode, state, summary }) {
   if (mode !== "ticket") state.repairFailures++;
   summary.failed++;
-  return { next: "stop", stopReason: `sync refused (${sync.kind ?? "unknown"}) — this session's commits are safe on ${STAGING_BRANCH}; the repair guide is above`, exitCode: 1 };
+  state.consecutiveFailures++;
+  state.consecutiveRefusals++;
+  state.pendingAbsorb = false;
+  state.retryAttempts = 0;
+  state.refusalStopReason = `sync refused (${sync.kind ?? "unknown"}) — this session's commits are safe on ${STAGING_BRANCH}; the repair guide is above`;
+  return refusalStop(state) ?? { next: "continue" };
 }
 
 async function applySyncOutcome({ sync, mode, state, summary, errOut }) {
-  if (sync.outcome === "synced") return syncedOutcome({ mode, state, summary });
-  if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome(summary);
+  if (sync.outcome === "synced") return syncedOutcome({ sync, mode, state, summary });
+  if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
   state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
-  if (sync.kind === "non-ff") return nonFfOutcome({ mode, state, summary, errOut });
+  if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
   if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) return repairOutcome({ sync, mode, state, errOut });
   return refusedOutcome({ sync, mode, state, summary });
 }
@@ -952,6 +1079,61 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   return { runResult, rejected };
 }
 
+async function runAction({ action, state, summary, turn }) {
+  const { root, syncArgs, errOut, out, outboxDir } = turn;
+  if (action.mode === "resync") {
+    const sync = await boundaryAfterSession(syncArgs);
+    return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut });
+  }
+  const prompt = composePrompt({
+    mode: action.mode,
+    pick: action.pick,
+    repairBugNumber: state.repairBugNumber,
+    lastRefusal: state.lastRefusal,
+    recent: strandedCommitsSinceLastBoundary(root),
+    template: turn.promptTemplate,
+  });
+  const { runResult, rejected } = await runSession({
+    run: turn.run,
+    agent: turn.agent,
+    sandbox: turn.sandbox,
+    maxIterations: turn.maxIterations,
+    env: turn.env,
+    prompt,
+    hooks: turn.hooks,
+  });
+  out.write(`${setupStatusLine(outboxDir)}\n`);
+  const guard = await guardRun({
+    rejected,
+    runResult,
+    mode: action.mode,
+    postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
+    agent: turn.agent,
+    root,
+    state,
+    summary,
+    errOut,
+  });
+  if (guard.next === "failed") {
+    return await failedSessionOutcome({
+      action,
+      state,
+      summary,
+      syncArgs,
+      errOut,
+      stopReason: guard.stopReason,
+      detail: guard.detail,
+      sessionRetries: turn.sessionRetries,
+      retryBackoffMs: turn.retryBackoffMs,
+      sleep: turn.sleep,
+    });
+  }
+  if (guard.next === "continue") return guard;
+  state.boundaryVia = boundaryViaFor(action.mode);
+  const sync = await boundaryAfterSession(syncArgs);
+  return await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut });
+}
+
 export async function runQueue({
   repoRoot = resolve(import.meta.dirname, ".."),
   run,
@@ -964,6 +1146,9 @@ export async function runQueue({
   gh = null,
   ghBin = "gh",
   maxTickets = parseMaxTickets(process.env.AFK_MAX_TICKETS),
+  sessionRetries = parseNonNegative(process.env.AFK_SESSION_RETRIES, DEFAULT_SESSION_RETRIES),
+  retryBackoffMs = parseNonNegative(process.env.AFK_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS),
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   outboxDir = join(resolve(repoRoot), ".sandcastle", "outbox"),
   promptFileFallback = FALLBACK_BODY,
   suiteGate = null,
@@ -1001,43 +1186,15 @@ export async function runQueue({
 
   const promptTemplate = templateBody(root, promptFileFallback);
 
+  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep };
+
   try {
     while (true) {
       const action = await nextAction({ state, maxTickets, gh: ghFn, root, errOut });
       if (action.mode === "stop") return stop(action.stopReason, action.exitCode);
       clearOutboxFor(action, outboxDir);
       clearSetupStatus(outboxDir);
-      const recent = strandedCommitsSinceLastBoundary(root);
-      const prompt = composePrompt({
-        mode: action.mode,
-        pick: action.pick,
-        repairBugNumber: state.repairBugNumber,
-        lastRefusal: state.lastRefusal,
-        recent,
-        template: promptTemplate,
-      });
-
-      const { runResult, rejected } = await runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks });
-      out.write(`${setupStatusLine(outboxDir)}\n`);
-
-      const guard = await guardRun({
-        rejected,
-        runResult,
-        mode: action.mode,
-        postNote: postNoteFor({ action, ghFn, outboxDir, errOut }),
-        agent,
-        root,
-        state,
-        summary,
-        syncArgs,
-        errOut,
-      });
-      if (guard.next === "stop") return stop(guard.stopReason, guard.exitCode);
-      if (guard.next === "continue") continue;
-
-      state.boundaryVia = boundaryViaFor(action.mode);
-      const sync = await boundaryAfterSession(syncArgs);
-      const outcome = await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut });
+      const outcome = await runAction({ action, state, summary, turn });
       if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
     }
   } catch (e) {
