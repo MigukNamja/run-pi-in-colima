@@ -310,6 +310,47 @@ function gateProgressLine({ branch, hostBranch, gate }) {
   );
 }
 
+export const LANDING_GATES = [
+  {
+    id: "shape",
+    option: "shapeGate",
+    phase: "pre-ff",
+    judges: "the staging branch's own diff — merge-base(host branch, afk/staging)...afk/staging — against the repowise health ratchet: code-shape findings at high severity or above, worsened rather than absolute (ADR-0042)",
+    executor: "bash .github/scripts/verify-local.sh --only health, with VERIFY_BASE=<merge-base> and VERIFY_HEAD=afk/staging",
+    boundSecs: 120,
+    refusalKind: "shape",
+    defaults: () => defaultShapeGate(),
+    run: runShapeGate,
+  },
+  {
+    id: "suite",
+    option: "suiteGate",
+    phase: "reconcile",
+    judges: "the merged tree — the staging branch merged into the host branch, materialized as a throwaway probe commit and temp worktree — against the full test suite (ADR-0014's gate ③)",
+    executor: "npm ci --no-audit --no-fund --loglevel=error, then npm test, cwd = the throwaway worktree",
+    boundSecs: 600,
+    refusalKind: "suite",
+    defaults: (env) => defaultSuiteGate(env),
+    run: gateMergedTree,
+  },
+];
+
+function gatesForPhase(phase) {
+  return LANDING_GATES.filter((gate) => gate.phase === phase);
+}
+
+function resolveGateConfigs(options) {
+  return new Map(LANDING_GATES.map((gate) => [gate.id, options[gate.option] ?? gate.defaults()]));
+}
+
+async function runPhaseGates({ phase, gateConfigs, args, out }) {
+  for (const gate of gatesForPhase(phase)) {
+    const refusal = await gate.run({ ...args, gate: gateConfigs.get(gate.id), out });
+    if (refusal) return { gate, refusal };
+  }
+  return null;
+}
+
 async function gateMergedTree({ root, tree, gate, branch, hostBranch, out }) {
   const probe = git(
     ["commit-tree", tree, "-p", "HEAD", "-p", branch, "-m", `suite-gate probe: merged tree of ${branch} (never referenced by any branch)`],
@@ -384,13 +425,13 @@ function performMerge({ root, branch, hostBranch, commits }) {
   };
 }
 
-async function reconcileNonFf({ root, branch, hostBranch, commits, gate, out }) {
-  const capability = checkCapability({ root, gate });
+async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out }) {
+  const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return capability;
   const probed = probeMergedTree({ root, branch, hostBranch });
   if (probed.refusal) return probed.refusal;
-  const gated = await gateMergedTree({ root, tree: probed.tree, gate, branch, hostBranch, out });
-  if (gated) return gated;
+  const phases = await runPhaseGates({ phase: "reconcile", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch }, out });
+  if (phases) return phases.refusal;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
   return { outcome: "synced", via: "reconcile" };
@@ -468,7 +509,7 @@ function boundaryState({ root, branch, base, deleteOnSuccess }) {
   };
 }
 
-async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, suiteGate, out, merge, deleteOnSuccess, onLanded }) {
+async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded }) {
   const re = preflight(syncPath, root);
   if (!re.ok) {
     printRefusal({ branch, hostBranch, repair: re.stderr, mergeErr: merge.stderr, out });
@@ -482,7 +523,7 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
   }
   let rec;
   try {
-    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gate: suiteGate, out });
+    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out });
   } catch (e) {
     rec = {
       kind: "unknown",
@@ -498,16 +539,16 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
   return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "reconcile" });
 }
 
-export async function endOfRunSync({
-  repoRoot = resolve(import.meta.dirname, ".."),
-  branch = STAGING_BRANCH,
-  base = process.env.AFKREPORT_BASE ?? "",
-  deleteOnSuccess = true,
-  onLanded = null,
-  suiteGate = defaultSuiteGate(),
-  shapeGate = defaultShapeGate(),
-  out = process.stderr,
-} = {}) {
+export async function endOfRunSync(options = {}) {
+  const {
+    repoRoot = resolve(import.meta.dirname, ".."),
+    branch = STAGING_BRANCH,
+    base = process.env.AFKREPORT_BASE ?? "",
+    deleteOnSuccess = true,
+    onLanded = null,
+    out = process.stderr,
+  } = options;
+  const gateConfigs = resolveGateConfigs(options);
   const root = resolve(repoRoot);
   const syncPath = join(root, "bin", "lib", "afksync.sh");
   const hostBranch = (git(["rev-parse", "--abbrev-ref", "HEAD"], root).stdout || "").trim() || "HEAD";
@@ -523,10 +564,10 @@ export async function endOfRunSync({
   const { commits, preMergeHead } = state;
 
   if (commits > 0) {
-    const shape = await runShapeGate({ root, branch, hostBranch, gate: shapeGate, out });
-    if (shape) {
-      printRefusal({ branch, hostBranch, repair: shape.repair, mergeErr: shape.mergeErr, out });
-      return { outcome: "refused", kind: "shape", deleted: false, commits, detail: shape.detail };
+    const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch }, out });
+    if (phases) {
+      printRefusal({ branch, hostBranch, repair: phases.refusal.repair, mergeErr: phases.refusal.mergeErr, out });
+      return refusedResult(phases.gate.refusalKind, commits, phases.refusal.detail);
     }
   }
 
@@ -534,5 +575,5 @@ export async function endOfRunSync({
   if (merge.status === 0) {
     return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "ff" });
   }
-  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, suiteGate, out, merge, deleteOnSuccess, onLanded });
+  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded });
 }

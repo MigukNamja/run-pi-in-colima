@@ -1,20 +1,24 @@
 /**
  * Seam: docs/architecture/gates.md — the enforcement model's inventory, pinned
- * to the live wiring in both directions. A hook, workflow, verify-local step or
- * npm gate script that joins the repo without a row here fails this suite, and
- * so does a row whose wiring, implementation path or owning suite no longer
- * exists. The derivations read the wiring files themselves (verify-local's
- * --list, the .githooks and .github/workflows directories, package.json), so
- * the doc cannot ratify its own drift. The floor column speaks the four-token
- * vocabulary of ADR-0041 (hook, human act, workflow only, none) and the pin
- * derives the hooks' actual invocations from the .githooks files, so a floor
- * cell whose claim no wiring file backs fails too.
+ * to the live wiring in both directions. A hook, workflow, verify-local step,
+ * npm gate script or landing gate that joins the repo without a row here fails
+ * this suite, and so does a row whose wiring, implementation path or owning
+ * suite no longer exists. The derivations read the wiring files themselves
+ * (verify-local's --list, the .githooks and .github/workflows directories,
+ * package.json) and afk-run/src/afksync.mjs's LANDING_GATES registry — the same
+ * table endOfRunSync dispatches the landing gates from — so the doc cannot
+ * ratify its own drift. The floor column speaks the five-token vocabulary of
+ * ADR-0041 as extended by ADR-0044 (hook, human act, workflow only, launcher,
+ * none) and the pin derives the hooks' actual invocations from the .githooks
+ * files and the landing rows from the registry, so a floor cell whose claim no
+ * wiring file backs fails too.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
+import { LANDING_GATES, mergeBlockedLabel } from "../afk-run/src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOC = join(ROOT, "docs", "architecture", "gates.md");
@@ -65,7 +69,9 @@ test("every verify-local step has exactly one gate row, and every row naming ver
   const live = steps();
   const rows = gateRows();
   assert.ok(rows.length >= live.length, `the gates table carries ${rows.length} rows for ${live.length} verify-local steps`);
-  const named = rows.filter((cells) => cells.some((cell) => cell.includes("verify-local.sh")));
+  const named = rows.filter(
+    (cells) => cells.some((cell) => cell.includes("verify-local.sh")) && !floorTokens(cells).includes("launcher"),
+  );
   const rowSteps = named.map((cells) => cells[0].replaceAll("`", ""));
   for (const step of live) {
     assert.equal(
@@ -83,13 +89,65 @@ test("every verify-local step has exactly one gate row, and every row naming ver
   assert.equal(new Set(rowSteps).size, rowSteps.length, "each verify-local step owns one row (a duplicated step row drifts)");
 });
 
-const FLOOR_VOCAB = ["hook", "human act", "workflow only", "none"];
+const FLOOR_VOCAB = ["hook", "human act", "workflow only", "launcher", "none"];
 
 function floorTokens(cells) {
   const cell = cells[4];
   const head = cell.includes(" — ") ? cell.slice(0, cell.indexOf(" — ")) : cell;
   return head.replaceAll("*", "").split("+").map((t) => t.trim()).filter(Boolean);
 }
+
+test("every registered landing gate has exactly one launcher-floor row, and every launcher-floor row is a registered gate", () => {
+  const ids = LANDING_GATES.map((gate) => gate.id);
+  assert.ok(ids.length >= 2, `expected the landing registry to carry the gates that already ship, found: ${ids.join(", ")}`);
+  const launcherRows = gateRows().filter((cells) => floorTokens(cells).includes("launcher"));
+  for (const id of ids) {
+    const named = launcherRows.filter((cells) => cells[0].replaceAll("`", "") === id);
+    assert.equal(
+      named.length,
+      1,
+      `the landing gate "${id}" is registered in afk-run/src/afksync.mjs's LANDING_GATES but carries ${named.length} launcher-floor rows in docs/architecture/gates.md — a gate that refuses a land must have exactly one row on the page that claims to list every gate`,
+    );
+  }
+  const live = steps();
+  for (const cells of launcherRows) {
+    const name = cells[0].replaceAll("`", "");
+    assert.ok(
+      ids.includes(name),
+      `docs/architecture/gates.md's "${name}" row claims the launcher floor but LANDING_GATES registers only [${ids.join(", ")}] — a row advertising a landing gate the dispatch never runs`,
+    );
+    assert.ok(
+      cells[3].includes("afk-run/src/afksync.mjs"),
+      `the "${name}" row's wiring cell must name afk-run/src/afksync.mjs — the registry is the wiring the dispatch reads`,
+    );
+    for (const m of cells.join("|").matchAll(/--only ([a-z]+)/g)) {
+      assert.ok(
+        live.includes(m[1]),
+        `the "${name}" row routes through verify-local step "${m[1]}", which .github/scripts/verify-local.sh does not run`,
+      );
+    }
+    assert.equal(
+      mergeBlockedLabel(name),
+      "ready-for-agent",
+      `the "${name}" landing gate's refusal must label the merge-blocked bug ready-for-agent — a landing refusal is the next session's repair`,
+    );
+  }
+});
+
+test("the landing registry's own claims hold: every entry carries the fields a row is derived from, and its bound is its default's bound", () => {
+  for (const gate of LANDING_GATES) {
+    assert.ok(gate.id, "a registry entry without an id cannot be pinned to a row");
+    for (const field of ["judges", "executor", "boundSecs", "refusalKind", "defaults", "run", "option", "phase"]) {
+      assert.ok(gate[field] !== undefined && gate[field] !== "", `the "${gate.id}" registry entry is missing its ${field} — the inventory row (or the dispatch) would be derived from nothing`);
+    }
+    assert.equal(
+      gate.boundSecs,
+      gate.defaults({}).timeoutSecs,
+      `the "${gate.id}" entry's boundSecs (${gate.boundSecs}) drifts from its own default config's timeoutSecs — the row's bound would be a lie about the dispatch`,
+    );
+    assert.equal(typeof gate.run, "function", `the "${gate.id}" entry carries no runner — endOfRunSync would have nothing to call`);
+  }
+});
 
 function hookFileTexts() {
   return readdirSync(HOOKS).map((hook) => [`.githooks/${hook}`, readFileSync(join(HOOKS, hook), "utf8")]);
@@ -124,7 +182,7 @@ function hookBackedSteps(rows) {
   return backed;
 }
 
-test("every gate row's floor cell uses the floor vocabulary — hook, human act, workflow only, none — and the doc defines each token", () => {
+test("every gate row's floor cell uses the floor vocabulary — hook, human act, workflow only, launcher, none — and the doc defines each token", () => {
   const text = doc();
   const vocabStart = text.indexOf("## The vocabulary, once");
   const vocabEnd = text.indexOf("## The layers");
