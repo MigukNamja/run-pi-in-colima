@@ -153,6 +153,7 @@ const FROZEN_TERMS = [
   "single provisioning",
   "single-context vs multi-context repo",
   "stop-path holder (ADR-0013)",
+  "suite heartbeat",
   "tailnet name label (#242)",
   "tailscale ephemeral node",
   "tailscaled userspace networking",

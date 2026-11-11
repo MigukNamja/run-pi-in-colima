@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 
 const WATCHDOG_MS = 300000;
+
+const watchdogMs = () => {
+  const raw = Number(process.env.SUITE_WATCHDOG_MS);
+  return Number.isInteger(raw) && raw > 0 ? raw : WATCHDOG_MS;
+};
 
 const argv = process.argv.slice(2);
 const globs = [];
@@ -44,36 +50,68 @@ if (shardA.length === 0 || shardB.length === 0) {
   shardB.push(...shardA.splice(Math.ceil(shardA.length / 2)));
 }
 
-const runShard = (g) =>
-  spawn(process.execPath, ["--test", "--test-concurrency=10", ...extra, ...g], {
+const runShard = (g) => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.NODE_V8_COVERAGE;
+  return spawn(process.execPath, ["--test", "--test-concurrency=10", ...extra, ...g], {
     stdio: ["ignore", "pipe", "pipe"],
+    env,
   });
+};
 
 const shards = [
   { name: "shard A", child: runShard(shardA), out: [], err: [] },
   { name: "shard B", child: runShard(shardB), out: [], err: [] },
 ].filter((s) => s.child);
 
+const tally = (chunks) => {
+  const lines = chunks.join("").split("\n");
+  return {
+    ok: lines.filter((l) => /^ok \d/.test(l)).length,
+    notOk: lines.filter((l) => /^not ok \d/.test(l)).length,
+    bytes: chunks.reduce((n, d) => n + d.length, 0),
+  };
+};
+
+const heartbeat = startSuiteHeartbeat({
+  write: (line) => process.stderr.write(`${line}\n`),
+  compose: (elapsed) =>
+    `test-parallel: ${elapsed}s elapsed — ${shards
+      .map((s) => {
+        const t = tally(s.out);
+        return `${s.name}: ${t.ok} ok, ${t.notOk} not ok, ${t.bytes} B captured`;
+      })
+      .join(" · ")}`,
+});
+
 for (const s of shards) {
   s.child.stdout.setEncoding("utf8");
   s.child.stderr.setEncoding("utf8");
-  s.child.stdout.on("data", (d) => s.out.push(d));
-  s.child.stderr.on("data", (d) => s.err.push(d));
+  s.child.stdout.on("data", (d) => {
+    s.out.push(d);
+    heartbeat.observe(d.length);
+  });
+  s.child.stderr.on("data", (d) => {
+    s.err.push(d);
+    heartbeat.observe(d.length);
+  });
 }
 
 let rc = 0;
 const watchdog = setTimeout(() => {
   process.stderr.write(
-    `test-parallel: WATCHDOG — ${WATCHDOG_MS / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
+    `test-parallel: WATCHDOG — ${watchdogMs() / 1000}s elapsed, killing both shards (a shard wedged past every per-test bound; this is a loud failure, not a skip)\n`,
   );
   for (const s of shards) s.child.kill("SIGKILL");
   process.exitCode = 1;
   finish();
-}, WATCHDOG_MS);
+}, watchdogMs());
 watchdog.unref();
 
 let done = 0;
 const finish = () => {
+  heartbeat.stop();
   for (const s of shards) {
     if (s.out.length) process.stdout.write(s.out.join(""));
     if (s.err.length) process.stderr.write(s.err.join(""));

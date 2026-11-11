@@ -9,9 +9,11 @@
  * touched path no domain owns — exits 1: an unscoped run must never become a
  * silent pass. Pin: test/domainmap.test.mjs.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 
 const MANIFEST = "domains.json";
 const HERE = import.meta.dirname;
@@ -235,21 +237,43 @@ function childEnv(tap) {
   return env;
 }
 
-function runCommand(root, name, entry, index, logBase) {
+async function runCommand(root, name, entry, index, logBase) {
   const logPath = `${logBase}.${safeName(name)}-${index}.log`;
-  const result = spawnSync("bash", ["-c", entry.command], { cwd: root, encoding: "utf8", env: childEnv(entry.tap) });
-  const content = `${result.stdout || ""}${result.stderr || ""}`;
+  const out = [];
+  const err = [];
+  const heartbeat = startSuiteHeartbeat({
+    write: (line) => process.stderr.write(`${line}\n`),
+    compose: (elapsed, pending) =>
+      `domains: ${name} progressing — ${elapsed}s elapsed, ${pending} B captured since the previous line`,
+  });
+  const status = await new Promise((done) => {
+    const child = spawn("bash", ["-c", entry.command], { cwd: root, env: childEnv(entry.tap) });
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d) => {
+      out.push(d);
+      heartbeat.observe(d.length);
+    });
+    child.stderr.on("data", (d) => {
+      err.push(d);
+      heartbeat.observe(d.length);
+    });
+    child.on("error", () => done(1));
+    child.on("close", (code) => done(code ?? 1));
+  });
+  heartbeat.stop();
+  const content = `${out.join("")}${err.join("")}`;
   writeFileSync(logPath, content);
   if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${entry.command}\n${content}\n`);
-  return { logPath, status: result.status ?? 1 };
+  return { logPath, status };
 }
 
-function execute(root, opts, result, logBase) {
+async function execute(root, opts, result, logBase) {
   const passed = [];
   const failed = [];
   const notRun = [];
   let contractOk = null;
-  const runOne = (name, entry, requires, index) => {
+  const runOne = async (name, entry, requires, index) => {
     const missing = (requires || []).filter((need) => !existsSync(join(root, need.path)));
     if (missing.length > 0) {
       const why = missing.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
@@ -257,7 +281,7 @@ function execute(root, opts, result, logBase) {
       process.stdout.write(`   ${opts.strict ? "FAIL" : "SKIP"} ${name} — ${why}\n`);
       return "skip";
     }
-    const ran = runCommand(root, name, entry, index, logBase);
+    const ran = await runCommand(root, name, entry, index, logBase);
     const verdict = verdictOf(root, ran.logPath, entry);
     if (ran.status === 0 && (verdict === null || verdict === 0)) {
       process.stdout.write(`   PASS ${name} — ${entry.command}\n`);
@@ -268,13 +292,13 @@ function execute(root, opts, result, logBase) {
     return "fail";
   };
   for (const entry of result.selected) {
-    entry.domain.suite.forEach((command, index) => {
-      const outcome = runOne(entry.domain.name, command, entry.domain.requires, index);
+    for (let index = 0; index < entry.domain.suite.length; index++) {
+      const outcome = await runOne(entry.domain.name, entry.domain.suite[index], entry.domain.requires, index);
       if (outcome === "pass") passed.push(entry.domain.name);
       if (outcome === "fail") failed.push(entry.domain.name);
-    });
+    }
   }
-  contractOk = runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
+  contractOk = await runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
   process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${result.contract.paths.length} cross-domain pins\n`);
   process.stdout.write(`   ${passed.length} domain suites passed, ${failed.length} failed, ${notRun.length} could not run\n`);
   if (failed.length > 0 || contractOk !== "pass") return 1;
@@ -283,7 +307,7 @@ function execute(root, opts, result, logBase) {
   return 0;
 }
 
-function main() {
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const result = plan(opts.root, opts);
   if (opts.mode === "plan") {
@@ -295,7 +319,11 @@ function main() {
   const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
   mkdirSync(dirname(logBase), { recursive: true });
   writeFileSync(logBase, "");
-  process.exit(execute(opts.root, opts, result, logBase));
+  process.exit(await execute(opts.root, opts, result, logBase));
 }
 
-main();
+export { runCommand };
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((e) => fail(e instanceof Error ? e.message : String(e)));
+}
