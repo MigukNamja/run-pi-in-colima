@@ -36,7 +36,7 @@ The enforcement inventory lives in [`docs/architecture/gates.md`](docs/architect
 
 - Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`; a restored comment gets an allowlist entry — never a bypass.
 - Manual terminal commits are exempt **by design** (ADR-0016).
-- A landing runs `npm run verify -- --all`; the scoped form is for working edits, and the landing states which steps ran and which skipped (ADR-0043).
+- A working edit runs `npm run verify` (scoped to touched domains); `--all` is the AFK boundary's landing form alone — an interactive session never types it. A landing states which steps ran and which skipped (ADR-0043).
 - Never write code comments (ADR-0016): the why goes in the commit message, vocabulary in `GLOSSARY.md`, trade-offs in `docs/adr/`.
 
 ## Agent skills
