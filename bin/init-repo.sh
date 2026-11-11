@@ -89,8 +89,7 @@
 #          models.json COPY (generated from YOUR host ~/.pi/agent/models.json,
 #          minus secrets, dir pre-created agent-owned — root-owned breaks pi at
 #          startup), advisor.json COPY (secret-free), fd/ripgrep/uv baked as
-#          static musl binaries so containers never do runtime downloads and
-#          web_fetch has its Python runner
+#          static musl binaries so containers never do runtime downloads
 #        - .pi/ extensions (loose + baked npm list), .pi/agent context files,
 #          SETUP_ISSUE_TRACKER.md (custom variant, only if absent)
 #        - .sandcastle/.dockerignore (merged — keeps keys/session data out of
@@ -163,7 +162,6 @@ NPM_EXTENSIONS=(
   "pi-agentsmd"
   "pi-context-tools"
   "pi-web-access"
-  "pi-web-fetch"
 )
 LOOSE_EXTENSIONS=(
   # fork-less (#184): the installer now PROVISIONS the fork into
@@ -378,7 +376,7 @@ Interactive slice:
   - Tools pi expects (fd, ripgrep, uv) are baked into the image as static
     musl binaries in pi's own tool dir (/home/agent/.pi/agent/bin) plus
     /usr/local/bin symlinks — no "fd not found. Downloading..." on session
-    start, and web_fetch gets its Python runner (uv) out of the box. Pinned
+    start. uv stays baked for ad-hoc Python tooling. Pinned
     versions: fd 10.5.0, ripgrep 15.2.0, uv 0.13.1 — bump in the script and
     re-run to upgrade (any Dockerfile change triggers a rebuild).
   - Sessions persist in .sandcastle/pi-sessions/ (gitignored), so -c / -r work

@@ -133,8 +133,8 @@ smoke_interactive_extensions() {
           got=$(wc -c < "/home/agent/.pi/agent/$f" | tr -d " ")
           [ "$got" = "$want" ] || { echo "pi context file $f size mismatch: image=$got host=$want" >&2; exit 1; }
         done
-        # Tools baked for pi (fd/rg short-circuit its runtime downloader; uv is
-        # the web_fetch Python runner). Must exist, be executable, and RUN.
+        # Tools baked for pi (fd/rg short-circuit its runtime downloader; uv stays
+        # for ad-hoc Python tooling). Must exist, be executable, and RUN.
         for t in fd rg uv uvx; do
           test -x "/home/agent/.pi/agent/bin/$t" || { echo "MISSING tool: $t" >&2; exit 1; }
           "/home/agent/.pi/agent/bin/$t" --version >/dev/null 2>&1 || { echo "tool $t does not run" >&2; exit 1; }

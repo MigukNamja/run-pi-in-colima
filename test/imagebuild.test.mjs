@@ -403,7 +403,6 @@ const BAKED = [
   "pi-agentsmd",
   "pi-context-tools",
   "pi-web-access",
-  "pi-web-fetch",
 ];
 
 const DF_WITH_PKGS = 'FROM x\nRUN cd /home/agent && for p in "@a/scope" "pi-two" "pi-web-access"  ; do pi install "npm:$p" --no-approve || exit 1; done\n';

@@ -10,7 +10,6 @@
     "npm:pi-advisor-flow@0.14.3",
     "npm:pi-agentsmd@0.2.1",
     "npm:pi-context-tools@0.1.1",
-    "npm:pi-web-access@0.46.0",
-    "npm:pi-web-fetch@1.1.0"
+    "npm:pi-web-access@0.46.0"
   ]
 }

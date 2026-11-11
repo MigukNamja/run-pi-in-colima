@@ -21,7 +21,7 @@ const ALLOWLIST = [
   { file: ".sandcastle/.pi/extensions/skill-tool.ts", kind: "text", text: "// REPO-OWNED SKILL-TOOL SHIM — source of truth is this repo; host copies are provisioned, never mirrored." },
   { file: "bin/afk.sh", kind: "leading-header", lines: 58, sha256: "b51af8c6f6f725d85f97dbfb41f254eee0e96c175ac5185f29b7151b6f18a513" },
   { file: "bin/afk.sh", kind: "text", text: "#" },
-  { file: "bin/init-repo.sh", kind: "leading-header", lines: 133, sha256: "e7599b482c1afd137863c8d4fbc68b214ae5487e83ce42902e1a2e779bd39741" },
+  { file: "bin/init-repo.sh", kind: "leading-header", lines: 132, sha256: "2c2506574bf76984ce10d60e5bbce3522f26430990afe371b7a1ad3d17cc1218" },
   { file: "bin/init-repo.sh", kind: "text", text: "#" },
   { file: "bin/init-repo.sh", kind: "text", text: "# fork-less (#184): the installer now PROVISIONS the fork into" },
   { file: "bin/init-repo.sh", kind: "text", text: "# .sandcastle/.pi/extensions/ from its own checkout when the repo has none" },

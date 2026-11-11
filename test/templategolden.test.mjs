@@ -41,7 +41,6 @@ const NPM_EXTENSIONS = [
   "pi-agentsmd",
   "pi-context-tools",
   "pi-web-access",
-  "pi-web-fetch",
 ];
 const NPM_LIST = NPM_EXTENSIONS.map((p) => `"${p}"`).join(" ") + " ";
 

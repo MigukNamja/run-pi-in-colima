@@ -198,7 +198,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="interactive-image"></a>
 
-**interactive image** — The Docker image built from `.sandcastle/Dockerfile`, tagged `sandcastle:<repo>`. Contains pi, gh, the 7 npm extensions, loose extensions, context files, the entrypoint wrapper, fd/rg/uv — no config (ADR-0007).
+**interactive image** — The Docker image built from `.sandcastle/Dockerfile`, tagged `sandcastle:<repo>`. Contains pi, gh, the 6 npm extensions, loose extensions, context files, the entrypoint wrapper, fd/rg/uv — no config (ADR-0007).
 
 <a name="interactive-slice"></a>
 

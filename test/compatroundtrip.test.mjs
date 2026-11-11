@@ -68,7 +68,6 @@ const NPM_EXTENSIONS = [
   "pi-agentsmd",
   "pi-context-tools",
   "pi-web-access",
-  "pi-web-fetch",
 ];
 
 const TOOLS = [

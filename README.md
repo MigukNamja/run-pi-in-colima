@@ -227,8 +227,8 @@ Per-terminal settings: pi docs terminal-setup.md.
 Tools: the image bakes fd, ripgrep and uv (static musl binaries, pinned: fd
 10.5.0, ripgrep 15.2.0, uv 0.13.1) into pi's own tool dir
 (/home/agent/.pi/agent/bin, plus /usr/local/bin symlinks) — sessions start
-without pi's runtime "fd not found. Downloading..." step and web_fetch gets
-its Python runner (uv) out of the box. Arch-detected at build time (x86_64
+without pi's runtime "fd not found. Downloading..." step. uv stays baked
+for ad-hoc Python tooling. Arch-detected at build time (x86_64
 and aarch64; verified on an arm64 colima VM — x86_64 uses the same asset
 pattern and its release assets were URL-verified).
 
@@ -298,7 +298,7 @@ while the container copy is an exact MIRROR of the repo dir at each start — so
 an extension removed from .sandcastle/.pi/extensions disappears from the container at the
 next launch (the image baseline lingers until a rebuild), and edits made to
 extensions INSIDE the container are overwritten at the next start (persist
-them in the repo instead). npm pi-packages (pi-web-access, pi-web-fetch,
+them in the repo instead). npm pi-packages (pi-web-access,
 pi-advisor-flow, pi-agentsmd, pi-context-tools,
 @juicesharp/rpiv-ask-user-question, @shuhaowu/pi-tps-report) are baked into
 the image at build time via `pi install` (their npm deps can't be file-copied);

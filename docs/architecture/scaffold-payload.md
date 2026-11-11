@@ -17,7 +17,7 @@ Two delivery steps put it in a session, and two ADRs keep it here:
 
 Provisioning's piecewise carriers all live in `bin/lib/interactiveslice.sh`: `provision_herdr_fork` (herdr-agent-state.ts — refuses a stock copy, warns on drift), `provision_skill_tool` (skill-tool.ts), and `provision_repo_extensions` (`prompt-history.ts` + `subagent/`) copy **only when absent**, so a provisioned repo's tracked copy is never overwritten. `copy-code.ts` is in no provision list — it ships only in this installer repo's payload; provisioned repos simply lack `/copycode`.
 
-The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same seven `settings.json` lists) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
+The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same six `settings.json` lists) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
 
 ## `.sandcastle/.pi/extensions/subagent/` — the subagent tool (split #408)
 

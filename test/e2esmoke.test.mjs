@@ -114,7 +114,7 @@ test("the step 2/6 summary surfaces the in-image extension verified count from p
     const log = join(work, "provision.log");
     writeFileSync(log, [
       "==> Ensuring npm package.json + devDependencies (/repo)…",
-      "\x1b[32m==>\x1b[0m extensions verified in image (7 npm packages + 4 repo-owned extensions + 0 loose items, agent-owned; fd/rg/uv tools run).",
+      "\x1b[32m==>\x1b[0m extensions verified in image (6 npm packages + 4 repo-owned extensions + 0 loose items, agent-owned; fd/rg/uv tools run).",
       "==> tailscale verified in image (binaries + pidfile-guarded single daemon).",
     ].join("\n") + "\n");
     const r = spawnSync("bash", ["-c", `grep -o '${pattern}' "$LOG" | tail -n 1`], {
@@ -124,7 +124,7 @@ test("the step 2/6 summary surfaces the in-image extension verified count from p
     assert.equal(r.status, 0, `the extraction pipeline exits 0; stderr: ${r.stderr}`);
     assert.equal(
       r.stdout.trim(),
-      "extensions verified in image (7 npm packages + 4 repo-owned extensions + 0 loose items, agent-owned; fd/rg/uv tools run).",
+      "extensions verified in image (6 npm packages + 4 repo-owned extensions + 0 loose items, agent-owned; fd/rg/uv tools run).",
       "the same pipeline the smoke runs lifts the probe's report out of a provision.log shaped like the real one (ANSI-colored ==> prefix included) — the summary line is derived from the probe's report, not from the seed",
     );
   } finally {
