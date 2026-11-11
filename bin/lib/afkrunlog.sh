@@ -1,6 +1,12 @@
 if [ "$(uname -s)" = "Darwin" ]; then
-  LC_ALL=UTF-8
-  export LC_ALL
+  for _rl_loc in en_US.UTF-8 UTF-8; do
+    if [ -z "$(LC_ALL="$_rl_loc" bash -c ':' 2>&1)" ]; then
+      LC_ALL="$_rl_loc"
+      export LC_ALL
+      break
+    fi
+  done
+  unset _rl_loc
 fi
 AFKRUNLOG_POLL="${AFKRUNLOG_POLL:-0.5}"
 AFKRUNLOG_POLLS="${AFKRUNLOG_POLLS:-1200}"

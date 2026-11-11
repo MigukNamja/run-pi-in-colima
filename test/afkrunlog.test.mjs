@@ -539,3 +539,27 @@ test("#528 afkrunlog_stop_tail kills a live follower pid and drains a second tim
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#576 the Darwin locale pin is validated, not assumed — sourcing stays silent on a host that lacks the locale it names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afkrunlog-locale-"));
+  try {
+    mkdirSync(join(dir, "stub"), { recursive: true });
+    writeFileSync(join(dir, "stub", "uname"), "#!/bin/sh\nprintf '%s\\n' Darwin\n", { mode: 0o755 });
+    const script = [
+      "printf 'LC_ALL=%s\\n' \"${LC_ALL-}\"",
+      "printf '%s\\n' 'AFK▶ #9 multibyte survives' | awk '{ print }'",
+      "",
+    ].join("\n");
+    const r = run(dir, script, { PATH: `${join(dir, "stub")}:${process.env.PATH}` });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.equal(r.stderr, "", `an unpinned or invalid locale is refused by setlocale and warns on every subshell:\n${r.stderr}`);
+    const pinned = r.stdout.match(/^LC_ALL=(.*)$/m)[1];
+    assert.ok(
+      pinned === "" || pinned === "en_US.UTF-8" || pinned === "UTF-8",
+      `only a locale the host accepts is pinned, and a host with neither stays untouched (got ${JSON.stringify(pinned)})`,
+    );
+    assert.match(r.stdout, /^AFK▶ #9 multibyte survives$/m, "the pinned locale keeps the banner glyphs round-tripping through awk (#465)");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
