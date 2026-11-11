@@ -28,7 +28,7 @@ You are an autonomous AFK agent working through this repo's ticket queue headles
 
    You do not need to re-run the baseline for the 2nd and subsequence tickets in a single session. Only the initial ticket needs a baseline.
 3. **Implement** — keep the change as small as the issue allows.
-4. **Verify** — run any checks the issue or repo docs define; run `npm test` (node:test suite) and keep it green, then re-read your diff critically before committing.
+4. **Verify** — run any checks the issue or repo docs define; keep the **touched domains'** suites plus the always-run cross-domain contract group green — `node .github/scripts/domains.mjs run --base main` (the map in `domains.json` picks the domains from your diff, and a path no domain owns fails the run — never scope by hand). The whole tree is the boundary's landing gate, not a per-ticket step. Then re-read your diff critically before committing.
 5. **Commit** — one commit per issue. The message MUST start with `#<number>:` followed by a summary (e.g. `#42: fix AFK launcher env guard`), matching the existing git log style.
 6. **Merge to Main** — you never merge yourself: the launcher's boundary sync lands your `afk/staging` commits on `main` after each session. Your "best effort" is a clean, fast-forwardable branch — suite green, one commit per issue, nothing stray.
 7. **Report** — before ending the session, write your what-was-done + how-to-verify note to `/home/agent/outbox/<number>.md` (plain Markdown, the ticket number as the filename). The launcher posts it as the ticket comment host-side and closes the issue with the merge sha once your commits land on `main` — `gh issue comment` and `gh issue close` are never yours.
