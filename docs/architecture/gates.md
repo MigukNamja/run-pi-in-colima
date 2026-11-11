@@ -61,6 +61,8 @@ Two properties of that table are worth stating outright, because both are read w
 
 `suite` used to mean the whole tree, every time: a one-service edit paid for every suite, and a one-line docs fix paid the same. It now selects. The runner resolves the paths a diff touches, maps each to the domain that owns it, and runs only those domains' suites plus an always-run **contract group** of cross-domain pins. The whole tree is still one command — `--all` — and that is the form a landing uses.
 
+The scope ladder behind this selection is [ADR-0043](../../docs/adr/0043-verification-is-a-four-rung-ladder.md): four rungs ordered by the scope one run covers — a **sub-domain** (a path subset under a domain: `bin/`, `.sandcastle/`, `test/` under `host`), a **domain** (paths with exactly one owner — the rows of the table below), the **system** (all domains: `--all`, the landing form) and the **host full system test** (the live docker smoke, [the evals](#the-evals)) — chosen by coverage per unit of run time. The boundary's landing gates are separate rows, not this ladder's: #548 records the ones that already ship, and #541/#542 add theirs in the changes that add their wiring — ADR-0043's ordering constraint, a boundary gate ships before or with the per-ticket change.
+
 The map has one home: [`domains.json`](../../domains.json), read by [`domains.mjs`](../../.github/scripts/domains.mjs). This page states the rule; the JSON is the wire form; the tree, `package.json`, this table and the JSON are pinned to each other in both directions by [`test/domainmap.test.mjs`](../../test/domainmap.test.mjs). Adding a folder means adding a row in both places — the pin refuses one without the other.
 
 What the runner reads, in order:
@@ -120,7 +122,7 @@ Documented, not fixed — the same class ADR-0033 records, plus the ones each ga
 
 ## Index
 
-ADRs [0016](../../docs/adr/0016-no-comments-in-code.md), [0032](../../docs/adr/0032-repowise-health-ratchet.md), [0033](../../docs/adr/0033-local-ci-mirror-is-the-floor.md), [0034](../../docs/adr/0034-gates-inventory-is-a-pinned-table.md), [0041](../../docs/adr/0041-a-floor-cell-is-a-falsifiable-claim.md). Per-workflow definitions: [`.github/workflows/README.md`](../../.github/workflows/README.md). Policy prose: `AGENTS.md`'s agent-commit gate and code-comments sections. Tracker rules: `docs/agents/issue-tracker.md`. The pin: [`test/gatesmap.test.mjs`](../../test/gatesmap.test.mjs) — both directions, derived from the live wiring, so a new hook, workflow, verify-local step or npm gate script cannot join undocumented.
+ADRs [0016](../../docs/adr/0016-no-comments-in-code.md), [0032](../../docs/adr/0032-repowise-health-ratchet.md), [0033](../../docs/adr/0033-local-ci-mirror-is-the-floor.md), [0034](../../docs/adr/0034-gates-inventory-is-a-pinned-table.md), [0041](../../docs/adr/0041-a-floor-cell-is-a-falsifiable-claim.md), [0043](../../docs/adr/0043-verification-is-a-four-rung-ladder.md). Per-workflow definitions: [`.github/workflows/README.md`](../../.github/workflows/README.md). Policy prose: `AGENTS.md`'s agent-commit gate and code-comments sections. Tracker rules: `docs/agents/issue-tracker.md`. The pin: [`test/gatesmap.test.mjs`](../../test/gatesmap.test.mjs) — both directions, derived from the live wiring, so a new hook, workflow, verify-local step or npm gate script cannot join undocumented.
 
 ## Reading rule
 

@@ -394,6 +394,10 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **context-scoped ADR** — The per-context cousin in a multi-context repo: `src/<context>/docs/adr/` holds decisions specific to that one context while the root `docs/adr/` stays system-wide; explorers check both. This repo is single-context, so all ADRs live at the root. Source: docs/agents/domain.md.
 
+<a name="domain"></a>
+
+**domain** — The ownership unit of this repo's verification ladder (ADR-0043, rung 2 of four — sub-domain → domain → system → host full system test): a set of tracked paths with exactly one owner — `host`, `herdr`, `credential-proxy`, `vito/back-end` — plus the suite command that verifies them. The ownership map is `domains.json`: ownership is a path prefix, a path with two owners or with no owner fails the pin, and the map, the tree, `package.json` and the domain table in [`gates.md`](docs/architecture/gates.md) are pinned to each other in both directions by `test/domainmap.test.mjs`. A domain is a verification unit, not one of the [domain map](#domain-map)'s seven services: the Colima VM and GitHub services are no domain, and the `host` domain spans several services. There is no "aggregate" — `vito/front-end` and `vito/back-end` are two domains, not a grouped super-domain; the seam between them is a contract edge, not a scope merge. A diff runs only the domains it touches plus the always-run contract group (#523); the [system](#system) rung is the only one that runs every domain. Source: #547 (ADR-0043).
+
 <a name="domain-map"></a>
 
 **domain map** — The navigator's single file enumerating every service and container boundary — seven services, four code trees, six seams — with one contract each (`docs/architecture/domain-map.md`). It is a table of contents, not a restatement: folder contracts and the GLOSSARY/ADRs are authoritative on conflict, and a seam whose service has a folder contract gets a link instead of restated invariants. Source: #361.
@@ -405,6 +409,10 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 <a name="glossary-map-md"></a>
 
 **GLOSSARY-MAP.md** — The root file that only exists in a multi-context repo (see above): it maps topics to the per-context `GLOSSARY.md` files an explorer should read. Its absence at this repo's root is the single-context signal, not a gap. Source: docs/agents/domain.md.
+
+<a name="host-full-system-test"></a>
+
+**host full system test** — Rung 4 of the verification ladder (ADR-0043): the docker depth the first three rungs cannot see — provisioning a throwaway fixture repo through the real installer, building both images (the installer's own smoke batteries included), the per-run proxy sidecar, and a real launch with the preflight matrix and entrypoint probes. `test/e2e/smoke.sh` (`RPI_E2E=1`), the eval row in [`gates.md`](docs/architecture/gates.md)'s evals table. Runs on the host, never in the sandbox (the sandbox is itself a container — there is no docker daemon inside it; its always-run stand-in is the offline half, `test/e2esmoke.test.mjs`, a contract-group member), and never waits on a human: once started it runs unattended end to end and its verdict is mechanical. Opt-in (workflow_dispatch, or a human on a docker host) and human-read — it produces evidence, it refuses nothing. Its pass is a green run or the ladder's one by-design skip: a clean self-skip naming `docker unavailable` (exit 0 — the #191 pattern: a skip names itself, never masquerading as a pass or a fail); any other missing prerequisite (node, npm, git, jq) is a named failure, not a skip. Source: #195 (the smoke); #547 (the rung, ADR-0043).
 
 <a name="plain-language-framing"></a>
 
@@ -426,9 +434,17 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 **single-context vs multi-context repo** — How domain docs are laid out: single-context (this repo) keeps ONE `GLOSSARY.md` + one `docs/adr/` at the root; multi-context puts a `GLOSSARY-MAP.md` at the root pointing at one `GLOSSARY.md` per context under `src/<context>/`, with `docs/adr/` for system-wide decisions and `src/<context>/docs/adr/` for **context-scoped ADRs**. Missing files are met silently — proceed, don't scaffold on read; `/domain-modeling` creates them lazily when terms or decisions actually resolve. This repo is single-context. Source: docs/agents/domain.md.
 
+<a name="sub-domain"></a>
+
+**sub-domain** — A path subset under a [domain](#domain) — `bin/`, `.sandcastle/`, `.pi/`, `test/` under `host` — the ladder's finest rung (ADR-0043, rung 1) and a naming rung only: a sub-domain owns nothing, carries no suite and has no row in any map; its domain's suite covers it whole. The word exists so a scope can be stated exactly ("the touched set is the `bin/` and `test/` sub-domains of `host`") instead of inventing a synonym — `group`, `layer`, `tier` and `aggregate` are none of them concepts here. A folder stops being a sub-domain only by gaining its own row in `domains.json`, which the pin then holds to the tree, `package.json` and gates.md. Source: #547 (ADR-0043).
+
 <a name="suite-heartbeat"></a>
 
 **suite heartbeat** — The progress line a long-running suite command prints while it runs, so a session runner's output-silence watchdog (600s idle → kill) never reads a buffered test run as a hang: `scripts/test-parallel.mjs` (the `npm test` runner) and `.github/scripts/domains.mjs` (the verify suite step) wrap their child processes with a shared ticker (`.github/scripts/suite-heartbeat.mjs`) that emits `… progressing — Ns elapsed, Z B captured` only when the child produced bytes since the previous tick — no bytes, no line — so silence still means wedged and every existing bound (the session runner's idle watchdog, `test-parallel`'s 300s shard killer) keeps its meaning. `SUITE_HEARTBEAT_SECS` tunes the tick (default 15s); `SUITE_WATCHDOG_MS` overrides the shard killer's bound for tests. Owning suites: `test/suiteheartbeat.test.mjs`. Source: #546.
+
+<a name="system"></a>
+
+**system** — All [domains](#domain) together: the whole tree, rung 3 of the four-rung ladder (ADR-0043). Its executors are `npm test` (every root-glob suite) and `npm run verify -- --all` — the form a landing runs, because ADR-0033's floor claim for the suite rests on the whole-tree run. The always-run cross-domain contract group is what a domain-scoped run still proves, and every tracked path sits inside this rung's scope. Above it sits only the [host full system test](#host-full-system-test), which adds docker depth, not more of the tree. Source: #547 (ADR-0043).
 
 <a name="triage-role"></a>
 
