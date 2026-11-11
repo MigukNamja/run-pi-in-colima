@@ -4,6 +4,7 @@
     "A2_fanout": {
       "afk": 6,
       "afk-doctor": 0,
+      "afk-loop": 0,
       "afklogrotate": 0,
       "afkreport": 0,
       "afkrunlog": 0,
@@ -47,6 +48,9 @@
       },
       "afk-doctor": {
         "loc_per_fn": 13
+      },
+      "afk-loop": {
+        "loc": 18
       },
       "afklogrotate": {
         "loc_per_fn": 15

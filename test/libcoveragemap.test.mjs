@@ -47,6 +47,7 @@ const MAP = {
   "bin/lib/tsname.sh": { mode: "direct", owner: "tsname", note: "#242: differential sanitizer matrix (bash owner vs the entrypoint's sh floor), idempotency, the launcher --name refusal/acceptance contract, seam bytes" },
   "bin/lib/gitleakspin.sh": { mode: "direct", owner: "gitleakspin", note: "#498: executes the notice/refresh/report over a seeded cache with stubbed gh/curl (TTL window, lock race, offline, stream containment, launcher probe arms, call-site wiring)" },
   "bin/lib/tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares of rendered template output; consumers lockstep in herdr*/envcheck/providerkeys/keygate/launchersphase suites" },
+  "bin/afk-loop.sh": { mode: "direct", owner: "afkloop", note: "the 20-run driver: a fixture repo's stub records every launch, pinning the exact iteration count, the continue-on-failure arm and the closing exit status" },
   "bin/afk.sh": { mode: "direct", owner: "afklive", note: "#319: end-to-end launcher contract (decorated log, run-end report, child rc passthrough); launcherexit also exercises the launcher-owned refusal path" },
   "bin/tui.sh": { mode: "direct", owner: "launcherexit", note: "#319: passthrough exec, --attach/-- verbatim forwarding, and the launcher-owned refusals" },
   "bin/init-repo.sh": { mode: "direct", owner: "init-repo-behavior", note: "#194: behavioral tests of the orchestrator (flags, refusal ordering, dispatch-before-docker); argparse/init-repo-static are the static supplements" },

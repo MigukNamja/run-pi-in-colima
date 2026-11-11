@@ -11,6 +11,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
 | `bin/afk.sh` | The headless launcher: launch gates, then one AFK queue session over a decorated run log, then the run-end scan → report → rotate sequence. | invoked as `bin/afk.sh` (launchd/cron, `npm run afk`) | [`test/afklive.test.mjs`](../../test/afklive.test.mjs) |
+| `bin/afk-loop.sh` | The 20-run driver: launches `bin/afk.sh` twenty times in sequence, keeps looping past a failed run, and exits nonzero naming how many failed. | invoked as `bin/afk-loop.sh` | [`test/afkloop.test.mjs`](../../test/afkloop.test.mjs) |
 | `bin/tui.sh` | The interactive launcher: passthrough exec of the TUI runner, `--attach`/`--` forwarded verbatim, the launcher-owned refusals. | invoked as `bin/tui.sh` | [`test/launcherexit.test.mjs`](../../test/launcherexit.test.mjs) |
 | `bin/init-repo.sh` | The installer: one provisioning writes both slices, both launchers and both images; flags, refusal ordering, dispatch before any docker work. | invoked as `bin/init-repo.sh` | [`test/init-repo-behavior.test.mjs`](../../test/init-repo-behavior.test.mjs) |
 | `bin/afk-doctor.sh` | The scheduler doctor: will the queue fire, and would the launch pass — one DOWN/OK/BLOCKED line naming the exact repair. | invoked as `bin/afk-doctor.sh` | [`test/afkdoctor.test.mjs`](../../test/afkdoctor.test.mjs) |
