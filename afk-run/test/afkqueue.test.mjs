@@ -187,6 +187,8 @@ const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "a
 async function runQ(h, { gh, run, agent, maxTickets, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, outC = collector(), errC = collector(), env, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
+  const prevBase = process.env.AFKREPORT_BASE;
+  delete process.env.AFKREPORT_BASE;
   try {
     const r = await runQueue({
       repoRoot: h.dir,
@@ -205,6 +207,8 @@ async function runQ(h, { gh, run, agent, maxTickets, suiteGate = greenGate, shap
   } finally {
     if (prevEnv === undefined) delete process.env.AFK_MAX_TICKETS;
     else process.env.AFK_MAX_TICKETS = prevEnv;
+    if (prevBase === undefined) delete process.env.AFKREPORT_BASE;
+    else process.env.AFKREPORT_BASE = prevBase;
   }
 }
 
@@ -1024,6 +1028,25 @@ test("#260 rejected run: run() rejecting after a successful run reconciles the c
     assert.deepEqual(gh.closes.map((c) => c.number), [260], "the landed work is closed — close-implies-merged");
     assert.notEqual(h.rev(BRANCH), null, "the reconcile path never deletes the branch");
   } finally {
+    h.cleanup();
+  }
+});
+
+
+test("#564: the launcher's pinned base never leaks into a fixture repo, so an ambient AFKREPORT_BASE cannot no-op the sync", async () => {
+  const h = fixture();
+  const prev = process.env.AFKREPORT_BASE;
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const run = fakeRun(h, [() => h.commitStaging("#260: the work")], []);
+    process.env.AFKREPORT_BASE = "0000000000000000000000000000000000000000";
+    const { r } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 }, "an unreadable ambient base must not silence the boundary");
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the landed work is still closed — close-implies-merged");
+  } finally {
+    if (prev === undefined) delete process.env.AFKREPORT_BASE;
+    else process.env.AFKREPORT_BASE = prev;
     h.cleanup();
   }
 });
