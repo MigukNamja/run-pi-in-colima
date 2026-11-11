@@ -33,5 +33,9 @@
     "tsx": "^4.23.15",
     "typebox": "^1.4.3",
     "zod": "^4.6.7"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
   }
 }
