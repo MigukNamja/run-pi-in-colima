@@ -55,6 +55,29 @@ The escape hatch in that last column is real but unused: esbuild honours `ESBUIL
 both platform binaries and setting it would take npm off the launch path for esbuild entirely —
 tracked as its own ticket rather than folded into #563.
 
+## Ledger after #564 — what the vendoring ticket took off the table
+
+#564 (2026-11-11) built the escape hatch: both launch gates, the installer and the container's
+`entrypoint.sh` now export `ESBUILD_BINARY_PATH` to a binary resolved per runtime — cache first,
+then the npm-installed package when its version equals the pin — and a missing platform is fetched
+once with one lockfile-verified `curl` into `.sandcastle/esbuild-cache/<version>/<platform>/`
+(gitignored, dockerignored, never committed). npm is off the launch path entirely. The ledger's
+"removed entirely by" column is now history for four of six rows:
+
+- *install prunes the other platform's binary* — removed: the resolution does not need the platform
+  packages at all when `ESBUILD_BINARY_PATH` is set, so a prune costs nothing until a gate re-resolves.
+- *require-time half-written package* — removed: the published artifact is a staged rename under a
+  publish lock, and the consumer reads the env path, not the package directory.
+- *`--offline` can miss* — removed: no npm anywhere on the path; the one fetch is a plain `curl`
+  whose integrity is checked against the lockfile before publication.
+- *container-side `npm ci` flips the tree* — removed: the container's entrypoint sets the same env
+  from the same version pin, so it reads whatever the host resolved; nothing flips.
+
+What remains accepted: *one tree, two runtimes* (structural — the repo is bind-mounted), and the
+emulated-VM arch case (`RPI_CONTAINER_PLATFORM` override stays). The `paste` stall of Q1 stays
+equally unexplained — #564 rewrote the module around it without reproducing it; a future stall is
+still diagnosed from the launch's own trace, never from this note.
+
 **Scope.** ADR-0049's contract is esbuild's platform packages only. A compiled addon in the same
 tree (`better-sqlite3`, `sharp`, rollup's native set) would have its own version of every row above
 and needs its own audit; nothing here implies the shared tree is dual-platform in general.

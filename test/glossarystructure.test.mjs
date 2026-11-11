@@ -167,6 +167,7 @@ const FROZEN_TERMS = [
   "triage role",
   "vault-style issuance",
   "vendored patch (#258, ADR-0036)",
+  "version-keyed cache (#564)",
   "wayfinder label",
   "wayfinder map",
 ];

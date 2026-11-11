@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-ND_LOCK_BUDGET_DS="${ND_LOCK_BUDGET_DS:-100}"
-ND_LOCK_STALE_S="${ND_LOCK_STALE_S:-60}"
+ND_FETCH_BUDGET_DS="${ND_FETCH_BUDGET_DS:-2400}"
 
 nd_die() {
   printf 'ERROR: %s\n' "$*" >&2
@@ -20,13 +19,6 @@ nd_have() {
   [[ -f "$pj" ]] || return 1
   v="$(node -e 'process.stdout.write(require(require("path").resolve(process.argv[1])).version||"")' "$pj" 2>/dev/null)" || v=""
   [[ "$v" == "$want" ]]
-}
-
-nd_found() {
-  local nm="$1" out
-  [[ -d "$nm/@esbuild" ]] || { printf 'none'; return 0; }
-  out="$(ls -1 "$nm/@esbuild" 2>/dev/null | tr '\n' ' ')"
-  printf '%s' "${out% }"
 }
 
 nd_bounded() {
@@ -84,110 +76,158 @@ nd_esbuild_version() {
   [[ -n "$v" ]]
 }
 
-nd_lock_stale() {
-  local d="$1" at now age
-  [[ -d "$d" ]] || return 1
-  [[ -f "$d/at" ]] || return 0
-  at="$(cat "$d/at" 2>/dev/null)" || at=""
-  [[ "$at" =~ ^[0-9]+$ ]] || return 0
-  now="$(date +%s)" || return 1
-  age=$((now - at))
-  [[ $age -gt $ND_LOCK_STALE_S ]]
+nd_cache_root() {
+  printf '%s' "${ND_CACHE_DIR:-.sandcastle/esbuild-cache}"
 }
 
-nd_lock() {
-  local d="$1" tries=0
-  mkdir "$d" 2>/dev/null && { date +%s >"$d/at" 2>/dev/null || true; return 0; }
-  while [[ $tries -lt $ND_LOCK_BUDGET_DS ]]; do
-    sleep 0.1
-    mkdir "$d" 2>/dev/null && { date +%s >"$d/at" 2>/dev/null || true; return 0; }
-    tries=$((tries + 1))
-  done
-  if nd_lock_stale "$d"; then
-    rm -rf "$d"
-    mkdir "$d" 2>/dev/null && { date +%s >"$d/at" 2>/dev/null || true; return 0; }
+nd_cache_bin() {
+  printf '%s/%s/%s/bin/esbuild' "$(nd_cache_root)" "$1" "$2"
+}
+
+nd_lock_field() {
+  local out
+  [[ -f package-lock.json ]] || return 1
+  out="$(node -e 'const l=require(require("path").resolve(process.argv[1]));const e=(l.packages||{})["node_modules/@esbuild/"+process.argv[2]]||{};process.stdout.write(String(e[process.argv[3]]||""))' package-lock.json "$1" "$2" 2>/dev/null)" || out=""
+  [[ -n "$out" ]] || return 1
+  printf '%s' "$out"
+}
+
+nd_tgz_integrity() {
+  node -e 'const c=require("crypto"),f=require("fs");const h=c.createHash("sha512");h.update(f.readFileSync(process.argv[1]));process.stdout.write("sha512-"+h.digest("base64"))' "$1" 2>/dev/null
+}
+
+nd_abspath() {
+  case "$1" in
+    /*) printf '%s' "$1" ;;
+    *) printf '%s' "$PWD/$1" ;;
+  esac
+}
+
+nd_resolved() {
+  local cache
+  cache="$(nd_cache_bin "$3" "$2")"
+  [[ -x "$cache" ]] && { nd_abspath "$cache"; return 0; }
+  if nd_have "$1" "$2" "$3"; then
+    nd_abspath "$1/@esbuild/$2/bin/esbuild"
+    return 0
   fi
   return 1
 }
 
-nd_publish() {
-  local nm="$1" plat="$2" src="$3" dest="$nm/@esbuild/$plat" stage old lock="$nm/@esbuild/.nd-lock-$plat" rc=0
-  if ! nd_lock "$lock"; then
-    if nd_ok "$dest"; then return 0; fi
-    return 1
+nd_fetch_download() {
+  local root="$1" plat="$2" ver="$3" url="$4" integrity="$5" ctx="$6" tgz log actual
+  tgz="$root/.fetch-${plat}.$$.tgz"
+  log="$root/.fetch-${plat}.$$.log"
+  printf '==> no esbuild binary for %s@%s in the cache or node_modules — fetching it once into %s (one curl; npm is not involved) …\n' "$plat" "$ver" "$root" >&2
+  if ! nd_bounded "$ND_FETCH_BUDGET_DS" curl -fsSL --retry 2 --retry-delay 1 -o "$tgz" "$url" >"$log" 2>&1; then
+    tail -n 5 "$log" >&2
+    rm -rf "$tgz" "$log"
+    nd_die "${ctx}: could not fetch the @esbuild/${plat}@${ver} binary into the esbuild cache (${root}) — curl's output tail is above.
+  Nothing was removed: node_modules and the cache are intact, and the launch stays refused until a binary resolves.
+  Check connectivity and re-run ${ctx}; the fetch is one curl per platform per version, cached under the version it was verified for.
+  By hand on the host (never inside the sandbox): npm install --no-save --force --ignore-scripts @esbuild/${plat}@${ver} — then re-run ${ctx}."
   fi
-  rm -rf "$nm"/@esbuild/.nd-stage-"$plat".* "$nm"/@esbuild/.nd-old-"$plat".*
-  stage="$nm/@esbuild/.nd-stage-$plat.$$"
-  old="$nm/@esbuild/.nd-old-$plat.$$"
-  if ! cp -R "$src" "$stage"; then
-    rm -rf "$stage" "$old" "$lock"
-    return 1
+  rm -f "$log"
+  actual="$(nd_tgz_integrity "$tgz")" || actual=""
+  if [[ "$actual" != "$integrity" ]]; then
+    rm -rf "$tgz"
+    nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball's sha512 does not match package-lock.json's integrity — nothing was cached or installed.
+  Re-run ${ctx} to retry the download; if it repeats, verify the network path before trusting it.
+  Nothing was removed: node_modules and the cache are intact."
   fi
-  if [[ -e "$dest" ]]; then mv "$dest" "$old" || true; fi
-  if ! mv "$stage" "$dest"; then
-    rm -rf "$stage"
-    if [[ -e "$old" && ! -e "$dest" ]]; then mv "$old" "$dest" || true; fi
-  fi
-  rm -rf "$old" "$lock"
-  nd_ok "$dest" || rc=1
-  return $rc
+  printf '%s' "$tgz"
 }
 
-nd_topup() {
-  local nm="$1" plat="$2" ver="${3:-}" tmp log rc
-  [[ -n "$ver" ]] || return 2
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/nd-topup.XXXXXX")" || return 1
-  log="$tmp/npm.log"
-  if ! nd_bounded "${ND_NPM_BUDGET_DS:-2400}" npm install --prefix "$tmp/nm" --no-save --ignore-scripts --force --no-audit --no-fund --offline "@esbuild/$plat@$ver" >"$log" 2>&1; then
-    if ! nd_bounded "${ND_NPM_BUDGET_DS:-2400}" npm install --prefix "$tmp/nm" --no-save --ignore-scripts --force --no-audit --no-fund --prefer-offline "@esbuild/$plat@$ver" >>"$log" 2>&1; then
-      tail -n 20 "$log" >&2
-      rm -rf "$tmp"
-      return 1
+nd_fetch_publish() {
+  local root="$1" plat="$2" ver="$3" tgz="$4" ctx="$5" stage dest lock tries=""
+  stage="$root/.fetch-stage-${plat}.$$"
+  if ! mkdir -p "$stage" 2>/dev/null || ! tar -xzf "$tgz" -C "$stage" 2>/dev/null; then
+    rm -rf "$stage" "$tgz"
+    nd_die "${ctx}: the @esbuild/${plat}@${ver} download did not unpack into the expected package shape — nothing was cached.
+  Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
+  fi
+  rm -f "$tgz"
+  if [[ ! -f "$stage/package/bin/esbuild" ]]; then
+    rm -rf "$stage"
+    nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball carries no bin/esbuild binary — nothing was cached.
+  Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
+  fi
+  chmod +x "$stage/package/bin/esbuild" 2>/dev/null || true
+  mkdir -p "$root/$ver" 2>/dev/null || true
+  dest="$root/$ver/$plat"
+  lock="$root/.publish-$plat.lock"
+  tries=0
+  until mkdir "$lock" 2>/dev/null; do
+    sleep 0.1
+    tries=$((tries + 1))
+    if [[ $tries -ge 100 ]]; then
+      rm -rf "$lock"
+      mkdir "$lock" 2>/dev/null || true
+      break
     fi
+  done
+  if [[ -e "$dest" ]]; then
+    rm -rf "$stage"
+  elif mv "$stage/package" "$dest" 2>/dev/null; then
+    :
+  else
+    rm -rf "$stage" "$lock"
+    nd_die "${ctx}: could not publish the @esbuild/${plat}@${ver} binary into ${dest} — nothing was cached.
+  Check the write permissions on ${root}, then re-run ${ctx}.
+  Nothing was removed: node_modules and the cache are intact."
   fi
-  if [[ ! -f "$tmp/nm/node_modules/@esbuild/$plat/bin/esbuild" ]]; then
-    tail -n 20 "$log" >&2
-    rm -rf "$tmp"
-    return 1
+  rm -rf "$stage" "$lock"
+  [[ -x "$(nd_cache_bin "$ver" "$plat")" ]] || nd_die "${ctx}: the @esbuild/${plat}@${ver} cache entry is missing after publish (bug — please report).
+  Nothing was removed: node_modules and the cache are intact."
+  nd_abspath "$(nd_cache_bin "$ver" "$plat")"
+}
+
+nd_fetch() {
+  local nm="$1" plat="$2" ctx="${3:-launch}" ver="${4:-}" root url integrity tgz
+  [[ -n "$ver" ]] || { ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""; }
+  if [[ -z "$ver" ]]; then
+    nd_die "${ctx}: @esbuild/${plat} is not in package-lock.json and node_modules/esbuild does not pin it, so the repair cannot know a version.
+  Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && npm ci
+  then re-run ${ctx}."
   fi
-  mkdir -p "$nm/@esbuild" || { rm -rf "$tmp"; return 1; }
-  rc=0
-  nd_publish "$nm" "$plat" "$tmp/nm/node_modules/@esbuild/$plat" || rc=$?
-  rm -rf "$tmp"
-  return $rc
+  root="$(nd_cache_root)"
+  url="$(nd_lock_field "$plat" resolved)" || url=""
+  [[ -n "$url" ]] || url="https://registry.npmjs.org/@esbuild/${plat}/-/${plat}-${ver}.tgz"
+  integrity="$(nd_lock_field "$plat" integrity)" || integrity=""
+  if [[ -z "$integrity" ]]; then
+    nd_die "${ctx}: package-lock.json carries no @esbuild/${plat} entry, so the ${ver} download cannot be verified against a known checksum.
+  Refresh the lockfile on the host (never inside the sandbox): npm install
+  then re-run ${ctx}."
+  fi
+  mkdir -p "$root" 2>/dev/null || true
+  tgz="$(nd_fetch_download "$root" "$plat" "$ver" "$url" "$integrity" "$ctx")"
+  nd_fetch_publish "$root" "$plat" "$ver" "$tgz" "$ctx"
 }
 
 nd_ensure() {
-  local nm="$1" plat="$2" ctx="${3:-launch}" found ver="" rc
-  if [[ ! -d "$nm/esbuild" ]]; then return 0; fi
-  if nd_ok "$nm/@esbuild/$plat"; then
-    ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""
-    if [[ -z "$ver" ]] || nd_have "$nm" "$plat" "$ver"; then return 0; fi
-  fi
-  found="$(nd_found "$nm")"
-  printf '==> no current @esbuild/%s in node_modules (found: %s) — adding just that package; nothing else is touched …\n' "$plat" "${found:-none}" >&2
-  [[ -n "$ver" ]] || { ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""; }
-  rc=0
-  nd_topup "$nm" "$plat" "$ver" || rc=$?
-  if [[ $rc -eq 0 ]]; then return 0; fi
-  if [[ $rc -eq 2 ]]; then
+  local nm="$1" plat="$2" ctx="${3:-launch}" ver="" bin=""
+  [[ -d "$nm/esbuild" ]] || return 0
+  ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""
+  if [[ -z "$ver" ]]; then
     nd_die "${ctx}: @esbuild/${plat} is not in package-lock.json and node_modules/esbuild does not pin it, so the repair cannot know a version.
   Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && npm ci
-  then re-run bin/init-repo.sh."
+  then re-run ${ctx}."
   fi
-  nd_die "${ctx}: could not add @esbuild/${plat} to node_modules (found: ${found:-none}).
-  node_modules is shared with the sandbox through the bind mount, so it must carry
-  every platform that reads it. Nothing was removed — the existing tree is intact.
-  Run this on the host (npm's error tail is above):
-    npm install --no-save --force --ignore-scripts @esbuild/${plat}${ver:+@$ver}
-  Then re-run the launcher; if it still refuses, re-run bin/init-repo.sh."
+  if bin="$(nd_resolved "$nm" "$plat" "$ver")"; then
+    printf '%s' "$bin"
+    return 0
+  fi
+  nd_fetch "$nm" "$plat" "$ctx" "$ver"
 }
 
 nd_require_host_platform() {
-  local nm="$1" host="$2" ctx="${3:-launch}" cp
-  if [[ ! -d "$nm/esbuild" ]]; then return 0; fi
-  nd_ensure "$nm" "$host" "$ctx"
+  local nm="$1" host="$2" ctx="${3:-launch}" cp bin=""
+  [[ -d "$nm/esbuild" ]] || return 0
+  if ! bin="$(nd_ensure "$nm" "$host" "$ctx")"; then
+    exit 1
+  fi
+  export ESBUILD_BINARY_PATH="$bin"
   cp="$(nd_container_platform)" || return 0
   if [[ "$cp" == "$host" ]]; then return 0; fi
-  nd_ensure "$nm" "$cp" "$ctx"
+  nd_ensure "$nm" "$cp" "$ctx" >/dev/null
 }

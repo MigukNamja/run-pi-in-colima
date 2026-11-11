@@ -70,7 +70,7 @@
         "loc_per_fn": 13
       },
       "dockerignore": {
-        "loc_per_fn": 25
+        "loc_per_fn": 14
       },
       "envcheck": {
         "loc_per_fn": 13
@@ -115,7 +115,7 @@
         "loc_per_fn": 14
       },
       "nodedeps": {
-        "loc_per_fn": 14
+        "loc_per_fn": 13
       },
       "pimirror": {
         "loc_per_fn": 15

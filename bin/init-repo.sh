@@ -385,11 +385,11 @@ Interactive slice:
     different --model/--thinking to change them — no image rebuild needed.
     (Rebuild only after Dockerfile changes: npx @ai-hero/sandcastle docker build-image)
   - node_modules is ONE tree read by TWO runtimes (your host and the linux
-    container), so it carries an esbuild binary for each: @esbuild/<your
-    platform> AND @esbuild/linux-<vm arch>. bin/tui.sh and bin/afk.sh add a
-    missing platform before every launch (offline once npm has it cached).
-    Never run npm install/npm ci inside the sandbox — it prunes the other
-    platform's package, and the launcher then has to re-add it.
+    container), but it need not carry an esbuild binary per platform: every
+    launch sets ESBUILD_BINARY_PATH per runtime — from node_modules when the
+    platform package is valid, else from the version-keyed cache in
+    .sandcastle/esbuild-cache that the launchers fetch once (one verified
+    curl per platform per version). Never npm install/npm ci in the sandbox.
 
 AFK slice:
   - Image: $IMAGE_AFK (minimal: node:22-bookworm, pi, gh, git/curl/jq —

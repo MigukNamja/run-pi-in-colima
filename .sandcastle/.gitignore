@@ -48,3 +48,4 @@ afk-scheduler.pin.tmp.*
 # is written slashless — matching the directory, the symlink, and a plain
 # file, at any depth.
 node_modules
+esbuild-cache/

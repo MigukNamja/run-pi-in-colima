@@ -2,35 +2,41 @@
 
 dockerignore_entries() {
   case "$1" in
-    root)
-      printf '%s\n' \
-        'node_modules' \
-        '.git' \
-        '.sandcastle/pi-sessions/' \
-        '.sandcastle/logs/' \
-        '.sandcastle/worktrees/' \
-        '.sandcastle/.image-build-hash' \
-        '.sandcastle/.image-build-hash-afk' \
-        '.sandcastle/.pi-state' \
-        '.sandcastle/.pi-state-afk' \
-        '.sandcastle/ssh/'
-      ;;
-    interactive)
-      printf '%s\n' \
-        'pi-sessions/' \
-        'logs/' \
-        'worktrees/' \
-        '.image-build-hash' \
-        '.image-build-hash-afk' \
-        '.pi-state' \
-        '.pi-state-afk' \
-        'ssh/'
-      ;;
+    root) dockerignore_entries_root ;;
+    interactive) dockerignore_entries_interactive ;;
     *)
       echo "dockerignore_entries: unknown variant '$1' (root|interactive)" >&2
       return 1
       ;;
   esac
+}
+
+dockerignore_entries_root() {
+  printf '%s\n' \
+    'node_modules' \
+    '.git' \
+    '.sandcastle/pi-sessions/' \
+    '.sandcastle/logs/' \
+    '.sandcastle/worktrees/' \
+    '.sandcastle/.image-build-hash' \
+    '.sandcastle/.image-build-hash-afk' \
+    '.sandcastle/.pi-state' \
+    '.sandcastle/.pi-state-afk' \
+    '.sandcastle/ssh/' \
+    '.sandcastle/esbuild-cache/'
+}
+
+dockerignore_entries_interactive() {
+  printf '%s\n' \
+    'pi-sessions/' \
+    'logs/' \
+    'worktrees/' \
+    '.image-build-hash' \
+    '.image-build-hash-afk' \
+    '.pi-state' \
+    '.pi-state-afk' \
+    'ssh/' \
+    'esbuild-cache/'
 }
 
 ensure_dockerignore() {

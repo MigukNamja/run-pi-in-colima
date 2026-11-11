@@ -79,4 +79,27 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
   ) || true
 fi
 
+ESBUILD_ARCH="$(uname -m 2>/dev/null)" || ESBUILD_ARCH=""
+case "$ESBUILD_ARCH" in
+  aarch64|arm64) ESBUILD_ARCH=arm64 ;;
+  x86_64|amd64|x64) ESBUILD_ARCH=x64 ;;
+  *) ESBUILD_ARCH="" ;;
+esac
+ESBUILD_VER=""
+if [ -n "$ESBUILD_ARCH" ] && command -v node >/dev/null 2>&1 && [ -f __SEAM_WORKSPACE__/node_modules/esbuild/package.json ]; then
+  ESBUILD_VER="$(node -e 'process.stdout.write(String(require(process.argv[1]).version||""))' __SEAM_WORKSPACE__/node_modules/esbuild/package.json 2>/dev/null)" || ESBUILD_VER=""
+fi
+case "$ESBUILD_VER" in
+  [0-9]*.[0-9]*.[0-9]*) : ;;
+  *) ESBUILD_VER="" ;;
+esac
+if [ -n "$ESBUILD_VER" ]; then
+  ESBUILD_BIN="__SEAM_WORKSPACE__/.sandcastle/esbuild-cache/$ESBUILD_VER/linux-$ESBUILD_ARCH/bin/esbuild"
+  [ -x "$ESBUILD_BIN" ] || ESBUILD_BIN="__SEAM_WORKSPACE__/node_modules/@esbuild/linux-$ESBUILD_ARCH/bin/esbuild"
+  if [ -x "$ESBUILD_BIN" ]; then
+    export ESBUILD_BINARY_PATH="$ESBUILD_BIN"
+  fi
+fi
+unset ESBUILD_ARCH ESBUILD_VER ESBUILD_BIN
+
 exec "$@"

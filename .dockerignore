@@ -8,3 +8,4 @@ node_modules
 .sandcastle/.pi-state
 .sandcastle/.pi-state-afk
 .sandcastle/ssh/
+.sandcastle/esbuild-cache/

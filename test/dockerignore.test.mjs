@@ -20,6 +20,7 @@ const INTERACTIVE_REQUIRED = [
   ".pi-state",
   ".pi-state-afk",
   "ssh/",
+  "esbuild-cache/",
 ];
 const ROOT_REQUIRED = [
   "node_modules",
@@ -32,6 +33,7 @@ const ROOT_REQUIRED = [
   ".sandcastle/.pi-state",
   ".sandcastle/.pi-state-afk",
   ".sandcastle/ssh/",
+  ".sandcastle/esbuild-cache/",
 ];
 
 function ensure(file, entries) {

@@ -6,3 +6,4 @@ worktrees/
 .pi-state
 .pi-state-afk
 ssh/
+esbuild-cache/
