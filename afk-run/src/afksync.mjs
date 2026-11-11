@@ -273,45 +273,60 @@ function tailOf(logPath, maxLines = 40) {
   }
 }
 
-export function domainStatusRows(stream) {
+const DOMAIN_RUN_LINE = /^\s*RUN\s+(.+?)\s+—/;
+const DOMAIN_OUTCOME_LINE = /^\s*(PASS|FAIL|SKIP)\s+(.+?)\s+—/;
+const DOMAIN_SUMMARY_LINE = /^\s*contract group:\s*(PASS|FAIL)\s+—/;
+const DOMAIN_PROGRESS_LINE = /^domains:\s*(.+?)\s+progressing\s+—\s+(\d+)s elapsed/;
+const DOMAIN_OUTCOMES = { PASS: "pass", FAIL: "fail", SKIP: "skipped" };
+const DOMAIN_STATES = { pass: "finished — PASS", fail: "finished — FAIL", skipped: "did not run (skipped)" };
+
+function domainAnnounced(stream) {
   const announced = [];
+  for (const line of String(stream ?? "").split("\n")) {
+    const m = DOMAIN_RUN_LINE.exec(line);
+    if (m && !announced.includes(m[1])) announced.push(m[1]);
+  }
+  return announced;
+}
+
+function domainOutcomes(stream, canon) {
   const outcomes = new Map();
+  for (const line of String(stream ?? "").split("\n")) {
+    const m = DOMAIN_OUTCOME_LINE.exec(line);
+    if (m) {
+      outcomes.set(canon(m[2]), DOMAIN_OUTCOMES[m[1]]);
+      continue;
+    }
+    const s = DOMAIN_SUMMARY_LINE.exec(line);
+    if (s) outcomes.set(canon("contract group"), s[1] === "PASS" ? "pass" : "fail");
+  }
+  return outcomes;
+}
+
+function domainProgressMarks(stream, canon) {
   const marks = new Map();
+  for (const line of String(stream ?? "").split("\n")) {
+    const m = DOMAIN_PROGRESS_LINE.exec(line);
+    if (m) marks.set(canon(m[1]), Number(m[2]));
+  }
+  return marks;
+}
+
+export function domainStatusRows(stream) {
+  const announced = domainAnnounced(stream);
+  const seen = new Set(announced);
   const canon = (name) => {
-    if (announced.includes(name)) return name;
+    if (seen.has(name)) return name;
     const prefixed = announced.filter((a) => a.startsWith(`${name} `));
     return prefixed.length === 1 ? prefixed[0] : name;
   };
-  for (const line of String(stream ?? "").split("\n")) {
-    let m = /^\s*RUN\s+(.+?)\s+—/.exec(line);
-    if (m) {
-      if (!announced.includes(m[1])) announced.push(m[1]);
-      continue;
-    }
-    m = /^\s*(PASS|FAIL|SKIP)\s+(.+?)\s+—/.exec(line);
-    if (m) {
-      outcomes.set(canon(m[2]), m[1] === "PASS" ? "pass" : m[1] === "FAIL" ? "fail" : "skipped");
-      continue;
-    }
-    m = /^\s*contract group:\s*(PASS|FAIL)\s+—/.exec(line);
-    if (m) {
-      outcomes.set(canon("contract group"), m[1] === "PASS" ? "pass" : "fail");
-      continue;
-    }
-    m = /^domains:\s*(.+?)\s+progressing\s+—\s+(\d+)s elapsed/.exec(line);
-    if (m) marks.set(canon(m[1]), Number(m[2]));
-  }
+  const outcomes = domainOutcomes(stream, canon);
+  const marks = domainProgressMarks(stream, canon);
   return announced.map((name) => {
     const outcome = outcomes.get(name);
     const mark = marks.get(name);
-    const state = outcome
-      ? (outcome === "pass" ? "finished — PASS" : outcome === "fail" ? "finished — FAIL" : "did not run (skipped)")
-      : "still running at the kill";
-    const markSuffix = Number.isFinite(mark)
-      ? ` — last progress mark ${mark}s elapsed`
-      : outcome
-        ? ""
-        : " — no progress mark yet";
+    const state = DOMAIN_STATES[outcome] ?? "still running at the kill";
+    const markSuffix = Number.isFinite(mark) ? ` — last progress mark ${mark}s elapsed` : outcome ? "" : " — no progress mark yet";
     return { name, cell: `${state}${markSuffix}` };
   });
 }
@@ -933,7 +948,9 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
     recordPassBestEffort({ root, keys, out });
     try {
       rmSync(dirname(verifyLog), { recursive: true, force: true });
-    } catch {}
+    } catch (e) {
+      out.write(`WARNING: the whole-tree gate passed but clearing its per-domain TAP directory failed (${e?.message ?? e}) — .sandcastle/logs/gate-${wtBase}/ keeps the green run's logs.\n`);
+    }
     return null;
   } finally {
     git(["worktree", "remove", "--force", wt], root);
