@@ -14,6 +14,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writ
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
+import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_REPORTER_RE } from "./suite-guard.mjs";
 
 const MANIFEST = "domains.json";
 const HERE = import.meta.dirname;
@@ -223,9 +224,7 @@ function verdictOf(root, logPath, entry) {
   return verdict.status ?? 1;
 }
 
-const NODE_OPTIONS_REPORTER_RE = /--test-reporter(?:-destination)?(?:(?:=|\s+)(?:'[^']*'|"[^"]*"|\S*))?(?![^\s=])/g;
-
-function childEnv(tap) {
+function childEnv(tap, command) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
@@ -234,10 +233,12 @@ function childEnv(tap) {
     const rest = (env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim();
     env.NODE_OPTIONS = rest ? `${rest} --test-reporter=tap` : "--test-reporter=tap";
   }
+  if (isNodeTestCommand(command)) env.NODE_OPTIONS = guardNodeOptions(env.NODE_OPTIONS);
   return env;
 }
 
 async function runCommand(root, name, entry, index, logBase) {
+  const command = renderSuiteCommand(entry.command);
   const logPath = `${logBase}.${safeName(name)}-${index}.log`;
   const out = [];
   const err = [];
@@ -247,7 +248,7 @@ async function runCommand(root, name, entry, index, logBase) {
       `domains: ${name} progressing — ${elapsed}s elapsed, ${pending} B captured since the previous line`,
   });
   const status = await new Promise((done) => {
-    const child = spawn("bash", ["-c", entry.command], { cwd: root, env: childEnv(entry.tap) });
+    const child = spawn("bash", ["-c", command], { cwd: root, env: childEnv(entry.tap, command) });
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (d) => {
@@ -264,7 +265,7 @@ async function runCommand(root, name, entry, index, logBase) {
   heartbeat.stop();
   const content = `${out.join("")}${err.join("")}`;
   writeFileSync(logPath, content);
-  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${entry.command}\n${content}\n`);
+  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${command}\n${content}\n`);
   return { logPath, status };
 }
 

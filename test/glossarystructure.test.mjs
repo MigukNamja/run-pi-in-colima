@@ -157,6 +157,7 @@ const FROZEN_TERMS = [
   "single-context vs multi-context repo",
   "stop-path holder (ADR-0013)",
   "sub-domain",
+  "suite guard seam",
   "suite heartbeat",
   "system",
   "tailnet name label (#242)",

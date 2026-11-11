@@ -44,9 +44,11 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
-  for (const sibling of ["domains.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh"]) {
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh"]) {
     cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
+  mkdirSync(join(dir, "test", "lib"), { recursive: true });
+  cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
   g("add", "-A");
   g("commit", "-q", "-m", "base");

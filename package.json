@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "node scripts/test-parallel.mjs \"test/*.test.mjs\" \"credential-proxy/test/*.test.mjs\" \"afk-run/test/*.test.mjs\" \"herdr/test/*.test.mjs\" \"tui-run/test/*.test.mjs\" \"vmguard/test/*.test.mjs\" \"comment-gate/test/*.test.mjs\" \"vito/orchestrator/test/*.test.mjs\" \"vito/back-end/test/*.test.mjs\"",
-    "coverage": "bash test/lib/bashcov.sh --out coverage -- node --test \"test/*.test.mjs\" \"afk-run/test/*.test.mjs\" \"herdr/test/*.test.mjs\" \"tui-run/test/*.test.mjs\" \"vmguard/test/*.test.mjs\"",
-    "complexity": "node --test test/complexity.test.mjs",
+    "coverage": "bash test/lib/bashcov.sh --out coverage -- node .github/scripts/suite-guard.mjs \"test/*.test.mjs\" \"afk-run/test/*.test.mjs\" \"herdr/test/*.test.mjs\" \"tui-run/test/*.test.mjs\" \"vmguard/test/*.test.mjs\"",
+    "complexity": "node .github/scripts/suite-guard.mjs test/complexity.test.mjs",
     "complexity:rebaseline": "python3 bin/lib/graphscan.py --rebaseline",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "verify": "bash .github/scripts/verify-local.sh",
