@@ -1,11 +1,14 @@
 
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const STAGING_BRANCH = "afk/staging";
 
 export const RECONCILE_MIN_GIT = "2.38";
+export const SUITE_MIN_BASH = "4.2";
+const BASH_INSTALL_HINT =
+  "install bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD)";
 
 function git(args, cwd) {
   try {
@@ -55,10 +58,47 @@ export function versionAtLeast(v, min = RECONCILE_MIN_GIT) {
   return true;
 }
 
+function bashVersionOf(candidate) {
+  try {
+    return execFileSync(candidate, ["-c", 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+export function findBash42(env = process.env) {
+  const candidates = [env?.BASHCOV_BASH, "/opt/homebrew/bin/bash", "/usr/local/bin/bash", "bash"].filter(Boolean);
+  let firstVersion = "";
+  for (const candidate of candidates) {
+    if (candidate.includes("/") && !existsSync(candidate)) continue;
+    const version = bashVersionOf(candidate);
+    if (!firstVersion && version) firstVersion = version;
+    if (version && versionAtLeast(version, SUITE_MIN_BASH)) return { path: candidate, version };
+  }
+  return { path: null, version: firstVersion };
+}
+
+function suiteBashRefusal(gate, env = process.env) {
+  const override = gate?.bashVersion;
+  const found = override ? { path: "suiteGate.bashVersion", version: String(override) } : findBash42(env);
+  if (found.path && versionAtLeast(found.version, SUITE_MIN_BASH)) return null;
+  const seen = found.version ? ` (the first candidate reports ${found.version})` : "";
+  return {
+    kind: "capability",
+    repair: `the whole-tree gate's suite needs bash ${SUITE_MIN_BASH}+ (BASH_XTRACEFD); no qualifying bash was found${seen}. ${BASH_INSTALL_HINT}. The suite cannot run, so no unverified tree lands.`,
+    mergeErr: null,
+    detail: `bash too old for the suite gate: ${found.version || "none found"}`,
+  };
+}
+
 export function defaultSuiteGate(env = process.env) {
   const n = Number.parseInt(env?.AFK_TEST_TIMEOUT_SECS ?? "", 10);
   return {
     gitVersion: null,
+    bashVersion: null,
     installArgv: ["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     manifestRequires: true,
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
@@ -708,6 +748,8 @@ function recordPassBestEffort({ root, keys, out }) {
 async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null }) {
   const misconfig = suiteGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
+  const bash = suiteBashRefusal(gate);
+  if (bash) return bash;
   const tip = (git(["rev-parse", branch], root).stdout || "").trim();
   const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim();
   const keys = { tip, head, tree };
@@ -881,7 +923,7 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
 
 function wholeTreePublishRefusal({ branch, hostBranch, refusal, gateKind, commits, out }) {
   printRefusal({ branch, hostBranch, repair: refusal.repair, mergeErr: refusal.mergeErr, out });
-  return refusedResult(gateKind, commits, refusal.detail);
+  return refusedResult(refusal.kind ?? gateKind, commits, refusal.detail);
 }
 
 async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree, commit, out, landedTickets = null }) {

@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
-import { classifyMergeFailure, defaultShapeGate, endOfRunSync, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -61,7 +61,8 @@ function collector() {
 
 async function runSync(h, opts = {}) {
   const c = collector();
-  const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...opts });
+  const withBash = opts.suiteGate ? { ...opts, suiteGate: { bashVersion: "5.2.15", ...opts.suiteGate } } : opts;
+  const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...withBash });
   return { r, stderr: c.text() };
 }
 
@@ -415,7 +416,7 @@ test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff,
 });
 
 
-const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+const greenGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
 
 test("non-ff with a refusing gate (default npm ci in a fixture without a lockfile): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
   const h = fixture();
@@ -539,6 +540,46 @@ test("#267 gated reconcile (capability): an old git degrades to the plain refusa
   }
 });
 
+test("#559 a fast-forward publish whose bash is 3.2 refuses as capability — a host short a tool, not a red suite", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", bashVersion: "3.2.57", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "capability", `stderr: ${stderr}`);
+    assert.equal(mergeBlockedLabel(r.kind), "ready-for-human", "a host missing its toolchain is a human's repair");
+    assert.match(stderr, /bash 4\.2\+/);
+    assert.match(stderr, /brew install bash/);
+    assert.match(stderr, /3\.2\.57/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.ok(h.rev(BRANCH), "the staging branch survives the capability refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#559 the non-fast-forward path meets the same bash check — one gateWholeTree serves both publishes", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", bashVersion: "3.2.57", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "capability", `stderr: ${stderr}`);
+    assert.match(stderr, /brew install bash/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.ok(h.rev(BRANCH), "the staging branch survives the capability refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook aborts the merge — no MERGE_HEAD, the gate is never bypassed", async () => {
   const h = fixture();
   try {
@@ -571,7 +612,7 @@ test("#263 RC-1 non-ff refusal (conflict cell, child process): the refusal reach
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
-    const { result, stderr } = runSyncInChild(h, `suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 }`);
+    const { result, stderr } = runSyncInChild(h, `suiteGate: { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], timeoutSecs: 5 }`);
     assert.equal(result.outcome, "refused");
     assert.equal(result.kind, "non-ff", "the classification proves the merge-tree pre-check stayed captured");
     assert.equal(countOf(stderr, /merge-tree reported a conflict/g), 1, `the refusal once, whole stderr:\n${stderr}`);
@@ -847,7 +888,7 @@ test("#483 land: a throwing post-merge closure never fails the sync — it warns
   }
 });
 
-const syncedSuiteGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+const syncedSuiteGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
 
 const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
 
@@ -861,7 +902,8 @@ function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
 const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }, suiteGate: JSON.parse(process.argv[3])${deepGate ? ", deepGate: JSON.parse(process.argv[4])" : ""} });
 process.stdout.write(JSON.stringify(r));
 `);
-  const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gate), ...(deepGate ? [JSON.stringify(deepGate)] : [])], {
+  const gated = { bashVersion: "5.2.15", ...gate };
+  const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gated), ...(deepGate ? [JSON.stringify(deepGate)] : [])], {
     cwd: h.dir,
     encoding: "utf8",
     env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },

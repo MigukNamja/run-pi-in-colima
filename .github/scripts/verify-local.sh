@@ -40,6 +40,9 @@ env:
                 replaces the whole search (PATH and the pinned venv are not
                 consulted); a set but missing value skips the step; unset means
                 the default search: PATH, then ~/.local/repowise-venv/bin
+  VERIFY_SUITE_BASH  a bash path to require for the suite's tracer — unset
+                means probe BASHCOV_BASH, /opt/homebrew/bin/bash,
+                /usr/local/bin/bash, then bash; the step refuses without 4.2+
 
 This is not independent verification: it is the same commands the workflows define, on your
 machine. The macOS job's purpose — catching GNU-vs-BSD divergence — is only
@@ -106,9 +109,41 @@ hint_for() {
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
-    suite) printf '%s\n' "install node (the suite's runtime); a domain's own toolchain is named on its SKIP line" ;;
+    suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
+}
+
+bash_at_least_42() {
+  local v="$1" major minor
+  major="${v%%.*}"
+  minor="${v#*.}"
+  case "$major" in ''|*[!0-9]*) return 1 ;; esac
+  case "$minor" in ''|*[!0-9]*) minor=0 ;; esac
+  [ "$major" -gt 4 ] || { [ "$major" -eq 4 ] && [ "$minor" -ge 2 ]; }
+}
+
+find_suite_bash() {
+  local c v
+  if [ -n "${VERIFY_SUITE_BASH:-}" ]; then
+    [ -x "$VERIFY_SUITE_BASH" ] || return 1
+    v="$("$VERIFY_SUITE_BASH" -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)" || return 1
+    bash_at_least_42 "$v" || return 1
+    printf '%s\n' "$VERIFY_SUITE_BASH"
+    return 0
+  fi
+  for c in "${BASHCOV_BASH:-}" /opt/homebrew/bin/bash /usr/local/bin/bash bash; do
+    [ -n "$c" ] || continue
+    case "$c" in
+      */*) [ -x "$c" ] || continue ;;
+    esac
+    v="$("$c" -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)" || continue
+    if bash_at_least_42 "$v"; then
+      printf '%s\n' "$c"
+      return 0
+    fi
+  done
+  return 1
 }
 
 find_gitleaks() {
@@ -165,6 +200,10 @@ step_complexity() {
 
 step_suite() {
   command -v node >/dev/null 2>&1 || return 3
+  if ! find_suite_bash >/dev/null; then
+    printf '   install bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD)\n'
+    return 3
+  fi
   local rc
   local args=(run --base "$BASE" --log "$LOG")
   [ "$ALL" -eq 1 ] && args+=(--all)
