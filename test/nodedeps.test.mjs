@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -33,6 +34,7 @@ const ERRTRAP = resolve(ROOT, "bin", "lib", "errtrap.sh");
 const HOST = "darwin-arm64";
 const CONTAINER = "linux-arm64";
 const VER = "0.28.2";
+const TMP = realpathSync(tmpdir());
 
 const REGISTRY_TGZ = (plat, version = VER) => `https://registry.npmjs.org/@esbuild/${plat}/-/${plat}-${version}.tgz`;
 
@@ -52,10 +54,10 @@ function buildTgz(dir, version = VER) {
 const FIXTURE_TGZ = ((dir) => {
   const fx = buildTgz(dir);
   return { ...fx, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
-})(mkdtempSync(join(tmpdir(), "nodedeps-tgz-")));
+})(mkdtempSync(join(TMP, "nodedeps-tgz-")));
 
 function tree(platforms, { withEsbuild = true, integrity = "sha512-fixture" } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "nodedeps-"));
+  const dir = mkdtempSync(join(TMP, "nodedeps-"));
   const nm = join(dir, "node_modules");
   mkdirSync(nm, { recursive: true });
   if (withEsbuild) {
