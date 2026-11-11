@@ -17,7 +17,50 @@ Two delivery steps put it in a session, and two ADRs keep it here:
 
 Provisioning's piecewise carriers all live in `bin/lib/interactiveslice.sh`: `provision_herdr_fork` (herdr-agent-state.ts — refuses a stock copy, warns on drift), `provision_skill_tool` (skill-tool.ts), and `provision_repo_extensions` (`prompt-history.ts` + `subagent/`) copy **only when absent**, so a provisioned repo's tracked copy is never overwritten. `copy-code.ts` is in no provision list — it ships only in this installer repo's payload; provisioned repos simply lack `/copycode`.
 
-The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same six `settings.json` lists) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
+The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same six `settings.json` lists; what each costs a session is the census below) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
+
+## The npm package census (#552) — what the baked packages cost a session
+
+Every interactive sandbox session pays a standing prefix for the baked packages: the tool schemas on the wire, their `<tools>`/`<rules>` prompt lines, and any section an extension appends. The census below measures that cost on a **real emitted provider request**, not a reconstruction: two `pi --mode json` sessions (pi 1.5.2, `greenpt/glm-5.3-flash`, empty cwd, identical launch) — one with the full baked set plus the two repo-owned tools, one with built-ins only — and the provider request dumped at `before_provider_request`. Char counts are python `len()` over the request's system message and `tools` array (the OpenAI-compat wire format); token numbers are the calibrated estimate only (`chars ÷ 4.45`, the [prefill divisor](../agents/prefill.md)). Headless measurement: interactive sessions additionally carry `ask_user_question` (see its row).
+
+**Reconciliation.** With the full baked set the standing prefix is 20,846 chars (system 4,870 + tool wire 15,976 over 15 tools); built-ins only it is 5,207 (system 2,259 + tool wire 2,948 over 4 tools). The delta — **15,639 chars ≈ 3,514 tokens per session** — closes exactly: system sections +2,611 (tools lines +667, rules lines +764, the advisor's `advisor_invocation_settings` section +1,178, join padding +2) plus tool wire +13,028. A stub harness serialising `{name, description, parameters}` per tool reads the 11 package/repo tools at 12,754 chars — the wire runs +274 (+2.1%) on `type/function` framing and schema normalisation — and the stub's snippet/guideline chars match the section deltas within per-line framing (+89). Numbers below are wire chars unless a row says stub.
+
+| Package | Tools | Wire | Prompt lines | Sections | Total |
+|---|---|---:|---:|---:|---:|
+| pi-web-access | `web_search` 1,381 · `source_check` 957 · `fetch_content` 1,554 · `get_search_content` 926 | 4,818 | 353 snippets | — | 5,171 |
+| pi-advisor-flow | `ask_advisor` 2,621 · `record_advisor_outcome` 527 | 3,148 | 676 (94 + 582 guideline) | 1,178 | 5,002 |
+| pi-web-fetch *(dropped #552)* | `web_fetch` 2,122 | 2,122 | — | — | 2,122 |
+| repo `subagent` | `subagent` 1,901 | 1,901 | — | — | 1,901 |
+| repo `skill` | `skill` 503 | 503 | 313 (133 + 180 guideline) | — | 816 |
+| pi-context-tools | `context_info` 273 · `compact_context` 263 | 536 | — | — | 536 |
+| @juicesharp/rpiv-ask-user-question | `ask_user_question` — **absent headless**: the package's `hasUI` reconciler strips it before each turn's tool snapshot | 0 | — | — | 0 (interactive ≈ 5,084 stub ≈ 1,143 tokens) |
+| pi-agentsmd | none — `/init` TUI command only | 0 | — | — | 0 |
+| @shuhaowu/pi-tps-report | none — TUI token-rate widget only | 0 | — | — | 0 |
+
+The rows sum to the measured delta: wire 13,028 + prompt lines 1,342 + framing ≈ 89 + advisor section 1,178 + padding = 15,639.
+
+**Rulings (one per package, #552):**
+
+- **pi-web-fetch — dropped.** `fetch_content` (pi-web-access) covers the job after a capability comparison, not a name comparison: pages, PDFs, GitHub repos, images and video, in `readable`/`raw`/`answer` modes with LLM answer-mode distillation and URL batching — a superset of `web_fetch`'s prompt distillation and batch. `web_fetch`'s one distinctive capability is local Chromium rendering of JS-heavy pages (which `fetch_content` refuses with an explicit error rather than returning junk); against that, `web_fetch` cost 2,122 wire chars in **every** session, ~637 MB of image (its puppeteer dependency downloads Chrome at install: 377 MB browser + 260 MB headless shell, measured), and a Python tool-runner dependency for its trafilatura extraction. Its own description defers GitHub to the `gh` CLI, which the image bakes. uv stays baked (pi's runtime tool downloader stays short-circuited); only this package's use of it goes.
+- **pi-advisor-flow — kept.** `ask_advisor` is the repo methodology's spine (the advisor trigger). The package already ships the conditional lever, measured: `advisor.json` `"advisorToolsEnabled": false` removes the whole 5,002 chars (both tools and the 1,178-char section) — a provisioned sandbox that wants no advisor pays nothing.
+- **record_advisor_outcome — conditional candidate, split-worthy (#552 census; no change landed).** 527 wire chars for a tool whose function (`advisorOutcomeLogging`) **defaults off** — it ships active while inactive. The package gates it only jointly with `ask_advisor` (`advisorToolsEnabled`), so a finer gate is upstream work (pi-advisor-flow) or consumer-side wiring (the runners' `excludeTools` through `tui-run`/headless `main.mts` plus tests) — real implementation work, so it splits out rather than growing this census.
+- **rpiv-ask-user-question — kept.** Already self-conditioning, measured: headless sessions strip `ask_user_question` (absent from the 15-tool request above), so AFK-style and `--mode json` runs pay 0; interactive sessions pay ≈ 5,084 stub chars (≈ 3,790 wire by the observed framing, plus 94 snippet + 1,229 guideline) exactly where the questionnaire dialog is usable.
+- **subagent + skill (repo-owned) — kept.** 1,901 + 816 chars for the sandbox's parallelism mechanism and the skills-port shim; the AFK image loads neither (ADR-0003), the interactive image uses both.
+- **pi-context-tools — kept.** 536 chars for `context_info`/`compact_context`, both live in-session.
+- **pi-agentsmd, @shuhaowu/pi-tps-report — kept.** 0 prompt chars each (a `/init` command and a TUI widget); they cost install weight only.
+
+**Before/after (prefill, #552):** package cost per headless session 15,639 chars ≈ 3,514 tokens → 13,517 ≈ 3,038 after the drop (−2,122 ≈ −477 tokens, −14% of the package cost; the interactive image additionally sheds ~637 MB). Interactive sessions: ≈ 20,723 chars ≈ 4,657 tokens before → ≈ 18,601 ≈ 4,180 after. These compose with any `project_context`: the measured delta is cwd-independent (both sessions ran an empty cwd; the [prefill baseline](../agents/prefill.md) is the AFK sandbox, which bakes no packages — ADR-0003).
+
+**Backed by `test/npmpackagecensus.test.mjs`**: the kept set in the fenced block below must equal `NPM_EXTENSIONS` in `bin/init-repo.sh` order-exactly, the dropped package must be absent from every list copy, and the reconciliation anchors above must survive edits.
+
+```text
+@juicesharp/rpiv-ask-user-question
+@shuhaowu/pi-tps-report
+pi-advisor-flow
+pi-agentsmd
+pi-context-tools
+pi-web-access
+```
 
 ## `.sandcastle/.pi/extensions/subagent/` — the subagent tool (split #408)
 
@@ -137,5 +180,5 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 - **Map**: `docs/architecture/domain-map.md` — the scaffold-tree row (where these files run) and seam 1 (the interactive boundary the payload rides).
 - **Provisioners**: `bin/lib/interactiveslice.sh` — `provision_herdr_fork`, `provision_skill_tool`, `provision_repo_extensions`, the loose-extension staging and symlink refusal, `render_entrypoint`.
 - **Consumers**: `bin/lib/tpl/Dockerfile.tpl` and `bin/lib/tpl/Dockerfile.afk.tpl` (the COPY steps), `tui-run/src/tui.mts.tpl` (the start-hook re-sync).
-- **Tests**: `test/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `test/skilltool.test.mjs`, `test/copycode.test.mjs`, `test/tsname.test.mjs` (the entrypoint's naming twin).
+- **Tests**: `test/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `test/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `test/skilltool.test.mjs`, `test/copycode.test.mjs`, `test/tsname.test.mjs` (the entrypoint's naming twin).
 - **Excluded on purpose**: `.sandcastle/.pi/extensions/herdr-agent-state.ts` → [`herdr/README.md`](../../herdr/README.md).

@@ -1,0 +1,54 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const DOC = resolve(ROOT, "docs", "architecture", "scaffold-payload.md");
+const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+
+function installerNpmExtensions() {
+  const src = readFileSync(INSTALLER, "utf8");
+  const m = /NPM_EXTENSIONS=\(\n((?:  "[^"]+"\n)+)\)/.exec(src);
+  assert.ok(m, "bin/init-repo.sh must carry the NPM_EXTENSIONS array literal");
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+}
+
+function censusKeptSet() {
+  const doc = readFileSync(DOC, "utf8");
+  const m = /```text\n((?:@?[\w./-]+\n)+)```/.exec(
+    doc.slice(doc.indexOf("## The npm package census")),
+  );
+  assert.ok(m, "the census must carry the fenced kept-set block");
+  return m[1].trim().split("\n");
+}
+
+test("#552: the census's kept set is NPM_EXTENSIONS, order-exactly — a package cannot join or leave the image undocumented", () => {
+  const installed = installerNpmExtensions();
+  const kept = censusKeptSet();
+  assert.deepEqual(kept, installed);
+});
+
+test("#552: the dropped package is gone from every copy of the list, not just the installer", () => {
+  const dropped = "pi-web-fetch";
+  const installer = readFileSync(INSTALLER, "utf8");
+  const arrayMatch = /NPM_EXTENSIONS=\(\n((?:  "[^"]+"\n)+)\)/.exec(installer);
+  assert.ok(arrayMatch, "bin/init-repo.sh must carry the NPM_EXTENSIONS array literal");
+  assert.ok(!arrayMatch[0].includes(dropped), "bin/init-repo.sh: the dropped package must not rejoin NPM_EXTENSIONS — re-run the census first (docs/architecture/scaffold-payload.md)");
+  const copies = [
+    resolve(ROOT, "test", "compatroundtrip.test.mjs"),
+    resolve(ROOT, "test", "templategolden.test.mjs"),
+    resolve(ROOT, "test", "imagebuild.test.mjs"),
+    resolve(ROOT, "README.md"),
+  ];
+  for (const file of copies) {
+    assert.ok(!readFileSync(file, "utf8").includes(dropped), `${file}: the dropped package must not reappear in a list copy — re-run the census first (docs/architecture/scaffold-payload.md)`);
+  }
+});
+
+test("#552: the census keeps its reconciliation anchors — the numbers must move together with the list", () => {
+  const doc = readFileSync(DOC, "utf8");
+  for (const anchor of ["15,639", "13,028", "2,611", "13,517", "4.45"]) {
+    assert.ok(doc.includes(anchor), `the census must keep its reconciliation anchor ${anchor} — re-measure (docs/agents/prefill.md) and update the table if the set changed`);
+  }
+});
