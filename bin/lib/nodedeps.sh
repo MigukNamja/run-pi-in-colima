@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+ND_LOCK_BUDGET_DS="${ND_LOCK_BUDGET_DS:-100}"
+ND_LOCK_STALE_S="${ND_LOCK_STALE_S:-60}"
+
 nd_die() {
   printf 'ERROR: %s\n' "$*" >&2
   exit 1
@@ -81,13 +84,30 @@ nd_esbuild_version() {
   [[ -n "$v" ]]
 }
 
+nd_lock_stale() {
+  local d="$1" at now age
+  [[ -d "$d" ]] || return 1
+  [[ -f "$d/at" ]] || return 0
+  at="$(cat "$d/at" 2>/dev/null)" || at=""
+  [[ "$at" =~ ^[0-9]+$ ]] || return 0
+  now="$(date +%s)" || return 1
+  age=$((now - at))
+  [[ $age -gt $ND_LOCK_STALE_S ]]
+}
+
 nd_lock() {
-  local d="$1" i=0
-  while ! mkdir "$d" 2>/dev/null; do
-    i=$((i + 1))
-    if [[ $i -gt 100 ]]; then return 1; fi
+  local d="$1" tries=0
+  mkdir "$d" 2>/dev/null && { date +%s >"$d/at" 2>/dev/null || true; return 0; }
+  while [[ $tries -lt $ND_LOCK_BUDGET_DS ]]; do
     sleep 0.1
+    mkdir "$d" 2>/dev/null && { date +%s >"$d/at" 2>/dev/null || true; return 0; }
+    tries=$((tries + 1))
   done
+  if nd_lock_stale "$d"; then
+    rm -rf "$d"
+    mkdir "$d" 2>/dev/null && { date +%s >"$d/at" 2>/dev/null || true; return 0; }
+  fi
+  return 1
 }
 
 nd_publish() {
@@ -96,9 +116,9 @@ nd_publish() {
     if nd_ok "$dest"; then return 0; fi
     return 1
   fi
+  rm -rf "$nm"/@esbuild/.nd-stage-"$plat".* "$nm"/@esbuild/.nd-old-"$plat".*
   stage="$nm/@esbuild/.nd-stage-$plat.$$"
   old="$nm/@esbuild/.nd-old-$plat.$$"
-  rm -rf "$stage" "$old"
   if ! cp -R "$src" "$stage"; then
     rm -rf "$stage" "$old" "$lock"
     return 1

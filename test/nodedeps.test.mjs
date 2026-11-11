@@ -273,6 +273,40 @@ test("two concurrent repairs converge: both exit 0, one complete tree, no stagin
   }
 });
 
+test("a lock left by an interrupted repair is stolen, not waited on forever", async () => {
+  const s = sandbox({ platforms: [CONTAINER] });
+  try {
+    const lock = join(s.nm, "@esbuild", `.nd-lock-${HOST}`);
+    const stage = join(s.nm, "@esbuild", `.nd-stage-${HOST}.999`);
+    mkdirSync(join(stage, "bin"), { recursive: true });
+    writeFileSync(join(stage, "bin", "esbuild"), "#!/bin/sh\nexit 0\n");
+    writeFileSync(join(stage, "package.json"), JSON.stringify({ version: "0.28.2" }));
+    mkdirSync(lock);
+    writeFileSync(join(lock, "at"), String(Math.floor(Date.now() / 1000) - 3600));
+    const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh', { ND_LOCK_BUDGET_DS: "5" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(list(s), [CONTAINER, HOST].sort(), "the repair completes despite the abandoned lock");
+    assert.ok(!readdirSync(join(s.nm, "@esbuild")).some((e) => e.startsWith(".nd-")), "no lock or staging residue survives");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("a fresh lock is respected even though the reader could steal a stale one", () => {
+  const s = sandbox({ platforms: [CONTAINER] });
+  try {
+    const lock = join(s.nm, "@esbuild", `.nd-lock-${HOST}`);
+    mkdirSync(lock);
+    writeFileSync(join(lock, "at"), String(Math.floor(Date.now() / 1000)));
+    const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh', { ND_LOCK_BUDGET_DS: "3" });
+    assert.equal(r.status, 1, "a live holder is not overrun");
+    assert.match(r.stderr, new RegExp(`could not add @esbuild/${HOST}`));
+    assert.ok(!existsSync(join(s.nm, "@esbuild", HOST)), "nothing published under a live lock");
+  } finally {
+    s.cleanup();
+  }
+});
+
 test("a publisher waits on the tree lock instead of clobbering a peer", async () => {
   const s = sandbox({ platforms: [CONTAINER] });
   try {
