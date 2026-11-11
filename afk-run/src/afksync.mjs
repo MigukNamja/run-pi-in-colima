@@ -1,6 +1,6 @@
 
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const STAGING_BRANCH = "afk/staging";
@@ -368,12 +368,32 @@ export function reconcileSubject(root, branch, hostBranch, commitCount) {
   return `${head}: ${s}${dropped ? " …" : ""}`;
 }
 
-export function printRefusal({ branch, hostBranch, repair, mergeErr, out = process.stderr }) {
+export const MAX_REDS_SHOWN = 3;
+
+export function failingTestsFrom(text) {
+  const names = [];
+  for (const line of String(text ?? "").split("\n")) {
+    const m = /^not ok \d+ - (.*)$/.exec(line.trimEnd());
+    if (!m) continue;
+    const name = m[1].replace(/\\#/g, "#").trim();
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+function redsLine(reds) {
+  const shown = reds.slice(0, MAX_REDS_SHOWN);
+  const more = reds.length - shown.length;
+  const named = shown.map((n) => `"${n}"`).join(" · ");
+  return `==> The AFK run's sync refused on ${reds.length} red${reds.length === 1 ? "" : "s"}: ${named}${more > 0 ? ` · +${more} more` : ""}`;
+}
+
+export function printRefusal({ branch, hostBranch, repair, mergeErr, reds = null, out = process.stderr }) {
   const lines = [
     `==> The AFK run's end-of-run sync refused — this run's commits are safe on the staging branch (${branch}).`,
-    "",
-    ...repair.split("\n").map((l) => `    ${l}`),
   ];
+  if (reds && reds.length > 0) lines.push(redsLine(reds));
+  lines.push("", ...repair.split("\n").map((l) => `    ${l}`));
   if (mergeErr && mergeErr.trim()) {
     lines.push("", "    git's real output (captured, not swallowed):", ...mergeErr.trimEnd().split("\n").map((l) => `    ${l}`));
   }
@@ -459,20 +479,47 @@ function manifestRequires(root) {
   return out;
 }
 
-function keepGateLog({ root, logPath, refusal }) {
+function keepGateLog({ root, wt, logPath, refusal }) {
   if (!refusal) return refusal;
   let kept = null;
+  let text = "";
   try {
     const dir = join(root, ".sandcastle", "logs");
     const path = join(dir, `gate-${logPath.split("/").pop()}`);
     mkdirSync(dir, { recursive: true });
-    copyFileSync(logPath, path);
+    text = readFileSync(logPath, "utf8");
+    writeFileSync(path, text);
     kept = path.split("/").pop();
   } catch {
     return refusal;
   }
   refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} — the throwaway worktree that produced it is already removed.`;
+  const reds = failingTestsFrom(text);
+  if (reds.length > 0) refusal.reds = reds;
+  const domains = keepDomainLogs({ root, wt, stamp: logPath.split("/").pop().replace(/\.log$/, "") });
+  if (domains) {
+    refusal.repair = `${refusal.repair}\nEvery domain suite's own TAP log is kept under .sandcastle/logs/${domains}/ — the failing domain's per-test assertion text (the per-test assertion, the error, the timing) lives there, not in the captured tail above.`;
+  }
   return refusal;
+}
+
+function keepDomainLogs({ root, wt, stamp }) {
+  const from = join(wt, ".sandcastle", "logs");
+  let names = [];
+  try {
+    names = readdirSync(from).filter((n) => n.endsWith(".log"));
+  } catch {
+    return null;
+  }
+  if (names.length === 0) return null;
+  const dir = join(root, ".sandcastle", "logs", `gate-${stamp}.domains`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    for (const n of names) copyFileSync(join(from, n), join(dir, n));
+  } catch {
+    return null;
+  }
+  return `gate-${stamp}.domains`;
 }
 
 function gateStepRefusal({ repair, logPath, detail }) {
@@ -814,9 +861,9 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
     if (added.refusal) return added.refusal;
     out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
     const installed = await installMergedDeps({ wt, root, gate, logPath });
-    if (installed) return keepGateLog({ root, logPath, refusal: installed });
+    if (installed) return keepGateLog({ root, wt, logPath, refusal: installed });
     const suite = await runMergedSuite({ wt, gate, logPath });
-    if (suite) return keepGateLog({ root, logPath, refusal: suite });
+    if (suite) return keepGateLog({ root, wt, logPath, refusal: suite });
     recordPassBestEffort({ root, keys, out });
     return null;
   } finally {
@@ -961,14 +1008,14 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
     };
   }
   if (rec.outcome !== "synced") {
-    printRefusal({ branch, hostBranch, repair: rec.repair, mergeErr: rec.mergeErr, out });
+    printRefusal({ branch, hostBranch, repair: rec.repair, mergeErr: rec.mergeErr, reds: rec.reds ?? null, out });
     return refusedResult(rec.kind, commits, rec.detail);
   }
   return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "reconcile" });
 }
 
 function wholeTreePublishRefusal({ branch, hostBranch, refusal, gateKind, commits, out }) {
-  printRefusal({ branch, hostBranch, repair: refusal.repair, mergeErr: refusal.mergeErr, out });
+  printRefusal({ branch, hostBranch, repair: refusal.repair, mergeErr: refusal.mergeErr, reds: refusal.reds ?? null, out });
   return refusedResult(refusal.kind ?? gateKind, commits, refusal.detail);
 }
 
@@ -1021,7 +1068,7 @@ export async function endOfRunSync(options = {}) {
   if (commits > 0) {
     const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch }, out });
     if (phases) {
-      printRefusal({ branch, hostBranch, repair: phases.refusal.repair, mergeErr: phases.refusal.mergeErr, out });
+      printRefusal({ branch, hostBranch, repair: phases.refusal.repair, mergeErr: phases.refusal.mergeErr, reds: phases.refusal.reds ?? null, out });
       return refusedResult(phases.gate.refusalKind, commits, phases.refusal.detail);
     }
   }

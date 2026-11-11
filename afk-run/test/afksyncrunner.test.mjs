@@ -475,7 +475,7 @@ test("#267 gated reconcile (clean non-ff, suite green): the merged tree lands as
   }
 });
 
-test("#572 a refused gate keeps its whole captured log — the 40-line tail in the guide is not the only evidence", async () => {
+test("#572 a refused gate keeps its whole captured log, names the reds on the refusal header, and preserves every domain's own TAP", async () => {
   const h = fixture();
   try {
     h.commitOn();
@@ -483,10 +483,15 @@ test("#572 a refused gate keeps its whole captured log — the 40-line tail in t
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const early = "not ok 1 - the first failure assertion text";
+    const domainTap = "not ok 3 - the assertion text that only the domain log carries";
     const gate = {
       gitVersion: "git version 2.39.5",
       installArgv: [],
-      testArgv: ["sh", "-c", `echo "${early}"; for i in $(seq 2 61); do echo "ok $i - later test"; done; echo "# fail 61"; exit 1`],
+      testArgv: [
+        "sh",
+        "-c",
+        `mkdir -p .sandcastle/logs && echo "${domainTap}" > .sandcastle/logs/verify-local-X.host-0.log && echo "${early}"; for i in $(seq 2 61); do echo "ok $i - later test"; done; echo "# fail 61"; exit 1`,
+      ],
       timeoutSecs: 20,
     };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
@@ -494,10 +499,18 @@ test("#572 a refused gate keeps its whole captured log — the 40-line tail in t
     assert.equal(r.kind, "suite");
     const named = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+\.log)/);
     assert.ok(named, `the guide names the kept log: ${stderr}`);
-    assert.ok(!stderr.includes(early), "the first failure is beyond the tail the guide carries — only the kept file has it");
+    assert.match(
+      stderr,
+      /^==> The AFK run's sync refused on 1 red: "the first failure assertion text"$/m,
+      `the refusal header names the red test from the whole capture, not just its tail: ${stderr}`,
+    );
     const kept = readFileSync(join(h.dir, ".sandcastle", "logs", named[1]), "utf8");
     assert.ok(kept.includes(early), "the kept file carries the whole captured gate output, first failure included");
     assert.match(kept, /# fail 61/, "and its end");
+    const domains = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+\.domains)\//);
+    assert.ok(domains, `the guide names the kept domain-log directory: ${stderr}`);
+    const tap = readFileSync(join(h.dir, ".sandcastle", "logs", domains[1], "verify-local-X.host-0.log"), "utf8");
+    assert.equal(tap.trim(), domainTap, "the failing domain's own TAP survives the throwaway worktree's removal");
   } finally {
     h.cleanup();
   }
