@@ -282,11 +282,15 @@ const DOMAIN_STATES = { pass: "finished — PASS", fail: "finished — FAIL", sk
 
 function domainAnnounced(stream) {
   const announced = [];
+  const seen = new Set();
   for (const line of String(stream ?? "").split("\n")) {
     const m = DOMAIN_RUN_LINE.exec(line);
-    if (m && !announced.includes(m[1])) announced.push(m[1]);
+    if (m && !seen.has(m[1])) {
+      seen.add(m[1]);
+      announced.push(m[1]);
+    }
   }
-  return announced;
+  return { announced, seen };
 }
 
 function domainOutcomes(stream, canon) {
@@ -313,8 +317,7 @@ function domainProgressMarks(stream, canon) {
 }
 
 export function domainStatusRows(stream) {
-  const announced = domainAnnounced(stream);
-  const seen = new Set(announced);
+  const { announced, seen } = domainAnnounced(stream);
   const canon = (name) => {
     if (seen.has(name)) return name;
     const prefixed = announced.filter((a) => a.startsWith(`${name} `));
