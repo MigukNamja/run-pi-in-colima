@@ -607,6 +607,10 @@ function summaryLine(summary, stopReason, strandedPiece = "") {
   return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece} · stop: ${stopReason}`;
 }
 
+export function hostOnlyRefusal(kind) {
+  return (kind ?? "unknown") === "capability";
+}
+
 function loopState() {
   return {
     tried: new Set(),
@@ -620,6 +624,7 @@ function loopState() {
     boundaryVia: null,
     lastRefusal: null,
     repairFailures: 0,
+    startupStop: null,
   };
 }
 
@@ -658,9 +663,21 @@ function absorbStartupOutcome({ startup, state, summary, errOut }) {
   }
   if (startup?.outcome === "refused" || startup === null) {
     if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
+    const kind = state.lastRefusal?.kind ?? "unknown";
+    if (hostOnlyRefusal(kind)) {
+      summary.failed++;
+      state.startupStop = {
+        stopReason: `sync refused (${kind}) at startup — the host cannot land, so no session is spent`,
+        exitCode: 1,
+      };
+      errOut.write(
+        `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — that refusal is not something a session can repair, so the invocation stops here rather than spending one and re-running the whole-tree gate.\n`,
+      );
+      return;
+    }
     state.pendingAbsorb = true;
     errOut.write(
-      `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${state.lastRefusal?.kind ?? "unknown"}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
+      `AFK queue: ${STAGING_BRANCH} is stranded and the boundary's own sync refused (${kind}) — the first session absorbs main into the staging branch (merge or rebase) before any pick.\n`,
     );
   }
 }
@@ -980,6 +997,7 @@ export async function runQueue({
 
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
+  if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
 
   const promptTemplate = templateBody(root, promptFileFallback);
 
