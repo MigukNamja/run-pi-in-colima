@@ -209,7 +209,7 @@ function tailOf(logPath, maxLines = 40) {
 
 export function defaultShapeGate() {
   return {
-    argv: ["bash", ".github/scripts/verify-local.sh", "--only", "health"],
+    argv: ["bash", ".github/scripts/verify-local.sh", "--only", "health", "--strict"],
     timeoutSecs: 120,
   };
 }
@@ -219,11 +219,11 @@ function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }) {
     ? `the shape gate exceeded the hard ${timeoutSecs}s bound and was killed — no unratified tree lands; raise the bound only if repowise is legitimately slow, never to wave the gate.`
     : error
       ? `the shape gate could not run (${error}) — the landing is refused until the gate can run (fail closed).`
-      : `the shape gate refused — this branch introduces or worsens a code-shape finding at high severity or above (repowise's finding lines, file:line included, are the output below).`;
+      : `the shape gate refused — either this branch introduces or worsens a code-shape finding at high severity or above (repowise's finding lines, file:line included, are the output below), or the step could not run here: the gate runs the mirror --strict, so a missing tool FAILS with its install hint in the output below, never skips (ADR-0047).`;
   return (
     `${why}\n` +
     `Re-run it by hand, exactly the command the boundary ran:\n` +
-    `    VERIFY_BASE=$(git merge-base ${hostBranch} ${branch}) VERIFY_HEAD=${branch} bash .github/scripts/verify-local.sh --only health\n` +
+    `    VERIFY_BASE=$(git merge-base ${hostBranch} ${branch}) VERIFY_HEAD=${branch} bash .github/scripts/verify-local.sh --only health --strict\n` +
     `Fix the finding in the change and commit to ${branch} — the next boundary re-runs the gate and lands; nothing reached ${hostBranch}.`
   );
 }
@@ -247,11 +247,13 @@ async function runShapeGate({ root, branch, hostBranch, gate, out }) {
     const r = await runBounded(root, gate.argv, gate.timeoutSecs, logPath, { ...process.env, VERIFY_BASE: base, VERIFY_HEAD: branch });
     const captured = tailOf(logPath);
     if (r.status === 0) {
-      const skipLine = captured.split("\n").find((l) => l.includes("SKIP health"));
+      const skipLine = captured.split("\n").find((l) => l.trimStart().startsWith("SKIP "));
       if (skipLine) {
-        out.write(
-          `==> The AFK run's sync skipped the shape gate — ${skipLine.trim()} — the landing proceeds; shape debt stays unratcheted on this host (ADR-0032).\n`,
-        );
+        return {
+          repair: `the shape gate exited 0 but its log carries a skip — a did-not-run outcome is a failure at a gate, never a pass (#543, ADR-0047): the step must run --strict, where a missing tool refuses instead of skipping. The skip line:\n    ${skipLine.trim()}`,
+          mergeErr: captured,
+          detail: `shape gate skipped: ${skipLine.trim()}`,
+        };
       }
       return null;
     }
@@ -468,7 +470,7 @@ function deepGateMisconfigRefusal(gate) {
 function deepProgressLine({ gate, tickets }) {
   return (
     `==> The AFK run's sync is running the host full system test before landing — the publish takes the run's distinct landed tickets to ${tickets}, at or past the ${gate.minTickets}-ticket threshold (AFK_DEEP_MIN_TICKETS) — ` +
-    `RPI_E2E=1 bash test/e2e/smoke.sh runs in a throwaway worktree, up to ${gate.timeoutSecs}s, output captured (silence here is expected; a docker-less host reports the one by-design skip).\n`
+    `RPI_E2E=1 bash test/e2e/smoke.sh runs in a throwaway worktree, up to ${gate.timeoutSecs}s, output captured (silence here is expected; a docker-less host fails the gate with its named did-not-run refusal, ADR-0047).\n`
   );
 }
 
@@ -511,18 +513,30 @@ function deepSkipReason(logPath) {
 
 async function runDeepSmoke({ wt, gate, logPath }) {
   const test = await runBounded(wt, gate.argv, gate.timeoutSecs, logPath, { ...process.env, CI: "true", RPI_E2E: "1" });
-  if (test.status === 0) return { refusal: null, skipReason: deepSkipReason(logPath) };
+  if (test.status === 0) {
+    const skipReason = deepSkipReason(logPath);
+    if (!skipReason) return { refusal: null };
+    return {
+      refusal: {
+        kind: "deep",
+        repair: `the deep gate exited 0 but its log carries a named skip (${skipReason}) — a did-not-run outcome is a failure when the gate requires it, never a skip (#543, ADR-0047): the deepRequired marker stands, the crossing is refused with no publish and no success summary. The gate's command must be the smoke itself (RPI_E2E=1 bash test/e2e/smoke.sh), which refuses docker absence with its own named failure instead of skipping.`,
+        mergeErr: tailOf(logPath),
+        detail: `deep gate skipped: ${skipReason}`,
+      },
+    };
+  }
+  const dockerless = /docker unavailable \(CLI or daemon\)/.test(tailOf(logPath));
   return {
     refusal: {
       kind: "deep",
-      repair:
-        test.timedOut
+      repair: dockerless
+        ? `the deep gate did not run: docker is unavailable (CLI or daemon) on this host — the host full system test is never vacuous at a gate (a did-not-run outcome is a failure, #543/ADR-0047). The repair is host-side, not a code fix: bring docker up (colima; test/e2e/host-wizard.sh walks the steps), then re-run bin/afk.sh. The deepRequired marker stands, nothing published.`
+        : test.timedOut
           ? `the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) exceeded the hard ${gate.timeoutSecs}s bound (AFK_DEEP_TIMEOUT_SECS) and was killed — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Raise AFK_DEEP_TIMEOUT_SECS only if real provisioning is legitimately slower, never to wave the gate. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.`
           : "the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) failed in the throwaway worktree — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.",
       mergeErr: tailOf(logPath),
-      detail: `deep gate ${test.timedOut ? "timed out" : "failed"}: ${test.error ?? ""}`.trim(),
+      detail: `deep gate ${test.timedOut ? "timed out" : dockerless ? "did not run (docker unavailable)" : "failed"}: ${test.error ?? ""}`.trim(),
     },
-    skipReason: null,
   };
 }
 
@@ -589,11 +603,6 @@ async function gateDeepTest({ root, tree, branch, gate, out, commit = null, land
     out.write(trigger.marker ? deepMarkerLine({ gate, tickets: markerTickets }) : deepProgressLine({ gate, tickets: trigger.tickets }));
     const result = await runDeepSmoke({ wt, gate, logPath });
     if (result.refusal) return result.refusal;
-    if (result.skipReason) {
-      out.write(
-        `==> The AFK run's sync cleared the deep gate on the rung-4 by-design skip — ${result.skipReason} — the host full system test is vacuous without docker; the skip relays on this console-visible line and the landing proceeds (ADR-0043).\n`,
-      );
-    }
     recordDeepPass({ root, keys, out });
     clearDeepRequired(root);
     return null;
@@ -610,7 +619,7 @@ export const LANDING_GATES = [
     option: "shapeGate",
     phase: "pre-ff",
     judges: "the staging branch's own diff — merge-base(host branch, afk/staging)...afk/staging — against the repowise health ratchet: code-shape findings at high severity or above, worsened rather than absolute (ADR-0042)",
-    executor: "bash .github/scripts/verify-local.sh --only health, with VERIFY_BASE=<merge-base> and VERIFY_HEAD=afk/staging",
+    executor: "bash .github/scripts/verify-local.sh --only health --strict, with VERIFY_BASE=<merge-base> and VERIFY_HEAD=afk/staging",
     boundSecs: 120,
     refusalKind: "shape",
     defaults: () => defaultShapeGate(),

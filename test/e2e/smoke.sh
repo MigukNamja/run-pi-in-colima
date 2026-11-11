@@ -34,10 +34,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 INSTALLER="$ROOT/bin/init-repo.sh"
 
 E2E_SKIP_REASON="skip: docker unavailable (CLI or daemon) — the E2E smoke needs a running docker (colima); see test/e2e/host-wizard.sh"
+E2E_GATE_REFUSAL="ERROR: docker unavailable (CLI or daemon) — the gate requires the host full system test to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543, ADR-0047). Bring docker up (colima) per test/e2e/host-wizard.sh, then re-run."
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
 if ! have docker || ! docker info >/dev/null 2>&1; then
+  if [[ "${RPI_E2E:-}" == "1" ]]; then
+    printf '%s\n' "$E2E_GATE_REFUSAL" >&2
+    exit 1
+  fi
   printf '%s\n' "$E2E_SKIP_REASON"
   exit 0
 fi

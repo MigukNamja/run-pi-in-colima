@@ -27,16 +27,20 @@ test("the smoke, wizard, and re-provision scenario exist, are executable, and pa
   }
 });
 
-test("the smoke skips with the named reason and exit 0 when docker is unavailable", () => {
+test("docker absence forks on RPI_E2E: the human run skips with the named reason and exit 0, the gate's run (RPI_E2E=1) exits 1 — a did-not-run outcome is a failure, never a skip (#543)", () => {
   const s = smoke();
   assert.match(
     s,
     /skip: docker unavailable \(CLI or daemon\) — the E2E smoke needs a running docker \(colima\)/,
-    "the named skip reason (#191 pattern: a skip names itself)",
+    "the named skip reason (#191 pattern: a skip names itself) — kept for the human path",
   );
   const gate = s.slice(s.indexOf("if ! have docker"), s.indexOf("for tool in node"));
-  assert.match(gate, /exit 0/, "the docker-absent path exits 0 — never a failure, never a pass masquerade");
+  assert.match(gate, /exit 0/, "the human path (no RPI_E2E) exits 0 — never a failure, never a pass masquerade");
   assert.match(gate, /docker info/, "a dead daemon counts as unavailable, not just a missing CLI");
+  assert.match(gate, /RPI_E2E/, "the discriminator is the rung-4 marker the deep gate itself sets");
+  assert.match(gate, /exit 1/, "under RPI_E2E=1 the same absence exits 1 — a machine with no daemon must fail the gate, not report the deepest check as passed");
+  assert.match(gate, /\$E2E_GATE_REFUSAL/, "the gate path prints its own named refusal, not the skip line");
+  assert.match(s, /E2E_GATE_REFUSAL="ERROR: docker unavailable \(CLI or daemon\).*did-not-run outcome is a failure, never a skip/, "the refusal names the rule it enforces");
 });
 
 test("the smoke runs the REAL installer, both slices, never --skip-build", () => {
@@ -467,6 +471,23 @@ test("the docker-absent skip path is real: scrubbed PATH → named reason, exit 
     });
     assert.equal(r.status, 0, `the skip path must exit 0; stderr: ${r.stderr}`);
     assert.match(r.stdout ?? "", /skip: docker unavailable \(CLI or daemon\)/, "the named reason, rendered");
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("the gate's docker-absent path is a named failure: scrubbed PATH + RPI_E2E=1 → exit 1, never a skip (#543)", () => {
+  const empty = mkdtempSync(join(tmpdir(), "e2esmoke-gate-nodocker-"));
+  try {
+    const r = spawnSync("/bin/bash", [SMOKE], {
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { PATH: empty, HOME: tmpdir(), RPI_E2E: "1" },
+    });
+    assert.equal(r.status, 1, `the gate path must fail, not skip; stderr: ${r.stderr}`);
+    assert.match(r.stderr ?? "", /docker unavailable \(CLI or daemon\)/, "the named cause");
+    assert.match(r.stderr ?? "", /did-not-run outcome is a failure, never a skip/, "the rule the refusal enforces");
+    assert.ok(!(r.stdout ?? "").includes("skip:"), "no skip line rides the gate path — a skip there would read as a pass");
   } finally {
     rmSync(empty, { recursive: true, force: true });
   }

@@ -474,7 +474,7 @@ test("#525 a shape-gate refusal is agent-actionable: exactly one repair session,
     assert.match(gh.creates[0].title, /— shape/);
     assert.match(gh.creates[0].body, /classified reason: shape/);
     assert.match(gh.creates[0].body, /Fix the finding and commit to `afk\/staging`/, "the repair names the finding fix, never a bare re-run — re-running bin\/afk.sh would re-refuse");
-    assert.match(gh.creates[0].body, /VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health/, "the re-run command is in the bug body for the next repair session");
+    assert.match(gh.creates[0].body, /VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the re-run command is in the bug body for the next repair session — the strict form the boundary runs");
     assert.match(gh.creates[0].body, /CRITICAL src\/hotspot\.mjs:12/, "the captured gate output rides the bug body");
     assert.equal(gh.closes.length, 0, "nothing reached main → nothing is closed");
     assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
@@ -494,9 +494,9 @@ test("#525 the merge-blocked label vocabulary is unchanged for the existing kind
 
 test("#525 the generated ticket prompt carries the boundary's shape-gate command and the verdict-line duty", () => {
   const p = buildTicketPrompt({ issue: { number: 525, title: "the work", body: "the spec body" }, recentCommits: [] });
-  assert.match(p, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health/, "the exact command the boundary will run");
+  assert.match(p, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the exact command the boundary will run — strict, so a missing tool fails rather than skips");
   assert.match(p, /keep committing fixes until it exits 0/);
-  assert.match(p, /record its verdict \(green, skipped, or the finding\) in the outbox note/);
+  assert.match(p, /record its verdict \(green, or the finding\) in the outbox note/, "no skip verdict exists under --strict — a did-not-run gate is a failure (#543)");
   assert.match(p, /a red verdict strands the whole branch on `afk\/staging`/);
 });
 

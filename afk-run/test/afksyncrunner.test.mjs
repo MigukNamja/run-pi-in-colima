@@ -198,9 +198,8 @@ process.stdout.write(JSON.stringify(r));
 
 const countOf = (s, re) => (s.match(re) ?? []).length;
 
-test("the default shape gate is the local mirror's health step, over the merge-base with VERIFY_HEAD pinned to the staging branch", async () => {
-  assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health"]);
-  assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health"]);
+test("the default shape gate is the local mirror's health step, strict, over the merge-base with VERIFY_HEAD pinned to the staging branch", async () => {
+  assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health", "--strict"]);
   const h = fixture();
   try {
     h.commitOn();
@@ -260,7 +259,7 @@ test("a red shape gate refuses before the landing: kind shape, main untouched, t
     assert.match(stderr, /commits are safe on the staging branch/);
     assert.match(stderr, /CRITICAL src\/hotspot\.mjs:12 fn_runsPostRefusal CCN 25/, "repowise's own finding lines reach the guide");
     assert.match(stderr, /introduces or worsens a code-shape finding at high severity or above/);
-    assert.match(stderr, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health/, "the exact re-run command");
+    assert.match(stderr, /VERIFY_BASE=\$\(git merge-base main afk\/staging\) VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the exact re-run command — the strict form");
     assert.match(stderr, /Fix the finding in the change and commit to afk\/staging/);
     assert.match(r.detail, /CRITICAL src\/hotspot\.mjs:12/, "the captured output is the refusal detail the merge-blocked bug carries");
   } finally {
@@ -281,17 +280,41 @@ test("a green shape gate lands: no shape line, the ordinary landing output", asy
   }
 });
 
-test("no repowise on the host: the step's own SKIP health line is relayed on a console-visible line and the sync lands — ADR-0032's environment stance", async () => {
+test("no repowise on the host: the strict gate refuses — the mirror's missing-tool FAIL is a shape refusal, never a relayed skip (#543, ADR-0047)", async () => {
   const h = fixture();
   try {
     const tip = h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = {
+      argv: ["sh", "-c", "echo '== health'; echo '   FAIL health — the step cannot run here: install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)'; exit 1"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "shape", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed — a missing tool never green-lights the gate");
+    assert.equal(h.rev(BRANCH), tip, "the commits stay on the staging branch");
+    assert.match(stderr, /FAIL health — the step cannot run here/, "verify-local's strict FAIL line reaches the guide");
+    assert.match(stderr, /install repowise/, "the install hint rides the captured output");
+    assert.match(stderr, /--only health --strict/, "the re-run command is the strict form the boundary now runs");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a skip line with a zero exit refuses the shape gate — a did-not-run outcome is a failure at a gate, never a pass (#543, ADR-0047)", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const mainBefore = h.rev("main");
     const { r, stderr } = await runSync(h, { shapeGate: skipShapeGate, suiteGate: greenGate });
-    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(h.rev("main"), tip, "the landing proceeds");
-    const line = stderr.split("\n").find((l) => l.includes("SKIP health"));
-    assert.ok(line, `the SKIP relay exists:\n${stderr}`);
-    assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines — the skip must ride one");
-    assert.match(line, /shape debt stays unratcheted on this host \(ADR-0032\)/);
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "shape", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed on a did-not-run gate");
+    assert.equal(h.rev(BRANCH), tip, "the commits stay on the staging branch");
+    assert.match(stderr, /did-not-run outcome is a failure at a gate, never a pass/, "the rule names itself in the guide");
+    assert.match(stderr, /SKIP health/, "the skip line that triggered the refusal is quoted");
+    assert.doesNotMatch(stderr, /landing proceeds/, "the old relay's proceeds line is gone");
   } finally {
     h.cleanup();
   }
@@ -1468,25 +1491,51 @@ test("#542 a standing deepRequired marker gates a landing with no threshold cros
   }
 });
 
-test("#542 the smoke's docker-absent self-skip is the one by-design skip: exit 0 clears the marker and relays the named reason on a console-visible line", async () => {
+test("#543 a skip outcome in the deep gate refuses: exit 0 with a named skip line is a did-not-run failure — the marker stands, nothing recorded, nothing published", async () => {
   const h = fixture();
   try {
     for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
     commitPendingTicket(h, 105);
+    const mainBefore = h.rev("main");
     const gate = {
       argv: ["bash", "-c", 'printf \'%s\\n\' "skip: docker unavailable (CLI or daemon) — the E2E smoke needs a running docker (colima); see test/e2e/host-wizard.sh"; exit 0'],
       minTickets: 5,
       timeoutSecs: 5,
     };
     const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
-    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(existsDeep(h, "deepRequired"), false, "a by-design skip is a pass — the marker clears");
-    assert.equal(existsDeep(h, "last-deep-pass.json"), true, "the skip records the pass like any green run");
-    const line = stderr.split("\n").find((l) => l.includes("cleared the deep gate on the rung-4 by-design skip"));
-    assert.ok(line, `the skip relays on a console-visible line:\n${stderr}`);
-    assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines");
-    assert.match(line, /skip: docker unavailable \(CLI or daemon\)/, "the named reason travels with the relay");
-    assert.match(line, /ADR-0043/);
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing published — a did-not-run gate never clears the requirement");
+    assert.equal(existsDeep(h, "deepRequired"), true, "the marker stands — a skip is not a pass");
+    assert.equal(existsDeep(h, "last-deep-pass.json"), false, "a skipped run records nothing");
+    assert.match(stderr, /did-not-run outcome is a failure when the gate requires it, never a skip/, "the rule names itself in the guide");
+    assert.match(stderr, /skip: docker unavailable \(CLI or daemon\)/, "the named reason travels with the refusal");
+    assert.doesNotMatch(stderr, /cleared the deep gate/, "the old relay is gone");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#543 docker absence fails the deep gate: the smoke's named did-not-run error refuses the crossing, the marker stands, the repair names the host-side remedy", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    commitPendingTicket(h, 105);
+    const mainBefore = h.rev("main");
+    const gate = {
+      argv: ["bash", "-c", 'printf \'%s\\n\' "ERROR: docker unavailable (CLI or daemon) — the gate requires the host full system test to RUN (RPI_E2E=1): a did-not-run outcome is a failure, never a skip (#543, ADR-0047). Bring docker up (colima) per test/e2e/host-wizard.sh, then re-run." >&2; exit 1'],
+      minTickets: 5,
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing publishes — with docker absent the gate fails");
+    assert.equal(existsDeep(h, "deepRequired"), true, "the marker stands");
+    assert.equal(existsDeep(h, "last-deep-pass.json"), false, "a did-not-run gate records nothing");
+    assert.match(stderr, /docker is unavailable \(CLI or daemon\) on this host/, "the refusal names the cause");
+    assert.match(stderr, /never vacuous at a gate/, "the rule rides the guide");
+    assert.match(stderr, /test\/e2e\/host-wizard\.sh walks the steps/, "the host-side remedy, not a code fix");
   } finally {
     h.cleanup();
   }

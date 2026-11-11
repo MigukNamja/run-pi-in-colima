@@ -103,8 +103,8 @@ test("#525: the local mirror's health step carries the ADR-0032 flags and the pi
   const boundary = read(BOUNDARY);
   assert.match(
     boundary,
-    /\["bash", "\.github\/scripts\/verify-local\.sh", "--only", "health"\]/,
-    "the boundary's default gate routes through the mirror's health step — the flags live in exactly one place",
+    /\["bash", "\.github\/scripts\/verify-local\.sh", "--only", "health", "--strict"\]/,
+    "the boundary's default gate routes through the mirror's health step, strict — the flags live in exactly one place, and a did-not-run gate outcome refuses rather than relays (#543, ADR-0047)",
   );
   assert.doesNotMatch(boundary, /--fail-on|fail-at/, "the boundary module must not restate the threshold policy");
   assert.match(boundary, /VERIFY_HEAD/, "the boundary pins VERIFY_HEAD so the mirror judges the staging branch, not the host HEAD");

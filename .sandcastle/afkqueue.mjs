@@ -222,7 +222,7 @@ function mergeBlockedRepairStep(kind) {
     return (
       `2. Fix the finding and commit to \`${STAGING_BRANCH}\`: the shape gate refuses an unchanged re-run, so \`bin/afk.sh\` alone would re-refuse — ` +
       `reduce the finding named in the captured output (repowise's lines carry the file:line), \`npm test\` green, commit; the next boundary re-runs the gate ` +
-      `(\`VERIFY_BASE=$(git merge-base main ${STAGING_BRANCH}) VERIFY_HEAD=${STAGING_BRANCH} bash .github/scripts/verify-local.sh --only health\`) and lands.`
+      `(\`VERIFY_BASE=$(git merge-base main ${STAGING_BRANCH}) VERIFY_HEAD=${STAGING_BRANCH} bash .github/scripts/verify-local.sh --only health --strict\`) and lands.`
     );
   }
   return (
@@ -476,7 +476,7 @@ const SESSION_RULES = [
   "- The ticket body and its comments are already embedded above; `gh` has no credential inside this sandbox, so never run it. Read the source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md` and `docs/agents/` instead.",
   "- Work EXACTLY the ticket in this context block. If it is unlandable (needs decisions or work only a human can make), commit nothing, write the explanation to the outbox note, print `AFK⏸ #<n> blocked` — the issue stays open and the launcher moves on.",
   "- Implement small, verify (`npm test` green), then commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects. If `node_modules` is absent, read `/home/agent/outbox/setup-status.txt` for the provisioning outcome — a missing dependency tree is the environment, not your commit.",
-  "- After committing, run the boundary's shape gate — `VERIFY_BASE=$(git merge-base main afk/staging) VERIFY_HEAD=afk/staging bash .github/scripts/verify-local.sh --only health` — and keep committing fixes until it exits 0; record its verdict (green, skipped, or the finding) in the outbox note. The boundary re-runs this same check before landing, and a red verdict strands the whole branch on `afk/staging`.",
+  "- After committing, run the boundary's shape gate — `VERIFY_BASE=$(git merge-base main afk/staging) VERIFY_HEAD=afk/staging bash .github/scripts/verify-local.sh --only health --strict` — and keep committing fixes until it exits 0; record its verdict (green, or the finding) in the outbox note. The boundary re-runs this same check before landing, and a red verdict strands the whole branch on `afk/staging`.",
   "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
   "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
   "- Print `AFK▶ #<n> <title>` (one line, nothing after the title) when you start; print `AFK✔` NEVER — closure is the launcher's, and its boundary banners render the close.",
