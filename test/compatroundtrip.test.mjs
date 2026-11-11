@@ -101,18 +101,35 @@ function eraScaffoldFile(relative) {
   return readFileSync(join(SCAFFOLD, relative));
 }
 
+function containerPlatform() {
+  const esbuild = JSON.parse(readFileSync(join(ROOT, "node_modules", "esbuild", "package.json"), "utf8"));
+  const plat = `linux-${process.arch}`;
+  return { plat, version: esbuild.optionalDependencies?.[`@esbuild/${plat}`] ?? "" };
+}
+
 function linkNodeModules(dst) {
   const src = join(ROOT, "node_modules");
   const plat = `${process.platform}-${process.arch}`;
+  const box = containerPlatform();
   mkdirSync(join(dst, "@esbuild"), { recursive: true });
   for (const entry of readdirSync(src)) {
     if (entry === "@esbuild") continue;
     symlinkSync(join(src, entry), join(dst, entry));
   }
+  const linked = new Set();
   for (const entry of readdirSync(join(src, "@esbuild"))) {
     symlinkSync(join(src, "@esbuild", entry), join(dst, "@esbuild", entry));
+    linked.add(entry);
   }
-  mkdirSync(join(dst, "@esbuild", plat), { recursive: true });
+  if (!linked.has(plat)) mkdirSync(join(dst, "@esbuild", plat), { recursive: true });
+  if (!linked.has(box.plat)) stubPlatformPackage(join(dst, "@esbuild", box.plat), box.plat, box.version);
+}
+
+function stubPlatformPackage(dir, plat, version) {
+  mkdirSync(join(dir, "bin"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), `${JSON.stringify({ name: `@esbuild/${plat}`, version }, null, 2)}\n`);
+  writeFileSync(join(dir, "bin", "esbuild"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(dir, "bin", "esbuild"), 0o755);
 }
 
 function materialize(work, { modelRefMutation = "" } = {}) {
@@ -272,6 +289,32 @@ test("the pinned fixture is exactly the pre-ADR-0007/0010 artifact set the prove
   const eraTuiSh = eraScaffoldFile("bin/tui.sh");
   assert.ok(!eraAfkSh.includes("launcher_preflight"), "the era AFK launcher predates the launcherlib preflight");
   assert.ok(!eraTuiSh.includes("launcher_preflight"), "the era interactive launcher predates the launcherlib preflight");
+});
+
+test("a stubbed platform package with the lock's version satisfies the installer's gate, so no npm and no fetch is reached", () => {
+  const work = mkdtempSync(join(tmpdir(), "compatrt-platstub-"));
+  try {
+    const nm = join(work, "node_modules");
+    mkdirSync(join(nm, "@esbuild"), { recursive: true });
+    symlinkSync(join(ROOT, "node_modules", "esbuild"), join(nm, "esbuild"));
+    const plat = "linux-ppc64";
+    const versions = JSON.parse(readFileSync(join(ROOT, "node_modules", "esbuild", "package.json"), "utf8")).optionalDependencies;
+    for (const p of [plat, containerPlatform().plat]) stubPlatformPackage(join(nm, "@esbuild", p), p, versions[`@esbuild/${p}`]);
+    const pathDir = join(work, "path");
+    mkdirSync(pathDir);
+    writeFileSync(join(pathDir, "npm"), '#!/bin/sh\nprintf "npm neutralized: the offline harness must not invoke npm\\n" >&2\nexit 127\n');
+    for (const shim of ["npm"]) chmodSync(join(pathDir, shim), 0o755);
+    const r = spawnSync(
+      "bash",
+      ["-c", `set -euo pipefail\nsource ${JSON.stringify(join(ROOT, "bin", "lib", "nodedeps.sh"))}\nnd_require_host_platform node_modules ${plat} fixture\nprintf '%s\\n' "\${ESBUILD_BINARY_PATH-}"`],
+      { cwd: work, encoding: "utf8", env: { PATH: `${pathDir}:${process.env.PATH}`, HOME: work, TMPDIR: tmpdir() } },
+    );
+    assert.equal(r.status, 0, `the stubbed package must satisfy the platform gate:\n${r.stderr.slice(-1500)}`);
+    assert.ok(!/npm neutralized/.test(r.stderr), `the repair must not reach for npm when the package is present:\n${r.stderr.slice(-1500)}`);
+    assert.ok(existsSync(join(nm, "@esbuild", plat, "bin", "esbuild")), "the stub the fixture wrote is the package the gate accepted");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("the current installer re-provisions the pinned old scaffold offline and the result is consumable", () => {
