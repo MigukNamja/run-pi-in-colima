@@ -74,10 +74,9 @@ provision_repo_ext_missing() {
       $rel is repo-owned (git-tracked; a host mirror would overwrite it on
       every provisioning run, #374) and the sandbox degrades without it — no
       prompt history retains your last 5 prompts / no subagent tool, agent rows
-      fall back to the driving session / no ask_user_question tool, ambiguity
-      probes fall back to plain chat. Copy $item from the run-pi-in-colima
-      checkout into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run
-      bin/init-repo.sh."
+      fall back to the driving session / no ask_user_question tool (ambiguity
+      probes stay plain chat). Copy $item from the run-pi-in-colima checkout
+      into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run bin/init-repo.sh."
   else
     cp -RL "$src" "$rel"
     info "Provisioned the repo-owned $item into $rel (from the installer checkout; #374)."
