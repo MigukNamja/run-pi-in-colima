@@ -2,7 +2,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from "./afksync.mjs";
+import { defaultDeepGate, endOfRunSync, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 10;
@@ -849,12 +849,28 @@ async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBr
   }
 }
 
-async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam }) {
+async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam, deepMinTickets }) {
   if (!preMergeHead || !head || preMergeHead === head) return;
   const commits = revListWithSubjects(root, preMergeHead, head);
   for (const n of orderedIssueNumbers(commits)) {
     state.landed.add(n);
     await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, n });
+  }
+  persistDeepRequired({ root, state, minTickets: deepMinTickets, errOut });
+}
+
+function persistDeepRequired({ root, state, minTickets, errOut }) {
+  if (state.landed.size < minTickets) return;
+  try {
+    writeDeepRequired(root, {
+      requiredAt: new Date().toISOString(),
+      landed: state.landed.size,
+      minTickets,
+      pending: [],
+      source: "ticket close",
+    });
+  } catch (e) {
+    errOut.write(`AFK queue: persisting the deepRequired marker failed (${e?.message ?? e}) — the boundary re-derives the deep requirement from the landed count, but a crash mid-test would not re-run the deep test.\n`);
   }
 }
 
@@ -935,6 +951,7 @@ export async function runQueue({
   promptFileFallback = FALLBACK_BODY,
   suiteGate = null,
   shapeGate = null,
+  deepGate = null,
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
@@ -947,12 +964,22 @@ export async function runQueue({
   const stop = (stopReason, exitCode) => exitFunnel({ stopReason, exitCode, gh: ghFn, root, state, summary, out, errOut });
 
   const onLanded = ({ preMergeHead, head, hostBranch, via }) =>
-    closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via });
+    closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, deepMinTickets });
 
-  const syncArgs = { repoRoot: root, onLanded, out: errOut, ...(suiteGate ? { suiteGate } : {}), ...(shapeGate ? { shapeGate } : {}) };
+  const deepDefaults = defaultDeepGate(process.env);
+  const deepMinTickets = Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
+  const syncArgs = {
+    repoRoot: root,
+    onLanded,
+    out: errOut,
+    landedTickets: state.landed,
+    ...(suiteGate ? { suiteGate } : {}),
+    ...(shapeGate ? { shapeGate } : {}),
+    ...(deepGate ? { deepGate } : {}),
+  };
 
-  await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
+  await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
 
   const promptTemplate = templateBody(root, promptFileFallback);
 

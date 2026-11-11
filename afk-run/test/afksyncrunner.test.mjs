@@ -828,17 +828,17 @@ const syncedSuiteGate = { gitVersion: "git version 2.39.5", installArgv: [], tes
 
 const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
 
-function runSyncInChildWithGitShim(h, gate, failLine) {
+function runSyncInChildWithGitShim(h, gate, failLine, deepGate = null) {
   const shimDir = join(h.dir, "shim-bin");
   mkdirSync(shimDir, { recursive: true });
   writeFileSync(join(shimDir, "git"), `#!/bin/sh\n${failLine}\nexec '${REAL_GIT}' "$@"\n`);
   chmodSync(join(shimDir, "git"), 0o755);
   const f = join(h.dir, "sync-child.mjs");
   writeFileSync(f, `import { endOfRunSync } from ${JSON.stringify(resolve(import.meta.dirname, "..", "src", "afksync.mjs"))};
-const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }, suiteGate: JSON.parse(process.argv[3]) });
+const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["true"], timeoutSecs: 5 }, suiteGate: JSON.parse(process.argv[3])${deepGate ? ", deepGate: JSON.parse(process.argv[4])" : ""} });
 process.stdout.write(JSON.stringify(r));
 `);
-  const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gate)], {
+  const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gate), ...(deepGate ? [JSON.stringify(deepGate)] : [])], {
     cwd: h.dir,
     encoding: "utf8",
     env: { ...process.env, PATH: `${shimDir}:${process.env.PATH}` },
@@ -1315,6 +1315,221 @@ test("#541 a nothing-to-sync boundary never runs the whole-tree gate — a red g
     const exists = (p) => { try { readFileSync(p); return true; } catch { return false; } };
     assert.equal(exists(marksPath), false, "zero commits → no gate, no worktree, no install");
     assert.doesNotMatch(stderr, /whole-tree gate/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+function commitLandedTicket(h, n) {
+  h.git(["checkout", "-q", "main"]);
+  writeFileSync(join(h.dir, `landed-${n}.txt`), `#${n}\n`);
+  h.git(["add", "-A"]);
+  h.git(["commit", "-q", "-m", `#${n}: landed earlier`]);
+}
+
+function commitPendingTicket(h, n, file = null) {
+  h.git(["checkout", "-q", "-B", BRANCH]);
+  writeFileSync(join(h.dir, file ?? `pending-${n}.txt`), `#${n}\n`);
+  h.git(["add", "-A"]);
+  h.git(["commit", "-q", "-m", `#${n}: the crossing work`]);
+  const tip = h.git(["rev-parse", "HEAD"]).stdout.trim();
+  h.git(["checkout", "-q", "main"]);
+  return tip;
+}
+
+const greenDeepGate = (marksPath) => ({
+  argv: ["bash", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`],
+  minTickets: 5,
+  timeoutSecs: 5,
+});
+
+const existsDeep = (h, name) => {
+  try {
+    readFileSync(join(h.dir, ".sandcastle", name));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test("#542 the deep gate runs on the crossing publish — four landed tickets plus the pending one reaches five — and a green run records the pass and clears the marker", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    const tip = commitPendingTicket(h, 105);
+    const mainBefore = h.rev("main");
+    const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath) });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), tip, "the green deep gate lets the crossing publish land");
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(marks.length, 1, `the deep gate ran exactly once for this landing: ${stderr}`);
+    const tipTree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
+    assert.equal(marks[0], tipTree, "the deep gate tests the publishable tree — the staging tip's tree on the fast-forward path");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-deep-pass.json"), "utf8"));
+    assert.deepEqual(rec, { tip, head: mainBefore, tree: tipTree, testedAt: rec.testedAt }, "the deep pass records the tested tree and both tips");
+    assert.match(rec.testedAt, /^\d{4}-\d{2}-\d{2}T/, "the record is timestamped");
+    assert.equal(existsDeep(h, "deepRequired"), false, "the pass clears the deepRequired marker");
+    assert.match(stderr, /distinct landed tickets to 5, at or past the 5-ticket threshold/);
+    assert.match(stderr, /AFK_DEEP_MIN_TICKETS/);
+    assert.match(stderr, /RPI_E2E=1 bash test\/e2e\/smoke\.sh/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 four distinct landed tickets do not trigger the deep gate — the threshold is not met and no marker is written", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103]) commitLandedTicket(h, n);
+    commitPendingTicket(h, 104);
+    const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath) });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    const marks = existsDeep(h, "deep-marks.txt") ? readFileSync(marksPath, "utf8").trim().split("\n") : [];
+    assert.equal(marks.length, 0, "the deep gate never ran below the threshold");
+    assert.equal(existsDeep(h, "deepRequired"), false, "no marker below the threshold");
+    assert.doesNotMatch(stderr, /host full system test/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 a red deep gate refuses the crossing publish: no landing, the marker stands, no pass recorded, kind deep", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    const tip = commitPendingTicket(h, 105);
+    const mainBefore = h.rev("main");
+    const gate = { argv: ["sh", "-c", "echo deep-gate-explosion >&2; exit 7"], minTickets: 5, timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
+    assert.equal(r.deleted, false, "a refusal never deletes the staging branch");
+    assert.equal(h.rev("main"), mainBefore, "nothing published — the crossing is held on afk/staging");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "deepRequired"), "utf8"));
+    assert.equal(rec.landed, 5, "the marker records the union count that triggered the requirement");
+    assert.equal(rec.minTickets, 5);
+    assert.deepEqual(rec.pending, [105]);
+    assert.equal(existsDeep(h, "last-deep-pass.json"), false, "a failed run records nothing — no pass to reuse");
+    assert.match(stderr, /the deepRequired marker stands/);
+    assert.match(stderr, /no publish and no success summary/);
+    assert.match(stderr, /deep-gate-explosion/, "the captured gate output reaches the guide");
+    assert.match(stderr, /repair session/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 a deep gate that wedges past its hard bound is killed — a refusal, never a silent skip, and the marker stands", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    commitPendingTicket(h, 105);
+    const mainBefore = h.rev("main");
+    const gate = { argv: ["sleep", "30"], minTickets: 5, timeoutSecs: 2 };
+    const t0 = Date.now();
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
+    const took = Date.now() - t0;
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
+    assert.ok(took < 20000, `the bound must actually fire (took ${took}ms)`);
+    assert.match(stderr, /exceeded the hard 2s bound/);
+    assert.match(stderr, /AFK_DEEP_TIMEOUT_SECS/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.equal(existsDeep(h, "deepRequired"), true, "a timeout leaves the marker set — the requirement survives the kill");
+    assert.equal(existsDeep(h, "last-deep-pass.json"), false, "a timed-out run records nothing");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 a standing deepRequired marker gates a landing with no threshold crossing — a crash mid-test or restart re-runs the deep test", async () => {
+  const h = fixture();
+  try {
+    commitLandedTicket(h, 101);
+    commitPendingTicket(h, 102);
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(
+      join(h.dir, ".sandcastle", "deepRequired"),
+      `${JSON.stringify({ requiredAt: "2026-11-11T00:00:00.000Z", landed: 5, minTickets: 5, pending: [104], source: "a crashed predecessor" }, null, 2)}\n`,
+    );
+    const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath) });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(marks.length, 1, "the standing marker gates the landing even though the count is 2");
+    assert.match(stderr, /the deepRequired marker stands/, "the marker case announces itself, distinct from the threshold case");
+    assert.match(stderr, /written when the run's distinct landed tickets reached 5/);
+    assert.equal(existsDeep(h, "deepRequired"), false, "the pass clears the marker a crash left behind");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 the smoke's docker-absent self-skip is the one by-design skip: exit 0 clears the marker and relays the named reason on a console-visible line", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    commitPendingTicket(h, 105);
+    const gate = {
+      argv: ["bash", "-c", 'printf \'%s\\n\' "skip: docker unavailable (CLI or daemon) — the E2E smoke needs a running docker (colima); see test/e2e/host-wizard.sh"; exit 0'],
+      minTickets: 5,
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(existsDeep(h, "deepRequired"), false, "a by-design skip is a pass — the marker clears");
+    assert.equal(existsDeep(h, "last-deep-pass.json"), true, "the skip records the pass like any green run");
+    const line = stderr.split("\n").find((l) => l.includes("cleared the deep gate on the rung-4 by-design skip"));
+    assert.ok(line, `the skip relays on a console-visible line:\n${stderr}`);
+    assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines");
+    assert.match(line, /skip: docker unavailable \(CLI or daemon\)/, "the named reason travels with the relay");
+    assert.match(line, /ADR-0043/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 a deep gate misconfigured with no command refuses fail-closed — an untestable crossing never publishes", async () => {
+  const h = fixture();
+  try {
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    commitPendingTicket(h, 105);
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: { argv: [], minTickets: 5, timeoutSecs: 5 } });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.match(stderr, /the deep gate is misconfigured \(no command\)/);
+    assert.match(stderr, /fail closed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#542 a recorded deep pass is reused only while the tested tree and both tips are unchanged — a foreign merge failure never re-runs the deep test", async () => {
+  const h = fixture();
+  try {
+    const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
+    const deepGate = greenDeepGate(marksPath);
+    for (const n of [101, 102, 103, 104]) commitLandedTicket(h, n);
+    const tip = commitPendingTicket(h, 105);
+    const failLine = `if [ "$1" = "merge" ] && [ "$2" = "--ff-only" ]; then echo "simulated foreign merge failure" >&2; exit 128; fi`;
+    const first = runSyncInChildWithGitShim(h, greenGate, failLine, deepGate);
+    assert.equal(first.result.outcome, "refused");
+    assert.equal(first.result.kind, "unknown", `stderr: ${first.stderr}`);
+    assert.match(first.stderr, /running the host full system test before landing/, "the gate ran before the failed merge");
+    assert.equal(readFileSync(marksPath, "utf8").trim().split("\n").length, 1, "the crossing ran the deep gate exactly once before the refusal");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-deep-pass.json"), "utf8"));
+    assert.equal(rec.tip, tip, "the pass survived the refusal — the refusal was not the gate's");
+    const second = await runSync(h, { suiteGate: greenGate, deepGate });
+    assert.equal(second.r.outcome, "synced", `stderr: ${second.stderr}`);
+    assert.match(second.stderr, /reuses the recorded deep-gate pass/, "the recorded pass covers the retry — the gate is green and nothing changed");
+    assert.equal(readFileSync(marksPath, "utf8").trim().split("\n").length, 1, "the reuse did not re-run the deep gate");
+    assert.equal(existsDeep(h, "deepRequired"), false, "the reuse clears a marker the crash left behind");
+    assert.equal(h.rev("main"), tip, "the retried landing landed");
   } finally {
     h.cleanup();
   }

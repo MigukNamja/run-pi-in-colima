@@ -33,6 +33,7 @@ export function mergeBlockedLabel(kind) {
   switch (kind) {
     case "non-ff":
     case "suite":
+    case "deep":
     case "shape":
     case "hook":
       return "ready-for-agent";
@@ -83,6 +84,80 @@ function writeSuitePass(root, rec) {
   const tmp = `${suitePassPath(root)}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
   renameSync(tmp, suitePassPath(root));
+}
+
+export function defaultDeepGate(env = process.env) {
+  const min = Number.parseInt(env?.AFK_DEEP_MIN_TICKETS ?? "", 10);
+  const secs = Number.parseInt(env?.AFK_DEEP_TIMEOUT_SECS ?? "", 10);
+  return {
+    argv: ["bash", "test/e2e/smoke.sh"],
+    minTickets: Number.isFinite(min) && min > 0 ? min : 5,
+    timeoutSecs: Number.isFinite(secs) && secs > 0 ? secs : 1800,
+  };
+}
+
+export function deepRequiredPath(root) {
+  return join(root, ".sandcastle", "deepRequired");
+}
+
+export function deepPassPath(root) {
+  return join(root, ".sandcastle", "last-deep-pass.json");
+}
+
+function readDeepRequired(root) {
+  try {
+    const rec = JSON.parse(readFileSync(deepRequiredPath(root), "utf8"));
+    return rec && typeof rec === "object" ? rec : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeDeepRequired(root, rec) {
+  mkdirSync(join(root, ".sandcastle"), { recursive: true });
+  const tmp = `${deepRequiredPath(root)}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
+  renameSync(tmp, deepRequiredPath(root));
+}
+
+function clearDeepRequired(root) {
+  try {
+    rmSync(deepRequiredPath(root), { force: true });
+  } catch {}
+}
+
+function readDeepPass(root) {
+  try {
+    const rec = JSON.parse(readFileSync(deepPassPath(root), "utf8"));
+    return rec && typeof rec === "object" ? rec : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDeepPass(root, rec) {
+  mkdirSync(join(root, ".sandcastle"), { recursive: true });
+  const tmp = `${deepPassPath(root)}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
+  renameSync(tmp, deepPassPath(root));
+}
+
+const TICKET_SUBJECT_LIMIT = 500;
+
+function ticketNumbersIn(root, gitArgs) {
+  const log = git(["log", "--format=%s", ...gitArgs], root);
+  const out = new Set();
+  if (log.status !== 0) return out;
+  for (const m of (log.stdout || "").matchAll(/^#(\d+):/gm)) out.add(Number(m[1]));
+  return out;
+}
+
+function landedTicketNumbers(root) {
+  return ticketNumbersIn(root, [`-n${TICKET_SUBJECT_LIMIT}`, "HEAD"]);
+}
+
+function pendingTicketNumbers(root, branch) {
+  return ticketNumbersIn(root, [`HEAD..${branch}`]);
 }
 
 async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
@@ -380,6 +455,155 @@ function suiteReuseLine({ branch, pass }) {
   );
 }
 
+function deepGateMisconfigRefusal(gate) {
+  if (Array.isArray(gate.argv) && gate.argv.length > 0) return null;
+  return {
+    kind: "deep",
+    repair: "the deep gate is misconfigured (no command) — the host full system test cannot run, so the crossing is refused (fail closed: an untested threshold crossing never publishes).",
+    mergeErr: null,
+    detail: "deep gate misconfigured",
+  };
+}
+
+function deepProgressLine({ gate, tickets }) {
+  return (
+    `==> The AFK run's sync is running the host full system test before landing — the publish takes the run's distinct landed tickets to ${tickets}, at or past the ${gate.minTickets}-ticket threshold (AFK_DEEP_MIN_TICKETS) — ` +
+    `RPI_E2E=1 bash test/e2e/smoke.sh runs in a throwaway worktree, up to ${gate.timeoutSecs}s, output captured (silence here is expected; a docker-less host reports the one by-design skip).\n`
+  );
+}
+
+function deepMarkerLine({ gate, tickets }) {
+  return (
+    `==> The AFK run's sync requires the host full system test before landing — the deepRequired marker stands (written when the run's distinct landed tickets reached ${tickets}; the threshold is ${gate.minTickets}) — ` +
+    `only a pass against the publishable head clears it; a crash, a timeout, a failed repair, or a process restart leaves it set.\n`
+  );
+}
+
+function deepReuseLine({ branch, pass }) {
+  return (
+    `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the deep requirement stands satisfied; ` +
+    `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`
+  );
+}
+
+function ensureDeepRequiredBestEffort({ root, gate, tickets, pending, branch, out }) {
+  try {
+    writeDeepRequired(root, {
+      requiredAt: new Date().toISOString(),
+      landed: tickets,
+      minTickets: gate.minTickets,
+      pending: [...pending].sort((a, b) => a - b),
+      tip: (git(["rev-parse", branch], root).stdout || "").trim() || null,
+    });
+  } catch (e) {
+    out.write(`WARNING: the deep gate could not persist the deepRequired marker (${e?.message ?? e}) — the threshold check re-derives the requirement at the next boundary, but a crash mid-test would not re-run the deep test.\n`);
+  }
+}
+
+function deepSkipReason(logPath) {
+  try {
+    const line = readFileSync(logPath, "utf8").split("\n").find((l) => l.startsWith("skip:"));
+    return line ? line.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function runDeepSmoke({ wt, gate, logPath }) {
+  const test = await runBounded(wt, gate.argv, gate.timeoutSecs, logPath, { ...process.env, CI: "true", RPI_E2E: "1" });
+  if (test.status === 0) return { refusal: null, skipReason: deepSkipReason(logPath) };
+  return {
+    refusal: {
+      kind: "deep",
+      repair:
+        test.timedOut
+          ? `the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) exceeded the hard ${gate.timeoutSecs}s bound (AFK_DEEP_TIMEOUT_SECS) and was killed — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Raise AFK_DEEP_TIMEOUT_SECS only if real provisioning is legitimately slower, never to wave the gate. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.`
+          : "the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) failed in the throwaway worktree — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.",
+      mergeErr: tailOf(logPath),
+      detail: `deep gate ${test.timedOut ? "timed out" : "failed"}: ${test.error ?? ""}`.trim(),
+    },
+    skipReason: null,
+  };
+}
+
+function deepTrigger({ root, branch, gate, landedTickets, out }) {
+  const landed = landedTickets instanceof Set ? new Set(landedTickets) : landedTicketNumbers(root);
+  const pending = pendingTicketNumbers(root, branch);
+  for (const n of pending) landed.add(n);
+  const marker = readDeepRequired(root);
+  if (landed.size < gate.minTickets && !marker) return null;
+  ensureDeepRequiredBestEffort({ root, gate, tickets: landed.size, pending, branch, out });
+  return { tickets: landed.size, marker };
+}
+
+function deepFreshPass({ root, keys, branch, out }) {
+  const pass = readDeepPass(root);
+  if (!passStillFresh(pass, keys)) return false;
+  out.write(deepReuseLine({ branch, pass }));
+  clearDeepRequired(root);
+  return true;
+}
+
+function addGateWorktree({ root, tree, branch, commit, wt, what }) {
+  const resolved = materializeGateCommit({ root, tree, branch, commit });
+  if (resolved.refusal) return { refusal: resolved.refusal };
+  const add = git(["worktree", "add", "--detach", wt, resolved.sha], root);
+  if (add.status !== 0) {
+    return {
+      refusal: {
+        kind: "plumbing",
+        repair: `checking out the publishable tree into a throwaway worktree${what} failed — git's real output below; no merge was attempted.`,
+        mergeErr: add.stderr,
+        detail: add.stderr.trim(),
+      },
+    };
+  }
+  return {};
+}
+
+function recordDeepPass({ root, keys, out }) {
+  try {
+    writeDeepPass(root, { ...keys, testedAt: new Date().toISOString() });
+  } catch (e) {
+    out.write(`WARNING: the deep gate passed but recording the pass failed (${e?.message ?? e}) — the next boundary re-runs it.\n`);
+  }
+}
+
+async function gateDeepTest({ root, tree, branch, gate, out, commit = null, landedTickets = null }) {
+  const misconfig = deepGateMisconfigRefusal(gate);
+  if (misconfig) return misconfig;
+  const trigger = deepTrigger({ root, branch, gate, landedTickets, out });
+  if (!trigger) return null;
+  const tip = (git(["rev-parse", branch], root).stdout || "").trim();
+  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim();
+  const keys = { tip, head, tree };
+  if (deepFreshPass({ root, keys, branch, out })) return null;
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const wtBase = `afk-deep-${process.pid}-${Date.now().toString(36)}`;
+  const wt = join(root, "tmp", wtBase);
+  const logPath = join(root, "tmp", `${wtBase}.log`);
+  try {
+    const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the deep gate" });
+    if (added.refusal) return added.refusal;
+    const markerTickets = Number.isFinite(Number(trigger.marker?.landed)) ? Number(trigger.marker.landed) : trigger.tickets;
+    out.write(trigger.marker ? deepMarkerLine({ gate, tickets: markerTickets }) : deepProgressLine({ gate, tickets: trigger.tickets }));
+    const result = await runDeepSmoke({ wt, gate, logPath });
+    if (result.refusal) return result.refusal;
+    if (result.skipReason) {
+      out.write(
+        `==> The AFK run's sync cleared the deep gate on the rung-4 by-design skip — ${result.skipReason} — the host full system test is vacuous without docker; the skip relays on this console-visible line and the landing proceeds (ADR-0043).\n`,
+      );
+    }
+    recordDeepPass({ root, keys, out });
+    clearDeepRequired(root);
+    return null;
+  } finally {
+    git(["worktree", "remove", "--force", wt], root);
+    rmSync(wt, { recursive: true, force: true });
+    rmSync(logPath, { force: true });
+  }
+}
+
 export const LANDING_GATES = [
   {
     id: "shape",
@@ -402,6 +626,17 @@ export const LANDING_GATES = [
     refusalKind: "suite",
     defaults: (env) => defaultSuiteGate(env),
     run: gateWholeTree,
+  },
+  {
+    id: "deep",
+    option: "deepGate",
+    phase: "publish",
+    judges: "the host full system test (ADR-0043's rung 4) over the publishable tree — real provisioning with RPI_E2E=1 bash test/e2e/smoke.sh — when the publish takes the run's distinct landed tickets to the AFK_DEEP_MIN_TICKETS threshold (default 5) or the .sandcastle/deepRequired marker stands (written at the threshold, cleared only by a pass against the publishable head, so a crash, a timeout, a failed repair, or a restart keeps it) (ADR-0046)",
+    executor: "RPI_E2E=1 bash test/e2e/smoke.sh, cwd = a throwaway worktree at the publishable tree (the whole-tree gate's mechanics), no dependency install — the smoke is bash + docker and provisions its own fixture",
+    boundSecs: 1800,
+    refusalKind: "deep",
+    defaults: (env) => defaultDeepGate(env),
+    run: gateDeepTest,
   },
 ];
 
@@ -478,17 +713,8 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
   const wt = join(root, "tmp", wtBase);
   const logPath = join(root, "tmp", `${wtBase}.log`);
   try {
-    const resolved = materializeGateCommit({ root, tree, branch, commit });
-    if (resolved.refusal) return resolved.refusal;
-    const add = git(["worktree", "add", "--detach", wt, resolved.sha], root);
-    if (add.status !== 0) {
-      return {
-        kind: "plumbing",
-        repair: "checking out the publishable tree into a throwaway worktree failed — git's real output below; no merge was attempted.",
-        mergeErr: add.stderr,
-        detail: add.stderr.trim(),
-      };
-    }
+    const added = addGateWorktree({ root, tree, branch, commit, wt, what: "" });
+    if (added.refusal) return added.refusal;
     out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
     const installed = await installMergedDeps({ wt, root, gate, logPath });
     if (installed) return installed;
@@ -530,12 +756,12 @@ function performMerge({ root, branch, hostBranch, commits }) {
   };
 }
 
-async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out }) {
+async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null }) {
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return capability;
   const probed = probeMergedTree({ root, branch, hostBranch });
   if (probed.refusal) return probed.refusal;
-  const phases = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch }, out });
+  const phases = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch, landedTickets }, out });
   if (phases) return phases.refusal;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
@@ -614,7 +840,7 @@ function boundaryState({ root, branch, base, deleteOnSuccess }) {
   };
 }
 
-async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded }) {
+async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null }) {
   const re = preflight(syncPath, root);
   if (!re.ok) {
     printRefusal({ branch, hostBranch, repair: re.stderr, mergeErr: merge.stderr, out });
@@ -628,7 +854,7 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
   }
   let rec;
   try {
-    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out });
+    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets });
   } catch (e) {
     rec = {
       kind: "unknown",
@@ -649,9 +875,9 @@ function wholeTreePublishRefusal({ branch, hostBranch, refusal, gateKind, commit
   return refusedResult(gateKind, commits, refusal.detail);
 }
 
-async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree, commit, out }) {
+async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree, commit, out, landedTickets = null }) {
   try {
-    const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit }, out });
+    const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit, landedTickets }, out });
     if (!pub) return null;
     return wholeTreePublishRefusal({ branch, hostBranch, refusal: pub.refusal, gateKind: pub.gate.refusalKind, commits, out });
   } catch (e) {
@@ -659,7 +885,7 @@ async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfi
       branch,
       hostBranch,
       refusal: {
-        repair: `the whole-tree gate failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
+        repair: `a publish gate failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
         mergeErr: null,
         detail: String(e?.message ?? e),
       },
@@ -677,6 +903,7 @@ export async function endOfRunSync(options = {}) {
     base = process.env.AFKREPORT_BASE ?? "",
     deleteOnSuccess = true,
     onLanded = null,
+    landedTickets = null,
     out = process.stderr,
   } = options;
   const gateConfigs = resolveGateConfigs(options);
@@ -720,7 +947,7 @@ export async function endOfRunSync(options = {}) {
           out,
         });
       }
-      const pub = await publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out });
+      const pub = await publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out, landedTickets });
       if (pub) return pub;
     }
   }
@@ -729,5 +956,5 @@ export async function endOfRunSync(options = {}) {
   if (merge.status === 0) {
     return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "ff" });
   }
-  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded });
+  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets });
 }
