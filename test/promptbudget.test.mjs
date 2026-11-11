@@ -86,7 +86,12 @@ const anchorsIn = (text) => {
   return set;
 };
 
-const pointerProblems = (text) => {
+const splitLink = (target) => {
+  const hash = target.lastIndexOf("#");
+  return hash > 0 ? [target.slice(0, hash), target.slice(hash + 1)] : [target, null];
+};
+
+const backtickedPathProblems = (text) => {
   const problems = [];
   for (const p of backtickedPaths(text)) {
     if (IGNORED_REFERENCES.has(p)) {
@@ -100,16 +105,23 @@ const pointerProblems = (text) => {
     }
     if (!tracked(p)) problems.push(`backticked path "${p}" exists but is not tracked`);
   }
-  if (tracked("spike/")) problems.push('"spike/" must never be tracked — AGENTS.md names it as the folder that must not exist');
+  return problems;
+};
+
+const negativeProblems = () =>
+  tracked("spike/")
+    ? ['"spike/" must never be tracked — AGENTS.md names it as the folder that must not exist']
+    : [];
+
+const linkProblems = (text) => {
+  const problems = [];
   for (const target of markdownLinks(text)) {
     if (/^[a-z]+:/i.test(target)) continue;
-    const hash = target.lastIndexOf("#");
-    if (hash === 0) {
+    const [pathPart, anchor] = splitLink(target);
+    if (pathPart.length === 0) {
       if (!anchorsIn(text).has(target.slice(1))) problems.push(`link anchor "${target}" has no target in ${AGENTS}`);
       continue;
     }
-    const pathPart = hash > 0 ? target.slice(0, hash) : target;
-    const anchor = hash > 0 ? target.slice(hash + 1) : null;
     const abs = resolve(ROOT, pathPart);
     if (!existsSync(abs)) {
       problems.push(`link target "${pathPart}" does not exist`);
@@ -125,6 +137,8 @@ const pointerProblems = (text) => {
   }
   return problems;
 };
+
+const pointerProblems = (text) => [...backtickedPathProblems(text), ...negativeProblems(), ...linkProblems(text)];
 
 const INVARIANTS = [
   { name: "handoff budget (≤4 steps, ~3 minutes of human time)", patterns: [/≤4 steps/i] },
