@@ -1,6 +1,6 @@
 
 import { execFileSync, spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export const STAGING_BRANCH = "afk/staging";
@@ -459,6 +459,22 @@ function manifestRequires(root) {
   return out;
 }
 
+function keepGateLog({ root, logPath, refusal }) {
+  if (!refusal) return refusal;
+  let kept = null;
+  try {
+    const dir = join(root, ".sandcastle", "logs");
+    const path = join(dir, `gate-${logPath.split("/").pop()}`);
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(logPath, path);
+    kept = path.split("/").pop();
+  } catch {
+    return refusal;
+  }
+  refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} — the throwaway worktree that produced it is already removed.`;
+  return refusal;
+}
+
 function gateStepRefusal({ repair, logPath, detail }) {
   return { kind: "suite", repair, mergeErr: tailOf(logPath), detail };
 }
@@ -798,9 +814,9 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
     if (added.refusal) return added.refusal;
     out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
     const installed = await installMergedDeps({ wt, root, gate, logPath });
-    if (installed) return installed;
+    if (installed) return keepGateLog({ root, logPath, refusal: installed });
     const suite = await runMergedSuite({ wt, gate, logPath });
-    if (suite) return suite;
+    if (suite) return keepGateLog({ root, logPath, refusal: suite });
     recordPassBestEffort({ root, keys, out });
     return null;
   } finally {

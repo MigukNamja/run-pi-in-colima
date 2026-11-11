@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 
+const NODE_OPTIONS_REPORTER_RE = /--test-reporter(?:-destination)?(?:(?:=|\s+)(?:'[^']*'|"[^"]*"|\S*))?(?![^\s=])/g;
+
 const WATCHDOG_MS = 300000;
 
 const watchdogMs = () => {
@@ -54,10 +56,14 @@ const runShard = (g) => {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
-  return spawn(process.execPath, ["--test", "--test-concurrency=10", ...extra, ...g], {
-    stdio: ["ignore", "pipe", "pipe"],
-    env,
-  });
+  const rest = (env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim();
+  if (rest) env.NODE_OPTIONS = rest;
+  else delete env.NODE_OPTIONS;
+  return spawn(
+    process.execPath,
+    ["--test", "--test-concurrency=10", "--test-reporter=tap", ...extra, ...g],
+    { stdio: ["ignore", "pipe", "pipe"], env },
+  );
 };
 
 const shards = [

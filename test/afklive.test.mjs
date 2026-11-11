@@ -91,6 +91,17 @@ const STUB_NPX = [
   "",
 ].join("\n");
 
+const hasBin = (bin) => spawnSync("sh", ["-c", `command -v ${bin} >/dev/null 2>&1`]).status === 0;
+const HAS_SETSID = hasBin("setsid");
+const HAS_PERL = hasBin("perl");
+assert.ok(
+  HAS_SETSID || HAS_PERL,
+  "the fixture needs a process-group launcher: setsid (util-linux) or perl — macOS ships neither util-linux nor setsid, so perl is the portable choice",
+);
+const PERL_SETPGRP = "perl -e 'setpgrp(0,0); exec @ARGV'";
+const DEFAULT_GROUP_LAUNCH = HAS_SETSID ? "setsid" : PERL_SETPGRP;
+const groupLaunch = () => process.env.AFKLIVE_GROUP_LAUNCH ?? DEFAULT_GROUP_LAUNCH;
+
 function launcherTail() {
   const src = readFileSync(AFK_SH, "utf8");
   const at = src.indexOf("source bin/lib/afksync.sh");
@@ -153,7 +164,7 @@ function harness({ pairDelay = "", exit = "0", noPair = false, wall = "", ghMode
     script,
     guardedScript: () => {
       const shq = (s) => `'` + s.replace(/'/g, `'\\''`) + `'`;
-      return `setsid bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;
+      return `${groupLaunch()} bash -c ${shq(script)} </dev/null & lpid=$!; rc=0; wait $lpid || rc=$?; kill -- -$lpid 2>/dev/null || true; exit $rc`;
     },
     run: () => {
       const outPath = join(dir, "spawn-stdout.txt");
@@ -257,6 +268,27 @@ function bannersRun() {
 after(() => {
   if (bannersRunCache) bannersRunCache.h.cleanup();
 });
+
+test(
+  "#571 e2e: the fixture launcher does not need setsid — macOS ships perl, not util-linux, and the archive must land anyway",
+  { skip: HAS_PERL ? false : "perl is absent on this host" },
+  () => {
+    const prev = process.env.AFKLIVE_GROUP_LAUNCH;
+    process.env.AFKLIVE_GROUP_LAUNCH = PERL_SETPGRP;
+    let h = null;
+    try {
+      h = harness({ exit: "0" });
+      const r = h.run();
+      assert.equal(r.status, 0, `the perl-setpgrp launcher must run the fixture to completion:\nstderr:\n${r.stderr}`);
+      assert.match(h.archive(), /RUN END/, "the archived log is the finished run's — the rotation ran");
+      assert.match(h.afklog(), /^◀ previous run archived to afk-\d{8}-\d{6}\.log at /m, "and the pointer line is the same as under setsid");
+    } finally {
+      if (prev === undefined) delete process.env.AFKLIVE_GROUP_LAUNCH;
+      else process.env.AFKLIVE_GROUP_LAUNCH = prev;
+      if (h) h.cleanup();
+    }
+  },
+);
 
 test("#186+#253 e2e: the successful run exits with the child's code and rotates the log to the archive pointer (#233 R4)", () => {
   const { h, r } = bannersRun();
