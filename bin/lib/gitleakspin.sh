@@ -43,7 +43,7 @@ gitleakspin_fetch_tag() {
   tmo="${GITLEAKS_PIN_FETCH_TIMEOUT:-8}"
   case "$tmo" in ''|*[!0-9]*) tmo=8 ;; esac
   out="$(mktemp "${TMPDIR:-/tmp}/gitleakspin.XXXXXX")" || return 1
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  if command -v gh >/dev/null 2>&1 && gitleakspin_bounded "$out" "$tmo" gh auth status; then
     gitleakspin_bounded "$out" "$tmo" \
       gh api repos/gitleaks/gitleaks/releases/latest --jq .tag_name
   elif command -v curl >/dev/null 2>&1; then

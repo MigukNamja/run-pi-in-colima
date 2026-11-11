@@ -28,7 +28,11 @@ import { tplSha } from "./lib/tplsha.mjs";
  * window on failure, makes exactly one bounded call per window with no
  * timeout(1) and no jq, never wedges a launch (backgrounded, all fds
  * redirected), never leaks into the child's env/stdin/argv, and never
- * changes the caller's exit status. The launcher probe arms make zero calls.
+ * changes the caller's exit status. Every branch of gitleakspin_fetch_tag is
+ * bounded by the same fetch timeout — the gh arm's auth-status guard included
+ * (#565): a wedged guard is killed near its bound and falls through to the
+ * curl arm, so no network stall on either probe outlives the bound. The
+ * launcher probe arms make zero calls.
  * The literal pin sites (action.yml, hook, Dockerfiles) are asserted against
  * the module's pin by test/citestjob.test.mjs; this suite only checks that
  * the canonical file exists at the pin the consumers claim.
@@ -188,7 +192,11 @@ const GH_STUB = [
   "#!/usr/bin/env bash",
   'printf \'%s\\n\' "$*" >> "${GH_LOG:?}"',
   'case "$1 $2" in',
-  '  "auth status") exit "${GH_AUTH_EXIT:-0}" ;;',
+  '  "auth status")',
+  '    case "${GH_AUTH_MODE:-answer}" in',
+  "      hang) sleep 30 </dev/null >/dev/null 2>&1 ;;",
+  '      *) exit "${GH_AUTH_EXIT:-0}" ;;',
+  "    esac ;;",
   '  "issue list") printf \'%s\\n\' $\'186\\tstub title\' ;;',
   '  *"releases/latest"*)',
   '    case "${GH_MODE:-answer}" in',
@@ -363,6 +371,41 @@ test("#498 a never-answering network is bounded: the refresh returns within its 
     assert.ok(wall >= 1000, `the bound must actually hold the fetch open for its window — took ${wall}ms`);
     assert.match(cacheBody(h.dir), /^attempt=\d+\n$/, "a killed fetch leaves attempt only");
     assert.equal(existsSync(join(h.dir, `${CACHE_REL}.lock`)), false, "and the lock is released");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#565 a wedged gh auth status guard is bounded: the refresh returns near its fetch timeout, attempt-only, no curl on PATH", () => {
+  const h = moduleHarness({ stubs: [["gh", GH_STUB]], env: { GH_AUTH_MODE: "hang", GITLEAKS_PIN_FETCH_TIMEOUT: "1" } });
+  try {
+    const t0 = Date.now();
+    const r = h.run("gitleakspin_refresh");
+    const wall = Date.now() - t0;
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "", "silence");
+    assert.equal(r.stderr, "", "nothing on stderr either");
+    assert.ok(wall >= 1000, `the bound must hold the wedged guard open for its window — took ${wall}ms`);
+    assert.ok(wall < 15000, `the watchdog must kill the wedged guard near its 1s bound — took ${wall}ms`);
+    assert.match(cacheBody(h.dir), /^attempt=\d+\n$/, "a killed auth guard leaves attempt only");
+    assert.equal(existsSync(join(h.dir, `${CACHE_REL}.lock`)), false, "and the lock is released");
+    assert.deepEqual(logLines(h.ghLog, "releases/latest"), [], "the release fetch never runs while the guard is wedged");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#565 a wedged gh auth status guard falls through to the bounded curl arm inside its bound", () => {
+  const h = moduleHarness({ stubs: [["gh", GH_STUB], ["curl", CURL_STUB]], env: { GH_AUTH_MODE: "hang", GITLEAKS_PIN_FETCH_TIMEOUT: "1" } });
+  try {
+    const t0 = Date.now();
+    const r = h.run("gitleakspin_refresh");
+    const wall = Date.now() - t0;
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(wall < 15000, `the fallback must stay inside the guard's 1s bound — took ${wall}ms`);
+    assert.match(cacheBody(h.dir), /^attempt=\d+\nlatest=v8\.31\.0\n$/, "the curl arm answers after the wedged guard is killed");
+    assert.equal(logLines(h.ghLog, "releases/latest").length, 0, "the gh release fetch never runs");
+    assert.equal(logLines(h.glLog, "releases/latest").length, 1, "exactly one curl call");
   } finally {
     h.cleanup();
   }
@@ -580,6 +623,24 @@ test("#498 a launch against a never-answering network still completes promptly �
     const wallA = Date.now() - t0;
     assert.equal(a.status, 0, `afk.sh must not block on the hung fetch: ${a.stderr}`);
     assert.ok(wallA < 10000, `afk.sh full run returned ${wallA}ms after tui's start — a blocking refresh would stall on the 30s hang`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#565 a wedged gh auth status guard never holds the launcher: exit unaffected, the background refresh resolves near its bound", async () => {
+  const dir = launcherSandbox();
+  try {
+    const t0 = Date.now();
+    const t = launchLauncher(dir, "tui.sh", { env: { GH_AUTH_MODE: "hang", GITLEAKS_PIN_FETCH_TIMEOUT: "2" } });
+    const wallT = Date.now() - t0;
+    assert.equal(t.status, 0, `tui.sh must not block on the wedged guard: ${t.stderr}`);
+    assert.ok(wallT < 5000, `tui.sh returned in ${wallT}ms — a held pipe would wait out the stub's 30s hang`);
+    assert.ok(!t.stdout.includes("gitleaks:"), "no cache, no claim — silence");
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline && !/latest=v8\.31\.0/.test(cacheBody(dir) || "")) await new Promise((r) => setTimeout(r, 100));
+    assert.match(cacheBody(dir) || "", /latest=v8\.31\.0/, "the background refresh completes within its bound — wedged guard killed, the curl arm answers");
+    assert.equal(existsSync(join(dir, `${CACHE_REL}.lock`)), false, "the lock is released after the bound kill");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
