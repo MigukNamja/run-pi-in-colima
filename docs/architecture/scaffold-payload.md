@@ -1,6 +1,6 @@
 # The scaffold payload — the container-side files the images bake
 
-The navigator's index into the **scaffold payload**: the tracked files under `.sandcastle/.pi/` (pi extensions and agent context) plus `.sandcastle/entrypoint.sh` — ~1,450 LOC of container-side code the interactive image bakes, none of it host-side runner source. [`domain-map.md`](domain-map.md) places these files in its scaffold-tree row; this page answers the narrower question — what does each extension hook, what surface does it add to a session, what does it touch, and how does it fail?
+The navigator's index into the **scaffold payload**: the tracked files under `.sandcastle/.pi/` (pi extensions and agent context) plus `.sandcastle/entrypoint.sh` — ~2,650 LOC of container-side code the interactive image bakes, none of it host-side runner source. [`domain-map.md`](domain-map.md) places these files in its scaffold-tree row; this page answers the narrower question — what does each extension hook, what surface does it add to a session, what does it touch, and how does it fail?
 
 **The lockstep pin:** `test/scaffoldjs.test.mjs` reads this page against `git ls-files .sandcastle/.pi/extensions` in both directions — every tracked extension file must be named here, and every `.sandcastle/.pi/extensions/…` path named here must be tracked. A new extension cannot join the payload undocumented, and a deleted one cannot leave a stale row.
 
@@ -15,9 +15,9 @@ Two delivery steps put it in a session, and two ADRs keep it here:
 - **The location rulings.** ADR-0030 excluded `.sandcastle/.pi/extensions/*.ts` from `tui-run/` and ADR-0029 excluded the herdr fork from `herdr/src/` for the same reason: these are container-side payload, not host-side runner source, so the service-folder pattern (ADR-0024/0028) does not apply — a service folder owns a service's host-side sources, suites and seam contract, and no payload file is that. The one payload file with a service contract (`herdr-agent-state.ts`) keeps its repo-owned scaffold location, provisioned into other repos copy-only-when-absent (the #374 class), with its contract in the folder that owns the service.
 - **Not an image input either.** ADR-0026 reserves `bin/lib/tpl/` for the committed render sources. The extensions and agent context carry no placeholders — they are authored in place, exactly the bytes that ship. The one rendered member is `entrypoint.sh`: authored as `bin/lib/tpl/entrypoint.sh.tpl` (an image input proper), rendered into `.sandcastle/entrypoint.sh` by the interactive slice, tracked there as the pinned artifact the Dockerfiles consume.
 
-Provisioning's piecewise carriers all live in `bin/lib/interactiveslice.sh`: `provision_herdr_fork` (herdr-agent-state.ts — refuses a stock copy, warns on drift), `provision_skill_tool` (skill-tool.ts), and `provision_repo_extensions` (`prompt-history.ts` + `subagent/`) copy **only when absent**, so a provisioned repo's tracked copy is never overwritten. `copy-code.ts` is in no provision list — it ships only in this installer repo's payload; provisioned repos simply lack `/copycode`.
+Provisioning's piecewise carriers all live in `bin/lib/interactiveslice.sh`: `provision_herdr_fork` (herdr-agent-state.ts — refuses a stock copy, warns on drift), `provision_skill_tool` (skill-tool.ts), and `provision_repo_extensions` (`prompt-history.ts`, `ask-user-question.ts` + `subagent/`) copy **only when absent**, so a provisioned repo's tracked copy is never overwritten. `copy-code.ts` is in no provision list — it ships only in this installer repo's payload; provisioned repos simply lack `/copycode`.
 
-The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same six `settings.json` lists; what each costs a session is the census below) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
+The rest of the baked payload is context, not code: `.sandcastle/.pi/agent/` holds `settings.json` (pi settings: markdown config and the npm packages pi loads — pre-installed at build from `NPM_EXTENSIONS` in `bin/init-repo.sh`, the same five `settings.json` lists; what each costs a session is the census below) plus `AGENTS.md`/`APPEND_SYSTEM.md`, staged from the host's `~/.pi/agent` at provision. No `agents/` directory ever joins them: the subagent registry is mounted, not baked or scaffolded (ADR-0009).
 
 ## The npm package census (#552) — what the baked packages cost a session
 
@@ -33,7 +33,7 @@ Every interactive sandbox session pays a standing prefix for the baked packages:
 | repo `subagent` | `subagent` 1,901 | 1,901 | — | — | 1,901 |
 | repo `skill` | `skill` 503 | 503 | 313 (133 + 180 guideline) | — | 816 |
 | pi-context-tools | `context_info` 273 · `compact_context` 263 | 536 | — | — | 536 |
-| @juicesharp/rpiv-ask-user-question | `ask_user_question` — **absent headless**: the package's `hasUI` reconciler strips it before each turn's tool snapshot | 0 | — | — | 0 (interactive ≈ 5,084 stub ≈ 1,143 tokens) |
+| repo `ask-user-question` *(replaced `@juicesharp/rpiv-ask-user-question`, #556)* | `ask_user_question` — **absent headless**: the extension's `hasUI` reconciler strips it before each turn's tool snapshot | 0 | — | — | 0 (interactive ≈ 1,420 stub ≈ 319 tokens) |
 | pi-agentsmd | none — `/init` TUI command only | 0 | — | — | 0 |
 | @shuhaowu/pi-tps-report | none — TUI token-rate widget only | 0 | — | — | 0 |
 
@@ -44,7 +44,7 @@ The rows sum to the measured delta: wire 13,028 + prompt lines 1,342 + framing �
 - **pi-web-fetch — dropped.** `fetch_content` (pi-web-access) covers the job after a capability comparison, not a name comparison: pages, PDFs, GitHub repos, images and video, in `readable`/`raw`/`answer` modes with LLM answer-mode distillation and URL batching — a superset of `web_fetch`'s prompt distillation and batch. `web_fetch`'s one distinctive capability is local Chromium rendering of JS-heavy pages (which `fetch_content` refuses with an explicit error rather than returning junk); against that, `web_fetch` cost 2,122 wire chars in **every** session, ~637 MB of image (its puppeteer dependency downloads Chrome at install: 377 MB browser + 260 MB headless shell, measured), and a Python tool-runner dependency for its trafilatura extraction. Its own description defers GitHub to the `gh` CLI, which the image bakes. uv stays baked (pi's runtime tool downloader stays short-circuited); only this package's use of it goes.
 - **pi-advisor-flow — kept.** `ask_advisor` is the repo methodology's spine (the advisor trigger). The package already ships the conditional lever, measured: `advisor.json` `"advisorToolsEnabled": false` removes the whole 5,002 chars (both tools and the 1,178-char section) — a provisioned sandbox that wants no advisor pays nothing.
 - **record_advisor_outcome — conditional candidate, split-worthy (#552 census; no change landed).** 527 wire chars for a tool whose function (`advisorOutcomeLogging`) **defaults off** — it ships active while inactive. The package gates it only jointly with `ask_advisor` (`advisorToolsEnabled`), so a finer gate is upstream work (pi-advisor-flow) or consumer-side wiring (the runners' `excludeTools` through `tui-run`/headless `main.mts` plus tests) — real implementation work, so it splits out rather than growing this census.
-- **rpiv-ask-user-question — kept.** Already self-conditioning, measured: headless sessions strip `ask_user_question` (absent from the 15-tool request above), so AFK-style and `--mode json` runs pay 0; interactive sessions pay ≈ 5,084 stub chars (≈ 3,790 wire by the observed framing, plus 94 snippet + 1,229 guideline) exactly where the questionnaire dialog is usable.
+- **ask_user_question — kept, now repo-owned (#556).** The npm package (`@juicesharp/rpiv-ask-user-question@2.15.0`) left the image; the same tool surface is carried by the tracked `.sandcastle/.pi/extensions/ask-user-question.ts`. Still self-conditioning, measured: headless sessions strip `ask_user_question` (absent from the 15-tool request above), so AFK-style and `--mode json` runs pay 0; interactive sessions pay ≈ 1,420 stub chars (1,019 tool + 81 snippet + 320 guidelines ≈ 319 tokens) exactly where the questionnaire dialog is usable — the package's ≈ 5,084 (≈ 1,143 tokens) for the same surface.
 - **subagent + skill (repo-owned) — kept.** 1,901 + 816 chars for the sandbox's parallelism mechanism and the skills-port shim; the AFK image loads neither (ADR-0003), the interactive image uses both.
 - **pi-context-tools — kept.** 536 chars for `context_info`/`compact_context`, both live in-session.
 - **pi-agentsmd, @shuhaowu/pi-tps-report — kept.** 0 prompt chars each (a `/init` command and a TUI widget); they cost install weight only.
@@ -54,13 +54,14 @@ The rows sum to the measured delta: wire 13,028 + prompt lines 1,342 + framing �
 **Backed by `test/npmpackagecensus.test.mjs`**: the kept set in the fenced block below must equal `NPM_EXTENSIONS` in `bin/init-repo.sh` order-exactly, the dropped package must be absent from every list copy, and the reconciliation anchors above must survive edits.
 
 ```text
-@juicesharp/rpiv-ask-user-question
 @shuhaowu/pi-tps-report
 pi-advisor-flow
 pi-agentsmd
 pi-context-tools
 pi-web-access
 ```
+
+**Before/after (prefill, #556):** one serializer both sides (typebox-stub JSON of `{name, description, parameters}` + snippet + guidelines; the npm side reads the package's shipped `DEFAULT_TOOL_DESCRIPTION`/`DEFAULT_PROMPT_SNIPPET`/`DEFAULT_PROMPT_GUIDELINES` and its real `QuestionParamsSchema`, measured 2026-11-11 on pi 1.5.2, node 22.23.3): the tool's standing prefix drops 5,067 → 1,420 chars — **−3,647 ≈ −873 tokens per interactive session** (−72% of the tool's cost; headless sessions were already at 0 and stay at 0).
 
 ## `.sandcastle/.pi/extensions/subagent/` — the subagent tool (split #408)
 
@@ -150,6 +151,18 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 
 **Touches / failure modes:** one JSON file in the container home — per-container state, not host state (a fresh container starts with empty history). A missing or corrupt file reads as empty; writes are best-effort and never throw.
 
+## `.sandcastle/.pi/extensions/ask-user-question.ts` — the ask-user-question tool (#556)
+
+**What it hooks:** registers the `ask_user_question` tool (label "Ask User Question", `exposure: "model-only"`) with its prompt snippet/guidelines, plus one `before_agent_start` reconciler that strips the tool from the active set when the session has no UI. It replaces the npm package `@juicesharp/rpiv-ask-user-question@2.15.0` (#556): the census's ≈ 5,067-char standing prefix drops to ≈ 1,420 for the same dialog surface. Repo-owned, provisioned by `provision_repo_extensions` (copy-only-when-absent, the #374 class).
+
+**Tool surface:** `ask_user_question { questions: [1..4] }` — each question carries `question` (ending in '?'), `header` (≤16 chars), `options` (2–4 × `label` ≤60 chars + `description`), optional `multiSelect`; a stale `preview` field is accepted and ignored (old callers keep validating). The runtime appends a "Type something." free-text row to every question (a blank answer reads "(no input)") and Esc abandons; `multiSelect` renders each option as a `[x]`/`[ ]` row the user toggles, submitted via the appended `✓ Done` row. Labels `Other`, `Type something.` and `Next` are reserved and refused, as are duplicate questions/labels and every bound above — validation runs at execute, mirroring the package's reconciled bounds.
+
+**Touches:** dialogs ride `ctx.ui.select`/`ctx.ui.input` only; reads no config, no env, writes no files.
+
+**Failure modes:** no UI → an immediate `isError` ("no interactive UI … ask in plain chat") — the call never hangs and is never a silent decline; abandoned dialog → "User declined to answer questions" with `cancelled: true`; validation refusals → `isError` naming the bound. Headless runs also lose the tool entirely (the reconciler), so the error path is a safety net, not the normal headless shape.
+
+**Owning suite:** `test/askuserquestion.test.mjs` — registration, the serialized schema's bounds, execute-time bounds and reserved labels, stale-`preview` tolerance, the no-UI `isError`, answer/cancel/envelope shapes, the reconciler's strip/restore, and the compact renderers. Loads a byte-for-byte copy through a stub of the pi packages.
+
 ## `.sandcastle/entrypoint.sh` — the container entrypoint (82 LOC, rendered)
 
 **What it is:** the `ENTRYPOINT` of both images (interactive CMD: the stop-path holder, ADR-0013; AFK CMD: `sleep infinity`). Rendered from `bin/lib/tpl/entrypoint.sh.tpl` by the interactive slice's `render_entrypoint` with `seam_entrypoint_render_values` — the sandbox home, the workspace mount point, the config stage and the pi-config tail, declared once in `bin/lib/seamcontract.sh` (ADR-0025). The rendered artifact is what the Dockerfiles copy; the template is the tracked source.
@@ -180,5 +193,5 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 - **Map**: `docs/architecture/domain-map.md` — the scaffold-tree row (where these files run) and seam 1 (the interactive boundary the payload rides).
 - **Provisioners**: `bin/lib/interactiveslice.sh` — `provision_herdr_fork`, `provision_skill_tool`, `provision_repo_extensions`, the loose-extension staging and symlink refusal, `render_entrypoint`.
 - **Consumers**: `bin/lib/tpl/Dockerfile.tpl` and `bin/lib/tpl/Dockerfile.afk.tpl` (the COPY steps), `tui-run/src/tui.mts.tpl` (the start-hook re-sync).
-- **Tests**: `test/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `test/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `test/skilltool.test.mjs`, `test/copycode.test.mjs`, `test/tsname.test.mjs` (the entrypoint's naming twin).
+- **Tests**: `test/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `test/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `test/askuserquestion.test.mjs`, `test/skilltool.test.mjs`, `test/copycode.test.mjs`, `test/tsname.test.mjs` (the entrypoint's naming twin).
 - **Excluded on purpose**: `.sandcastle/.pi/extensions/herdr-agent-state.ts` → [`herdr/README.md`](../../herdr/README.md).

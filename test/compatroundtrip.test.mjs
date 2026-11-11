@@ -62,7 +62,6 @@ const SPAWN_TIMEOUT = 120000;
 const LAUNCHERS = ["bin/afk.sh", "bin/tui.sh"];
 
 const NPM_EXTENSIONS = [
-  "@juicesharp/rpiv-ask-user-question",
   "@shuhaowu/pi-tps-report",
   "pi-advisor-flow",
   "pi-agentsmd",

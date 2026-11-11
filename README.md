@@ -300,7 +300,7 @@ next launch (the image baseline lingers until a rebuild), and edits made to
 extensions INSIDE the container are overwritten at the next start (persist
 them in the repo instead). npm pi-packages (pi-web-access,
 pi-advisor-flow, pi-agentsmd, pi-context-tools,
-@juicesharp/rpiv-ask-user-question, @shuhaowu/pi-tps-report) are baked into
+@shuhaowu/pi-tps-report) are baked into
 the image at build time via `pi install` (their npm deps can't be file-copied);
 changing that list means a re-run + rebuild. Versions are PINNED to exactly
 what your host has installed (ADR-0010): the installer and both launchers

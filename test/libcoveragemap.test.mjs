@@ -267,6 +267,7 @@ const JS_MAP = {
   ".sandcastle/main.mts": { mode: "indirect", owner: "regenerationparity", note: "#270 guard: byte-identical to its regeneration by the stock CLI" },
   ".sandcastle/tui.mts": { mode: "indirect", owner: "herdr/test/herdrrestore", note: "rendered from tui-run/src/tui.mts.tpl — the restore suite byte-pins the live twin against its template; the #270 regeneration guard covers main.mts" },
   ".sandcastle/.pi/extensions/copy-code.ts": { mode: "direct", owner: "copycode", note: "runs under tsx via test/fixtures/copycode-child.mjs with NODE_PATH stubs — node's type stripping is why the V8 tracer cannot see it (#476)" },
+  ".sandcastle/.pi/extensions/ask-user-question.ts": { mode: "direct", owner: "askuserquestion", note: "typebox-stub import of a byte-for-byte copy — registration, schema bounds, reserved labels, no-UI isError, answer/cancel envelopes, reconciler (#556)" },
   ".sandcastle/.pi/extensions/herdr-agent-state.ts": { mode: "direct", owner: "herdr/test/herdrbroker", note: "the container-side fork is pinned and its logic re-tested against the herdr source it forked from" },
   ".sandcastle/.pi/extensions/prompt-history.ts": { mode: "indirect", owner: "interactiveslice", note: "provision/clobber/drift lockstep (#374); the extension itself runs inside the container pi, beyond host tracers" },
   ".sandcastle/.pi/extensions/skill-tool.ts": { mode: "direct", owner: "skilltool", note: "tsx-exercised shim plus the LOOSE_EXTENSIONS exclusion pins; node type stripping keeps it outside V8's view (#476)" },

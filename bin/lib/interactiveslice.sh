@@ -74,7 +74,8 @@ provision_repo_ext_missing() {
       $rel is repo-owned (git-tracked; a host mirror would overwrite it on
       every provisioning run, #374) and the sandbox degrades without it — no
       prompt history retains your last 5 prompts / no subagent tool, agent rows
-      fall back to the driving session. Copy $item from the run-pi-in-colima
+      fall back to the driving session / no ask_user_question tool, ambiguity
+      probes fall back to plain chat. Copy $item from the run-pi-in-colima
       checkout into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run
       bin/init-repo.sh."
   else
@@ -95,7 +96,7 @@ provision_repo_ext_drift() {
 
 provision_repo_extensions() {
   local item rel src
-  for item in prompt-history.ts subagent; do
+  for item in prompt-history.ts ask-user-question.ts subagent; do
     rel="$EXT_DIR/$item"
     src="$SCRIPT_DIR/../.sandcastle/.pi/extensions/$item"
     if [[ ! -e "$rel" ]]; then

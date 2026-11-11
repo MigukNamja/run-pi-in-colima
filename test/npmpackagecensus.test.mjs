@@ -29,20 +29,23 @@ test("#552: the census's kept set is NPM_EXTENSIONS, order-exactly — a package
   assert.deepEqual(kept, installed);
 });
 
-test("#552: the dropped package is gone from every copy of the list, not just the installer", () => {
-  const dropped = "pi-web-fetch";
+test("#552: the dropped packages are gone from every copy of the list, not just the installer", () => {
+  const dropped = ["pi-web-fetch", "@juicesharp/rpiv-ask-user-question"];
   const installer = readFileSync(INSTALLER, "utf8");
   const arrayMatch = /NPM_EXTENSIONS=\(\n((?:  "[^"]+"\n)+)\)/.exec(installer);
   assert.ok(arrayMatch, "bin/init-repo.sh must carry the NPM_EXTENSIONS array literal");
-  assert.ok(!arrayMatch[0].includes(dropped), "bin/init-repo.sh: the dropped package must not rejoin NPM_EXTENSIONS — re-run the census first (docs/architecture/scaffold-payload.md)");
   const copies = [
     resolve(ROOT, "test", "compatroundtrip.test.mjs"),
     resolve(ROOT, "test", "templategolden.test.mjs"),
     resolve(ROOT, "test", "imagebuild.test.mjs"),
     resolve(ROOT, "README.md"),
+    resolve(ROOT, ".sandcastle", ".pi", "agent", "settings.json"),
   ];
-  for (const file of copies) {
-    assert.ok(!readFileSync(file, "utf8").includes(dropped), `${file}: the dropped package must not reappear in a list copy — re-run the census first (docs/architecture/scaffold-payload.md)`);
+  for (const name of dropped) {
+    assert.ok(!arrayMatch[0].includes(name), `bin/init-repo.sh: the dropped package must not rejoin NPM_EXTENSIONS — re-run the census first (docs/architecture/scaffold-payload.md)`);
+    for (const file of copies) {
+      assert.ok(!readFileSync(file, "utf8").includes(name), `${file}: the dropped package must not reappear in a list copy — re-run the census first (docs/architecture/scaffold-payload.md)`);
+    }
   }
 });
 

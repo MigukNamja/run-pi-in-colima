@@ -156,7 +156,6 @@ PI_CONFIG_FILES=(
 )
 
 NPM_EXTENSIONS=(
-  "@juicesharp/rpiv-ask-user-question"
   "@shuhaowu/pi-tps-report"
   "pi-advisor-flow"
   "pi-agentsmd"

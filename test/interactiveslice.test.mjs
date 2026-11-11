@@ -353,13 +353,13 @@ test("#184: an installer checkout without the fork dies with the remedy — neve
 const PAIR_SRC = resolve(ROOT, ".sandcastle", ".pi", "extensions");
 const stagedPairPath = (dir, rel) => join(dir, ".sandcastle", ".pi", "extensions", ...rel.split("/"));
 
-test("#374: a fresh repo gets prompt-history.ts and subagent/ provisioned from the installer checkout", () => {
+test("#374: a fresh repo gets prompt-history.ts, ask-user-question.ts and subagent/ provisioned from the installer checkout", () => {
   const { dir, home } = fixtureRepo();
   try {
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const pairRel = (rel) => join(".sandcastle", ".pi", "extensions", ...rel.split("/"));
-    const rels = ["prompt-history.ts", "subagent/index.ts", "subagent/agents.ts"];
+    const rels = ["prompt-history.ts", "ask-user-question.ts", "subagent/index.ts", "subagent/agents.ts"];
     const staged = readAllFiles(dir, rels.map(pairRel));
     const sources = readAllFiles(ROOT, rels.map(pairRel));
     for (const rel of rels) {
@@ -369,6 +369,23 @@ test("#374: a fresh repo gets prompt-history.ts and subagent/ provisioned from t
         `the staged ${rel} must be the byte-exact installer copy (the repo file is the ADR-0016-stripped source of truth)`,
       );
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#556 a deliberate edit inside an existing ask-user-question.ts is never clobbered — the drift warns", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    mkdirSync(join(dir, ".sandcastle", ".pi", "extensions"), { recursive: true });
+    writeFileSync(stagedPairPath(dir, "ask-user-question.ts"), readFileSync(join(PAIR_SRC, "ask-user-question.ts"), "utf8") + "\n// deliberate local edit\n");
+    const { r, buckets } = runPhase(dir, home);
+    assert.equal(r.status, 0, `the run must survive a differing file: ${r.stderr}`);
+    assert.ok(
+      readFileSync(stagedPairPath(dir, "ask-user-question.ts"), "utf8").endsWith("// deliberate local edit\n"),
+      "repo-owned: the local edit must survive the re-run",
+    );
+    assert.match(readBucket(readFileSync(buckets, "utf8"), "warnings"), /ask-user-question\.ts differs from the installer's/, "the file drift must be warned about");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

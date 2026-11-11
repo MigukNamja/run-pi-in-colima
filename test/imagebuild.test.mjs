@@ -397,7 +397,6 @@ test("launchers delegate the hash write to image_ensure — no-op rebuilds never
 
 
 const BAKED = [
-  "@juicesharp/rpiv-ask-user-question",
   "@shuhaowu/pi-tps-report",
   "pi-advisor-flow",
   "pi-agentsmd",
