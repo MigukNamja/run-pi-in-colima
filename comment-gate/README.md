@@ -85,8 +85,8 @@ in `src/nocomments/allowlist.mjs`.
   fixtures — the spec), [`test/commitgate.test.mjs`](test/commitgate.test.mjs)
   (hook failure classification), [`test/qualitygate.test.mjs`](test/qualitygate.test.mjs)
   (comment-gate slice of the quality gate).
-- Policy: `AGENTS.md` "Code comments" and
-  [`docs/adr/0016-no-comments-in-code.md`](../docs/adr/0016-no-comments-in-code.md);
+- Policy: [`docs/adr/0016-no-comments-in-code.md`](../docs/adr/0016-no-comments-in-code.md)
+  (the `AGENTS.md` pointers block carries the one-line rule);
   enforcement inventory: [`docs/architecture/gates.md`](../docs/architecture/gates.md)
   (row "comments"); census: `bin/lib/shipmanifest.sh` (host-only) +
   `test/servicefolder.test.mjs`; relocation rationale: ADR-0034 (and
