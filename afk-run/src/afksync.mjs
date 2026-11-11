@@ -10,6 +10,32 @@ export const SUITE_MIN_BASH = "4.2";
 const BASH_INSTALL_HINT =
   "install bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD)";
 
+const HOST_TOOL_LINE = /^[ \t]*FAIL[ \t]+\S+[ \t]+—[ \t]+the step cannot run here:[ \t]*(install [^\n]*)$/m;
+
+function readGateLog(logPath) {
+  try {
+    return readFileSync(logPath, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+export function hostToolGap(output) {
+  const m = String(output ?? "").match(HOST_TOOL_LINE);
+  return m ? m[1].trim() : null;
+}
+
+function hostToolGapRefusal({ gap, logPath }) {
+  return {
+    kind: "capability",
+    repair:
+      `the whole-tree gate cannot run on this host — ${gap}. ` +
+      `That is the host's toolchain, not the tree: installing it and re-running IS the repair (no session, no repair commit), and nothing lands until the host can test the tree.`,
+    mergeErr: tailOf(logPath),
+    detail: `host toolchain gap for the whole-tree gate: ${gap}`,
+  };
+}
+
 function git(args, cwd) {
   try {
     const r = execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -469,6 +495,10 @@ async function installMergedDeps({ wt, root, gate, logPath }) {
 async function runMergedSuite({ wt, gate, logPath }) {
   const test = await runBounded(wt, gate.testArgv, gate.timeoutSecs, logPath, { ...process.env, CI: "true" });
   if (test.status === 0) return null;
+  if (!test.timedOut) {
+    const gap = hostToolGap(readGateLog(logPath));
+    if (gap) return hostToolGapRefusal({ gap, logPath });
+  }
   return {
     kind: "suite",
     repair:

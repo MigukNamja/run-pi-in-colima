@@ -580,6 +580,48 @@ test("#559 the non-fast-forward path meets the same bash check — one gateWhole
   }
 });
 
+test("#570 a whole-tree gate that cannot run on this host refuses as capability — the tree is not at fault, so no session and no repair commit is bought", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", "printf '%s\\n' '   FAIL workflows — the step cannot run here: install actionlint: brew install actionlint' >&2; exit 1"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capability", `the verifier's FAIL host-tool line names a toolchain gap, not a red tree:\n${stderr}`);
+    assert.equal(mergeBlockedLabel(r.kind), "ready-for-human", "a host short a tool is a human's repair");
+    assert.match(stderr, /install actionlint/, "the install line is relayed verbatim");
+    assert.match(stderr, /not the tree/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+    assert.ok(h.rev(BRANCH), "the staging branch survives");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#570 an ordinary red gate stays kind suite — an install line quoted inside failure prose is not a host gap", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", "printf '%s\\n' 'not ok 4 - the workflow lint fixture' '#   see: install actionlint: brew install actionlint — then re-run' >&2; exit 1"],
+      timeoutSecs: 5,
+    };
+    const { r } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.kind, "suite", "only the verifier's anchored FAIL line classifies as capability");
+    assert.equal(mergeBlockedLabel(r.kind), "ready-for-agent");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook aborts the merge — no MERGE_HEAD, the gate is never bypassed", async () => {
   const h = fixture();
   try {

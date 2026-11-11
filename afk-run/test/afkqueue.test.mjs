@@ -535,6 +535,35 @@ test("#426 chooser: the boundary refusal's one repair session, once it lands, co
   }
 });
 
+test("#570 a startup boundary whose gate cannot run on this host refuses without spending a session — one battery, then stop", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#570: a stranded landing");
+    const tip = h.rev(BRANCH);
+    const gh = fakeGh({ issues: [{ number: 571, title: "a ticket that must not be picked" }] });
+    const prompts = [];
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)], prompts);
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: ["sh", "-c", "printf '%s\\n' '   FAIL workflows — the step cannot run here: install actionlint: brew install actionlint' >&2; exit 1"],
+      timeoutSecs: 5,
+    };
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: gate });
+    assert.equal(r.exitCode, 1);
+    assert.equal(prompts.length, 0, "a host short a tool is not something a session can repair — no absorb, no ticket");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /stop: sync refused \(capability\) at startup/, "the stop names the startup boundary, not a wasted session");
+    assert.match(err, /not something a session can repair/);
+    assert.equal(h.rev(BRANCH), tip, "the strand is untouched");
+    const filed = gh.creates.find((c) => /AFK cannot merge/.test(c.title ?? ""));
+    assert.ok(filed, "the strand is reported so the human has a tracked repair");
+    assert.ok((filed.labels ?? []).includes("ready-for-human"), "and it is a human's repair, not an agent's");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#300 escalation: a successful absorb plus a later unrelated refusal updates the bug without consuming repair budget", async () => {
   const h = fixture();
   try {
@@ -548,14 +577,18 @@ test("#300 escalation: a successful absorb plus a later unrelated refusal update
       ],
     });
     const prompts = [];
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
     const run = fakeRun(h, [
-      () => h.absorbResolved(),
+      () => {
+        h.absorbResolved();
+        gate.gitVersion = "git version 2.30.0";
+      },
       () => {
         h.commitStaging("#260: the ticket work");
         h.commitMain("main moved under the run");
       },
     ], prompts);
-    const { r, out } = await runQ(h, { gh, run, suiteGate: { gitVersion: "git version 2.30.0", installArgv: [], testArgv: ["true"], timeoutSecs: 5 } });
+    const { r, out } = await runQ(h, { gh, run, suiteGate: gate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 1 }, "the absorb succeeded and consumed no budget; the capability refusal is the one failure");
     assert.equal(prompts.length, 2, "the absorb ran, then the ticket — no repair session");
@@ -642,14 +675,18 @@ test("#418 merge-blocked dedupe: a strand no open bug records still reports on t
       ],
     });
     const prompts = [];
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
     const run = fakeRun(h, [
-      () => h.absorbResolved(),
+      () => {
+        h.absorbResolved();
+        gate.gitVersion = "git version 2.30.0";
+      },
       () => {
         h.commitStaging("#260: the ticket work");
         h.commitMain("main moved under the run");
       },
     ], prompts);
-    const { r, out } = await runQ(h, { gh, run, suiteGate: { gitVersion: "git version 2.30.0", installArgv: [], testArgv: ["true"], timeoutSecs: 5 } });
+    const { r, out } = await runQ(h, { gh, run, suiteGate: gate });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 1, failed: 1 });
     assert.equal(gh.creates.length, 0, "an open merge-blocked bug absorbs the report — no second bug is filed");
