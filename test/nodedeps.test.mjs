@@ -119,7 +119,7 @@ test("both platforms present: no npm call, no mutation, launcher proceeds", () =
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(r.npmCalls, [], "an already-valid tree must never invoke npm");
     assert.deepEqual(list(s), [CONTAINER, HOST].sort(), "nothing removed, nothing added");
-    assert.doesNotMatch(r.stderr, /adding that one package/, "no work claimed");
+    assert.doesNotMatch(r.stderr, /adding just that package/, "no work claimed");
   } finally {
     s.cleanup();
   }
@@ -131,8 +131,8 @@ test("only the container platform missing: the host package survives, one packag
     assert.ok(!existsSync(join(s.nm, "@esbuild", HOST, "bin", "esbuild")), "precondition: host package absent");
     const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh');
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, new RegExp(`node_modules lacks @esbuild/${HOST}@0\\.28\\.2 \\(found: ${CONTAINER}\\)`), "names what is present");
-    assert.match(r.stderr, /nothing else is removed/);
+    assert.match(r.stderr, new RegExp(`no current @esbuild/${HOST} in node_modules \\(found: ${CONTAINER}\\)`), "names what is present");
+    assert.match(r.stderr, /nothing else is touched/);
     assert.deepEqual(list(s), [CONTAINER, HOST].sort(), "both platforms resident after the top-up");
     assert.equal(r.npmCalls.length, 1, "exactly one package install");
     assert.match(r.npmCalls[0], /--prefix .* --no-save .*--offline @esbuild\/darwin-arm64@0\.28\.2/, "offline-first, exact lockfile version");
@@ -227,7 +227,7 @@ test("a stale platform package is replaced, not trusted — the binary and its v
     withBinary(s.nm, HOST, "0.27.0");
     const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh');
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, new RegExp(`lacks @esbuild/${HOST}@0\\.28\\.2 \\(found: ${HOST} ${CONTAINER}\\)`), "the drift is named");
+    assert.match(r.stderr, new RegExp(`no current @esbuild/${HOST} in node_modules \\(found: ${HOST} ${CONTAINER}\\)`), "the drift is named");
     assert.deepEqual(r.npmCalls.length, 1, "one package re-added");
     assert.equal(JSON.parse(readFileSync(join(s.nm, "@esbuild", HOST, "package.json"), "utf8")).version, "0.28.2");
     assert.deepEqual(list(s), [CONTAINER, HOST].sort(), "the other platform is never touched");
@@ -289,6 +289,47 @@ test("a publisher waits on the tree lock instead of clobbering a peer", async ()
     const code = await done;
     assert.equal(code, 0, out);
     assert.deepEqual(list(s), [CONTAINER, HOST].sort());
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("nd_bounded kills a wedged child instead of waiting forever", () => {
+  const s = sandbox({ platforms: [HOST, CONTAINER] });
+  try {
+    const t0 = Date.now();
+    const r = run(s, "nd_bounded 5 sleep 30");
+    assert.equal(r.status, 124, "a child past its budget is reported as a timeout");
+    assert.ok(Date.now() - t0 < 5000, "and the caller is released quickly");
+    assert.equal(run(s, "nd_bounded 50 true").status, 0, "a fast child's status passes through");
+    assert.equal(run(s, 'nd_bounded 50 bash -c "exit 3"').status, 3, "a failing child's status passes through unaltered");
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("a wedged docker probe falls back to the host arch instead of freezing the launch", () => {
+  const s = sandbox({ platforms: [HOST, CONTAINER] });
+  try {
+    writeFileSync(join(s.stub, "docker"), "#!/usr/bin/env bash\nsleep 30\n");
+    const r = run(s, "nd_container_platform", { ND_DOCKER_BUDGET_DS: "5" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), `linux-${process.arch}`);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("a wedged npm is bounded too: the refusal still arrives, the tree is intact", () => {
+  const s = sandbox({ platforms: [CONTAINER] });
+  try {
+    writeFileSync(join(s.stub, "npm"), "#!/usr/bin/env bash\nsleep 30\n");
+    const t0 = Date.now();
+    const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh', { ND_NPM_BUDGET_DS: "5" });
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(Date.now() - t0 < 8000, "bounded, not frozen");
+    assert.match(r.stderr, new RegExp(`could not add @esbuild/${HOST}`));
+    assert.deepEqual(list(s), [CONTAINER], "the reading platform survives");
   } finally {
     s.cleanup();
   }

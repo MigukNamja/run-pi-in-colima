@@ -20,9 +20,30 @@ nd_have() {
 }
 
 nd_found() {
-  local nm="$1"
+  local nm="$1" out
   [[ -d "$nm/@esbuild" ]] || { printf 'none'; return 0; }
-  ls "$nm/@esbuild" 2>/dev/null | paste -sd ' ' -
+  out="$(ls -1 "$nm/@esbuild" 2>/dev/null | tr '\n' ' ')"
+  printf '%s' "${out% }"
+}
+
+nd_bounded() {
+  local budget="$1" i=0 pid rc=0
+  shift
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    i=$((i + 1))
+    if [[ $i -gt $budget ]]; then
+      kill -TERM "$pid" 2>/dev/null
+      sleep 0.2
+      kill -KILL "$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 0.1
+  done
+  wait "$pid" || rc=$?
+  return $rc
 }
 
 nd_platform_arch() {
@@ -41,7 +62,7 @@ nd_container_platform() {
     printf '%s' "$RPI_CONTAINER_PLATFORM"
     return 0
   fi
-  arch="$(docker info --format '{{.Architecture}}' 2>/dev/null)" || arch=""
+  arch="$(nd_bounded "${ND_DOCKER_BUDGET_DS:-50}" docker info --format '{{.Architecture}}' 2>/dev/null)" || arch=""
   [[ -n "$arch" ]] || arch="$(node -p 'process.arch' 2>/dev/null)" || arch=""
   arch="$(nd_platform_arch "$arch")"
   [[ -n "$arch" ]] || return 1
@@ -97,12 +118,12 @@ nd_topup() {
   [[ -n "$ver" ]] || return 2
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/nd-topup.XXXXXX")" || return 1
   log="$tmp/npm.log"
-  if ! npm install --prefix "$tmp/nm" --no-save --ignore-scripts --force --no-audit --no-fund --offline "@esbuild/$plat@$ver" >"$log" 2>&1; then
-    npm install --prefix "$tmp/nm" --no-save --ignore-scripts --force --no-audit --no-fund --prefer-offline "@esbuild/$plat@$ver" >"$log" 2>&1 || {
+  if ! nd_bounded "${ND_NPM_BUDGET_DS:-2400}" npm install --prefix "$tmp/nm" --no-save --ignore-scripts --force --no-audit --no-fund --offline "@esbuild/$plat@$ver" >"$log" 2>&1; then
+    if ! nd_bounded "${ND_NPM_BUDGET_DS:-2400}" npm install --prefix "$tmp/nm" --no-save --ignore-scripts --force --no-audit --no-fund --prefer-offline "@esbuild/$plat@$ver" >>"$log" 2>&1; then
       tail -n 20 "$log" >&2
       rm -rf "$tmp"
       return 1
-    }
+    fi
   fi
   if [[ ! -f "$tmp/nm/node_modules/@esbuild/$plat/bin/esbuild" ]]; then
     tail -n 20 "$log" >&2
@@ -117,13 +138,15 @@ nd_topup() {
 }
 
 nd_ensure() {
-  local nm="$1" plat="$2" ctx="${3:-launch}" found ver rc
+  local nm="$1" plat="$2" ctx="${3:-launch}" found ver="" rc
   if [[ ! -d "$nm/esbuild" ]]; then return 0; fi
-  ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""
-  if [[ -n "$ver" ]] && nd_have "$nm" "$plat" "$ver"; then return 0; fi
-  if [[ -z "$ver" ]] && nd_have "$nm" "$plat"; then return 0; fi
+  if nd_ok "$nm/@esbuild/$plat"; then
+    ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""
+    if [[ -z "$ver" ]] || nd_have "$nm" "$plat" "$ver"; then return 0; fi
+  fi
   found="$(nd_found "$nm")"
-  printf '==> node_modules lacks @esbuild/%s%s (found: %s) — adding that one package; nothing else is removed …\n' "$plat" "${ver:+@$ver}" "${found:-none}" >&2
+  printf '==> no current @esbuild/%s in node_modules (found: %s) — adding just that package; nothing else is touched …\n' "$plat" "${found:-none}" >&2
+  [[ -n "$ver" ]] || { ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""; }
   rc=0
   nd_topup "$nm" "$plat" "$ver" || rc=$?
   if [[ $rc -eq 0 ]]; then return 0; fi
