@@ -6,6 +6,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+function rmFixtureSync(p) {
+  try {
+    rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  } catch {
+    return;
+  }
+}
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const AFKSYNC = resolve(ROOT, "bin", "lib", "afksync.sh");
 const AFKREPORT = resolve(ROOT, "bin", "lib", "afkreport.sh");
@@ -177,7 +185,7 @@ function harness({ pairDelay = "", exit = "0", noPair = false, wall = "", ghMode
       assert.ok(archives.length > 0, "the success path must leave a timestamped archive of the finished log");
       return readFileSync(join(logs, archives[archives.length - 1]), "utf8");
     },
-    cleanup: () => rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 }),
+    cleanup: () => rmFixtureSync(dir),
   };
   return h;
 }

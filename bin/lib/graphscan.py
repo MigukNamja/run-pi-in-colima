@@ -32,8 +32,10 @@ Modes:
                    {"loc": <int>}
   --churn          appends the interpretive tier — per-file revisions and
                    churn/KLOC for bin/, logical_coupling pairs (≥5 shared
-                   and ≥50%) from `git log --all --no-merges -n 300
-                   --name-only`. History-shaped (note §2.4): NEVER in the
+                   and ≥50%) from `git log --branches --tags --remotes
+                   --no-merges -n 300 --name-only`. Durable refs only —
+                   never other worktrees' HEADs, which peers add and remove
+                   mid-run. History-shaped (note §2.4): NEVER in the
                    baseline, NEVER gated.
   --rebaseline     write .complexity-baseline.json from the current scan
                    (A3 budgets are the ceil of the current ratios; refuses
@@ -319,7 +321,7 @@ def collect_churn(root, scan_result):
     the modules were already read once."""
     try:
         proc = subprocess.run(
-            ["git", "log", "--all", "--no-merges", "-n", "300", "--name-only", "--format=%h"],
+            ["git", "log", "--branches", "--tags", "--remotes", "--no-merges", "-n", "300", "--name-only", "--format=%h"],
             cwd=root,
             capture_output=True,
             text=True,

@@ -7,6 +7,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+function rmFixtureSync(p) {
+  try {
+    rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  } catch {
+    return;
+  }
+}
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 
@@ -168,7 +176,7 @@ test("#167 tui passthrough: the runner's status IS the launcher's (exec is load-
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "build skipped (seeded hash + pi-state); the runner was exec'd");
     assert.ok(!refusalLine(r), "no refusal on the happy path");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -185,7 +193,7 @@ test("#167 afk launcher-owned refusal exits 1 (main.mts missing — bin/afk.sh's
     assert.ok(line.includes("run bin/init-repo.sh"), `refusal must state the fix: ${line}`);
     assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -201,7 +209,7 @@ test("#167 tui launcher-owned refusal exits 1 (tui.mts missing — bin/tui.sh's 
     assert.ok(line.includes("run bin/init-repo.sh"), `refusal must state the fix: ${line}`);
     assert.deepEqual(npxLog(dir), [], "no build, no run — the refusal is pre-flight");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -224,7 +232,7 @@ test("#167 afk smoke failure exits 1 and the die legend names the whole matrix (
       "the runner never execs — the smoke gate stops the launch after the build",
     );
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 

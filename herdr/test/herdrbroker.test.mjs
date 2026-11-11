@@ -1871,9 +1871,8 @@ test("#329 watchdog: an existing container keeps the broker and the polling aliv
       inspectContainer: fake.fn,
     });
     try {
-      await sleep(120);
+      assert.ok(await waitFor(() => fake.calls.length >= 3), `probes continue while the container exists (got ${fake.calls.length})`);
       assert.equal(broker.isListening(), true);
-      assert.ok(fake.calls.length >= 3, `probes continue while the container exists (got ${fake.calls.length})`);
       assert.equal(logLines.filter((l) => l.includes("STOPPED")).length, 0);
     } finally {
       broker.stop();
@@ -1896,9 +1895,8 @@ test("#329 watchdog: daemon-unreachable keeps the broker (absence of proof is no
       inspectContainer: fake.fn,
     });
     try {
-      await sleep(120);
+      assert.ok(await waitFor(() => fake.calls.length >= 3), `probing continues through ambiguity (got ${fake.calls.length})`);
       assert.equal(broker.isListening(), true);
-      assert.ok(fake.calls.length >= 3, `probing continues through ambiguity (got ${fake.calls.length})`);
       assert.equal(logLines.filter((l) => l.includes("STOPPED")).length, 0);
     } finally {
       broker.stop();
@@ -1924,7 +1922,7 @@ test("#329 watchdog: the sandbox id file naming a different container stops a co
       assert.ok(await waitFor(() => fake.calls.length >= 1));
       writeFileSync(idPath, `${WD_B}\n`);
       assert.ok(await waitFor(() => !broker.isListening()), "a different id in the file = confirmed replacement → stop");
-      assert.equal(fake.calls.length, 1, "no probe of the new id — the replacement verdict needs none");
+      assert.ok(fake.calls.every((id) => id === WD_A), "no probe of the new id — the replacement verdict needs none");
       assert.ok(logLines.some((l) => l.includes("confirmed replaced") && l.includes(WD_B)));
     } finally {
       broker.stop();
@@ -1949,9 +1947,8 @@ test("#329 watchdog: an unreadable id file keeps probing the captured id", async
     try {
       assert.ok(await waitFor(() => fake.calls.length >= 1));
       rmSync(idPath);
-      await sleep(100);
+      assert.ok(await waitFor(() => fake.calls.length >= 3), `probing continues on the captured id (got ${fake.calls.length})`);
       assert.equal(broker.isListening(), true);
-      assert.ok(fake.calls.length >= 3, `probing continues on the captured id (got ${fake.calls.length})`);
       assert.ok(fake.calls.every((id) => id === WD_A), "every probe targets the captured id");
       assert.equal(logLines.filter((l) => l.includes("STOPPED")).length, 0);
     } finally {
@@ -2041,10 +2038,9 @@ test("#329 watchdog: a stale capture re-captures when the id file moves before a
     try {
       assert.ok(await waitFor(() => fake.calls.length >= 1), "first tick probes the stale id (removed — never confirmed)");
       writeFileSync(idPath, `${WD_B}\n`);
-      await sleep(120);
+      assert.ok(await waitFor(() => fake.calls.length >= 2), `probing moved on (got ${JSON.stringify(fake.calls)})`);
       assert.equal(broker.isListening(), true, "stale capture + change = re-capture, never a stop");
       assert.equal(fake.calls[0], WD_A);
-      assert.ok(fake.calls.length >= 2, `probing moved on (got ${JSON.stringify(fake.calls)})`);
       assert.ok(fake.calls.slice(1).every((id) => id === WD_B), "probing moved to the current id");
       writeFileSync(idPath, `${WD_C}\n`);
       assert.ok(await waitFor(() => !broker.isListening()), "after confirmation a change is a replacement → stop");

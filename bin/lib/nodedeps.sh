@@ -22,22 +22,22 @@ nd_have() {
 }
 
 nd_bounded() {
-  local budget="$1" i=0 pid rc=0
+  local budget="$1" i=0 pid rc=0 cap
   shift
-  "$@" &
+  cap="$(mktemp "${TMPDIR:-/tmp}/ndbounded.XXXXXX")" || return 124
+  "$@" >"$cap" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    i=$((i + 1))
-    if [[ $i -gt $budget ]]; then
-      kill -TERM "$pid" 2>/dev/null
-      sleep 0.2
-      kill -KILL "$pid" 2>/dev/null
-      wait "$pid" 2>/dev/null || true
-      return 124
-    fi
+    i=$((i + 1)); [[ $i -gt $budget ]] && break
     sleep 0.1
   done
-  wait "$pid" || rc=$?
+  if [[ $i -gt $budget ]]; then
+    kill -TERM "$pid" 2>/dev/null; sleep 0.2; kill -KILL "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null || true; rc=124
+  else
+    wait "$pid" || rc=$?
+  fi
+  cat "$cap" 2>/dev/null || true; rm -f "$cap" 2>/dev/null || true
   return $rc
 }
 

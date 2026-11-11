@@ -10,6 +10,14 @@ import { tplSha } from "./lib/tplsha.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");
+
+function rmFixtureSync(p) {
+  try {
+    rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  } catch {
+    return;
+  }
+}
 const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_TUI_SH = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
@@ -235,7 +243,7 @@ for (const c of CASES) {
         if (secret) assert.ok(!r.stderr.includes(secret[0]) && !r.stdout.includes(secret[0]), "the value must never be echoed");
         assert.deepEqual(npxLog(dir), [], "the image build must never be invoked on a refused launch");
       } finally {
-        rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+        rmFixtureSync(dir);
       }
     });
   }
@@ -289,7 +297,7 @@ test("#357: a stray .env from the pre-#357 era is the user's file — names-only
     assert.ok(!refusalLine(r), "no refusal for the de-keyed legacy file");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -337,7 +345,7 @@ test("#113: empty-string apiKey on a third provider refuses BEFORE any build (re
     assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
     assert.deepEqual(npxLog(dir), [], "the runner must never exec");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -352,7 +360,7 @@ test("#113: empty-string apiKey on an expected provider refuses with the empty-s
     assert.match(line, /greenpt/, "refusal must name the provider");
     assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -366,7 +374,7 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
     assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd as before");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -388,7 +396,7 @@ test("#124: empty-string apiKey on a third provider refuses BEFORE any build (re
     assert.ok(!/build/.test(dlog), `the image build must never be invoked on an empty credential: ${dlog}`);
     assert.deepEqual(npxLog(dir), [], "the runner must never exec");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -403,7 +411,7 @@ test("#124: empty-string apiKey on an expected provider refuses with the empty-s
     assert.match(line, /greenpt/, "refusal must name the provider");
     assert.ok(!line.includes("declares key refs"), "the three-way drift message must not fire for an empty credential");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -417,7 +425,7 @@ test("#124: keyless sentinel and absent-field providers stay non-fatal — gate 
     assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd as before");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -490,7 +498,7 @@ test("#219/#357: missing TAILSCALE_AUTHKEY from the store's forwards.env refuses
     assert.ok(!/^build /m.test(dlog), `the image build must never be invoked on a missing launcher key: ${dlog}`);
     assert.deepEqual(npxLog(dir), [], "the runner must never exec");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -502,7 +510,7 @@ test("#219/#357: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh — t
     assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the tui-scoped key");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; no refusal");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -515,7 +523,7 @@ test("valid keys → afk.sh passes the gate and execs the runner (no build)", ()
     assert.ok(!refusalLine(r), "no refusal on a valid .env");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; the build is never invoked");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 
@@ -527,7 +535,7 @@ test("valid keys → tui.sh passes the gate and execs the runner (no build)", ()
     assert.ok(!refusalLine(r), "no refusal on a valid .env");
     assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the runner is exec'd; the build is never invoked");
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 200 });
+    rmFixtureSync(dir);
   }
 });
 

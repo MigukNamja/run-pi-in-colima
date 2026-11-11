@@ -482,7 +482,7 @@ afkdoctor_probe_limits() {
 }
 
 afkdoctor_probe_watchdog() {
-  ( sleep "$2" && kill "$1" 2>/dev/null && printf 'timeout\n' > "$3" ) </dev/null >/dev/null 2>&1 &
+  ( sleep "$2" && printf 'timeout\n' > "$3"; kill "$1" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
   printf '%s\n' "$!"
 }
 
