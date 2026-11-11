@@ -132,6 +132,7 @@ const FROZEN_TERMS = [
   "pinned render (#153, ADR-0010)",
   "pinned render (ADR-0010)",
   "plain-language framing",
+  "platform package",
   "provider key name",
   "provider-key refusal (proxy-mode forward sweep, #334)",
   "push-straggler check (#260)",
