@@ -103,6 +103,41 @@ test("the verdict refuses any other skip alongside the tolerated stanza, and nam
   assert.ok(!r.stderr.includes("opt-in E2E stanza"), "the tolerated stanza must not be reported as a refusal");
 });
 
+test("#560 the verdict refuses a run with a failed test, quoting the failing line and the fail count", () => {
+  const log = `TAP version 13
+${PASSED}
+not ok 380 - host: the fixture's assertion failed
+# tests 394
+# suites 0
+# pass 393
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+`;
+  const r = verdict(log);
+  assert.notEqual(r.status, 0, "a red suite must never be reported as green");
+  assert.match(r.stderr, /a test failed/);
+  assert.match(r.stderr, /not ok 380 - host: the fixture's assertion failed/);
+  assert.match(r.stderr, /# fail 1/);
+});
+
+test("#560 a nonzero # fail count refuses even when no not-ok line survives the log", () => {
+  const log = `TAP version 13
+${PASSED}
+# tests 394
+# suites 0
+# pass 393
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+`;
+  const r = verdict(log);
+  assert.notEqual(r.status, 0, "the summary alone must be enough to refuse");
+  assert.match(r.stderr, /# fail 2/);
+});
+
 test("the verdict is fail-closed about a summary that counts skips the log never details", () => {
   const log = `TAP version 13
 ${PASSED}

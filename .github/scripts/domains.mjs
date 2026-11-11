@@ -10,8 +10,8 @@
  * silent pass. Pin: test/domainmap.test.mjs.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 
@@ -268,6 +268,17 @@ async function runCommand(root, name, entry, index, logBase) {
   return { logPath, status };
 }
 
+function publishLog(root, logPath) {
+  try {
+    const dest = join(root, ".sandcastle", "logs", basename(logPath));
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(logPath, dest);
+    return dest;
+  } catch {
+    return logPath;
+  }
+}
+
 async function execute(root, opts, result, logBase) {
   const passed = [];
   const failed = [];
@@ -288,7 +299,7 @@ async function execute(root, opts, result, logBase) {
       return "pass";
     }
     process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
-    process.stdout.write(`   log  ${ran.logPath}\n`);
+    process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
     return "fail";
   };
   for (const entry of result.selected) {

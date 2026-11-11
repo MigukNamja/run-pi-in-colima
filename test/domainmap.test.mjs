@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -326,6 +326,31 @@ test("an unowned path, a malformed map and an unresolvable base each refuse the 
   assert.equal(r.status, 1, "an unresolvable base must fail the plan");
   assert.match(r.stderr, /cannot read the diff against no-such-ref/);
   rmSync(moved.dir, { recursive: true, force: true });
+});
+
+test("#560 a failing domain suite publishes its full log under .sandcastle/logs and names that durable path", () => {
+  const map = fixtureMap();
+  map.domains = map.domains.map((d) =>
+    d.name === "host"
+      ? { ...d, requires: [], suite: [{ command: "printf 'TAP version 13\\nnot ok 1 - boom\\n'; exit 1", tap: false, bite: false, rootGlobs: [] }] }
+      : d,
+  );
+  const repo = tempRepo({ manifestText: JSON.stringify(map, null, 2) });
+  repo.commit("vito/front-end/src/api/client.ts");
+  const scratch = mkdtempSync(join(tmpdir(), "domainmap-log-"));
+  const r = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", join(scratch, "run.log")], {
+    cwd: repo.dir,
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /FAIL host/);
+  const shown = r.stdout.match(/^ {3}log {2}(\S+)$/m)?.[1];
+  assert.ok(shown, `the failing log path must be printed, got:\n${r.stdout}`);
+  assert.ok(shown.startsWith(join(repo.dir, ".sandcastle", "logs")), `the named log must outlive the ephemeral run log: ${shown}`);
+  assert.ok(existsSync(shown), "the named file must exist after the run");
+  assert.match(readFileSync(shown, "utf8"), /not ok 1 - boom/);
+  rmSync(scratch, { recursive: true, force: true });
+  rmSync(repo.dir, { recursive: true, force: true });
 });
 
 test("run mode executes every selected suite under --all, and a domain whose dependency is absent skips or fails under --strict", () => {

@@ -20,6 +20,15 @@ if ! grep -qE '^# tests [0-9]+$' "$log"; then
   exit 1
 fi
 
+fail_report="$(grep -E '^not ok( |$)' "$log" || true)"
+fail_count="$(grep -oE '^# fail [0-9]+' "$log" | grep -oE '[0-9]+$' | tail -n 1)"
+if [ -n "$fail_report" ] || { [ -n "$fail_count" ] && [ "$fail_count" -gt 0 ]; }; then
+  printf 'suite-log-verdict: a test failed — the suite log says:\n' >&2
+  if [ -n "$fail_report" ]; then printf '%s\n' "$fail_report" | sed 's/^/  /' >&2; fi
+  if [ -n "$fail_count" ]; then printf '  # fail %s\n' "$fail_count" >&2; fi
+  exit 1
+fi
+
 skip_report="$(grep -E '# SKIP' "$log" || true)"
 if grep -qE '^# skipped [1-9]' "$log" && [ -z "$skip_report" ]; then
   printf 'suite-log-verdict: the summary counts skips but no skip line was found in %s\n' "$log" >&2
