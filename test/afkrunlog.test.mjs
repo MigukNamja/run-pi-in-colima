@@ -568,16 +568,19 @@ test("#576 candidate order: a locale the host refuses falls through to the next 
   const dir = mkdtempSync(join(tmpdir(), "afkrunlog-locale-order-"));
   try {
     mkdirSync(join(dir, "stub"), { recursive: true });
+    writeFileSync(join(dir, "stub", "uname"), "#!/bin/sh\nprintf '%s\\n' Linux\n", { mode: 0o755 });
     writeFileSync(
       join(dir, "stub", "bash"),
       [
         "#!/bin/sh",
-        'case "${LC_ALL-}" in',
-        "  en_US.UTF-8)",
-        '    printf \'%s\\n\' "bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8): No such file or directory" >&2',
-        "    exit 0 ;;",
-        "  UTF-8) exit 0 ;;",
-        "esac",
+        'if [ "$#" -eq 2 ] && [ "$1" = "-c" ] && [ "$2" = ":" ]; then',
+        '  case "${LC_ALL-}" in',
+        "    en_US.UTF-8)",
+        '      printf \'%s\\n\' "bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8): No such file or directory" >&2',
+        "      exit 0 ;;",
+        "    *) exit 0 ;;",
+        "  esac",
+        "fi",
         'exec /bin/bash "$@"',
         "",
       ].join("\n"),
