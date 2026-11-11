@@ -1,11 +1,18 @@
-if [ "$(uname -s)" = "Darwin" ]; then
-  for _rl_loc in en_US.UTF-8 UTF-8; do
-    if [ -z "$(LC_ALL="$_rl_loc" bash -c ':' 2>&1)" ]; then
-      LC_ALL="$_rl_loc"
-      export LC_ALL
-      break
+afkrunlog_pick_locale() {
+  local _rl_cand
+  for _rl_cand in en_US.UTF-8 UTF-8; do
+    if [ -z "$(LC_ALL="$_rl_cand" bash -c ':' 2>&1)" ]; then
+      printf '%s\n' "$_rl_cand"
+      return 0
     fi
   done
+  return 1
+}
+if [ "$(uname -s)" = "Darwin" ]; then
+  if _rl_loc="$(afkrunlog_pick_locale)"; then
+    LC_ALL="$_rl_loc"
+    export LC_ALL
+  fi
   unset _rl_loc
 fi
 AFKRUNLOG_POLL="${AFKRUNLOG_POLL:-0.5}"

@@ -563,3 +563,33 @@ test("#576 the Darwin locale pin is validated, not assumed — sourcing stays si
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#576 candidate order: a locale the host refuses falls through to the next — the pin is not a first-match guess", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afkrunlog-locale-order-"));
+  try {
+    mkdirSync(join(dir, "stub"), { recursive: true });
+    writeFileSync(
+      join(dir, "stub", "bash"),
+      [
+        "#!/bin/sh",
+        'case "${LC_ALL-}" in',
+        "  en_US.UTF-8)",
+        '    printf \'%s\\n\' "bash: warning: setlocale: LC_ALL: cannot change locale (en_US.UTF-8): No such file or directory" >&2',
+        "    exit 0 ;;",
+        "  UTF-8) exit 0 ;;",
+        "esac",
+        'exec /bin/bash "$@"',
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const r = run(dir, 'afkrunlog_pick_locale || printf \'%s\\n\' "none"\n', {
+      PATH: `${join(dir, "stub")}:${process.env.PATH}`,
+    });
+    assert.equal(r.status, 0, `stderr:\n${r.stderr}`);
+    assert.equal(r.stdout.trim(), "UTF-8", "the refused candidate's warning is captured by the probe, and the next candidate is the one returned");
+    assert.equal(r.stderr, "", `the refused candidate's warning is never emitted:\n${r.stderr}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
