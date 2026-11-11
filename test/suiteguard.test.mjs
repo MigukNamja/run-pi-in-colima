@@ -154,9 +154,11 @@ import net from "node:net";
 test("a stalled call must fail at the line that made it", async () => {
   const server = net.createServer(() => {});
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  server.unref();
   await new Promise(() => {
     const socket = net.connect(server.address().port, "127.0.0.1");
     socket.on("data", () => {});
+    socket.unref();
   });
 });
 `);

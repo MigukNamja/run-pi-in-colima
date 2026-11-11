@@ -60,9 +60,9 @@ const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const listenPort = (server, host) => new Promise((resolve, reject) => {
+const listenPort = (server, options) => new Promise((resolve, reject) => {
   server.once("error", reject);
-  server.listen(0, host, () => resolve(server.address().port));
+  server.listen(options, () => resolve(server.address().port));
 });
 const rawServer = (handler) => net.createServer((c) => { c.on("error", () => {}); handler(c); });
 const httpHello = (c) => c.end("HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nhi");
@@ -78,16 +78,18 @@ const main = async () => {
     catch (err) { results.push(label + " FAILED " + (err.code ?? err.message)); }
   };
   const tcpServer = rawServer(httpHello);
-  const port = await listenPort(tcpServer, "127.0.0.1");
+  const port = await listenPort(tcpServer, { port: 0, host: "127.0.0.1" });
+  const tcpServer6 = rawServer(httpHello);
+  await listenPort(tcpServer6, { port, host: "::1" });
   await step("tcp-127", () => dial({ port, host: "127.0.0.1" }));
   await step("tcp-127-8-range", async () => {
     const s7 = rawServer(httpHello);
-    const p7 = await listenPort(s7, "127.0.0.7");
+    const p7 = await listenPort(s7, { port: 0, host: "127.0.0.7" });
     try { await dial({ port: p7, host: "127.0.0.7" }); } finally { s7.close(); }
   });
   await step("tcp-ipv6", async () => {
     const s6 = rawServer(httpHello);
-    const p6 = await listenPort(s6, "::1");
+    const p6 = await listenPort(s6, { port: 0, host: "::1" });
     try { await dial({ port: p6, host: "::1" }); } finally { s6.close(); }
   });
   await step("tcp-localhost-name", () => dial({ port, host: "localhost" }));
@@ -108,6 +110,7 @@ const main = async () => {
     try { await dial({ path: sockPath }); } finally { u.close(); fs.rmSync(path.dirname(sockPath), { recursive: true, force: true }); }
   });
   tcpServer.close();
+  tcpServer6.close();
   process.stdout.write(results.join("\\n") + "\\n");
 };
 main().catch((err) => { process.stderr.write(String(err) + "\\n"); process.exit(1); });
