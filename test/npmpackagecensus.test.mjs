@@ -30,7 +30,7 @@ test("#552: the census's kept set is NPM_EXTENSIONS, order-exactly — a package
 });
 
 test("#552: the dropped packages are gone from every copy of the list, not just the installer", () => {
-  const dropped = ["pi-web-fetch", "@juicesharp/rpiv-ask-user-question"];
+  const dropped = ["pi-web-fetch", "@juicesharp/rpiv-ask-user-question", "pi-advisor-flow"];
   const installer = readFileSync(INSTALLER, "utf8");
   const arrayMatch = /NPM_EXTENSIONS=\(\n((?:  "[^"]+"\n)+)\)/.exec(installer);
   assert.ok(arrayMatch, "bin/init-repo.sh must carry the NPM_EXTENSIONS array literal");
@@ -44,6 +44,12 @@ test("#552: the dropped packages are gone from every copy of the list, not just 
   for (const name of dropped) {
     assert.ok(!arrayMatch[0].includes(name), `bin/init-repo.sh: the dropped package must not rejoin NPM_EXTENSIONS — re-run the census first (docs/architecture/scaffold-payload.md)`);
     for (const file of copies) {
+      if (file.endsWith("README.md")) {
+        const list = /npm pi-packages \(([^)]*)\)/s.exec(readFileSync(file, "utf8"));
+        assert.ok(list, "README.md must carry the npm pi-packages list");
+        assert.ok(!list[1].includes(name), `README.md: the dropped package must not rejoin the npm pi-packages list — re-run the census first (docs/architecture/scaffold-payload.md)`);
+        continue;
+      }
       assert.ok(!readFileSync(file, "utf8").includes(name), `${file}: the dropped package must not reappear in a list copy — re-run the census first (docs/architecture/scaffold-payload.md)`);
     }
   }

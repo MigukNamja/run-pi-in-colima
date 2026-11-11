@@ -157,7 +157,6 @@ PI_CONFIG_FILES=(
 
 NPM_EXTENSIONS=(
   "@shuhaowu/pi-tps-report"
-  "pi-advisor-flow"
   "pi-agentsmd"
   "pi-context-tools"
   "pi-web-access"

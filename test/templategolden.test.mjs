@@ -36,7 +36,6 @@ const IMAGE = "sandcastle:run-pi-in-colima";
 const PROVIDER_KEY_NAMES = "GREENPT_API_KEY KAPITSA_API_KEY TENSORX_API_KEY";
 const NPM_EXTENSIONS = [
   "@shuhaowu/pi-tps-report",
-  "pi-advisor-flow",
   "pi-agentsmd",
   "pi-context-tools",
   "pi-web-access",

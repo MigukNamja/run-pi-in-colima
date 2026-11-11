@@ -30,7 +30,7 @@ test("§9 what blocked means: advisor-gate events only, sole emitter, approval/a
   const md = readme();
   assert.match(md, /surfaces only on advisor-gate events/, "blocked is advisor-gate-only");
   assert.match(md, /`herdr:blocked` pi-event convention/, "the pi-event convention named");
-  assert.match(md, /sole emitter in the image is\s+pi-advisor-flow/, "pi-advisor-flow named as the sole emitter");
+  assert.match(md, /sole emitter in the image was\s+the pi-advisor-flow package; #557/, "the emitter left with the package (#557)");
   assert.match(md, /Tool-approval and ask-user\s+prompts never surface as `blocked`/, "the negative stated (approval/ask-user prompts)");
   assert.match(md, /§8\.1, §9/, "spec trace for the blocked duty");
 });

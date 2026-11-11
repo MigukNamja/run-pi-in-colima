@@ -73,10 +73,10 @@ provision_repo_ext_missing() {
     warn "the installer checkout has no $item to provision: $src is missing.
       $rel is repo-owned (git-tracked; a host mirror would overwrite it on
       every provisioning run, #374) and the sandbox degrades without it — no
-      prompt history retains your last 5 prompts / no subagent tool, agent rows
-      fall back to the driving session / no ask_user_question tool (ambiguity
-      probes stay plain chat). Copy $item from the run-pi-in-colima checkout
-      into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run bin/init-repo.sh."
+      prompt history / no subagent / no ask_user_question tool (ambiguity
+      probes stay plain chat) / no ask_advisor or record_advisor_outcome tool
+      and no advisor_invocation_settings section. Copy $item from the
+      run-pi-in-colima checkout into $SCRIPT_DIR/../.sandcastle/.pi/extensions/, then re-run bin/init-repo.sh."
   else
     cp -RL "$src" "$rel"
     info "Provisioned the repo-owned $item into $rel (from the installer checkout; #374)."
@@ -95,7 +95,7 @@ provision_repo_ext_drift() {
 
 provision_repo_extensions() {
   local item rel src
-  for item in prompt-history.ts ask-user-question.ts subagent; do
+  for item in prompt-history.ts ask-user-question.ts subagent advisor; do
     rel="$EXT_DIR/$item"
     src="$SCRIPT_DIR/../.sandcastle/.pi/extensions/$item"
     if [[ ! -e "$rel" ]]; then

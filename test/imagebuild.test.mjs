@@ -398,7 +398,6 @@ test("launchers delegate the hash write to image_ensure — no-op rebuilds never
 
 const BAKED = [
   "@shuhaowu/pi-tps-report",
-  "pi-advisor-flow",
   "pi-agentsmd",
   "pi-context-tools",
   "pi-web-access",

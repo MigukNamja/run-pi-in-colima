@@ -334,7 +334,7 @@ USER ${AGENT_UID}:${AGENT_GID}
 RUN mkdir -p /home/agent/.pi/agent
 COPY --chown=${AGENT_UID}:${AGENT_GID} .pi/extensions/ /home/agent/.pi/agent/extensions/
 COPY --chown=${AGENT_UID}:${AGENT_GID} .pi/agent/ /home/agent/.pi/agent/
-RUN cd /home/agent && for p in "@shuhaowu/pi-tps-report@9.9.9" "pi-advisor-flow@9.9.9" "pi-agentsmd@9.9.9" "pi-context-tools@9.9.9" "pi-web-access@9.9.9"  ; do pi install "npm:$p" --no-approve || exit 1; done
+RUN cd /home/agent && for p in "@shuhaowu/pi-tps-report@9.9.9" "pi-agentsmd@9.9.9" "pi-context-tools@9.9.9" "pi-web-access@9.9.9"  ; do pi install "npm:$p" --no-approve || exit 1; done
 RUN set -e; \
     case "$(uname -m)" in \
       x86_64) ARCH=x86_64 ;; \

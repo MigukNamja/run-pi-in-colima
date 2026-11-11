@@ -17,7 +17,7 @@
   print "// copies it into /home/agent/.pi/agent/ at container start — nothing"
   print "// config-ish is baked, so provider/advisor edits take effect on the next"
   print "// launch without a rebuild. models.json is required (fail fast with the"
-  print "// remedy); advisor.json is optional (pi-advisor-flow defaults without it)."
+  print "// remedy); advisor.json is optional (the advisor extension defaults without it)."
   print "if (!existsSync(\"" models_rel "\")) {"
   print "  console.error(\"ERROR: " models_rel " missing — run bin/init-repo.sh to provision (it copies your host provider config into the repo).\");"
   print "  process.exit(1);"

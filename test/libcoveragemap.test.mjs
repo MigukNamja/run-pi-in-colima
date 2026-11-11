@@ -188,6 +188,8 @@ const BROKER_SPLIT = [
   "herdr-broker-wire.mjs",
 ];
 
+const ADVISOR_MODULES = ["context.ts", "index.ts", "model.ts", "outcomes.ts"];
+
 const SUBAGENT_MODULES = [
   "agents.ts",
   "chain.ts",
@@ -272,6 +274,12 @@ const JS_MAP = {
   ".sandcastle/.pi/extensions/prompt-history.ts": { mode: "indirect", owner: "interactiveslice", note: "provision/clobber/drift lockstep (#374); the extension itself runs inside the container pi, beyond host tracers" },
   ".sandcastle/.pi/extensions/skill-tool.ts": { mode: "direct", owner: "skilltool", note: "tsx-exercised shim plus the LOOSE_EXTENSIONS exclusion pins; node type stripping keeps it outside V8's view (#476)" },
   ...Object.fromEntries(
+    ADVISOR_MODULES.map((m) => [
+      `.sandcastle/.pi/extensions/advisor/${m}`,
+      { mode: "direct", owner: "advisortool", via: "advisor", note: "advisortool copies the whole folder and imports its index under stubbed pi packages and a stubbed @earendil-works/pi-ai/compat; file-list drift is convicted by scaffoldjs/scaffold-payload.md (#557)" },
+    ]),
+  ),
+  ...Object.fromEntries(
     SUBAGENT_MODULES.map((m) => [
       `.sandcastle/.pi/extensions/subagent/${m}`,
       { mode: "direct", owner: "subagenttool", via: "subagent", note: "subagenttool copies the whole package and imports its index under stubbed pi packages (skipped on node without native type stripping — the run's skip count, not a gap); file-list drift is convicted by scaffoldjs/scaffold-payload.md" },
@@ -299,6 +307,7 @@ test("#476 the JS map covers exactly the tracked JS surface — service sources,
       ".sandcastle/tui.mts",
       ".sandcastle/.pi/extensions/*.ts",
       ".sandcastle/.pi/extensions/subagent/*.ts",
+      ".sandcastle/.pi/extensions/advisor/*.ts",
     ].join(" "),
     { cwd: ROOT, encoding: "utf8" },
   )

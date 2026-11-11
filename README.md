@@ -299,7 +299,7 @@ an extension removed from .sandcastle/.pi/extensions disappears from the contain
 next launch (the image baseline lingers until a rebuild), and edits made to
 extensions INSIDE the container are overwritten at the next start (persist
 them in the repo instead). npm pi-packages (pi-web-access,
-pi-advisor-flow, pi-agentsmd, pi-context-tools,
+pi-agentsmd, pi-context-tools,
 @shuhaowu/pi-tps-report) are baked into
 the image at build time via `pi install` (their npm deps can't be file-copied);
 changing that list means a re-run + rebuild. Versions are PINNED to exactly
@@ -360,9 +360,12 @@ section):
   (the foreground process is sh/docker — herdr cannot read pi's in-container
   spinner) until you re-enter the wrapper with bin/tui.sh (§4.6).
 - **What `blocked` means:** it surfaces only on advisor-gate events — the
-  `herdr:blocked` pi-event convention, whose sole emitter in the image is
-  pi-advisor-flow (the advisor loop gate). Tool-approval and ask-user
-  prompts never surface as `blocked`; they read `idle`/`working` (§8.1, §9).
+  `herdr:blocked` pi-event convention. Its sole emitter in the image was
+  the pi-advisor-flow package; #557 replaced that package with the
+  repo-owned `.sandcastle/.pi/extensions/advisor/` extension, which does
+  not emit the event, so no emitter remains until one is reintroduced.
+  Tool-approval and ask-user prompts never surface as `blocked`; they read
+  `idle`/`working` (§8.1, §9).
 - **Automatic in-container restore:** after a herdr restart the same
   conversation is relaunched INSIDE the still-existing sandbox container
   (`pi --session` on the in-container session path) — never on the host

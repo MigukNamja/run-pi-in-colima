@@ -185,7 +185,7 @@ Source identity is invisible in `agent list` (GT rule 6), so **broker-side loggi
 - The restore opt-out: `[session] resume_agents_on_restore = false` in herdr's config — what it does, when to want it.
 - What herdr shows: the pane row is pi's real state (incl. `blocked`); reported rows persist until release (sticky-row semantics); after a herdr restart the restored pane shows the conversation but degraded classification until the wrapper is re-entered.
 - Known limitations: mid-turn herdr restart loses the in-flight turn; the crash window (§5.6); `agent_prompt_stalled` caveat (read the agent before re-prompting).
-- What `blocked` means: it surfaces **only** on advisor-gate events — the `herdr:blocked` pi-event convention (pi-advisor-flow is its sole emitter in the image; the official-extension wiring, inherited by the fork, consumes it). Tool-approval and ask-user prompts never surface as `blocked`; they read `idle`/`working`. pi-advisor-flow's own "seeking advice" working-label rides its private socket client, which cannot reach herdr from inside the container (the broker fork is the only path) — container rows show plain states without that decoration.
+- What `blocked` means: it surfaces **only** on advisor-gate events — the `herdr:blocked` pi-event convention (its sole emitter in the image was the pi-advisor-flow package; #557 replaced that package with the repo-owned `.sandcastle/.pi/extensions/advisor/` extension, which does not emit the event, so no emitter remains and `blocked` should not surface until one is reintroduced; the official-extension wiring, inherited by the fork, still consumes the convention). Tool-approval and ask-user prompts never surface as `blocked`; they read `idle`/`working`.
 - Troubleshooting pointer: the ground-truth note's failure-modes table (GT §7).
 
 ## 10. Open items (map fog — decided with the build effort or later tickets)
@@ -234,7 +234,7 @@ Aimed at herdr maintainers; consistent with this design: **the container must ne
 | §6 security analysis | #51 threat notes + UP §1–§4 + map fog (TTY boundary) |
 | §7 observability | #58 rule 6 + prototype fork-debug mechanism |
 | §8 acceptance | #52 acceptance bar + #53 prototype scenarios + repo test convention |
-| §8.1 blocked e2e + §9 blocked semantics | live run 2026-10-18 (kit @ `f914fe0`, bundles + analysis on #54) + pi-advisor-flow source reading (sole `herdr:blocked` emitter; v9 wiring consumes) |
+| §8.1 blocked e2e + §9 blocked semantics | live run 2026-10-18 (kit @ `f914fe0`, bundles + analysis on #54) + pi-advisor-flow source reading (sole `herdr:blocked` emitter; v9 wiring consumes); #557 removed the emitter with the package |
 | Appendix A | UP §5 (proposal skeleton, lifted) |
 | ADR-0005 deferral | #52 addendum |
 | §14 hand-off | #54 ticket contract (implementation-ticket split) |
