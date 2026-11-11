@@ -33,7 +33,7 @@ const MAP = {
   "bin/lib/launcherlib.sh": { mode: "direct", owner: "launcherlib", note: "#285: executes the shared launcher preamble (parse/stage/preflight/ensure) with a faked docker; the tpls' deltas stay pinned in the per-launcher suites" },
   "bin/lib/launchers.sh": { mode: "direct", owner: "launchersphase", note: "executes phase_launchers render+verify on fixture repos" },
   "bin/lib/modelsfile.sh": { mode: "direct", owner: "modelsfile", note: "executes phase_models_file write-or-discard on fixture models.json" },
-  "bin/lib/nodedeps.sh": { mode: "direct", owner: "nodedeps", note: "executes nd_repair platform detection/repair" },
+  "bin/lib/nodedeps.sh": { mode: "direct", owner: "nodedeps", note: "executes the per-platform esbuild top-up: both-present is a no-op, a missing platform is fetched and atomically published, a fetch failure dies without removing the existing tree" },
   "bin/lib/parameterize.awk": { mode: "direct", owner: "parameterize", note: "executes the awk pass over stock main.mts fixtures" },
   "bin/lib/pimirror.sh": { mode: "direct", owner: "pimirror", note: "executes the mirror refresh with a faked docker CLI" },
   "bin/lib/providerkeys.sh": { mode: "direct", owner: "providerkeys", note: "executes pk_parse/pk_model_ref over fixture models.json" },
