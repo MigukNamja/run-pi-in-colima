@@ -149,12 +149,19 @@ The record card the section above demands, filled in for this checkout:
   reads a `project_context` of 9,492 and a standing prefix of 16,216 chars ≈
   3,644 tokens (+48 on the baseline); the first-request `input=` moves by
   that plus whatever the new session's launcher context weighs
+- **drift from #551**: `AGENTS.md` is trimmed 9,322 → 8,059 chars and
+  budget-capped at 8,200 ([ADR-0048](../adr/0048-the-agents-file-has-a-character-budget.md),
+  enforced by `test/promptbudget.test.mjs`) — a later measurement reads a
+  `project_context` of 8,229 and a standing prefix of 14,953 chars ≈ 3,360
+  tokens; the first-request `input=` moves down by the trim's 1,263 chars plus
+  whatever the new session's launcher context weighs
 
 Re-derivation: the headline number from steps 1–2 on any fresh session's
 transcript; the section counts from step 3 on the same transcript;
 `AGENTS.md`'s char count from the tracked file itself
 (`python3 -c "print(len(open('AGENTS.md').read()))"` — 9,107 at the baseline,
-9,322 once #553's pointer block is in).
+9,322 once #553's pointer block is in, 8,059 once #551's trim and budget
+land).
 
 ## The lever table
 
@@ -164,7 +171,7 @@ on it:
 
 | Lever | Measured cost | Owner | Ticket |
 |---|---|---|---|
-| `project_context` — `AGENTS.md` | 9,277 chars ≈ 2,085 tokens ≈ 58% of the standing prefix | **this repo** | #550 landed the first trim (duplicated prose → pointers block); further trims are #549's remaining repo-side lever |
+| `project_context` — `AGENTS.md` | 9,277 chars ≈ 2,085 tokens ≈ 58% of the standing prefix | **this repo** — budget-capped at 8,200 chars by [ADR-0048](../adr/0048-the-agents-file-has-a-character-budget.md) | #550 landed the first trim (duplicated prose → pointers block); #551 trimmed further and pinned the budget |
 | `docs` — pi's documentation pointer block | 1,230 chars ≈ 276 tokens | pi harness — out of scope for this repo | — |
 | tool schemas — built-in `read`/`bash`/`edit`/`write` | 4,461 chars ≈ 1,003 tokens | pi harness — out of scope for this repo | — |
 | `rules` — per-tool guidelines | 589 chars ≈ 132 tokens | pi harness (extensions can append) — out of scope for this repo | — |
