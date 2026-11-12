@@ -550,7 +550,7 @@ function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
   refusal.repair = `${refusal.repair}\nThe whole captured gate output is kept at .sandcastle/logs/${kept} — the throwaway worktree that produced it is already removed.`;
   const reds = failingTestsFrom(text);
   if (reds.length > 0) refusal.reds = reds;
-  const durable = verifyLog ? existsSync(dirname(verifyLog)) : false;
+  const durable = verifyLog ? existsSync(verifyLog) : false;
   if (durable) {
     refusal.repair =
       `${refusal.repair}\nEvery domain's own TAP log — passing domains included — is kept under .sandcastle/logs/${basename(dirname(verifyLog))}/ ` +
@@ -919,6 +919,7 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
   try {
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: "" });
     if (added.refusal) return added.refusal;
+    mkdirSync(dirname(verifyLog), { recursive: true });
     out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
     const installed = await installMergedDeps({ wt, gate, logPath });
     if (installed) return keepGateLog({ root, wt, logPath, refusal: installed, verifyLog });

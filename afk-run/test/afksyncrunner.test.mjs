@@ -1459,6 +1459,40 @@ test("#558 a green whole-tree gate leaves no gate-evidence directory behind — 
   }
 });
 
+test("#594 the whole-tree gate creates its durable evidence directory before the verify run — a verify script that writes straight into it works", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = {
+      gitVersion: "git version 2.39.5",
+      installArgv: [],
+      testArgv: [
+        "sh",
+        "-c",
+        [
+          `printf '%s\\n' '# host: red' > "$VERIFY_LOG.host-0.log"`,
+          `printf '%s\\n' '# host: red' > "$VERIFY_LOG"`,
+          "exit 1",
+        ].join("; "),
+      ],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    const durable = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+)\/ \(verify-local\.log/);
+    assert.ok(durable, `the refusal names the durable per-domain TAP directory the gate created:\n${stderr}`);
+    assert.ok(
+      existsSync(join(h.dir, ".sandcastle", "logs", durable[1], "verify-local.log.host-0.log")),
+      "the domain TAP the verify script wrote without making a directory survives the throwaway worktree's removal",
+    );
+    assert.equal(h.rev("main"), mainBefore, "nothing published");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#558 the timeout table falls back honestly when the kill landed before the domains runner announced anything", async () => {
   const h = fixture();
   try {
