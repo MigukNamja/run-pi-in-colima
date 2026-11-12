@@ -189,6 +189,18 @@ done
 
 interactiveslice_stage_advisor() {
 ADV_STAGED="$(seam_advisor_host_rel)"
+ADV_PICK="$(dirname "$(seam_advisor_host_rel)")/advisor.pick.json"
+if [[ -f "$ADV_PICK" ]]; then
+  if secret_literal_in "$ADV_PICK" || json_apikey_literal_in "$ADV_PICK"; then
+    rm -f "$ADV_PICK"
+    warn "advisor.pick.json looks like it contains a secret — promotion refused and the pick removed (the host config is untouched)."
+  else
+    mkdir -p "$HOME/.pi/agent"
+    cp -f "$ADV_PICK" "$HOME/.pi/agent/advisor.json"
+    rm -f "$ADV_PICK"
+    info "advisor.pick.json promoted to the host config — the sandbox picks it up at this start."
+  fi
+fi
 if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
   cp -f "$HOME/.pi/agent/advisor.json" "$ADV_STAGED"
   if secret_literal_in "$ADV_STAGED" || json_apikey_literal_in "$ADV_STAGED"; then

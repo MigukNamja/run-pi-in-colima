@@ -95,7 +95,7 @@ kg_env_hygiene() {
   fi
   chmod 600 "$ENV_FILE" 2>/dev/null || true
   touch "$ENV_DIR/.gitignore"
-  for entry in .env pi-sessions .image-build-hash .image-build-hash-afk .pi-state .pi-state-afk models.json advisor.json; do
+  for entry in .env pi-sessions .image-build-hash .image-build-hash-afk .pi-state .pi-state-afk models.json advisor.json advisor.pick.json; do
     grep -qFx "$entry" "$ENV_DIR/.gitignore" 2>/dev/null || printf '%s\n' "$entry" >> "$ENV_DIR/.gitignore"
   done
 }

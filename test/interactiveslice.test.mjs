@@ -507,3 +507,33 @@ test("#528 a git-tracked staged render is untracked on the next provision, and l
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#595: a clean advisor pick promotes to the host config at staging time and is consumed", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    const pickBody = `${JSON.stringify({ advisor: "greenpt/kimi-k3", advisorEffort: "high" }, null, 2)}\n`;
+    writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
+    const { r } = runPhase(dir, home);
+    assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+    assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the pick must be consumed by the promotion");
+    assert.equal(readFileSync(join(home, ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the pick replaces the host config");
+    assert.ok(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8").includes("kimi-k3"), "the promoted config is what stages for the mount");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#595: a dirty advisor pick is refused — the host config is untouched and the pick is removed", () => {
+  const { dir, home } = fixtureRepo();
+  try {
+    const homeBefore = readFileSync(join(home, ".pi", "agent", "advisor.json"), "utf8");
+    writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), `${JSON.stringify({ apiKey: "sk-0123456789abcdef" }, null, 2)}\n`);
+    const { r, buckets } = runPhase(dir, home);
+    assert.equal(r.status, 0, "a refused pick must not kill the provisioning run");
+    assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the refused pick must be removed");
+    assert.equal(readFileSync(join(home, ".pi", "agent", "advisor.json"), "utf8"), homeBefore, "the host config must be untouched by a refused pick");
+    assert.match(readBucket(readFileSync(buckets, "utf8"), "warnings"), /advisor\.pick\.json/, "the refusal must be warned about");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
