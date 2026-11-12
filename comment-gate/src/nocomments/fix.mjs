@@ -154,7 +154,7 @@ async function verifyEsbuild(fixed, path, ext) {
   }
 }
 
-function esbuildVerdict(err, path) {
+export function esbuildVerdict(err, path) {
   const s = String(err);
   if (s.includes("Cannot find") || s.includes("ERR_MODULE_NOT_FOUND") || s.includes("another platform")) {
     process.stderr.write(`nocomments: note: esbuild unavailable — ${path} verified by re-scan only\n`);
