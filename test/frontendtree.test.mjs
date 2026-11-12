@@ -203,3 +203,20 @@ test("#600 the deps-satisfied CLI prints the state and exits 0 served, 4 stale, 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#600 the deps-satisfied CLI answers through a symlinked entry path (macOS /var -> /private/var)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "frontendtree-link-"));
+  try {
+    writeFileSync(join(dir, "lock.txt"), "lock payload\n");
+    const marker = join(dir, "marker");
+    writeFileSync(marker, `${HASH("older\n")}\n`);
+    mkdirSync(join(dir, "scripts"));
+    symlinkSync(PREDICATE, join(dir, "scripts", "deps-satisfied.mjs"));
+    const linked = join(dir, "scripts", "deps-satisfied.mjs");
+    const r = spawnSync(process.execPath, [linked, dir, "vendor/tool/node_modules", marker, "lock.txt"], { encoding: "utf8" });
+    assert.equal(r.status, 4, `the CLI must answer, not fall silent, when its entry path is a symlink:\n${r.stdout}${r.stderr}`);
+    assert.equal(r.stdout.trim(), `stale ${HASH("older\n")} ${HASH("lock payload\n")}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
