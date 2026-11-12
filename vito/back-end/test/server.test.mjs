@@ -34,7 +34,7 @@ function sink() {
 
 async function waitFor(predicate, what) {
   for (let i = 0; i < 600; i++) {
-    if (predicate()) return;
+    if (await predicate()) return;
     await new Promise((r) => setTimeout(r, 5));
   }
   throw new Error(`timed out waiting for ${what}`);
@@ -203,7 +203,10 @@ test("POST /runs spawns one child, projects it, and refuses a second", async () 
     assert.equal(clash.status, 409);
     assert.match(JSON.parse(clash.text).error, /already live/);
 
-    await waitFor(() => existsSync(join(steward.config.runsDir, id, "record.json")), "the record to appear");
+    await waitFor(async () => {
+      const res = await request(port, "GET", `/api/vito/runs/${id}`);
+      return res.status === 200 && JSON.parse(res.text).title === "watch the pumps";
+    }, "the run record to become readable");
     const detail = JSON.parse((await request(port, "GET", `/api/vito/runs/${id}`)).text);
     assert.equal(detail.title, "watch the pumps");
     assert.equal(detail.status, "running");
