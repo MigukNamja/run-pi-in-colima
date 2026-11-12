@@ -237,7 +237,7 @@ function mergeBlockedRepairStep(kind) {
   );
 }
 
-function mergeBlockedBody({ tip, count, kind, refs, detail, repairFailures, update }) {
+function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, repairFailures, update }) {
   const tail = String(detail ?? "").trim();
   return [
     `<!-- ${MERGE_BLOCKED_TAG} tip=${tip} -->`,
@@ -246,6 +246,7 @@ function mergeBlockedBody({ tip, count, kind, refs, detail, repairFailures, upda
     `- stranded tip: ${tip.slice(0, 7)} (${count} commit${count === 1 ? "" : "s"})`,
     update ? `- stranded at: ${new Date().toISOString()}` : null,
     `- classified reason: ${kind} — labeled ${mergeBlockedLabel(kind)} (${kind === "preflight" ? "environmental: the shared preflight refused — its named repair is the real blocker" : "see the reason below"})`,
+    rejected ? `- trigger: ${String(rejected).trim()}` : null,
     `- ticket refs (from the \`#<n>:\` commit subjects): ${refs.length ? refs.map((n) => `#${n}`).join(", ") : "none attributed"}`,
     `- repair attempts failed: ${repairFailures}`,
     "",
@@ -284,26 +285,26 @@ const REPAIR_RUNBOOK = [
   "Never: reset/stash the host tree, `--no-verify`, force-push, rewriting main's landed history.",
 ].join("\n");
 
-async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, repairFailures }) {
+async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, repairFailures }) {
   const prevFailures = mergeBlockedFailures(bug.body);
   const failures = prevFailures + repairFailures;
   const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
   await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
   if (!haveTip || failures !== prevFailures) {
-    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures: failures, update: true });
+    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, repairFailures: failures, update: true });
     await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
   }
   return { status: "updated", number: bug.number };
 }
 
-async function fileMergeBlockedBug({ gh, st, kind, refs, detail, repairFailures, errOut }) {
-  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
+async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, repairFailures, errOut }) {
+  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
   const number = Number(String(raw).match(/issues\/(\d+)/)?.[1]);
   errOut.write(`AFK queue: stranded commits on ${STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
   return { status: "filed", number: Number.isFinite(number) ? number : null };
 }
 
-async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailures, errOut }) {
+async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, repairFailures, errOut }) {
   const st = stagingAhead(root);
   if (!st.exists || st.count === 0) return null;
   const commits = revListWithSubjects(root, "HEAD", STAGING_BRANCH);
@@ -317,8 +318,8 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, repairFailu
   }
   const bug = bugForStrand(bugs, st.tip, root);
   try {
-    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, repairFailures });
-    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, repairFailures, errOut });
+    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, repairFailures });
+    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, repairFailures, errOut });
   } catch (e) {
     errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
     return { status: "blocked", number: bug?.number ?? null };
@@ -867,6 +868,7 @@ async function landFailedSessionWork({ action, mode, state, summary, syncArgs, e
   state.lastRefusal = { kind: "unknown", detail };
   const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
+    state.lastRefusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail };
     if (mode !== "ticket") state.repairFailures++;
     summary.failed++;
     return {
@@ -1065,6 +1067,7 @@ async function exitFunnel({ stopReason, exitCode, gh, root, state, summary, out,
       root,
       kind: state.lastRefusal?.kind ?? "unknown",
       detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
+      rejected: state.lastRefusal?.rejected ?? null,
       repairFailures: state.repairFailures,
       errOut,
     }).catch((e) => {

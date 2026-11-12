@@ -1431,6 +1431,32 @@ test("#483 a rejected session with nothing on staging retries the ticket, then t
   }
 });
 
+test("#561 a rejected run whose cleanup boundary the gate refuses files the merge-blocked bug with the gate's kind, the rejection kept as the trigger", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const run = async () => {
+      h.commitStaging("#260: the work");
+      throw new Error("Agent idle for 600 seconds — no output received");
+    };
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
+    assert.equal(r.exitCode, 1, "a rejected run whose cleanup refused still ends the invocation non-zero");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(err, /AFK run rejected: Agent idle for 600 seconds/);
+    assert.match(out, /stop: sync refused \(suite\) — the failed session's committed work could not land/);
+    assert.match(out, /stranded 1 · bug #400 filed/, "the exit hook files the merge-blocked bug — never a silent strand");
+    assert.equal(gh.creates.length, 1, "exactly one merge-blocked bug");
+    assert.match(gh.creates[0].title, /AFK cannot merge afk\/staging to main — suite/, "the title names the gate, not unknown");
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a suite red is agent-actionable");
+    assert.match(gh.creates[0].body, /classified reason: suite/);
+    assert.doesNotMatch(gh.creates[0].body, /classified reason: unknown/, "the gate kind replaces the unknown classification");
+    assert.match(gh.creates[0].body, /trigger: run rejected: Agent idle for 600 seconds/, "the rejection stays readable as the trigger");
+    assert.notEqual(h.rev(BRANCH), null, "the commits stay on staging for the next invocation");
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#483 an errored final turn over an empty staging branch fails through the cleanup path, never a refusal", async () => {
   const h = fixture();
   try {
