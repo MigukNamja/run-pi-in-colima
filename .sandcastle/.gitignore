@@ -9,6 +9,7 @@ pi-sessions
 .pi-state-afk
 models.json
 advisor.json
+advisor.pick.json
 ssh
 
 # prototype/run artifacts (never commit; evidence lives in ticket comments)

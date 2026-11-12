@@ -153,14 +153,16 @@ const gitRepo = () => {
 const registered = async (piOverrides = {}) => {
 	const m = await modules();
 	const tools = [];
+	const commands = new Map();
 	const events = [];
 	const pi = {
 		registerTool: (definition) => tools.push(definition),
+		registerCommand: (name, definition) => commands.set(name, definition),
 		on: (event, handler) => events.push([event, handler]),
 		getActiveTools: () => [...(piOverrides.active ?? [])],
 	};
 	m.default(pi);
-	return { tools, events, pi, m };
+	return { tools, commands, events, pi, m };
 };
 
 const callTool = async (tool, params, ctx) => tool.execute("call-1", params, undefined, undefined, ctx);
@@ -170,6 +172,57 @@ const runSectionHandler = async (events) => {
 	const sections = { advisor_invocation_settings: "stale" };
 	handler({ systemPromptOptions: { sections } });
 	return sections;
+};
+
+const FOLLOW = "(follow the session model)";
+const NO_FALLBACK = "(no fallback)";
+const DEFAULT_EFFORT = "Default (Model Default)";
+const REFS = ["greenpt/deepseek-v4.1-flash-1017", "greenpt/glm-5.3-flash", "greenpt/kimi-k3", "tensorx/deepseek/deepseek-v4.1-flash-1017"];
+
+const listRegistry = (refs = REFS) => ({
+	find: (provider, modelId) => ({ provider, modelId }),
+	streamSimple: () => fakeEvents(["unused"]),
+	getAvailable: () =>
+		refs.map((ref) => {
+			const cut = ref.indexOf("/");
+			return { provider: ref.slice(0, cut), id: ref.slice(cut + 1) };
+		}),
+});
+
+const commandContext = ({ registry = listRegistry(), picks = [], hasUI = true } = {}) => {
+	const notifications = [];
+	const prompts = [];
+	let index = 0;
+	return {
+		notifications,
+		prompts,
+		ctx: {
+			hasUI,
+			cwd: join(box, "repo"),
+			modelRegistry: registry,
+			ui: {
+				select: async (title, options) => {
+					prompts.push({ title, options });
+					const chosen = picks[index++];
+					return typeof chosen === "function" ? chosen(title, options) : chosen;
+				},
+				notify: (message, type) => notifications.push({ message, type }),
+			},
+		},
+	};
+};
+
+const runCommand = async (commands, ctx) => commands.get("advisor-models").handler("", ctx);
+
+const withSessionDir = async (sandcastle, run) => {
+	const previous = process.env.PI_CODING_AGENT_SESSION_DIR;
+	process.env.PI_CODING_AGENT_SESSION_DIR = join(sandcastle, "pi-sessions");
+	try {
+		await run();
+	} finally {
+		if (previous === undefined) delete process.env.PI_CODING_AGENT_SESSION_DIR;
+		else process.env.PI_CODING_AGENT_SESSION_DIR = previous;
+	}
 };
 
 test("#557 registration — the two advisor tools and the before_agent_start section hook", { skip: stripSkip }, async () => {
@@ -432,6 +485,128 @@ test("#557 several consultations keep independent adviceIds in the follow-up cac
 	assert.equal(followSecond.details.followUp, true);
 	const followFirst = await callTool(tools[0], { followUpTo: first.details.adviceId, question: "drill" }, toolContext({ modelRegistry: registry }));
 	assert.equal(followFirst.details.followUp, true);
+});
+
+test("#595 registration — /advisor-models is the one command; the bare /advisor stays retired", { skip: stripSkip }, async () => {
+	const { commands, events } = await registered();
+	assert.deepEqual([...commands.keys()], ["advisor-models"]);
+	assert.match(commands.get("advisor-models").description, /Executor, Advisor, and optional fallback/);
+	assert.deepEqual(events.map(([event]) => event), ["before_agent_start"]);
+});
+
+test("#595 the picker persists the picked refs to the live copy and the workspace pick, preserving unknown keys", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const sandcastle = join(box, "workspace", ".sandcastle");
+	mkdirSync(sandcastle, { recursive: true });
+	const { commands } = await registered();
+	const ui = commandContext({ picks: ["greenpt/glm-5.3-flash", "✓ medium", "greenpt/kimi-k3", "✓ high", NO_FALLBACK] });
+	await withSessionDir(sandcastle, () => runCommand(commands, ui.ctx));
+
+	assert.deepEqual(ui.prompts.map((prompt) => prompt.title), [
+		"Select Executor Model",
+		"Select Executor Reasoning/Thinking Level",
+		"Select Advisor Model",
+		"Select Advisor Reasoning/Thinking Level",
+		"Select Fallback Advisor Model (optional)",
+	]);
+	assert.equal(ui.prompts[0].options[0], FOLLOW);
+	assert.deepEqual(ui.prompts[2].options.slice(0, 2), ["greenpt/deepseek-v4.1-flash-1017", "greenpt/glm-5.3-flash"]);
+	assert.ok(ui.prompts[2].options.includes("greenpt/kimi-k3"));
+	assert.equal(ui.prompts[4].options[0], NO_FALLBACK);
+	assert.ok(ui.prompts[4].options.includes("tensorx/deepseek/deepseek-v4.1-flash-1017"), "the configured fallback must stay selectable even off-registry");
+
+	const expected = {
+		advisor: "greenpt/kimi-k3",
+		advisorEffort: "high",
+		executor: "greenpt/glm-5.3-flash",
+		executorEffort: "medium",
+		advisorOutcomeLogging: true,
+	};
+	for (const path of [join(agentDir, "advisor.json"), join(sandcastle, "advisor.pick.json")]) {
+		const raw = readFileSync(path, "utf8");
+		assert.deepEqual(JSON.parse(raw), expected);
+		assert.ok(raw.endsWith("}\n"), "the written config is newline-terminated");
+		assert.ok(raw.includes("\n  \""), "the written config is pretty-printed");
+	}
+	assert.equal(ui.notifications.length, 1);
+	assert.match(ui.notifications[0].message, /Saved Executor \+ Advisor configurations to/);
+	assert.match(ui.notifications[0].message, /advisor\.json and \S*advisor\.pick\.json/);
+});
+
+test("#595 Default effort, no-fallback, and follow-session omit their keys; the pick replaces executor keys wholesale", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir({
+		advisor: "greenpt/kimi-k3",
+		advisorEffort: "high",
+		advisorFallbackModel: "prov/fb",
+		executor: "greenpt/glm-5.3-flash",
+		executorEffort: "low",
+		advisorOutcomeLogging: true,
+	});
+	const { commands } = await registered();
+	const ui = commandContext({ picks: [FOLLOW, "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
+	await runCommand(commands, ui.ctx);
+	assert.deepEqual(readFileSync(join(agentDir, "advisor.json"), "utf8"), `${JSON.stringify({ advisor: "greenpt/kimi-k3", advisorOutcomeLogging: true }, null, 2)}\n`);
+	assert.deepEqual(ui.prompts.map((prompt) => prompt.title), [
+		"Select Executor Model",
+		"Select Advisor Model",
+		"Select Advisor Reasoning/Thinking Level",
+		"Select Fallback Advisor Model (optional)",
+	], "follow-session skips the executor effort prompt");
+});
+
+test("#595 cancelling any prompt writes nothing", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const before = readFileSync(join(agentDir, "advisor.json"), "utf8");
+	const { commands } = await registered();
+	const flows = [
+		[undefined],
+		["greenpt/kimi-k3", undefined],
+		[FOLLOW, "greenpt/kimi-k3", undefined],
+		["greenpt/glm-5.3-flash", "✓ medium", "greenpt/kimi-k3", undefined],
+		["greenpt/glm-5.3-flash", "✓ medium", "greenpt/kimi-k3", "high", undefined],
+	];
+	for (const picks of flows) {
+		const ui = commandContext({ picks });
+		await runCommand(commands, ui.ctx);
+		assert.equal(ui.notifications.length, 0);
+	}
+	assert.equal(readFileSync(join(agentDir, "advisor.json"), "utf8"), before);
+});
+
+test("#595 non-UI sessions no-op and an empty registry refuses before any prompt", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir();
+	const before = readFileSync(join(agentDir, "advisor.json"), "utf8");
+	const { commands } = await registered();
+
+	const headless = commandContext({ hasUI: false });
+	await runCommand(commands, headless.ctx);
+	assert.equal(headless.prompts.length, 0);
+	assert.equal(headless.notifications.length, 0);
+
+	const empty = commandContext({ registry: listRegistry([]) });
+	await runCommand(commands, empty.ctx);
+	assert.equal(empty.prompts.length, 0);
+	assert.deepEqual(empty.notifications, [{ message: "No selectable models are available. Configure a provider with /login or models.json, then retry.", type: "error" }]);
+	assert.equal(readFileSync(join(agentDir, "advisor.json"), "utf8"), before);
+});
+
+test("#595 without a .sandcastle session dir the command writes the live copy only and says so", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir();
+	delete process.env.PI_CODING_AGENT_SESSION_DIR;
+	try {
+		const { commands } = await registered();
+		const ui = commandContext({ picks: [FOLLOW, "greenpt/deepseek-v4.1-flash-1017", "high", NO_FALLBACK] });
+		await runCommand(commands, ui.ctx);
+		assert.match(readFileSync(join(agentDir, "advisor.json"), "utf8"), /deepseek-v4\.1-flash-1017/);
+		assert.match(ui.notifications[0].message, /no workspace session dir/);
+
+		process.env.PI_CODING_AGENT_SESSION_DIR = join(box, "not-sandcastle", "pi-sessions");
+		const ui2 = commandContext({ picks: [FOLLOW, "greenpt/deepseek-v4.1-flash-1017", "high", NO_FALLBACK] });
+		await runCommand(commands, ui2.ctx);
+		assert.match(ui2.notifications[0].message, /no workspace session dir/);
+	} finally {
+		delete process.env.PI_CODING_AGENT_SESSION_DIR;
+	}
 });
 
 test.after(() => {
