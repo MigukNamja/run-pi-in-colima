@@ -1045,8 +1045,8 @@ function cliSmokeFailureBanner(r) {
     : "at least one listener did not answer 2xx on /v1/models — do NOT proceed to the TUI\n";
 }
 
-async function cliSmoke(rest, flag) {
-  const r = await proxySmoke({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
+export async function cliSmoke(rest, flag, smokeFn = proxySmoke) {
+  const r = await smokeFn({ storeDir: flag("store-dir"), keep: rest.includes("--keep") });
   process.stdout.write(`smoke: config certified via ${r.cert.tool} (HAProxy ${r.cert.version}, env-file expansion exercised)\n`);
   for (const p of r.probes) {
     process.stdout.write(`${cliSmokeProbeLine(p)}\n`);
