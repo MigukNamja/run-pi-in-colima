@@ -155,14 +155,26 @@ const registered = async (piOverrides = {}) => {
 	const tools = [];
 	const commands = new Map();
 	const events = [];
+	const calls = { models: [], thinking: [], tools: [] };
+	let active = [...(piOverrides.active ?? [])];
 	const pi = {
 		registerTool: (definition) => tools.push(definition),
 		registerCommand: (name, definition) => commands.set(name, definition),
 		on: (event, handler) => events.push([event, handler]),
-		getActiveTools: () => [...(piOverrides.active ?? [])],
+		getActiveTools: () => [...active],
+		setActiveTools: (names) => {
+			active = [...names];
+			calls.tools.push([...names]);
+		},
+		setModel: async (model) => {
+			const switched = piOverrides.setModelOk ?? true;
+			if (switched) calls.models.push(`${model.provider}/${model.modelId ?? model.id}`);
+			return switched;
+		},
+		setThinkingLevel: (level) => calls.thinking.push(level),
 	};
 	m.default(pi);
-	return { tools, commands, events, pi, m };
+	return { tools, commands, events, pi, calls, m };
 };
 
 const callTool = async (tool, params, ctx) => tool.execute("call-1", params, undefined, undefined, ctx);
@@ -498,7 +510,7 @@ test("#595 the picker persists the picked refs to the live copy and the workspac
 	const agentDir = freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
 	const sandcastle = join(box, "workspace", ".sandcastle");
 	mkdirSync(sandcastle, { recursive: true });
-	const { commands } = await registered();
+	const { commands, calls } = await registered();
 	const ui = commandContext({ picks: ["greenpt/glm-5.3-flash", "✓ medium", "greenpt/kimi-k3", "✓ high", NO_FALLBACK] });
 	await withSessionDir(sandcastle, () => runCommand(commands, ui.ctx));
 
@@ -531,6 +543,10 @@ test("#595 the picker persists the picked refs to the live copy and the workspac
 	assert.equal(ui.notifications.length, 1);
 	assert.match(ui.notifications[0].message, /Saved Executor \+ Advisor configurations to/);
 	assert.match(ui.notifications[0].message, /advisor\.json and \S*advisor\.pick\.json/);
+	assert.deepEqual(calls.models, ["greenpt/glm-5.3-flash"], "the session model switches to the picked Executor, like /model");
+	assert.deepEqual(calls.thinking, ["medium"], "the picked Executor effort becomes the session thinking level");
+	assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], "the advisor tools are switched on");
+	assert.match(ui.notifications[0].message, /the session model is now greenpt\/glm-5\.3-flash \(thinking: medium\)/);
 });
 
 test("#595 Default effort, no-fallback, and follow-session omit their keys; the pick replaces executor keys wholesale", { skip: stripSkip }, async () => {
@@ -542,9 +558,12 @@ test("#595 Default effort, no-fallback, and follow-session omit their keys; the 
 		executorEffort: "low",
 		advisorOutcomeLogging: true,
 	});
-	const { commands } = await registered();
+	const { commands, calls } = await registered();
 	const ui = commandContext({ picks: [FOLLOW, "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
 	await runCommand(commands, ui.ctx);
+	assert.deepEqual(calls.models, [], "follow-session leaves the session model alone");
+	assert.deepEqual(calls.thinking, []);
+	assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], "the advisor tools are switched on regardless");
 	assert.deepEqual(readFileSync(join(agentDir, "advisor.json"), "utf8"), `${JSON.stringify({ advisor: "greenpt/kimi-k3", advisorOutcomeLogging: true }, null, 2)}\n`);
 	assert.deepEqual(ui.prompts.map((prompt) => prompt.title), [
 		"Select Executor Model",
@@ -552,6 +571,18 @@ test("#595 Default effort, no-fallback, and follow-session omit their keys; the 
 		"Select Advisor Reasoning/Thinking Level",
 		"Select Fallback Advisor Model (optional)",
 	], "follow-session skips the executor effort prompt");
+});
+
+test("#595 an Executor with no credentials is saved but not switched; the notification names both", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir();
+	const { commands, calls } = await registered({ setModelOk: false });
+	const ui = commandContext({ picks: ["greenpt/glm-5.3-flash", DEFAULT_EFFORT, "greenpt/kimi-k3", "high", NO_FALLBACK] });
+	await runCommand(commands, ui.ctx);
+	assert.deepEqual(calls.models, []);
+	assert.deepEqual(calls.thinking, []);
+	assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]]);
+	assert.equal(JSON.parse(readFileSync(join(agentDir, "advisor.json"), "utf8")).executor, "greenpt/glm-5.3-flash");
+	assert.match(ui.notifications[0].message, /the Executor was not switched — no API key for greenpt\/glm-5\.3-flash/);
 });
 
 test("#595 cancelling any prompt writes nothing", { skip: stripSkip }, async () => {

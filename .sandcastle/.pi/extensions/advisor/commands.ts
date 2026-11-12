@@ -18,6 +18,24 @@ const DEFAULT_EFFORT = "Default (Model Default)";
 const SELECTED = "✓ ";
 const EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
 const PICK_FILE = "advisor.pick.json";
+const ADVISOR_TOOLS = ["ask_advisor", "record_advisor_outcome"];
+
+const activateAdvisorTools = (pi: ExtensionAPI) => {
+	const current = pi.getActiveTools();
+	const next = [...current];
+	for (const name of ADVISOR_TOOLS) {
+		if (!next.includes(name)) next.push(name);
+	}
+	if (next.length !== current.length || next.some((name, index) => name !== current[index])) {
+		pi.setActiveTools(next);
+	}
+};
+
+const modelOf = (ctx: ExtensionContext, ref: string) => {
+	const cut = ref.indexOf("/");
+	if (cut <= 0) return undefined;
+	return ctx.modelRegistry.find(ref.slice(0, cut), ref.slice(cut + 1));
+};
 
 const readConfig = (): AdvisorModelsConfig => {
 	try {
@@ -122,8 +140,25 @@ export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 					durableNote = " (the workspace pick could not be written; the live copy reverts at the next container start)";
 				}
 			}
+			activateAdvisorTools(pi);
+			let activation = "";
+			if (executorChoice === FOLLOW_SESSION) {
+				activation = "the Executor follows the session model; ask_advisor and record_advisor_outcome are enabled";
+			} else {
+				const model = modelOf(ctx, executorChoice);
+				if (model === undefined) {
+					activation = `the Executor was not switched — model ${executorChoice} is not in the registry`;
+				} else if (!(await pi.setModel(model))) {
+					activation = `the Executor was not switched — no API key for ${executorChoice}`;
+				} else {
+					if (executorEffort !== undefined) {
+						pi.setThinkingLevel(executorEffort as Parameters<ExtensionAPI["setThinkingLevel"]>[0]);
+					}
+					activation = `the session model is now ${executorChoice} (thinking: ${executorEffort ?? "default"}); ask_advisor and record_advisor_outcome are enabled`;
+				}
+			}
 			ctx.ui.notify(
-				`Saved Executor + Advisor configurations to ${savedPaths.join(" and ")}${durableNote} — ask_advisor reads them on its next call; the launcher promotes the pick to the host config at its next start.`,
+				`Saved Executor + Advisor configurations to ${savedPaths.join(" and ")}${durableNote} — ${activation}; ask_advisor reads them on its next call; the launcher promotes the pick to the host config at its next start.`,
 				"info",
 			);
 		},
