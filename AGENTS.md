@@ -36,6 +36,10 @@ The enforcement inventory lives in [`docs/architecture/gates.md`](docs/architect
 - A working edit runs `npm run verify` (scoped to touched domains); `--all` is the AFK boundary's landing form alone — an interactive session never types it. A landing states which steps ran and which skipped (ADR-0043).
 - Never write code comments (ADR-0016): the why goes in the commit message, vocabulary in `GLOSSARY.md`, trade-offs in `docs/adr/`.
 
+## Test conventions
+
+**Fixtures, tests and scripts do not shell out to host-specific binaries** — `test/portability.test.mjs` is the guard over tracked `test/`, `bin/` and `.github/scripts/` (setsid, GNU timeout, `readlink -f`, `stat -c` without its BSD pair, `date -d`, `sed -i` without an attached backup suffix, `grep -P`, `xargs -r`, `mktemp --suffix`, `mapfile`, `ps axo`); a legitimate hit gets a pinned, reasoned allowance entry there or a portable replacement — never a bypass.
+
 ## Agent skills
 
 - **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, managed with the `gh` CLI; a ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them. See `docs/agents/issue-tracker.md`.
