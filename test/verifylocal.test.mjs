@@ -45,7 +45,7 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
-  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs"]) {
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs"]) {
     cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
   mkdirSync(join(dir, "test", "lib"), { recursive: true });
@@ -789,5 +789,29 @@ test("#559: a suite host whose bash reports 5.2 runs the suite to green", () => 
     assert.match(r.stdout, /PASS suite/);
     assert.match(r.out, /PASS app/);
     assert.match(r.out, /1 passed, 0 failed, 0 skipped/);
+  });
+});
+
+test("#568: a failing hint under the active egress deny names the deny beside the install line — the refusal names the mechanism", () => {
+  withTempRepo((dir, g, script) => {
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify({
+        version: 1,
+        domains: [
+          { name: "app", paths: ["app.mjs"], suite: [], contracts: [], requires: [{ path: "vendor/tool/node_modules", hint: "exit 7" }] },
+        ],
+      }),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "declare a dependency that cannot provision");
+    const denied = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main", RPI_EGRESS_DENIED_NS: "docker" } });
+    assert.equal(denied.status, 1, denied.out);
+    assert.match(denied.stdout, /FAIL deps — the step cannot run here: install exit 7/);
+    assert.match(denied.stdout, /the egress deny is active \(docker\)/);
+    assert.match(denied.stdout, /provisioning cannot download inside the denied phase; run the install outside the denied phase, then re-run the gate/);
+    const open = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(open.status, 1, open.out);
+    assert.doesNotMatch(open.stdout, /egress deny is active/, "without the marker the install line stands alone");
   });
 });

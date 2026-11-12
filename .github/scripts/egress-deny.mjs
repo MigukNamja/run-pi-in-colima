@@ -1,0 +1,328 @@
+/**
+ * Seam: the test phase's subprocess-level egress deny (#568). The in-process
+ * guard (test/lib/netguard.cjs, #567) only sees dials made from the test
+ * runner itself; a suite that shells out to curl/gh/git dials around it. This
+ * module is the second layer: it wraps the phase's subprocesses so the kernel
+ * denies egress, using a probe-cached ladder — an already-active deny (the
+ * marker RPI_EGRESS_DENIED_NS), the RPI_TEST_EGRESS=1 opt-out, unshare(2)
+ * network namespaces, docker --network none in one of the repo's own images,
+ * and otherwise "none": the callers print one loud line and run under the
+ * in-process guard alone, except the landing gate, which refuses (fail
+ * closed). The docker rung mounts the tree at /home/agent/workspace so a
+ * servedBy requires[] path (ADR-0049) resolves through the image's baked
+ * tree exactly as it does in the sandbox, and tmpfs-shadows the local copy.
+ * Deny never wraps provisioning: npm ci and the mirror's deps step run
+ * outside it by construction. Pin: test/noegress.test.mjs.
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const MARKER_ENV = "RPI_EGRESS_DENIED_NS";
+export const OPTOUT_ENV = "RPI_TEST_EGRESS";
+export const AFK_IMAGE = "sandcastle:run-pi-in-colima-afk";
+export const INT_IMAGE = "sandcastle:run-pi-in-colima";
+export const CONTAINER_ALIAS = "/home/agent/workspace";
+export const CONTAINER_NAME_PREFIX = "sandcastle-egress-";
+const DOCKER_TMPFS_OPTS = "rw,noexec,nosuid,size=1073741824,mode=1777";
+const PROBE_TIMEOUT_MS = 10000;
+const MANIFEST = "domains.json";
+
+export function q(s) {
+  return `'${String(s).replaceAll("'", `'\\''`)}'`;
+}
+
+function secretSafeKey(key) {
+  return !/token|secret|password|credential|api[-_]?key|^aws_|_key$/i.test(key);
+}
+
+function boundedSpawnSync(deps, argv, opts = {}) {
+  return deps.spawnSync(argv[0], argv.slice(1), {
+    encoding: "utf8",
+    timeout: opts.timeoutMs ?? PROBE_TIMEOUT_MS,
+    ...opts.spawn,
+  });
+}
+
+function gitField(deps, args, cwd) {
+  const r = boundedSpawnSync(deps, ["git", ...args], { spawn: { cwd } });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+function unshareProbeErr(deps) {
+  const r = boundedSpawnSync(deps, ["unshare", "-n", "sh", "-c", "ip link set lo up"]);
+  if (r.error) return `${r.error.code ?? ""} ${r.error.message}`.trim();
+  if (r.status !== 0) return `exited ${r.status}${r.stderr ? `: ${String(r.stderr).trim().split("\n")[0]}` : ""}`;
+  return null;
+}
+
+function dockerProbeErr(deps) {
+  const r = boundedSpawnSync(deps, ["docker", "version", "--format", "{{.Server.Version}}"]);
+  if (r.error) return `${r.error.code ?? ""} ${r.error.message}`.trim();
+  if (r.status !== 0) return `exited ${r.status}${r.stderr ? `: ${String(r.stderr).trim().split("\n")[0]}` : ""}`;
+  return null;
+}
+
+function imageProbeErr(deps, image) {
+  const r = boundedSpawnSync(deps, ["docker", "image", "inspect", image]);
+  if (r.error) return `${r.error.code ?? ""} ${r.error.message}`.trim();
+  if (r.status !== 0) return `not present locally`;
+  return null;
+}
+
+function pickImage(deps) {
+  for (const image of [AFK_IMAGE, INT_IMAGE]) {
+    if (imageProbeErr(deps, image) === null) return image;
+  }
+  return null;
+}
+
+export function servedShadows(root, readManifest) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readManifest(join(root, MANIFEST)));
+  } catch {
+    return [];
+  }
+  const seen = new Set();
+  for (const domain of manifest.domains ?? []) {
+    for (const need of domain.requires ?? []) {
+      if (need && typeof need.path === "string" && need.path && need.servedBy) seen.add(need.path);
+    }
+  }
+  return [...seen].sort();
+}
+
+function reaperOk(deps) {
+  const ps = boundedSpawnSync(deps, ["docker", "ps", "-a", "--filter", `name=${CONTAINER_NAME_PREFIX}`, "--format", "{{.Names}}"]);
+  if (ps.status !== 0 || !ps.stdout.trim()) return false;
+  for (const name of ps.stdout.trim().split("\n")) {
+    if (name) boundedSpawnSync(deps, ["docker", "rm", "-f", name]);
+  }
+  return true;
+}
+
+export function denyPlan(env = process.env, deps = { spawnSync }) {
+  if (env[MARKER_ENV]) {
+    return { mode: "marker", mechanism: String(env[MARKER_ENV]), probe: {} };
+  }
+  if (env[OPTOUT_ENV] === "1") {
+    return { mode: "optout", mechanism: null, probe: {} };
+  }
+  const probe = { unshare: unshareProbeErr(deps), docker: dockerProbeErr(deps), image: null };
+  if (probe.unshare === null) {
+    return { mode: "unshare", mechanism: "unshare", probe };
+  }
+  if (probe.docker !== null) {
+    return { mode: "none", mechanism: null, probe };
+  }
+  const image = pickImage(deps);
+  if (!image) {
+    probe.image = `none of ${AFK_IMAGE}, ${INT_IMAGE} is present locally`;
+    return { mode: "none", mechanism: null, probe };
+  }
+  const root = gitField(deps, ["rev-parse", "--show-toplevel"], env.PWD ?? process.cwd());
+  if (!root) {
+    probe.docker = `cwd is not inside a git tree`;
+    return { mode: "none", mechanism: null, probe };
+  }
+  const commonTop = gitField(deps, ["rev-parse", "--path-format=absolute", "--git-common-dir"], root);
+  const commonTopdir = commonTop ? commonTop.replace(/\/\.git$/, "") : root;
+  const cwd = env.PWD ?? process.cwd();
+  const shadows = servedShadows(root, (p) => readFileSync(p, "utf8"));
+  return {
+    mode: "docker",
+    mechanism: "docker",
+    image,
+    root,
+    cwd,
+    aliasMount: root === CONTAINER_ALIAS ? false : true,
+    workdir: root === CONTAINER_ALIAS ? root : CONTAINER_ALIAS,
+    extraMount: commonTopdir && commonTopdir !== root ? commonTopdir : null,
+    shadows,
+    containerName: `${CONTAINER_NAME_PREFIX}${process.pid}-${randomBytes(2).toString("hex")}`,
+    probe,
+  };
+}
+
+export function denyChildEnv(plan, base = process.env) {
+  if (plan.mode === "marker" || plan.mode === "unshare" || plan.mode === "docker") {
+    return { ...base, [MARKER_ENV]: plan.mechanism };
+  }
+  return { ...base };
+}
+
+export function unavailableLine(plan) {
+  const parts = [];
+  if (plan.probe.unshare) parts.push(`unshare: ${plan.probe.unshare}`);
+  if (plan.probe.docker) parts.push(`docker: ${plan.probe.docker}`);
+  if (plan.probe.image) parts.push(`image: ${plan.probe.image}`);
+  return `egress deny: UNAVAILABLE — ${parts.join("; ")} — the test phase runs with the in-process guard only (#568)`;
+}
+
+export function bannerLine(plan) {
+  if (plan.mode === "unshare") return `egress deny: active (unshare) — the test phase's subprocesses cannot reach the network (#568)`;
+  if (plan.mode === "docker") return `egress deny: active (docker --network none, image ${plan.image}) — the test phase's subprocesses cannot reach the network (#568)`;
+  if (plan.mode === "marker") return `egress deny: an outer wrap is already active (mechanism: ${plan.mechanism}) — running unwrapped inside it`;
+  if (plan.mode === "optout") return `egress deny: disarmed by ${OPTOUT_ENV}=1 — subprocess egress is allowed for marked suites`;
+  return unavailableLine(plan);
+}
+
+function containerEnvFlags(plan, env) {
+  const flags = ["-e", "HOME=/tmp", "-e", `${MARKER_ENV}=docker`, "-e", "CI=true"];
+  for (const [key, value] of Object.entries(env ?? {})) {
+    if (!secretSafeKey(key)) continue;
+    if (key === "HOME" || key === MARKER_ENV || key === "CI" || key === "_") continue;
+    if (value === undefined || value === null) continue;
+    flags.push("-e", `${key}=${value}`);
+  }
+  return flags;
+}
+
+function mountFlags(plan) {
+  const flags = ["-v", `${plan.root}:${plan.root}`];
+  if (plan.extraMount) flags.push("-v", `${plan.extraMount}:${plan.extraMount}`);
+  if (plan.aliasMount) flags.push("-v", `${plan.root}:${CONTAINER_ALIAS}`);
+  for (const shadow of plan.shadows ?? []) {
+    flags.push("--tmpfs", `${join(CONTAINER_ALIAS, shadow)}:${DOCKER_TMPFS_OPTS}`);
+  }
+  return flags;
+}
+
+function mapArgv(argv) {
+  return argv.map((a, i) => (i === 0 && a === process.execPath ? "node" : a));
+}
+
+function dockerArgv(plan, argv, env) {
+  const uid = typeof process.getuid === "function" ? process.getuid() : 0;
+  const gid = typeof process.getgid === "function" ? process.getgid() : 0;
+  return [
+    "docker",
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--user",
+    `${uid}:${gid}`,
+    "--name",
+    plan.containerName,
+    ...containerEnvFlags(plan, env),
+    ...mountFlags(plan),
+    "-w",
+    plan.workdir,
+    "--entrypoint",
+    "/usr/bin/env",
+    plan.image,
+    ...mapArgv(argv),
+  ];
+}
+
+export function wrapArgv(argv, plan, env = process.env) {
+  if (plan.mode === "unshare") {
+    return ["unshare", "-n", "sh", "-c", `ip link set lo up 2>/dev/null || true; exec "$@"`, "sh", ...argv];
+  }
+  if (plan.mode === "docker") {
+    return dockerArgv(plan, argv, env);
+  }
+  return [...argv];
+}
+
+export function wrapCommandString(command, plan, env = process.env) {
+  if (plan.mode === "unshare") {
+    return `unshare -n sh -c ${q(`ip link set lo up 2>/dev/null || true; exec "$@"`)} sh ${q(command)}`;
+  }
+  if (plan.mode === "docker") {
+    return dockerArgv(plan, ["bash", "-c", command], env).map(q).join(" ");
+  }
+  return command;
+}
+
+export function planJson(plan) {
+  return JSON.stringify({ ...plan, probe: { ...plan.probe } });
+}
+
+function parsePlanJson(text) {
+  try {
+    const plan = JSON.parse(text);
+    if (plan && typeof plan.mode === "string") return plan;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function execMain(argv) {
+  const deps = { spawnSync };
+  let plan;
+  if (argv[0] === "--plan") {
+    plan = parsePlanJson(argv[1]);
+    if (!plan || (plan.mode !== "unshare" && plan.mode !== "docker")) {
+      process.stderr.write(`egress-deny: exec --plan requires a wrapping plan (unshare or docker), got ${argv[1] ?? "nothing"}\n`);
+      process.exit(2);
+    }
+    argv = argv.slice(2);
+  } else {
+    plan = denyPlan();
+  }
+  if (argv[0] !== "--" || argv.length < 2) {
+    process.stderr.write(`egress-deny: usage: egress-deny.mjs exec [--plan <json>] -- <command> [args...]\n`);
+    process.exit(2);
+  }
+  argv = argv.slice(1);
+  const usesDocker = plan.mode === "docker";
+  if (usesDocker) reaperOk(deps);
+  process.stderr.write(`${bannerLine(plan)}\n`);
+  const wrapped = wrapArgv(argv, plan, process.env);
+  const child = spawn(wrapped[0], wrapped.slice(1), { stdio: "inherit", detached: true });
+  const relay = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      try {
+        child.kill(signal);
+      } catch {}
+    }
+  };
+  process.on("SIGTERM", () => relay("SIGTERM"));
+  process.on("SIGINT", () => relay("SIGINT"));
+  child.on("exit", (code, signal) => {
+    if (usesDocker) {
+      boundedSpawnSync(deps, ["docker", "rm", "-f", plan.containerName], { timeoutMs: 5000 });
+    }
+    process.exit(signal ? 1 : (code ?? 1));
+  });
+  child.on("error", (e) => {
+    process.stderr.write(`egress-deny: cannot spawn the denied command: ${e.message}\n`);
+    process.exit(1);
+  });
+}
+
+function planMain(json) {
+  const plan = denyPlan();
+  process.stdout.write(`${json ? planJson(plan) : bannerLine(plan)}\n`);
+  if (json) {
+    process.stderr.write(`${bannerLine(plan)}\n`);
+  }
+}
+
+const argv = process.argv.slice(2);
+const command = argv[0];
+const invokedDirectly = process.argv[1] && (() => {
+  try {
+    return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+})();
+if (invokedDirectly) {
+  if (command === "plan") {
+    planMain(argv.includes("--json"));
+  } else if (command === "exec") {
+    execMain(argv.slice(1));
+  } else {
+    process.stderr.write(`egress-deny: usage: egress-deny.mjs plan [--json] | exec [--plan <json>] -- <command> [args...]\n`);
+    process.exit(2);
+  }
+}

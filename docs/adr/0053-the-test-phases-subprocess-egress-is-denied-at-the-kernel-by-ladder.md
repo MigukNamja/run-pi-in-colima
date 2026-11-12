@@ -1,0 +1,31 @@
+# ADR-0053: the test phase's subprocess egress is denied at the kernel, by ladder
+
+**Status:** Accepted · 2026-11-12 · issue #568 · relates ADR-0049 (servedBy/baked trees), ADR-0016 (no comments), ADR-0033 (the local executor is the executor), ADR-0044 (the launcher is the fifth floor token), #567's in-process guard
+
+The in-process egress guard (#567) refuses non-loopback dials made from the test runner itself — but a suite that shells out to `curl`, `gh` or `git` dials from a child process the hook never sees. A suite can download what it needs mid-test and still look green. #568 asks for the deny at the subprocess level, around the test phase and never around provisioning.
+
+## Decision
+
+1. **One seam, three wrap sites.** `.github/scripts/egress-deny.mjs` is the only place the deny mechanism is chosen or composed. `scripts/test-parallel.mjs` (npm test's two shards), `.github/scripts/domains.mjs` (the verify suite step's per-domain spawn) and the landing gate (`afk-run/src/afksync.mjs`'s `runMergedSuite`) all wrap through it. A fourth site would fork the mechanism; none is added.
+
+2. **The ladder is probe-cached, and every rung is real.** Order: the marker (`RPI_EGRESS_DENIED_NS` — an outer wrap is already active, nested wraps are no-ops), the opt-out (`RPI_TEST_EGRESS=1` — the marked-integration escape, same key as #567's guard), the unshare rung (a real network namespace with loopback up — probed by *bringing loopback up*, not by checking the binary exists, so the rung is only offered where it actually works), the docker rung (`docker run --rm --network none`), and **none**. The probe runs once per process and its failures are carried on the plan, so a refusal or a loud line can say exactly why each rung is missing.
+
+3. **The docker rung mounts the tree the way the sandbox does.** The tree is mounted at its own path (the worktree's `.git` gitdir file must resolve for every git call the battery makes) **and** at `/home/agent/workspace`, with tmpfs shadows over each `servedBy` requires path. That reproduces the sandbox's resolution story (ADR-0049): the front-end's partial tree resolves its native dependencies through the image's baked tree, `requiresState` reads `served` inside the container, and no provisioning is attempted or needed. Local requires paths without a `servedBy` are never shadowed — the root tree's only platform-native dependency is dual-provisioned esbuild, so the other suites run against the mounted tree as-is.
+
+4. **Only the repo's own images are docker-rung candidates.** `sandcastle:run-pi-in-colima-afk` first (it carries the whole battery: node, bash 5, gitleaks, actionlint, repowise, the baked front-end tree), `sandcastle:run-pi-in-colima` second. A generic `node` image would silently drop strict battery tools; refusing to fall back keeps the rung's promise equal to the host's. Environment forwarding is allow-by-default minus secret-shaped names (`*_TOKEN`, `*_KEY`, `*_SECRET`, credentials, AWS), with `HOME=/tmp` and the marker forced.
+
+5. **Interactive runners run unprotected under `none`; the landing refuses.** A human's `npm test` on a host with neither unshare nor docker gets one loud stderr line and the in-process guard's protection — the alternative (hard-failing the suite on macOS CI, which has neither) trades a real guarantee for a fake one. The landing gate is the opposite: a host with no mechanism refuses as `capability` — a landing that tested the tree with the internet open is a landing that did not test the tree. The asymmetry is ADR-0044's shape: the boundary is the one place fail-closed is cheap.
+
+6. **The plan is computed once and passed through.** The landing probes `plan --json`, refuses on `none`, and wraps `exec --plan <json> -- <gate argv>` — so the decision that refused (or allowed) is literally the plan that executed. The `exec` CLI relays signals to the child group, removes its named container on exit, and reaps stale `sandcastle-egress-*` containers at start.
+
+7. **Provisioning stays outside the deny, and its refusal still routes.** `npm ci` and the mirror's deps step run before and around the wrapped phases, never inside. A deps hint that fails while `RPI_EGRESS_DENIED_NS` is set prints `the egress deny is active (<mechanism>)` beside its `install <hint>` line — the line's `install` prefix survives, so #570's host-tool routing still classifies the failure as `capability` → `ready-for-human`.
+
+## Consequences
+
+- **A mechanism-less host is a named condition, not a silent gap.** The loud line on interactive runners and the refusal at the landing both name every probe that failed; `docker ps` shows a leaked wrapper container by name if a SIGKILL ever orphans one (the next `exec` reaps it).
+- **The suite phase's network is now closed at two layers** — in-process dials refused at the call site (#567), subprocess dials refused at the kernel (#568) — and the two share one opt-out key and one message vocabulary.
+- **The unshare rung's loopback-up requirement is a feature**: a kernel that grants namespaces but not `ip link set lo up` (no iproute2) falls through to docker or `none` rather than wrapping suites into a namespace where the eleven loopback suites cannot bind.
+- **CI macOS keeps running unprotected.** Hosted macOS runners have neither unshare nor docker; the loud line is the honest description of that state, and the in-process guard remains the layer CI actually exercises there. Closing that gap is a different ticket.
+- **The docker rung's first real night is its own test.** The composition is pinned by string assertions (mounts, shadows, env, quoting, exec-path mapping) and the CLI is exercised end-to-end in `none` mode everywhere; a live `--network none` container cannot run in the development sandbox (no docker, seccomp-blocked unshare). The first landing on the colima host is the acceptance run — and if the baked-tree resolution misfires, the failure is the named `stale`/`absent` refusal vocabulary, never a silent download.
+
+Pinned by `test/noegress.test.mjs` (the ladder, the compositions, the CLI), `test/verifylocal.test.mjs` (the deny-named install line), `afk-run/test/afksyncrunner.test.mjs` (the landing's refusal, the exec wrap, the bare-under-marker path), `test/gatesmap.test.mjs` (the wiring table).

@@ -16,6 +16,18 @@ import { pathToFileURL } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_REPORTER_RE } from "./suite-guard.mjs";
 import { requiresState } from "./deps-satisfied.mjs";
+import { denyChildEnv, denyPlan, unavailableLine, wrapCommandString } from "./egress-deny.mjs";
+
+let denyMemo = null;
+let denyAnnounced = false;
+function suiteDenyPlan() {
+  if (!denyMemo) denyMemo = denyPlan();
+  if (!denyAnnounced) {
+    denyAnnounced = true;
+    if (denyMemo.mode === "none") process.stderr.write(`${unavailableLine(denyMemo)}\n`);
+  }
+  return denyMemo;
+}
 
 const MANIFEST = "domains.json";
 const HERE = import.meta.dirname;
@@ -302,7 +314,10 @@ function superviseSuiteChild({ root, command, tap, cap, heartbeat, timeoutSecs, 
   };
   return new Promise((done) => {
     const timers = { deadline: null, kill: null, drain: null, force: null };
-    const child = spawn("bash", ["-c", command], { cwd: root, env: childEnv(tap, command), detached: true });
+    const plan = suiteDenyPlan();
+    const env = childEnv(tap, command);
+    const composed = wrapCommandString(command, plan, env);
+    const child = spawn("bash", ["-c", composed], { cwd: root, env: denyChildEnv(plan, env), detached: true });
     const killGroup = (signal) => {
       try {
         process.kill(-child.pid, signal);
