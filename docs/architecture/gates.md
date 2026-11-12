@@ -124,7 +124,7 @@ Documented, not fixed — the same class ADR-0033 records, plus the ones each ga
 - a literal `-n` inside a quoted commit message trips the bypass block; quoted prose after `git` that contains a revision verb across newlines trips the revision-creating-command matcher. Both are harmless — reword and retry, or pass a body as a file (#123).
 - a clone without `git config core.hooksPath .githooks` has no hook layers (2 and 4) at all — the extension, the launcher and the CI definitions still run.
 - hosted Actions is usage-blocked on this private repo and `main` carries no protection or rulesets, so layer 4 may simply never run (ADR-0033).
-- repowise and actionlint are not installed in the agent sandbox; the gates that need them are advisory or fail-closed there, which is why the taxonomy above names the floor per machine rather than globally.
+- since #599 the AFK image bakes the mirror's release tools — gitleaks, actionlint and repowise, each pinned, checksum-verified and PATH-asserted by its own build and smoke battery — so the sandbox's floor for the gates those tools own matches the host's; the front-end `node_modules` provisioning stays the sandbox's known gap (its own ticket), and the taxonomy still names the floor per machine rather than globally.
 - the scoped `suite` step trusts `domains.json`'s ownership: a prefix declared too narrowly leaves another domain's suite unrun for a diff that reaches it, and a contract whose consumer list is wrong escalates to nobody. The manifest is reviewed like the table beside it, the contract group still runs, and `--all` is the landing form.
 
 ## Index

@@ -66,6 +66,11 @@ repowise_ci_pin() {
     "$IMAGEBUILD_DIR/../../.github/workflows/quality-gate.yml" | head -n 1
 }
 
+actionlint_ci_pin() {
+  sed -nE 's,.*releases/download/v([0-9.]+)/actionlint_.*,\1,p' \
+    "$IMAGEBUILD_DIR/../../.github/actions/install-actionlint/action.yml" | head -n 1
+}
+
 image_smoke_afk() {
   local img="$1"
   printf '==> Smoke test: gh + perms + entrypoint + git credential inside %s ...\n' "$img"
@@ -94,6 +99,20 @@ image_smoke_afk() {
     test -f .repowise/config.yaml || exit 8
   ' || { printf 'ERROR: repowise smoke failed in %s (version mismatch=6, offline init=8) — inspect: docker run --rm --network none --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
   printf '==> repowise smoke passed (pinned repowise on PATH, init builds its index with no network).\n'
+  smoke_actionlint "$img"
+}
+
+smoke_actionlint() {
+  local img="$1" al_pin
+  al_pin="$(actionlint_ci_pin)" \
+    || { printf 'ERROR: cannot read the actionlint version from the composite action — the smoke cannot verify the pin\n' >&2; exit 1; }
+  [[ -n "$al_pin" ]] \
+    || { printf 'ERROR: no actionlint version found in the composite action — the smoke cannot verify the pin\n' >&2; exit 1; }
+  printf '==> Smoke test: actionlint pinned version inside %s (--network none) ...\n' "$img"
+  docker run --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e ACTIONLINT_EXPECT="$al_pin" "$img" -c '
+    case "$(actionlint --version 2>&1)" in "$ACTIONLINT_EXPECT"*) ;; *) exit 6 ;; esac
+  ' || { printf 'ERROR: actionlint smoke failed in %s (version mismatch=6) — inspect: docker run --rm --network none --entrypoint sh %s\n' "$img" "$img" >&2; exit 1; }
+  printf '==> actionlint smoke passed (pinned actionlint on PATH).\n'
 }
 
 image_ensure() {

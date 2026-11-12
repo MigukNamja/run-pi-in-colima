@@ -2,7 +2,7 @@
 PIMIRROR_DOCKERFILE_PAYLOAD="tui-run/src/pipatch.mjs"
 PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS="bin/lib/tpl/ghfetch.sh.tpl"
 PIMIRROR_TPL_SHA_DOCKERFILE="107327b7b3e209568c5628c2f23c8f1eed14348c58443ff93bbc106d305952d9"
-PIMIRROR_TPL_SHA_DOCKERFILE_AFK="5218836b8ac14e33b2c829390d5b83498f2b364d4b53544a92f422bc20c14b45"
+PIMIRROR_TPL_SHA_DOCKERFILE_AFK="206b073c2009132abfd095d24714bc0290cdbcbc2d209ea145dbe37c87f6c47f"
 
 pimirror_stamp_line() {
   printf '# ADR-0010 render stamp: tpl %s sha256:%s — template changed? run bin/init-repo.sh\n' "$1" "$2"

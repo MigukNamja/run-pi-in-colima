@@ -29,6 +29,33 @@ test("the actionlint pin lives once under .github/ — version, asset, sha256, a
   }
 });
 
+test("#599 the AFK image bakes the composite action's actionlint pin, and the smoke derives it (cross-pin)", () => {
+  const action = readFileSync(ACTION, "utf8");
+  const version = action.match(/releases\/download\/v(\d+\.\d+\.\d+)\//)?.[1];
+  const x64 = action.match(/\b([0-9a-f]{64})\b/)?.[1];
+  assert.ok(version && x64, "fixture: the composite action must carry the pinned version and sha256");
+  const tpl = readFileSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), "utf8");
+  assert.match(tpl, new RegExp(`AL_VERSION=${version};`), `Dockerfile.afk.tpl must bake the composite action's actionlint version (${version}) — one pin, not two`);
+  assert.ok(tpl.includes(x64), "Dockerfile.afk.tpl's amd64 digest must equal the composite action's sha256");
+  assert.match(tpl, /x86_64\) AL_ARCH=amd64; AL_SHA256=[0-9a-f]{64}/, "Dockerfile.afk.tpl must carry the amd64 asset name — amd64, unlike gitleaks' x64");
+  assert.match(tpl, /aarch64\|arm64\) AL_ARCH=arm64; AL_SHA256=[0-9a-f]{64}/, "Dockerfile.afk.tpl must carry the arm64 digest (the sandbox host is arm64)");
+  assert.match(tpl, /sha256sum -c -/, "the digest must be verified during the build");
+  assert.match(tpl, /actionlint version mismatch/, "the build must refuse an installed actionlint that drifts from the pin");
+  assert.match(tpl, /\*\) echo "unsupported architecture for the actionlint install: \$\(uname -m\)" >&2; exit 1/, "Dockerfile.afk.tpl must refuse an unknown arch loudly, never install an unpinned binary");
+  assert.match(tpl, /command -v gitleaks actionlint repowise/, "the build must assert the whole tool census resolves on PATH — a build that loses a tool fails its own build");
+  const lib = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
+  const pinFn = lib.slice(lib.indexOf("actionlint_ci_pin() {"), lib.indexOf("image_smoke_afk() {"));
+  assert.match(pinFn, /^actionlint_ci_pin\(\) \{\n  sed -nE/, "the pin helper must read the composite action with sed -nE");
+  assert.match(pinFn, /install-actionlint\/action\.yml/, "the pin helper must read the composite action");
+  assert.doesNotMatch(pinFn, /\d+\.\d+\.\d+/, "actionlint_ci_pin must not carry a second version literal — the composite action is the pin");
+  const smoke = lib.slice(lib.indexOf("image_smoke_afk() {"), lib.indexOf("image_ensure() {"));
+  assert.match(smoke, /-e ACTIONLINT_EXPECT="\$al_pin"/, "the smoke must pass the composite action's pin into the container");
+  assert.match(smoke, /\[\[ -n "\$al_pin" \]\]/, "the smoke must refuse to build when the composite action loses its pin (empty expectation)");
+  assert.match(smoke, /case "\$\(actionlint --version 2>&1\)" in "\$ACTIONLINT_EXPECT"\*\)/, "the smoke must refuse an actionlint whose version drifts from the CI pin");
+  const netless = smoke.slice(smoke.indexOf("actionlint pinned version"));
+  assert.match(netless, /--network none --entrypoint sh/, "the actionlint smoke run must be network-isolated — the offline proof is the point (#512's lesson, one tool over)");
+});
+
 test("closure: every workflow file is linted by some OTHER workflow (#143's property)", () => {
   const files = readWorkflows();
   const linters = files.filter(lintsWorkflows).map((f) => f.name);
