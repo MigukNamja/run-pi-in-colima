@@ -776,7 +776,8 @@ function absorbAction(state) {
     state.consecutiveFailures++;
     state.consecutiveRefusals++;
     state.refusalStopReason = "absorb failed — the staging branch still refuses to fast-forward; the repair guide is above";
-    return refusalStop(state) ?? null;
+    const stopped = refusalStop(state);
+    return stopped ? { mode: "stop", stopReason: stopped.stopReason, exitCode: stopped.exitCode } : null;
   }
   state.absorbUsed = true;
   return { mode: "absorb", pick: null, repairBug: null };
