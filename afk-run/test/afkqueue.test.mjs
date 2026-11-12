@@ -520,6 +520,19 @@ test("#525 the generated ticket prompt carries the boundary's shape-gate command
   assert.match(p, /a red verdict strands the whole branch on `afk\/staging`/);
 });
 
+test("#603 the generated ticket prompt states the verification ladder and the cut-once staging branch", () => {
+  const p = buildTicketPrompt({ issue: { number: 603, title: "the ladder", body: "b" }, recentCommits: [] });
+  assert.match(p, /rung 1 — the ticket's own tests/, "rung 1 names the ticket's own tests");
+  assert.match(p, /a change to a surface adds or updates its test/, "the per-ticket test rule is stated in the prompt");
+  assert.match(p, /Stated, not enforced: there is no test-file→surface map, so no gate or report line claims it as verified/, "the rule is stated, never enforced — nothing claims it as verified");
+  assert.match(p, /rung 2 — `npm run verify`/, "rung 2's exact command is the change-scoped mirror");
+  assert.match(p, /the always-run cross-domain contract group \(~37 s measured for three domains plus the contract group\)/, "rung 2's scope and measured cost");
+  assert.match(p, /`npm run gate` \(3\.8 s measured\)/, "the gate's exact command and measured cost");
+  assert.match(p, /Whole-tree runs \(`--all`, the landing form\) belong to the invocation/, "whole-tree runs are the invocation's job, never a per-ticket step");
+  assert.match(p, /The launcher cut `afk\/staging` once, from the main it saw at launch/, "the staging branch is cut once, from the main the launch saw");
+  assert.match(p, /a session never re-cuts it and never lands it/, "a session never re-cuts the branch and never lands it");
+});
+
 test("#426 chooser: the boundary refusal's one repair session, once it lands, counts as landed and the invocation continues to its natural end", async () => {
   const h = fixture();
   try {
@@ -1274,7 +1287,7 @@ test("#260 prompts: the ticket prompt leads with the generated context, forbids 
   assert.match(p, /You NEVER close the ticket/);
   assert.match(p, /`gh issue close` is forbidden/);
   assert.match(p, /print `AFK✔` NEVER — closure is the launcher's/);
-  assert.match(p, /commit on the staging branch with the subject `#<n>: <what changed>`/);
+  assert.match(p, /[Cc]ommit on the staging branch with the subject `#<n>: <what changed>`/);
 });
 
 test("#260 prompts: the absorb prompt assigns no ticket and carries the merge-or-rebase recipe (#267)", () => {
