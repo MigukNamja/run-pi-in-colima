@@ -3,6 +3,18 @@ import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
+import { denyChildEnv, denyPlan, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
+
+let denyMemo = null;
+let denyAnnounced = false;
+const suiteDenyPlan = () => {
+  if (!denyMemo) denyMemo = denyPlan();
+  if (!denyAnnounced) {
+    denyAnnounced = true;
+    if (denyMemo.mode === "none") process.stderr.write(`${unavailableLine(denyMemo)}\n`);
+  }
+  return denyMemo;
+};
 
 const WATCHDOG_MS = 300000;
 
@@ -56,11 +68,9 @@ const runShard = (g) => {
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_V8_COVERAGE;
   env.NODE_OPTIONS = guardNodeOptions((env.NODE_OPTIONS || "").replace(NODE_OPTIONS_REPORTER_RE, "").trim());
-  return spawn(
-    process.execPath,
-    ["--test", deadlineFlag(), "--test-concurrency=10", "--test-reporter=tap", ...extra, ...g],
-    { stdio: ["ignore", "pipe", "pipe"], env },
-  );
+  const plan = suiteDenyPlan();
+  const wrapped = wrapArgv([process.execPath, "--test", deadlineFlag(), "--test-concurrency=10", "--test-reporter=tap", ...extra, ...g], plan, env);
+  return spawn(wrapped[0], wrapped.slice(1), { stdio: ["ignore", "pipe", "pipe"], env: denyChildEnv(plan, env) });
 };
 
 const shards = [

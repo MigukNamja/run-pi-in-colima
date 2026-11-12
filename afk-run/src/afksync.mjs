@@ -1,5 +1,5 @@
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -611,10 +611,52 @@ async function installMergedDeps({ wt, gate, logPath }) {
   return null;
 }
 
+function egressDenyRefusal(plan) {
+  const probe = plan.probe ?? {};
+  const parts = [probe.unshare ? `unshare: ${probe.unshare}` : null, probe.docker ? `docker: ${probe.docker}` : null, probe.image ? `image: ${probe.image}` : null].filter(Boolean);
+  return {
+    kind: "capability",
+    repair:
+      `the whole-tree gate cannot run under the subprocess egress deny (#568) — no deny mechanism is available here (${parts.join("; ")}). The landing refuses to test the tree with the internet open, so nothing lands: install a mechanism — unshare (util-linux + iproute2 on Linux) or a working docker with the repo's images built (bin/afk.sh builds sandcastle:run-pi-in-colima-afk) — and re-run. That is the host's capability, not the tree: no session, no repair commit.`,
+    mergeErr: null,
+    detail: `egress deny unavailable for the suite gate: ${parts.join("; ")}`,
+  };
+}
+
+function readEgressDenyPlan(wt) {
+  if (!existsSync(join(wt, ".github", "scripts", "egress-deny.mjs"))) return { absent: true };
+  const r = spawnSync(process.execPath, [".github/scripts/egress-deny.mjs", "plan", "--json"], { cwd: wt, encoding: "utf8", timeout: 30000 });
+  if (r.error) return { error: r.error.code ?? String(r.error) };
+  const line = String(r.stdout ?? "").split("\n").find((l) => l.trim().startsWith("{"));
+  try {
+    const plan = JSON.parse(line ?? "");
+    if (plan && typeof plan.mode === "string") return { plan };
+    return { error: `unparseable plan output` };
+  } catch {
+    return { error: `unparseable plan output` };
+  }
+}
+
 async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
+  const deny = readEgressDenyPlan(wt);
+  let argv = gate.testArgv;
+  if (!deny.absent) {
+    if (deny.error) {
+      return gateStepRefusal({
+        repair:
+          `the subprocess egress deny could not be established for the whole-tree gate (#568) — the plan probe itself failed (${deny.error}) — the landing refuses to test the tree with unknown network state, so nothing lands (fail closed). Fix the deny (unshare on Linux, docker with the repo's images on macOS) and re-run.`,
+        logPath,
+        detail: `egress deny plan probe failed: ${deny.error}`,
+      });
+    }
+    if (deny.plan.mode === "none") return egressDenyRefusal(deny.plan);
+    if (deny.plan.mode === "unshare" || deny.plan.mode === "docker") {
+      argv = [process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...gate.testArgv];
+    }
+  }
   const env = { ...process.env, CI: "true" };
   if (verifyLog) env.VERIFY_LOG = verifyLog;
-  const test = await runBounded(wt, gate.testArgv, gate.timeoutSecs, logPath, env);
+  const test = await runBounded(wt, argv, gate.timeoutSecs, logPath, env);
   if (test.status === 0) return null;
   if (!test.timedOut) {
     const gap = hostToolGap(readGateLog(logPath));

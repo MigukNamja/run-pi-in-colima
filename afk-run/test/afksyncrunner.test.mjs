@@ -2005,3 +2005,94 @@ test("#586 a publish gate that throws refuses as unknown: the host branch is unt
     h.cleanup();
   }
 });
+
+const EGRESS_STUB_PLAN = {
+  mode: "docker",
+  mechanism: "docker",
+  image: "sandcastle:run-pi-in-colima-afk",
+  root: "/repo",
+  cwd: "/repo/tmp/wt",
+  aliasMount: true,
+  workdir: "/home/agent/workspace",
+  extraMount: null,
+  shadows: [],
+  containerName: "sandcastle-egress-9-ab",
+  probe: {},
+};
+
+function writeEgressStub(dir, planJson) {
+  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  writeFileSync(
+    join(dir, ".github", "scripts", "egress-deny.mjs"),
+    [
+      "import { appendFileSync } from 'node:fs';",
+      `const trace = ${JSON.stringify(join(dir, "egress-trace.jsonl"))};`,
+      `const plan = ${JSON.stringify(planJson)};`,
+      "if (process.argv[2] === 'plan') { process.stdout.write(JSON.stringify(plan) + '\\n'); process.exit(0); }",
+      "if (process.argv[2] === 'exec') { appendFileSync(trace, JSON.stringify(process.argv.slice(2)) + '\\n'); process.exit(0); }",
+      "process.exit(2);",
+      "",
+    ].join("\n"),
+  );
+}
+
+test("#568: the landing refuses when the tree's egress deny has no mechanism — kind capability, nothing lands, the branch kept", async () => {
+  const h = fixture();
+  try {
+    writeEgressStub(h.dir, { mode: "none", mechanism: null, probe: { unshare: "stubbed: no unshare", docker: "stubbed: no docker", image: null } });
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "stub the deny seam"]);
+    const tip = h.commitOn();
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "capability");
+    assert.equal(r.deleted, false);
+    assert.equal(h.rev("main"), mainBefore, "host HEAD unchanged — nothing reached main");
+    assert.equal(h.rev(BRANCH), tip, "the commits stay on the staging branch");
+    assert.match(stderr, /subprocess egress deny \(#568\)/);
+    assert.match(stderr, /no deny mechanism is available here \(unshare: stubbed: no unshare; docker: stubbed: no docker\)/);
+    assert.match(stderr, /install a mechanism/, "the guide names the repair, never a bypass");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#568: the landing wraps the gate in the deny CLI's exec and passes the plan through unchanged", async () => {
+  const h = fixture();
+  try {
+    writeEgressStub(h.dir, EGRESS_STUB_PLAN);
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "stub the deny seam"]);
+    h.commitOn();
+    rmSync(join(h.dir, "egress-trace.jsonl"), { force: true });
+    const { r } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], timeoutSecs: 7 } });
+    assert.equal(r.outcome, "synced", stderrOf(r));
+    const trace = readFileSync(join(h.dir, "egress-trace.jsonl"), "utf8").trim().split("\n");
+    assert.equal(trace.length, 1, "the gate ran exactly once, under one deny exec");
+    const argv = JSON.parse(trace[0]);
+    assert.equal(argv[0], "exec");
+    assert.equal(argv[1], "--plan");
+    assert.deepEqual(JSON.parse(argv[2]), EGRESS_STUB_PLAN, "the plan reaches the exec unchanged");
+    assert.equal(argv[3], "--");
+    assert.deepEqual(argv.slice(4), ["true"], "the gate's own argv rides behind the separator");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#568: a marker or opt-out plan wraps nothing — the gate runs bare under an outer deny", async () => {
+  const h = fixture();
+  try {
+    writeEgressStub(h.dir, { mode: "optout", mechanism: null, probe: {} });
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "stub the deny seam"]);
+    h.commitOn();
+    rmSync(join(h.dir, "egress-trace.jsonl"), { force: true });
+    const { r } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], timeoutSecs: 7 } });
+    assert.equal(r.outcome, "synced", stderrOf(r));
+    assert.ok(!existsSync(join(h.dir, "egress-trace.jsonl")), "the deny CLI never execs — no nested wrap");
+  } finally {
+    h.cleanup();
+  }
+});

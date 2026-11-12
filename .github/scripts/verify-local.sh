@@ -234,6 +234,11 @@ run_hint_bounded() {
   return "$rc"
 }
 
+deny_note() {
+  [ -n "${RPI_EGRESS_DENIED_NS:-}" ] || return 0
+  printf '   note: the egress deny is active (%s) — provisioning cannot download inside the denied phase; run the install outside the denied phase, then re-run the gate\n' "$RPI_EGRESS_DENIED_NS"
+}
+
 deps_entry_run() {
   local path="$1" hint="$2" servedby="$3" lockfile="$4" secs="$5" here="$6" st sv cu log rc
   st=""; sv=""; cu=""
@@ -260,12 +265,14 @@ deps_entry_run() {
     fi
     tail -n 20 "$log" | sed 's/^/     /'
     printf '   install %s\n' "$hint"
+    deny_note
     rm -f "$log"
     return 3
   fi
   rm -f "$log"
   if [ ! -e "$path" ]; then
     printf '   install %s\n' "$hint"
+    deny_note
     return 3
   fi
   return 0

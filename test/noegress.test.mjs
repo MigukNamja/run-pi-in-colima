@@ -184,3 +184,160 @@ outcome.then((code) => { process.stdout.write("OUTCOME " + code + "\\n"); proces
   assert.ok(line, "the opt-in fixture produced no outcome");
   assert.doesNotMatch(line, /ERR_TEST_EGRESS_DENIED/, `the opt-in must not be refused by the guard: ${line}`);
 });
+
+const denyModuleUrl = new URL("../.github/scripts/egress-deny.mjs", import.meta.url);
+const { denyPlan, wrapArgv, wrapCommandString, unavailableLine, bannerLine, denyChildEnv, servedShadows } = await import(denyModuleUrl.href);
+
+function fakeDeps(handlers) {
+  return {
+    spawnSync: (cmd, args, opts = {}) => {
+      for (const h of handlers) {
+        const r = h(cmd, args, opts);
+        if (r) return r;
+      }
+      return { status: 0, stdout: "", stderr: "" };
+    },
+  };
+}
+
+const unshareOk = (cmd, args) => (cmd === "unshare" && args[0] === "-n" ? { status: 0, stdout: "", stderr: "" } : null);
+const unshareEperm = (cmd, args) =>
+  cmd === "unshare" && args[0] === "-n" ? { status: 1, stdout: "", stderr: "unshare: unshare failed: Operation not permitted" } : null;
+const dockerOk = (cmd, args) => (cmd === "docker" && args[0] === "version" ? { status: 0, stdout: "27.3.1", stderr: "" } : null);
+const dockerEnoent = (cmd) => (cmd === "docker" ? { error: { code: "ENOENT", message: "spawnSync docker ENOENT" }, status: null } : null);
+const imageOk = (cmd, args) => (cmd === "docker" && args[0] === "image" ? { status: 0, stdout: "[]", stderr: "" } : null);
+const imageMissing = (cmd, args) => (cmd === "docker" && args[0] === "image" ? { status: 1, stdout: "", stderr: "no such image" } : null);
+const gitTop = (cmd) => (cmd === "git" ? { status: 0, stdout: "/tmp/repo\n", stderr: "" } : null);
+
+test("#568: the plan ladder — the marker short-circuits before any probe, the opt-out disarms without one", () => {
+  const marker = denyPlan({ RPI_EGRESS_DENIED_NS: "docker" }, fakeDeps([unshareEperm, dockerEnoent]));
+  assert.equal(marker.mode, "marker");
+  assert.equal(marker.mechanism, "docker");
+  const optout = denyPlan({ RPI_TEST_EGRESS: "1" }, fakeDeps([unshareEperm, dockerEnoent]));
+  assert.equal(optout.mode, "optout");
+});
+
+test("#568: the plan ladder — unshare wins when the namespace probe brings loopback up, docker when it cannot", () => {
+  const unshare = denyPlan({}, fakeDeps([unshareOk, dockerEnoent]));
+  assert.equal(unshare.mode, "unshare");
+  assert.equal(unshare.mechanism, "unshare");
+  const docker = denyPlan({ PWD: "/tmp/repo" }, fakeDeps([unshareEperm, dockerOk, imageOk, gitTop]));
+  assert.equal(docker.mode, "docker");
+  assert.equal(docker.mechanism, "docker");
+  assert.equal(docker.image, "sandcastle:run-pi-in-colima-afk", "the afk image is preferred when present");
+});
+
+test("#568: the plan ladder — no mechanism is 'none' naming every probe that failed, and the landing refuses on it", () => {
+  const none = denyPlan({}, fakeDeps([unshareEperm, dockerEnoent]));
+  assert.equal(none.mode, "none");
+  assert.match(unavailableLine(none), /UNAVAILABLE/);
+  assert.match(unavailableLine(none), /unshare: exited 1/);
+  assert.match(unavailableLine(none), /docker: ENOENT/);
+  const noImage = denyPlan({ PWD: "/tmp/repo" }, fakeDeps([unshareEperm, dockerOk, imageMissing, gitTop]));
+  assert.equal(noImage.mode, "none");
+  assert.match(noImage.probe.image, /none of sandcastle:run-pi-in-colima-afk, sandcastle:run-pi-in-colima is present locally/);
+});
+
+test("#568: the docker wrap mounts the tree at /home/agent/workspace, shadows the servedBy copies, drops secrets, forces the marker", () => {
+  const plan = {
+    mode: "docker",
+    mechanism: "docker",
+    image: "sandcastle:run-pi-in-colima-afk",
+    root: "/Users/host/repo",
+    cwd: "/Users/host/repo/tmp/wt",
+    aliasMount: true,
+    workdir: "/home/agent/workspace",
+    extraMount: "/Users/host/repo-parent",
+    shadows: ["vito/front-end/node_modules"],
+    containerName: "sandcastle-egress-9-ab",
+    probe: {},
+  };
+  const argv = wrapArgv([process.execPath, "--test", "a.test.mjs"], plan, {
+    HOME: "/Users/host",
+    GH_TOKEN: "sekret",
+    MY_API_KEY: "k",
+    NODE_OPTIONS: "--require /Users/host/repo/.github/scripts/suite-guard.mjs",
+    CI: "1",
+  });
+  assert.equal(argv[0], "docker");
+  assert.equal(argv[argv.indexOf("--network") + 1], "none");
+  assert.equal(argv[argv.indexOf("--user") + 1], `${process.getuid()}:${process.getgid()}`);
+  assert.equal(argv[argv.indexOf("--name") + 1], "sandcastle-egress-9-ab");
+  assert.equal(argv[argv.indexOf("--entrypoint") + 1], "/usr/bin/env");
+  assert.equal(argv[argv.indexOf("-e") + 1], "HOME=/tmp");
+  assert.equal(argv[argv.indexOf("-e", argv.indexOf("-e") + 1) + 1], "RPI_EGRESS_DENIED_NS=docker");
+  const flags = argv.join(" ");
+  assert.match(flags, /-e NODE_OPTIONS=--require \/Users\/host\/repo\/\.github\/scripts\/suite-guard\.mjs/);
+  assert.doesNotMatch(flags, /sekret/);
+  assert.doesNotMatch(flags, /MY_API_KEY/);
+  assert.match(flags, /-v \/Users\/host\/repo:\/Users\/host\/repo/);
+  assert.match(flags, /-v \/Users\/host\/repo:\/home\/agent\/workspace/);
+  assert.match(flags, /-v \/Users\/host\/repo-parent:\/Users\/host\/repo-parent/);
+  assert.match(flags, /--tmpfs \/home\/agent\/workspace\/vito\/front-end\/node_modules:rw/);
+  assert.match(flags, /-w \/home\/agent\/workspace/);
+  assert.equal(argv[argv.indexOf("/usr/bin/env") + 2], "node", "the host node's absolute path becomes PATH-resolved node inside the container");
+  const string = wrapCommandString("npm --prefix vito/front-end run build", plan, {});
+  assert.match(string, /'bash' '-c' 'npm --prefix vito\/front-end run build'/, "every docker argv element is shell-quoted for the bash -c composition");
+});
+
+test("#568: the unshare wrap brings loopback up and execs the original argv; the composition quotes the command", () => {
+  const plan = { mode: "unshare", mechanism: "unshare", probe: {} };
+  const argv = wrapArgv(["node", "--test", "a.test.mjs"], plan, {});
+  assert.deepEqual(argv.slice(0, 6), ["unshare", "-n", "sh", "-c", 'ip link set lo up 2>/dev/null || true; exec "$@"', "sh"]);
+  assert.deepEqual(argv.slice(6), ["node", "--test", "a.test.mjs"]);
+  assert.equal(wrapCommandString("node --test a.test.mjs", plan, {}), `unshare -n sh -c 'ip link set lo up 2>/dev/null || true; exec "$@"' sh 'node --test a.test.mjs'`);
+});
+
+test("#568: marker and opt-out modes wrap nothing; the child env carries the marker only under an active deny", () => {
+  const bare = { mode: "optout", mechanism: null, probe: {} };
+  assert.deepEqual(wrapArgv(["node", "-e", "1"], bare, {}), ["node", "-e", "1"]);
+  assert.equal(wrapCommandString("node -e 1", bare, {}), "node -e 1");
+  assert.deepEqual(denyChildEnv(bare, { A: "1" }), { A: "1" });
+  assert.deepEqual(denyChildEnv({ mode: "unshare", mechanism: "unshare", probe: {} }, { A: "1" }), { A: "1", RPI_EGRESS_DENIED_NS: "unshare" });
+  assert.deepEqual(denyChildEnv({ mode: "marker", mechanism: "docker", probe: {} }, { A: "1", RPI_EGRESS_DENIED_NS: "docker" }), {
+    A: "1",
+    RPI_EGRESS_DENIED_NS: "docker",
+  });
+});
+
+test("#568: servedShadows collects requires paths that carry a servedBy, from the worktree's own manifest", () => {
+  const read = (p) =>
+    JSON.stringify({
+      domains: [
+        { name: "fe", requires: [{ path: "vito/front-end/node_modules", hint: "npm ci", servedBy: "/home/agent/node_modules/.sha" }] },
+        { name: "be", requires: [{ path: "vito/back-end/node_modules", hint: "npm ci" }] },
+        { name: "dup", requires: [{ path: "vito/front-end/node_modules", hint: "npm ci", servedBy: "/x" }] },
+      ],
+    });
+  assert.deepEqual(servedShadows("/tmp/whatever", read), ["vito/front-end/node_modules"]);
+  assert.deepEqual(servedShadows("/tmp/whatever", () => "{broken"), [], "a malformed manifest shadows nothing");
+});
+
+test("#568: the CLI exec passthrough announces the deny state and never blocks a none-mode host", () => {
+  const r = spawnSync(process.execPath, [".github/scripts/egress-deny.mjs", "exec", "--", process.execPath, "-e", "process.stdout.write('PASSTHROUGH\\n')"], {
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  assert.equal(r.status, 0, `exec exited ${r.status}: ${r.stderr}`);
+  assert.match(r.stdout, /PASSTHROUGH/);
+  assert.match(r.stderr, /egress deny: /, "the banner names the deny state on stderr");
+});
+
+test("#568: the CLI refuses usage errors and exec --plan only accepts a wrapping plan", () => {
+  const noArgs = spawnSync(process.execPath, [".github/scripts/egress-deny.mjs", "exec"], { encoding: "utf8", timeout: 30000 });
+  assert.equal(noArgs.status, 2);
+  const badPlan = spawnSync(process.execPath, [".github/scripts/egress-deny.mjs", "exec", "--plan", '{"mode":"none"}', "--", "true"], {
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  assert.equal(badPlan.status, 2);
+  assert.match(badPlan.stderr, /requires a wrapping plan/);
+});
+
+test("#568: the CLI plan --json emits a machine-readable plan alongside the banner", () => {
+  const r = spawnSync(process.execPath, [".github/scripts/egress-deny.mjs", "plan", "--json"], { encoding: "utf8", timeout: 30000 });
+  assert.equal(r.status, 0, r.stderr);
+  const plan = JSON.parse(r.stdout.trim());
+  assert.ok(["marker", "optout", "unshare", "docker", "none"].includes(plan.mode), `unexpected live mode ${plan.mode}`);
+  assert.match(r.stderr, /egress deny: /);
+});
