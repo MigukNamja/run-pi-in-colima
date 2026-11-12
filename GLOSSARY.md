@@ -110,7 +110,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="loopback-translation"></a>
 
-**loopback translation** — The one permitted edit to a copied provider: a `baseUrl` host of `localhost`, any of `127.0.0.0/8`, `0.0.0.0` or `[::1]` is rewritten to `host.docker.internal` — scheme, port, path and credentials untouched (ADR-0006 §4). The host file keeps `localhost`, so one host file yields two correct views. Link-local addresses cannot be translated — warned and left. No install-time probe, ever: the installer classifies strings, and reachability is discovered at request time.
+**loopback translation** — The one permitted edit to a copied provider: a `baseUrl` host of `localhost`, `127.0.0.1`, `0.0.0.0` or `[::1]` is rewritten to `host.docker.internal` — scheme, port, path and credentials untouched (ADR-0006 §4, amended). The host file keeps `localhost`, so one host file yields two correct views. Link-local addresses cannot be translated — warned and left. No install-time probe, ever: the installer classifies strings, and reachability is discovered at request time.
 
 <a name="merge-blocked-bug-267"></a>
 
