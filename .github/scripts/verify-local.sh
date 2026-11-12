@@ -36,6 +36,12 @@ env:
                 pins it to afk/staging over the merge-base, so only the branch's own
                 changes are judged (ADR-0042)
   VERIFY_LOG    where the suite's TAP log lands (default a temp file)
+  VERIFY_DOMAIN_TIMEOUT_SECS  each domain suite entry's deadline (default 180s);
+                the deadline kills the domain's whole process group and records
+                FAIL <name> — exceeded <n>s with the partial TAP it produced
+  VERIFY_DOMAIN_DRAIN_SECS    how long an exited suite waits for close before
+                proceeding without it (default 10s) — a descendant holding the
+                pipes no longer holds the run
   REPOWISE_BIN  the repowise binary the health step runs — an executable value
                 replaces the whole search (PATH and the pinned venv are not
                 consulted); a set but missing value skips the step; unset means

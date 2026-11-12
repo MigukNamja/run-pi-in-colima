@@ -10,7 +10,7 @@
  * silent pass. Pin: test/domainmap.test.mjs.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
@@ -19,6 +19,19 @@ import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_R
 const MANIFEST = "domains.json";
 const HERE = import.meta.dirname;
 const VERDICT = join(HERE, "suite-log-verdict.sh");
+const DEFAULT_DOMAIN_TIMEOUT_SECS = 180;
+const DEFAULT_DOMAIN_DRAIN_SECS = 10;
+const KILL_GRACE_MS = 2000;
+
+function domainTimeoutSecs(env = process.env) {
+  const raw = Number(env?.VERIFY_DOMAIN_TIMEOUT_SECS);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_DOMAIN_TIMEOUT_SECS;
+}
+
+function domainDrainSecs(env = process.env) {
+  const raw = Number(env?.VERIFY_DOMAIN_DRAIN_SECS);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_DOMAIN_DRAIN_SECS;
+}
 
 function fail(message) {
   process.stderr.write(`domains: ${message}\n`);
@@ -240,33 +253,131 @@ function childEnv(tap, command) {
 async function runCommand(root, name, entry, index, logBase) {
   const command = renderSuiteCommand(entry.command);
   const logPath = `${logBase}.${safeName(name)}-${index}.log`;
-  const out = [];
-  const err = [];
+  const timeoutSecs = domainTimeoutSecs();
+  const drainSecs = domainDrainSecs();
+  const startedAt = Date.now();
+  const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+  const body = [];
+  const log = openSync(logPath, "w");
+  const toLog = (block) => {
+    try {
+      writeSync(log, block);
+    } catch {}
+  };
+  toLog(
+    [
+      `# domain: ${name} (entry ${index})`,
+      `# command: ${command}`,
+      `# deadline: ${timeoutSecs}s (VERIFY_DOMAIN_TIMEOUT_SECS), drain: ${drainSecs}s (VERIFY_DOMAIN_DRAIN_SECS)`,
+      `# started: ${new Date(startedAt).toISOString()}`,
+      "",
+    ].join("\n") + "\n",
+  );
+  const record = (line) => {
+    if (settled) return;
+    const block = `${line}\n`;
+    body.push(block);
+    toLog(block);
+  };
+  let settled = false;
   const heartbeat = startSuiteHeartbeat({
     write: (line) => process.stderr.write(`${line}\n`),
     compose: (elapsed, pending) =>
       `domains: ${name} progressing — ${elapsed}s elapsed, ${pending} B captured since the previous line`,
+    composeQuiet: (elapsed, quiet) => `domains: ${name} still running — ${elapsed}s elapsed, no output for ${quiet}s`,
   });
-  const status = await new Promise((done) => {
-    const child = spawn("bash", ["-c", command], { cwd: root, env: childEnv(entry.tap, command) });
+  const result = await new Promise((done) => {
+    let deadlineTimer = null;
+    let killTimer = null;
+    let drainTimer = null;
+    let forceTimer = null;
+    let exceeded = null;
+    const child = spawn("bash", ["-c", command], { cwd: root, env: childEnv(entry.tap, command), detached: true });
+    const killGroup = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {}
+    };
+    const makeSink = () => {
+      let tail = "";
+      const emit = (block) => {
+        body.push(block);
+        toLog(block);
+      };
+      return {
+        push: (chunk) => {
+          if (settled) return;
+          heartbeat.observe(chunk.length);
+          const lines = (tail + chunk).split("\n");
+          tail = lines.pop();
+          if (lines.length > 0) emit(lines.map((l) => `${l}\n`).join(""));
+        },
+        flush: () => {
+          if (settled || !tail) return;
+          emit(`${tail}\n`);
+          tail = "";
+        },
+      };
+    };
+    const sinks = { stdout: makeSink(), stderr: makeSink() };
+    const finish = (status) => {
+      if (settled) return;
+      settled = true;
+      for (const t of [deadlineTimer, killTimer, drainTimer, forceTimer]) clearTimeout(t);
+      for (const sink of Object.values(sinks)) sink.flush();
+      heartbeat.stop();
+      closeSync(log);
+      done({ logPath, status, exceeded });
+    };
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (d) => {
-      out.push(d);
-      heartbeat.observe(d.length);
+    child.stdout.on("data", (d) => sinks.stdout.push(d));
+    child.stderr.on("data", (d) => sinks.stderr.push(d));
+    child.stdout.on("end", () => {
+      sinks.stdout.flush();
+      record(`# signal stdout end at ${at()}`);
     });
-    child.stderr.on("data", (d) => {
-      err.push(d);
-      heartbeat.observe(d.length);
+    child.stderr.on("end", () => {
+      sinks.stderr.flush();
+      record(`# signal stderr end at ${at()}`);
     });
-    child.on("error", () => done(1));
-    child.on("close", (code) => done(code ?? 1));
+    child.on("error", (e) => {
+      record(`# spawn error: ${e?.message ?? e} at ${at()}`);
+      finish(1);
+    });
+    child.on("exit", (code, signal) => {
+      record(`# signal exit: ${signal ? `signal ${signal}` : `code ${code}`} at ${at()}`);
+      drainTimer = setTimeout(() => {
+        record(
+          `# exit without close within ${drainSecs}s — a descendant still holds the domain's stdio; proceeding, the verdict derives from the TAP above`,
+        );
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(signal ? 1 : (code ?? 1));
+      }, drainSecs * 1000);
+    });
+    child.on("close", (code, signal) => {
+      record(`# signal close at ${at()}`);
+      finish(signal ? 1 : (code ?? 1));
+    });
+    deadlineTimer = setTimeout(() => {
+      exceeded = { timeoutSecs };
+      record(`# deadline: exceeded ${timeoutSecs}s at ${at()} — killing the domain's process group (SIGTERM); the TAP above is partial`);
+      killGroup("SIGTERM");
+      killTimer = setTimeout(() => {
+        record(`# deadline: the group survived SIGTERM for ${KILL_GRACE_MS / 1000}s — SIGKILL`);
+        killGroup("SIGKILL");
+      }, KILL_GRACE_MS);
+      forceTimer = setTimeout(() => {
+        record(`# close never arrived even after the group kill — a descendant outside the group holds the stdio; proceeding on the TAP above`);
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(null);
+      }, KILL_GRACE_MS + drainSecs * 1000);
+    }, timeoutSecs * 1000);
   });
-  heartbeat.stop();
-  const content = `${out.join("")}${err.join("")}`;
-  writeFileSync(logPath, content);
-  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${command}\n${content}\n`);
-  return { logPath, status };
+  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${command}\n${body.join("")}\n`);
+  return result;
 }
 
 function publishLog(root, logPath) {
@@ -294,6 +405,11 @@ async function execute(root, opts, result, logBase) {
       return "skip";
     }
     const ran = await runCommand(root, name, entry, index, logBase);
+    if (ran.exceeded) {
+      process.stdout.write(`   FAIL ${name} — exceeded ${ran.exceeded.timeoutSecs}s — ${entry.command}\n`);
+      process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
+      return "fail";
+    }
     const verdict = verdictOf(root, ran.logPath, entry);
     if (ran.status === 0 && (verdict === null || verdict === 0)) {
       process.stdout.write(`   PASS ${name} — ${entry.command}\n`);
@@ -334,7 +450,7 @@ async function main() {
   process.exit(await execute(opts.root, opts, result, logBase));
 }
 
-export { runCommand };
+export { runCommand, domainTimeoutSecs, domainDrainSecs };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main().catch((e) => fail(e instanceof Error ? e.message : String(e)));

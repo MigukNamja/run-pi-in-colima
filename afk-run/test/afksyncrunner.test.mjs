@@ -1387,11 +1387,13 @@ test("#558 a timed-out whole-tree gate names where every domain stood and keeps 
         [
           "echo '   RUN  host — every domain (--all)'",
           "echo '   RUN  afk-run — every domain (--all)'",
+          "echo '   RUN  herdr — every domain (--all)'",
           "echo '   RUN  comment-gate — every domain (--all)'",
           "echo '   RUN  contract group — 10 always-run cross-domain pins'",
           "echo '   PASS host — node --test test/'",
           "echo '   FAIL afk-run — node --test afk-run/test/ exited 1'",
           "echo 'domains: contract group progressing — 15s elapsed, 2048 B captured since the previous line'",
+          "echo 'domains: herdr still running — 12s elapsed, no output for 12s'",
           "echo '   PASS comment-gate — node --test comment-gate/test/'",
           "mkdir -p \"$(dirname \"$VERIFY_LOG\")\" && printf '%s\\n' '# contract: node --test test/afkslice.test.mjs' > \"$VERIFY_LOG\"",
           "sleep 30",
@@ -1411,6 +1413,11 @@ test("#558 a timed-out whole-tree gate names where every domain stood and keeps 
     assert.match(stderr, /^ {8}host\s+finished — PASS$/m);
     assert.match(stderr, /^ {8}afk-run\s+finished — FAIL$/m);
     assert.match(stderr, /^ {8}comment-gate\s+finished — PASS$/m);
+    assert.match(
+      stderr,
+      /^ {8}herdr\s+still running at the kill — last progress mark 12s elapsed$/m,
+      `the quiet line must serve as the wedged domain's last mark:\n${stderr}`,
+    );
     assert.match(stderr, /^ {8}contract group\s+still running at the kill — last progress mark 15s elapsed$/m, `the unfinished domain is named with its last mark:\n${stderr}`);
     const kept = stderr.match(/\.sandcastle\/logs\/(gate-[A-Za-z0-9._-]+\.log)/);
     assert.ok(kept, `the refusal names the kept captured log:\n${stderr}`);

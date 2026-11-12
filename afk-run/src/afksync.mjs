@@ -276,7 +276,7 @@ function tailOf(logPath, maxLines = 40) {
 const DOMAIN_RUN_LINE = /^\s*RUN\s+(.+?)\s+—/;
 const DOMAIN_OUTCOME_LINE = /^\s*(PASS|FAIL|SKIP)\s+(.+?)\s+—/;
 const DOMAIN_SUMMARY_LINE = /^\s*contract group:\s*(PASS|FAIL)\s+—/;
-const DOMAIN_PROGRESS_LINE = /^domains:\s*(.+?)\s+progressing\s+—\s+(\d+)s elapsed/;
+const DOMAIN_PROGRESS_LINE = /^domains:\s*(.+?)\s+(?:progressing|still running)\s+—\s+(\d+)s elapsed/;
 const DOMAIN_OUTCOMES = { PASS: "pass", FAIL: "fail", SKIP: "skipped" };
 const DOMAIN_STATES = { pass: "finished — PASS", fail: "finished — FAIL", skipped: "did not run (skipped)" };
 
