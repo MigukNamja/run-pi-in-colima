@@ -250,84 +250,99 @@ function childEnv(tap, command) {
   return env;
 }
 
-async function runCommand(root, name, entry, index, logBase) {
-  const command = renderSuiteCommand(entry.command);
-  const logPath = `${logBase}.${safeName(name)}-${index}.log`;
-  const timeoutSecs = domainTimeoutSecs();
-  const drainSecs = domainDrainSecs();
-  const startedAt = Date.now();
-  const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+function exitStatus(code, signal) {
+  return signal ? 1 : (code ?? 1);
+}
+
+function openSuiteLog(logPath, header) {
   const body = [];
-  const log = openSync(logPath, "w");
+  const fd = openSync(logPath, "w");
   const toLog = (block) => {
     try {
-      writeSync(log, block);
+      writeSync(fd, block);
     } catch {}
   };
-  toLog(
-    [
-      `# domain: ${name} (entry ${index})`,
-      `# command: ${command}`,
-      `# deadline: ${timeoutSecs}s (VERIFY_DOMAIN_TIMEOUT_SECS), drain: ${drainSecs}s (VERIFY_DOMAIN_DRAIN_SECS)`,
-      `# started: ${new Date(startedAt).toISOString()}`,
-      "",
-    ].join("\n") + "\n",
-  );
-  const record = (line) => {
-    if (settled) return;
-    const block = `${line}\n`;
-    body.push(block);
-    toLog(block);
+  toLog(header);
+  return {
+    logPath,
+    body,
+    append: (block) => {
+      body.push(block);
+      toLog(block);
+    },
+    close: () => closeSync(fd),
   };
-  let settled = false;
-  const heartbeat = startSuiteHeartbeat({
-    write: (line) => process.stderr.write(`${line}\n`),
-    compose: (elapsed, pending) =>
-      `domains: ${name} progressing — ${elapsed}s elapsed, ${pending} B captured since the previous line`,
-    composeQuiet: (elapsed, quiet) => `domains: ${name} still running — ${elapsed}s elapsed, no output for ${quiet}s`,
-  });
-  const result = await new Promise((done) => {
-    let deadlineTimer = null;
-    let killTimer = null;
-    let drainTimer = null;
-    let forceTimer = null;
-    let exceeded = null;
-    const child = spawn("bash", ["-c", command], { cwd: root, env: childEnv(entry.tap, command), detached: true });
+}
+
+function streamSink(cap, heartbeat, isSettled) {
+  let tail = "";
+  const emit = cap.append;
+  return {
+    push: (chunk) => {
+      if (isSettled()) return;
+      heartbeat.observe(chunk.length);
+      const lines = (tail + chunk).split("\n");
+      tail = lines.pop();
+      if (lines.length > 0) emit(lines.map((l) => `${l}\n`).join(""));
+    },
+    flush: () => {
+      if (isSettled() || !tail) return;
+      emit(`${tail}\n`);
+      tail = "";
+    },
+  };
+}
+
+function superviseSuiteChild({ root, command, tap, cap, heartbeat, timeoutSecs, drainSecs, startedAt }) {
+  const at = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+  const state = { settled: false, exceeded: null };
+  const record = (line) => {
+    if (!state.settled) cap.append(`${line}\n`);
+  };
+  return new Promise((done) => {
+    const timers = { deadline: null, kill: null, drain: null, force: null };
+    const child = spawn("bash", ["-c", command], { cwd: root, env: childEnv(tap, command), detached: true });
     const killGroup = (signal) => {
       try {
         process.kill(-child.pid, signal);
       } catch {}
     };
-    const makeSink = () => {
-      let tail = "";
-      const emit = (block) => {
-        body.push(block);
-        toLog(block);
-      };
-      return {
-        push: (chunk) => {
-          if (settled) return;
-          heartbeat.observe(chunk.length);
-          const lines = (tail + chunk).split("\n");
-          tail = lines.pop();
-          if (lines.length > 0) emit(lines.map((l) => `${l}\n`).join(""));
-        },
-        flush: () => {
-          if (settled || !tail) return;
-          emit(`${tail}\n`);
-          tail = "";
-        },
-      };
+    const destroyStreams = () => {
+      child.stdout.destroy();
+      child.stderr.destroy();
     };
-    const sinks = { stdout: makeSink(), stderr: makeSink() };
+    const sinks = { stdout: streamSink(cap, heartbeat, () => state.settled), stderr: streamSink(cap, heartbeat, () => state.settled) };
     const finish = (status) => {
-      if (settled) return;
-      settled = true;
-      for (const t of [deadlineTimer, killTimer, drainTimer, forceTimer]) clearTimeout(t);
+      if (state.settled) return;
+      state.settled = true;
+      for (const t of Object.values(timers)) clearTimeout(t);
       for (const sink of Object.values(sinks)) sink.flush();
       heartbeat.stop();
-      closeSync(log);
-      done({ logPath, status, exceeded });
+      cap.close();
+      done({ logPath: cap.logPath, status, exceeded: state.exceeded });
+    };
+    const drainThenFinish = (code, signal) => {
+      timers.drain = setTimeout(() => {
+        record(
+          `# exit without close within ${drainSecs}s — a descendant still holds the domain's stdio; proceeding, the verdict derives from the TAP above`,
+        );
+        destroyStreams();
+        finish(exitStatus(code, signal));
+      }, drainSecs * 1000);
+    };
+    const killAtDeadline = () => {
+      state.exceeded = { timeoutSecs };
+      record(`# deadline: exceeded ${timeoutSecs}s at ${at()} — killing the domain's process group (SIGTERM); the TAP above is partial`);
+      killGroup("SIGTERM");
+      timers.kill = setTimeout(() => {
+        record(`# deadline: the group survived SIGTERM for ${KILL_GRACE_MS / 1000}s — SIGKILL`);
+        killGroup("SIGKILL");
+      }, KILL_GRACE_MS);
+      timers.force = setTimeout(() => {
+        record(`# close never arrived even after the group kill — a descendant outside the group holds the stdio; proceeding on the TAP above`);
+        destroyStreams();
+        finish(null);
+      }, KILL_GRACE_MS + drainSecs * 1000);
     };
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -347,36 +362,40 @@ async function runCommand(root, name, entry, index, logBase) {
     });
     child.on("exit", (code, signal) => {
       record(`# signal exit: ${signal ? `signal ${signal}` : `code ${code}`} at ${at()}`);
-      drainTimer = setTimeout(() => {
-        record(
-          `# exit without close within ${drainSecs}s — a descendant still holds the domain's stdio; proceeding, the verdict derives from the TAP above`,
-        );
-        child.stdout.destroy();
-        child.stderr.destroy();
-        finish(signal ? 1 : (code ?? 1));
-      }, drainSecs * 1000);
+      drainThenFinish(code, signal);
     });
     child.on("close", (code, signal) => {
       record(`# signal close at ${at()}`);
-      finish(signal ? 1 : (code ?? 1));
+      finish(exitStatus(code, signal));
     });
-    deadlineTimer = setTimeout(() => {
-      exceeded = { timeoutSecs };
-      record(`# deadline: exceeded ${timeoutSecs}s at ${at()} — killing the domain's process group (SIGTERM); the TAP above is partial`);
-      killGroup("SIGTERM");
-      killTimer = setTimeout(() => {
-        record(`# deadline: the group survived SIGTERM for ${KILL_GRACE_MS / 1000}s — SIGKILL`);
-        killGroup("SIGKILL");
-      }, KILL_GRACE_MS);
-      forceTimer = setTimeout(() => {
-        record(`# close never arrived even after the group kill — a descendant outside the group holds the stdio; proceeding on the TAP above`);
-        child.stdout.destroy();
-        child.stderr.destroy();
-        finish(null);
-      }, KILL_GRACE_MS + drainSecs * 1000);
-    }, timeoutSecs * 1000);
+    timers.deadline = setTimeout(killAtDeadline, timeoutSecs * 1000);
   });
-  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${command}\n${body.join("")}\n`);
+}
+
+async function runCommand(root, name, entry, index, logBase) {
+  const command = renderSuiteCommand(entry.command);
+  const logPath = `${logBase}.${safeName(name)}-${index}.log`;
+  const timeoutSecs = domainTimeoutSecs();
+  const drainSecs = domainDrainSecs();
+  const startedAt = Date.now();
+  const cap = openSuiteLog(
+    logPath,
+    [
+      `# domain: ${name} (entry ${index})`,
+      `# command: ${command}`,
+      `# deadline: ${timeoutSecs}s (VERIFY_DOMAIN_TIMEOUT_SECS), drain: ${drainSecs}s (VERIFY_DOMAIN_DRAIN_SECS)`,
+      `# started: ${new Date(startedAt).toISOString()}`,
+      "",
+    ].join("\n") + "\n",
+  );
+  const heartbeat = startSuiteHeartbeat({
+    write: (line) => process.stderr.write(`${line}\n`),
+    compose: (elapsed, pending) =>
+      `domains: ${name} progressing — ${elapsed}s elapsed, ${pending} B captured since the previous line`,
+    composeQuiet: (elapsed, quiet) => `domains: ${name} still running — ${elapsed}s elapsed, no output for ${quiet}s`,
+  });
+  const result = await superviseSuiteChild({ root, command, tap: entry.tap, cap, heartbeat, timeoutSecs, drainSecs, startedAt });
+  if (entry.tap && logBase) appendFileSync(logBase, `# ${name}: ${command}\n${cap.body.join("")}\n`);
   return result;
 }
 
