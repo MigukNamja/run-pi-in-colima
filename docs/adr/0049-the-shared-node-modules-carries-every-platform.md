@@ -1,6 +1,6 @@
 # ADR-0049: the shared node_modules carries every platform that reads it
 
-**Status:** Accepted · 2026-11-11 · part of the esbuild platform epic (#138, #272, #316, #508) · amended 2026-11-11, #564: the launch path no longer installs anything — the gates resolve `ESBUILD_BINARY_PATH` from the package or a fetched-once cache (see the amendment at the bottom) · amended 2026-11-12, #598: row 8 gains the image build as a second writer, scoped to the container's own `vito/front-end/node_modules` (see the amendment at the bottom) · relates ADR-0003 (the AFK tree is provisioned per session for worktree isolation, not for the platform reason its amendment gives), ADR-0016 (no comments — the why lives here)
+**Status:** Accepted · 2026-11-11 · part of the esbuild platform epic (#138, #272, #316, #508) · amended 2026-11-11, #564: the launch path no longer installs anything — the gates resolve `ESBUILD_BINARY_PATH` from the package or a fetched-once cache (see the amendment at the bottom) · amended 2026-11-12, #598: row 8 gains the image build as a second writer, scoped to the container's own `vito/front-end/node_modules` (see the amendment at the bottom) · amended 2026-11-12, #611: the bake stage is a per-repo render — a repo that ships no front end bakes nothing (see the amendment at the bottom) · relates ADR-0003 (the AFK tree is provisioned per session for worktree isolation, not for the platform reason its amendment gives), ADR-0016 (no comments — the why lives here)
 
 The interactive sandbox bind-mounts the repo, so **one `node_modules` is read by two runtimes**: the macOS host (`darwin-arm64`) and the linux container (`linux-arm64`). npm installs only the running platform's optional esbuild package and prunes every other platform's, so each install on either side deletes the other side's binary. The repo answered that by re-installing the whole tree (`rm -rf node_modules && npm ci`) on every flip, and the installer's banner told the operator to run `npm install` *inside* the sandbox — which flips the tree the other way. Every flip is a full re-download and a fresh failure surface, and the incident recurs (#138, #272, #316, #507, #508).
 
@@ -15,7 +15,7 @@ The premise behind the reinstall was wrong. esbuild does not pin one binary per 
 5. **The container platform is read, not assumed.** `nd_container_platform` asks the daemon (`docker info --format '{{.Architecture}}'`, reaching it through the preflight's already-passing daemon gate), maps `aarch64`/`arm64` → `arm64` and `x86_64`/`amd64` → `x64`, and falls back to the host's `process.arch` only when the daemon answers with nothing. `RPI_CONTAINER_PLATFORM` overrides it for an emulated VM (an x86_64 colima VM on an arm64 Mac is the one case the fallback cannot see).
 6. **The repair point is the launch gates.** `launcher_preflight` (therefore `bin/tui.sh`, `bin/afk.sh`) and the installer's dependency step run the ensure; nothing runs in the container. Container-side fetching would need egress the container may not have, and would write into the host tree from the side that cannot see the host platform.
 7. **Scope is esbuild's platform packages.** Nothing here claims an arbitrary shared `node_modules` is dual-platform: a compiled addon (`better-sqlite3`, sharp, rollup's native set) would need its own audit. The module's contract is esbuild today because esbuild is the one native dependency the host and the container both load.
-8. **One writer, and it is the host.** (Amended 2026-11-12, #598: the image build is a second writer, scoped to the container's own `vito/front-end/node_modules` — see the amendment at the bottom.) Installation and pruning happen host-side; a container is started only after the host has made the tree valid for it. This ADR does not make a concurrent `npm ci` safe — a prune can still replace the tree under a running consumer, and the next launch is what repairs it.
+8. **One writer, and it is the host.** (Amended 2026-11-12, #598: the image build is a second writer, scoped to the container's own `vito/front-end/node_modules` — see the amendment at the bottom. Amended 2026-11-12, #611: the image writes only for a repo that ships the front end — a provisioned repo bakes nothing.) Installation and pruning happen host-side; a container is started only after the host has made the tree valid for it. This ADR does not make a concurrent `npm ci` safe — a prune can still replace the tree under a running consumer, and the next launch is what repairs it.
 
 ## Consequences
 
@@ -46,3 +46,22 @@ filesystem, which nothing bind-mounts over the host tree. The esbuild resolution
 untouched: #564's `ESBUILD_BINARY_PATH`/version-keyed cache design governs every runtime exactly
 as before, and the image-baked copy is one more place a platform package may already be present,
 not a new resolution authority.
+
+## Amendment (#611, 2026-11-12): the bake stage is a per-repo render, not a fixed line in the template
+
+#600 put the front-end bake stage in `bin/lib/tpl/Dockerfile.afk.tpl` as an unconditional
+`COPY vito/front-end/package.json vito/front-end/package-lock.json`. That path exists in the repo
+that installs the launcher; it does not exist in a repo the installer provisions, and docker fails
+the entire build on a missing `COPY` source — so `bin/init-repo.sh` died at its install step for
+every provisioned repo, including the AFK deep gate's own e2e smoke. #600 already gated the
+surrounding machinery on the lockfile's presence (`launcherlib.sh` calls `frontend_tree_ensure`
+only when `vito/front-end/package-lock.json` exists); the template was the one place the
+condition was missing, and the frozen golden had captured it, so the suite could not see it.
+
+The stage is now a render value: `frontend_bake_stage` (bin/lib/imagebuild.sh) emits the
+`COPY` + bake `RUN` when the repo carries the lockfile and nothing when it does not, and
+`afkslice_render_dockerfile` passes it as `FRONTEND_BAKE`. The rendering repo's output is
+byte-identical to before; a provisioned repo's image simply has no baked front-end tree, which is
+also what its manifest declares (no `servedBy` entry), so the served-tree predicate has nothing to
+judge. `frontend_tree_ensure`'s missing-lockfile branch follows: a repo with no front end is a
+named no-op, not a refusal — the earlier refusal assumed every repo was this one.

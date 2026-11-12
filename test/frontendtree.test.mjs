@@ -133,16 +133,33 @@ test("#600 frontend_tree_ensure: a rebuilt image still naming the wrong lockfile
   }
 });
 
-test("#600 frontend_tree_ensure: a missing lockfile refuses with the restore remedy, and <no value> labels count as absent", () => {
+test("#600/#611 frontend_tree_ensure: a missing lockfile means the repo ships no front end — a named no-op, no docker, and <no value> labels count as absent", () => {
   const dir = mkdtempSync(join(tmpdir(), "frontendtree-"));
   try {
     mkdirSync(join(dir, "vito", "front-end"), { recursive: true });
     const r = run(dir, "frontend_tree_ensure sandcastle:afk .sandcastle/Dockerfile.afk");
-    assert.equal(r.status, 1, r.stderr);
-    assert.match(r.stderr, /git checkout -- vito\/front-end\/package-lock\.json/);
+    assert.equal(r.status, 0, "a provisioned repo has no vito/front-end, so the check must stand down rather than refuse the launch");
+    assert.match(r.stdout, /no front end/, "the stand-down is told aloud, never silent");
+    assert.equal(dockerLog(dir), "", "no front end means no docker build, no label read, no container");
     const withLabel = run(dir, "frontend_label_read sandcastle:afk", { FRONTEND_LABEL_VALUE: "<no value>" });
     assert.equal(withLabel.status, 0);
     assert.equal(withLabel.stdout, "\n", "docker's <no value> must read as no label");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#611 frontend_bake_stage: the stage renders only when the repo carries the front-end lockfile it COPYs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "frontendtree-"));
+  try {
+    const absent = run(dir, "frontend_bake_stage");
+    assert.equal(absent.status, 0, absent.stderr);
+    assert.equal(absent.stdout, "", "a front-end-less repo renders an empty stage — docker's COPY on a missing context path fails the whole build");
+    fixture(dir);
+    const present = run(dir, "frontend_bake_stage");
+    assert.equal(present.status, 0, present.stderr);
+    assert.match(present.stdout, /^COPY vito\/front-end\/package\.json vito\/front-end\/package-lock\.json \/tmp\/fe-bake\/$/m, "the fixture's lockfile selects the COPY");
+    assert.match(present.stdout, /\.vito-front-end-lockfile-sha256/, "the stage's marker rides with it");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

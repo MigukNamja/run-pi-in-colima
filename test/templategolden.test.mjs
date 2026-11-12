@@ -90,6 +90,20 @@ function ghfetchValues() {
   return r.stdout.split("\0").filter(Boolean);
 }
 
+function bakeValues() {
+  const r = spawnSync(
+    "bash",
+    ["-c", [
+      "set -euo pipefail",
+      `source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh"))}`,
+      `printf '%s\\0' "FRONTEND_BAKE=$(frontend_bake_stage)"`,
+    ].join("\n")],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, `front-end bake render-value probe failed: ${r.stderr}`);
+  return r.stdout.split("\0").filter(Boolean);
+}
+
 function render(tpl, values = []) {
   const dir = mkdtempSync(join(tmpdir(), "golden-"));
   const dst = join(dir, "rendered");
@@ -196,7 +210,7 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
 });
 
 test("Dockerfile.afk renders byte-identical to the frozen golden (#127, synthetic pin — determinism)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...seamValues("seam_dockerfile_render_values"), ...ghfetchValues()]);
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...seamValues("seam_dockerfile_render_values"), ...ghfetchValues(), ...bakeValues()]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
   } finally {
@@ -211,6 +225,7 @@ test("Dockerfile.afk tracks the live provisioned copy with the pin recovered fro
     `PI_CLI_PKG=${recoverLiveValue(live, "pi CLI install", LIVE_CLI)}`,
     ...seamValues("seam_dockerfile_render_values"),
     ...ghfetchValues(),
+    ...bakeValues(),
   ]);
   try {
     assert.ok(

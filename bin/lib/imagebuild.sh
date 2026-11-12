@@ -185,10 +185,25 @@ frontend_label_stamp() {
   rm -rf "$dir"
 }
 
+frontend_bake_stage() {
+  [[ -f "$FRONTEND_LOCKFILE" ]] || return 0
+  cat <<'AFK_FRONTEND_BAKE'
+COPY vito/front-end/package.json vito/front-end/package-lock.json /tmp/fe-bake/
+RUN set -e; \
+    cd /tmp/fe-bake; \
+    FE_LOCK_SHA="$(sha256sum package-lock.json | awk '{print $1}')"; \
+    npm_config_cache=/tmp/npm-cache-fe npm ci --no-audit --no-fund --loglevel=error; \
+    mv node_modules /home/agent/node_modules; \
+    printf '%s\n' "$FE_LOCK_SHA" > /home/agent/node_modules/.vito-front-end-lockfile-sha256; \
+    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules; \
+    cd /; rm -rf /tmp/fe-bake /tmp/npm-cache-fe
+AFK_FRONTEND_BAKE
+}
+
 frontend_tree_ensure() {
   local img="$1" df="$2" h label baked
   [[ -f "$FRONTEND_LOCKFILE" ]] \
-    || { printf 'ERROR: %s is missing — the AFK image bakes the front-end tree from it (ADR-0049 row 8). Restore it (git checkout -- %s) and relaunch (bin/afk.sh).\n' "$FRONTEND_LOCKFILE" "$FRONTEND_LOCKFILE" >&2; exit 1; }
+    || { printf '==> %s is absent — this repo ships no front end, so the AFK image bakes no front-end tree and there is nothing to check (ADR-0049 row 8).\n' "$FRONTEND_LOCKFILE"; return 0; }
   h="$(image_hash_compute "$FRONTEND_LOCKFILE")" \
     || { printf 'ERROR: front-end lockfile hash failed on %s — check the file and hashing tools, then relaunch (bin/afk.sh).\n' "$FRONTEND_LOCKFILE" >&2; exit 1; }
   label="$(frontend_label_read "$img")"

@@ -134,7 +134,7 @@ function renderDockerfile(tpl) {
       `source ${JSON.stringify(RENDER)}`,
       `source ${JSON.stringify(IMAGEBUILD)}`,
       `source ${JSON.stringify(SEAM)}`,
-      `render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "NPM_EXTENSIONS=\\"synthetic-pkg@1.0.0\\" " "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "PROVIDER_KEY_NAMES=GREENPT_API_KEY" "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args ${JSON.stringify(HELPER_TPL)})" $(seam_dockerfile_render_values)`,
+      `render_template ${JSON.stringify(dst)} ${JSON.stringify(tpl)} "NPM_EXTENSIONS=\\"synthetic-pkg@1.0.0\\" " "PI_CLI_PKG=@earendil-works/pi-coding-agent@9.9.9" "PROVIDER_KEY_NAMES=GREENPT_API_KEY" "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args ${JSON.stringify(HELPER_TPL)})" "FRONTEND_BAKE=$(frontend_bake_stage)" $(seam_dockerfile_render_values)`,
     ].join("\n")], { encoding: "utf8" });
     assert.equal(r.status, 0, `render of ${tpl} failed: ${r.stderr}`);
     return readFileSync(dst, "utf8");

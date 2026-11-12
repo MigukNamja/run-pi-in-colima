@@ -105,15 +105,7 @@ RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d 
 
 RUN npm install -g __PI_CLI_PKG__
 
-COPY vito/front-end/package.json vito/front-end/package-lock.json /tmp/fe-bake/
-RUN set -e; \
-    cd /tmp/fe-bake; \
-    FE_LOCK_SHA="$(sha256sum package-lock.json | awk '{print $1}')"; \
-    npm_config_cache=/tmp/npm-cache-fe npm ci --no-audit --no-fund --loglevel=error; \
-    mv node_modules /home/agent/node_modules; \
-    printf '%s\n' "$FE_LOCK_SHA" > /home/agent/node_modules/.vito-front-end-lockfile-sha256; \
-    chown -R "$AGENT_UID:$AGENT_GID" /home/agent/node_modules; \
-    cd /; rm -rf /tmp/fe-bake /tmp/npm-cache-fe
+__FRONTEND_BAKE__
 
 RUN mkdir -p /home/agent/.pi/agent __SEAM_CONFIG_STAGE__
 COPY .sandcastle/entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh
