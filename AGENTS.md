@@ -2,13 +2,13 @@
 
 ## Handing steps to a human
 
-When work requires steps only the human can run, hand over a **runbook** — and treat every handoff as the only one the human will read:
+When work requires steps only the human can run, hand over a **script**:
 
+- Before blocking on the human, **consult the advisor** if it's really necessary. If possible, find another way other than blocking and waiting on the human.
 - State preconditions up front (directory, tools, credentials)
 - **Fingerprint the machine** — `uname -m`, `bash --version`, `node -v`, `command -v node`.
-- When longer than 80 characters, put into a bash shell script in .scratch/ so the human can execute the script
-- Output always goes in a logfile in tmp/ so the agent can read the results
-- Before giving to human, **consult the advisor** when script length involves either a long duration test or over 100 characters in script length
+- Create a bash shell script in .scratch/ give it to the human
+- Shell script output goes in a logfile in tmp/ so the agent can read the results after the human has executed
 
 ## An interactive session ends at merge
 
