@@ -512,7 +512,7 @@ test("#595 registration — /advisor-models is the one command; the bare /adviso
 	assert.deepEqual(events.map(([event]) => event), ["session_start", "before_agent_start"]);
 });
 
-test("#598 a new session starts on the Executor in advisor.json, at its effort, with the advisor tools on", { skip: stripSkip }, async () => {
+test("#608 a new session starts on the Executor in advisor.json, at its effort, with the advisor tools on", { skip: stripSkip }, async () => {
 	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
 	for (const reason of ["startup", "new", "reload"]) {
 		const { events, calls } = await registered();
@@ -527,7 +527,7 @@ test("#598 a new session starts on the Executor in advisor.json, at its effort, 
 	}
 });
 
-test("#598 a resumed or forked session keeps its own model, and an Executor already in place is silent", { skip: stripSkip }, async () => {
+test("#608 a resumed or forked session keeps its own model, and an Executor already in place is silent", { skip: stripSkip }, async () => {
 	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
 	const { events, calls } = await registered();
 	for (const reason of ["resume", "fork"]) {
@@ -546,7 +546,7 @@ test("#598 a resumed or forked session keeps its own model, and an Executor alre
 	assert.deepEqual(settled.notifications, [], "nothing to report when the model already matches");
 });
 
-test("#598 an Executor with no credentials warns and leaves the session model alone; no Executor key means no switch", { skip: stripSkip }, async () => {
+test("#608 an Executor with no credentials warns and leaves the session model alone; no Executor key means no switch", { skip: stripSkip }, async () => {
 	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
 	const denied = await registered({ setModelOk: false });
 	const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });

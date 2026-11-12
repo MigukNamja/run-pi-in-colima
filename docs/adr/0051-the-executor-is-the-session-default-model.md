@@ -1,6 +1,6 @@
 # ADR-0051: the Executor is the session's default model — reapplied at `session_start`, never written to settings
 
-**Status:** Accepted · 2026-11-12 · part of #598, follows #595 and #597 · relates ADR-0050 (the pick is promoted on the launch path), ADR-0007 (config is mounted, not baked) and ADR-0004 (launchers are rendered and carry the installer's `--model`)
+**Status:** Accepted · 2026-11-12 · part of #608, follows #595 and #597 · relates ADR-0050 (the pick is promoted on the launch path), ADR-0007 (config is mounted, not baked) and ADR-0004 (launchers are rendered and carry the installer's `--model`)
 
 ## Context
 
