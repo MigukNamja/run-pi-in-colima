@@ -5,13 +5,14 @@
 When work requires steps only the human can run, hand over a **runbook** — and treat every handoff as the only one the human will read:
 
 - **Self-contained every time.** Re-derive the full step list from the current repo and host state at handoff time — the human follows the latest message alone, never a previous set.
-- Each step: the exact command in one copy-pasteable block, one line on what it does, and the expected output or visible success signal — never a bare exit code.
+- When longer than 80 characters, put into a bash shell script in .scratch/ so the human can execute the script
 - State preconditions up front (directory, tools, credentials) and what to paste back (output, errors) so the agent can take over again.
 - **Budget the round trips, not the minutes.** One ~5-minute handoff carrying everything needed beats four crisp 1-minute ones — take the long one.
 - **A paste-back carries the complete evidence for the question it answers.** The command must be the one that produces that evidence: write the run to a file (`tee`) and read the file, each failure in full including its title.
 - **The first handoff of a host session fingerprints the machine** — `uname -m`, `bash --version`, `node -v`, `command -v node`.
-- **Budget every handoff: ≤4 steps, ~3 minutes of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
+- **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
 - Multi-stage manual procedures (provisioning, credentials, third-party dashboards, migrations) become a fresh `wizard` script, not prose.
+- **Consult the advisor** before wasting the human's time
 
 ## An interactive session ends at merge
 
