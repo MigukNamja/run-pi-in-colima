@@ -125,6 +125,6 @@ hand-edited.
 - [`src/contract/`](src/contract) — the zod route contract; the closest thing this folder has to a server-side interface.
 - [`src/api-client/`](src/api-client) — the typed client and its URL scoping.
 - [`server/`](server) — the fixture stub; [`server/fixtures/index.json`](server/fixtures/index.json) is the route table of record.
-- [`test/`](test) — the coverage that runs: the stub's routing, path safety and method fallback, and the client's `unwrap`/error seam.
+- [`test/`](test) — the coverage that runs: the stub's routing, path safety and method fallback, the client's `unwrap`/error seam, and `domain-build.test.ts`, the pin that keeps `npm run build` in the domain suite and a broken alias red. The census in [`../../test/libcoveragemap.test.mjs`](../../test/libcoveragemap.test.mjs) holds the file set — a seam test's disappearance is a red run.
 - [`scripts/`](scripts) — the vendor integrity check, the corpus capture, and the owner-run UI smoke.
 - [`../../vito/STORY.md`](../../vito/STORY.md) — where this folder sits in Vito and what it is for.

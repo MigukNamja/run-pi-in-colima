@@ -394,3 +394,35 @@ test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes delet
     rmSync(outdir, { recursive: true, force: true });
   }
 });
+
+const COCKPIT_SEAM_TESTS = [
+  "vito/front-end/test/api-client-seam.test.ts",
+  "vito/front-end/test/domain-build.test.ts",
+  "vito/front-end/test/pi-model-pill.test.tsx",
+  "vito/front-end/test/proxy.test.ts",
+  "vito/front-end/test/run-live.test.tsx",
+  "vito/front-end/test/stub.test.ts",
+  "vito/front-end/test/task-facts.test.tsx",
+  "vito/front-end/test/vendor-integrity.test.ts",
+];
+
+test("#591 the cockpit's seam tests are a census group — the file set is exact, none of it is gone, none of it skips itself silent", () => {
+  const tracked = execSync("git ls-files -- 'vito/front-end/test/*.test.ts' 'vito/front-end/test/*.test.tsx'", { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+  assert.deepEqual(
+    tracked,
+    [...COCKPIT_SEAM_TESTS].sort(),
+    "vito/front-end/test is the cockpit's only owned coverage — it is excluded from the JS_MAP by design (the vendored src tests never run here) and no coverage provider measures it, so this census is the floor: a new seam test joins the list in the same change, and a removed one shrinks it deliberately",
+  );
+  for (const file of COCKPIT_SEAM_TESTS) {
+    assert.ok(existsSync(resolve(ROOT, file)), `${file} is gone — restore it or shrink the census in the same change; the seam tests' disappearance must be a red run`);
+    const text = readFileSync(resolve(ROOT, file), "utf8");
+    assert.doesNotMatch(
+      text,
+      /\b(xit|xdescribe)\b|\b(describe|it|test)\.(skip|todo)\b/,
+      `${file} carries a skip marker — a skipped seam test is a disappearance in place: the vitest run stays green while the coverage is gone`,
+    );
+  }
+});

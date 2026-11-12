@@ -275,6 +275,12 @@
           "tap": false,
           "bite": false,
           "rootGlobs": []
+        },
+        {
+          "command": "npm --prefix vito/front-end run build",
+          "tap": false,
+          "bite": false,
+          "rootGlobs": []
         }
       ],
       "requires": [
