@@ -80,6 +80,7 @@ const FROZEN_TERMS = [
   "claim (ticket)",
   "close-implies-merged (#260)",
   "config staging (ADR-0007)",
+  "container probe (#602)",
   "context-scoped ADR",
   "copied provider set",
   "coverage basis",
@@ -136,6 +137,7 @@ const FROZEN_TERMS = [
   "pinned render (ADR-0010)",
   "plain-language framing",
   "platform package",
+  "probe differential (#602)",
   "provider key name",
   "provider-key refusal (proxy-mode forward sweep, #334)",
   "push-straggler check (#260)",
@@ -174,6 +176,7 @@ const FROZEN_TERMS = [
   "vault-style issuance",
   "vendored patch (#258, ADR-0036)",
   "version-keyed cache (#564)",
+  "waiver (container-only, #602)",
   "wayfinder label",
   "wayfinder map",
 ];

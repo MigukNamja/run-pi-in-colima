@@ -2845,8 +2845,14 @@ test("#602 the differential classifies the four buckets, and the probe verdict c
   const strictRed = probeVerdict({ classification: { verdict: "green", kind: null, parsed: { census: containerCensus } }, waivers: [] });
   assert.equal(strictRed.verdict, "red", "a status-0 classification whose census still records failures is red — the probe's floor is the census, not the exit code");
 
+  const capabilityCensus = {
+    deps: { outcome: "pass", install: null },
+    comments: { outcome: "pass", install: null },
+    secrets: { outcome: "capability", install: "install gitleaks: brew install gitleaks" },
+    suite: { outcome: "pass", install: null },
+  };
   const waived = probeVerdict({
-    classification: { verdict: "red-capability", kind: "capability", step: "secrets", parsed: { census: containerCensus } },
+    classification: { verdict: "red-capability", kind: "capability", step: "secrets", parsed: { census: capabilityCensus } },
     waivers: [{ index: 0, step: "secrets", reason: "r", ticket: 5, expiry: "2099-01-01" }],
   });
   assert.equal(waived.verdict, "green-modulo-waivers", "a waivered capability failure is excused");

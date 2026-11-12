@@ -148,7 +148,7 @@
     {
       "name": "afk-run",
       "purpose": "the AFK runner's host-side loop: queue, sync, lock",
-      "paths": ["afk-run/"],
+      "paths": ["afk-run/", "probe-waivers.json"],
       "suite": [
         {
           "command": "node --test \"afk-run/test/*.test.mjs\"",

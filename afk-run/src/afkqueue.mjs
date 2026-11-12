@@ -1544,7 +1544,8 @@ export function probeVerdict({ classification, waivers }) {
 }
 
 async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) {
-  const command = ["CI=true", ...argv].join(" ") + " 2>&1";
+  const q = (a) => (/^[A-Za-z0-9_/.=:-]+$/.test(String(a)) ? String(a) : `'${String(a).replaceAll("'", `'\\''`)}'`);
+  const command = ["CI=true", ...argv].map(q).join(" ") + " 2>&1";
   const started = Date.now();
   let timedOut = false;
   const timer = setTimeout(() => {

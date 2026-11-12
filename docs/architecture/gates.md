@@ -91,7 +91,7 @@ The domain table:
 | `host` | `bin/`, `scripts/`, `test/`, `.sandcastle/`, `.pi/`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `push.config.sh`, `.dockerignore`, `.gitignore` | none — the host consumes every service contract |
 | `comment-gate` | `comment-gate/` | `comment-gate/README.md` → `host` |
 | `credential-proxy` | `credential-proxy/` | `credential-proxy/README.md` → `host` |
-| `afk-run` | `afk-run/` | `afk-run/README.md` → `host` |
+| `afk-run` | `afk-run/`, `probe-waivers.json` | `afk-run/README.md` → `host` |
 | `herdr` | `herdr/` | `herdr/README.md` → `host` |
 | `tui-run` | `tui-run/` | `tui-run/README.md` → `host` |
 | `vmguard` | `vmguard/` | `vmguard/README.md` → `host` |
