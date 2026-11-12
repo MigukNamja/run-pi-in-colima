@@ -109,6 +109,7 @@ cd "$ROOT" || exit 1
 BASE="${VERIFY_BASE:-origin/main}"
 HEAD_REF="${VERIFY_HEAD:-HEAD}"
 LOG="${VERIFY_LOG:-$(mktemp -t verify-local-XXXXXX.log)}"
+mkdir -p "$(dirname "$LOG")"
 FAILED=()
 PASSED=()
 SKIPPED=()

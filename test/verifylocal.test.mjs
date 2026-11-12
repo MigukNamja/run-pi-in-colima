@@ -316,6 +316,27 @@ test("#416: --strict leaves a runnable passing step green, and never invents a f
   });
 });
 
+test("#594: a VERIFY_LOG whose directory does not exist is created — a step's sidecar log never fails the run", () => {
+  withTempRepo((dir, g, script) => {
+    writeFileSync(
+      join(dir, "package.json"),
+      `${JSON.stringify({ name: "fixture", version: "0.0.0", scripts: { complexity: "node -e \"console.log('# pass 1'); console.log('# fail 0'); console.log('# duration_ms 1')\"" } }, null, 2)}\n`,
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "a complexity script");
+    g("checkout", "-q", "-b", "feature");
+    writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\nexport const NEXT = 2;\n");
+    g("add", "-A");
+    g("commit", "-q", "-m", "touch the app");
+    const log = join(dir, "absent", "deeper", "verify-local.log");
+    const r = run(["--only", "complexity"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_LOG: log } });
+    assert.equal(r.status, 0, `a log path outside the tree must not fail the step, got:\n${r.out}`);
+    assert.match(r.stdout, /PASS complexity/);
+    assert.doesNotMatch(r.out, /No such file or directory/);
+    assert.match(readFileSync(`${log}.complexity`, "utf8"), /# pass 1/, "the step's sidecar log lands where VERIFY_LOG points");
+  });
+});
+
 test("#413: the script states its own limit — local commands are not independent verification", () => {
   const src = readFileSync(SCRIPT, "utf8");
   assert.match(src, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
