@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
-import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, manifestRequires, mergeBlockedLabel, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -1810,6 +1810,181 @@ test("#542 a recorded deep pass is reused only while the tested tree and both ti
     assert.equal(readFileSync(marksPath, "utf8").trim().split("\n").length, 1, "the reuse did not re-run the deep gate");
     assert.equal(existsDeep(h, "deepRequired"), false, "the reuse clears a marker the crash left behind");
     assert.equal(h.rev("main"), tip, "the retried landing landed");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#586 manifestRequires: two domains' duplicate hints collapse to one install command each, in manifest order", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afkrequires-"));
+  try {
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify({
+        version: 1,
+        domains: [
+          { name: "vito", requires: [{ hint: "uv tool install repowise==0.60.1" }, { hint: "brew install jq" }] },
+          { name: "herdr", requires: [{ hint: "brew install jq" }, { hint: "uv tool install repowise==0.60.1" }, { hint: "" }, {}] },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      manifestRequires(dir),
+      ["uv tool install repowise==0.60.1", "brew install jq"],
+      "each declared dependency install is handed to the gate once — a duplicated hint must not re-run, and a hintless requires entry contributes nothing",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#586 manifestRequires: a malformed, hintless, or absent domains.json yields no hints and never throws", () => {
+  const dir = mkdtempSync(join(tmpdir(), "afkrequires-"));
+  try {
+    writeFileSync(join(dir, "domains.json"), "{ not json at all");
+    assert.deepEqual(manifestRequires(dir), [], "a malformed manifest must not throw out of the whole-tree gate");
+    writeFileSync(join(dir, "domains.json"), JSON.stringify({ version: 1 }));
+    assert.deepEqual(manifestRequires(dir), [], "a manifest with no domains key declares no dependency");
+    rmSync(join(dir, "domains.json"), { force: true });
+    assert.deepEqual(manifestRequires(dir), [], "an absent manifest declares no dependency");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function requiresFixture(hintsByDomain) {
+  const h = fixture();
+  writeFileSync(
+    join(h.dir, "domains.json"),
+    JSON.stringify({ version: 1, domains: hintsByDomain.map((requires, i) => ({ name: `d${i}`, requires: requires.map((hint) => ({ hint })) })) }),
+  );
+  h.git(["add", "domains.json"]);
+  h.git(["commit", "-q", "-m", "declare dependencies"]);
+  return h;
+}
+
+test("#586 the whole-tree gate installs each declared requires hint once, in manifest order, before the suite runs", async () => {
+  const marksDir = mkdtempSync(join(tmpdir(), "afkmarks-"));
+  const marks = join(marksDir, "hints.txt");
+  const h = requiresFixture([[`printf 'one\\n' >> ${marks}`], [`printf 'two\\n' >> ${marks}`, `printf 'one\\n' >> ${marks}`]]);
+  try {
+    h.commitOn();
+    const gate = { ...syncedSuiteGate, installArgv: ["true"], manifestRequires: true };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.deepEqual(readFileSync(marks, "utf8").trim().split("\n"), ["one", "two"], "the duplicated hint ran once — a landing installs each declared dependency exactly once");
+  } finally {
+    h.cleanup();
+    rmSync(marksDir, { recursive: true, force: true });
+  }
+});
+
+test("#586 a requires hint that fails refuses the landing as a suite refusal, naming the hint — an unprovisioned tree never lands", async () => {
+  const h = requiresFixture([["sh -c 'echo the-hint-broke >&2; exit 3'"]]);
+  try {
+    const tip = h.rev(BRANCH) ?? h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = { ...syncedSuiteGate, installArgv: ["true"], manifestRequires: true };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
+    assert.match(stderr, /provisioning a declared dependency for the whole-tree gate failed \(sh -c 'echo the-hint-broke >&2; exit 3'\)/);
+    assert.match(stderr, /the-hint-broke/, "the hint's own output is the evidence");
+    assert.match(stderr, /fail closed/);
+    assert.equal(r.detail, "whole-tree gate dependency install failed: sh -c 'echo the-hint-broke >&2; exit 3'");
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#586 the reconcile merge refused before it starts by an untracked collision: kind merge, the collision repair, git's real output", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn("collide.txt");
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { ...syncedSuiteGate, testArgv: ["sh", "-c", `printf 'untracked\\n' > ${JSON.stringify(join(h.dir, "collide.txt"))}`] };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "merge", `stderr: ${stderr}`);
+    assert.match(stderr, /the reconcile merge refused before it started \(an untracked file would be overwritten, or a git lock is held\)/);
+    assert.match(stderr, /nothing was merged and the tree is unchanged/);
+    assert.match(stderr, /Clear the named collision or lock, then re-run the launcher/);
+    assert.match(stderr, /untracked working tree files would be overwritten/, "git's real output reaches the guide, not a swallow");
+    assert.match(r.detail, /untracked working tree files would be overwritten/);
+    assert.equal(h.rev("main"), mainBefore, "main is untouched — the merge never started");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+    assert.notEqual(h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status, 0, "no merge is left in progress");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#586 the reconcile merge refused before it starts by a dirty tracked file: kind merge, the collision repair, git's real output", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn("base.txt");
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { ...syncedSuiteGate, testArgv: ["sh", "-c", `printf 'dirt\\n' >> ${JSON.stringify(join(h.dir, "base.txt"))}`] };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "merge", `stderr: ${stderr}`);
+    assert.match(stderr, /the reconcile merge refused before it started \(an untracked file would be overwritten, or a git lock is held\)/);
+    assert.match(stderr, /nothing was merged and the tree is unchanged/);
+    assert.match(stderr, /Your local changes to the following files would be overwritten/, "git's real output reaches the guide, not a swallow");
+    assert.match(r.detail, /Your local changes to the following files would be overwritten/);
+    assert.equal(h.rev("main"), mainBefore, "main is untouched — the merge never started");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+    assert.notEqual(h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status, 0, "no merge is left in progress");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#586 a held index.lock refuses the reconcile merge, git's real output naming the lock — which arm it lands in is git's business", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { ...syncedSuiteGate, installArgv: ["sh", "-c", `printf '' > ${JSON.stringify(join(h.dir, ".git", "index.lock"))}`] };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.ok(["merge", "hook"].includes(r.kind), `a held lock is never a pass: kind ${r.kind}\n${stderr}`);
+    assert.match(r.detail, /index\.lock|Unable to write index/, "git names the held lock, and that name is the detail the caller gets");
+    assert.match(stderr, /the reconcile merge (was )?refused/);
+    if (r.kind === "hook") {
+      assert.match(stderr, /WARNING: MERGE_HEAD survived the abort/, "a merge that started is reported as started, with the by-hand warning");
+    }
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#586 a publish gate that throws refuses as unknown: the host branch is untouched and the repair says so", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn();
+    const mainBefore = h.rev("main");
+    const gate = { ...syncedSuiteGate, installArgv: [42] };
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "unknown", `stderr: ${stderr}`);
+    assert.match(stderr, /a publish gate failed unexpectedly/);
+    assert.match(stderr, /the host branch was left untouched; the refusal stands/);
+    assert.equal(h.rev("main"), mainBefore, "the fail-closed path never publishes");
+    assert.equal(h.rev(BRANCH), tip, "the run's commits stay on the staging branch");
   } finally {
     h.cleanup();
   }

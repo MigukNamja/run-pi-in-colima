@@ -534,7 +534,7 @@ function probeMergedTree({ root, branch, hostBranch }) {
   return { tree: (mt.stdout || "").split("\n")[0].trim(), refusal: null };
 }
 
-function manifestRequires(root) {
+export function manifestRequires(root) {
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(join(root, "domains.json"), "utf8"));
