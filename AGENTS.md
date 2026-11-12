@@ -9,7 +9,6 @@ When work requires steps only the human can run, hand over a **script**:
 - **Fingerprint the machine** — `uname -m`, `bash --version`, `node -v`, `command -v node`.
 - Create a bash shell script in .scratch/ give it to the human
 - Shell script output goes in a logfile in tmp/ so the agent can read the results after the human has executed
-- **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
 
 ## An interactive session ends at merge
 
