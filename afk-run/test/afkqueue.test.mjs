@@ -184,9 +184,12 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, run, agent, maxTickets, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, outC = collector(), errC = collector(), env, hooks } = {}) {
+async function runQ(h, { gh, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
+  const prevMinutes = process.env.AFK_MAX_MINUTES;
+  delete process.env.AFK_MAX_MINUTES;
+  if (minutesEnv !== undefined) process.env.AFK_MAX_MINUTES = minutesEnv;
   const prevBase = process.env.AFKREPORT_BASE;
   delete process.env.AFKREPORT_BASE;
   try {
@@ -196,6 +199,8 @@ async function runQ(h, { gh, run, agent, maxTickets, sessionRetries, sleep, retr
       agent: agent ?? agentSession(HEALTHY_SESSION),
       gh,
       ...(maxTickets !== undefined ? { maxTickets } : {}),
+      ...(maxMinutes !== undefined ? { maxMinutes } : {}),
+      ...(now !== undefined ? { now } : {}),
       ...(sessionRetries !== undefined ? { sessionRetries } : {}),
       retryBackoffMs,
       ...(sleep !== undefined ? { sleep } : {}),
@@ -210,6 +215,8 @@ async function runQ(h, { gh, run, agent, maxTickets, sessionRetries, sleep, retr
   } finally {
     if (prevEnv === undefined) delete process.env.AFK_MAX_TICKETS;
     else process.env.AFK_MAX_TICKETS = prevEnv;
+    if (prevMinutes === undefined) delete process.env.AFK_MAX_MINUTES;
+    else process.env.AFK_MAX_MINUTES = prevMinutes;
     if (prevBase === undefined) delete process.env.AFKREPORT_BASE;
     else process.env.AFKREPORT_BASE = prevBase;
   }
@@ -901,6 +908,142 @@ test("#260 AFK_MAX_TICKETS: the env var feeds the default (0 = unlimited), a jun
     assert.equal(r3.exitCode, 0);
     assert.deepEqual(r3.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "`1e3` is not a plain non-negative integer — it falls back to 10 instead of truncating to one session");
     assert.match(out3, /stop: no unblocked, untried ticket/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_TICKETS: a value that is not a plain non-negative integer is named at startup and means unlimited", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    const prompts = [];
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, env: "1e3" });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "an invalid value removes no cap — both tickets ran");
+    assert.match(err, /^AFK queue: AFK_MAX_TICKETS=1e3 is not a non-negative integer — treating this invocation as unlimited$/m);
+    assert.doesNotMatch(out, /AFK_MAX_TICKETS reached/, "no cap is claimed to have been reached");
+    assert.equal(prompts.length, 2, "unlimited really is unlimited");
+    assert.match(out, /stop: no unblocked, untried ticket/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_TICKETS: a valid cap and an unset one warn nothing", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r, err } = await runQ(h, { gh, run, env: "1" });
+    assert.equal(r.exitCode, 0);
+    assert.doesNotMatch(err, /is not a non-negative integer/, "a valid value is never named as invalid");
+    const gh2 = fakeGh({ issues: [{ number: 262, title: "a" }] });
+    const run2 = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r: r2, err: err2 } = await runQ(h, { gh: gh2, run: run2 });
+    assert.equal(r2.exitCode, 0);
+    assert.doesNotMatch(err2, /is not a non-negative integer/, "unset is the documented unlimited default, not a typo");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_MINUTES: a budget that expires between sessions ends the invocation cleanly, before the next session", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    const prompts = [];
+    let clock = 1_000_000;
+    const run = fakeRun(h, [
+      (p) => {
+        clock += 61_000;
+        h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`);
+      },
+    ], prompts);
+    const { r, out } = await runQ(h, { gh, run, maxMinutes: 1, now: () => clock });
+    assert.equal(r.exitCode, 0, "a budget stop is a natural end, not a refusal");
+    assert.equal(prompts.length, 1, "the second session never starts once the budget is spent");
+    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the session that ran still landed and closed");
+    assert.match(out, /stop: AFK_MAX_MINUTES budget reached \(1 min this invocation\)/);
+    assert.doesNotMatch(out, /stranded/, "nothing was refused — the budget is not the strand piece");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_MINUTES: expiry after a failed session stops before the retry it had queued", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const prompts = [];
+    let clock = 0;
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      clock += 61_000;
+      throw new Error("model exploded");
+    };
+    const { r, out } = await runQ(h, { gh, run, maxMinutes: 1, now: () => clock, sessionRetries: 2 });
+    assert.equal(r.exitCode, 0);
+    assert.equal(prompts.length, 1, "the queued retry never spends a session past the budget");
+    assert.match(out, /stop: AFK_MAX_MINUTES budget reached \(1 min this invocation\)/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_MINUTES: expiry stops the loop before an absorb session", async () => {
+  const h = fixture();
+  try {
+    h.commitFixed(BRANCH, "#300: last invocation's refused work", "staging\\n");
+    h.commitFixed("main", "main moved after the refusal", "main\\n");
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const prompts = [];
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)], prompts);
+    let calls = 0;
+    const now = () => (calls++ === 0 ? 0 : 2 * 60_000);
+    const { r, out } = await runQ(h, { gh, run, maxMinutes: 1, now });
+    assert.equal(r.exitCode, 0);
+    assert.equal(prompts.length, 0, "the pending absorb session never starts");
+    assert.match(out, /stop: AFK_MAX_MINUTES budget reached \(1 min this invocation\)/);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_MINUTES: an invalid value is named at startup and falls back to the documented default", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }] });
+    const run = fakeRun(h, [(p) => h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`)]);
+    const { r, out, err } = await runQ(h, { gh, run, minutesEnv: "ten" });
+    assert.equal(r.exitCode, 0);
+    assert.match(err, /^AFK queue: AFK_MAX_MINUTES=ten is not a non-negative integer — using the default 720 minutes$/m);
+    assert.match(out, /stop: no unblocked, untried ticket/, "the fallback budget does not stop a queue that drains");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#581 AFK_MAX_MINUTES=0 disables the budget", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "a" }, { number: 261, title: "b" }] });
+    const prompts = [];
+    let clock = 0;
+    const run = fakeRun(h, [
+      (p) => {
+        clock += 10 * 60 * 60 * 1000;
+        h.commitStaging(`#${p.match(/\*\*Ticket #(\d+):/)[1]}: work`);
+      },
+    ], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, minutesEnv: "0", now: () => clock });
+    assert.equal(r.exitCode, 0);
+    assert.equal(prompts.length, 2, "0 means unbounded — the whole queue still runs");
+    assert.doesNotMatch(out, /AFK_MAX_MINUTES budget reached/);
+    assert.doesNotMatch(err, /is not a non-negative integer/, "0 is a valid value");
   } finally {
     h.cleanup();
   }

@@ -6,6 +6,8 @@ import { defaultDeepGate, endOfRunSync, mergeBlockedLabel, STAGING_BRANCH, write
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
+const DEFAULT_MAX_MINUTES = 720;
+const MS_PER_MINUTE = 60_000;
 const DEFAULT_SESSION_RETRIES = 2;
 const MAX_CONSECUTIVE_FAILURES = 3;
 const MAX_CONSECUTIVE_REFUSALS = 3;
@@ -602,9 +604,32 @@ async function finalTurnError(agent, repoRoot, runResult) {
 }
 
 
-function parseMaxTickets(v) {
-  const s = String(v ?? "").trim();
-  return /^\d+$/.test(s) ? Number.parseInt(s, 10) : DEFAULT_MAX_TICKETS;
+function parseCountSetting(raw) {
+  const s = String(raw ?? "").trim();
+  if (s === "") return { value: null, invalid: false };
+  return /^\d+$/.test(s) ? { value: Number.parseInt(s, 10), invalid: false } : { value: null, invalid: true, raw: s };
+}
+
+function maxTicketsSetting(raw) {
+  const parsed = parseCountSetting(raw);
+  if (parsed.invalid) {
+    return {
+      value: DEFAULT_MAX_TICKETS,
+      warning: `AFK queue: AFK_MAX_TICKETS=${parsed.raw} is not a non-negative integer — treating this invocation as unlimited`,
+    };
+  }
+  return { value: parsed.value ?? DEFAULT_MAX_TICKETS, warning: null };
+}
+
+function maxMinutesSetting(raw) {
+  const parsed = parseCountSetting(raw);
+  if (parsed.invalid) {
+    return {
+      value: DEFAULT_MAX_MINUTES,
+      warning: `AFK queue: AFK_MAX_MINUTES=${parsed.raw} is not a non-negative integer — using the default ${DEFAULT_MAX_MINUTES} minutes`,
+    };
+  }
+  return { value: parsed.value ?? DEFAULT_MAX_MINUTES, warning: null };
 }
 
 function parseNonNegative(v, fallback) {
@@ -620,8 +645,9 @@ export function hostOnlyRefusal(kind) {
   return (kind ?? "unknown") === "capability";
 }
 
-function loopState() {
+function loopState(startedAt) {
   return {
+    startedAt,
     tried: new Set(),
     landed: new Set(),
     tickets: 0,
@@ -779,9 +805,20 @@ async function drainedQueueAction({ state, gh, pick, errOut }) {
   return { mode: "stop", stopReason: pick.reason, exitCode: 0 };
 }
 
-async function nextAction({ state, maxTickets, gh, root, errOut }) {
-  const early =
-    retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
+function wallClockAction(state, maxMinutes, now) {
+  if (maxMinutes <= 0) return null;
+  if (now() - state.startedAt < maxMinutes * MS_PER_MINUTE) return null;
+  return { mode: "stop", stopReason: `AFK_MAX_MINUTES budget reached (${maxMinutes} min this invocation)`, exitCode: 0 };
+}
+
+function earlyAction({ state, maxTickets, maxMinutes, now }) {
+  const budget = wallClockAction(state, maxMinutes, now);
+  if (budget) return budget;
+  return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
+}
+
+async function nextAction({ state, maxTickets, maxMinutes, now, gh, root, errOut }) {
+  const early = earlyAction({ state, maxTickets, maxMinutes, now });
   if (early) return early;
   const { pick, action } = await pickOrStop({ gh, root, state, errOut });
   if (action) return action;
@@ -1145,7 +1182,9 @@ export async function runQueue({
   hooks = sandboxSetupHooks,
   gh = null,
   ghBin = "gh",
-  maxTickets = parseMaxTickets(process.env.AFK_MAX_TICKETS),
+  maxTickets = undefined,
+  maxMinutes = undefined,
+  now = () => Date.now(),
   sessionRetries = parseNonNegative(process.env.AFK_SESSION_RETRIES, DEFAULT_SESSION_RETRIES),
   retryBackoffMs = parseNonNegative(process.env.AFK_RETRY_BACKOFF_MS, DEFAULT_RETRY_BACKOFF_MS),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -1160,7 +1199,10 @@ export async function runQueue({
   const root = resolve(repoRoot);
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
-  const state = loopState();
+  const ticketsSetting = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
+  const minutesSetting = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
+  for (const warning of [ticketsSetting.warning, minutesSetting.warning]) if (warning) errOut.write(`${warning}\n`);
+  const state = loopState(now());
   mkdirSync(outboxDir, { recursive: true });
 
   const stop = (stopReason, exitCode) => exitFunnel({ stopReason, exitCode, gh: ghFn, root, state, summary, out, errOut });
@@ -1190,7 +1232,7 @@ export async function runQueue({
 
   try {
     while (true) {
-      const action = await nextAction({ state, maxTickets, gh: ghFn, root, errOut });
+      const action = await nextAction({ state, maxTickets: ticketsSetting.value, maxMinutes: minutesSetting.value, now, gh: ghFn, root, errOut });
       if (action.mode === "stop") return stop(action.stopReason, action.exitCode);
       clearOutboxFor(action, outboxDir);
       clearSetupStatus(outboxDir);
