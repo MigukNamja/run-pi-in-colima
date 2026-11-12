@@ -182,11 +182,17 @@ test("a stalled call must fail at the line that made it", async () => {
     const rendered = readFileSync(logBase, "utf8");
     assert.match(rendered, /# app: node --test --test-timeout=3000 "test\/\*\.test\.mjs"/, `the rendered command must carry the deadline:\n${rendered}`);
     const entryLog = readFileSync(`${logBase}.app-0.log`, "utf8");
-    assert.match(entryLog, /not ok 2 - test\/stall\.test\.mjs/, `the stalled file must be the red line:\n${entryLog}`);
-    assert.match(entryLog, /test timed out after 3000ms/);
-    assert.match(entryLog, /failureType: 'testTimeoutFailure'/);
+    const lines = entryLog.split("\n");
+    const start = lines.findIndex((line) => line.startsWith("not ok 2 - "));
+    assert.notEqual(start, -1, `the stalled entry must be the red line:\n${entryLog}`);
+    const end = lines.findIndex((line, i) => i > start && /^(not ok |ok |1\.\.|# Subtest:)/.test(line));
+    const red = lines.slice(start, end === -1 ? lines.length : end).join("\n");
+    assert.match(red, /test\/stall\.test\.mjs/, `the red entry must name the stalled file in its title or its location:\n${red}`);
+    assert.match(red, /test timed out after 3000ms/);
+    assert.match(red, /failureType: 'testTimeoutFailure'/);
     assert.match(entryLog, /# cancelled 1/);
-    assert.doesNotMatch(entryLog, /not ok 1 - test\/pin\.test\.mjs/, "the passing pin must stay green beside the stall");
+    assert.match(entryLog, /^ok 1 - /m, `the pin must stay green beside the stall:\n${entryLog}`);
+    assert.doesNotMatch(entryLog, /^not ok \d+ - (test\/pin\.test\.mjs|pin)$/m, "the passing pin must stay green beside the stall");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
