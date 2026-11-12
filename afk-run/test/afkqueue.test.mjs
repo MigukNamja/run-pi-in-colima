@@ -9,9 +9,14 @@ import {
   buildRepairPrompt,
   buildTicketPrompt,
   defaultBaselineGate,
+  defaultProbeGate,
   landedIssueNumbers,
   parseBaselineOutput,
+  parseWaivers,
   pickNext,
+  probeDifferential,
+  probeHostWaiverRefusals,
+  probeVerdict,
   runQueue,
   stagingStranded,
 } from "../src/afkqueue.mjs";
@@ -187,7 +192,7 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
+async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
   const prevMinutes = process.env.AFK_MAX_MINUTES;
@@ -212,6 +217,8 @@ async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, ses
       ...(shapeGate ? { shapeGate } : {}),
       ...(deepGate ? { deepGate } : {}),
       ...(baselineGate !== undefined ? { baselineGate } : {}),
+      ...(probeGate !== undefined ? { probeGate } : {}),
+      ...(probeSandbox !== undefined ? { probeSandbox } : {}),
       ...(hooks !== undefined ? { hooks } : {}),
       out: outC.stream,
       errOut: errC.stream,
@@ -240,6 +247,54 @@ function commitLandedTicket(h, n) {
 
 const greenShapeGate = { argv: ["true"], timeoutSecs: 5 };
 const greenBaselineGate = { argv: ["true"], timeoutSecs: 5, targetSecs: 300 };
+const greenProbeGate = { argv: ["true"], timeoutSecs: 5 };
+const PROBE_GREEN_OUTPUT = [
+  "== deps", "   PASS deps",
+  "== comments", "   PASS comments",
+  "== secrets", "   PASS secrets",
+  "== workflows", "   PASS workflows",
+  "== health", "   PASS health",
+  "== complexity", "   PASS complexity",
+  "== suite", "   PASS suite",
+  "contract group: PASS — 10 cross-domain pins",
+].join("\n");
+const PROBE_RED_OUTPUT = [
+  "== deps", "   PASS deps",
+  "== comments", "   PASS comments",
+  "== secrets", "   PASS secrets",
+  "== workflows", "   PASS workflows",
+  "== health", "   PASS health",
+  "== complexity", "   PASS complexity",
+  "== suite", "   FAIL suite",
+  "   FAIL vito/back-end — cmd exited 1 (verdict null)",
+  "contract group: PASS — 10 cross-domain pins",
+].join("\n");
+const greenProbeSandbox = (log) => async () => ({
+  exec: async (command, { onLine } = {}) => {
+    if (log) log.push(command);
+    if (onLine) for (const line of PROBE_GREEN_OUTPUT.split("\n")) onLine(line);
+    return { stdout: "", stderr: "", exitCode: 0 };
+  },
+  close: async () => ({}),
+});
+const localExecProbeSandbox = (root) => async (opts) => {
+  const { execFile } = await import("node:child_process");
+  return {
+    worktreePath: root,
+    exec: async (command, { onLine } = {}) =>
+      new Promise((res) => {
+        execFile("bash", ["-c", command], { cwd: root, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+          const text = `${stdout}${stderr}`;
+          if (onLine) for (const line of text.split("\n")) if (line !== "") onLine(line);
+          res({ stdout, stderr, exitCode: err?.code ?? 0 });
+        });
+      }),
+    close: async () => ({}),
+  };
+};
+const probeRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "container-probe.json"), "utf8"));
+const probeArtifactOf = (h) => readFileSync(join(h.dir, ".sandcastle", "outbox", "probe.md"), "utf8");
+const probeLines = (err) => err.match(/^==> AFK probe: .*$/gm) ?? [];
 const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs:12 fn_ccn CCN 25 (was 20)' >&2; exit 1"], timeoutSecs: 5 };
 
 
@@ -2484,4 +2539,340 @@ test("#601 the default baseline gate is the whole-tree gate's executor under the
   assert.equal(tuned.timeoutSecs, 900, "the baseline shares the boundary's AFK_TEST_TIMEOUT_SECS bound");
   const bad = defaultBaselineGate({ AFK_TEST_TIMEOUT_SECS: "gibberish" });
   assert.equal(bad.timeoutSecs, 600, "an unparsable bound falls back to the boundary's default");
+});
+
+test("#602 the container probe runs after the green baseline and before the first pick: one line, one artifact with both verdicts and both durations, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const prompts = [];
+    const probeOpts = [];
+    const commands = [];
+    const probeSandbox = async (opts) => {
+      probeOpts.push(opts);
+      return greenProbeSandbox(commands)();
+    };
+    const { r, err } = await runQ(h, {
+      gh,
+      probeGate: defaultProbeGate({}),
+      run: async (args) => {
+        prompts.push(args.prompt);
+        return { iterations: [{ sessionId: "s1" }] };
+      },
+      probeSandbox,
+    });
+    assert.equal(r.exitCode, 0, "a green probe does not stop the night");
+    assert.equal(prompts.length, 1, "the ticket session ran after the green probe");
+    assert.equal(r.stopReason, "no unblocked, untried ticket");
+    const phaseLines = err.match(/^==> AFK (baseline|probe): .*$/gm) ?? [];
+    assert.equal(phaseLines.length, 2, "a launch prints exactly one baseline line and exactly one probe line");
+    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · green · \d+s$/m);
+    assert.deepEqual(commands, ["CI=true npm run verify -- --all --strict 2>&1"], "the default probe gate is the whole-tree gate's executor form inside the container");
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "green");
+    assert.equal(rec.sha, h.rev("main"), "the record pins the tip the probe judged");
+    assert.deepEqual(rec.differential.map((d) => d.bucket), Array(7).fill("pass-both"), "a green container over a green host is pass-both on every step the container ran");
+    assert.ok(rec.baseline, "the probe record points at the P0 baseline record it diffed against");
+    assert.equal(rec.baseline.verdict, "green");
+    assert.ok(Number.isFinite(rec.baseline.durationSecs));
+    assert.deepEqual(rec.waivers.consumed, [], "a green probe consumes no waiver");
+    assert.deepEqual(rec.waivers.refusals, [], "an absent waiver file is waiver-free, not a refusal");
+    assert.deepEqual(rec.failing, []);
+    assert.ok(probeOpts[0].branch.startsWith("afk/probe-"), "the probe works a throwaway branch, never main");
+    assert.equal(probeOpts[0].baseBranch, h.rev("main"), "the probe container starts from the tip the baseline judged");
+    assert.ok(probeOpts[0].hooks, "the probe's sandbox runs the same setup hooks as a ticket session");
+    const artifact = probeArtifactOf(h);
+    assert.match(artifact, /verdict: `green@container-linux`/);
+    assert.match(artifact, /host baseline: `green@host-macos` in \d+s/);
+    assert.match(artifact, /container probe: \d+s \(bound \d+s, 1 attempt\)/, "the one artifact carries both durations");
+    assert.match(artifact, /\| suite \| not-run \| pass \| pass-both \|/);
+    assert.match(artifact, /none — the probe's green is waiver-free/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 a container-only failure is red: the night stops before the first ticket session and the report reads container-only", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    const probeSandbox = async () => ({
+      exec: async (command, { onLine } = {}) => {
+        if (onLine) for (const line of PROBE_RED_OUTPUT.split("\n")) onLine(line);
+        return { stdout: "", stderr: "", exitCode: 1 };
+      },
+      close: async () => ({}),
+    });
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      probeSandbox,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+    });
+    assert.equal(r.exitCode, 1, "red with no waiver stops the night");
+    assert.equal(r.stopReason, "container probe red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false, "a red probe ends the invocation before the first ticket session");
+    assert.equal(probeLines(err).length, 1, "the launch still prints exactly one probe line");
+    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · red · \d+s · failed: suite$/m);
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "red");
+    const suite = rec.differential.find((d) => d.step === "suite");
+    assert.equal(suite.bucket, "container-only", "a failure present only in the container is classified container-only, never a suite red for tickets");
+    assert.deepEqual(rec.failing.map((f) => f.step), ["suite"]);
+    const artifact = probeArtifactOf(h);
+    assert.match(artifact, /verdict: `red@container-linux`/);
+    assert.match(artifact, /\| suite \| not-run \| fail \| container-only \|/);
+    assert.match(artifact, /unwaivered failures: suite/);
+    const create = gh.creates[0];
+    assert.ok(create, "the strand survives the refused startup sync, and the red probe files the merge-blocked bug");
+    assert.match(create.body, /container probe red .*container-only: suite/, "the bug names the failure as container-only");
+    assert.match(create.body, /\.sandcastle\/container-probe\.json/, "the bug names the record");
+    assert.match(create.body, /\.sandcastle\/outbox\/probe\.md/, "the bug names the outbox artifact");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 an unknown probe retries once and a second unknown is treated as red", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    const branches = [];
+    const probeSandbox = async (opts) => {
+      branches.push(opts.branch);
+      return {
+        exec: async () => {
+          throw new Error("docker: the exec died");
+        },
+        close: async () => ({}),
+      };
+    };
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      probeSandbox,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "container probe unknown — treated as red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+    assert.match(err, /could not produce a verdict \(unknown: docker: the exec died\) — retrying once/);
+    assert.equal(probeLines(err).length, 1, "the retry logs progress, the launch still prints exactly one probe line");
+    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry( \(.*\))?$/m);
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "unknown");
+    assert.equal(rec.attempts.length, 2, "unknown retries exactly once");
+    assert.notEqual(branches[0], branches[1], "the retry starts a fresh sandbox on a fresh branch");
+    const create = gh.creates[0];
+    assert.ok(create);
+    assert.deepEqual(create.labels, ["ready-for-human"], "an unknown verdict is not session-repairable");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 an unknown probe whose retry lands green stands, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const prompts = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      probeGate: {
+        argv: ["sh", "-c", "if [ -f .sandcastle/logs/probe-flag ]; then printf '== deps\\n   PASS deps\\n== suite\\n   PASS suite\\ncontract group: PASS — 2 cross-domain pins\\n'; exit 0; else mkdir -p .sandcastle/logs && touch .sandcastle/logs/probe-flag && sleep 3; fi"],
+        timeoutSecs: 1,
+      },
+      probeSandbox: localExecProbeSandbox(h.dir),
+      run: async (args) => {
+        prompts.push(args.prompt);
+        return { iterations: [{ sessionId: "s1" }] };
+      },
+    });
+    assert.equal(r.exitCode, 0, "an unknown whose retry lands green lets the night proceed");
+    assert.equal(prompts.length, 1);
+    assert.match(err, /· green · \d+s$/m);
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "green");
+    assert.equal(rec.attempts.length, 2, "the record keeps both attempts");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 green-modulo-waivers: a valid waiver excuses the container-only failure, the report names it, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const prompts = [];
+    writeFileSync(
+      join(h.dir, "probe-waivers.json"),
+      JSON.stringify({ waivers: [{ step: "workflows", reason: "the image baked before actionlint was pinned — tracked under #612", ticket: 612, expiry: "2099-12-31" }] }, null, 2) + "\n",
+    );
+    const { r, err } = await runQ(h, {
+      gh,
+      probeGate: {
+        argv: ["sh", "-c", "printf '== workflows\\n   FAIL workflows — the step cannot run here: install actionlint: go install github.com/rhysd/actionlint/cmd/actionlint@latest\\n== suite\\n   PASS suite\\ncontract group: PASS — 2 cross-domain pins\\n'; exit 1"],
+        timeoutSecs: 5,
+      },
+      probeSandbox: localExecProbeSandbox(h.dir),
+      run: async (args) => {
+        prompts.push(args.prompt);
+        return { iterations: [{ sessionId: "s1" }] };
+      },
+    });
+    assert.equal(r.exitCode, 0, "green-modulo-waivers proceeds");
+    assert.equal(prompts.length, 1, "the night starts only once every unwaivered step is green");
+    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · green-modulo-waivers · \d+s · waived: workflows$/m, "the one line names each consumed waiver");
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "green-modulo-waivers");
+    assert.deepEqual(rec.waivers.consumed, [{ index: 0, step: "workflows", reason: "the image baked before actionlint was pinned — tracked under #612", ticket: 612, expiry: "2099-12-31", outcome: "capability" }]);
+    assert.deepEqual(rec.failing, [], "nothing is unwaivered");
+    const artifact = probeArtifactOf(h);
+    assert.match(artifact, /verdict: `green-modulo-waivers@container-linux`/);
+    assert.match(artifact, /- `workflows` \(capability\) — the image baked before actionlint was pinned — tracked under #612 \(#612, expires 2099-12-31\)/, "the report names the consumed waiver's reason, ticket and expiry");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 an expired waiver is refused at read time and the step's failure counts as red", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    writeFileSync(
+      join(h.dir, "probe-waivers.json"),
+      JSON.stringify({ waivers: [{ step: "suite", reason: "stale", ticket: 600, expiry: "2020-01-01" }] }, null, 2) + "\n",
+    );
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      probeSandbox: async () => ({
+        exec: async (command, { onLine } = {}) => {
+          if (onLine) for (const line of PROBE_RED_OUTPUT.split("\n")) onLine(line);
+          return { stdout: "", stderr: "", exitCode: 1 };
+        },
+        close: async () => ({}),
+      }),
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+    });
+    assert.equal(r.exitCode, 1, "an expired waiver is not honored — the failure counts");
+    assert.equal(r.stopReason, "container probe red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+    assert.match(err, /the waiver file refused 1 entry: suite \(expired 2020-01-01 \(today \d{4}-\d{2}-\d{2}\)\) — refused waivers are not honored/);
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "red");
+    assert.deepEqual(rec.waivers.refusals, [{ index: 0, step: "suite", why: `expired 2020-01-01 (today ${new Date().toISOString().slice(0, 10)})` }]);
+    assert.equal(rec.waivers.available, 0, "the refused entry never reaches the waiver pool");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 a waiver missing a required field is refused at read time", () => {
+  const missing = parseWaivers(JSON.stringify({ waivers: [{ step: "workflows", reason: "no ticket", expiry: "2099-01-01" }] }));
+  assert.deepEqual(missing.waivers, []);
+  assert.deepEqual(missing.refusals, [{ index: 0, step: "workflows", why: "missing ticket" }]);
+
+  const malformed = parseWaivers("{ not json");
+  assert.deepEqual(malformed.waivers, []);
+  assert.match(malformed.refusals[0].why, /not valid JSON/);
+
+  const noArray = parseWaivers(JSON.stringify({ waiver: [] }));
+  assert.match(noArray.refusals[0].why, /no waivers\[\] array/);
+
+  const badTicket = parseWaivers(JSON.stringify({ waivers: [{ step: "suite", reason: "r", ticket: "612", expiry: "2099-01-01" }] }));
+  assert.match(badTicket.refusals[0].why, /not a positive integer/);
+
+  const good = parseWaivers(JSON.stringify({ waivers: [{ step: "suite", reason: "r", ticket: 612, expiry: "2099-01-01" }] }));
+  assert.equal(good.refusals.length, 0);
+  assert.equal(good.waivers.length, 1);
+});
+
+test("#602 a waiver excusing a host failure is itself a refusal — waivers are container-only", () => {
+  const hostCensus = { suite: { outcome: "fail", install: null }, deps: { outcome: "pass", install: null } };
+  const { waivers, refusals } = probeHostWaiverRefusals(
+    [{ index: 0, step: "suite", reason: "r", ticket: 1, expiry: "2099-01-01" }, { index: 1, step: "deps", reason: "r", ticket: 2, expiry: "2099-01-01" }],
+    hostCensus,
+  );
+  assert.deepEqual(waivers, [{ index: 1, step: "deps", reason: "r", ticket: 2, expiry: "2099-01-01" }], "the host-passing step's waiver stands");
+  assert.deepEqual(refusals, [{ index: 0, step: "suite", why: "excuses a host failure (host census: fail) — waivers are container-only" }]);
+});
+
+test("#602 the differential classifies the four buckets, and the probe verdict consumes waivers by step", () => {
+  const hostCensus = {
+    deps: { outcome: "pass", install: null },
+    comments: { outcome: "fail", install: null },
+    secrets: { outcome: "pass", install: null },
+    workflows: { outcome: "pass", install: null },
+  };
+  const containerCensus = {
+    deps: { outcome: "pass", install: null },
+    comments: { outcome: "pass", install: null },
+    secrets: { outcome: "fail", install: null },
+    suite: { outcome: "fail", install: null },
+  };
+  const diff = probeDifferential(hostCensus, containerCensus);
+  assert.deepEqual(
+    diff.map((d) => `${d.step}:${d.bucket}`),
+    ["comments:host-only", "deps:pass-both", "secrets:container-only", "suite:container-only", "workflows:pass-both"],
+    "only-container / only-host / both / passing-both are the four readings; a step neither census covers reads not-run on both sides and passes the differential",
+  );
+
+  const allPass = {
+    deps: { outcome: "pass", install: null },
+    comments: { outcome: "pass", install: null },
+    secrets: { outcome: "pass", install: null },
+    suite: { outcome: "pass", install: null },
+  };
+  const green = probeVerdict({ classification: { verdict: "green", kind: null, parsed: { census: allPass } }, waivers: [] });
+  assert.equal(green.verdict, "green", "a green classification over an all-pass census stays green");
+
+  const strictRed = probeVerdict({ classification: { verdict: "green", kind: null, parsed: { census: containerCensus } }, waivers: [] });
+  assert.equal(strictRed.verdict, "red", "a status-0 classification whose census still records failures is red — the probe's floor is the census, not the exit code");
+
+  const waived = probeVerdict({
+    classification: { verdict: "red-capability", kind: "capability", step: "secrets", parsed: { census: containerCensus } },
+    waivers: [{ index: 0, step: "secrets", reason: "r", ticket: 5, expiry: "2099-01-01" }],
+  });
+  assert.equal(waived.verdict, "green-modulo-waivers", "a waivered capability failure is excused");
+  assert.deepEqual(waived.consumed.map((w) => w.step), ["secrets"]);
+
+  const partiallyWaived = probeVerdict({
+    classification: { verdict: "red-suite", kind: "suite", parsed: { census: containerCensus } },
+    waivers: [{ index: 0, step: "suite", reason: "r", ticket: 5, expiry: "2099-01-01" }],
+  });
+  assert.equal(partiallyWaived.verdict, "red", "one unwaivered failure is red even with another step waived");
+  assert.deepEqual(partiallyWaived.unwaivered.map((f) => f.step), ["secrets"]);
+  assert.deepEqual(partiallyWaived.consumed.map((w) => w.step), ["suite"]);
+
+  const unknown = probeVerdict({ classification: { verdict: "unknown", kind: "unknown", note: "killed at the bound", parsed: { census: {} } }, waivers: [] });
+  assert.equal(unknown.verdict, "unknown");
+
+  const blank = probeVerdict({ classification: { verdict: "green", kind: null, parsed: { census: {} } }, waivers: [] });
+  assert.equal(blank.verdict, "green", "a status-0 run whose census is empty is the caller's classify step's problem, not the verdict's");
+});
+
+test("#602 the default probe gate is the whole-tree gate's executor form bounded by AFK_PROBE_TIMEOUT_SECS", () => {
+  const gate = defaultProbeGate({});
+  assert.deepEqual(gate.argv, ["npm", "run", "verify", "--", "--all", "--strict"]);
+  assert.equal(gate.timeoutSecs, 1800, "the container run is bounded slower than the host's 600s default");
+  const tuned = defaultProbeGate({ AFK_PROBE_TIMEOUT_SECS: "2400" });
+  assert.equal(tuned.timeoutSecs, 2400);
+  const bad = defaultProbeGate({ AFK_PROBE_TIMEOUT_SECS: "gibberish" });
+  assert.equal(bad.timeoutSecs, 1800, "an unparsable bound falls back");
 });

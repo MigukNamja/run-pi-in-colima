@@ -205,6 +205,15 @@ test("#421 runQueue: the resolved value is exactly {exitCode, summary, stopReaso
     const r = await runQueue({
       repoRoot: h.dir,
       baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 },
+      probeSandbox: async () => ({
+        exec: async (command, { onLine } = {}) => {
+          if (onLine) {
+            for (const line of ["== deps", "   PASS deps", "== suite", "   PASS suite", "contract group: PASS — 2 cross-domain pins"]) onLine(line);
+          }
+          return { stdout: "", stderr: "", exitCode: 0 };
+        },
+        close: async () => ({}),
+      }),
       run: async () => {
         throw new Error("an empty queue must stop before any session runs");
       },

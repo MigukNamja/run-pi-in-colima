@@ -1,6 +1,6 @@
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
@@ -26,6 +26,13 @@ const BASELINE_STEP_HEADER = /^== ([a-z-]+)[ \t]*$/;
 const BASELINE_VERDICT_LINE = /^[ \t]*(PASS|FAIL|SKIP)[ \t]+(\S+)(?:[ \t]+—[ \t]*(.*))?[ \t]*$/;
 const BASELINE_CONTRACT_LINE = /^[ \t]*contract group:[ \t]*(PASS|FAIL)[ \t]+—/;
 const CANNOT_RUN_LINE = /the step cannot run here:[ \t]*(install .*)$/;
+const PROBE_RECORD = "container-probe.json";
+const PROBE_ARTIFACT = "probe.md";
+const PROBE_WAIVER_FILE = "probe-waivers.json";
+const PROBE_BOUND_FALLBACK_SECS = 1800;
+const PROBE_BRANCH_PREFIX = "afk/probe-";
+const PROBE_HOST_QUALIFIER = "@host-macos";
+const PROBE_CONTAINER_QUALIFIER = "@container-linux";
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
 
@@ -1402,9 +1409,324 @@ async function runHostBaseline({ root, gate, gh, now, errOut }) {
   if (overTarget) await handleBaselineOverrun({ path: overrunPath, gh, record, targetSecs, errOut });
   if (last.verdict === "green") {
     for (const a of attempts) rmSync(join(root, a.log), { force: true });
-    return { refusal: null };
+    return { refusal: null, record };
   }
-  return baselineRefusal({ last, failing, sha, attempts, retried });
+  return { ...baselineRefusal({ last, failing, sha, attempts, retried }), record };
+}
+
+export function defaultProbeGate(env = process.env) {
+  const n = Number.parseInt(env?.AFK_PROBE_TIMEOUT_SECS ?? "", 10);
+  return {
+    argv: ["npm", "run", "verify", "--", "--all", "--strict"],
+    timeoutSecs: Number.isFinite(n) && n > 0 ? n : PROBE_BOUND_FALLBACK_SECS,
+  };
+}
+
+async function defaultProbeSandbox(opts) {
+  const mod = await import("@ai-hero/sandcastle");
+  return mod.createSandbox(opts);
+}
+
+export function parseWaivers(text, { nowMs } = {}) {
+  const today = new Date(typeof nowMs === "number" ? nowMs : Date.now()).toISOString().slice(0, 10);
+  let file;
+  try {
+    file = JSON.parse(String(text));
+  } catch {
+    return { waivers: [], refusals: [{ index: 0, step: null, why: "the waiver file is not valid JSON" }] };
+  }
+  const entries = Array.isArray(file?.waivers) ? file.waivers : null;
+  if (!entries) return { waivers: [], refusals: [{ index: 0, step: null, why: "the waiver file has no waivers[] array" }] };
+  const waivers = [];
+  const refusals = [];
+  for (let i = 0; i < entries.length; i++) {
+    const w = entries[i];
+    const missing = ["step", "reason", "ticket", "expiry"].filter((f) => w?.[f] === undefined || w?.[f] === null || w?.[f] === "");
+    if (missing.length > 0) {
+      refusals.push({ index: i, step: typeof w?.step === "string" && w.step ? w.step : null, why: `missing ${missing.join(", ")}` });
+      continue;
+    }
+    if (!Number.isInteger(w.ticket) || w.ticket <= 0) {
+      refusals.push({ index: i, step: w.step, why: `ticket ${JSON.stringify(w.ticket)} is not a positive integer` });
+      continue;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(w.expiry)) {
+      refusals.push({ index: i, step: w.step, why: `expiry ${JSON.stringify(w.expiry)} is not a YYYY-MM-DD date` });
+      continue;
+    }
+    if (w.expiry < today) {
+      refusals.push({ index: i, step: w.step, why: `expired ${w.expiry} (today ${today})` });
+      continue;
+    }
+    waivers.push({ index: i, step: String(w.step), reason: String(w.reason), ticket: w.ticket, expiry: w.expiry });
+  }
+  return { waivers, refusals };
+}
+
+function waiverFileText(root) {
+  try {
+    return readFileSync(join(root, PROBE_WAIVER_FILE), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+export function probeHostWaiverRefusals(waivers, hostCensus) {
+  const kept = [];
+  const refusals = [];
+  for (const w of waivers) {
+    const host = hostCensus?.[w.step]?.outcome;
+    if (host === "fail" || host === "capability") {
+      refusals.push({ index: w.index, step: w.step, why: `excuses a host failure (host census: ${host}) — waivers are container-only` });
+      continue;
+    }
+    kept.push(w);
+  }
+  return { waivers: kept, refusals };
+}
+
+export function probeDifferential(hostCensus, containerCensus) {
+  const steps = [...new Set([...Object.keys(hostCensus ?? {}), ...Object.keys(containerCensus ?? {})])].sort();
+  return steps.map((step) => {
+    const host = hostCensus?.[step]?.outcome ?? "not-run";
+    const container = containerCensus?.[step]?.outcome ?? "not-run";
+    const hf = host === "fail" || host === "capability";
+    const cf = container === "fail" || container === "capability";
+    const bucket = hf && cf ? "both" : cf ? "container-only" : hf ? "host-only" : "pass-both";
+    return { step, host, container, bucket };
+  });
+}
+
+function classifyProbeAttempt(a) {
+  const cls = classifyBaselineAttempt(a);
+  if (cls.verdict === "green" && Object.keys(cls.parsed?.census ?? {}).length === 0) {
+    return { ...cls, verdict: "unknown", kind: "unknown", note: "no step output captured" };
+  }
+  return cls;
+}
+
+function misconfiguredProbeVerdict(gate) {
+  if (Array.isArray(gate?.argv) && gate.argv.length > 0 && gate.timeoutSecs > 0) return null;
+  return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, note: "misconfigured probe gate", parsed: { census: {} } };
+}
+
+export function probeVerdict({ classification, waivers }) {
+  if (classification.verdict === "unknown" || !classification.parsed) {
+    return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
+  }
+  const census = classification.parsed.census ?? {};
+  let failing = Object.entries(census)
+    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+    .map(([step, v]) => ({ step, outcome: v.outcome, install: v.install ?? null }));
+  if (classification.verdict !== "green" && failing.length === 0) {
+    failing = [
+      {
+        step: classification.step ?? classification.domain ?? "suite",
+        outcome: classification.kind === "capability" ? "capability" : "fail",
+        install: classification.install ?? null,
+      },
+    ];
+  }
+  const consumed = [];
+  const unwaivered = [];
+  const pool = [...(waivers ?? [])];
+  for (const f of failing) {
+    const idx = pool.findIndex((w) => w.step === f.step);
+    if (idx >= 0) {
+      consumed.push({ ...pool[idx], outcome: f.outcome });
+      pool.splice(idx, 1);
+    } else {
+      unwaivered.push(f);
+    }
+  }
+  if (unwaivered.length > 0) return { verdict: "red", consumed, unwaivered, failing };
+  return { verdict: consumed.length > 0 ? "green-modulo-waivers" : "green", consumed, unwaivered, failing };
+}
+
+async function probeExecBounded({ sandbox, argv, timeoutSecs, logPath }) {
+  const command = ["CI=true", ...argv].join(" ") + " 2>&1";
+  const started = Date.now();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    sandbox.close().catch(() => {});
+  }, timeoutSecs * 1000);
+  try {
+    const r = await sandbox.exec(command, {
+      onLine: (line) => {
+        try {
+          appendFileSync(logPath, `${line}\n`);
+        } catch {}
+      },
+    });
+    return { status: r.exitCode, timedOut, error: null, durationSecs: Math.round((Date.now() - started) / 1000) };
+  } catch (e) {
+    return { status: -1, timedOut, error: e?.message ?? String(e), durationSecs: Math.round((Date.now() - started) / 1000) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probeTeardown({ handle, branch, root }) {
+  try {
+    if (handle) await handle.close();
+  } catch {}
+  if (branch && gitOut(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], root)) gitOut(["branch", "-D", branch], root);
+}
+
+function probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note }) {
+  const head = `==> AFK probe: ${String(sha).slice(0, 12)} · ${verdict} · ${durationSecs}s`;
+  if (verdict === "green") return head;
+  if (verdict === "green-modulo-waivers") return `${head} · waived: ${consumed.map((w) => w.step).join(", ")}`;
+  if (verdict === "red") return `${head} · failed: ${unwaivered.map((f) => f.step).join(", ") || "suite"}`;
+  return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
+}
+
+function probeArtifact({ sha, record }) {
+  const b = record.baseline;
+  const lines = [];
+  lines.push(`# AFK container probe — ${String(sha).slice(0, 12)}`);
+  lines.push("");
+  lines.push(`verdict: \`${record.verdict}${PROBE_CONTAINER_QUALIFIER}\``);
+  lines.push(
+    b
+      ? `host baseline: \`${b.verdict}${PROBE_HOST_QUALIFIER}\` in ${b.durationSecs}s — record \`${b.record}\``
+      : `host baseline: unavailable`,
+  );
+  lines.push(`container probe: ${record.durationSecs}s (bound ${record.boundSecs}s, ${record.attempts.length} attempt${record.attempts.length === 1 ? "" : "s"})`);
+  lines.push("");
+  lines.push(`## Differential — host${PROBE_HOST_QUALIFIER} vs container${PROBE_CONTAINER_QUALIFIER}, per step`);
+  lines.push("");
+  lines.push("| step | host | container | reading |");
+  lines.push("|---|---|---|---|");
+  for (const d of record.differential) lines.push(`| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`);
+  lines.push("");
+  lines.push("## Waivers consumed");
+  lines.push("");
+  if (record.waivers.consumed.length === 0) lines.push("none — the probe's green is waiver-free");
+  for (const w of record.waivers.consumed) lines.push(`- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+  lines.push("");
+  lines.push("## Waiver refusals (read-time)");
+  lines.push("");
+  if (record.waivers.refusals.length === 0) lines.push("none");
+  for (const r of record.waivers.refusals) lines.push(`- entry ${r.index}${r.step ? ` (\`${r.step}\`)` : ""}: ${r.why} — refused waivers are not honored; the step's failure counts`);
+  lines.push("");
+  if (record.failing.length > 0) lines.push(`unwaivered failures: ${record.failing.map((f) => f.step).join(", ")}`);
+  lines.push(`raw transcripts: ${record.logs.length > 0 ? record.logs.join(", ") : "(none kept)"}`);
+  lines.push("");
+  return lines.join("\n");
+}
+
+function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried }) {
+  const containerOnly = unwaivered.filter((f) => differential.find((d) => d.step === f.step)?.bucket === "container-only").map((f) => f.step);
+  const detail =
+    verdict === "red"
+      ? `${unwaivered
+          .map((f) => (f.outcome === "capability" ? `${f.step} cannot run here: ${f.install ?? "unparsed"}` : f.step))
+          .join(", ") || "suite"}${containerOnly.length > 0 ? ` (container-only: ${containerOnly.join(", ")})` : ""}`
+      : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed, crashed or lost"})`;
+  return {
+    refusal: {
+      kind: last.kind ?? "unknown",
+      detail: `container probe ${verdict} at ${String(sha).slice(0, 12)}: ${detail} — captured output: ${attempts.at(-1)?.log ?? "(none)"}; record: .sandcastle/${PROBE_RECORD}; artifact: .sandcastle/outbox/${PROBE_ARTIFACT}`,
+    },
+    stopReason: `container probe ${verdict === "unknown" ? "unknown — treated as red" : "red"} — no ticket session starts until the repair path has run`,
+  };
+}
+
+async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir }) {
+  const recordPath = join(root, ".sandcastle", PROBE_RECORD);
+  const artifactPath = join(outboxDir, PROBE_ARTIFACT);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(outboxDir, { recursive: true });
+  const sha = gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  const misconfigured = misconfiguredProbeVerdict(gate);
+  const waiverRead = (() => {
+    const text = waiverFileText(root);
+    return text === null ? { waivers: [], refusals: [] } : parseWaivers(text, { nowMs: now() });
+  })();
+  const hostCensus = baseline?.record?.census ?? {};
+  const { waivers, refusals } = probeHostWaiverRefusals(waiverRead.waivers, hostCensus);
+  const allRefusals = [...waiverRead.refusals, ...refusals];
+  if (allRefusals.length > 0) {
+    errOut.write(`AFK queue: the waiver file refused ${allRefusals.length} entr${allRefusals.length === 1 ? "y" : "ies"}: ${allRefusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")} — refused waivers are not honored; the steps' failures count.\n`);
+  }
+  const attempts = [];
+  let last = misconfigured;
+  let handle = null;
+  let branch = null;
+  if (!misconfigured) {
+    try {
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        branch = `${PROBE_BRANCH_PREFIX}${stamp}-a${attempt}`;
+        const log = join(".sandcastle", "logs", `probe-${stamp}-a${attempt}.log`);
+        const logPath = join(root, log);
+        const startedAt = new Date(now()).toISOString();
+        const startedMs = now();
+        let a = null;
+        try {
+          handle = await createSandbox({ branch, baseBranch: sha, cwd: root, sandbox, hooks });
+        } catch (e) {
+          handle = null;
+          a = { status: -1, timedOut: false, error: `the probe sandbox could not start: ${e?.message ?? e}`, output: "" };
+        }
+        if (handle) {
+          a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
+        }
+        a.output = (() => {
+          try {
+            return readFileSync(logPath, "utf8");
+          } catch {
+            return "";
+          }
+        })();
+        a.log = log;
+        a.startedAt = startedAt;
+        a.finishedAt = new Date(now()).toISOString();
+        a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
+        const cls = classifyProbeAttempt(a);
+        attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log });
+        last = { ...cls, durationSecs: a.durationSecs };
+        if (cls.verdict !== "unknown" || attempt === 2) break;
+        errOut.write(`AFK queue: the container probe could not produce a verdict (unknown: ${cls.note ?? "no cause named"}) — retrying once.\n`);
+        await probeTeardown({ handle, branch, root });
+        handle = null;
+        branch = null;
+      }
+    } finally {
+      await probeTeardown({ handle, branch, root });
+    }
+  }
+  const { verdict, consumed, unwaivered } = probeVerdict({ classification: last, waivers });
+  const census = last?.parsed?.census ?? {};
+  const differential = probeDifferential(hostCensus, census);
+  const retried = attempts.length > 1;
+  const durationSecs = last?.durationSecs ?? 0;
+  const record = {
+    ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
+    sha,
+    verdict,
+    durationSecs,
+    boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS,
+    attempts,
+    census,
+    hostCensus,
+    differential,
+    waivers: { available: waivers.length, consumed, refusals: allRefusals },
+    failing: unwaivered,
+    baseline: baseline?.record
+      ? { verdict: baseline.record.verdict, durationSecs: baseline.record.durationSecs, record: `.sandcastle/${BASELINE_RECORD}` }
+      : null,
+    logs: attempts.map((a) => a.log),
+  };
+  writeRecordFile(recordPath, record);
+  writeFileSync(artifactPath, probeArtifact({ sha, record }));
+  errOut.write(
+    `${probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note: last?.note })}\n`,
+  );
+  if (verdict === "green" || verdict === "green-modulo-waivers") return { refusal: null, record };
+  return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried });
 }
 
 export async function runQueue({
@@ -1430,6 +1752,8 @@ export async function runQueue({
   shapeGate = null,
   deepGate = null,
   baselineGate = null,
+  probeGate = null,
+  probeSandbox = null,
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
@@ -1463,8 +1787,9 @@ export async function runQueue({
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
 
+  let baseline = null;
   try {
-    const baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
+    baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
     if (baseline.refusal) {
       state.lastRefusal = baseline.refusal;
       return stop(baseline.stopReason, 1);
@@ -1473,6 +1798,28 @@ export async function runQueue({
     errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
     state.lastRefusal = { kind: "unknown", detail: `host baseline phase crashed: ${e?.message ?? e}` };
     return stop("host baseline crashed — no ticket session starts", 1);
+  }
+
+  try {
+    const probe = await runContainerProbe({
+      root,
+      sandbox,
+      hooks,
+      gate: probeGate ?? defaultProbeGate(process.env),
+      createSandbox: probeSandbox ?? defaultProbeSandbox,
+      baseline,
+      now,
+      errOut,
+      outboxDir,
+    });
+    if (probe.refusal) {
+      state.lastRefusal = probe.refusal;
+      return stop(probe.stopReason, 1);
+    }
+  } catch (e) {
+    errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `container probe phase crashed: ${e?.message ?? e}` };
+    return stop("container probe crashed — no ticket session starts", 1);
   }
 
   const promptTemplate = templateBody(root, promptFileFallback);

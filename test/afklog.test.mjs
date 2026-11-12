@@ -343,7 +343,7 @@ function decorateConsole(input, opts = {}) {
   return decorate(input, { ...opts, console: true });
 }
 
-test("#263 console mode admits exactly the four signals' producer renders (both check glyphs), plus #601's launch-end baseline line", () => {
+test("#263 console mode admits exactly the four signals' producer renders (both check glyphs), plus #601's launch-end baseline line and #602's probe line", () => {
   const input =
     banner("▶ ISSUE #186 : the console shows four signals") +
     banner("✓ ISSUE #186 : the console shows four signals") +
@@ -355,7 +355,9 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "==> The AFK run's sync is testing the merged tree before landing — afk/staging is ahead of main and the merge is not a fast-forward; dependency install + the suite run in a throwaway worktree, up to 600s each, output captured (silence here is expected).\n" +
     "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch.\n" +
     "==> AFK baseline: 1abe75a12345 · green · 213s\n" +
-    "==> AFK baseline: 1abe75a12345 · red-suite · 240s · failed: vito/back-end\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
+    "==> AFK baseline: 1abe75a12345 · red-suite · 240s · failed: vito/back-end\n" +
+    "==> AFK probe: 1abe75a12345 · green · 412s\n" +
+    "==> AFK probe: 1abe75a12345 · red · 88s · failed: suite\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n";
   assert.equal(decorateConsole(input),
     "▶ ISSUE #186 : the console shows four signals\n" +
@@ -368,7 +370,9 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "==> The AFK run's sync is testing the merged tree before landing — afk/staging is ahead of main and the merge is not a fast-forward; dependency install + the suite run in a throwaway worktree, up to 600s each, output captured (silence here is expected).\n" +
     "==> The AFK run's automatic sync back onto main failed — your work is safe on the preserved branch.\n" +
     "==> AFK baseline: 1abe75a12345 · green · 213s\n" +
-    "==> AFK baseline: 1abe75a12345 · red-suite · 240s · failed: vito/back-end\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
+    "==> AFK baseline: 1abe75a12345 · red-suite · 240s · failed: vito/back-end\n" +
+    "==> AFK probe: 1abe75a12345 · green · 412s\n" +
+    "==> AFK probe: 1abe75a12345 · red · 88s · failed: suite\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n",
     "admission strips the banner rules/blanks — the pentad's payload line alone reaches the console");
 });
@@ -385,6 +389,7 @@ test("#263 console mode drops the pinned firehose: the whole drop set, banner-wr
     "==> AFK run starting (image sandcastle:afk) — human log: .sandcastle/logs/afk.log\n" +
     "==> AFK baseline took 341s — over the 300s target\n" +
     "==> AFK baseline near-miss, no colon-suffix\n" +
+    "==> AFK probe near-miss, no colon-suffix\n" +
     "WARNING: AFK run exited 1 — human log: .sandcastle/logs/afk.log\n" +
     "    Step 1 — run the merge yourself; this time git prints WHY it failed:\n" +
     "    Preserved branch: afk/staging\n" +
