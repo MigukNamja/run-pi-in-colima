@@ -1,0 +1,122 @@
+# The verification design for an AFK invocation — the P0→P4 picture (#596, #598)
+
+**Status:** the design of record for the overnight-run verification epic (#596). The accepted
+decisions live in [ADR-0052](../adr/0052-the-launchers-verification-shape.md), which amends
+[ADR-0014 §1](../adr/0014-gated-non-ff-reconcile-merge.md) (rebase joins as the boundary's third
+landing path), [ADR-0043](../adr/0043-verification-is-a-four-rung-ladder.md) (rung 3's two
+executors are named `system-min` and `system-full`) and [ADR-0049 row
+8](../adr/0049-the-shared-node-modules-carries-every-platform.md) (the image build is a second
+writer, scoped to the container's own `vito/front-end/node_modules`). This note carries what an
+ADR's Decision section cannot: the whole P0→P4 picture, the vocabulary, and the decisions table
+with the reason that settled each decision. Tickets in this epic cite this file instead of
+restating it.
+
+## The problem the design answers
+
+An overnight invocation (`bin/afk.sh` driving the queue loop, `AFK_MAX_MINUTES` default 720)
+spends hours producing work whose verification is asymmetric today. The landing end is the
+best-gated path in the repo — the shape gate (⓪, ADR-0042), the whole-tree gate (⓪′/③, ADR-0045)
+and the deep gate (③′, ADR-0046) all refuse a landing — but the launch end proves only the host:
+docker, the credential-proxy store, the image build and its smoke battery, the single-flight lock
+(ADR-0044's scope boundary). Nothing verifies the environment the sessions will run in before the
+first session starts, so a broken sandbox surfaces at that session's first suite run — or at dawn,
+when the boundary refuses the batch the run spent the night producing. And when main moves
+mid-run, the boundary's only landing path is a merge commit per landing — the gated reconcile
+merge — for what is usually a clean, conflict-free divergence.
+
+The design makes the invocation's verification symmetric at its two ends and cheaper in its
+routine case:
+
+- **Both ends run the landing form** — one executor at each end, each verdict platform-qualified;
+- **The launch end gains a container probe** with named verdicts and container-only waivers, so a
+  broken run fails in its first minutes instead of at dawn;
+- **The landing end gains rebase-before-reconcile**, so a moved main costs a linear fast-forward
+  when the rebase is clean and the proven reconcile machinery when it is not.
+
+## The P0→P4 picture
+
+One invocation meets five verification phases, ordered by when the run meets them. P0/P1 run once,
+at the launch end; P2 runs per ticket; P3/P4 run once per landing — and the boundary syncs after
+every session, so a multi-ticket invocation pays P3/P4 per ticket, exactly as it does today.
+
+| Phase | End | When | What runs | Verdict and consequence | State |
+|---|---|---|---|---|---|
+| **P0 — launch preflight** | host | once, before the container exists | `bin/afk.sh`'s preflight: docker + the credential-proxy store (the key gate's module), build-if-needed + the image smoke battery; then `startupGuard`'s git preflight + the single-flight lock | refuses the launch — judges the host, not a diff (ADR-0044's scope boundary) | exists today |
+| **P1 — container probe** | container | once, after the sandbox exists, before the first session | **`system-full`** inside the container — the landing battery, whose `deps` step is the one provisioning definition; platform-qualified; container-only waivers read | `green` / `green-modulo-waivers` / `red` / `unknown`; an `unknown` gets one retry and a second `unknown` is `red`; a `red` ends the invocation before the first session, with the captured output as evidence | **new — this epic** |
+| **P2 — session verification** | container | per ticket, inside the session | rung 2: the touched domains' suites plus the always-run cross-domain contract group (`node .github/scripts/domains.mjs run --base main`); after committing, the shape-gate re-run duty (ADR-0042's session-contract layer) | the session keeps committing fixes until green and records the verdict in the outbox note; the boundary re-judges everything at P3 | exists today (the session contract) |
+| **P3 — landing-candidate test** | host | per landing, before any ref moves | the boundary's gates over the **landing candidate** — the tree that would publish: the staging tip (fast-forward path), the rebased tree (rebase path), the materialized merged tree (reconcile path). Shape ⓪; whole-tree ⓪′/③ (**`system-full`**, never waived); deep ③′ at the ticket threshold | a red refuses the landing — refusal kinds `shape` / `suite` / `deep` into the merge-blocked machinery, nothing published | exists today (ADR-0042/0045/0046); this epic adds the rebased tree as one more candidate shape |
+| **P4 — the landing** | host | per landing, after P3 is green | publish: fast-forward (routine), **rebase-then-fast-forward** (main moved, the rebase clean), or the gated reconcile merge (the fallback — ADR-0014's four gates); `onLanded` fires once; the staging branch is deleted only after the merge lands (#162) | main never moves for an unverified tree; every refusal leaves the tree exactly as the preflight found it | exists today; this epic adds the rebase path |
+
+Both ends run the landing form: P1 runs `system-full` in the container (waivers allowed), P3 runs
+`system-full` on the host (never waivable). The platform qualifier keeps the two verdicts from
+being confused — the probe's green is launch evidence about the container, the boundary's green is
+landing evidence about the host, and neither substitutes for the other.
+
+## The vocabulary
+
+**`system-min`** — the [system](../../GLOSSARY.md) rung's minimal executor: `npm test`, the whole
+tree's offline suite, nothing else (ADR-0043 rung 3, named by ADR-0052). The cheapest whole-tree
+claim a run can make — the form a residual repair proves (the absorb/repair path's "suite green"),
+and the whole-tree check a session runs when the mirror's gates are out of its scope. It is **not**
+the landing form and **not** a whole verification: no mirror gate runs inside it, so a green
+`system-min` alone never authorizes a landing, a publish or a probe verdict.
+
+**`system-full`** — the system rung's landing-form executor: `CI=true npm run verify -- --all
+--strict` — every domain's suite plus the mirror's gates, a tool that cannot run failing its step
+(ADR-0045's executor verbatim, ADR-0047's strictness). The one form both ends run. It is **not**
+the working-edit form (an edit under development pays rung 2) and **not** waivable on the host —
+the only waivers in the design are container-only, read by the P1 probe and never by P3/P4.
+
+**The platform qualifier** — every verification verdict carries the runtime that earned it:
+`@host` (the launcher host) or `@container` (the AFK sandbox), written `green@container`. A
+verification claim without its qualifier is incomplete. No verdict transfers across the qualifier:
+the same executor on a different runtime is a different check — the macOS host and the linux
+container disagree about GNU and BSD, the divergence ADR-0033's macOS job exists to catch — so
+`green@container` never implies `green@host`, and only the host's verdict lands anything.
+
+**The probe verdicts** — the P1 probe answers in exactly four words:
+
+- `green` — every step the executor ran passed; no waiver consumed.
+- `green-modulo-waivers` — every step passed except steps an unexpired waiver excuses; the verdict
+  names the waivers it consumed.
+- `red` — a step failed that no unexpired waiver excuses; the invocation ends before the first
+  session.
+- `unknown` — the probe could not produce a verdict (a harness failure: a timeout, a crash, a lost
+  capture); never read as a pass — **one retry**, and a second `unknown` is `red` (any other retry verdict stands).
+
+**Waivers and the computed floor** — a waiver excuses one named step of the container probe, and
+carries three fields: the **reason** (what cannot run there, and why), the **ticket** (the issue
+that owns the debt), and the **expiry** (a date; an expired waiver is not a waiver — the step's
+failure counts). Waivers are **container-only**: the host's P3/P4 never read one. The probe's
+**floor is computed, not hardcoded**: at probe time, the floor is the executor's own step set minus
+the steps unexpired waivers excuse. A hardcoded list would drift the moment the mirror's step set
+changes — a gate joins, the probe never runs it, and the launch end greens what the landing end
+refuses — while computing the floor from the executor keeps the probe's floor equal to the
+landing's floor by construction, minus named waivers.
+
+## The settled decisions — and the reason that settled each
+
+| # | Decision | The reason that settled it |
+|---|---|---|
+| 1 | Both ends run the landing form (`system-full`): P1 in the container, P3 on the host. | One executor, one floor. Two verification vocabularies would drift apart in exactly the way the gates inventory exists to prevent (ADR-0034); the probe's job is to predict the landing verdict, and a weaker probe lets the run spend the night producing work the boundary refuses anyway. |
+| 2 | Every verdict carries the platform qualifier (`@host` / `@container`). | The same commands verify different things on different runtimes — the GNU-vs-BSD lesson behind ADR-0033's macOS job. A container green is launch evidence, a host green is landing evidence; transferring either is the false-confidence case the design exists to kill. |
+| 3 | The probe runs once per invocation, after the sandbox exists, before the first session. | The run's cheapest failure is its first minutes: the invocation's budget is hours (default 720), and an environment red at minute two must not be discovered by session one or at the boundary at dawn. Per-session re-runs would double the whole-tree cost per ticket for an environment that does not change between sessions. |
+| 4 | The probe answers in four verdicts: `green`, `green-modulo-waivers`, `red`, `unknown`. | A binary verdict conflates "a check failed" with "the harness failed" — the launcher acts differently on each — and a waiver-covered pass must be visible as such, or waivers become silent skips (the #191 lesson: a verdict names what actually happened). |
+| 5 | `unknown` → one retry → a second `unknown` is `red` (any other retry verdict stands). | `unknown` is usually transient (a startup race, a lost capture); one bounded retry separates flake from breakage. A retry ladder hides a systemic red — an environment that cannot answer twice will not answer for the sessions either — and burns the budget the probe exists to protect. |
+| 6 | Waivers are container-only; the host end never reads one. | A waiver on the landing path would be a sanctioned skip exactly where no human is reading — ADR-0047 ruled that outcome a failure at a gate. The waiver exists to excuse what the container legitimately cannot run (today's expected set: `workflows` — actionlint is not baked into the AFK image; the implementing ticket confirms the set against the image), never what the host must prove before publishing. |
+| 7 | Each waiver carries reason + ticket + expiry. | A waiver without a reason is a silent skip; without a ticket it has no owner; without an expiry it is permanent debt posing as temporary. The expiry forces the debt back into view: an expired waiver turns the step's failure back into a `red`. |
+| 8 | The probe's floor is computed: the executor's step set minus unexpired waivers, at probe time. | The mirror's step set is pinned to its wiring (ADR-0034) and changes; a hardcoded floor goes stale in exactly the change that matters — a gate joins, the probe never runs it, and the launch end greens what the landing end refuses. Computing the floor makes probe floor = landing floor by construction, minus named waivers. |
+| 9 | P3 tests the landing candidate — the tree that would publish — never "the branch tip" in the abstract. | The landing's evidence must describe what lands. The candidate is the staging tip (fast-forward), the rebased tree (rebase path) or the merged tree (reconcile); base movement invalidates a tested tip — ADR-0045's re-probe rule, unchanged. |
+| 10 | The boundary rebases first: rebase `afk/staging` onto the frozen main tip in a throwaway worktree, test the rebased tree detached, move the branch only on green, then fast-forward main. | The routine moved-main case is a clean divergence; a rebase lands it linearly at fast-forward cost, and the staging branch is host-local (never reaches origin — #267's directive 5), so re-branching it orphans nothing. Moving the branch only after the rebased tree passed keeps ADR-0045's invariant — main never moves for an unverified tree — and `afk/staging` only ever points at work whose landing form passed. |
+| 11 | One rebase attempt, then the gated reconcile merge; stashing, resetting and force-merging stay forbidden. | A conflicting rebase is the case the reconcile's four gates already own (the read-only `merge-tree` pre-check, the suite gate on the merged tree, the hook-active merge) with refusal machinery wired; a rebase retry loop would re-derive that policy a second time. Stash/reset/force-merge touch host state the sync cannot account for — the preflight refuses a dirty tree instead (host-tree hygiene) — and main's published history is never rewritten. |
+
+## What lands with the wiring, and what cites this
+
+This file and [ADR-0052](../adr/0052-the-launchers-verification-shape.md) land the design only: no
+code changes — `bin/afk.sh`, `afk-run/src/afksync.mjs`, `domains.json` and the image are
+untouched. The gates inventory's rows for the probe and the rebase path land with the tickets that
+write their wiring, per ADR-0034's pinned-table rule and ADR-0043's ordering constraint (a
+boundary gate ships before or with the per-ticket change). The vocabulary is pinned where the repo
+pins vocabulary — `test/glossarystructure.test.mjs` gained `system-min` and `system-full` with this
+ticket. Every later ticket in this epic cites this note's picture and decisions table instead of
+restating them.

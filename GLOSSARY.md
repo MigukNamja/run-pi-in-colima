@@ -456,7 +456,15 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="system"></a>
 
-**system** — All [domains](#domain) together: the whole tree, rung 3 of the four-rung ladder (ADR-0043). Its executors are `npm test` (every root-glob suite) and `npm run verify -- --all` — the form a landing runs, because ADR-0033's floor claim for the suite rests on the whole-tree run. The always-run cross-domain contract group is what a domain-scoped run still proves, and every tracked path sits inside this rung's scope. Above it sits only the [host full system test](#host-full-system-test), which adds docker depth, not more of the tree. Source: #547 (ADR-0043).
+**system** — All [domains](#domain) together: the whole tree, rung 3 of the four-rung ladder (ADR-0043). Its two executors are named **[system-min](#system-min)** and **[system-full](#system-full)** (ADR-0052). The always-run cross-domain contract group is what a domain-scoped run still proves, and every tracked path sits inside this rung's scope. Above it sits only the [host full system test](#host-full-system-test), which adds docker depth, not more of the tree. Source: #547 (ADR-0043); the executor names by #598 (ADR-0052).
+
+<a name="system-full"></a>
+
+**system-full** — The [system](#system) rung's landing-form executor: `CI=true npm run verify -- --all --strict` — every domain's suite plus the mirror's gates, a tool that cannot run failing its step (ADR-0043 rung 3; the executor ADR-0045's whole-tree gate runs verbatim). Both ends of an AFK invocation run this one form — the container probe (`@container`, waivers allowed) and the boundary's landing-candidate test (`@host`, never waived) — with each verdict platform-qualified (ADR-0052; the design of record is `docs/architecture/afk-invocation-verification.md`). It is not the working-edit form (an edit under development pays a change-scoped rung-2 run) and it is not waivable on the host — the only waivers in the design are container-only, read by the probe and never by the landing. Source: #598 (ADR-0052).
+
+<a name="system-min"></a>
+
+**system-min** — The [system](#system) rung's minimal executor: `npm test`, the whole tree's offline suite and nothing else (ADR-0043 rung 3). The cheapest whole-tree claim a run can make — the form a residual repair proves (the absorb/repair path's "suite green") and the whole-tree check a session runs when the mirror's gates are out of its scope. It is not the landing form and not a whole verification: no mirror gate runs inside it, so a green **system-min** alone never authorizes a landing, a publish or a container-probe verdict (ADR-0052). Source: #598 (ADR-0052).
 
 <a name="triage-role"></a>
 
