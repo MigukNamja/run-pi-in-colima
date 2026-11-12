@@ -6,7 +6,7 @@
  * the test runner, every test worker and every node subprocess the suite
  * spawns. It refuses non-loopback egress at the call site with
  * ERR_TEST_EGRESS_DENIED (the message names the host and the remedy) and lets
- * loopback (127.0.0.0/8, ::1, localhost) and unix sockets through, because
+ * loopback (127.0.0.1, ::1, localhost) and unix sockets through, because
  * the contract tests dial servers they start themselves. RPI_TEST_EGRESS=1 is
  * the integration-suite opt-out; a subprocess (curl, gh, git) escapes the
  * in-process hook — that boundary is #568's. Pin: test/noegress.test.mjs.
@@ -14,7 +14,7 @@
 
 const CODE = "ERR_TEST_EGRESS_DENIED";
 const REMEDY =
-  "the default test suite denies non-loopback egress at the call site; dial a loopback address (127.0.0.0/8, ::1, localhost) or a unix socket, or set RPI_TEST_EGRESS=1 in a marked integration suite";
+  "the default test suite denies non-loopback egress at the call site; dial a loopback address (127.0.0.1, ::1, localhost) or a unix socket, or set RPI_TEST_EGRESS=1 in a marked integration suite";
 
 function refused(what, where) {
   const err = new Error(`${CODE}: ${what} to ${where} is refused — ${REMEDY}`);
@@ -23,13 +23,11 @@ function refused(what, where) {
 }
 
 function isLoopbackIpv4(h) {
-  const m = h.match(/^(\d{1,3})(?:\.(\d{1,3})){3}$/);
-  return m ? Number(m[1]) === 127 : false;
+  return h === "127.0.0.1";
 }
 
 function isLoopbackIpv6(h) {
-  const mapped = h.match(/^::ffff:(\d{1,3})(?:\.(\d{1,3})){3}$/);
-  if (mapped) return Number(mapped[1]) === 127;
+  if (h.startsWith("::ffff:")) return h.slice(7) === "127.0.0.1";
   return h === "::1" || h === "0:0:0:0:0:0:0:1";
 }
 

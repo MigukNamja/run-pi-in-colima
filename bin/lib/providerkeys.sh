@@ -246,7 +246,7 @@ pk_translate() {
       try { u = new URL(u0); } catch (e) { continue; } // unparseable → verbatim
       const h = u.hostname; // lowercased; IPv6 keeps its brackets
       if (/^169\.254\./.test(h)) { linklocal.push(name + "\t" + u.host); continue; }
-      const loop = h === "localhost" || /^127\./.test(h) || h === "0.0.0.0" || h === "[::1]";
+      const loop = h === "localhost" || h === "127.0.0.1" || h === "0.0.0.0" || h === "[::1]";
       if (!loop) continue;
       // Host-component-only splice: the "scheme://" prefix and everything
       // after the host (port, path, query) stay byte-identical; the port is

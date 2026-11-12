@@ -31,3 +31,7 @@ This ADR is separate from ADR-0002 because copy-all is separately reversible fro
 ## Amendment (2026-11-05, #357): derived key names land in the store, not `.env`
 
 The derived `<PROVIDER>_API_KEY` names (and `GH_TOKEN`) are no longer `.env` names — the credential-proxy store's `provider-keys.env` holds their values (ADR-0020). The derivation, the keyless sentinel, and the report's stale-key note (now "the store still carries a key for a removed provider — reported, left") are unchanged; `.env.example` no longer exists.
+
+## Amendment (2026-11-06, #593): loopback translation recognizes `127.0.0.1`, not the whole block
+
+Clause 4's `127.0.0.0/8` is narrowed to the literal `127.0.0.1`. The wider form promised a translation no host in this repo ever exercised and no test could validate off Linux — the companion egress guard's `127.0.0.7` bind, the only place the block was ever touched, failed on macOS with `EADDRNOTAVAIL` because lo0 carries `127.0.0.1` alone, so the promise cost a red gate and bought nothing. A host file naming another address in the block now passes verbatim, like any other non-loopback host: the container dials its own stack and the server's failure is the one that gets reported. `localhost`, `0.0.0.0` and `[::1]` are unchanged, as is link-local's warn-and-continue.
