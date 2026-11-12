@@ -34,6 +34,9 @@ jobs:
       - name: Install from the lockfile (the runner's own esbuild)
         run: npm ci
 
+      - name: Provision the manifest's declared dependencies (the deps step)
+        run: bash .github/scripts/verify-local.sh --only deps --strict
+
       - name: Install gitleaks (checksum-pinned, shared with secret-scan)
         uses: ./.github/actions/install-gitleaks
 
@@ -45,9 +48,6 @@ jobs:
           # contract between the two steps.
           npm test -- --test-reporter=tap 2>&1 | tee "$RUNNER_TEMP/suite.log"
 
-      # A skip is invisible in a green run, which is exactly how the bite test
-      # went unrun here (#139). The verdict refuses any skip, and refuses a log
-      # it cannot read as the suite's TAP output at all. (The name is quoted
       - name: "No skip: the #119 bite test must run"
         run: bash .github/scripts/suite-log-verdict.sh "$RUNNER_TEMP/suite.log"
 

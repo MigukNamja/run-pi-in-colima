@@ -10,13 +10,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const STEPS = ["comments", "secrets", "workflows", "health", "complexity", "suite"];
+const STEPS = ["deps", "comments", "secrets", "workflows", "health", "complexity", "suite"];
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {
@@ -68,7 +68,7 @@ test("#413: --list names every step the workflows' local mirror runs, in order",
 test("#413: an unknown step is refused with the known list, never silently ignored", () => {
   const r = run(["--only", "nope"]);
   assert.equal(r.status, 2, "an unknown step must be a usage error, not a green run");
-  assert.match(r.out, /unknown step nope \(known: comments secrets workflows health complexity suite\)/);
+  assert.match(r.out, /unknown step nope \(known: deps comments secrets workflows health complexity suite\)/);
   const bare = run(["--only"]);
   assert.equal(bare.status, 2, "--only with no name must be refused");
 });
@@ -111,6 +111,151 @@ test("#413: a missing tool skips loudly with its install line and does not fail 
     const r = run(["--only", "workflows"], { env: { PATH: bin, HOME: home } });
     assert.equal(r.status, 0, `a missing actionlint must not fail the run, got:\n${r.out}`);
     assert.match(r.stdout, /SKIP workflows — install actionlint/);
+    assert.match(r.stdout, /0 passed, 0 failed, 1 skipped/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("#573: the deps step provisions an absent requires path by running its hint, then passes once the path exists", () => {
+  withTempRepo((dir, g, script) => {
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify({
+        version: 1,
+        domains: [
+          {
+            name: "app",
+            paths: ["app.mjs"],
+            suite: [],
+            contracts: [],
+            requires: [{ path: "vendor/tool/node_modules", hint: "mkdir -p vendor/tool/node_modules" }],
+          },
+        ],
+      }),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "declare a dependency");
+    assert.ok(!existsSync(join(dir, "vendor")), "the fixture starts unprovisioned");
+    const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(r.status, 0, `the hint must provision the declared path, got:\n${r.out}`);
+    assert.match(r.stdout, /provisioning vendor\/tool\/node_modules — mkdir -p vendor\/tool\/node_modules/);
+    assert.match(r.stdout, /PASS deps/);
+    assert.ok(existsSync(join(dir, "vendor", "tool", "node_modules")), "the hint must have run in the repo root");
+    const again = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(again.status, 0, again.out);
+    assert.doesNotMatch(again.stdout, /provisioning/, "a present path never re-runs its hint");
+  });
+});
+
+test("#573: a present requires path never runs its hint, and two domains sharing a hint provision once", () => {
+  withTempRepo((dir, g, script) => {
+    const hint = `printf 'ran\\n' >> ${JSON.stringify(join(dir, "marks.txt"))} && mkdir -p vendor/one/node_modules`; 
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify({
+        version: 1,
+        domains: [
+          { name: "one", paths: ["app.mjs"], suite: [], contracts: [], requires: [{ path: "vendor/one/node_modules", hint }] },
+          { name: "two", paths: ["app.mjs"], suite: [], contracts: [], requires: [{ path: "vendor/two/node_modules", hint }] },
+        ],
+      }),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "declare a shared dependency");
+    const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(readFileSync(join(dir, "marks.txt"), "utf8").trim().split("\n"), ["ran"], "the duplicated hint ran once — provisioning is defined exactly once");
+    assert.doesNotMatch(r.stdout, /PASS (one|two)/, "the deps step is the orchestrator's, not the domains runner's");
+  });
+});
+
+test("#573: a hint that fails is a loud skip with the anchored install line, and FAIL deps under --strict", () => {
+  withTempRepo((dir, g, script) => {
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify({
+        version: 1,
+        domains: [
+          {
+            name: "app",
+            paths: ["app.mjs"],
+            suite: [],
+            contracts: [],
+            requires: [{ path: "vendor/tool/node_modules", hint: "sh -c 'echo the-hint-broke >&2; exit 3'" }],
+          },
+        ],
+      }),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "declare a broken dependency");
+    const lax = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(lax.status, 0, `a failed hint must skip loudly, not fail a human's run:\n${lax.out}`);
+    assert.match(lax.stdout, /the-hint-broke/, "the hint's own output is the evidence");
+    assert.match(lax.stdout, /SKIP deps — install sh -c 'echo the-hint-broke >&2; exit 3'/);
+    assert.match(lax.stdout, /0 passed, 0 failed, 1 skipped/);
+    const strict = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(strict.status, 1, "strict must refuse an unprovisionable tree");
+    assert.match(strict.out, /FAIL deps — the step cannot run here: install sh -c 'echo the-hint-broke >&2; exit 3'/);
+    assert.ok(!/SKIP deps/.test(strict.out), "strict never reports the step as skipped");
+    assert.match(strict.out, /0 passed, 1 failed, 0 skipped/);
+  });
+});
+
+test("#573: a hint is bounded by VERIFY_DEPS_TIMEOUT_SECS — a wedged install is killed and the step skips loudly", () => {
+  withTempRepo((dir, g, script) => {
+    writeFileSync(
+      join(dir, "domains.json"),
+      JSON.stringify({
+        version: 1,
+        domains: [
+          {
+            name: "app",
+            paths: ["app.mjs"],
+            suite: [],
+            contracts: [],
+            requires: [{ path: "vendor/tool/node_modules", hint: "sleep 30" }],
+          },
+        ],
+      }),
+    );
+    g("add", "-A");
+    g("commit", "-q", "-m", "declare a wedged dependency");
+    const r = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main", VERIFY_DEPS_TIMEOUT_SECS: "1" } });
+    assert.equal(r.status, 0, `a killed hint must skip loudly, got:\n${r.out}`);
+    assert.match(r.stdout, /provisioning vendor\/tool\/node_modules — exceeded 1s — killed/);
+    assert.match(r.stdout, /SKIP deps — install sleep 30/);
+  });
+});
+
+test("#573: a malformed, hintless, or absent domains.json declares nothing — the deps step passes", () => {
+  withTempRepo((dir, g, script) => {
+    const bare = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(bare.status, 0, bare.out);
+    assert.match(bare.stdout, /PASS deps/);
+    writeFileSync(join(dir, "domains.json"), "{ not json at all");
+    const malformed = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(malformed.status, 0, `a malformed manifest must not throw out of the deps step:\n${malformed.out}`);
+    assert.match(malformed.stdout, /PASS deps/);
+    writeFileSync(join(dir, "domains.json"), JSON.stringify({ version: 1, domains: [{ name: "app", paths: ["app.mjs"], suite: [], contracts: [], requires: [{ path: "vendor/tool/node_modules", hint: "" }, {}] }] }));
+    const hintless = run(["--only", "deps"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(hintless.status, 0, hintless.out);
+    assert.match(hintless.stdout, /PASS deps/);
+  });
+});
+
+test("#573: a missing node skips the deps step loudly with its install line", () => {
+  const home = mkdtempSync(join(tmpdir(), "verifylocal-home-"));
+  const bin = mkdtempSync(join(tmpdir(), "verifylocal-bin-"));
+  try {
+    for (const tool of ["git", "mktemp", "dirname"]) {
+      const found = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+      if (found) symlinkSync(found, join(bin, tool));
+    }
+    const r = run(["--only", "deps"], { env: { PATH: bin, HOME: home } });
+    assert.equal(r.status, 0, `a missing node must not fail the run, got:\n${r.out}`);
+    assert.match(r.stdout, /SKIP deps — install node /);
     assert.match(r.stdout, /0 passed, 0 failed, 1 skipped/);
   } finally {
     rmSync(home, { recursive: true, force: true });

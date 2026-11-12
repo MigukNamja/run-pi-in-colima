@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
-import { classifyMergeFailure, defaultShapeGate, endOfRunSync, manifestRequires, mergeBlockedLabel, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -1170,7 +1170,7 @@ test("#529 reconcileFailedFf: an unexpected throw inside the gated reconcile ref
   }
 });
 
-test("#529 runBounded: a suite log that cannot be reopened for the test run fails the gate — the error is the record, never a silent pass", async () => {
+test("#529 runBounded: a gate log that cannot be reopened for a run phase fails the gate — the error is the record, never a silent pass", async () => {
   const h = movedMainFixture();
   try {
     const tip = h.rev(BRANCH);
@@ -1188,7 +1188,7 @@ test("#529 runBounded: a suite log that cannot be reopened for the test run fail
     assert.match(r.detail, /ELOOP/, "the reopened log path is a self-symlink — the open fails, the gate fails closed");
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
-    assert.match(stderr, /the whole-tree gate's verify run \(CI=true npm run verify -- --all --strict\) failed/);
+    assert.match(stderr, /provisioning the tree's declared dependencies for the whole-tree gate failed \(the mirror's deps step, verify-local\.sh --only deps --strict\)/);
   } finally {
     h.cleanup();
   }
@@ -1822,83 +1822,54 @@ test("#542 a recorded deep pass is reused only while the tested tree and both ti
   }
 });
 
-test("#586 manifestRequires: two domains' duplicate hints collapse to one install command each, in manifest order", () => {
-  const dir = mkdtempSync(join(tmpdir(), "afkrequires-"));
-  try {
-    writeFileSync(
-      join(dir, "domains.json"),
-      JSON.stringify({
-        version: 1,
-        domains: [
-          { name: "vito", requires: [{ hint: "uv tool install repowise==0.60.1" }, { hint: "brew install jq" }] },
-          { name: "herdr", requires: [{ hint: "brew install jq" }, { hint: "uv tool install repowise==0.60.1" }, { hint: "" }, {}] },
-        ],
-      }),
-    );
-    assert.deepEqual(
-      manifestRequires(dir),
-      ["uv tool install repowise==0.60.1", "brew install jq"],
-      "each declared dependency install is handed to the gate once — a duplicated hint must not re-run, and a hintless requires entry contributes nothing",
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("#586 manifestRequires: a malformed, hintless, or absent domains.json yields no hints and never throws", () => {
-  const dir = mkdtempSync(join(tmpdir(), "afkrequires-"));
-  try {
-    writeFileSync(join(dir, "domains.json"), "{ not json at all");
-    assert.deepEqual(manifestRequires(dir), [], "a malformed manifest must not throw out of the whole-tree gate");
-    writeFileSync(join(dir, "domains.json"), JSON.stringify({ version: 1 }));
-    assert.deepEqual(manifestRequires(dir), [], "a manifest with no domains key declares no dependency");
-    rmSync(join(dir, "domains.json"), { force: true });
-    assert.deepEqual(manifestRequires(dir), [], "an absent manifest declares no dependency");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function requiresFixture(hintsByDomain) {
+function requiresFixture(requiresByDomain) {
   const h = fixture();
+  mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
+  copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
   writeFileSync(
     join(h.dir, "domains.json"),
-    JSON.stringify({ version: 1, domains: hintsByDomain.map((requires, i) => ({ name: `d${i}`, requires: requires.map((hint) => ({ hint })) })) }),
+    JSON.stringify({ version: 1, domains: requiresByDomain.map((requires, i) => ({ name: `d${i}`, requires })) }),
   );
-  h.git(["add", "domains.json"]);
+  h.git(["add", "domains.json", ".github/scripts/verify-local.sh"]);
   h.git(["commit", "-q", "-m", "declare dependencies"]);
   return h;
 }
 
-test("#586 the whole-tree gate installs each declared requires hint once, in manifest order, before the suite runs", async () => {
+test("#573 the whole-tree gate's install phase provisions every declared requires path through the mirror's deps step, each hint once, in manifest order", async () => {
   const marksDir = mkdtempSync(join(tmpdir(), "afkmarks-"));
   const marks = join(marksDir, "hints.txt");
-  const h = requiresFixture([[`printf 'one\\n' >> ${marks}`], [`printf 'two\\n' >> ${marks}`, `printf 'one\\n' >> ${marks}`]]);
+  const h = requiresFixture([
+    [
+      { path: "tool-one/node_modules", hint: `mkdir -p tool-one/node_modules && printf 'one\\n' >> ${marks}` },
+      { path: "tool-two/node_modules", hint: `mkdir -p tool-two/node_modules && printf 'two\\n' >> ${marks}` },
+    ],
+    [{ path: "tool-two-again/node_modules", hint: `mkdir -p tool-two/node_modules && printf 'two\\n' >> ${marks}` }],
+  ]);
   try {
     h.commitOn();
-    const gate = { ...syncedSuiteGate, installArgv: ["true"], manifestRequires: true };
+    const gate = { ...syncedSuiteGate, installArgv: ["true"] };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.deepEqual(readFileSync(marks, "utf8").trim().split("\n"), ["one", "two"], "the duplicated hint ran once — a landing installs each declared dependency exactly once");
+    assert.deepEqual(readFileSync(marks, "utf8").trim().split("\n"), ["one", "two"], "the duplicated hint ran once — a landing installs each declared dependency exactly once, via the one deps step");
   } finally {
     h.cleanup();
     rmSync(marksDir, { recursive: true, force: true });
   }
 });
 
-test("#586 a requires hint that fails refuses the landing as a suite refusal, naming the hint — an unprovisioned tree never lands", async () => {
-  const h = requiresFixture([["sh -c 'echo the-hint-broke >&2; exit 3'"]]);
+test("#573 a declared requires hint that fails refuses the landing as a capability refusal carrying the anchored install line — an unprovisioned tree never lands", async () => {
+  const h = requiresFixture([[{ path: "tool/node_modules", hint: "sh -c 'echo the-hint-broke >&2; exit 3'" }]]);
   try {
     const tip = h.rev(BRANCH) ?? h.commitOn();
     const mainBefore = h.rev("main");
-    const gate = { ...syncedSuiteGate, installArgv: ["true"], manifestRequires: true };
+    const gate = { ...syncedSuiteGate, installArgv: ["true"] };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
-    assert.equal(r.kind, "suite", `stderr: ${stderr}`);
-    assert.match(stderr, /provisioning a declared dependency for the whole-tree gate failed \(sh -c 'echo the-hint-broke >&2; exit 3'\)/);
+    assert.equal(r.kind, "capability", `stderr: ${stderr}`);
+    assert.match(stderr, /the whole-tree gate cannot run on this host — install sh -c 'echo the-hint-broke >&2; exit 3'/);
+    assert.match(stderr, /FAIL deps — the step cannot run here: install sh -c 'echo the-hint-broke >&2; exit 3'/, "the anchored line #570's routing parses");
     assert.match(stderr, /the-hint-broke/, "the hint's own output is the evidence");
-    assert.match(stderr, /fail closed/);
-    assert.equal(r.detail, "whole-tree gate dependency install failed: sh -c 'echo the-hint-broke >&2; exit 3'");
+    assert.match(stderr, /fail closed|nothing lands|installing it and re-running/);
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
     assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
   } finally {
@@ -1957,6 +1928,10 @@ test("#586 the reconcile merge refused before it starts by a dirty tracked file:
 
 test("#586 a held index.lock refuses the reconcile merge, git's real output naming the lock — which arm it lands in is git's business", async () => {
   const h = fixture();
+  mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
+  copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
+  h.git(["add", ".github/scripts/verify-local.sh"]);
+  h.git(["commit", "-q", "-m", "ship the mirror"]);
   try {
     const tip = h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");

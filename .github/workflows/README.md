@@ -15,8 +15,8 @@ exactly the commits being pushed, for every committer.
 |---|---|---|
 | `comment-gate.yml` | banned comments on added lines (ADR-0016) | `npm run verify -- --only comments`, and the push gate |
 | `secret-scan.yml` | gitleaks over the branch's commits | `npm run verify -- --only secrets`, and the push gate |
-| `test.yml` | `npm run complexity`, then `npm test` | `npm run verify -- --only complexity` / `--only suite` |
-| `macos.yml` | the suite on macOS — GNU-vs-BSD divergence | **none on Linux**; needs a Mac |
+| `test.yml` | the deps step's provisioning, `npm run complexity`, then `npm test` | `npm run verify -- --only deps` / `--only complexity` / `--only suite` |
+| `macos.yml` | the deps step's provisioning, then the suite on macOS — GNU-vs-BSD divergence | the deps step; the suite: **none on Linux**, needs a Mac |
 | `quality-gate.yml` | repowise health ratchet (ADR-0032) | `npm run verify -- --only health`, and the push gate (advisory when the tool is absent) |
 | `workflow-lint.yml` | actionlint over this directory | `npm run verify -- --only workflows` |
 | `e2e-smoke.yml` | a live end-to-end launch | `npm run verify -- --only suite` covers its offline part |

@@ -126,7 +126,6 @@ export function defaultSuiteGate(env = process.env) {
     gitVersion: null,
     bashVersion: null,
     installArgv: ["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
-    manifestRequires: true,
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 600,
   };
@@ -534,25 +533,6 @@ function probeMergedTree({ root, branch, hostBranch }) {
   return { tree: (mt.stdout || "").split("\n")[0].trim(), refusal: null };
 }
 
-export function manifestRequires(root) {
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(join(root, "domains.json"), "utf8"));
-  } catch {
-    return [];
-  }
-  const seen = new Set();
-  const out = [];
-  for (const d of manifest.domains ?? []) {
-    for (const r of d.requires ?? []) {
-      if (!r.hint || seen.has(r.hint)) continue;
-      seen.add(r.hint);
-      out.push(r.hint);
-    }
-  }
-  return out;
-}
-
 function keepGateLog({ root, wt, logPath, refusal, verifyLog = null }) {
   if (!refusal) return refusal;
   let kept = null;
@@ -606,21 +586,7 @@ function gateStepRefusal({ repair, logPath, detail }) {
   return { kind: "suite", repair, mergeErr: tailOf(logPath), detail };
 }
 
-async function installManifestRequires({ wt, root, gate, logPath }) {
-  for (const hint of manifestRequires(root)) {
-    const prov = await runBounded(wt, ["sh", "-c", hint], gate.timeoutSecs, logPath);
-    if (prov.status === 0) continue;
-    return gateStepRefusal({
-      repair:
-        `provisioning a declared dependency for the whole-tree gate failed (${hint})${prov.timedOut ? ` — killed at the hard ${gate.timeoutSecs}s bound` : ""} — the suite step cannot run without it, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
-      logPath,
-      detail: `whole-tree gate dependency install failed: ${hint}`.trim(),
-    });
-  }
-  return null;
-}
-
-async function installMergedDeps({ wt, root, gate, logPath }) {
+async function installMergedDeps({ wt, gate, logPath }) {
   if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
   const inst = await runBounded(wt, gate.installArgv, gate.timeoutSecs, logPath);
   if (inst.status !== 0) {
@@ -631,8 +597,18 @@ async function installMergedDeps({ wt, root, gate, logPath }) {
       detail: `whole-tree gate install failed: ${inst.error ?? ""}`.trim(),
     });
   }
-  if (!gate.manifestRequires) return null;
-  return installManifestRequires({ wt, root, gate, logPath });
+  const deps = await runBounded(wt, ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"], gate.timeoutSecs, logPath);
+  if (deps.status !== 0) {
+    const gap = hostToolGap(readGateLog(logPath));
+    if (gap) return hostToolGapRefusal({ gap, logPath });
+    return gateStepRefusal({
+      repair:
+        `provisioning the tree's declared dependencies for the whole-tree gate failed (the mirror's deps step, verify-local.sh --only deps --strict)${deps.timedOut ? ` — killed at the hard ${gate.timeoutSecs}s bound` : ""} — the suite step cannot run without them, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
+      logPath,
+      detail: `whole-tree gate dependency install failed: ${deps.error ?? ""}`.trim(),
+    });
+  }
+  return null;
 }
 
 async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
@@ -944,7 +920,7 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: "" });
     if (added.refusal) return added.refusal;
     out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
-    const installed = await installMergedDeps({ wt, root, gate, logPath });
+    const installed = await installMergedDeps({ wt, gate, logPath });
     if (installed) return keepGateLog({ root, wt, logPath, refusal: installed, verifyLog });
     const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
     if (suite) return keepGateLog({ root, wt, logPath, refusal: suite, verifyLog });
