@@ -1,6 +1,6 @@
 # ADR-0014: The boundary's non-ff refusal becomes a gated reconcile merge
 
-**Status:** Accepted · 2026-11-01 · resolves issue #267 (the end-of-run sync strands every commit on `afk/staging` whenever main moves during the run — `--ff-only` refuses even a clean, conflict-free merge) · amends the **end-of-run sync** contract from #188 (the refusal vocabulary) and the **AFK queue loop**'s absorb protocol from #260.
+**Status:** Accepted · 2026-11-01 · resolves issue #267 (the end-of-run sync strands every commit on `afk/staging` whenever main moves during the run — `--ff-only` refuses even a clean, conflict-free merge) · amends the **end-of-run sync** contract from #188 (the refusal vocabulary) and the **AFK queue loop**'s absorb protocol from #260 · amended 2026-11-12, #598: §1 gains the gated rebase as the boundary's third landing path — rebase-first, one attempt, the reconcile merge as the fallback (ADR-0052).
 
 ## Context
 
@@ -19,9 +19,11 @@ On the non-ff classification, the boundary (`.sandcastle/afksync.mjs`) runs a **
 
 The success flows the ONE synced path: the closure hook fires exactly once, the staging branch is deleted only after the merge landed (#162's ordering), and the log line says "landed via a gated non-ff reconcile merge" — never "fast-forwarded".
 
-### §1 — The sync never stashes, resets, force-merges, or rebases
+### §1 — The sync never stashes, resets, or force-merges; rebase is the third landing path
 
 The gate ladder touches only: the object store (commit-tree), a throwaway worktree under `tmp/`, and the final merge. Main's history is never rewritten, nothing is force-pushed, and every refusal cell leaves the tree exactly as the preflight found it. Residual repairs stay where they were: merge main INTO the staging branch, or rebase the staging branch onto main (#267's directive 5 — the branch is host-local and never reaches origin, so a rebase orphans nothing), worked by a repair session.
+
+**The amendment (#598, ADR-0052).** Rebase joins — not as a repair but as the boundary's third landing path, beside the fast-forward and the gated reconcile merge. When main has moved, the boundary first attempts ONE gated rebase: rebase `afk/staging` onto the frozen main tip in a throwaway worktree under `tmp/` (the host tree untouched), test the rebased tree detached with the whole-tree gate (ADR-0045's executor over ADR-0052's landing candidate), move the branch only on green, then fast-forward main to the moved branch. One attempt: a conflicting rebase is not retried and nothing is resolved in it — the boundary falls back to the gated reconcile merge above, whose four gates own the conflict case exactly as before. The staging branch is host-local and never reaches origin, so re-branching it orphans nothing; it moves only after the rebased tree passed, so main never moves for an unverified tree. Stashing, resetting and force-merging stay forbidden; the rebase path touches the same surfaces the reconcile does — the object store, a throwaway worktree, the branch ref after green — and never the host tree's worktree, index or refs before the verdict.
 
 ### §2 — Refusals are labeled, tracked, deduped, swept
 

@@ -160,6 +160,8 @@ const FROZEN_TERMS = [
   "suite guard seam",
   "suite heartbeat",
   "system",
+  "system-full",
+  "system-min",
   "tailnet name label (#242)",
   "tailscale ephemeral node",
   "tailscaled userspace networking",
