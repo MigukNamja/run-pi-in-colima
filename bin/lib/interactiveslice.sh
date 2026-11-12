@@ -6,6 +6,7 @@ source "$INTERACTIVESLICE_DIR/render.sh" || return 1
 source "$INTERACTIVESLICE_DIR/pimirror.sh" || return 1
 source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1
 source "$INTERACTIVESLICE_DIR/seamcontract.sh" || return 1
+source "$INTERACTIVESLICE_DIR/advisorstage.sh" || return 1
 
 
 provision_herdr_fork() {
@@ -139,7 +140,7 @@ provision_herdr_fork
 provision_skill_tool
 provision_repo_extensions
 interactiveslice_stage_context
-interactiveslice_stage_advisor
+advisorstage_promote
 interactiveslice_render_dockerfile
 interactiveslice_legacy_cleanup
 interactiveslice_render_herdr
@@ -185,37 +186,6 @@ for item in ${PI_CONFIG_FILES[@]+"${PI_CONFIG_FILES[@]}"}; do
     warn "pi context file '$item' not found in ~/.pi/agent — skipped"
   fi
 done
-}
-
-interactiveslice_stage_advisor() {
-ADV_STAGED="$(seam_advisor_host_rel)"
-ADV_PICK="$(dirname "$(seam_advisor_host_rel)")/advisor.pick.json"
-if [[ -f "$ADV_PICK" ]]; then
-  if secret_literal_in "$ADV_PICK" || json_apikey_literal_in "$ADV_PICK"; then
-    rm -f "$ADV_PICK"
-    warn "advisor.pick.json looks like it contains a secret — promotion refused and the pick removed (the host config is untouched)."
-  else
-    mkdir -p "$HOME/.pi/agent"
-    cp -f "$ADV_PICK" "$HOME/.pi/agent/advisor.json"
-    rm -f "$ADV_PICK"
-    info "advisor.pick.json promoted to the host config — the sandbox picks it up at this start."
-  fi
-fi
-if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
-  cp -f "$HOME/.pi/agent/advisor.json" "$ADV_STAGED"
-  if secret_literal_in "$ADV_STAGED" || json_apikey_literal_in "$ADV_STAGED"; then
-    rm -f "$ADV_STAGED"
-    warn "host advisor.json looks like it contains a secret — NOT staged (the sandbox will not get it)."
-  else
-    info "advisor.json: copied from host config (no literal-key patterns) — mounted at container start (ADR-0007)."
-  fi
-else
-  rm -f "$ADV_STAGED"
-fi
-if git ls-files --error-unmatch "$ADV_STAGED" >/dev/null 2>&1; then
-  git rm --cached --quiet "$ADV_STAGED"
-  info "$ADV_STAGED untracked (ADR-0007: re-copied from your host config every provision) — commit the untracking."
-fi
 }
 
 interactiveslice_render_dockerfile() {

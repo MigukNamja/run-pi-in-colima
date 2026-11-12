@@ -28,6 +28,12 @@ launcher_stage_name join
 launcher_preflight
 env_require_launch_credential "$ENVF" TAILSCALE_AUTHKEY
 
+source bin/lib/advisorstage.sh 2>/dev/null \
+  || { echo "ERROR: bin/lib/advisorstage.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)." >&2; exit 1; }
+info() { printf '%s\n' "==> $*"; }
+warn() { printf '%s\n' "WARNING: $*" >&2; }
+advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."
+
 source bin/lib/gitleakspin.sh 2>/dev/null || true
 if command -v gitleakspin_notice >/dev/null 2>&1; then
   gitleakspin_notice

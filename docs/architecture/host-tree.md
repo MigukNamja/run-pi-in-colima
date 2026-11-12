@@ -36,6 +36,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | `bin/lib/sentences.sh` | The user-facing remedy sentences, declared once and rendered into both launchers. | sourced by `bin/lib/launchers.sh` | [`test/sentences.test.mjs`](../../test/sentences.test.mjs) |
 | `bin/lib/launchers.sh` | The launcher-render phase: writes both launchers from the templates with the seam and sentence values. | sourced by `bin/init-repo.sh` | [`test/launchersphase.test.mjs`](../../test/launchersphase.test.mjs) |
 | `bin/lib/interactiveslice.sh` | The interactive-scaffold phase: TUI runner render, herdr fork provisioning, config staging. | sourced by `bin/init-repo.sh` | [`test/interactiveslice.test.mjs`](../../test/interactiveslice.test.mjs) |
+| `bin/lib/advisorstage.sh` | The advisor-config promoter, shipped: secret-scan-and-promote `.sandcastle/advisor.pick.json` over the host `~/.pi/agent/advisor.json`, then stage the host copy to `.sandcastle/advisor.json` (warn on a secret-shaped file, never a refusal; a promotion that cannot be written returns non-zero and leaves the pick in place). | sourced by `bin/lib/interactiveslice.sh` (provisioning) and `bin/tui.sh` (every interactive start) | [`test/launcherexit.test.mjs`](../../test/launcherexit.test.mjs) |
 | `bin/lib/afkslice.sh` | The AFK-scaffold phase: stock init, the parameterization and wiring passes, the AFK image inputs. | sourced by `bin/init-repo.sh` | [`test/afkslice.test.mjs`](../../test/afkslice.test.mjs) |
 | `bin/lib/parameterize.awk` | The parameterization pass over the stock runner program, as awk. | executed by `bin/lib/afkslice.sh`'s wiring step | [`test/parameterize.test.mjs`](../../test/parameterize.test.mjs) |
 | `bin/lib/modelsfile.sh` | The models-file phase: write-or-discard of the scaffold models.json from the host provider set. | sourced by `bin/init-repo.sh` | [`test/modelsfile.test.mjs`](../../test/modelsfile.test.mjs) |
@@ -87,7 +88,7 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 |---|---|---|---|
 | `comment-gate/src/nocomments.mjs` | The comment gate's thin CLI entry: mode dispatch, usage text, exit codes. | invoked by `.githooks/pre-commit`, `.githooks/pre-push` (via `verify-local.sh --strict`), and `bin/lib/afkslice.sh`'s post-pass | [`nocomments.test.mjs`](../../comment-gate/test/nocomments.test.mjs) |
 | `comment-gate/src/nocomments` | The comment gate's single-purpose modules: language map, per-language lexers, git plumbing, allowlist, findings, fix, commands. | imported by `comment-gate/src/nocomments.mjs` — never invoked directly | [`nocomments.test.mjs`](../../comment-gate/test/nocomments.test.mjs) |
-| `bin/lib/secretgate.sh` | The secret-shape matchers (provider token shapes, literal `apiKey` values, private keys) provisioning's gates run over generated files. | sourced by `bin/init-repo.sh` and the slice/launcher phases | [`test/secretgate.test.mjs`](../../test/secretgate.test.mjs) |
+| `bin/lib/secretgate.sh` | The secret-shape matchers (provider token shapes, literal `apiKey` values, private keys) provisioning's gates run over generated files. | sourced by `bin/init-repo.sh`, `bin/lib/advisorstage.sh` and the slice/launcher phases | [`test/secretgate.test.mjs`](../../test/secretgate.test.mjs) |
 | `push.config.sh` | The push helper's settings — branch, remote, pre-push syntax gates, suites, skip patterns — as assignments only, no side effects. | sourced by the host-side push helper | [`test/pushconfig.test.mjs`](../../test/pushconfig.test.mjs) |
 
 ## Metrics
@@ -101,7 +102,7 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/seamcontract.sh` | The container-boundary seam facts declared once: the shared path-level values, the per-template render values, the AFK wiring values. | sourced by `bin/lib/afkslice.sh` and `bin/lib/interactiveslice.sh` | [`test/seamcontract.test.mjs`](../../test/seamcontract.test.mjs) |
+| `bin/lib/seamcontract.sh` | The container-boundary seam facts declared once: the shared path-level values, the per-template render values, the AFK wiring values. | sourced by `bin/lib/afkslice.sh`, `bin/lib/interactiveslice.sh` and `bin/lib/advisorstage.sh` | [`test/seamcontract.test.mjs`](../../test/seamcontract.test.mjs) |
 | `bin/lib/shipmanifest.sh` | The shipped-set owner: what provisioning ships, what `--clean` removes, and the module → service-folder source mapping. | sourced by `bin/init-repo.sh`, `bin/lib/launchers.sh`, `bin/lib/afkslice.sh` | [`test/shippedmanifest.test.mjs`](../../test/shippedmanifest.test.mjs) |
 
 ## Cross-module contracts

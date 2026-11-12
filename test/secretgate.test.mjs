@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "secretgate.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const SCAFFOLD = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
+const ADVISORSTAGE = resolve(import.meta.dirname, "..", "bin", "lib", "advisorstage.sh");
 const LAUNCHERS = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const MODELS = resolve(import.meta.dirname, "..", "bin", "lib", "modelsfile.sh");
@@ -218,7 +219,7 @@ test("json: the bare unanchored sk- fragment that made M10 dangerous is gone fro
   assert.ok(!src.includes('json_apikey_literal_in "$MODELS_FILE.new"'), "the models gate must not compose the JSON apiKey matcher (sentinel false positive, #95)");
   assert.match(src, /secret_literal_in "\$MODELS_FILE\.new"/, "the models copy must still be scanned for key SHAPES (whole file, any field)");
   assert.match(src, /pk_parse "\$MODELS_FILE\.new" >\/dev\/null 2>&1 \|\| echo "__pk_parse_failed__"/, "the models copy must pass the parse owner's sentinel-aware verdict (#95)");
-  assert.match(readFileSync(SCAFFOLD, "utf8"), /secret_literal_in "\$ADV_STAGED" \|\| json_apikey_literal_in "\$ADV_STAGED"/, "advisor.json must compose both matchers (now in the scaffold phase module)");
+  assert.match(readFileSync(ADVISORSTAGE, "utf8"), /secret_literal_in "\$ADV_STAGED" \|\| json_apikey_literal_in "\$ADV_STAGED"/, "advisor.json must compose both matchers (now in the shipped advisor stage module)");
 });
 
 test("context-file check migrates onto the word-bounded token matcher (#62)", () => {

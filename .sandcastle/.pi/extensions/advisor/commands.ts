@@ -158,7 +158,7 @@ export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 				}
 			}
 			ctx.ui.notify(
-				`Saved Executor + Advisor configurations to ${savedPaths.join(" and ")}${durableNote} — ${activation}; ask_advisor reads them on its next call; the launcher promotes the pick to the host config at its next start.`,
+				`Saved Executor + Advisor configurations to ${savedPaths.join(" and ")}${durableNote} — ${activation}; ask_advisor reads them on its next call; the next bin/tui.sh start promotes the pick to the host config and the container picks it up at boot.`,
 				"info",
 			);
 		},

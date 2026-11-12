@@ -5,8 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
-const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "launchers.sh");
+const ROOT = resolve(import.meta.dirname, "..");
+const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+const PHASE = resolve(ROOT, "bin", "lib", "launchers.sh");
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const INTERACTIVE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
@@ -17,6 +18,9 @@ const EXPECTED_SHIPPED = [
   "bin/afk.sh",
   "bin/tui.sh",
   "bin/lib/launcherlib.sh",
+  "bin/lib/advisorstage.sh",
+  "bin/lib/secretgate.sh",
+  "bin/lib/seamcontract.sh",
   "bin/lib/envcheck.sh",
   "bin/lib/herdrrelease.sh",
   "bin/lib/imagebuild.sh",
@@ -222,6 +226,33 @@ test("#152 C1 the writer IS the manifest — the launchers stay rendered, not co
       `${f} is in the manifest but no phase renders it`,
     );
   }
+});
+
+test("#597 every lib the launcher templates source, transitively, is shipped to a provisioned repo", () => {
+  const entries = new Set([...readFileSync(MODULE, "utf8").match(/^SHIPMANIFEST_ENTRIES=\(([\s\S]*?)^\)/m)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+  const depsOf = (file) => {
+    const src = readFileSync(join(ROOT, file), "utf8");
+    const deps = [];
+    for (const m of src.matchAll(/source\s+"?\$(?:[A-Z_]+_DIR|SCRIPT_DIR\/lib)\/([\w.-]+\.sh)"?/g)) deps.push(`bin/lib/${m[1]}`);
+    for (const m of src.matchAll(/source\s+(bin\/lib\/[\w.-]+\.sh)/g)) deps.push(m[1]);
+    return deps;
+  };
+  const seen = new Set();
+  const queue = ["bin/lib/tpl/tui.sh.tpl", "bin/lib/tpl/afk.sh.tpl"];
+  while (queue.length) {
+    const file = queue.shift();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const dep of depsOf(file)) {
+      assert.ok(existsSync(join(ROOT, dep)), `${file} sources ${dep}, which does not exist — the launcher would exit on a missing-lib guard`);
+      assert.ok(
+        entries.has(dep),
+        `${file} sources ${dep}, which is not in SHIPMANIFEST_ENTRIES — a provisioned repo never receives it, so every launch there dies at the source guard (#597)`,
+      );
+      queue.push(dep);
+    }
+  }
+  assert.ok(seen.has("bin/lib/advisorstage.sh"), "the closure walk must reach the shipped advisor promotion module — a scanner that matches no source idiom proves nothing");
 });
 
 

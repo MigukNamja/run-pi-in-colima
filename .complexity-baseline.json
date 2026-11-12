@@ -2,6 +2,7 @@
   "rules": {
     "A1_cycles": [],
     "A2_fanout": {
+      "advisorstage": 2,
       "afk": 6,
       "afk-doctor": 0,
       "afklogrotate": 0,
@@ -20,7 +21,7 @@
       "imagebuild": 1,
       "init-repo": 17,
       "interactivebuild": 3,
-      "interactiveslice": 4,
+      "interactiveslice": 5,
       "keygate": 2,
       "launcherlib": 5,
       "launchers": 4,
@@ -38,10 +39,13 @@
       "statsize": 0,
       "storebootstrap": 1,
       "tsname": 0,
-      "tui": 4,
+      "tui": 5,
       "vito": 0
     },
     "A3_depth": {
+      "advisorstage": {
+        "loc_per_fn": 35
+      },
       "afk": {
         "loc_per_fn": 161
       },
@@ -97,7 +101,7 @@
         "loc_per_fn": 17
       },
       "interactiveslice": {
-        "loc_per_fn": 19
+        "loc_per_fn": 18
       },
       "keygate": {
         "loc_per_fn": 14
@@ -151,13 +155,21 @@
         "loc_per_fn": 10
       },
       "tui": {
-        "loc": 64
+        "loc": 70
       },
       "vito": {
         "loc_per_fn": 18
       }
     },
     "A4_edges": [
+      [
+        "advisorstage",
+        "seamcontract"
+      ],
+      [
+        "advisorstage",
+        "secretgate"
+      ],
       [
         "afk",
         "afklogrotate"
@@ -308,6 +320,10 @@
       ],
       [
         "interactiveslice",
+        "advisorstage"
+      ],
+      [
+        "interactiveslice",
         "pimirror"
       ],
       [
@@ -389,6 +405,10 @@
       [
         "storebootstrap",
         "envcheck"
+      ],
+      [
+        "tui",
+        "advisorstage"
       ],
       [
         "tui",

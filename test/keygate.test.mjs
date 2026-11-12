@@ -32,6 +32,9 @@ const AFKLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afklog.awk");
 const AFKREPORT = resolve(import.meta.dirname, "..", "bin", "lib", "afkreport.sh");
 const AFKLOGROTATE = resolve(import.meta.dirname, "..", "bin", "lib", "afklogrotate.sh");
 const RUNLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afkrunlog.sh");
+const ADVISORSTAGE = resolve(import.meta.dirname, "..", "bin", "lib", "advisorstage.sh");
+const SECRETGATE = resolve(import.meta.dirname, "..", "bin", "lib", "secretgate.sh");
+const SEAMCONTRACT = resolve(import.meta.dirname, "..", "bin", "lib", "seamcontract.sh");
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:keygate" } });\n';
@@ -81,6 +84,9 @@ function sandbox(envContent, storeOpts = {}) {
   copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
+  copyFileSync(ADVISORSTAGE, join(dir, "bin", "lib", "advisorstage.sh"));
+  copyFileSync(SECRETGATE, join(dir, "bin", "lib", "secretgate.sh"));
+  copyFileSync(SEAMCONTRACT, join(dir, "bin", "lib", "seamcontract.sh"));
   const dockerStub = join(dir, "stub", "docker");
   const npxStub = join(dir, "stub", "npx");
   writeFileSync(dockerStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nexit 0\n');
