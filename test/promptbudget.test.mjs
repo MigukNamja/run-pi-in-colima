@@ -141,7 +141,7 @@ const linkProblems = (text) => {
 const pointerProblems = (text) => [...backtickedPathProblems(text), ...negativeProblems(), ...linkProblems(text)];
 
 const INVARIANTS = [
-  { name: "handoff budget (≤4 steps, ~3 minutes of human time)", patterns: [/≤4 steps/i] },
+  { name: "handoff budget (≤2 steps, ~1 minute of human time)", patterns: [/≤2 steps/i] },
   { name: "an interactive session ends at its first landed merge", patterns: [/first landed merge/i] },
   { name: "advisor trigger counts failure density (one bundle, more than one distinct root cause)", patterns: [/more than one distinct root cause/i] },
   { name: "HITL decision prompts lead with a plain-language framing before options", patterns: [/plain-language framing/i] },
