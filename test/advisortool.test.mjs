@@ -201,7 +201,7 @@ const listRegistry = (refs = REFS) => ({
 		}),
 });
 
-const commandContext = ({ registry = listRegistry(), picks = [], hasUI = true } = {}) => {
+const commandContext = ({ registry = listRegistry(), picks = [], hasUI = true, model } = {}) => {
 	const notifications = [];
 	const prompts = [];
 	let index = 0;
@@ -210,6 +210,7 @@ const commandContext = ({ registry = listRegistry(), picks = [], hasUI = true } 
 		prompts,
 		ctx: {
 			hasUI,
+			model,
 			cwd: join(box, "repo"),
 			modelRegistry: registry,
 			ui: {
@@ -226,6 +227,11 @@ const commandContext = ({ registry = listRegistry(), picks = [], hasUI = true } 
 
 const runCommand = async (commands, ctx) => commands.get("advisor-models").handler("", ctx);
 
+const runSessionStart = async (events, ctx, reason) => {
+	const [, handler] = events.find(([event]) => event === "session_start");
+	await handler({ reason }, ctx);
+};
+
 const withSessionDir = async (sandcastle, run) => {
 	const previous = process.env.PI_CODING_AGENT_SESSION_DIR;
 	process.env.PI_CODING_AGENT_SESSION_DIR = join(sandcastle, "pi-sessions");
@@ -237,10 +243,10 @@ const withSessionDir = async (sandcastle, run) => {
 	}
 };
 
-test("#557 registration — the two advisor tools and the before_agent_start section hook", { skip: stripSkip }, async () => {
+test("#557 registration — the two advisor tools, the session_start Executor restore, and the before_agent_start section hook", { skip: stripSkip }, async () => {
 	const { tools, events } = await registered();
 	assert.deepEqual(tools.map((tool) => tool.name), ["ask_advisor", "record_advisor_outcome"]);
-	assert.deepEqual(events.map(([event]) => event), ["before_agent_start"]);
+	assert.deepEqual(events.map(([event]) => event), ["session_start", "before_agent_start"]);
 	const ask = tools[0];
 	assert.deepEqual(Object.keys(ask.parameters.properties).sort(), ["draft", "followUpTo", "gitContext", "question"]);
 	assert.deepEqual(ask.parameters.properties.gitContext.enum, ["none", "summary", "full"]);
@@ -503,7 +509,58 @@ test("#595 registration — /advisor-models is the one command; the bare /adviso
 	const { commands, events } = await registered();
 	assert.deepEqual([...commands.keys()], ["advisor-models"]);
 	assert.match(commands.get("advisor-models").description, /Executor, Advisor, and optional fallback/);
-	assert.deepEqual(events.map(([event]) => event), ["before_agent_start"]);
+	assert.deepEqual(events.map(([event]) => event), ["session_start", "before_agent_start"]);
+});
+
+test("#598 a new session starts on the Executor in advisor.json, at its effort, with the advisor tools on", { skip: stripSkip }, async () => {
+	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	for (const reason of ["startup", "new", "reload"]) {
+		const { events, calls } = await registered();
+		const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
+		await runSessionStart(events, ui.ctx, reason);
+		assert.deepEqual(calls.models, ["greenpt/glm-5.3-flash"], `${reason}: the Executor becomes the session model`);
+		assert.deepEqual(calls.thinking, ["medium"], `${reason}: the Executor effort becomes the thinking level`);
+		assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], `${reason}: the advisor tools are on`);
+		assert.deepEqual(ui.notifications, [
+			{ message: "advisor.json Executor: the session model is now greenpt/glm-5.3-flash (thinking: medium)", type: "info" },
+		]);
+	}
+});
+
+test("#598 a resumed or forked session keeps its own model, and an Executor already in place is silent", { skip: stripSkip }, async () => {
+	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const { events, calls } = await registered();
+	for (const reason of ["resume", "fork"]) {
+		const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
+		await runSessionStart(events, ui.ctx, reason);
+		assert.deepEqual(ui.notifications, [], `${reason}: the restore is silent`);
+	}
+	assert.deepEqual(calls.models, [], "resume/fork never switch the model");
+	assert.deepEqual(calls.thinking, [], "resume/fork never touch the thinking level");
+	assert.deepEqual(calls.tools, [], "resume/fork never change the tool set");
+
+	const settled = commandContext({ model: { provider: "greenpt", id: "glm-5.3-flash" } });
+	await runSessionStart(events, settled.ctx, "new");
+	assert.deepEqual(calls.models, [], "a session already on the Executor is not switched again");
+	assert.deepEqual(calls.thinking, ["medium"], "the configured effort still applies");
+	assert.deepEqual(settled.notifications, [], "nothing to report when the model already matches");
+});
+
+test("#598 an Executor with no credentials warns and leaves the session model alone; no Executor key means no switch", { skip: stripSkip }, async () => {
+	freshAgentDir({ ...fullConfig, executor: "greenpt/glm-5.3-flash", executorEffort: "medium" });
+	const denied = await registered({ setModelOk: false });
+	const ui = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
+	await runSessionStart(denied.events, ui.ctx, "new");
+	assert.deepEqual(denied.calls.models, []);
+	assert.deepEqual(ui.notifications, [{ message: "advisor.json Executor: the Executor was not switched — no API key for greenpt/glm-5.3-flash", type: "warning" }]);
+
+	freshAgentDir({ advisor: "greenpt/kimi-k3", advisorEffort: "high" });
+	const follow = await registered();
+	const followUi = commandContext({ model: { provider: "greenpt", id: "deepseek-v4.1-flash-1017" } });
+	await runSessionStart(follow.events, followUi.ctx, "new");
+	assert.deepEqual(follow.calls.models, [], "follow-session leaves the model untouched");
+	assert.deepEqual(follow.calls.tools, [["ask_advisor", "record_advisor_outcome"]], "the advisor is still switched on");
+	assert.deepEqual(followUi.notifications, []);
 });
 
 test("#595 the picker persists the picked refs to the live copy and the workspace pick, preserving unknown keys", { skip: stripSkip }, async () => {

@@ -189,7 +189,7 @@ const BROKER_SPLIT = [
   "herdr-broker-wire.mjs",
 ];
 
-const ADVISOR_MODULES = ["commands.ts", "context.ts", "index.ts", "model.ts", "outcomes.ts"];
+const ADVISOR_MODULES = ["commands.ts", "context.ts", "index.ts", "model.ts", "outcomes.ts", "session.ts"];
 
 const SUBAGENT_MODULES = [
   "agents.ts",
