@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const TPL = resolve(import.meta.dirname, "..", "src", "herdr-ladder.mjs");
+const LADDER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-ladder.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-ladder.mjs");
 const PANE = "pane-ladder";
 
@@ -17,14 +17,8 @@ async function waitFor(cond, { timeoutMs = 2000, step = 5 } = {}) {
   return cond();
 }
 
-function shippedModule(dir) {
-  const p = join(dir, "herdr-ladder.mjs");
-  writeFileSync(p, readFileSync(TPL, "utf8"));
-  return p;
-}
-
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(TPL)), "the live .sandcastle copy must be herdr/src/herdr-ladder.mjs's exact bytes");
+  assert.ok(readFileSync(LIVE_MODULE).equals(readFileSync(LADDER_SRC)), "the live .sandcastle copy must be herdr/src/herdr-ladder.mjs's exact bytes");
 });
 
 function harness({ marker = null } = {}) {
@@ -104,13 +98,13 @@ function probeTarget(dir, name = "probe.sock") {
 }
 
 test("§5.1 tier sources: the broker keeps custom:pi-colima; the fallback is the RENAMED Wiring 1 source", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   assert.equal(mod.BROKER_SOURCE, "custom:pi-colima");
   assert.equal(mod.FALLBACK_SOURCE, "custom:pi-colima-fallback");
 });
 
 test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed source; recovery is impossible; teardown releases BOTH sources", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts({ broker: undefined }));
@@ -142,7 +136,7 @@ test("§5.2 signal 3: no broker → the fallback runs from t0 under the renamed 
 });
 
 test("§5.3 broker tier: the fork is the single writer — the ladder sends nothing until a signal", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts());
@@ -161,7 +155,7 @@ test("§5.3 broker tier: the fork is the single writer — the ladder sends noth
 });
 
 test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering — pause → release(broker) → first fallback report; re-firing is a no-op", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts());
@@ -191,7 +185,7 @@ test("§5.2/§5.3 signal 1: upstream failure engages with quiescent ordering —
 });
 
 test("§5.2 signal 2: a FRESH dead marker engages; the construction-time snapshot never does; a fresh ok clears the flag", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h1 = harness();
   try {
     const ladder1 = mod.startHerdrLadder(h1.opts());
@@ -219,7 +213,7 @@ test("§5.2 signal 2: a FRESH dead marker engages; the construction-time snapsho
 });
 
 test("§5.1/§5.3 fallback tier: change-driven reports only — idle/working vocabulary, never metadata, per-source seq stream", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts());
@@ -250,7 +244,7 @@ test("§5.1/§5.3 fallback tier: change-driven reports only — idle/working voc
 });
 
 test("§5.3 recovery gate: without a passing herdr.sock probe the ladder never recovers (even listener-up + marker not dead)", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
     const ladder = mod.startHerdrLadder(h.opts({ stabilizeMs: 30 }));
@@ -265,7 +259,7 @@ test("§5.3 recovery gate: without a passing herdr.sock probe the ladder never r
 });
 
 test("§5.3/§5.4 recovery: rebind while down, then healthy + marker ok + stabilization → release(fallback) BEFORE resume", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   const probe = await probeTarget(h.dir);
   try {
@@ -292,7 +286,7 @@ test("§5.3/§5.4 recovery: rebind while down, then healthy + marker ok + stabil
 });
 
 test("§5.3 stabilization window: health must hold continuously — a reset restarts the window", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   const probe = await probeTarget(h.dir, "probe-a.sock");
   try {
@@ -314,7 +308,7 @@ test("§5.3 stabilization window: health must hold continuously — a reset rest
 });
 
 test("construction validates its required inputs", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrladder-mod-"))));
+  const mod = await import(LADDER_SRC);
   const h = harness();
   try {
     assert.throws(() => mod.startHerdrLadder(h.opts({ paneId: "" })), /paneId, run and working are required/);

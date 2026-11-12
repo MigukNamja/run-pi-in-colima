@@ -224,15 +224,15 @@ const JS_MAP = {
   "afk-run/src/afksync.mjs": { mode: "direct", owner: "afk-run/test/afksyncrunner", note: "imports endOfRunSync/classifyMergeFailure in-process; afkqueue.test pins the STAGING_BRANCH constant against it" },
   "credential-proxy/src/forwards.mjs": { mode: "direct", owner: "credential-proxy/test/forwards", note: "imports the forwardable-names allowlist; every refusal shape is in-process" },
   "credential-proxy/src/proxylifecycle.mjs": { mode: "direct", owner: "credential-proxy/test/proxylifecycle", note: "spawns node src/proxylifecycle.mjs per case — import-graph pairing cannot see it; V8 coverage attributes the child to the source (#476)" },
-  "herdr/src/herdr-broker.mjs": { mode: "direct", owner: "herdr/test/herdrbroker", note: "readdir-copies herdr-broker*.mjs into a tmpdir, imports the entry and drives the socket protocol; herdrrestore byte-pins the live twin" },
+  "herdr/src/herdr-broker.mjs": { mode: "direct", owner: "herdr/test/herdrbroker", note: "imported by path — the entry resolves its siblings from its own directory, the same file set src/ ships, so a broken sibling fails the suite's own import; herdrrestore byte-pins the live twin (#590: the tmpdir copies are gone, so the runner's coverage report keys the execution here)" },
   ...Object.fromEntries(
     BROKER_SPLIT.map((m) => [
       `herdr/src/${m}`,
-      { mode: "direct", owner: "herdr/test/herdrbroker", via: "shippedModule", note: "exercised through the shippedModule tmpdir copy import (readdir, no literal names); shippedmanifest.test.mjs pins the file list, so a rename fails there — V8 coverage attributes the deleted copy back by unique basename (#476)" },
+      { mode: "direct", owner: "herdr/test/herdrbroker", via: "herdr-broker.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr-broker.mjs directly, so a sibling rename fails the suite's own import; the runner's coverage report keys the execution at herdr/src (#590) and shippedmanifest pins the shipped set" },
     ]),
   ),
   "herdr/src/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table" },
-  "herdr/src/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "readdir-copies and imports it from a tmpdir like the broker family (#476)" },
+  "herdr/src/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "imported in-process (#590); the M12 child-process fixture still executes a byte-identical tmpdir copy — the module must resolve its own dir — which v8tolcov attributes back by content hash or unique basename (#476)" },
   "tui-run/src/pipatch.mjs": { mode: "direct", owner: "tui-run/test/pipatch", note: "spawns node on the source per case, exercises the exported verify/VERIFY_CHECKS in-process (the assertion path #487 added), and byte-pins the rendered twin — all three sides visible (#476)" },
   "tui-run/src/tui.mts.tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares the rendered output; herdrbroker and herdrrestore carry the twin-side pins" },
   "vmguard/src/vmguard.mjs": { mode: "direct", owner: "vmguard/test/vmguard", note: "imports the guard in-process; the container-side entry is the rendered twin" },
@@ -340,5 +340,57 @@ test("#476 every JS entry's owner test exists and references the module (or its 
       `${mod}: the note must say how the module is exercised — the census is the per-module why behind the coverage estimate`,
     );
     assert.ok(["direct", "indirect"].includes(entry.mode), `${mod}: unknown mode "${entry.mode}"`);
+  }
+});
+
+test("#590 the tmpdir-copy→origin mapping is pinned: v8tolcov attributes deleted herdrbroker/herdrladder-mod copies to their herdr/src originals and merges duplicate copies by union of executed lines", () => {
+  const inspect = join(ROOT, "herdr", "src", "herdr-broker-inspect.mjs");
+  const ladder = join(ROOT, "herdr", "src", "herdr-ladder.mjs");
+  for (const f of [inspect, ladder]) {
+    assert.ok(existsSync(f), `${f} must exist — renaming it detaches the tmpdir-copy mapping and this pin fails loudly instead of the module silently returning to unmeasured`);
+  }
+  const offsetAfterLine = (file, lineNo) => {
+    const lines = readFileSync(file, "utf8").split("\n");
+    let off = 0;
+    for (let i = 0; i < lineNo; i++) off += lines[i].length + 1;
+    return off;
+  };
+  const fn = (url, ranges) => ({ url, functions: [{ functionName: "", ranges, isBlockCoverage: true }] });
+  const v8dir = mkdtempSync(join(tmpdir(), "v8copypin-"));
+  const outdir = mkdtempSync(join(tmpdir(), "v8copypin-out-"));
+  try {
+    const stillHere = join(v8dir, "renamed-copy.mjs");
+    writeFileSync(stillHere, readFileSync(inspect));
+    const inspectText = readFileSync(inspect, "utf8");
+    const capture = {
+      result: [
+        fn("file:///tmp/herdrbroker-pinfix-aaa/herdr-broker-inspect.mjs", [{ startOffset: 0, endOffset: offsetAfterLine(inspect, 10), count: 1 }]),
+        fn("file:///tmp/herdrbroker-pinfix-bbb/herdr-broker-inspect.mjs", [{ startOffset: offsetAfterLine(inspect, 20), endOffset: inspectText.length, count: 1 }]),
+        fn(`file://${stillHere}`, [{ startOffset: offsetAfterLine(inspect, 10), endOffset: offsetAfterLine(inspect, 20), count: 1 }]),
+        fn("file:///tmp/herdrladder-mod-pinfix-ccc/herdr-ladder.mjs", [{ startOffset: 0, endOffset: readFileSync(ladder, "utf8").length, count: 1 }]),
+        fn("file:///tmp/herdrbroker-pinfix-ddd/herdr-broker-renamed-away.mjs", [{ startOffset: 0, endOffset: 50, count: 1 }]),
+      ],
+    };
+    writeFileSync(join(v8dir, "v8-capture.json"), JSON.stringify(capture));
+    const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8dir, "--out", outdir], { encoding: "utf8" });
+    assert.equal(r.status, 0, `v8tolcov failed: ${r.stderr}`);
+    const summary = readFileSync(join(outdir, "js-summary.txt"), "utf8");
+    const inspectRows = summary.split("\n").filter((l) => l.includes("herdr-broker-inspect"));
+    assert.equal(inspectRows.length, 1, `exactly one merged row for the origin, not one per copy (got ${inspectRows.length}: ${JSON.stringify(inspectRows)})`);
+    const contentLines = inspectText.replace(/\n$/, "").split("\n").length;
+    assert.match(
+      inspectRows[0],
+      new RegExp(`^herdr/src/herdr-broker-inspect\\.mjs\\s+${contentLines}/${contentLines}\\s`),
+      `the merged row is the union of the three copies' executed lines (lines 1-10 from the deleted aaa copy, 11-19 from the hash-attributed still-existing copy, 20-${contentLines} from the deleted bbb copy) — no single copy covers it all`,
+    );
+    const ladderRows = summary.split("\n").filter((l) => l.includes("herdr-ladder"));
+    assert.equal(ladderRows.length, 1, `the deleted herdrladder-mod copy attributes to its original (got ${ladderRows.length} rows)`);
+    assert.match(ladderRows[0], /^herdr\/src\/herdr-ladder\.mjs\s+(\d+)\/\1\s/, `the ladder row is fully covered and keyed at the original (got: ${ladderRows[0]})`);
+    assert.ok(!summary.includes("tmp/herdr"), "no tmp/herdr* rows may appear — the copies are attributed, not reported as separate files");
+    assert.ok(!summary.includes("renamed-away"), "a copy whose basename matches no tracked original is dropped, never guessed onto some file");
+    assert.match(summary, /unattributed scripts dropped: 1/, "exactly the basename-miss copy is dropped");
+  } finally {
+    rmSync(v8dir, { recursive: true, force: true });
+    rmSync(outdir, { recursive: true, force: true });
   }
 });

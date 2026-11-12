@@ -31,7 +31,7 @@ The broker package, module by module — the responsibility each file owns, not 
 - `herdr-broker-watchdog.mjs` — the container-removal watchdog: the strike/confirm policy (two consecutive `removed` probes, one interval apart; any other verdict resets the count) and its timer; a confirmed removal ends the listener, and once a probe has confirmed the captured container exists, a `.sandcastle/sandbox-id` naming a different container ends it too — before that first confirmation a changed id is a re-capture (a fresh broker's own id arriving in the file must not stop it). No `containerIdPath`, no watchdog: the disarm logs `WATCHDOG OFF`.
 - `herdr-broker-listen.mjs` — the listener lifecycle: bind, `listening`/`error`, `rebind`, `stop`, and the returned handle.
 
-`herdr/test/herdrbroker.test.mjs` and `herdr/test/herdrrestore.test.mjs` are the package's owners; both load it through a temp copy of every `herdr-broker*.mjs` file, so a module that stops shipping fails them.
+`herdr/test/herdrbroker.test.mjs` and `herdr/test/herdrrestore.test.mjs` are the package's owners; both import `src/herdr-broker.mjs` directly — the entry resolves its siblings from its own directory, the same file set the shipped payload carries — so a broken sibling fails the suite's own import, and `test/shippedmanifest.test.mjs` fails when the shipped set drifts from `src/`.
 
 **`startHerdrBroker({ socketPath, paneId, … })`** (herdr-broker.mjs) — the narrow broker: binds `127.0.0.1` on an ephemeral port inside the TUI runner process and returns a promise. `tui.mts` awaits it before the container exists, and starts it only when the pane env says herdr is present (`HERDR_ENV=1` + a pane id) and the launch is fresh — never on `--attach`.
 

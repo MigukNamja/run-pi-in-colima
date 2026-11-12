@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
-const TPL = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
@@ -14,15 +14,6 @@ const PANE = "pane-test";
 const SOURCE = "custom:pi-colima";
 const AGENT = "pi";
 const CONTAINER = "0123456789abcdef0123456789abcdef01234567";
-
-function shippedModule(dir) {
-  const srcDir = dirname(TPL);
-  cpSync(srcDir, dir, {
-    recursive: true,
-    filter: (entry) => entry === srcDir || (basename(entry).startsWith("herdr-broker") && basename(entry).endsWith(".mjs")),
-  });
-  return join(dir, "herdr-broker.mjs");
-}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -108,13 +99,13 @@ async function connectAndReport(ctx) {
 
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
+  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
 });
 
 test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLORTERM → pi --session, echo fallback, admissible", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const r = mod.buildResumeArgv({
       containerId: CONTAINER,
       containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/abc123.jsonl",
@@ -145,7 +136,7 @@ test("§4.2 argv: sh -c wrapper, docker start → exec -it with baked TERM/COLOR
 test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply), never widened into the script", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const base = { containerId: CONTAINER, containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/a.jsonl" };
     const dropped = mod.buildResumeArgv({ ...base, term: "x'; rm -rf /#", colorterm: undefined });
     assert.ok(dropped.ok, "dropping an unsafe value must not fail the build");
@@ -162,7 +153,7 @@ test("§4.2 unsafe TERM/COLORTERM values are dropped (container defaults apply),
 test("§4.2 loud failures: bad container id, relative path, apostrophed path", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const base = { containerPath: "/home/agent/workspace/.sandcastle/pi-sessions/a.jsonl", term: "xterm", colorterm: "truecolor" };
     for (const id of ["", "12345678901", "XYZ456789012", "0123456789ab; rm -rf /", undefined, `${CONTAINER}-extra`]) {
       const r = mod.buildResumeArgv({ ...base, containerId: id });
@@ -183,7 +174,7 @@ test("§4.2 loud failures: bad container id, relative path, apostrophed path", a
 test("§4.2 admissibility mirror: herdr's validate_resume_argv rules, each with its own reason", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const reject = (argv, pattern) => {
       const why = mod.resumeArgvRejection(argv);
       assert.match(String(why), pattern, `expected rejection for ${JSON.stringify(argv)?.slice(0, 80)}`);
@@ -205,7 +196,7 @@ test("§4.2 admissibility mirror: herdr's validate_resume_argv rules, each with 
 test("§4.4 dual-path mapping: host ref for the metadata, in-container path for the argv", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.equal(mod.CONTAINER_SESSION_DIR, "/home/agent/workspace/.sandcastle/pi-sessions", "fixed by the scaffold's PI_CODING_AGENT_SESSION_DIR + bind mount");
     const m = mod.sessionPaths({ hostSessionsDir: "/Users/mac/proj/.sandcastle/pi-sessions", sessionId: "abc123.jsonl" });
     assert.ok(m.ok);
@@ -219,7 +210,7 @@ test("§4.4 dual-path mapping: host ref for the metadata, in-container path for 
 test("§4.4 prefix assertion: the bind-mount twin check and its refusal", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.equal(mod.sessionPrefixHolds("/x/.sandcastle/pi-sessions"), true);
     assert.equal(mod.sessionPrefixHolds("/home/agent/workspace/.sandcastle/pi-sessions"), true, "the in-container dir itself trivially holds");
     assert.equal(mod.sessionPrefixHolds("/tmp/somewhere-else", "/home/agent/workspace/.sandcastle/pi-sessions"), false);
@@ -235,7 +226,7 @@ test("§4.4 prefix assertion: the bind-mount twin check and its refusal", async 
 test("§4.4 unsafe session file names are refused (the basename lands in a host-typed command)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const host = "/Users/mac/proj/.sandcastle/pi-sessions";
     for (const id of ["a/b.jsonl", "../escape.jsonl", "notes.txt", ".hidden.jsonl", "", "a'.jsonl", "a\nb.jsonl"]) {
       const m = mod.sessionPaths({ hostSessionsDir: host, sessionId: id });
@@ -251,7 +242,7 @@ test("§4.4 unsafe session file names are refused (the basename lands in a host-
 
 test("§4.3 session metadata flows AFTER the first accepted state report, host-path ref + sh -c argv", async () => {
   const modDir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
-  const mod = await import(shippedModule(modDir));
+  const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: CONTAINER });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
@@ -280,7 +271,7 @@ test("§4.3 session metadata flows AFTER the first accepted state report, host-p
 
 test("§4.3 ordering: nothing before the pane is held, refresh on a newer session file", async () => {
   const modDir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
-  const mod = await import(shippedModule(modDir));
+  const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: CONTAINER });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
@@ -310,7 +301,7 @@ test("§4.3 ordering: nothing before the pane is held, refresh on a newer sessio
 
 test("§4.4 degraded: missing sandbox id defers with a log line, then heals when the hook writes it", async () => {
   const modDir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
-  const mod = await import(shippedModule(modDir));
+  const mod = await import(BROKER_SRC);
   const ctx = await startBroker(mod, { hostDir: undefined });
   try {
     writeFileSync(join(ctx.sessionsDir, "first.jsonl"), "{}\n");
@@ -331,7 +322,7 @@ test("§4.4 degraded: missing sandbox id defers with a log line, then heals when
 });
 
 test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log line, relay unaffected", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrrestore-"))));
+  const mod = await import(BROKER_SRC);
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);
@@ -372,7 +363,7 @@ test("§4.4 degraded: a broken prefix rewrite disables the leg at startup, log l
 });
 
 test("§4.5 posture: the resume leg is off without metadata (herdr restores a plain shell), never a crash", async () => {
-  const mod = await import(shippedModule(mkdtempSync(join(tmpdir(), "herdrrestore-"))));
+  const mod = await import(BROKER_SRC);
   const dir = mkdtempSync(join(tmpdir(), "herdrrestore-"));
   const sockPath = join(dir, "herdr.sock");
   const upstream = await fakeUpstream(sockPath);

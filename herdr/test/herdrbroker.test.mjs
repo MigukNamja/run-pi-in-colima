@@ -2,15 +2,15 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 
 const tsxSkip = tsxSkipOption();
 
-const TPL = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
+const BROKER_SRC = resolve(import.meta.dirname, "..", "src", "herdr-broker.mjs");
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
@@ -19,15 +19,6 @@ const FORK = resolve(import.meta.dirname, "..", "..", ".sandcastle", ".pi", "ext
 const PANE = "pane-test";
 const SOURCE = "custom:pi-colima";
 const AGENT = "pi";
-
-function shippedModule(dir) {
-  const srcDir = dirname(TPL);
-  cpSync(srcDir, dir, {
-    recursive: true,
-    filter: (entry) => entry === srcDir || (basename(entry).startsWith("herdr-broker") && basename(entry).endsWith(".mjs")),
-  });
-  return join(dir, "herdr-broker.mjs");
-}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -158,13 +149,13 @@ const awaitUpstream = async (upstream, n) => {
 describe("herdr broker suite", { concurrency: 8 }, () => {
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(TPL, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
+  assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
 });
 
 test("#409: the public surface is frozen — the split may move code, never rename or drop an export", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const surface = Object.fromEntries(Object.keys(mod).sort().map((k) => [k, typeof mod[k]]));
     assert.deepEqual(surface, {
       ALLOWED_METHODS: "object",
@@ -209,8 +200,7 @@ test("#409: the public surface is frozen — the split may move code, never rena
 test("#409: a broker that skips a factory fails loudly at start, never at the first frame", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const entry = shippedModule(dir);
-    const siblings = dirname(entry);
+    const siblings = dirname(BROKER_SRC);
     const { createContext, assertWired, WIRED_SLOTS } = await import(pathToFileURL(join(siblings, "herdr-broker-context.mjs")).href);
     const ctx = createContext({ socketPath: join(dir, "s.sock"), paneId: "p" });
     assert.throws(() => assertWired(ctx), /broker wiring incomplete: /, "a bare context must be refused, not used");
@@ -237,7 +227,7 @@ test("#409: a broker that skips a factory fails loudly at start, never at the fi
 test("token: 256 random bits per call, never reused", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const t1 = mod.generateToken();
     const t2 = mod.generateToken();
     assert.match(t1, /^[0-9a-f]{64}$/, "256-bit hex token");
@@ -250,7 +240,7 @@ test("token: 256 random bits per call, never reused", async () => {
 test("constant-time compare: equal passes, mismatch fails, length skew burns the same work and fails", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.equal(mod.constantTimeEqual("abc", "abc"), true);
     assert.equal(mod.constantTimeEqual("abc", "abd"), false);
     assert.equal(mod.constantTimeEqual("abc", "abcdef"), false, "length mismatch must not throw");
@@ -263,7 +253,7 @@ test("constant-time compare: equal passes, mismatch fails, length skew burns the
 test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame contents", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const r = mod.sanitizeReport(report({ message: "hi" }).params, {
       paneId: PANE,
       source: SOURCE,
@@ -286,7 +276,7 @@ test("sanitizer: forced rewrite of pane/source/agent/seq regardless of frame con
 test("sanitizer: double strip — session/resume metadata cannot cross the broker (broker side)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const r = mod.sanitizeReport(
       report({
         agent_session_id: "sid",
@@ -307,7 +297,7 @@ test("sanitizer: double strip — session/resume metadata cannot cross the broke
 test("sanitizer: state-enum validation — every enum state passes, junk is refused, report frames require state", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const ctx = { paneId: PANE, source: SOURCE, agent: AGENT, nextSeq: () => 1, requireState: true };
     for (const state of ["idle", "working", "blocked", "unknown"]) {
       const r = mod.sanitizeReport(report({ state }).params, ctx);
@@ -330,7 +320,7 @@ test("sanitizer: state-enum validation — every enum state passes, junk is refu
 test("allowlist: exactly pane.report_agent + pane.release_agent", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.deepEqual([...mod.ALLOWED_METHODS].sort(), ["pane.release_agent", "pane.report_agent"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -340,7 +330,7 @@ test("allowlist: exactly pane.report_agent + pane.release_agent", async () => {
 test("fail-closed: missing socket path or pane id → no broker, nothing listening", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const logs = [];
     const gone1 = await mod.startHerdrBroker({ socketPath: "", paneId: PANE, log: (l) => logs.push(l) });
     assert.equal(gone1, undefined, "no HERDR_SOCKET_PATH → broker does not start (spec §3.2)");
@@ -355,7 +345,7 @@ test("fail-closed: missing socket path or pane id → no broker, nothing listeni
 test("end-to-end over loopback: hello admits the connection, the forged report reaches herdr.sock rewritten, the ack is relayed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       const r = await talk(broker.port, [
@@ -393,7 +383,7 @@ test("end-to-end over loopback: hello admits the connection, the forged report r
 test("audit trail (spec §7, #68): every forward — state reports AND the restore leg's pane.report_agent_session — emits one line with method/state/seq/pane post-rewrite; every rejection emits kind+method; held frames emit", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
@@ -443,7 +433,7 @@ test("audit trail (spec §7, #68): every forward — state reports AND the resto
 test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork's *1000 seqs never survive)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, cleanup } = await startBroker(mod);
     try {
       await talk(broker.port, [hello(broker.token), report({ id: "a" }), report({ id: "b" })], { expect: 3 });
@@ -466,7 +456,7 @@ test("seq gate: consecutive forwards get strictly increasing ms-scale seqs (fork
 test("negatives: wrong token → unauthorized + close; disallowed method → method_not_allowed, connection survives; bad/missing state → invalid", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       const wrong = await talk(broker.port, [hello("f".repeat(64)), report()]);
@@ -528,7 +518,7 @@ test("negatives: wrong token → unauthorized + close; disallowed method → met
 test("per-connection frame cap: excess frames get cap_exceeded and the connection is closed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxFramesPerConnection: 3 });
     try {
       const frames = [hello(broker.token)];
@@ -554,7 +544,7 @@ test("per-connection frame cap: excess frames get cap_exceeded and the connectio
 test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame before the close, the cap frees on close", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, logLines, cleanup } = await startBroker(mod, { maxConnections: 2 });
     const sockets = [];
     const received = [];
@@ -617,7 +607,7 @@ test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame b
 test("upstream failure: a dead herdr.sock yields a synthesized upstream_failed frame, and the broker keeps serving", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const logLines = [];
     const broker = await mod.startHerdrBroker({
       socketPath: join(dir, "does-not-exist.sock"),
@@ -661,7 +651,7 @@ function eofUpstream(sockPath) {
 test("#298: a hung upstream times out into an upstream_timeout error frame — the client degrades promptly and the report counts as not accepted", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const server = await silentUpstream(join(dir, "hung.sock"));
     try {
       const logLines = [];
@@ -696,7 +686,7 @@ test("#298: a hung upstream times out into an upstream_timeout error frame — t
 test("#298: a clean upstream end-of-stream yields an upstream_failed error frame, same shape as the dial-failure path", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const server = await eofUpstream(join(dir, "eof.sock"));
     try {
       const logLines = [];
@@ -730,7 +720,7 @@ test("#298: a clean upstream end-of-stream yields an upstream_failed error frame
 test("#298: errorFrameLine is the one error-frame constructor — id passthrough, optional message, one wire line", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.deepEqual(JSON.parse(mod.errorFrameLine("m9", "cap_exceeded")), { id: "m9", error: { code: "cap_exceeded" } });
     assert.deepEqual(JSON.parse(mod.errorFrameLine(undefined, "upstream_timeout", "no reply")), {
       id: "?",
@@ -745,7 +735,7 @@ test("#298: errorFrameLine is the one error-frame constructor — id passthrough
 test("#302: inbound buffer cap — a huge newline-less record is refused pre-auth with the cap named, before any frame or token exists", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, { maxBufferBytes: 64 * 1024 });
     try {
       const r = await flood(broker.port, 512 * 1024);
@@ -769,7 +759,7 @@ test("#302: inbound buffer cap — a huge newline-less record is refused pre-aut
 test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic — complete frames consumed as they arrive never trip it", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, cleanup } = await startBroker(mod, { maxBufferBytes: 1024 });
     try {
       const sock = net.createConnection({ host: "127.0.0.1", port: broker.port });
@@ -808,7 +798,7 @@ test("#302: inbound buffer cap bounds the unconsumed buffer, not total traffic �
 test("#302: the inbound buffer cap default stays pinned — the broker ships 1 MiB pre-auth inbound buffering", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.equal(mod.DEFAULT_MAX_BUFFER_BYTES, 1024 * 1024, "the broker's default cap on pre-auth inbound buffering is 1 MiB");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -818,7 +808,7 @@ test("#302: the inbound buffer cap default stays pinned — the broker ships 1 M
 test("tier controls: pause holds allowed frames (hello still authenticates — the fork's redial must succeed), resume forwards the LATEST held frame with a fresh seq", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
@@ -851,7 +841,7 @@ test("tier controls: pause holds allowed frames (hello still authenticates — t
 test("#303: a displaced held frame is refused explicitly (superseded) — the displaced client gets an error frame, never silence", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
@@ -886,7 +876,7 @@ test("#303: a displaced held frame is refused explicitly (superseded) — the di
 test("#303: pausing with a held frame outstanding refuses that client (paused) — the hold never outlives the pause", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, logLines, cleanup } = await startBroker(mod);
     try {
       broker.pause();
@@ -918,7 +908,7 @@ test("#303: pausing with a held frame outstanding refuses that client (paused) �
 test("tier controls: pause drops the restore leg's authority — after resume the metadata re-reports only after the next ACCEPTED state report", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
@@ -960,7 +950,7 @@ test("tier controls: pause drops the restore leg's authority — after resume th
 test("restore leg: an accepted release clears the paneHeld latch — no metadata for a new session until the next accepted state report (#420)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const sessionsDir = join(dir, "repo", ".sandcastle", "pi-sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const { broker, upstream, logLines, cleanup } = await startBroker(mod, {
@@ -1042,7 +1032,7 @@ test("tier controls: pause between the session forward's send and its resolution
   const { seen, releaseAck, server, listen } = holdAckUpstream(join(dir, "herdr.sock"));
   try {
     await listen();
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { sessionsDir, containerIdPath } = restoreLegFixture(dir);
     const logLines = [];
     const broker = await mod.startHerdrBroker({
@@ -1098,7 +1088,7 @@ test("tier controls: pause AND resume both land inside the session ack's window 
   const { seen, releaseAck, server, listen } = holdAckUpstream(join(dir, "herdr.sock"));
   try {
     await listen();
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { sessionsDir, containerIdPath } = restoreLegFixture(dir);
     const logLines = [];
     const broker = await mod.startHerdrBroker({
@@ -1148,7 +1138,7 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
   const { seen, releaseAck, server, listen } = holdAckUpstream(join(dir, "herdr.sock"));
   try {
     await listen();
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { sessionsDir, containerIdPath } = restoreLegFixture(dir);
     const logLines = [];
     const broker = await mod.startHerdrBroker({
@@ -1196,7 +1186,7 @@ test("tier controls: pause + resume + a re-earning state report all land inside 
 test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial error when a forward fails", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const failures = [];
     const logLines = [];
     const broker = await mod.startHerdrBroker({
@@ -1224,7 +1214,7 @@ test("engage signal #1 wiring: the onUpstreamFailure hook fires with the dial er
 test("recovery rebind (§5.4): isListening tracks the listener; rebind restores the EXACT port the fork dials and serves again", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, upstream, cleanup } = await startBroker(mod);
     try {
       assert.equal(broker.isListening(), true, "listening right after start");
@@ -1269,7 +1259,7 @@ test("recovery rebind (§5.4): isListening tracks the listener; rebind restores 
 test("bind is always 127.0.0.1 ephemeral; stop() releases the listener", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const { broker, cleanup } = await startBroker(mod);
     assert.equal(broker.port > 0, true);
     assert.match(broker.addr, /^192\.168\.5\.2:\d+$/, "the container dial addr is the gateway + the bound ephemeral port");
@@ -1467,7 +1457,7 @@ async function driveFork(broker, { token, markerPath, debugPath }) {
 
 test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, marker goes dead", { skip: tsxSkip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
-  const mod = await import(shippedModule(dir));
+  const mod = await import(BROKER_SRC);
   const { broker, upstream, cleanup } = await startBroker(mod, {});
   const markerPath = join(dir, "channel.marker");
   const debugPath = join(dir, "fork.debug");
@@ -1489,7 +1479,7 @@ test("#115: a rejected dial (unauthorized) resolves as FAILED — retry runs, ma
 
 test("#115: an accepted report still resolves first-try — happy path unchanged", { skip: tsxSkip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
-  const mod = await import(shippedModule(dir));
+  const mod = await import(BROKER_SRC);
   const { broker, upstream, cleanup, logLines } = await startBroker(mod, {});
   const markerPath = join(dir, "channel.marker");
   const debugPath = join(dir, "fork.debug");
@@ -1550,7 +1540,7 @@ test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tr
 
 test("#118: an unparseable hello logs its rejection and relays an error frame before the destroy", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
-  const mod = await import(shippedModule(dir));
+  const mod = await import(BROKER_SRC);
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {
     const garbageLog = await new Promise((res) => {
@@ -1603,7 +1593,7 @@ test("#118: an unparseable hello logs its rejection and relays an error frame be
 
 test("#530: an unparseable request frame after auth logs its own rejection class, answers invalid and closes the connection", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
-  const mod = await import(shippedModule(dir));
+  const mod = await import(BROKER_SRC);
   const { broker, upstream, logLines, cleanup } = await startBroker(mod, {});
   try {
     const outcome = await new Promise((res) => {
@@ -1645,7 +1635,7 @@ test("#530: an unparseable request frame after auth logs its own rejection class
 test("#530: listener onError — a bind failure before the first listening fails closed (no broker handle); after resolution it marks the listener down and a ladder rebind onto a squatted port re-runs it with its close refusal swallowed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const siblings = dirname(shippedModule(dir));
+    const siblings = dirname(BROKER_SRC);
     const { createContext } = await import(pathToFileURL(join(siblings, "herdr-broker-context.mjs")).href);
     const { startListener } = await import(pathToFileURL(join(siblings, "herdr-broker-listen.mjs")).href);
     const wire = (ctx) => {
@@ -1713,7 +1703,7 @@ test("#530: a session poll over an unreadable sessions dir returns null every ti
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   const sessionsDir = join(dir, "never-created", ".sandcastle", "pi-sessions");
   const logLines = [];
-  const mod = await import(shippedModule(dir));
+  const mod = await import(BROKER_SRC);
   const broker = await mod.startHerdrBroker({
     socketPath: join(dir, "herdr.sock"),
     paneId: PANE,
@@ -1792,7 +1782,7 @@ function removalFixture(dir, id) {
 test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed, everything else (daemon down, spawn failure, timeout, junk) is error", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     assert.equal(mod.classifyInspectOutcome({ code: 0, stderr: "" }), "exists");
     assert.equal(mod.classifyInspectOutcome({ code: 0, stderr: "junk noise on stderr" }), "exists");
     assert.equal(mod.classifyInspectOutcome({ code: 1, stderr: `Error: No such object: ${WD_A}` }), "removed");
@@ -1808,7 +1798,7 @@ test("classifyInspectOutcome: exit 0 is exists, No-such-object stderr is removed
 test("#329 watchdog: two consecutive No-such-object inspections stop the broker once, then quiet (timer cleared, no further probes)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect((n, id) => wdRemoved(id));
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -1836,7 +1826,7 @@ test("#329 watchdog: two consecutive No-such-object inspections stop the broker 
 test("#329 watchdog: removed then daemon-unreachable stays kept after one strike — only consecutive removals count", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect([wdRemoved(WD_A), WD_DAEMON_DOWN, wdRemoved(WD_A), wdRemoved(WD_A)]);
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -1862,7 +1852,7 @@ test("#329 watchdog: removed then daemon-unreachable stays kept after one strike
 test("#329 watchdog: an existing container keeps the broker and the polling alive", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -1886,7 +1876,7 @@ test("#329 watchdog: an existing container keeps the broker and the polling aliv
 test("#329 watchdog: daemon-unreachable keeps the broker (absence of proof is not removal — a stopped container stays resumable)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_DAEMON_DOWN);
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -1910,7 +1900,7 @@ test("#329 watchdog: daemon-unreachable keeps the broker (absence of proof is no
 test("#329 watchdog: the sandbox id file naming a different container stops a confirmed broker (replacement, faster than two strikes)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -1936,7 +1926,7 @@ test("#329 watchdog: the sandbox id file naming a different container stops a co
 test("#329 watchdog: an unreadable id file keeps probing the captured id", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -1963,7 +1953,7 @@ test("#329 watchdog: an unreadable id file keeps probing the captured id", async
 test("#329 watchdog: containerRemovalPollMs 0 disables the poll — zero probes with a valid id on file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect(() => WD_EXISTS);
     const { broker, cleanup } = await startBroker(mod, {
@@ -1987,7 +1977,7 @@ test("#329 watchdog: containerRemovalPollMs 0 disables the poll — zero probes 
 test("#329 watchdog: no valid container id — missing file, junk file, or no path configured — never arms a probe", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const fake = fakeInspect(() => WD_EXISTS);
     const { broker, cleanup } = await startBroker(mod, {
       containerIdPath: join(dir, "absent-sandbox-id"),
@@ -2027,7 +2017,7 @@ test("#329 watchdog: no valid container id — missing file, junk file, or no pa
 test("#329 watchdog: a stale capture re-captures when the id file moves before any confirmation — the current session's own id arriving never stops a fresh broker; after confirmation a change is a replacement", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(BROKER_SRC);
     const idPath = removalFixture(dir, WD_A);
     const fake = fakeInspect((n, id) => (id === WD_A ? wdRemoved(id) : WD_EXISTS));
     const { broker, logLines, cleanup } = await startBroker(mod, {
@@ -2057,7 +2047,7 @@ test("#329 watchdog: a stale capture re-captures when the id file moves before a
 test("#329 watchdog: the poll timer is unref'd — a bare process holding a started broker with an armed watchdog exits promptly", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
-    const modPath = shippedModule(dir);
+    const modPath = BROKER_SRC;
     const script = `
       const m = await import(${JSON.stringify(pathToFileURL(modPath).href)});
       const fs = await import("node:fs");

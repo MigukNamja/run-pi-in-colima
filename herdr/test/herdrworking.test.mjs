@@ -10,12 +10,6 @@ const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mt
 const TPL_HERDR_WORKING = resolve(import.meta.dirname, "..", "src", "herdr-working.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 
-function shippedModule(dir) {
-  const p = join(dir, "herdr-working.mjs");
-  writeFileSync(p, readFileSync(TPL_HERDR_WORKING, "utf8"));
-  return p;
-}
-
 const touch = (file, msFromNow) => utimesSync(file, new Date(), new Date(Date.now() + msFromNow));
 
 function sessionFile(sdir, name, msFromNow) {
@@ -32,20 +26,15 @@ function sessionFixture(dir, files) {
 }
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
-  const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
-  try {
-    const shipped = readFileSync(shippedModule(dir), "utf8");
-    const live = readFileSync(LIVE_MODULE, "utf8");
-    assert.equal(live, shipped, "live .sandcastle/herdr-working.mjs must stay byte-identical to herdr/src/herdr-working.mjs");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const live = readFileSync(LIVE_MODULE, "utf8");
+  const source = readFileSync(TPL_HERDR_WORKING, "utf8");
+  assert.equal(live, source, "live .sandcastle/herdr-working.mjs must stay byte-identical to herdr/src/herdr-working.mjs");
 });
 
 test("M11: future-dated session file does not pin working", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(TPL_HERDR_WORKING);
     const sdir = sessionFixture(dir, { "s1.jsonl": 60 * 60 * 1000 });
     assert.equal(mod.isSessionWorking(sdir), false, "a future mtime must not read as fresh forever");
   } finally {
@@ -56,7 +45,7 @@ test("M11: future-dated session file does not pin working", async () => {
 test("fresh session file reads working; stale reads idle (heuristic preserved)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   try {
-    const mod = await import(shippedModule(dir));
+    const mod = await import(TPL_HERDR_WORKING);
     let n = 0;
     const fx = (files) => sessionFixture(join(dir, `case-${++n}`), files);
     assert.equal(mod.isSessionWorking(fx({ "a.jsonl": 0 })), true, "mtime now → working");
@@ -74,7 +63,7 @@ test("M12: detection works from a non-repo-root cwd (module resolves its own dir
   const dir = mkdtempSync(join(tmpdir(), "herdrworking-"));
   const elsewhere = mkdtempSync(join(tmpdir(), "elsewhere-"));
   try {
-    writeFileSync(shippedModule(dir), readFileSync(shippedModule(dir)));
+    writeFileSync(join(dir, "herdr-working.mjs"), readFileSync(TPL_HERDR_WORKING));
     sessionFixture(dir, { "live.jsonl": 0 });
     const r = spawnSync(
       "node",
