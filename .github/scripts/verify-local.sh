@@ -199,7 +199,7 @@ deps_entries() {
         if (!need || typeof need.path !== "string" || !need.path || typeof need.hint !== "string" || !need.hint) continue;
         if (seen.has(need.hint)) continue;
         seen.add(need.hint);
-        process.stdout.write(need.path + "\t" + need.hint + "\n");
+        process.stdout.write(need.path + "\t" + need.hint + "\t" + (need.servedBy ?? "") + "\t" + (need.servedLockfile ?? "") + "\n");
       }
     }
   '
@@ -234,6 +234,43 @@ run_hint_bounded() {
   return "$rc"
 }
 
+deps_entry_run() {
+  local path="$1" hint="$2" servedby="$3" lockfile="$4" secs="$5" here="$6" st sv cu log rc
+  st=""; sv=""; cu=""
+  if [ -n "$servedby" ] && [ -e "$servedby" ]; then
+    read -r st sv cu <<<"$(node "$here/deps-satisfied.mjs" "$PWD" "$path" "$servedby" "$lockfile")"
+    if [ "$st" = "served" ]; then
+      printf '   deps  %s is served by %s (lockfile matches) — no provisioning\n' "$path" "$servedby"
+      return 0
+    fi
+    if [ "$st" != "absent" ]; then
+      printf '   FAIL deps — %s is served by %s but the baked tree is stale: baked lockfile %s, current %s — the served tree is rebuilt by the image, never provisioned into the shared tree; relaunch the launcher (bin/afk.sh) to rebuild the image once\n' \
+        "$path" "$servedby" "${sv:-unknown}" "${cu:-unknown}"
+      return 3
+    fi
+  fi
+  printf '   provisioning %s — %s\n' "$path" "$hint"
+  DEPS_HINT="$hint"
+  log="$(mktemp -t verify-deps-XXXXXX.log)"
+  run_hint_bounded "$hint" "$secs" "$log"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 124 ]; then
+      printf '   provisioning %s — exceeded %ss — killed\n' "$path" "$secs"
+    fi
+    tail -n 20 "$log" | sed 's/^/     /'
+    printf '   install %s\n' "$hint"
+    rm -f "$log"
+    return 3
+  fi
+  rm -f "$log"
+  if [ ! -e "$path" ]; then
+    printf '   install %s\n' "$hint"
+    return 3
+  fi
+  return 0
+}
+
 step_deps() {
   command -v node >/dev/null 2>&1 || return 3
   local entries
@@ -241,29 +278,13 @@ step_deps() {
   [ -n "$entries" ] || return 0
   local secs
   secs="$(deps_timeout_secs)"
-  local path hint rc log
-  while IFS=$'\t' read -r path hint; do
+  local HERE
+  HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  local path hint servedby lockfile
+  while IFS=$'\t' read -r path hint servedby lockfile; do
     [ -n "$path" ] || continue
     [ -e "$path" ] && continue
-    printf '   provisioning %s — %s\n' "$path" "$hint"
-    DEPS_HINT="$hint"
-    log="$(mktemp -t verify-deps-XXXXXX.log)"
-    run_hint_bounded "$hint" "$secs" "$log"
-    rc=$?
-    if [ "$rc" -ne 0 ]; then
-      if [ "$rc" -eq 124 ]; then
-        printf '   provisioning %s — exceeded %ss — killed\n' "$path" "$secs"
-      fi
-      tail -n 20 "$log" | sed 's/^/     /'
-      printf '   install %s\n' "$hint"
-      rm -f "$log"
-      return 3
-    fi
-    rm -f "$log"
-    if [ ! -e "$path" ]; then
-      printf '   install %s\n' "$hint"
-      return 3
-    fi
+    deps_entry_run "$path" "$hint" "$servedby" "$lockfile" "$secs" "$HERE" || return 3
   done <<DEPS_ENTRIES
 $entries
 DEPS_ENTRIES

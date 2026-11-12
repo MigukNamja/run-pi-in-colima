@@ -1,10 +1,13 @@
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 
 const appDir = dirname(fileURLToPath(import.meta.url))
+const depTree = dirname(dirname(createRequire(resolve(appDir, 'package.json')).resolve('vite/package.json')))
 
 export default defineConfig({
+  cacheDir: resolve(depTree, '.vite'),
   resolve: {
     alias: {
       '@': resolve(appDir, 'src'),

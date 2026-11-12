@@ -70,6 +70,7 @@ const FROZEN_TERMS = [
   "agent outbox (#356)",
   "ambient env fallback (#334)",
   "artifact pin (#316)",
+  "baked front-end tree (#600)",
   "blocking / blocked_by (issue dependency)",
   "build-if-needed (#283)",
   "census freeze (#168)",

@@ -1,13 +1,19 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const REPO = resolve(ROOT, '..', '..')
 const STEWARD = join(REPO, 'vito', 'back-end', 'src', 'server.mjs')
+const VITE_BIN = join(
+  dirname(createRequire(join(ROOT, 'package.json')).resolve('vite/package.json')),
+  'bin',
+  'vite.js',
+)
 
 function freePort(): Promise<number> {
   return new Promise((done, fail) => {
@@ -49,7 +55,7 @@ beforeAll(async () => {
   await waitUntilUp(`http://127.0.0.1:${stewardPort}`, 'the steward', steward)
   const vitePort = await freePort()
   viteBase = `http://127.0.0.1:${vitePort}`
-  vite = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(vitePort), '--strictPort', '--host', '127.0.0.1'], {
+  vite = spawn(process.execPath, [VITE_BIN, '--port', String(vitePort), '--strictPort', '--host', '127.0.0.1'], {
     cwd: ROOT,
     env: { ...process.env, VITO_STEWARD_PORT: String(stewardPort) },
     stdio: ['ignore', 'pipe', 'pipe'],

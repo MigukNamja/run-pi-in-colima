@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const APP = resolve(import.meta.dirname, '..')
 const MANIFEST = resolve(APP, '..', '..', 'domains.json')
-const VITE_BIN = join(APP, 'node_modules', 'vite', 'bin', 'vite.js')
+const vitePackage = createRequire(join(APP, 'package.json')).resolve('vite/package.json')
+const VITE_BIN = join(dirname(vitePackage), 'bin', 'vite.js')
+const DEP_TREE = dirname(dirname(vitePackage))
 const BUILD_COMMAND = 'npm --prefix vito/front-end run build'
 
 type ManifestDomain = { name: string; suite: { command: string; tap: boolean; bite: boolean }[] }
@@ -25,7 +28,7 @@ function copyApp(dir: string): void {
   for (const name of ['public', 'src']) {
     cpSync(join(APP, name), join(dir, name), { recursive: true })
   }
-  symlinkSync(join(APP, 'node_modules'), join(dir, 'node_modules'), 'dir')
+  symlinkSync(DEP_TREE, join(dir, 'node_modules'), 'dir')
 }
 
 function stripAliases(dir: string): void {

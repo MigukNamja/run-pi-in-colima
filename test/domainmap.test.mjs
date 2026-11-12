@@ -12,6 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -366,6 +367,35 @@ test("run mode executes every selected suite under --all — the deps step provi
     const all = spawnSync(process.execPath, [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", scopedLog], { cwd: repo.dir, encoding: "utf8" });
     assert.equal(all.status, 0, `${all.stdout}\n${all.stderr}`);
     assert.match(all.stdout, /PASS host/);
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("#600: run mode refuses a stale served tree naming both hashes and runs the suite once the tree is served fresh", () => {
+  const served = JSON.parse(JSON.stringify(fixtureMap()));
+  const fe = served.domains.find((domain) => domain.name === "vito/front-end");
+  fe.requires = [{ path: "vito/front-end/node_modules", hint: "echo no", servedBy: "FE_MARKER", servedLockfile: "vito/front-end/fe-lock.txt" }];
+  const repo = tempRepo({ manifestText: JSON.stringify(served, null, 2) });
+  try {
+    const marker = join(repo.dir, "vito", "front-end", "fe-baked-marker");
+    const manifestPath = join(repo.dir, "domains.json");
+    writeFileSync(manifestPath, readFileSync(manifestPath, "utf8").replace("FE_MARKER", marker));
+    const current = createHash("sha256").update("lock v1\n").digest("hex");
+    repo.commit("vito/front-end/fe-lock.txt", "lock v1\n");
+    const baked = createHash("sha256").update("older lock\n").digest("hex");
+    writeFileSync(marker, `${baked}\n`);
+    const runArgs = ["--root", repo.dir, "--base", "HEAD~1", "--log", join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log")];
+    const stale = spawnSync(process.execPath, [RUNNER, "run", ...runArgs], { cwd: repo.dir, encoding: "utf8" });
+    assert.equal(stale.status, 1, `${stale.stdout}\n${stale.stderr}`);
+    assert.match(stale.stdout, /FAIL vito\/front-end/);
+    assert.match(stale.stdout, /the baked tree is stale/);
+    assert.match(stale.stdout, new RegExp(baked), "the baked tree's lockfile hash must be named");
+    assert.match(stale.stdout, new RegExp(current), "the current lockfile's hash must be named");
+    writeFileSync(marker, `${current}\n`);
+    const fresh = spawnSync(process.execPath, [RUNNER, "run", ...runArgs], { cwd: repo.dir, encoding: "utf8" });
+    assert.equal(fresh.status, 0, `${fresh.stdout}\n${fresh.stderr}`);
+    assert.match(fresh.stdout, /PASS vito\/front-end/);
   } finally {
     rmSync(repo.dir, { recursive: true, force: true });
   }

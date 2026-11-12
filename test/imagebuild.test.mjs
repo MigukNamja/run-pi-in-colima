@@ -94,7 +94,7 @@ function seedHash(dir) {
 test("module exists with the policy functions", () => {
   assert.ok(existsSync(LIB), "bin/lib/imagebuild.sh must exist");
   const src = readFileSync(LIB, "utf8");
-  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()"]) {
+  for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()", "frontend_baked_read()", "frontend_label_read()", "frontend_label_stamp()", "frontend_tree_ensure()"]) {
     assert.ok(src.includes(fn), `the module must define ${fn}`);
   }
   assert.match(src, /shasum -a 256/, "hash path must use shasum -a 256");

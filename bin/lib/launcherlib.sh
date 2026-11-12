@@ -134,6 +134,9 @@ launcher_ensure_image() {
   hashf="$LAUNCHER_IMG_HASHF" pistate="$LAUNCHER_IMG_PISTATE"
   if [[ "$kind" == afk ]]; then
     IMAGE_SMOKE=image_smoke_afk image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD"
+    if [[ -f "$FRONTEND_LOCKFILE" ]]; then
+      IMAGE_SMOKE=image_smoke_afk frontend_tree_ensure "$IMG" "$df"
+    fi
   else
     image_ensure "$IMG" "$df" "$epi" "$hashf" "$pistate" "$REBUILD" ""
   fi

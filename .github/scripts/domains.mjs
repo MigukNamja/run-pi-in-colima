@@ -15,6 +15,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_REPORTER_RE } from "./suite-guard.mjs";
+import { requiresState } from "./deps-satisfied.mjs";
 
 const MANIFEST = "domains.json";
 const HERE = import.meta.dirname;
@@ -416,9 +417,25 @@ async function execute(root, opts, result, logBase) {
   const notRun = [];
   let contractOk = null;
   const runOne = async (name, entry, requires, index) => {
-    const missing = (requires || []).filter((need) => !existsSync(join(root, need.path)));
-    if (missing.length > 0) {
-      const why = missing.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
+    const absent = [];
+    const stale = [];
+    for (const need of requires || []) {
+      const st = requiresState(root, need);
+      if (st.state === "absent") absent.push(need);
+      else if (st.state === "stale") stale.push({ need, served: st.served, current: st.current });
+    }
+    if (stale.length > 0) {
+      const why = stale
+        .map(
+          (s) =>
+            `${s.need.path} is served by ${s.need.servedBy} but the baked tree is stale — baked lockfile ${s.served}, current ${s.current} — the served tree is rebuilt by the image, never provisioned into the shared tree; relaunch the launcher (bin/afk.sh) to rebuild the image once`,
+        )
+        .join("; ");
+      process.stdout.write(`   FAIL ${name} — ${why}\n`);
+      return "fail";
+    }
+    if (absent.length > 0) {
+      const why = absent.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
       notRun.push(name);
       process.stdout.write(`   ${opts.strict ? "FAIL" : "SKIP"} ${name} — ${why}\n`);
       return "skip";

@@ -1,4 +1,5 @@
 node_modules
+vito/front-end/node_modules
 .git
 .sandcastle/pi-sessions/
 .sandcastle/logs/

@@ -286,7 +286,9 @@
       "requires": [
         {
           "path": "vito/front-end/node_modules",
-          "hint": "npm --prefix vito/front-end ci"
+          "hint": "npm --prefix vito/front-end ci",
+          "servedBy": "/home/agent/node_modules/.vito-front-end-lockfile-sha256",
+          "servedLockfile": "vito/front-end/package-lock.json"
         }
       ],
       "rootSuite": false,
