@@ -152,9 +152,11 @@ test("pin", () => {
 import { test } from "node:test";
 import net from "node:net";
 test("a stalled call must fail at the line that made it", async () => {
-  const server = net.createServer(() => {});
+  const server = net.createServer((accepted) => { accepted.unref(); });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   server.unref();
+  const stalledPeerLifetimeMs = 6000;
+  setTimeout(() => {}, stalledPeerLifetimeMs);
   await new Promise(() => {
     const socket = net.connect(server.address().port, "127.0.0.1");
     socket.on("data", () => {});
@@ -167,10 +169,13 @@ test("a stalled call must fail at the line that made it", async () => {
     const r = spawnSync(
       process.execPath,
       [join(ROOT, ".github", "scripts", "domains.mjs"), "run", "--base", "main", "--log", logBase],
-      { cwd: dir, encoding: "utf8", timeout: 90000, env: { ...process.env, SUITE_TEST_TIMEOUT_MS: "3000" } },
+      { cwd: dir, encoding: "utf8", timeout: 30000, env: { ...process.env, SUITE_TEST_TIMEOUT_MS: "3000" } },
     );
     const elapsedMs = Date.now() - started;
-    assert.ok(elapsedMs < 60000, `the runner must fail within the deadline, took ${elapsedMs}ms`);
+    assert.ok(
+      elapsedMs < 20000,
+      `the runner must fail within the deadline, took ${elapsedMs}ms (exit ${r.status}, signal ${r.signal}):\n${r.stdout}\n${r.stderr}`,
+    );
     assert.equal(r.status, 1, `the stalled suite must fail the run (exit ${r.status}): ${r.stdout}\n${r.stderr}`);
     assert.match(r.stdout, /FAIL app/, `the app domain must be named as failed:\n${r.stdout}`);
     assert.match(r.stdout, /contract group: PASS/);
