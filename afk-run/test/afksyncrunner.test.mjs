@@ -1211,7 +1211,7 @@ test("#529 exitFunnel: a merge-blocked filing whose catch-write throws still fun
     const gh = async () => {
       throw new Error("gh: outage");
     };
-    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, out: outC.stream, errOut: errC.stream });
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, out: outC.stream, errOut: errC.stream });
     assert.equal(r.exitCode, 1);
     assert.ok(r.summary.failed >= 1);
     assert.match(errC.text(), /filing the merge-blocked bug failed/, "the funnel's own guard caught the escape and relayed it");
@@ -1247,7 +1247,7 @@ test("#529 exitFunnel: an exit merge-blocked sweep that throws past its guards i
       }
       throw new Error("gh: close exploded");
     };
-    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, out: outC.stream, errOut: errC.stream });
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, out: outC.stream, errOut: errC.stream });
     assert.equal(r.exitCode, 1);
     assert.match(errC.text(), /the exit merge-blocked sweep failed/, "the funnel caught the escaping sweep error");
     assert.doesNotMatch(errC.text(), /close exploded/, "the escaping write never landed in errOut");
@@ -1284,7 +1284,7 @@ test("#529 runQueue: a crash inside the loop is funneled, not lost — failed co
       }
       return "";
     };
-    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, out: outC.stream, errOut: errC.stream });
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, out: outC.stream, errOut: errC.stream });
     assert.equal(r.exitCode, 1);
     assert.equal(r.stopReason, "queue loop crashed");
     assert.equal(r.summary.failed, 1);

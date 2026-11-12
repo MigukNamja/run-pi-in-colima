@@ -8,7 +8,9 @@ import {
   buildAbsorbPrompt,
   buildRepairPrompt,
   buildTicketPrompt,
+  defaultBaselineGate,
   landedIssueNumbers,
+  parseBaselineOutput,
   pickNext,
   runQueue,
   stagingStranded,
@@ -185,7 +187,7 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
+async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
   const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
   const prevMinutes = process.env.AFK_MAX_MINUTES;
@@ -209,6 +211,7 @@ async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, ses
       ...(suiteGate !== undefined ? { suiteGate } : {}),
       ...(shapeGate ? { shapeGate } : {}),
       ...(deepGate ? { deepGate } : {}),
+      ...(baselineGate !== undefined ? { baselineGate } : {}),
       ...(hooks !== undefined ? { hooks } : {}),
       out: outC.stream,
       errOut: errC.stream,
@@ -236,6 +239,7 @@ function commitLandedTicket(h, n) {
 }
 
 const greenShapeGate = { argv: ["true"], timeoutSecs: 5 };
+const greenBaselineGate = { argv: ["true"], timeoutSecs: 5, targetSecs: 300 };
 const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs:12 fn_ccn CCN 25 (was 20)' >&2; exit 1"], timeoutSecs: 5 };
 
 
@@ -2159,4 +2163,312 @@ test("#587 an empty or unreadable prompt.md falls back to the built-in session b
       h.cleanup();
     }
   }
+});
+
+const baselineRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "host-baseline.json"), "utf8"));
+const baselineLines = (err) => (err.match(/^==> AFK baseline: .*$/gm) ?? []);
+
+test("#601 the host baseline runs before the first pick: one line, a record with sha/verdict/census, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const run = fakeRun(h);
+    const prompts = [];
+    const runWrapped = async (args) => {
+      prompts.push(args.prompt);
+      return { iterations: [{ sessionId: "s1" }] };
+    };
+    const { r, err } = await runQ(h, { gh, run: runWrapped });
+    assert.equal(r.exitCode, 0, "a green baseline does not stop the night");
+    assert.equal(r.stopReason, "no unblocked, untried ticket");
+    assert.equal(baselineLines(err).length, 1, "a launch prints exactly one baseline line");
+    assert.match(err, /^==> AFK baseline: [0-9a-f]{12} · green · \d+s$/m);
+    const rec = baselineRecordOf(h);
+    assert.equal(rec.verdict, "green");
+    assert.equal(rec.sha, h.rev("main"), "the record pins the host tip the baseline judged");
+    assert.equal(rec.targetSecs, 300);
+    assert.equal(rec.overTarget, false);
+    assert.deepEqual(rec.census, {}, "the stub gate prints no mirror lines, so the census is empty");
+    assert.deepEqual(rec.logs, [], "a green baseline keeps no captured log");
+    assert.deepEqual(rec.failing, null);
+    assert.ok(rec.attempts.length === 1 && rec.attempts[0].verdict === "green");
+    assert.ok(rec.attempts[0].startedAt && rec.attempts[0].finishedAt && Number.isFinite(rec.attempts[0].durationSecs));
+    assert.equal(prompts.length, 1, "the ticket session ran after the green baseline");
+    assert.equal(r.stopReason, "no unblocked, untried ticket");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 a red-suite baseline stops the night before any ticket session, names the failing domain, and hands the strand to the repair path as ready-for-agent", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+      baselineGate: {
+        argv: ["sh", "-c", "printf '== suite\\n   FAIL suite\\n   FAIL vito/back-end — cmd exited 1 (verdict null)\\n'; exit 1"],
+        timeoutSecs: 5,
+        targetSecs: 300,
+      },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "host baseline red-suite — no ticket session starts until the repair path has run");
+    assert.equal(ran, false, "red means no ticket session starts");
+    assert.equal(baselineLines(err).length, 1);
+    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: vito\/back-end/);
+    const rec = baselineRecordOf(h);
+    assert.equal(rec.verdict, "red-suite");
+    assert.deepEqual(rec.failing, { step: "suite", domain: "vito/back-end", install: null });
+    assert.deepEqual(rec.census, { suite: { outcome: "fail", install: null } });
+    assert.equal(rec.logs.length, 1, "a red baseline keeps its captured log");
+    assert.ok(existsSync(join(h.dir, rec.logs[0])), "the named captured log exists on disk");
+    const create = gh.creates[0];
+    assert.ok(create, "the strand survives the refused startup sync, and the red baseline files the merge-blocked bug");
+    assert.match(create.title, / — suite$/);
+    assert.deepEqual(create.labels, ["ready-for-agent"], "a red-suite baseline reuses #570's classification: suite is session-repairable");
+    assert.match(create.body, /host baseline red-suite .*failed: vito\/back-end/, "the bug carries the baseline's detail");
+    assert.match(create.body, /\.sandcastle\/host-baseline\.json/, "the bug names the record");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 a host missing a tool is red-capability with the install line — never red-suite — and hands over as ready-for-human", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+      baselineGate: {
+        argv: ["sh", "-c", "printf '== secrets\\n   FAIL secrets — the step cannot run here: install gitleaks: brew install gitleaks\\n'; exit 1"],
+        timeoutSecs: 5,
+        targetSecs: 300,
+      },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "host baseline red-capability — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-capability · \d+s · secrets cannot run here: install gitleaks: brew install gitleaks/);
+    const rec = baselineRecordOf(h);
+    assert.equal(rec.verdict, "red-capability");
+    assert.deepEqual(rec.failing, { step: "secrets", domain: null, install: "install gitleaks: brew install gitleaks" });
+    assert.deepEqual(rec.census, { secrets: { outcome: "capability", install: "install gitleaks: brew install gitleaks" } });
+    const create = gh.creates[0];
+    assert.ok(create);
+    assert.match(create.title, / — capability$/);
+    assert.deepEqual(create.labels, ["ready-for-human"], "a host tool gap is not session-repairable (#570's routing)");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 a killed baseline is unknown, retries once, and a second unknown becomes red-unknown with the retry said out loud", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+      baselineGate: { argv: ["sleep", "3"], timeoutSecs: 1, targetSecs: 300 },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "host baseline unknown — treated as red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+    assert.match(err, /could not produce a verdict \(unknown: killed at the bound\) — retrying once/);
+    assert.equal(baselineLines(err).length, 1, "the retry logs progress, the launch still prints exactly one baseline line");
+    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry/);
+    const rec = baselineRecordOf(h);
+    assert.equal(rec.verdict, "unknown");
+    assert.equal(rec.attempts.length, 2, "unknown retries exactly once");
+    assert.deepEqual(rec.failing, null);
+    const create = gh.creates[0];
+    assert.ok(create);
+    assert.deepEqual(create.labels, ["ready-for-human"], "an unknown verdict is not session-repairable");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 an unknown baseline whose retry lands green stands, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const prompts = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      run: async (args) => {
+        prompts.push(args.prompt);
+        return { iterations: [{ sessionId: "s1" }] };
+      },
+      baselineGate: {
+        argv: ["sh", "-c", "if [ -f .sandcastle/logs/baseline-flag ]; then exit 0; else mkdir -p .sandcastle/logs && touch .sandcastle/logs/baseline-flag && sleep 3; fi"],
+        timeoutSecs: 1,
+        targetSecs: 300,
+      },
+    });
+    assert.equal(r.exitCode, 0);
+    assert.equal(prompts.length, 1, "a green retry lets the night proceed");
+    assert.equal(r.stopReason, "no unblocked, untried ticket");
+    assert.equal(baselineLines(err).length, 1);
+    assert.match(err, /· green · \d+s$/m);
+    const rec = baselineRecordOf(h);
+    assert.equal(rec.verdict, "green");
+    assert.equal(rec.attempts.length, 2, "the record keeps both attempts");
+    assert.deepEqual(rec.logs, [], "the green verdict deletes the captured logs");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 the census parses the mirror's transcript: step verdicts, the capability step, the skip, and the failing domain outside the step set", () => {
+  const transcript = [
+    "== deps",
+    "   PASS deps",
+    "== comments",
+    "   PASS comments",
+    "== secrets",
+    "   FAIL secrets — the step cannot run here: install gitleaks: brew install gitleaks",
+    "== workflows",
+    "   PASS workflows",
+    "== health",
+    "   SKIP health — repowise is not installed (advisory when missing)",
+    "== complexity",
+    "   PASS complexity",
+    "== suite",
+    "   FAIL suite",
+    "   FAIL vito/back-end — cmd exited 1 (verdict null)",
+    "   contract group: FAIL — 12 cross-domain pins",
+  ].join("\n");
+  const parsed = parseBaselineOutput(transcript);
+  assert.deepEqual(parsed.census, {
+    deps: { outcome: "pass", install: null },
+    comments: { outcome: "pass", install: null },
+    secrets: { outcome: "capability", install: "install gitleaks: brew install gitleaks" },
+    workflows: { outcome: "pass", install: null },
+    health: { outcome: "skip", install: null },
+    complexity: { outcome: "pass", install: null },
+    suite: { outcome: "fail", install: null },
+  });
+  assert.equal(parsed.failing, "vito/back-end", "the failing domain is a FAIL line outside the mirror's step set");
+  assert.equal(parsed.contractFailed, true);
+
+  const killed = parseBaselineOutput("== deps\n   PASS deps\n== suite");
+  assert.deepEqual(killed.census, { deps: { outcome: "pass", install: null }, suite: { outcome: "not-run", install: null } }, "a step killed mid-run carries header without verdict");
+  assert.equal(killed.failing, null);
+  assert.equal(killed.contractFailed, false);
+
+  const contractOnly = parseBaselineOutput("== suite\n   FAIL suite\n   contract group: FAIL — 3 cross-domain pins");
+  assert.equal(contractOnly.failing, null);
+  assert.equal(contractOnly.contractFailed, true);
+});
+
+test("#601 over-target baselines are counted, never refused: two consecutive open one issue, the next pair comments it", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh();
+    const slowGate = { argv: ["sleep", "0.6"], timeoutSecs: 5, targetSecs: 0 };
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
+    assert.equal(gh.creates.length, 0, "one overrun is only counted");
+    let rec = baselineRecordOf(h);
+    assert.equal(rec.overTarget, true);
+    const streakPath = join(h.dir, ".sandcastle", "host-baseline-overruns.json");
+    assert.equal(JSON.parse(readFileSync(streakPath, "utf8")).streak, 1);
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
+    assert.equal(gh.creates.length, 1, "two consecutive overruns open one issue");
+    const create = gh.creates[0];
+    assert.equal(create.title, "AFK host baseline exceeds its 5-minute target");
+    assert.deepEqual(create.labels, ["ready-for-human"]);
+    assert.match(create.body, /<!-- afk:baseline-overrun -->/);
+    assert.equal((create.body.match(/^- /gm) ?? []).length, 2, "the issue lists the two overrun records");
+    assert.equal(JSON.parse(readFileSync(streakPath, "utf8")).streak, 0, "firing resets the streak");
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: slowGate });
+    assert.equal(gh.creates.length, 1, "no second issue while one is open");
+    assert.equal(gh.comments.length, 1, "the next pair updates the open issue");
+    assert.equal(gh.comments[0].number, create.number);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 a baseline over the target still reports its verdict line, and a fast baseline resets the overrun streak", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh();
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: { argv: ["sleep", "0.6"], timeoutSecs: 5, targetSecs: 0 } });
+    await runQ(h, { gh, run: async () => ({ iterations: [] }), baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 0 } });
+    assert.equal(gh.creates.length, 0, "the streak broke — one fast run between overruns is not consecutive");
+    const streakPath = join(h.dir, ".sandcastle", "host-baseline-overruns.json");
+    assert.equal(JSON.parse(readFileSync(streakPath, "utf8")).streak, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#601 a misconfigured baseline gate fails closed as red-suite, and a crashed baseline phase stops the night unknown", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh();
+    let ran = false;
+    const { r, err } = await runQ(h, {
+      gh,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+      baselineGate: { argv: [], timeoutSecs: 5, targetSecs: 300 },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "host baseline red-suite — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+    assert.equal(baselineRecordOf(h).note, "misconfigured baseline gate");
+  } finally {
+    h.cleanup();
+  }
+
+  const h2 = fixture();
+  try {
+    mkdirSync(join(h2.dir, ".sandcastle", "host-baseline.json"), { recursive: true });
+    const { r, err } = await runQ(h2, {
+      gh: fakeGh(),
+      run: async () => ({ iterations: [] }),
+    });
+    assert.equal(r.exitCode, 1, "a crashed baseline check is not a green light — the night stops");
+    assert.equal(r.stopReason, "host baseline crashed — no ticket session starts");
+    assert.match(err, /the host baseline phase crashed \(.*\) — the tree is unchecked, so the night stops rather than writing on it/);
+  } finally {
+    h2.cleanup();
+  }
+});
+
+test("#601 the default baseline gate is the whole-tree gate's executor under the same bound", () => {
+  const gate = defaultBaselineGate({});
+  assert.deepEqual(gate.argv, ["npm", "run", "verify", "--", "--all", "--strict"]);
+  assert.equal(gate.timeoutSecs, 600);
+  assert.equal(gate.targetSecs, 300);
+  const tuned = defaultBaselineGate({ AFK_TEST_TIMEOUT_SECS: "900" });
+  assert.equal(tuned.timeoutSecs, 900, "the baseline shares the boundary's AFK_TEST_TIMEOUT_SECS bound");
+  const bad = defaultBaselineGate({ AFK_TEST_TIMEOUT_SECS: "gibberish" });
+  assert.equal(bad.timeoutSecs, 600, "an unparsable bound falls back to the boundary's default");
 });

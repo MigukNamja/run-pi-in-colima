@@ -41,7 +41,7 @@ every session, so a multi-ticket invocation pays P3/P4 per ticket, exactly as it
 
 | Phase | End | When | What runs | Verdict and consequence | State |
 |---|---|---|---|---|---|
-| **P0 — launch preflight** | host | once, before the container exists | `bin/afk.sh`'s preflight: docker + the credential-proxy store (the key gate's module), build-if-needed + the image smoke battery; then `startupGuard`'s git preflight + the single-flight lock | refuses the launch — judges the host, not a diff (ADR-0044's scope boundary) | exists today |
+| **P0 — launch preflight + host baseline** | host | once, before the container exists | `bin/afk.sh`'s preflight: docker + the credential-proxy store (the key gate's module), build-if-needed + the image smoke battery; then `startupGuard`'s git preflight + the single-flight lock; then **#601's host baseline** — `system-full`/`host-macos` at the host branch tip, before any session | the preflight refuses the launch — judges the host, not a diff (ADR-0044's scope boundary); the **baseline answers in four verdicts** — `green` / `red-suite` / `red-capability` / `unknown`, an `unknown` retried once — and any non-green stops the night before the first pick, with the record and captured output as evidence and the night still ending in a report | the preflight exists today; **the baseline is new — #601** |
 | **P1 — container probe** | container | once, after the sandbox exists, before the first session | **`system-full`** inside the container — the landing battery, whose `deps` step is the one provisioning definition; platform-qualified; container-only waivers read | `green` / `green-modulo-waivers` / `red` / `unknown`; an `unknown` gets one retry and a second `unknown` is `red`; a `red` ends the invocation before the first session, with the captured output as evidence | **new — this epic** |
 | **P2 — session verification** | container | per ticket, inside the session | rung 2: the touched domains' suites plus the always-run cross-domain contract group (`node .github/scripts/domains.mjs run --base main`); after committing, the shape-gate re-run duty (ADR-0042's session-contract layer) | the session keeps committing fixes until green and records the verdict in the outbox note; the boundary re-judges everything at P3 | exists today (the session contract) |
 | **P3 — landing-candidate test** | host | per landing, before any ref moves | the boundary's gates over the **landing candidate** — the tree that would publish: the staging tip (fast-forward path), the rebased tree (rebase path), the materialized merged tree (reconcile path). Shape ⓪; whole-tree ⓪′/③ (**`system-full`**, never waived); deep ③′ at the ticket threshold | a red refuses the landing — refusal kinds `shape` / `suite` / `deep` into the merge-blocked machinery, nothing published | exists today (ADR-0042/0045/0046); this epic adds the rebased tree as one more candidate shape |
@@ -50,7 +50,11 @@ every session, so a multi-ticket invocation pays P3/P4 per ticket, exactly as it
 Both ends run the landing form: P1 runs `system-full` in the container (waivers allowed), P3 runs
 `system-full` on the host (never waivable). The platform qualifier keeps the two verdicts from
 being confused — the probe's green is launch evidence about the container, the boundary's green is
-landing evidence about the host, and neither substitutes for the other.
+landing evidence about the host, and neither substitutes for the other. #601's host baseline is
+the same landing form at a third point — `system-full` on the host at the launch end, over the
+host tree itself. Its green is launch evidence about the tree the sessions share: the boundary's
+whole-tree gate installs its own throwaway worktree, so a gate pass never proves the host tree the
+sessions actually run in (a different runtime earns a different verdict — the qualifier rule).
 
 ## The vocabulary
 
@@ -84,6 +88,23 @@ container disagree about GNU and BSD, the divergence ADR-0033's macOS job exists
 - `unknown` — the probe could not produce a verdict (a harness failure: a timeout, a crash, a lost
   capture); never read as a pass — **one retry**, and a second `unknown` is `red` (any other retry verdict stands).
 
+**The baseline verdicts** — the P0 host baseline answers in its own four words (#601), the probe's
+shape at the host runtime:
+
+- `green` — every step the executor ran passed.
+- `red-suite` — a step failed for real; the failing domain is parsed from the transcript and named
+  on the baseline line.
+- `red-capability` — a step cannot run on this host; #570's `capability` routing parses the
+  anchored `install <hint>` line, so a missing tool is never a `red-suite`.
+- `unknown` — the baseline was killed at the bound or could not spawn, with no named cause; **one
+  retry**, and a second `unknown` stands as `unknown` — treated as red.
+
+Any non-green verdict stops the night before the first pick: no ticket session starts on an
+unchecked tree until the repair path has run. The classification is #570's, not a second system —
+`red-suite` is session-repairable (`ready-for-agent`), `red-capability` and `unknown` are not
+(`ready-for-human`) — carried by the merge-blocked machinery when a strand exists, and by the
+record plus the baseline line when it does not.
+
 **Waivers and the computed floor** — a waiver excuses one named step of the container probe, and
 carries three fields: the **reason** (what cannot run there, and why), the **ticket** (the issue
 that owns the debt), and the **expiry** (a date; an expired waiver is not a waiver — the step's
@@ -109,6 +130,9 @@ landing's floor by construction, minus named waivers.
 | 9 | P3 tests the landing candidate — the tree that would publish — never "the branch tip" in the abstract. | The landing's evidence must describe what lands. The candidate is the staging tip (fast-forward), the rebased tree (rebase path) or the merged tree (reconcile); base movement invalidates a tested tip — ADR-0045's re-probe rule, unchanged. |
 | 10 | The boundary rebases first: rebase `afk/staging` onto the frozen main tip in a throwaway worktree, test the rebased tree detached, move the branch only on green, then fast-forward main. | The routine moved-main case is a clean divergence; a rebase lands it linearly at fast-forward cost, and the staging branch is host-local (never reaches origin — #267's directive 5), so re-branching it orphans nothing. Moving the branch only after the rebased tree passed keeps ADR-0045's invariant — main never moves for an unverified tree — and `afk/staging` only ever points at work whose landing form passed. |
 | 11 | One rebase attempt, then the gated reconcile merge; stashing, resetting and force-merging stay forbidden. | A conflicting rebase is the case the reconcile's four gates already own (the read-only `merge-tree` pre-check, the suite gate on the merged tree, the hook-active merge) with refusal machinery wired; a rebase retry loop would re-derive that policy a second time. Stash/reset/force-merge touch host state the sync cannot account for — the preflight refuses a dirty tree instead (host-tree hygiene) — and main's published history is never rewritten. |
+| 12 | The P0 baseline reuses #570's `capability`-vs-`suite` classification instead of a second vocabulary. | The launcher already routes every refusal by kind into the merge-blocked machinery; a second classification system would need its own repair path and would drift from it exactly when a host is red at dawn. (#601) |
+| 13 | A red baseline stops ticket sessions but never refuses the launch: the night still ends with a report. | The baseline's job is to keep the night from writing on an unchecked tree, not to hide the night: the record, the one baseline line and (when a strand exists) the merge-blocked bug are the report, and the decision they ask for belongs to the human the labels name. (#601) |
+| 14 | The baseline's 5-minute target reports and never refuses; two consecutive overruns open one issue. | The target is a cost budget, not a correctness gate — a slow-but-green host is still verified per landing. Counting keeps the cost visible (a nightly launch end that takes half an hour is a debt), and one issue per pair keeps it from becoming noise. (#601) |
 
 ## What lands with the wiring, and what cites this
 

@@ -225,7 +225,7 @@ function pendingTicketNumbers(root, branch) {
   return ticketNumbersIn(root, [`HEAD..${branch}`]);
 }
 
-async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
+export async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
   let fd;
   try {
     fd = openSync(logPath, "a");

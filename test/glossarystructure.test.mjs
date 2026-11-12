@@ -104,6 +104,7 @@ const FROZEN_TERMS = [
   "health scoping (#513)",
   "held frame",
   "herdr broker addressing",
+  "host baseline (#601)",
   "host deploy key",
   "host full system test",
   "host-side minting",

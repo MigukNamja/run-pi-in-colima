@@ -204,6 +204,7 @@ test("#421 runQueue: the resolved value is exactly {exitCode, summary, stopReaso
     const outC = collector();
     const r = await runQueue({
       repoRoot: h.dir,
+      baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 },
       run: async () => {
         throw new Error("an empty queue must stop before any session runs");
       },

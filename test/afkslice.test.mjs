@@ -510,8 +510,8 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     }
   }
   const queueSrc = readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8");
-  assert.match(queueSrc, /import \{ defaultDeepGate, endOfRunSync, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired \} from "\.\/afksync\.mjs";/,
-    'afkqueue.mjs must import { defaultDeepGate, endOfRunSync, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from ./afksync.mjs');
+  assert.match(queueSrc, /import \{ defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired \} from "\.\/afksync\.mjs";/,
+    'afkqueue.mjs must import { defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired } from ./afksync.mjs (#601: the baseline reuses runBounded and #570\'s hostToolGap routing)');
 });
 
 test("#528 afkslice_decide_build takes the build arm when --skip-build is unset (image_ensure runs, smoke-tagged)", () => {

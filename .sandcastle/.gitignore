@@ -28,6 +28,13 @@ last-sync-refused
 # all three keys are unchanged; a clone re-records its own.
 last-suite-pass.json
 
+# #601: the launch-end host baseline — the verdict record (sha, verdict,
+# duration, census), its per-attempt captured logs under logs/, and the
+# 5-minute-target overrun streak. Machine-local, never committed; a clone
+# re-baselines its own host on the next launch.
+host-baseline.json
+host-baseline-overruns.json
+
 # #542 deep gate (ADR-0046): the standing deepRequired marker (written at the
 # landing-ticket threshold, cleared only by a pass against the current
 # publishable head) and the recorded pass this host may reuse (tested tree +

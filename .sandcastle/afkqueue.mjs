@@ -1,8 +1,8 @@
 
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { defaultDeepGate, endOfRunSync, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
@@ -16,6 +16,16 @@ const SUBJECT_SCAN_LIMIT = 500;
 const MERGE_BLOCKED_TAG = "afk:merge-blocked";
 const OUTBOX_FILE = (number) => `${number}.md`;
 const MERGE_BLOCKED_TITLE = "AFK cannot merge afk/staging to main";
+const BASELINE_TARGET_SECS = 300;
+const BASELINE_BOUND_FALLBACK_SECS = 600;
+const BASELINE_RECORD = "host-baseline.json";
+const BASELINE_OVERRUN_RECORD = "host-baseline-overruns.json";
+const BASELINE_OVERRUN_TAG = "afk:baseline-overrun";
+const BASELINE_OVERRUN_TITLE = "AFK host baseline exceeds its 5-minute target";
+const BASELINE_STEP_HEADER = /^== ([a-z-]+)[ \t]*$/;
+const BASELINE_VERDICT_LINE = /^[ \t]*(PASS|FAIL|SKIP)[ \t]+(\S+)(?:[ \t]+—[ \t]*(.*))?[ \t]*$/;
+const BASELINE_CONTRACT_LINE = /^[ \t]*contract group:[ \t]*(PASS|FAIL)[ \t]+—/;
+const CANNOT_RUN_LINE = /the step cannot run here:[ \t]*(install .*)$/;
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
 
@@ -1175,6 +1185,223 @@ async function runAction({ action, state, summary, turn }) {
   return await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut });
 }
 
+export function defaultBaselineGate(env = process.env) {
+  const n = Number.parseInt(env?.AFK_TEST_TIMEOUT_SECS ?? "", 10);
+  return {
+    argv: ["npm", "run", "verify", "--", "--all", "--strict"],
+    timeoutSecs: Number.isFinite(n) && n > 0 ? n : BASELINE_BOUND_FALLBACK_SECS,
+    targetSecs: BASELINE_TARGET_SECS,
+  };
+}
+
+export function parseBaselineOutput(output) {
+  const census = {};
+  const headers = new Set();
+  const reds = [];
+  let current = null;
+  let contractFailed = false;
+  for (const raw of String(output ?? "").split("\n")) {
+    const header = BASELINE_STEP_HEADER.exec(raw);
+    if (header) {
+      current = header[1];
+      headers.add(current);
+      if (!census[current]) census[current] = { outcome: "not-run", install: null };
+      continue;
+    }
+    const verdict = BASELINE_VERDICT_LINE.exec(raw);
+    if (verdict) {
+      const mark = verdict[1].toLowerCase();
+      const name = verdict[2];
+      const reason = verdict[3] ?? "";
+      if (current !== null && name === current) {
+        const gap = CANNOT_RUN_LINE.exec(reason);
+        census[name] = gap ? { outcome: "capability", install: gap[1].trim() } : { outcome: mark, install: null };
+      } else if (mark === "fail" && !CANNOT_RUN_LINE.test(reason)) {
+        reds.push(name);
+      }
+      continue;
+    }
+    const contract = BASELINE_CONTRACT_LINE.exec(raw);
+    if (contract && contract[1] === "FAIL") contractFailed = true;
+  }
+  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed };
+}
+
+function classifyBaselineAttempt({ status, timedOut, error, output }) {
+  const parsed = parseBaselineOutput(output);
+  if (status === 0) return { verdict: "green", kind: null, step: null, domain: null, install: null, note: null, parsed };
+  const gap = hostToolGap(output);
+  if (gap) {
+    const step = Object.keys(parsed.census).find((k) => parsed.census[k].outcome === "capability") ?? null;
+    return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, note: null, parsed };
+  }
+  if (timedOut || error || status === -1) {
+    return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
+  }
+  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, note: null, parsed };
+}
+
+function baselineLine({ sha, verdict, durationSecs, failing, note, retried }) {
+  const head = `==> AFK baseline: ${String(sha).slice(0, 12)} · ${verdict} · ${durationSecs}s`;
+  if (verdict === "green") return head;
+  if (verdict === "red-capability") return `${head} · ${failing?.step ?? "a step"} cannot run here: ${failing?.install ?? "unparsed"}`;
+  if (verdict === "red-suite") return `${head} · failed: ${failing?.domain ?? "suite"}`;
+  return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
+}
+
+function writeRecordFile(path, rec) {
+  mkdirSync(join(path, ".."), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
+  renameSync(tmp, path);
+}
+
+function readOverrunRecord(path) {
+  try {
+    const rec = JSON.parse(readFileSync(path, "utf8"));
+    if (rec && typeof rec === "object") {
+      return { streak: Number.isFinite(rec.streak) ? rec.streak : 0, overruns: Array.isArray(rec.overruns) ? rec.overruns.slice(-2) : [] };
+    }
+  } catch {}
+  return { streak: 0, overruns: [] };
+}
+
+function clearOverrunStreak(path) {
+  const rec = readOverrunRecord(path);
+  if (rec.streak > 0 || rec.overruns.length > 0) writeRecordFile(path, { streak: 0, overruns: [] });
+}
+
+function baselineOverrunBody(overruns) {
+  return [
+    `<!-- ${BASELINE_OVERRUN_TAG} -->`,
+    "Two consecutive host baselines exceeded the 5-minute target. The target reports, never refuses — the nights proceeded; this issue asks for a decision: speed the baseline or raise the target (defaultBaselineGate in afk-run/src/afkqueue.mjs).",
+    "",
+    ...overruns.map((o) => `- ${o.ranAt} — ${String(o.sha ?? "").slice(0, 12)} — ${o.durationSecs}s (verdict ${o.verdict})`),
+    "",
+    "Each launch's full record lives in .sandcastle/host-baseline.json (machine-local).",
+  ].join("\n");
+}
+
+async function handleBaselineOverrun({ path, gh, record, targetSecs, errOut }) {
+  const rec = readOverrunRecord(path);
+  rec.streak += 1;
+  rec.overruns = [...rec.overruns, { ranAt: record.ranAt, sha: record.sha, durationSecs: record.durationSecs, verdict: record.verdict }].slice(-2);
+  writeRecordFile(path, rec);
+  errOut.write(`AFK queue: the host baseline took ${record.durationSecs}s — over the ${targetSecs}s target (streak ${rec.streak}); overruns are counted, never refused.\n`);
+  if (rec.streak < 2) return;
+  try {
+    const raw = await gh(["issue", "list", "--state", "open", "--limit", "200", "--json", "number,body"]);
+    const bugs = JSON.parse(raw);
+    const existing = Array.isArray(bugs) ? bugs.find((b) => typeof b?.body === "string" && b.body.includes(BASELINE_OVERRUN_TAG)) : null;
+    const body = baselineOverrunBody(rec.overruns);
+    if (existing) {
+      await gh(["issue", "comment", String(existing.number), "--body", body]);
+      errOut.write(`AFK queue: added the latest overrun pair to the open issue #${existing.number}.\n`);
+    } else {
+      const created = await gh(["issue", "create", "--title", BASELINE_OVERRUN_TITLE, "--body", body, "--label", "ready-for-human"]);
+      const number = Number(String(created).match(/issues\/(\d+)/)?.[1]);
+      errOut.write(`AFK queue: filed the baseline-overrun issue ${Number.isFinite(number) ? `#${number}` : "(number unresolved)"} — two consecutive baselines over the 5-minute target.\n`);
+    }
+    writeRecordFile(path, { streak: 0, overruns: [] });
+  } catch (e) {
+    errOut.write(`AFK queue: the baseline-overrun issue could not be filed (${e?.message ?? e}) — the streak is kept and retries on the next over-target baseline.\n`);
+  }
+}
+
+async function runBaselineAttempt({ root, gate, attempt, stamp, now }) {
+  const log = join(".sandcastle", "logs", `baseline-${stamp}-a${attempt}.log`);
+  const startedAt = new Date(now()).toISOString();
+  const started = now();
+  const r = await runBounded(root, gate.argv, gate.timeoutSecs, join(root, log), { ...process.env, CI: "true" });
+  const durationSecs = Math.round((now() - started) / 1000);
+  let output = "";
+  try {
+    output = readFileSync(join(root, log), "utf8");
+  } catch {}
+  return { log, startedAt, finishedAt: new Date(now()).toISOString(), durationSecs, status: r.status, timedOut: r.timedOut, error: r.error, output };
+}
+
+function misconfiguredBaselineVerdict(gate) {
+  if (Array.isArray(gate?.argv) && gate.argv.length > 0 && gate.timeoutSecs > 0) return null;
+  return { verdict: "red-suite", kind: "suite", step: null, domain: null, install: null, note: "misconfigured baseline gate", parsed: { census: {}, failing: null, contractFailed: false } };
+}
+
+async function runBaselineAttempts({ root, gate, now, errOut }) {
+  const attempts = [];
+  let last = null;
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const a = await runBaselineAttempt({ root, gate, attempt, stamp, now });
+    const cls = classifyBaselineAttempt(a);
+    attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log: a.log });
+    last = { ...cls, durationSecs: a.durationSecs };
+    if (cls.verdict !== "unknown" || attempt === 2) break;
+    errOut.write(`AFK queue: the host baseline could not produce a verdict (unknown: ${cls.note ?? "no cause named"}) — retrying once.\n`);
+  }
+  return { attempts, last };
+}
+
+function baselineFailing(last) {
+  if (last.verdict === "green" || last.verdict === "unknown") return null;
+  return { step: last.step ?? (last.verdict === "red-suite" ? "suite" : null), domain: last.domain, install: last.install };
+}
+
+function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing }) {
+  return {
+    ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
+    sha,
+    verdict: last.verdict,
+    durationSecs: last.durationSecs ?? 0,
+    targetSecs,
+    overTarget,
+    attempts,
+    failing,
+    note: last.note ?? null,
+    census: last.parsed?.census ?? {},
+    logs: last.verdict === "green" ? [] : attempts.map((a) => a.log),
+  };
+}
+
+function baselineRefusal({ last, failing, sha, attempts, retried }) {
+  const detail = last.verdict === "red-capability"
+    ? `${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`
+    : last.verdict === "red-suite"
+      ? `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`
+      : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;
+  return {
+    refusal: {
+      kind: last.kind,
+      detail: `host baseline ${last.verdict} at ${sha.slice(0, 12)}: ${detail} — captured output: ${attempts.at(-1)?.log ?? "(none)"}; record: .sandcastle/${BASELINE_RECORD}`,
+    },
+    stopReason: `host baseline ${last.verdict}${last.verdict === "unknown" ? " — treated as red" : ""} — no ticket session starts until the repair path has run`,
+  };
+}
+
+async function runHostBaseline({ root, gate, gh, now, errOut }) {
+  const recordPath = join(root, ".sandcastle", BASELINE_RECORD);
+  const overrunPath = join(root, ".sandcastle", BASELINE_OVERRUN_RECORD);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  const sha = gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
+  const misconfigured = misconfiguredBaselineVerdict(gate);
+  const { attempts, last } = misconfigured
+    ? { attempts: [], last: misconfigured }
+    : await runBaselineAttempts({ root, gate, now, errOut });
+  const targetSecs = gate?.targetSecs ?? BASELINE_TARGET_SECS;
+  const overTarget = attempts.length > 0 && last.durationSecs > targetSecs;
+  if (!overTarget) clearOverrunStreak(overrunPath);
+  const failing = baselineFailing(last);
+  const retried = attempts.length > 1;
+  const record = baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing });
+  writeRecordFile(recordPath, record);
+  errOut.write(`${baselineLine({ sha, verdict: last.verdict, durationSecs: record.durationSecs, failing, note: last.note, retried })}\n`);
+  if (overTarget) await handleBaselineOverrun({ path: overrunPath, gh, record, targetSecs, errOut });
+  if (last.verdict === "green") {
+    for (const a of attempts) rmSync(join(root, a.log), { force: true });
+    return { refusal: null };
+  }
+  return baselineRefusal({ last, failing, sha, attempts, retried });
+}
+
 export async function runQueue({
   repoRoot = resolve(import.meta.dirname, ".."),
   run,
@@ -1197,6 +1424,7 @@ export async function runQueue({
   suiteGate = null,
   shapeGate = null,
   deepGate = null,
+  baselineGate = null,
   out = process.stdout,
   errOut = process.stderr,
 } = {}) {
@@ -1229,6 +1457,18 @@ export async function runQueue({
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
+
+  try {
+    const baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
+    if (baseline.refusal) {
+      state.lastRefusal = baseline.refusal;
+      return stop(baseline.stopReason, 1);
+    }
+  } catch (e) {
+    errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `host baseline phase crashed: ${e?.message ?? e}` };
+    return stop("host baseline crashed — no ticket session starts", 1);
+  }
 
   const promptTemplate = templateBody(root, promptFileFallback);
 
