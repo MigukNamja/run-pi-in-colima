@@ -65,6 +65,7 @@ export function mergeBlockedLabel(kind) {
     case "deep":
     case "shape":
     case "hook":
+    case "container":
       return "ready-for-agent";
     default:
       return "ready-for-human";
@@ -1116,7 +1117,7 @@ async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTi
   }
 }
 
-async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded }) {
+async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded, declaredRed = null }) {
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return { refusal: capability };
   const mainTip = headOrNull(root);
@@ -1130,6 +1131,8 @@ async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, 
     return { fallback: true };
   }
   if (work.refusal) return { refusal: work.refusal };
+  const rebasedVeto = await containerVeto({ declaredRed, root, commit: work.rebasedTip, out });
+  if (rebasedVeto) return { refusal: rebasedVeto };
   const moved = git(["branch", "-f", branch, work.rebasedTip], root);
   if (moved.status !== 0) {
     rebaseFallbackNote(out, `moving ${branch} to the rebased tip failed`);
@@ -1170,13 +1173,16 @@ function performMerge({ root, branch, hostBranch, commits }) {
   };
 }
 
-async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null }) {
+async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null, declaredRed = null }) {
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return capability;
   const probed = probeMergedTree({ root, branch, hostBranch });
   if (probed.refusal) return probed.refusal;
   const phases = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch, landedTickets }, out });
   if (phases) return phases.refusal;
+  const candidate = declaredRed?.check ? git(["commit-tree", probed.tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root) : null;
+  const mergedVeto = await containerVeto({ declaredRed, root, commit: (candidate?.stdout ?? "").trim(), out });
+  if (mergedVeto) return mergedVeto;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
   return { outcome: "synced", via: "reconcile" };
@@ -1257,7 +1263,31 @@ function boundaryState({ root, branch, base, deleteOnSuccess }) {
   };
 }
 
-async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null }) {
+async function containerVeto({ declaredRed, root, commit, out }) {
+  if (!declaredRed?.check) return null;
+  let res = null;
+  try {
+    res = await declaredRed.check({ root, commit });
+  } catch (e) {
+    res = { grown: [`the container check crashed (${e?.message ?? e})`] };
+  }
+  const grown = Array.isArray(res?.grown) ? res.grown : ["the container check gave no verdict (fail closed)"];
+  if (grown.length === 0) {
+    out.write(`AFK sync: the declared-red container check passed — ${String(commit).slice(0, 12)} adds no failure the launch did not already have.\n`);
+    return null;
+  }
+  out.write(`AFK sync: REFUSED — the container got worse than the launch's declared red: ${grown.join("; ")}.\n`);
+  return {
+    kind: "container",
+    repair:
+      "the launch's container probe was red and a repair did not turn it green, so this night continues on the recorded failures and refuses any landing that adds a new one. This candidate adds " +
+      `${grown.join("; ")}. Fix the new failure (or land a fix that keeps the set no larger than the launch's) and let the boundary judge again — main never moves for a tree the container reads worse than its launch.`,
+    mergeErr: null,
+    detail: `the container got worse: ${grown.join("; ")}`,
+  };
+}
+
+async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null, declaredRed = null }) {
   const re = preflight(syncPath, root);
   if (!re.ok) {
     printRefusal({ branch, hostBranch, repair: re.stderr, mergeErr: merge.stderr, out });
@@ -1272,7 +1302,7 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
   let rec;
   let rebase = null;
   try {
-    rebase = await rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded });
+    rebase = await rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded, declaredRed });
   } catch (e) {
     out.write(`AFK sync: the gated rebase failed unexpectedly (${e?.message ?? e}) — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
     rebase = { fallback: true };
@@ -1283,7 +1313,7 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
     return refusedResult(rebase.refusal.kind ?? "unknown", commits, rebase.refusal.detail);
   }
   try {
-    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets });
+    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets, declaredRed });
   } catch (e) {
     rec = {
       kind: "unknown",
@@ -1333,6 +1363,7 @@ export async function endOfRunSync(options = {}) {
     deleteOnSuccess = true,
     onLanded = null,
     landedTickets = null,
+    declaredRed = null,
     out = process.stderr,
   } = options;
   const gateConfigs = resolveGateConfigs(options);
@@ -1378,6 +1409,12 @@ export async function endOfRunSync(options = {}) {
       }
       const pub = await publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out, landedTickets });
       if (pub) return pub;
+      const tip = (git(["rev-parse", branch], root).stdout || "").trim();
+      const veto = await containerVeto({ declaredRed, root, commit: tip, out });
+      if (veto) {
+        printRefusal({ branch, hostBranch, repair: veto.repair, mergeErr: null, out });
+        return refusedResult(veto.kind, commits, veto.detail);
+      }
     }
   }
 
@@ -1385,5 +1422,5 @@ export async function endOfRunSync(options = {}) {
   if (merge.status === 0) {
     return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "ff" });
   }
-  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets });
+  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets, declaredRed });
 }

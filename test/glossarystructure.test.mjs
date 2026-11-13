@@ -87,6 +87,7 @@ const FROZEN_TERMS = [
   "credential proxy (network-boundary credential injection)",
   "credential-proxy store (stage 1)",
   "declared-name forward (#337)",
+  "declared-red launch (#627)",
   "decorated AFK log",
   "degraded-mode ladder",
   "deploy-key asset set",

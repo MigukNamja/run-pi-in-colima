@@ -1,7 +1,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
@@ -733,11 +733,30 @@ async function repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, b
   night.probe = phaseFacts(again);
   night.probeRecord = again?.record ?? null;
   if (!again.refusal) return { probe: again, stopped: false };
-  state.lastRefusal = again.refusal;
-  return {
-    stopped: true,
-    exit: stop(`container probe still red after the probe-red repair landed (issue #${repair.issueNumber}) — no ticket session starts on a container the repair did not fix`, 1),
-  };
+  const declared = declaredRedBaseline(root, again.record);
+  const path = writeDeclaredRed(root, declared, { issueNumber: repair.issueNumber, firstFailure: probeRedSummary(probe.record) });
+  state.declaredRed = declared;
+  night.declaredRed = { ...declared, file: path, issueNumber: repair.issueNumber };
+  errOut.write(
+    `AFK queue: the container is still red after the repair (${probeRedSummary(again.record)}) — declared red for this night: work continues, and a landing is refused when the container's failing set grows beyond { steps: [${declared.steps.join(", ")}], tests: [${declared.tests.join(", ")}] } (.sandcastle/${DECLARED_RED_FILE}). Only a NEW failure may not publish.\n`,
+  );
+  if (turn?.syncArgs) {
+    turn.syncArgs.declaredRed = {
+      baseline: declared,
+      check: declaredRedCheck({
+        root,
+        gate: probeGate ?? defaultProbeGate(process.env),
+        createSandbox: probeSandbox ?? defaultProbeSandbox,
+        sandbox,
+        hooks,
+        now,
+        errOut,
+        outboxDir,
+        baseline: declared,
+      }),
+    };
+  }
+  return { probe: again, stopped: false, declaredRed: true };
 }
 
 async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, stop }) {
@@ -1376,7 +1395,10 @@ function collectWaivers(probeRecord, candidateRecord) {
 function probeRepairText(night) {
   const r = night.probeRepair;
   if (!r) return "";
-  return ` — after a probe-red repair (first verdict ${r.firstVerdict}: ${r.firstFailure}; repair issue #${r.issueNumber}, the re-probe on the repaired tree is the verdict above)`;
+  const declared = night.declaredRed
+    ? `; the repair did not turn the container green, so the night continued on a DECLARED RED container (steps: ${night.declaredRed.steps.join(", ") || "none"}${night.declaredRed.tests.length ? `, tests: ${night.declaredRed.tests.join(", ")}` : ""}) — every landing that adds a failure beyond that set was refused`
+    : "";
+  return ` — after a probe-red repair (first verdict ${r.firstVerdict}: ${r.firstFailure}; repair issue #${r.issueNumber}, the re-probe on the repaired tree is the verdict above${declared})`;
 }
 
 function nightReport({ night, stopReason, summary, strandCount, refusalKind, now }) {
@@ -2088,6 +2110,62 @@ async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, 
   };
 }
 
+const DECLARED_RED_FILE = "known-container-red.json";
+
+function containerFailingSet(root, record) {
+  const steps = new Set((record?.failing ?? []).filter((f) => f.outcome === "fail" || f.outcome === "capability").map((f) => f.step));
+  const tests = new Set(probeRedTests(root, record).map((t) => t.name));
+  return { steps, tests };
+}
+
+function declaredRedBaseline(root, record) {
+  const base = containerFailingSet(root, record);
+  return {
+    version: 1,
+    sha: record?.sha ?? null,
+    verdict: record?.verdict ?? null,
+    steps: [...base.steps].sort(),
+    tests: [...base.tests].sort(),
+    at: record?.ranAt ?? null,
+  };
+}
+
+function writeDeclaredRed(root, baseline, { issueNumber, firstFailure }) {
+  const path = join(root, ".sandcastle", DECLARED_RED_FILE);
+  mkdirSync(dirname(path), { recursive: true });
+  writeRecordFile(path, {
+    ...baseline,
+    issueNumber,
+    firstFailure,
+    decision: "declare and continue: the night keeps working, and a landing is refused if the container's failing set grows beyond this one",
+  });
+  return path;
+}
+
+function declaredRedCheck({ root, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, baseline }) {
+  const declared = { steps: new Set(baseline.steps), tests: new Set(baseline.tests) };
+  return async ({ commit }) => {
+    if (!commit) return { grown: ["the landing candidate had no commit for the container check (fail closed)"] };
+    let res = null;
+    try {
+      res = await runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline: null, now, errOut, outboxDir, baseSha: commit, checkOnly: true });
+    } catch (e) {
+      return { grown: [`the container check could not run (${e?.message ?? e}) — a check that cannot say "not worse" cannot authorize a landing`] };
+    }
+    const record = res?.record;
+    if (!record) return { grown: ["the container check produced no record (fail closed)"] };
+    if (!["green", "green-modulo-waivers", "red"].includes(record.verdict)) {
+      return { grown: [`the container check produced no verdict (${record.verdict}) — an unanswered check is not "not worse"`] };
+    }
+    const nowS = containerFailingSet(root, record);
+    const grown = [
+      ...[...nowS.steps].filter((s) => !declared.steps.has(s)).map((s) => `the step ${s} fails now and did not at launch`),
+      ...[...nowS.tests].filter((t) => !declared.tests.has(t)).map((t) => `the test ${t} fails now and did not at launch`),
+    ];
+    return { grown, record };
+  };
+}
+
 function probeRedSummary(record) {
   const steps = probeRedFailingSteps(record);
   return steps.length ? steps.join(", ") : "suite";
@@ -2322,12 +2400,12 @@ function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, 
   };
 }
 
-async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir }) {
+async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir, baseSha = null, checkOnly = false }) {
   const recordPath = join(root, ".sandcastle", PROBE_RECORD);
   const artifactPath = join(outboxDir, PROBE_ARTIFACT);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
   mkdirSync(outboxDir, { recursive: true });
-  const sha = gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
+  const sha = baseSha ?? gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
   const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
   const misconfigured = misconfiguredProbeVerdict(gate);
   const waiverRead = (() => {
@@ -2408,11 +2486,13 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
       : null,
     logs: attempts.map((a) => a.log),
   };
-  writeRecordFile(recordPath, record);
-  writeFileSync(artifactPath, probeArtifact({ sha, record }));
-  errOut.write(
-    `${probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note: last?.note })}\n`,
-  );
+  if (!checkOnly) {
+    writeRecordFile(recordPath, record);
+    writeFileSync(artifactPath, probeArtifact({ sha, record }));
+    errOut.write(
+      `${probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note: last?.note })}\n`,
+    );
+  }
   if (verdict === "green" || verdict === "green-modulo-waivers") return { refusal: null, record };
   return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record });
 }

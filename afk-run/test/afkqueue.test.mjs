@@ -2957,6 +2957,49 @@ test("#627 a probe-red repair that goes green is followed by exactly one re-prob
   }
 });
 
+test("#627 a repair that does not turn the container green is declared red: the night continues and the failing set is recorded for the boundary", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 7, title: "the ticket the night still works" }] });
+    const prompts = [];
+    let probes = 0;
+    const probeSandbox = async () => {
+      probes++;
+      const red = probes === 1 || probes === 2;
+      const lines = (red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n");
+      return {
+        exec: async (command, { onLine } = {}) => {
+          if (onLine) for (const line of lines) onLine(line);
+          return { stdout: "", stderr: "", exitCode: red ? 1 : 0 };
+        },
+        close: async () => ({}),
+      };
+    };
+    const run = fakeRun(h, [() => h.commitStaging("probe-red: the repair that does not help"), () => h.commitStaging("#7: the ticket now works")], prompts);
+    const { r, err } = await runQ(h, { gh, suiteGate: greenGate, probeSandbox, run });
+    assert.equal(r.exitCode, 0, `a declared-red night does not stop: ${err}`);
+    assert.equal(r.stopReason, "no unblocked, untried ticket");
+    assert.equal(prompts.length, 2, "the repair session and then the ticket session — the night continued");
+    assert.match(prompts[1], /#7/, "the second prompt is the ticket's");
+    assert.match(err, /declared red for this night/);
+    assert.match(err, /the container is still red after the repair \(suite\)/);
+    assert.equal(probeLines(err).length, 2, "the launch's probe and its one re-probe");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "known-container-red.json"), "utf8"));
+    assert.equal(rec.version, 1);
+    assert.deepEqual(rec.steps, ["suite"], "the declared baseline is the failing STEP set, recorded by the launcher");
+    assert.deepEqual(rec.tests, ["vito/back-end"], "and the parsed failing tests, so a new one cannot hide behind an already-red step");
+    assert.equal(rec.issueNumber, 400);
+    assert.match(rec.decision, /a landing is refused if the container's failing set grows/);
+    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+    assert.match(report, /DECLARED RED container \(steps: suite, tests: vito\/back-end/);
+    assert.equal(r.summary.landed, 2, "the repair landed and so did the ticket — the declared red is not a landing freeze");
+    const subjects = h.git(["log", "--format=%s", "main"]).split("\n");
+    assert.deepEqual(subjects.slice(0, 2), ["#7: the ticket now works", "probe-red: the repair that does not help"]);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#627 a capability-red probe files no probe-red repair issue and spends no session — an image gap is not session-repairable", async () => {
   const h = fixture();
   try {
