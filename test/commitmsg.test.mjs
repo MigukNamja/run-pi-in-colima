@@ -9,6 +9,14 @@
  * must not grow: the hook reads the message file's first line and nothing else
  * (no network, no index, no branch), because `--no-verify` stays git's own
  * escape rather than one the hook reimplements.
+ *
+ * The agreed subject rule (#631), stated on both sides of the seam: a leading
+ * ticket list is sanctioned when every entry carries the `#` — the gate passes
+ * it and the closure parser attributes every entry (`#627 #628:` closes both);
+ * a list any entry of which is a bare number is refused by the gate and stays
+ * invisible to the parser, so the parser never guesses. The mirror below holds
+ * the two layers to that one rule; the parser's end-to-end behaviour is pinned
+ * by test/straggler.test.mjs against the real script.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -86,23 +94,52 @@ test("a plain terminal commit is exempt by the marker, and an empty marker still
 });
 
 function stragglerNumbers(subject) {
-  if (!/^#[0-9]+: ?/.test(subject)) return [];
-  const head = subject.slice(0, subject.indexOf(":")).replace(/^#/, "");
-  return /^[0-9]+$/.test(head) ? [head] : [];
+  if (!/^#[0-9].*:/.test(subject)) return [];
+  const entries = subject.slice(0, subject.indexOf(":")).split(/[ ,\t]+/).filter(Boolean);
+  if (entries.length === 0 || !entries.every((e) => /^#[0-9]+$/.test(e))) return [];
+  return entries.map((e) => e.slice(1));
 }
 
-test("a multi-ticket subject passes the hook, while the closure parser reads only the single leading #<n>", () => {
+test("#631 the two layers say one rule: the hook passes a sanctioned list and the parser attributes every entry it carries", () => {
   const text = readFileSync(STRAGGLER, "utf8");
   assert.ok(
-    text.includes('"#"[0-9]*": "*|"#"[0-9]*":"'),
-    "the closure parser's first-match arm changed shape — the hook's green cases assume it reads a leading #<digits>: and nothing after the colon",
+    text.includes('"#"[0-9]*":"*'),
+    "the closure parser's first-match arm changed shape — the hook's green cases assume it reads a leading #<digits>: (colon, space optional) and splits the list before the first colon",
   );
-  for (const subject of ["#627 #628: two tickets", "#627, #628: two tickets"]) {
-    assert.equal(run(subject, agentEnv()).status, 0, `the hook must pass the multi-ticket subject "${subject}"`);
+  assert.ok(
+    text.includes('entries="${list//,/ }"') && text.includes('[ "$ok" -eq 1 ] || continue'),
+    "the closure parser no longer splits a sanctioned leading list — the gate's sanctioned multi-ticket forms would land invisible again",
+  );
+  const corpus = [
+    ["#627: one ticket", ["627"]],
+    ["#627:fix the thing", ["627"]],
+    ["#627:two words, no space after the colon", ["627"]],
+    ["#627 #628: two tickets", ["627", "628"]],
+    ["#627, #628: two tickets", ["627", "628"]],
+    ["#627,#628: two tickets", ["627", "628"]],
+    ["#627 #628 #629: three tickets", ["627", "628", "629"]],
+    ["#627 #628:two tickets, no space", ["627", "628"]],
+    ["#627 #628:", ["627", "628"]],
+    ["#627 #628: two tickets, and 627 again", ["627", "628"]],
+    ["#627 628: mixed — the bare entry the gate refuses leaves the subject invisible", []],
+    ["#627, 628: mixed", []],
+    ["627, #628: bare first", []],
+    ["#2x: not a number", []],
+    ["#2x 627: junk entry", []],
+    ["#627", []],
+    ["docs: explain the closure rule", []],
+    ["3 bugs in the probe loop: fix them", []],
+  ];
+  for (const [subject, expected] of corpus) {
+    const hooked = run(subject, agentEnv());
+    const attributed = stragglerNumbers(subject);
+    assert.deepEqual(attributed, expected, `the parser must attribute ${JSON.stringify(expected)} for "${subject}"`);
+    if (expected.length > 0) {
+      assert.equal(hooked.status, 0, `the gate must pass the sanctioned subject "${subject}" it promises the parser can close`);
+    } else if (hooked.status === 1) {
+      assert.deepEqual(attributed, [], `the gate refuses "${subject}" — the parser must never attribute a refused shape`);
+    }
   }
-  assert.deepEqual(stragglerNumbers("#627 #628: two tickets"), [], "the parser attributes a multi-ticket subject to no ticket at all");
-  assert.deepEqual(stragglerNumbers("#627, #628: two tickets"), [], "the parser attributes a multi-ticket subject to no ticket at all");
-  assert.deepEqual(stragglerNumbers("#627: one ticket"), ["627"], "a single-ticket subject is the parser's one match");
 });
 
 test("the hook reads the message file only — no network, no index, no branch — and is executable", () => {

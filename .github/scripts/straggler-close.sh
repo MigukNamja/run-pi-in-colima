@@ -42,15 +42,26 @@ order=""
 for sha in $shas; do
   subj="$(git log -1 --format=%s "$sha" 2>/dev/null)" || continue
   case "$subj" in
-    "#"[0-9]*": "*|"#"[0-9]*":")
-      num="${subj%%:*}"; num="${num#\#}"
-      case "$num" in *[!0-9]*|"") continue ;; esac
-      if [[ -z "${FIRST_SHA[$num]+x}" ]]; then
-        FIRST_SHA[$num]="$sha"
-        order="$order
+    "#"[0-9]*":"*)
+      list="${subj%%:*}"; entries="${list//,/ }"
+      nums=""; ok=1
+      for entry in $entries; do
+        case "$entry" in
+          "#"[0-9]*) num="${entry#\#}" ;;
+          *) ok=0; break ;;
+        esac
+        case "$num" in *[!0-9]*|"") ok=0; break ;; esac
+        nums="$nums $num"
+      done
+      [ "$ok" -eq 1 ] || continue
+      for num in $nums; do
+        if [[ -z "${FIRST_SHA[$num]+x}" ]]; then
+          FIRST_SHA[$num]="$sha"
+          order="$order
 $num"
-      fi
-      COUNT[$num]=$(( ${COUNT[$num]:-0} + 1 ))
+        fi
+        COUNT[$num]=$(( ${COUNT[$num]:-0} + 1 ))
+      done
       ;;
   esac
 done

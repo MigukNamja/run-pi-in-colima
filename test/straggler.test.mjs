@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -219,6 +219,75 @@ process.exit(2);
     const views = calls(gh.record).filter((c) => c[0] === "issue" && c[1] === "view");
     assert.equal(views.length, 1, "state and labels ride ONE view call — a second lookup doubles the API traffic for a label nobody usually sets");
     assert.ok(views[0].includes("state,labels"), `the single view asks for both (got ${JSON.stringify(views[0])})`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#631 straggler: a sanctioned multi-ticket subject closes every ticket its leading list carries — space form and comma form", () => {
+  for (const subject of ["#627 #628: one commit, two tickets", "#627, #628: one commit, two tickets"]) {
+    const { dir, git } = makeRepo();
+    try {
+      const base = git("rev-parse", "HEAD");
+      git("commit", "-q", "--allow-empty", "-m", subject);
+      const head = git("rev-parse", "HEAD");
+      const gh = makeGhStub(dir, { 627: "OPEN", 628: "OPEN" });
+      const r = runScript(dir, base, head, gh.env);
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(closeTargets(gh.record), ["627", "628"], `"${subject}" must close both tickets, in list order`);
+      const views = calls(gh.record).filter((c) => c[0] === "issue" && c[1] === "view");
+      assert.equal(views.length, 2, "one view per attributed ticket — no speculative lookups beyond the list");
+      const comments = commentsOf(gh.record);
+      const cited = (c) => (c.match(/reached main at ([0-9a-f]+)/) ?? [])[1];
+      assert.match(comments[0], /Closed on merge: 1 commit with `#627:` subjects reached main at /);
+      assert.match(comments[1], /Closed on merge: 1 commit with `#628:` subjects reached main at /);
+      assert.equal(cited(comments[0]), cited(comments[1]), "both tickets cite the same landing commit");
+      assert.match(r.stderr, /done — closed 2, failed 0, held 0/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("#631 straggler: first-commit-wins attribution keeps its meaning per ticket in a shared subject", () => {
+  const { dir, git } = makeRepo();
+  try {
+    const base = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "#627 #628: the shared fix");
+    const sharedSha = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "#627: the follow-up");
+    const followupSha = git("rev-parse", "HEAD");
+    const head = git("rev-parse", "HEAD");
+    const gh = makeGhStub(dir, { 627: "OPEN", 628: "OPEN" });
+    const r = runScript(dir, base, head, gh.env);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(closeTargets(gh.record), ["627", "628"]);
+    const comments = commentsOf(gh.record);
+    const cited = (c) => (c.match(/reached main at ([0-9a-f]+)/) ?? [])[1];
+    assert.equal(cited(comments[0]), followupSha.slice(0, 7), "#627's newest carrying commit wins its attribution");
+    assert.match(comments[0], /2 commits with `#627:` subjects/);
+    assert.equal(cited(comments[1]), sharedSha.slice(0, 7), "#628's only carrying commit wins its attribution");
+    assert.match(comments[1], /1 commit with `#628:` subjects/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#631 straggler: a list the gate refuses never attributes — a bare entry leaves the whole subject invisible, the parser does not guess", () => {
+  const { dir, git } = makeRepo();
+  try {
+    const base = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "#627 628: bare second entry");
+    git("commit", "-q", "--allow-empty", "-m", "#627, 628: bare second entry, comma form");
+    git("commit", "-q", "--allow-empty", "-m", "628, #627: bare first entry");
+    git("commit", "-q", "--allow-empty", "-m", "#2x 627: junk entry");
+    const head = git("rev-parse", "HEAD");
+    const gh = makeGhStub(dir, { 627: "OPEN", 628: "OPEN" });
+    const r = runScript(dir, base, head, gh.env);
+    assert.equal(r.status, 0, r.stderr);
+    const recorded = existsSync(gh.record) ? calls(gh.record) : [];
+    assert.equal(recorded.length, 0, "no tracker traffic for a shape the gate refuses — not even a view");
+    assert.match(r.stderr, /done — closed 0, failed 0, held 0/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
