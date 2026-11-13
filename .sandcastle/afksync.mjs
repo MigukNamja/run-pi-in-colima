@@ -185,6 +185,12 @@ export function writeDeepRequired(root, rec) {
   renameSync(tmp, deepRequiredPath(root));
 }
 
+export function deepGateRequired({ root, branch, gate, landedTickets = null, extraTickets = 0 }) {
+  const landed = landedTickets instanceof Set ? new Set(landedTickets) : landedTicketNumbers(root);
+  for (const n of pendingTicketNumbers(root, branch)) landed.add(n);
+  return landed.size + extraTickets >= gate.minTickets || existsSync(deepRequiredPath(root));
+}
+
 function clearDeepRequired(root) {
   try {
     rmSync(deepRequiredPath(root), { force: true });

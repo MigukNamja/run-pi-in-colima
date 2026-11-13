@@ -2,7 +2,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { candidateHostGatePrecheck, defaultDeepGate, defaultSuiteGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
@@ -39,6 +39,11 @@ const CANDIDATE_RECORD = "landing-candidate.json";
 const CANDIDATE_ARTIFACT = "candidate.md";
 const CANDIDATE_BRANCH_PREFIX = "afk/candidate-";
 export const CANDIDATE_BUDGET_CAP = 3;
+
+export const P3_WORST_CASE_RUNS = 1;
+export const P4_WORST_CASE_RUNS = 2;
+
+const NIGHT_REPORT = "night.md";
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
 
@@ -663,13 +668,192 @@ function maxMinutesSetting(raw) {
   return { value: parsed.value ?? DEFAULT_MAX_MINUTES, warning: null };
 }
 
+export function boundaryFloorSecs({ wholeTreeSecs, shapeSecs = 0, deepSecs = 0 }) {
+  const p3Secs = shapeSecs + P3_WORST_CASE_RUNS * wholeTreeSecs + deepSecs;
+  const p4Secs = P4_WORST_CASE_RUNS * wholeTreeSecs;
+  return {
+    secs: p3Secs + p4Secs,
+    p3Secs,
+    p4Secs,
+    wholeTreeSecs,
+    shapeSecs,
+    deepSecs,
+    arithmetic:
+      `P3 ${p3Secs}s (shape gate ${shapeSecs}s + whole-tree gate ${P3_WORST_CASE_RUNS}×${wholeTreeSecs}s + deep gate ${deepSecs}s) + ` +
+      `P4 ${p4Secs}s (${P4_WORST_CASE_RUNS} whole-tree runs × ${wholeTreeSecs}s — a rebase attempt that loses the race, then the reconcile fallback)`,
+  };
+}
+
+function candidateWholeTreeMeasurement(record) {
+  if (!record || record.skipped || !record.durations || record.host?.reused) return null;
+  const secs = record.durations.hostSecs;
+  if (!Number.isFinite(secs) || secs < 0) return null;
+  return { secs, source: "the landing candidate's fresh host run" };
+}
+
+async function baselinePhase({ root, baselineGate, ghFn, turn, state, summary, night, now, errOut, out, stop }) {
+  let baseline = null;
+  try {
+    baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
+    night.baseline = phaseFacts(baseline);
+    if (baseline.refusal) {
+      state.lastRefusal = baseline.refusal;
+      if (baseline.record?.verdict === "red-suite" && !baseline.record?.note) {
+        const repair = await runMainRedRepair({ root, gh: ghFn, turn, baseline, state, summary, errOut, out });
+        if (!repair.ok) return { stopped: true, exit: stop(repair.stopReason, 1) };
+      } else {
+        return { stopped: true, exit: stop(baseline.stopReason, 1) };
+      }
+    }
+  } catch (e) {
+    errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `host baseline phase crashed: ${e?.message ?? e}` };
+    night.baseline = { crashed: String(e?.message ?? e) };
+    return { stopped: true, exit: stop("host baseline crashed — no ticket session starts", 1) };
+  }
+  return { baseline, stopped: false };
+}
+
+async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, stop }) {
+  let probe = null;
+  try {
+    probe = await runContainerProbe({
+      root,
+      sandbox,
+      hooks,
+      gate: probeGate ?? defaultProbeGate(process.env),
+      createSandbox: probeSandbox ?? defaultProbeSandbox,
+      baseline,
+      now,
+      errOut,
+      outboxDir,
+    });
+    night.probe = phaseFacts(probe);
+    night.probeRecord = probe?.record ?? null;
+    if (probe.refusal) {
+      state.lastRefusal = probe.refusal;
+      return { stopped: true, exit: stop(probe.stopReason, 1) };
+    }
+  } catch (e) {
+    errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `container probe phase crashed: ${e?.message ?? e}` };
+    night.probe = { crashed: String(e?.message ?? e) };
+    return { stopped: true, exit: stop("container probe crashed — no ticket session starts", 1) };
+  }
+  return { probe, stopped: false };
+}
+
+async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
+  let floor = initialFloor;
+  const remainingBeforeCandidate = minutesValue > 0 ? Math.max(0, Math.round((minutesValue * MS_PER_MINUTE - (now() - startedAt)) / 1000)) : null;
+  if (remainingBeforeCandidate !== null && remainingBeforeCandidate < floor.secs) {
+    const why = `the boundary floor (${floor.secs}s) reserves the remaining ${remainingBeforeCandidate}s — the candidate is diagnostic and never eats the boundary's reserve`;
+    night.candidate = { skipped: why, skippedForFloor: true };
+    errOut.write(`AFK queue: the landing-candidate phase is skipped — ${why}.\n`);
+    return { floor, stopped: false };
+  }
+  try {
+    const candidate = await runLandingCandidate({
+      root,
+      sandbox,
+      hooks,
+      gate: probeGate ?? defaultProbeGate(process.env),
+      createSandbox: probeSandbox ?? defaultProbeSandbox,
+      hostGate: suiteGate ?? defaultSuiteGate(process.env),
+      baseline,
+      probe,
+      state,
+      now,
+      errOut,
+      outboxDir,
+    });
+    night.candidateRecord = candidate.record ?? null;
+    night.candidate = candidate.record?.skipped
+      ? { skipped: candidate.record.skipped.why }
+      : { verdicts: candidate.record?.verdicts ?? null, durations: candidate.record?.durations ?? null, refusal: candidate.refusal ? candidate.stopReason : null };
+    if (candidate.refusal) {
+      state.lastRefusal = candidate.refusal;
+      return { stopped: true, exit: stop(candidate.stopReason, 1) };
+    }
+    floor = computeFloor(candidate);
+    night.floor = floor;
+  } catch (e) {
+    errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
+    night.candidate = { crashed: String(e?.message ?? e) };
+    return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
+  }
+  return { floor, stopped: false };
+}
+
+function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed }) {
+  const suite = suiteGate ?? defaultSuiteGate(process.env);
+  const shape = shapeGate ?? defaultShapeGate();
+  const deep = deepGate ?? deepDefaults;
+  const measurements = [];
+  const baselineSecs = baseline?.record?.durationSecs;
+  if (Number.isFinite(baselineSecs) && baselineSecs >= 0) {
+    measurements.push({ secs: baselineSecs, source: "the host baseline's system-full run" });
+  }
+  const candidateMeasurement = candidateWholeTreeMeasurement(candidate?.record);
+  if (candidateMeasurement) {
+    measurements.push(candidateMeasurement);
+  }
+  measurements.sort((a, b) => b.secs - a.secs);
+  const measured = measurements[0] ?? null;
+  const floor = boundaryFloorSecs({
+    wholeTreeSecs: measured?.secs ?? suite.timeoutSecs,
+    shapeSecs: shape.timeoutSecs,
+    deepSecs: deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: landed, extraTickets: 1 }) ? deep.timeoutSecs : 0,
+  });
+  floor.measurement = measured
+    ? `${measured.source} — the worst host whole-tree run this invocation`
+    : `nothing measured yet — the whole-tree gate's own bound (${suite.timeoutSecs}s) stands in`;
+  return floor;
+}
+
+function pendingSessionNames(state) {
+  const names = [];
+  if (state.retryAction) names.push("the queued ticket retry");
+  if (state.repairPending) names.push("the repair session");
+  if (state.pendingAbsorb) names.push("the absorb session");
+  return names;
+}
+
+function floorStopAction({ state, maxMinutes, floor, now }) {
+  if (!floor || maxMinutes <= 0) return null;
+  const elapsedMs = now() - state.startedAt;
+  const budgetMs = maxMinutes * MS_PER_MINUTE;
+  if (elapsedMs + floor.secs * 1000 <= budgetMs) return null;
+  const remainingSecs = Math.max(0, Math.round((budgetMs - elapsedMs) / 1000));
+  const pending = pendingSessionNames(state);
+  return {
+    mode: "stop",
+    stopReason: `the boundary floor reserves ${floor.secs}s of the AFK_MAX_MINUTES budget (${maxMinutes} min — ${remainingSecs}s left): no further ticket session starts${pending.length > 0 ? `; not started: ${pending.join(", ")}` : ""}`,
+    exitCode: 0,
+    stopKind: "floor",
+  };
+}
+
 function parseNonNegative(v, fallback) {
   const s = String(v ?? "").trim();
   return /^\d+$/.test(s) ? Number.parseInt(s, 10) : fallback;
 }
 
-function summaryLine(summary, stopReason, strandedPiece = "") {
-  return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece} · stop: ${stopReason}`;
+function summaryLine(summary, stopReason, strandedPiece = "", phasesPieceText = "") {
+  return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece}${phasesPieceText} · stop: ${stopReason}`;
+}
+
+function phasesPiece(night) {
+  const bits = [];
+  if (night.candidate?.skippedForFloor) bits.push("candidate skipped — the boundary floor reserve");
+  const ran = [];
+  if (night.sessions.ticket > 0) ran.push(`${night.sessions.ticket} ticket session${night.sessions.ticket === 1 ? "" : "s"}`);
+  if (night.sessions.repair > 0) ran.push(`${night.sessions.repair} repair session${night.sessions.repair === 1 ? "" : "s"}`);
+  if (night.sessions.absorb > 0) ran.push(`${night.sessions.absorb} absorb session${night.sessions.absorb === 1 ? "" : "s"}`);
+  if (ran.length > 0) bits.push(ran.join(" + "));
+  if (night.p2Stop) bits.push(`tickets ${night.p2Stop}`);
+  return bits.length > 0 ? ` · ${bits.join(" · ")}` : "";
 }
 
 export function hostOnlyRefusal(kind) {
@@ -840,17 +1024,19 @@ async function drainedQueueAction({ state, gh, pick, errOut }) {
 function wallClockAction(state, maxMinutes, now) {
   if (maxMinutes <= 0) return null;
   if (now() - state.startedAt < maxMinutes * MS_PER_MINUTE) return null;
-  return { mode: "stop", stopReason: `AFK_MAX_MINUTES budget reached (${maxMinutes} min this invocation)`, exitCode: 0 };
+  return { mode: "stop", stopReason: `AFK_MAX_MINUTES budget reached (${maxMinutes} min this invocation)`, exitCode: 0, stopKind: "deadline" };
 }
 
-function earlyAction({ state, maxTickets, maxMinutes, now }) {
+function earlyAction({ state, maxTickets, maxMinutes, floor, now }) {
   const budget = wallClockAction(state, maxMinutes, now);
   if (budget) return budget;
+  const floorStop = floorStopAction({ state, maxMinutes, floor, now });
+  if (floorStop) return resyncAction(state) ?? floorStop;
   return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
 }
 
-async function nextAction({ state, maxTickets, maxMinutes, now, gh, root, errOut }) {
-  const early = earlyAction({ state, maxTickets, maxMinutes, now });
+async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut }) {
+  const early = earlyAction({ state, maxTickets, maxMinutes, floor, now });
   if (early) return early;
   const { pick, action } = await pickOrStop({ gh, root, state, errOut });
   if (action) return action;
@@ -1089,7 +1275,141 @@ function persistDeepRequired({ root, state, minTickets, errOut }) {
   }
 }
 
-async function exitFunnel({ stopReason, exitCode, gh, root, state, summary, out, errOut }) {
+function phaseFacts(p) {
+  if (!p) return null;
+  const rec = p.record;
+  return {
+    verdict: rec?.verdict ?? null,
+    durationSecs: Number.isFinite(rec?.durationSecs) ? rec.durationSecs : null,
+    refusal: p.refusal ? (p.stopReason ?? p.refusal?.detail ?? "refused") : null,
+  };
+}
+
+function phaseVerdictText(p) {
+  if (!p) return "not reached — the night stopped before it ran";
+  if (p.crashed) return `crashed — ${p.crashed}`;
+  if (p.refusal) return `${p.verdict ?? "refused"} — ${p.refusal}`;
+  return `${p.verdict ?? "unknown"}${Number.isFinite(p.durationSecs) ? ` in ${p.durationSecs}s` : ""}`;
+}
+
+function candidatePhaseText(c) {
+  if (!c) return "not reached — the night stopped before it ran";
+  if (c.crashed) return `crashed — ${c.crashed}`;
+  if (c.skipped) return `skipped — ${c.skipped}`;
+  if (c.refusal) return `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"} — ${c.refusal}`;
+  return `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"}${c.durations ? ` in ${c.durations.containerSecs}s+${c.durations.hostSecs}s` : ""} — diagnostic`;
+}
+
+function p2PhaseText(night) {
+  const s = night.sessions;
+  const bits = [`${s.ticket} ticket session${s.ticket === 1 ? "" : "s"} started`];
+  if (s.absorb > 0) bits.push(`${s.absorb} absorb session${s.absorb === 1 ? "" : "s"}`);
+  if (s.repair > 0) bits.push(`${s.repair} repair session${s.repair === 1 ? "" : "s"}`);
+  if (night.p2Stop) bits.push(`further tickets ${night.p2Stop}`);
+  return bits.join(" · ");
+}
+
+function boundaryPhaseText(night, strandCount, refusalKind) {
+  const bits = [];
+  if (night.landings.length === 0) bits.push("no landing");
+  else {
+    const vias = [...new Set(night.landings.map((l) => l.via))].join(", ");
+    bits.push(`${night.landings.length} landing${night.landings.length === 1 ? "" : "s"} (${vias})`);
+  }
+  if (strandCount > 0) bits.push(`${strandCount} commit(s) stayed on ${STAGING_BRANCH} — the boundary refused (${refusalKind}); the next invocation inherits the strand`);
+  return bits.join(" · ");
+}
+
+function landedRows(landings) {
+  const rows = [];
+  for (const l of landings) {
+    for (const c of l.commits) {
+      const m = /^#(\d+):/.exec(c.subject);
+      if (m) rows.push({ n: Number(m[1]), short: c.short, subject: c.subject, via: l.via });
+    }
+  }
+  return rows;
+}
+
+function collectWaivers(probeRecord, candidateRecord) {
+  const rows = [];
+  const seen = new Set();
+  for (const rec of [probeRecord, candidateRecord]) {
+    for (const w of rec?.waivers?.consumed ?? []) {
+      const key = `${w.step}|${w.ticket}|${w.expiry}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(w);
+    }
+  }
+  return rows;
+}
+
+function nightReport({ night, stopReason, summary, strandCount, refusalKind, now }) {
+  const L = [];
+  L.push("# AFK night report");
+  L.push("");
+  L.push(`started: ${night.startedAt} · ended: ${new Date(now()).toISOString()}`);
+  L.push(
+    night.deadlineMinutes > 0
+      ? `deadline: ${night.deadlineMinutes} min (AFK_MAX_MINUTES)`
+      : "deadline: none (AFK_MAX_MINUTES=0 — the budget is disabled)",
+  );
+  if (night.floor) {
+    L.push(`floor: ${night.floor.secs}s = ${night.floor.arithmetic}`);
+    L.push(`whole-tree measurement: ${night.floor.measurement}`);
+  } else {
+    L.push("floor: not computed — the night stopped before the phases that measure it");
+  }
+  L.push("");
+  L.push("## Phases");
+  L.push("");
+  L.push(`- P0 host baseline: ${phaseVerdictText(night.baseline)}`);
+  L.push(`- P1 container probe: ${phaseVerdictText(night.probe)}`);
+  L.push(`- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`);
+  L.push(`- P2 sessions: ${p2PhaseText(night)}`);
+  L.push(`- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`);
+  L.push("");
+  L.push("## Tickets landed");
+  L.push("");
+  const rows = landedRows(night.landings);
+  if (rows.length === 0) L.push("none");
+  for (const r of rows) L.push(`- #${r.n} \`${r.short}\` ${r.subject}${r.via && r.via !== "ff" ? ` — landed via ${r.via}` : ""}`);
+  L.push("");
+  L.push("## Differential — host@host-macos vs container@container-linux, per step");
+  L.push("");
+  const diff = night.probeRecord?.differential ?? null;
+  if (diff === null) L.push("not captured — the container probe never ran");
+  else if (diff.length === 0) L.push("none — every step the executor ran matched across the two runtimes");
+  else {
+    L.push("| step | host | container | reading |");
+    L.push("|---|---|---|---|");
+    for (const d of diff) L.push(`| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`);
+  }
+  L.push("");
+  L.push("## Waivers applied");
+  L.push("");
+  const waivers = collectWaivers(night.probeRecord, night.candidateRecord);
+  if (waivers.length === 0) L.push("none");
+  for (const w of waivers) L.push(`- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+  L.push("");
+  L.push("## Stop");
+  L.push("");
+  L.push(`${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${strandCount > 0 ? ` · ${strandCount} commit(s) stranded on ${STAGING_BRANCH}` : ""}`);
+  L.push(`stop: ${stopReason}`);
+  return `${L.join("\n")}\n`;
+}
+
+function writeNightReport({ root, night, stopReason, summary, strandCount, refusalKind, now, errOut }) {
+  try {
+    mkdirSync(join(root, ".sandcastle", "outbox"), { recursive: true });
+    writeFileSync(join(root, ".sandcastle", "outbox", NIGHT_REPORT), nightReport({ night, stopReason, summary, strandCount, refusalKind, now }));
+  } catch (e) {
+    errOut.write(`AFK queue: writing the night report failed (${e?.message ?? e}) — the summary line and the phase records remain.\n`);
+  }
+}
+
+async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now }) {
   const st = stagingAhead(root);
   let piece = "";
   if (st.exists && st.count > 0) {
@@ -1112,7 +1432,17 @@ async function exitFunnel({ stopReason, exitCode, gh, root, state, summary, out,
   } catch (e) {
     errOut.write(`AFK queue: the exit merge-blocked sweep failed (${e?.message ?? e}) — it retries at the next startup.\n`);
   }
-  out.write(summaryLine(summary, stopReason, piece) + "\n");
+  writeNightReport({
+    root,
+    night,
+    stopReason,
+    summary,
+    strandCount: st.exists && st.count > 0 ? st.count : 0,
+    refusalKind: state.lastRefusal?.kind ?? null,
+    now,
+    errOut,
+  });
+  out.write(summaryLine(summary, stopReason, piece, stopKind ? phasesPiece(night) : "") + "\n");
   return { exitCode, summary, stopReason };
 }
 
@@ -1152,11 +1482,12 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
 }
 
 async function runAction({ action, state, summary, turn }) {
-  const { root, syncArgs, errOut, out, outboxDir } = turn;
+  const { root, syncArgs, errOut, out, outboxDir, night } = turn;
   if (action.mode === "resync") {
     const sync = await boundaryAfterSession(syncArgs);
     return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut });
   }
+  night.sessions[action.mode] = (night.sessions[action.mode] ?? 0) + 1;
   const prompt = composePrompt({
     mode: action.mode,
     pick: action.pick,
@@ -2294,11 +2625,31 @@ export async function runQueue({
   for (const warning of [ticketsSetting.warning, minutesSetting.warning]) if (warning) errOut.write(`${warning}\n`);
   const state = loopState(now());
   mkdirSync(outboxDir, { recursive: true });
+  const night = {
+    startedAt: new Date(state.startedAt).toISOString(),
+    deadlineMinutes: minutesSetting.value,
+    floor: null,
+    baseline: null,
+    probe: null,
+    probeRecord: null,
+    candidate: null,
+    candidateRecord: null,
+    sessions: { ticket: 0, absorb: 0, repair: 0 },
+    p2Stop: null,
+    landings: [],
+  };
 
-  const stop = (stopReason, exitCode) => exitFunnel({ stopReason, exitCode, gh: ghFn, root, state, summary, out, errOut });
+  const stop = (stopReason, exitCode, stopKind = null) =>
+    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now });
 
-  const onLanded = ({ preMergeHead, head, hostBranch, via, rebaseFrom }) =>
-    closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
+  const onLanded = ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
+    night.landings.push({
+      head: head ? String(head).slice(0, 7) : null,
+      via: landedVia(via, state.boundaryVia) ?? "ff",
+      commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
+    });
+    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
+  };
 
   const deepDefaults = defaultDeepGate(process.env);
   const deepMinTickets = Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
@@ -2317,78 +2668,51 @@ export async function runQueue({
   if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
 
   const promptTemplate = templateBody(root, promptFileFallback);
-  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep };
+  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
 
-  let baseline = null;
-  try {
-    baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
-    if (baseline.refusal) {
-      state.lastRefusal = baseline.refusal;
-      if (baseline.record?.verdict === "red-suite" && !baseline.record?.note) {
-        const repair = await runMainRedRepair({ root, gh: ghFn, turn, baseline, state, summary, errOut, out });
-        if (!repair.ok) return stop(repair.stopReason, 1);
-      } else {
-        return stop(baseline.stopReason, 1);
-      }
-    }
-  } catch (e) {
-    errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `host baseline phase crashed: ${e?.message ?? e}` };
-    return stop("host baseline crashed — no ticket session starts", 1);
-  }
+  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn, turn, state, summary, night, now, errOut, out, stop });
+  if (baselineOutcome.stopped) return baselineOutcome.exit;
+  const baseline = baselineOutcome.baseline;
 
-  let probe = null;
-  try {
-    probe = await runContainerProbe({
-      root,
-      sandbox,
-      hooks,
-      gate: probeGate ?? defaultProbeGate(process.env),
-      createSandbox: probeSandbox ?? defaultProbeSandbox,
-      baseline,
-      now,
-      errOut,
-      outboxDir,
-    });
-    if (probe.refusal) {
-      state.lastRefusal = probe.refusal;
-      return stop(probe.stopReason, 1);
-    }
-  } catch (e) {
-    errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `container probe phase crashed: ${e?.message ?? e}` };
-    return stop("container probe crashed — no ticket session starts", 1);
-  }
+  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, stop });
+  if (probeOutcome.stopped) return probeOutcome.exit;
+  const probe = probeOutcome.probe;
 
-  try {
-    const candidate = await runLandingCandidate({
-      root,
-      sandbox,
-      hooks,
-      gate: probeGate ?? defaultProbeGate(process.env),
-      createSandbox: probeSandbox ?? defaultProbeSandbox,
-      hostGate: suiteGate ?? defaultSuiteGate(process.env),
-      baseline,
-      probe,
-      state,
-      now,
-      errOut,
-      outboxDir,
-    });
-    if (candidate.refusal) {
-      state.lastRefusal = candidate.refusal;
-      return stop(candidate.stopReason, 1);
-    }
-  } catch (e) {
-    errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
-    return stop("landing candidate crashed — no ticket session starts", 1);
-  }
+  let floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed });
+  night.floor = floor;
+
+  const candidateOutcome = await candidatePhase({
+    root,
+    sandbox,
+    hooks,
+    probeGate,
+    probeSandbox,
+    suiteGate,
+    baseline,
+    probe,
+    state,
+    night,
+    now,
+    errOut,
+    out,
+    outboxDir,
+    minutesValue: minutesSetting.value,
+    startedAt: state.startedAt,
+    initialFloor: floor,
+    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed }),
+    stop,
+  });
+  if (candidateOutcome.stopped) return candidateOutcome.exit;
+  floor = candidateOutcome.floor;
 
   try {
     while (true) {
-      const action = await nextAction({ state, maxTickets: ticketsSetting.value, maxMinutes: minutesSetting.value, now, gh: ghFn, root, errOut });
-      if (action.mode === "stop") return stop(action.stopReason, action.exitCode);
+      const action = await nextAction({ state, maxTickets: ticketsSetting.value, maxMinutes: minutesSetting.value, floor, now, gh: ghFn, root, errOut });
+      if (action.mode === "stop") {
+        if (action.stopKind === "floor") night.p2Stop = `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
+        else if (action.stopKind === "deadline") night.p2Stop = "not started — the AFK_MAX_MINUTES budget expired";
+        return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
+      }
       clearOutboxFor(action, outboxDir);
       clearSetupStatus(outboxDir);
       const outcome = await runAction({ action, state, summary, turn });

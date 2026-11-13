@@ -131,6 +131,48 @@ changes — a gate joins, the probe never runs it, and the launch end greens wha
 refuses — while computing the floor from the executor keeps the probe's floor equal to the
 landing's floor by construction, minus named waivers.
 
+## The invocation deadline and the boundary floor (#607)
+
+The wall clock (AFK_MAX_MINUTES) checked between sessions is only half the boundary condition. The
+other half is that the boundary itself takes time — P3's gates over the landing candidate plus P4's
+publish — and a night that spends its last minutes starting one more ticket session leaves that
+session's landing to race the deadline. #607 makes the deadline the whole rule: the invocation
+computes a **boundary floor** — the boundary's remaining worst case — and treats
+`(deadline − floor)` as the last moment a ticket session may start.
+
+**The floor is arithmetic over measurements, never a pinned number.** Its whole-tree term is the
+worst host whole-tree run this invocation has actually measured (the P0 baseline's
+`durationSecs`, or the candidate's fresh host run when one exists); when nothing has been measured
+yet, the whole-tree gate's own bound stands in. P3's remaining worst case is the shape gate's
+bound, plus one whole-tree run, plus the deep gate's bound **when the deep test is remaining** —
+deepGateRequired at the loop's own threshold, counting landed tickets, pending staging subjects
+and the session about to run, or an existing `.sandcastle/deepRequired` marker. P4's remaining
+worst case is **exactly two whole-tree runs**: a rebase attempt that loses the race (the rebased
+tree's publish run), then the reconcile fallback (the merged tree's publish run) — decision 11's
+"one rebase attempt, then the reconcile merge" is what makes the number two rather than unbounded.
+The floor's value and its full arithmetic are printed, not implied: the night report carries the
+line (`floor: Ns = P3 ... + P4 ...`) and the sentence naming where the whole-tree measurement came
+from.
+
+**Two gates on the same clock.** P2's session-start check refuses to start a ticket session that
+could not finish before `(deadline − floor)` — the stop names the floor and the seconds left, and
+is a natural end (exit 0). The pre-existing between-sessions wall-clock check stands unchanged
+behind it: once the deadline itself passes, the night ends the way #581 defined. A floor stop
+first pays a pending resync (the boundary's own retry duty) before stopping, and names any queued
+retry, repair or absorb session it is leaving unstarted. The same reserve covers the launch-end
+phases: when the remaining budget cannot fit the floor, the landing-candidate phase — diagnostic
+by charter — is skipped, never allowed to eat the boundary's reserve.
+
+**One report per night.** Every invocation exit — deadline, floor, drained queue, refusal, crash —
+writes `.sandcastle/outbox/night.md` (deterministic, one file per invocation, the outbox note
+mechanism's directory): the deadline and the floor's arithmetic, each phase's verdict or skip
+reason (P0 baseline, P1 probe, the landing candidate, P2's session counts, P3/P4's landings and
+any inherited strand), the tickets landed with their landing shas, the probe differential,
+the waivers applied, and the stop. Deadline expiry is a natural end whose summary line names which
+phases ran and which were skipped; the report is where the differential and the waivers live for
+the human who reads the morning after — ticket comments stay reserved for the moments a human must
+act.
+
 ## The settled decisions — and the reason that settled each
 
 | # | Decision | The reason that settled it |
@@ -149,6 +191,8 @@ landing's floor by construction, minus named waivers.
 | 12 | The P0 baseline reuses #570's `capability`-vs-`suite` classification instead of a second vocabulary. | The launcher already routes every refusal by kind into the merge-blocked machinery; a second classification system would need its own repair path and would drift from it exactly when a host is red at dawn. (#601) |
 | 13 | A red baseline stops ticket sessions but never refuses the launch: the night still ends with a report. | The baseline's job is to keep the night from writing on an unchecked tree, not to hide the night: the record, the one baseline line and (when a strand exists) the merge-blocked bug are the report, and the decision they ask for belongs to the human the labels name. (#601) |
 | 14 | The baseline's 5-minute target reports and never refuses; two consecutive overruns open one issue. | The target is a cost budget, not a correctness gate — a slow-but-green host is still verified per landing. Counting keeps the cost visible (a nightly launch end that takes half an hour is a debt), and one issue per pair keeps it from becoming noise. (#601) |
+| 15 | The invocation's deadline minus a computed boundary floor is the last moment a ticket session may start; the floor is P3's remaining worst case plus P4's two whole-tree runs, recomputed from this invocation's measurements. | The deadline alone lets a last-minute session eat the boundary's time and strand its own work past the deadline; the floor reserves the boundary's worst case first. Measuring the whole-tree term (the baseline's or candidate's host run) keeps the floor honest as the tree's cost changes — a pinned number would drift exactly when the suite grows — and P4's two comes from decision 11: one rebase attempt, then the reconcile fallback, never a retry loop. The arithmetic is printed in the night report so a human can audit the reserve, not trust it. (#607) |
+| 16 | Every invocation exit writes one deterministic night report (`.sandcastle/outbox/night.md`); ticket comments stay reserved for human-action moments. | A night that ends early must still say what ran, what was skipped and why — the summary line is ephemeral, the report is the artifact the morning reads. One file per invocation (overwritten) stays deterministic; the differential and the waivers already had an artifact shape to follow (probe.md). (#607) |
 
 ## The landing-candidate pre-verification (#604)
 
