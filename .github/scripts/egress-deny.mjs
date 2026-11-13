@@ -247,6 +247,16 @@ export function bannerLine(plan) {
   return unavailableLine(plan);
 }
 
+export function rungLine(plan) {
+  if (plan.mode === "docker") return `egress deny: docker rung — image ${plan.image} — rooted at ${plan.root}`;
+  if (plan.mode === "unshare") return `egress deny: unshare rung — plan.root is unused in this mode (no tree is mounted)`;
+  if (plan.mode === "marker") {
+    return `egress deny: marker — outer wrap (mechanism: ${plan.mechanism}) already active — this run builds no rung — a green here exercises the outer wrap, not the docker rung`;
+  }
+  if (plan.mode === "optout") return `egress deny: optout — disarmed by ${OPTOUT_ENV}=1 — no rung is built`;
+  return unavailableLine(plan);
+}
+
 const CONTAINER_LOCALE = "C.UTF-8";
 
 const CONTAINER_PINS = [

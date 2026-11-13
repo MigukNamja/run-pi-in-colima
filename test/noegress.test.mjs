@@ -188,7 +188,7 @@ outcome.then((code) => { process.stdout.write("OUTCOME " + code + "\\n"); proces
 });
 
 const denyModuleUrl = new URL("../.github/scripts/egress-deny.mjs", import.meta.url);
-const { denyPlan, planForTree, wrapArgv, wrapCommandString, unavailableLine, bannerLine, denyChildEnv, servedShadows, containerBinaryPath, droppedKeysLine, FORWARDED_ENV, CONTAINER_ALIAS, containerOwnerPid, ownerAlive, reapableNames, reaperOk } =
+const { denyPlan, planForTree, wrapArgv, wrapCommandString, unavailableLine, bannerLine, rungLine, denyChildEnv, servedShadows, containerBinaryPath, droppedKeysLine, FORWARDED_ENV, CONTAINER_ALIAS, containerOwnerPid, ownerAlive, reapableNames, reaperOk } =
   await import(denyModuleUrl.href);
 
 function fakeDeps(handlers) {
@@ -503,6 +503,50 @@ test("#615: every wrapping driver announces what it dropped once — the exec pa
   assert.ok(bannerAt !== -1 && droppedAt > bannerAt && stopAt !== -1 && droppedAt < stopAt, "the dropped line rides the banner, before a canary refusal can end the run");
   assert.match(readFileSync("scripts/test-parallel.mjs", "utf8"), /droppedKeysLine\(denyMemo\)/, "the test phase announces what its docker wrap dropped");
   assert.match(readFileSync(".github/scripts/domains.mjs", "utf8"), /droppedKeysLine\(denyMemo\)/, "the verify suite step announces what its docker wrap dropped");
+});
+
+test("#621: the rung line states which rung a run built — the marker's line says it builds none", () => {
+  const marker = rungLine({ mode: "marker", mechanism: "docker", probe: {} });
+  assert.match(marker, /^egress deny: marker — /, "the mode leads, in the greppable egress vocabulary");
+  assert.match(marker, /mechanism: docker/, "the inherited mechanism is named");
+  assert.match(marker, /this run builds no rung/, "the plain clause states no rung was built");
+  assert.match(marker, /a green here exercises the outer wrap, not the docker rung/, "the clause says what a green here did exercise");
+
+  const docker = rungLine({
+    mode: "docker",
+    mechanism: "docker",
+    image: "sandcastle:run-pi-in-colima-afk",
+    root: "/Users/host/run-tree",
+    probe: {},
+  });
+  assert.match(docker, /^egress deny: docker rung — /, "the rung actually selected is named");
+  assert.match(docker, /image sandcastle:run-pi-in-colima-afk/, "the rung's image is named");
+  assert.match(docker, /rooted at \/Users\/host\/run-tree/, "the tree the plan rooted at is named");
+
+  const unshare = rungLine({ mode: "unshare", mechanism: "unshare", probe: {} });
+  assert.match(unshare, /^egress deny: unshare rung — /);
+  assert.match(unshare, /plan\.root is unused/, "no container tree — the root is said to be unused, never printed");
+  assert.doesNotMatch(unshare, /rooted at /);
+
+  const optout = rungLine({ mode: "optout", mechanism: null, probe: {} });
+  assert.match(optout, /^egress deny: optout — /);
+  assert.match(optout, /RPI_TEST_EGRESS=1/, "the env key is named");
+
+  const none = { mode: "none", mechanism: null, probe: { unshare: "exited 1", docker: "ENOENT" } };
+  assert.equal(rungLine(none), unavailableLine(none), "the refusal keeps its line — every failed probe named");
+});
+
+test("#621: the domains runner announces the built rung once per process — every mode, never only the refused case", () => {
+  const src = readFileSync(".github/scripts/domains.mjs", "utf8");
+  const start = src.indexOf("function suiteDenyPlan");
+  const end = src.indexOf("const MANIFEST");
+  assert.ok(start !== -1 && end > start, "suiteDenyPlan is where the pin looks");
+  const body = src.slice(start, end);
+  assert.ok(body.indexOf("rungLine(denyMemo)") !== -1, "the announce prints the seam's rung line");
+  assert.equal(body.indexOf('denyMemo.mode === "none"'), -1, "the announce is not gated on the refused case — a marker run must state it builds no rung");
+  assert.match(body, /if \(!denyAnnounced\)/, "the once memo survives — one line per process, never one per domain");
+  const importLine = src.match(/import \{[^}]*\} from "\.\/egress-deny\.mjs";/);
+  assert.ok(importLine && importLine[0].includes("rungLine"), "the rung line is composed by the egress-deny seam, never re-implemented in the runner");
 });
 
 test("#568: the unshare wrap brings loopback up and execs the original argv; the composition quotes the command", () => {

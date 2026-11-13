@@ -401,6 +401,42 @@ test("#600: run mode refuses a stale served tree naming both hashes and runs the
   }
 });
 
+test("#621 a run states its egress rung once — a marked run says it builds no rung, an unmarked run names the rung it selected", () => {
+  const repo = tempRepo();
+  try {
+    repo.commit("vito/front-end/src/api/client.ts");
+    const log = join(mkdtempSync(join(tmpdir(), "domainmap-log-")), "run.log");
+    const marked = spawnSync(
+      process.execPath,
+      [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", log],
+      { cwd: repo.dir, encoding: "utf8", env: { ...process.env, RPI_EGRESS_DENIED_NS: "docker" } },
+    );
+    assert.equal(marked.status, 0, `${marked.stdout}\n${marked.stderr}`);
+    const markedLines = marked.stderr.split("\n").filter((l) => l.startsWith("egress deny: "));
+    assert.equal(markedLines.length, 1, `one egress line per process, never one per domain:\n${marked.stderr}`);
+    assert.match(markedLines[0], /^egress deny: marker — /);
+    assert.match(markedLines[0], /mechanism: docker/, "the inherited mechanism is named");
+    assert.match(markedLines[0], /this run builds no rung/, "a green here exercised the outer wrap, not the docker rung");
+
+    const { RPI_EGRESS_DENIED_NS: _marker, ...unmarkedEnv } = process.env;
+    const unmarked = spawnSync(
+      process.execPath,
+      [RUNNER, "run", "--root", repo.dir, "--base", "HEAD~1", "--all", "--log", log],
+      { cwd: repo.dir, encoding: "utf8", env: unmarkedEnv },
+    );
+    assert.equal(unmarked.status, 0, `${unmarked.stdout}\n${unmarked.stderr}`);
+    const unmarkedLines = unmarked.stderr.split("\n").filter((l) => l.startsWith("egress deny: "));
+    assert.equal(unmarkedLines.length, 1, `one egress line per process:\n${unmarked.stderr}`);
+    assert.match(
+      unmarkedLines[0],
+      /^egress deny: (unshare rung|docker rung|UNAVAILABLE)/,
+      `the rung the host actually selected is named: ${unmarkedLines[0]}`,
+    );
+  } finally {
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
 test("#610 the domains runner answers through a symlinked entry path (macOS /var -> /private/var)", () => {
   const link = mkdtempSync(join(tmpdir(), "domainmap-link-"));
   const repo = tempRepo();
