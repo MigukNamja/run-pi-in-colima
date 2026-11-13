@@ -1,0 +1,1065 @@
+#!/usr/bin/env python3
+"""ccnscan — the per-function complexity census (issue #622).
+
+Nothing else in this repo measures a *function*: the complexity gate reads the
+module graph (bin/lib/graphscan.py, rules A1-A4) and never looks inside a body;
+repowise's ratchet reports severity markers on changed files, not counts. This
+scanner is the one measurement, owned here, stdlib only, and — until #626 wires
+it — it refuses nothing.
+
+THE NUMBER. CCN = 1 + decision points, and a decision point is exactly:
+
+  if · else-if (the `if`) · for · while · until · case (one per pattern
+  branch, so a fallthrough pair counts twice) · catch · && · || · ?? · ?:
+  (a ternary) · and, inside a bash `[[ … ]]`, the `-a` / `-o` operators.
+
+LENGTH. The function's extent in source lines, signature through the closing
+brace. Explicitly NOT counted: nesting depth, parameter count, token count,
+`else` on its own, `default:` in a switch, `finally`, nesting of any kind.
+
+LANGUAGES. `.mjs .cjs .js .ts .mts` through one JS-family tokenizer (strings,
+regex literals, template literals with their `${…}` expressions, and comments
+are lexed, never pattern-matched); `.sh` through one bash tokenizer (`$()`,
+`${…}`, `$((…))`, heredoc bodies, quotes and comments are opaque); `.py`
+through a keyword counter over quote-and-comment-masked lines.
+
+OPAQUE BY CHOICE. A template's literal text and a command substitution's body
+are text, not statements: decisions inside a `$( … )` are not counted, and a
+brace inside either cannot close a body. Both are corpus cases, because both
+are exactly what a brace-counting probe gets wrong (and did: a three-line
+logging function read CCN 66 in the throwaway probe #622 was filed from).
+
+EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
+  node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
+  .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
+  .sandcastle/ (provisioned output, ADR-0003 — it carries rendered copies of
+  afk-run/src, herdr/src, credential-proxy/src, vmguard/src and tui-run/src,
+  byte-identical to their sources and refused on drift by
+  test/servicefolder.test.mjs; editing one is never the fix, so counting one
+  would double-count the tree).
+
+OUTPUT. `path:line function ccn=N lines=M`, worst first, plus --json. Exit 0 in
+report-only mode whatever it finds; `--fail` exits 1 when any function is over
+the ceiling (the flag #626 will wire); 2 when the scanner cannot do its job.
+
+NEVER GUESS. A body whose extent cannot be found fails loudly with the path and
+line that defeated the scanner. An unreported function would read as a small
+one, which is the bug this ticket exists to kill (#136: never guess).
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+CCN_CEILING = 10
+LINES_CEILING = 100
+
+JS_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts")
+SKIP_DIR_NAMES = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "tmp",
+        "coverage",
+        ".scratch",
+        ".sandcastle",
+        "dist",
+        ".venv",
+        "__pycache__",
+        ".repowise",
+        ".repowise-workspace",
+    }
+)
+SKIP_PREFIXES = ("vito/front-end", "test/fixtures")
+
+JS_OPS = sorted(
+    {
+        "...",
+        "===",
+        "!==",
+        "**=",
+        "&&=",
+        "||=",
+        "??=",
+        "=>",
+        "==",
+        "!=",
+        "<=",
+        ">=",
+        "&&",
+        "||",
+        "??",
+        "?.",
+        "++",
+        "--",
+        "+=",
+        "-=",
+        "*=",
+        "/=",
+        "%=",
+        "&=",
+        "|=",
+        "^=",
+        "<<",
+        ">>",
+        "**",
+        "?",
+        ":",
+        "=",
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "<",
+        ">",
+        "!",
+        "~",
+        "^",
+        "&",
+        "|",
+        ".",
+    },
+    key=len,
+    reverse=True,
+)
+JS_PUNCT = "{}()[];,"
+JS_REGEX_AFTER_WORDS = frozenset(
+    {"return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await", "else", "do", "throw"}
+)
+JS_REGEX_AFTER_PUNCT = frozenset("([{,;}")
+JS_RESERVED = frozenset(
+    """if else for while do switch case default break continue return throw try catch finally new
+    delete typeof instanceof in of void yield await class extends super this import export from as
+    function var let const static debugger with""".split()
+)
+JS_DECISIONS_WORD = frozenset({"if", "for", "while", "catch", "case"})
+JS_DECISIONS_OP = frozenset({"&&", "||", "??", "?"})
+JS_METHOD_PREV = frozenset({"{", ",", ";", "}", "async", "static", "get", "set"})
+
+BASH_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]*$")
+BASH_DECISIONS_WORD = frozenset({"if", "elif", "for", "while", "until"})
+BASH_DECISIONS_OP = frozenset({"&&", "||"})
+BASH_WORD_DELIMS = frozenset(" \t\r\n|&;()<>{}[]'\"`\\")
+BASH_OPS = (";;&", ";;", ";&", "&&", "||", ">>", "<<-", "<<", "|", "&", ";", "(", ")", "{", "}", "<", ">", "[", "]")
+BASH_RESERVED = frozenset(
+    """if elif else then do done while until for case esac in function select time until
+    until coproc""".split()
+)
+BASH_CASE_ENDS = (";;", ";&", ";;&")
+BASH_DB_OPERATORS = ("-a", "-o")
+BASH_CASE_PREV = frozenset({";", ";;", ";&", ";;&", "&&", "||", "|", "&", "then", "do", "else", "{", "(", "}"})
+
+PY_FUNC_RE = re.compile(r"^([ \t]*)(?:async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(")
+PY_DECISION_RE = re.compile(r"\b(if|elif|for|while|except|and|or)\b")
+
+
+def die(message):
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def prefix_sums(values):
+    out = [0]
+    for value in values:
+        out.append(out[-1] + value)
+    return out
+
+
+def range_count(prefix, start, end):
+    return prefix[end + 1] - prefix[start]
+
+
+class JsLexer:
+    """One JS-family tokenizer: (kind, text, line) with kind in
+    word/op/punct/string/regex/template. Strings, regex literals and template
+    text never reach the counting pass, so a brace inside one cannot close a
+    body and a `?` inside one cannot count as a decision."""
+
+    def __init__(self, path, text):
+        self.path = path
+        self.text = text
+        self.n = len(text)
+        self.i = 0
+        self.line = 1
+        self.toks = []
+        self.prev = None
+
+    def fail(self, message):
+        die(f"{self.path}:{self.line}: {message}")
+
+    def emit(self, kind, text):
+        token = (kind, text, self.line)
+        self.toks.append(token)
+        self.prev = token
+
+    def run(self):
+        self.code(stop_at_brace=False)
+        return self.toks
+
+    def code(self, stop_at_brace):
+        depth = 0
+        while self.i < self.n:
+            ch = self.text[self.i]
+            if ch in "{}" and stop_at_brace:
+                depth = self.nested_brace(ch, depth)
+                if depth is None:
+                    return
+                continue
+            self.lexeme(ch)
+        if stop_at_brace:
+            self.fail("unterminated `${` expression inside a template literal")
+
+    def nested_brace(self, ch, depth):
+        if ch == "{":
+            self.emit("punct", "{")
+            self.i += 1
+            return depth + 1
+        if depth == 0:
+            self.i += 1
+            return None
+        self.emit("punct", "}")
+        self.i += 1
+        return depth - 1
+
+    def lexeme(self, ch):
+        if ch == "\n":
+            self.line += 1
+            self.i += 1
+        elif ch in " \t\r":
+            self.i += 1
+        elif self.text.startswith("//", self.i):
+            self.line_comment()
+        elif self.text.startswith("/*", self.i):
+            self.block_comment()
+        elif ch in "'\"":
+            self.string(ch)
+        elif ch == "`":
+            self.template()
+        elif ch == "/" and self.regex_allowed():
+            self.regex()
+        else:
+            self.word_or_op()
+
+    def line_comment(self):
+        end = self.text.find("\n", self.i)
+        self.i = self.n if end < 0 else end
+
+    def block_comment(self):
+        end = self.text.find("*/", self.i + 2)
+        if end < 0:
+            self.fail("unterminated block comment")
+        self.line += self.text.count("\n", self.i, end)
+        self.i = end + 2
+
+    def string(self, quote):
+        i = self.i + 1
+        while i < self.n:
+            ch = self.text[i]
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                self.i = i + 1
+                self.emit("string", quote)
+                return
+            if ch == "\n":
+                self.line += 1
+            i += 1
+        self.fail("unterminated string literal")
+
+    def template(self):
+        i = self.i + 1
+        while i < self.n:
+            ch = self.text[i]
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == "`":
+                self.i = i + 1
+                self.emit("template", "`")
+                return
+            if ch == "\n":
+                self.line += 1
+                i += 1
+                continue
+            if ch == "$" and i + 1 < self.n and self.text[i + 1] == "{":
+                self.i = i + 2
+                self.code(stop_at_brace=True)
+                i = self.i
+                continue
+            i += 1
+        self.i = self.n
+        self.fail("unterminated template literal")
+
+    def regex_allowed(self):
+        if self.prev is None:
+            return True
+        kind, text, _line = self.prev
+        if kind == "word":
+            return text in JS_REGEX_AFTER_WORDS
+        if kind == "op":
+            return text not in ("++", "--")
+        if kind == "punct":
+            return text in JS_REGEX_AFTER_PUNCT
+        return False
+
+    def regex(self):
+        i = self.i + 1
+        in_class = False
+        while i < self.n:
+            ch = self.text[i]
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == "\n":
+                self.fail("a newline inside a regular-expression literal")
+            if ch in "[]":
+                in_class = ch == "["
+                i += 1
+                continue
+            if ch == "/" and not in_class:
+                self.i = self.regex_flags(i + 1)
+                self.emit("regex", "/")
+                return
+            i += 1
+        self.fail("unterminated regular-expression literal")
+
+    def regex_flags(self, i):
+        while i < self.n and (self.text[i].isalnum() or self.text[i] in "_$"):
+            i += 1
+        return i
+
+    def word_or_op(self):
+        ch = self.text[self.i]
+        if ch.isalnum() or ch in "_$":
+            j = self.i
+            while j < self.n and (self.text[j].isalnum() or self.text[j] in "_$"):
+                j += 1
+            self.emit("word", self.text[self.i : j])
+            self.i = j
+            return
+        for op in JS_OPS:
+            if self.text.startswith(op, self.i):
+                self.emit("op", op)
+                self.i += len(op)
+                return
+        self.emit("punct", ch)
+        self.i += 1
+
+
+class BashLexer:
+    """One bash tokenizer: (kind, text, line) with kind in
+    word/op/punct/string/heredoc. A comment starts only at a token boundary
+    (so `foo#bar` and a quoted `"#"` stay words), `$( … )`, `${ … }`,
+    `$(( … ))` and backticks are skipped whole, and a heredoc body is one
+    opaque token — the three constructs a naive brace counter mistakes for
+    code."""
+
+    def __init__(self, path, text):
+        self.path = path
+        self.text = text
+        self.n = len(text)
+        self.i = 0
+        self.line = 1
+        self.toks = []
+        self.heredocs = []
+
+    def fail(self, message):
+        die(f"{self.path}:{self.line}: {message}")
+
+    def emit(self, kind, text):
+        self.toks.append((kind, text, self.line))
+
+    def run(self):
+        while self.i < self.n:
+            self.step()
+        return self.toks
+
+    def step(self):
+        ch = self.text[self.i]
+        if ch == "\n":
+            self.line += 1
+            self.i += 1
+            self.drain_heredocs()
+        elif ch in " \t\r":
+            self.i += 1
+        elif ch == "\\":
+            self.escape()
+        elif ch == "#":
+            self.comment()
+        elif ch in "'\"":
+            self.string_token()
+        elif self.opaque_start():
+            self.opaque_token()
+        elif ch == "<":
+            self.redirect()
+        else:
+            self.word_or_op()
+
+    def escape(self):
+        if self.text.startswith("\n", self.i + 1):
+            self.line += 1
+            self.i += 2
+            return
+        self.word()
+
+    def comment(self):
+        end = self.text.find("\n", self.i)
+        self.i = self.n if end < 0 else end
+
+    def opaque_start(self):
+        return (
+            self.text[self.i] == "`"
+            or self.text.startswith("$(", self.i)
+            or self.text.startswith("${", self.i)
+        )
+
+    def redirect(self):
+        if self.text.startswith("<<<", self.i):
+            self.emit("punct", "<<<")
+            self.i += 3
+            return
+        if self.text.startswith("<<", self.i):
+            self.heredoc_intro()
+            return
+        self.word_or_op()
+
+    def word(self):
+        start = self.i
+        while self.i < self.n:
+            ch = self.text[self.i]
+            if ch == "\\":
+                self.i += 2
+                continue
+            if ch in BASH_WORD_DELIMS:
+                break
+            self.i += 1
+        self.i = min(self.i, self.n)
+        self.emit("word", self.text[start : self.i])
+
+    def word_or_op(self):
+        if self.text[self.i] not in BASH_WORD_DELIMS:
+            self.word()
+            return
+        for op in BASH_OPS:
+            if self.text.startswith(op, self.i):
+                self.emit("punct", op)
+                self.i += len(op)
+                return
+        self.emit("punct", self.text[self.i])
+        self.i += 1
+
+    def string_token(self):
+        start = self.i
+        end = self.skip_quotes(start)
+        self.line += self.text.count("\n", start, end)
+        self.i = end
+        self.emit("string", self.text[start])
+
+    def opaque_token(self):
+        start = self.i
+        end = self.skip_backticks(start) if self.text[start] == "`" else self.skip_dollar(start)
+        self.line += self.text.count("\n", start, end)
+        self.i = end
+        self.emit("string", self.text[start])
+
+    def skip_quotes(self, start):
+        if self.text[start] == "'":
+            end = self.text.find("'", start + 1)
+            if end < 0:
+                self.fail("unterminated single-quoted string")
+            return end + 1
+        return self.skip_double(start)
+
+    def skip_double(self, start):
+        i = start + 1
+        while i < self.n:
+            ch = self.text[i]
+            if ch == "\\":
+                i += 2
+            elif ch == '"':
+                return i + 1
+            elif ch == "`":
+                i = self.skip_backticks(i)
+            elif self.text.startswith("$(", i) or self.text.startswith("${", i):
+                i = self.skip_dollar(i)
+            else:
+                i += 1
+        self.fail("unterminated double-quoted string")
+
+    def skip_backticks(self, start):
+        i = start + 1
+        while i < self.n:
+            if self.text[i] == "\\":
+                i += 2
+            elif self.text[i] == "`":
+                return i + 1
+            else:
+                i += 1
+        self.fail("unterminated backtick substitution")
+
+    def skip_dollar(self, start):
+        closer = "}" if self.text[start + 1] == "{" else ")"
+        depth = 1
+        i = start + 2
+        while i < self.n:
+            ch = self.text[i]
+            if ch == "\\":
+                i += 2
+            elif ch in "'\"":
+                i = self.skip_quotes(i)
+            elif ch == self.text[start + 1]:
+                depth += 1
+                i += 1
+            elif ch == closer:
+                depth -= 1
+                i += 1
+                if depth == 0:
+                    return i
+            else:
+                i += 1
+        self.fail(f"unterminated `${{` or `$(` — no closing `{closer}`")
+
+    def heredoc_intro(self):
+        start = self.i
+        i, strip_tabs = self.heredoc_operator(self.i + 2)
+        i, quoting = self.heredoc_quote(i)
+        j = self.heredoc_delim_end(i)
+        delim = self.text[i:j]
+        if quoting and j < self.n and self.text[j] == quoting:
+            j += 1
+        if not delim:
+            self.fail("a heredoc operator with no delimiter")
+        self.heredocs.append((delim, strip_tabs, self.line))
+        self.emit("punct", self.text[start:j])
+        self.i = j
+
+    def heredoc_operator(self, i):
+        if i < self.n and self.text[i] == "-":
+            return (i + 1, True)
+        return (i, False)
+
+    def heredoc_quote(self, i):
+        while i < self.n and self.text[i] in " \t":
+            i += 1
+        if i >= self.n or self.text[i] not in "'\"":
+            return (i, None)
+        return (i + 1, self.text[i])
+
+    def heredoc_delim_end(self, i):
+        j = i
+        while j < self.n and self.text[j] not in " \t\r\n;|&<>()\"'":
+            j += 1
+        return j
+
+    def drain_heredocs(self):
+        for delim, strip_tabs, start_line in list(self.heredocs):
+            self.heredocs.remove((delim, strip_tabs, start_line))
+            self.skip_heredoc_body(delim, strip_tabs, start_line)
+
+    def skip_heredoc_body(self, delim, strip_tabs, start_line):
+        while self.i < self.n:
+            end = self.text.find("\n", self.i)
+            stop = self.n if end < 0 else end
+            line = self.text[self.i : stop]
+            candidate = line.lstrip("\t") if strip_tabs else line
+            self.i = self.n if end < 0 else end + 1
+            if end >= 0:
+                self.line += 1
+            if candidate == delim:
+                self.emit("heredoc", delim)
+                return
+        self.fail(f"heredoc `{delim}` opened at line {start_line} is never closed")
+
+
+def brace_map(path, toks):
+    opens = []
+    pairs = {}
+    for index, (kind, text, line) in enumerate(toks):
+        if kind != "punct":
+            continue
+        if text == "{":
+            opens.append(index)
+        elif text == "}":
+            if not opens:
+                die(f"{path}:{line}: a '}}' with no matching '{{' — refusing to guess a body")
+            pairs[opens.pop()] = index
+    if opens:
+        line = toks[opens[0]][2]
+        die(f"{path}:{line}: a '{{' with no matching '}}' — refusing to guess a body")
+    return pairs
+
+
+def match_paren(path, toks, open_index):
+    depth = 0
+    for index in range(open_index, len(toks)):
+        text = toks[index][1]
+        if text == "(":
+            depth += 1
+        elif text == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+    die(f"{path}:{toks[open_index][2]}: an unclosed '(' — refusing to guess a body")
+
+
+def match_paren_back(path, toks, close_index):
+    depth = 0
+    for index in range(close_index, -1, -1):
+        text = toks[index][1]
+        if text == ")":
+            depth += 1
+        elif text == "(":
+            depth -= 1
+            if depth == 0:
+                return index
+    die(f"{path}:{toks[close_index][2]}: an unclosed ')' — refusing to guess a body")
+
+
+def record(path, toks, prefix, start, end, name):
+    ccn = 1 + range_count(prefix, start, end)
+    return {
+        "path": path,
+        "line": toks[start][2],
+        "name": name,
+        "ccn": ccn,
+        "lines": toks[end][2] - toks[start][2] + 1,
+    }
+
+
+def js_decisions(toks):
+    out = []
+    for kind, text, _line in toks:
+        if kind == "word":
+            out.append(1 if text in JS_DECISIONS_WORD else 0)
+        elif kind == "op":
+            out.append(1 if text in JS_DECISIONS_OP else 0)
+        else:
+            out.append(0)
+    return out
+
+
+def js_decl(path, toks, index, pairs):
+    j = index + 1
+    if j < len(toks) and toks[j][1] == "*":
+        j += 1
+    name, j = js_decl_name(toks, index, j)
+    if j >= len(toks) or toks[j][1] != "(":
+        die(f"{path}:{toks[index][2]}: 'function' is not followed by a parameter list — refusing to guess")
+    close = match_paren(path, toks, j)
+    k = close + 1
+    if k < len(toks) and toks[k][1] == "{":
+        if k not in pairs:
+            die(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
+        return (index, pairs[k], name)
+    return None
+
+
+def js_decl_name(toks, index, j):
+    if j < len(toks) and toks[j][0] == "word" and toks[j][1] not in JS_RESERVED:
+        return (toks[j][1], j + 1)
+    return (f"<function@{toks[index][2]}>", j)
+
+
+def js_method(path, toks, index, pairs):
+    if toks[index][1] in JS_RESERVED or index + 1 >= len(toks) or toks[index + 1][1] != "(":
+        return None
+    before = toks[index - 1][1] if index > 0 else ""
+    if before in ("function", "*") or before not in JS_METHOD_PREV:
+        return None
+    close = match_paren(path, toks, index + 1)
+    if close + 1 >= len(toks) or toks[close + 1][1] != "{":
+        return None
+    body = close + 1
+    if body not in pairs:
+        die(f"{path}:{toks[body][2]}: the body of {toks[index][1]} never closes — refusing to guess")
+    return (index, pairs[body], toks[index][1])
+
+
+def js_expr_end(toks, index):
+    depth = 0
+    last = index
+    for j in range(index + 1, len(toks)):
+        text = toks[j][1]
+        if toks[j][0] == "punct" and text in "([{":
+            depth += 1
+        elif toks[j][0] == "punct" and text in ")]}":
+            if depth == 0:
+                return last
+            depth -= 1
+        elif depth == 0 and text in (";", ","):
+            return last
+        last = j
+    return last
+
+
+def js_arrow_head(path, toks, index):
+    j = index - 1
+    if j < 0:
+        die(f"{path}:{toks[index][2]}: an '=>' with nothing before it")
+    if toks[j][1] == ")":
+        head = match_paren_back(path, toks, j)
+        base = head - 1
+    else:
+        base = j - 1
+    while base >= 0 and toks[base][1] == "async":
+        base -= 1
+    label = js_arrow_label(toks, base)
+    if label is not None:
+        return (base - 1, label)
+    start = match_paren_back(path, toks, j) if toks[j][1] == ")" else j
+    return (start, f"<arrow@{toks[start][2]}>")
+
+
+def js_arrow_label(toks, base):
+    if base < 1 or toks[base][0] != "op" or toks[base][1] not in ("=", ":"):
+        return None
+    if toks[base - 1][0] != "word":
+        return None
+    candidate = toks[base - 1][1]
+    return None if candidate in JS_RESERVED else candidate
+
+
+def js_arrow(path, toks, index, pairs):
+    start, name = js_arrow_head(path, toks, index)
+    k = index + 1
+    if k >= len(toks):
+        die(f"{path}:{toks[index][2]}: an '=>' with no body")
+    if toks[k][1] == "{":
+        if k not in pairs:
+            die(f"{path}:{toks[k][2]}: the body of {name} never closes — refusing to guess")
+        return (start, pairs[k], name)
+    return (start, js_expr_end(toks, index), name)
+
+
+def js_functions(path, text):
+    lexer = JsLexer(path, text)
+    toks = lexer.run()
+    pairs = brace_map(path, toks)
+    prefix = prefix_sums(js_decisions(toks))
+    found = []
+    seen = set()
+    for index, (kind, text_, _line) in enumerate(toks):
+        if kind != "word":
+            continue
+        hit = None
+        if text_ == "function":
+            hit = js_decl(path, toks, index, pairs)
+        elif text_ not in JS_RESERVED:
+            hit = js_method(path, toks, index, pairs)
+        if hit is None or hit[1] in seen:
+            continue
+        seen.add(hit[1])
+        found.append(record(path, toks, prefix, hit[0], hit[1], hit[2]))
+    for index, (_kind, text_, _line) in enumerate(toks):
+        if text_ != "=>":
+            continue
+        start, end, name = js_arrow(path, toks, index, pairs)
+        if (start, end) in seen:
+            continue
+        seen.add((start, end))
+        found.append(record(path, toks, prefix, start, end, name))
+    return found
+
+
+def bash_decisions(toks):
+    dec = [0] * len(toks)
+    bash_word_pass(toks, dec)
+    bash_case_pass(toks, dec)
+    return dec
+
+
+def bash_word_pass(toks, dec):
+    index = 0
+    in_db = 0
+    while index < len(toks):
+        kind, text, _line = toks[index]
+        nxt = toks[index + 1][1] if index + 1 < len(toks) else ""
+        delta = bash_db_delta(text, nxt, in_db)
+        if delta:
+            in_db += delta
+            index += 2
+            continue
+        if bash_word_decision(kind, text, in_db):
+            dec[index] += 1
+        index += 1
+
+
+def bash_db_delta(text, nxt, in_db):
+    if text == "[" and nxt == "[":
+        return 1
+    if text == "]" and nxt == "]" and in_db > 0:
+        return -1
+    return 0
+
+
+def bash_word_decision(kind, text, in_db):
+    if kind == "word" and text in BASH_DECISIONS_WORD:
+        return True
+    if kind == "punct" and text in BASH_DECISIONS_OP:
+        return True
+    return kind == "word" and in_db > 0 and text in BASH_DB_OPERATORS
+
+
+def bash_case_pass(toks, dec):
+    stack = []
+    for index, (kind, text, _line) in enumerate(toks):
+        bash_case_step(toks, dec, stack, index, kind, text)
+
+
+def bash_case_step(toks, dec, stack, index, kind, text):
+    if kind == "word" and text == "case":
+        if bash_statement_start(toks, index, BASH_CASE_PREV):
+            stack.append("header")
+        return
+    if not stack:
+        return
+    bash_case_token(dec, stack, index, kind, text)
+
+
+def bash_case_token(dec, stack, index, kind, text):
+    state = stack[-1]
+    if state == "header":
+        if kind == "word" and text == "in":
+            stack[-1] = "expect"
+        return
+    if bash_case_closes(stack, kind, text):
+        return
+    if state == "expect" and text == ")":
+        dec[index] += 1
+        stack[-1] = "body"
+
+
+def bash_case_closes(stack, kind, text):
+    if text in BASH_CASE_ENDS:
+        stack[-1] = "expect"
+        return True
+    if kind == "word" and text == "esac":
+        stack.pop()
+        return True
+    return False
+
+
+def bash_statement_start(toks, index, allowed_prev):
+    if index == 0 or toks[index - 1][2] != toks[index][2]:
+        return True
+    return toks[index - 1][1] in allowed_prev
+
+
+def bash_definition(path, toks, index, pairs):
+    kind, text, line = toks[index]
+    if kind != "word":
+        return None
+    if index > 0 and toks[index - 1][2] == line:
+        return None
+    if text == "function":
+        return bash_keyword_definition(path, toks, index, pairs)
+    if text in BASH_RESERVED or not BASH_NAME_RE.match(text):
+        return None
+    if index + 2 >= len(toks) or toks[index + 1][1] != "(" or toks[index + 2][1] != ")":
+        return None
+    return bash_body(path, toks, index, index + 3, text, pairs)
+
+
+def bash_keyword_definition(path, toks, index, pairs):
+    if index + 1 >= len(toks) or toks[index + 1][0] != "word":
+        return None
+    name = toks[index + 1][1]
+    if not BASH_NAME_RE.match(name):
+        return None
+    j = index + 2
+    if j + 1 < len(toks) and toks[j][1] == "(" and toks[j + 1][1] == ")":
+        j += 2
+    return bash_body(path, toks, index, j, name, pairs)
+
+
+def bash_body(path, toks, start, body_index, name, pairs):
+    if body_index >= len(toks) or toks[body_index][1] != "{":
+        die(f"{path}:{toks[start][2]}: the definition of {name} has no '{{' body — refusing to guess")
+    if body_index not in pairs:
+        die(f"{path}:{toks[body_index][2]}: the body of {name} never closes — refusing to guess")
+    return (start, pairs[body_index], name)
+
+
+def bash_functions(path, text):
+    toks = BashLexer(path, text).run()
+    pairs = brace_map(path, toks)
+    prefix = prefix_sums(bash_decisions(toks))
+    found = []
+    for index in range(len(toks)):
+        hit = bash_definition(path, toks, index, pairs)
+        if hit is not None:
+            found.append(record(path, toks, prefix, hit[0], hit[1], hit[2]))
+    return found
+
+
+def blank(chars, start, stop):
+    for index in range(start, stop):
+        if chars[index] != "\n":
+            chars[index] = " "
+
+
+def python_mask(path, text):
+    chars = list(text)
+    n = len(text)
+    index = 0
+    while index < n:
+        ch = text[index]
+        if ch == "#":
+            stop = text.find("\n", index)
+            stop = n if stop < 0 else stop
+            blank(chars, index, stop)
+            index = stop
+        elif ch in "'\"":
+            index = python_string(path, text, chars, index, ch)
+        else:
+            index += 1
+    return "".join(chars)
+
+
+def python_string(path, text, chars, start, quote):
+    n = len(text)
+    delim = quote * 3 if text.startswith(quote * 3, start) else quote
+    index = start + len(delim)
+    while index < n:
+        if text.startswith(delim, index):
+            index += len(delim)
+            break
+        if text[index] == "\\":
+            index += 2
+            continue
+        if text[index] == "\n" and len(delim) == 1:
+            die(f"{path}: a single-quoted string runs past the end of its line")
+        index += 1
+    else:
+        die(f"{path}: unterminated {delim} string")
+    blank(chars, start, min(index, n))
+    return min(index, n)
+
+
+def line_indent(line):
+    return len(line) - len(line.lstrip())
+
+
+def python_extent(lines, index, indent):
+    end = index
+    for j in range(index + 1, len(lines)):
+        line = lines[j]
+        if not line.strip():
+            continue
+        if line_indent(line) <= indent:
+            return end
+        end = j
+    return end
+
+
+def python_functions(path, text):
+    masked = python_mask(path, text).expandtabs(8)
+    lines = masked.splitlines()
+    prefix = prefix_sums([len(PY_DECISION_RE.findall(line)) for line in lines])
+    found = []
+    for index, line in enumerate(lines):
+        match = PY_FUNC_RE.match(line)
+        if not match:
+            continue
+        end = python_extent(lines, index, len(match.group(1)))
+        found.append(
+            {
+                "path": path,
+                "line": index + 1,
+                "name": match.group(2),
+                "ccn": 1 + range_count(prefix, index, end),
+                "lines": end - index + 1,
+            }
+        )
+    return found
+
+
+def skip_entry(rel_dir, name):
+    if name in SKIP_DIR_NAMES:
+        return True
+    rel = name if rel_dir in ("", ".") else f"{rel_dir}/{name}"
+    return any(rel == prefix or rel.startswith(prefix + "/") for prefix in SKIP_PREFIXES)
+
+
+def source_files(root):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(dirpath).relative_to(root).as_posix()
+        dirnames[:] = sorted(name for name in dirnames if not skip_entry(rel_dir, name))
+        for name in sorted(filenames):
+            if Path(name).suffix in JS_SUFFIXES or name.endswith((".sh", ".py")):
+                out.append(name if rel_dir == "." else f"{rel_dir}/{name}")
+    return out
+
+
+def scan_file(root, rel):
+    text = (root / rel).read_text(errors="strict")
+    suffix = Path(rel).suffix
+    if suffix in JS_SUFFIXES:
+        return js_functions(rel, text)
+    if suffix == ".sh":
+        return bash_functions(rel, text)
+    return python_functions(rel, text)
+
+
+def census(root):
+    files = source_files(root)
+    functions = []
+    for rel in files:
+        functions.extend(scan_file(root, rel))
+    functions.sort(key=lambda f: (-f["ccn"], -f["lines"], f["path"], f["line"]))
+    return functions, files
+
+
+def print_table(functions, over, files, args):
+    print(f"ccnscan — CCN > {args.ccn} or > {args.lines} lines; {len(files)} files scanned (--all prints every function)")
+    shown = functions if args.all else over
+    for entry in shown:
+        print(f"{entry['path']}:{entry['line']} {entry['name']} ccn={entry['ccn']} lines={entry['lines']}")
+    if not shown:
+        print("(nothing over the ceiling)")
+    print(f"files={len(files)} functions={len(functions)} over={len(over)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("root", nargs="?", default=".", help="repo root (default: the whole tree)")
+    parser.add_argument("--json", action="store_true", help="machine-readable census")
+    parser.add_argument("--ccn", type=int, default=CCN_CEILING, help=f"CCN ceiling (default {CCN_CEILING})")
+    parser.add_argument("--lines", type=int, default=LINES_CEILING, help=f"length ceiling (default {LINES_CEILING})")
+    parser.add_argument("--fail", action="store_true", help="exit 1 when a function is over the ceiling (#626)")
+    parser.add_argument("--all", action="store_true", help="print every function, not just the over-ceiling ones")
+    args = parser.parse_args()
+
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        die(f"{root} is not a directory")
+    functions, files = census(root)
+    over = [f for f in functions if f["ccn"] > args.ccn or f["lines"] > args.lines]
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "root": args.root,
+                    "thresholds": {"ccn": args.ccn, "lines": args.lines},
+                    "counts": {"files": len(files), "functions": len(functions), "over": len(over)},
+                    "functions": functions,
+                },
+                indent=2,
+            )
+        )
+    else:
+        print_table(functions, over, files, args)
+
+    if args.fail and over:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

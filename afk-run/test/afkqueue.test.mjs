@@ -2853,33 +2853,33 @@ test("#602 the container probe runs after the green baseline and before the firs
   }
 });
 
-test("#602 a container-only failure is red: the night stops before the first ticket session and the report reads container-only", async () => {
+const redProbeSandbox = () => async () => ({
+  exec: async (command, { onLine } = {}) => {
+    if (onLine) for (const line of PROBE_RED_OUTPUT.split("\n")) onLine(line);
+    return { stdout: "", stderr: "", exitCode: 1 };
+  },
+  close: async () => ({}),
+});
+
+test("#602/#627 a container-only failure is red: the night files the probe-red repair issue, spends its one repair run, and stops when that repair does not go green", async () => {
   const h = fixture();
   try {
     h.commitStaging("#7: stranded work");
     const gh = fakeGh();
-    let ran = false;
-    const probeSandbox = async () => ({
-      exec: async (command, { onLine } = {}) => {
-        if (onLine) for (const line of PROBE_RED_OUTPUT.split("\n")) onLine(line);
-        return { stdout: "", stderr: "", exitCode: 1 };
-      },
-      close: async () => ({}),
-    });
+    const prompts = [];
     const { r, err } = await runQ(h, {
       gh,
       suiteGate: redGate,
-      probeSandbox,
-      run: async () => {
-        ran = true;
-        return { iterations: [] };
-      },
+      probeSandbox: redProbeSandbox(),
+      run: fakeRun(h, [], prompts),
     });
-    assert.equal(r.exitCode, 1, "red with no waiver stops the night");
-    assert.equal(r.stopReason, "container probe red — no ticket session starts until the repair path has run");
-    assert.equal(ran, false, "a red probe ends the invocation before the first ticket session");
-    assert.equal(probeLines(err).length, 1, "the launch still prints exactly one probe line");
+    assert.equal(r.exitCode, 1, "a repair that does not go green stops the night");
+    assert.equal(r.stopReason, "probe-red repair refused (suite) — nothing published; the refusal is on issue #400");
+    assert.equal(prompts.length, 1, "exactly one session: the repair run — no ticket session starts");
+    assert.match(prompts[0], /AFK probe-red repair session/);
+    assert.equal(probeLines(err).length, 1, "no re-probe runs when the repair never landed — the launch prints one probe line");
     assert.match(err, /^==> AFK probe: [0-9a-f]{12} · red · \d+s · failed: suite$/m);
+    assert.match(err, /filed repair issue #400 and buying the invocation's one probe-red repair run/);
     const rec = probeRecordOf(h);
     assert.equal(rec.verdict, "red");
     const suite = rec.differential.find((d) => d.step === "suite");
@@ -2889,11 +2889,143 @@ test("#602 a container-only failure is red: the night stops before the first tic
     assert.match(artifact, /verdict: `red@container-linux`/);
     assert.match(artifact, /\| suite \| not-run \| fail \| container-only \|/);
     assert.match(artifact, /unwaivered failures: suite/);
-    const create = gh.creates[0];
-    assert.ok(create, "the strand survives the refused startup sync, and the red probe files the merge-blocked bug");
-    assert.match(create.body, /container probe red .*container-only: suite/, "the bug names the failure as container-only");
-    assert.match(create.body, /\.sandcastle\/container-probe\.json/, "the bug names the record");
-    assert.match(create.body, /\.sandcastle\/outbox\/probe\.md/, "the bug names the outbox artifact");
+    const repair = gh.creates[0];
+    assert.equal(repair.title, "AFK container probe is red — suite");
+    assert.deepEqual(repair.labels, ["ready-for-agent"], "a failing step is session-repairable (#570's routing)");
+    assert.match(repair.body, /afk:probe-red/);
+    assert.match(repair.body, /- failing steps: suite/);
+    assert.match(repair.body, /- differential: `suite` ran not-run on the host and fail in the container — container-only/);
+    assert.match(repair.body, /- vito\/back-end — cmd exited 1/, "the parsed failing test rides the issue");
+    assert.match(repair.body, /never a `#<n>:` subject/);
+    assert.match(repair.body, /\.sandcastle\/container-probe\.json/, "the issue names the record");
+    assert.match(repair.body, /\.sandcastle\/outbox\/probe\.md/, "the issue names the outbox artifact");
+    assert.equal(gh.comments.length, 1, "the refusal lands once, on the repair issue");
+    assert.equal(gh.comments[0].number, 400);
+    assert.match(gh.comments[0].body, /The probe-red repair did not go green: the boundary refused \(suite\)/);
+    const bug = gh.creates[1];
+    assert.ok(bug, "the strand survives the refused repair, and the exit files the merge-blocked bug");
+    assert.match(bug.body, /container probe red .*container-only: suite/, "the bug names the failure as container-only");
+    assert.match(bug.body, /\.sandcastle\/container-probe\.json/, "the bug names the record");
+    assert.match(bug.body, /\.sandcastle\/outbox\/probe\.md/, "the bug names the outbox artifact");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#627 a probe-red repair that goes green is followed by exactly one re-probe of the repaired tree, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh();
+    const prompts = [];
+    const branches = [];
+    let probes = 0;
+    const probeSandbox = async (opts) => {
+      branches.push(opts.branch);
+      probes++;
+      const red = probes === 1;
+      const lines = (red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n");
+      return {
+        exec: async (command, { onLine } = {}) => {
+          if (onLine) for (const line of lines) onLine(line);
+          return { stdout: "", stderr: "", exitCode: red ? 1 : 0 };
+        },
+        close: async () => ({}),
+      };
+    };
+    const run = fakeRun(h, [() => h.commitStaging("probe-red: deflake the rebase preview")], prompts);
+    const { r, err } = await runQ(h, { gh, suiteGate: greenGate, probeSandbox, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(prompts.length, 1, "the repair session ran and no ticket session was needed (the queue is empty)");
+    assert.match(prompts[0], /AFK probe-red repair session/);
+    assert.match(prompts[0], /`probe-red: <what changed>`/);
+    assert.equal(r.summary.landed, 1, "the repair's green landing counts as landed");
+    assert.equal(probes, 2, "exactly one re-probe of the repaired tree");
+    assert.notEqual(branches[0], branches[1], "the re-probe works a fresh throwaway branch");
+    const lines = probeLines(err);
+    assert.equal(lines.length, 2, "the launch prints the red probe and the re-probe");
+    assert.match(lines[0], /· red · \d+s · failed: suite$/);
+    assert.match(lines[1], /· green · \d+s$/);
+    assert.match(err, /the probe-red repair landed via the boundary — the container probe runs once more on the repaired tree/);
+    assert.equal(probeRecordOf(h).verdict, "green", "the record carries the re-probe's verdict");
+    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+    assert.match(report, /- P1 container probe: green in \d+s — after a probe-red repair \(first verdict red: suite; repair issue #400/);
+    const subjects = h.git(["log", "--format=%s", "main"]).split("\n");
+    assert.equal(subjects[0], "probe-red: deflake the rebase preview", "the repair landed through the boundary like anything else");
+    assert.deepEqual(gh.closes, [], "the repair issue is never closed by the landing — its commits carry no #<n>: prefix");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#627 a repair that does not turn the container green is declared red: the night continues and the failing set is recorded for the boundary", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 7, title: "the ticket the night still works" }] });
+    const prompts = [];
+    let probes = 0;
+    const probeSandbox = async () => {
+      probes++;
+      const red = probes === 1 || probes === 2;
+      const lines = (red ? PROBE_RED_OUTPUT : PROBE_GREEN_OUTPUT).split("\n");
+      return {
+        exec: async (command, { onLine } = {}) => {
+          if (onLine) for (const line of lines) onLine(line);
+          return { stdout: "", stderr: "", exitCode: red ? 1 : 0 };
+        },
+        close: async () => ({}),
+      };
+    };
+    const run = fakeRun(h, [() => h.commitStaging("probe-red: the repair that does not help"), () => h.commitStaging("#7: the ticket now works")], prompts);
+    const { r, err } = await runQ(h, { gh, suiteGate: greenGate, probeSandbox, run });
+    assert.equal(r.exitCode, 0, `a declared-red night does not stop: ${err}`);
+    assert.equal(r.stopReason, "no unblocked, untried ticket");
+    assert.equal(prompts.length, 2, "the repair session and then the ticket session — the night continued");
+    assert.match(prompts[1], /#7/, "the second prompt is the ticket's");
+    assert.match(err, /declared red for this night/);
+    assert.match(err, /the container is still red after the repair \(suite\)/);
+    assert.equal(probeLines(err).length, 2, "the launch's probe and its one re-probe");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "known-container-red.json"), "utf8"));
+    assert.equal(rec.version, 1);
+    assert.deepEqual(rec.steps, ["suite"], "the declared baseline is the failing STEP set, recorded by the launcher");
+    assert.deepEqual(rec.tests, ["vito/back-end"], "and the parsed failing tests, so a new one cannot hide behind an already-red step");
+    assert.equal(rec.issueNumber, 400);
+    assert.match(rec.decision, /a landing is refused if the container's failing set grows/);
+    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+    assert.match(report, /DECLARED RED container \(steps: suite, tests: vito\/back-end/);
+    assert.equal(r.summary.landed, 2, "the repair landed and so did the ticket — the declared red is not a landing freeze");
+    const subjects = h.git(["log", "--format=%s", "main"]).split("\n");
+    assert.deepEqual(subjects.slice(0, 2), ["#7: the ticket now works", "probe-red: the repair that does not help"]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#627 a capability-red probe files no probe-red repair issue and spends no session — an image gap is not session-repairable", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh();
+    let ran = false;
+    const { r } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      probeSandbox: async () => ({
+        exec: async (command, { onLine } = {}) => {
+          if (onLine) onLine("== canary");
+          if (onLine) onLine("   FAIL canary — the step cannot run here: install a container environment that can run the suites (rebuild the image: bin/afk.sh)");
+          return { stdout: "", stderr: "", exitCode: 1 };
+        },
+        close: async () => ({}),
+      }),
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "container probe red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false, "a capability refusal never spends a session");
+    assert.deepEqual(probeRecordOf(h).failing.map((f) => f.outcome), ["capability"]);
+    assert.deepEqual(gh.creates, [], "no repair issue and no strand bug — the capability refusal is reported, not queued");
   } finally {
     h.cleanup();
   }
@@ -3011,7 +3143,7 @@ test("#602 an expired waiver is refused at read time and the step's failure coun
   try {
     h.commitStaging("#7: stranded work");
     const gh = fakeGh();
-    let ran = false;
+    const prompts = [];
     writeFileSync(
       join(h.dir, "probe-waivers.json"),
       JSON.stringify({ waivers: [{ step: "suite", reason: "stale", ticket: 600, expiry: "2020-01-01" }] }, null, 2) + "\n",
@@ -3026,14 +3158,12 @@ test("#602 an expired waiver is refused at read time and the step's failure coun
         },
         close: async () => ({}),
       }),
-      run: async () => {
-        ran = true;
-        return { iterations: [] };
-      },
+      run: fakeRun(h, [], prompts),
     });
     assert.equal(r.exitCode, 1, "an expired waiver is not honored — the failure counts");
-    assert.equal(r.stopReason, "container probe red — no ticket session starts until the repair path has run");
-    assert.equal(ran, false);
+    assert.equal(r.stopReason, "probe-red repair refused (suite) — nothing published; the refusal is on issue #400");
+    assert.equal(prompts.length, 1, "the refusal spends the one probe-red repair run — never a ticket session");
+    assert.match(prompts[0], /AFK probe-red repair session/);
     assert.match(err, /the waiver file refused 1 entry: suite \(expired 2020-01-01 \(today \d{4}-\d{2}-\d{2}\)\) — refused waivers are not honored/);
     const rec = probeRecordOf(h);
     assert.equal(rec.verdict, "red");

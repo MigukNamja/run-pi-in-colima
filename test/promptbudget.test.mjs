@@ -142,6 +142,7 @@ const pointerProblems = (text) => [...backtickedPathProblems(text), ...negativeP
 
 const INVARIANTS = [
   { name: "handoff budget (≤2 steps, ~1 minute of human time)", patterns: [/≤2 steps/i] },
+  { name: "a handoff proves the step is the human's — the workspace is the host tree mounted rw, so a step \"on their Mac\" is often already done where the agent stands", patterns: [/mounted rw/i, /Prove the step is theirs/i] },
   { name: "an interactive session ends at its first landed merge", patterns: [/first landed merge/i] },
   { name: "advisor trigger counts failure density (one bundle, more than one distinct root cause)", patterns: [/more than one distinct root cause/i] },
   { name: "HITL decision prompts lead with a plain-language framing before options", patterns: [/plain-language framing/i] },

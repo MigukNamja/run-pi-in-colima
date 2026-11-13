@@ -69,6 +69,7 @@ export function mergeBlockedLabel(kind) {
     case "deep":
     case "shape":
     case "hook":
+    case "container":
       return "ready-for-agent";
     default:
       return "ready-for-human";
@@ -1196,7 +1197,9 @@ function rebaseInputs({ root, branch, hostBranch }) {
   };
 }
 
-async function fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip }) {
+async function fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip, declaredRed }) {
+  const rebasedVeto = await containerVeto({ declaredRed, root, commit: work.rebasedTip, out });
+  if (rebasedVeto) return { refusal: rebasedVeto };
   const moved = git(["branch", "-f", branch, work.rebasedTip], root);
   if (moved.status !== 0) {
     rebaseFallbackNote(out, `moving ${branch} to the rebased tip failed`);
@@ -1210,7 +1213,7 @@ async function fastForwardRebasedLanding({ root, branch, hostBranch, work, out, 
   return { landed: await land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "rebase", rebaseFrom: stagingTip }) };
 }
 
-async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded }) {
+async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded, declaredRed = null }) {
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return { refusal: capability };
   const inputs = rebaseInputs({ root, branch, hostBranch });
@@ -1222,7 +1225,7 @@ async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, 
     return { fallback: true };
   }
   if (work.refusal) return { refusal: work.refusal };
-  return fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip: inputs.stagingTip });
+  return fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip: inputs.stagingTip, declaredRed });
 }
 
 function performMerge({ root, branch, hostBranch, commits }) {
@@ -1252,13 +1255,24 @@ function performMerge({ root, branch, hostBranch, commits }) {
   };
 }
 
-async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null }) {
+async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null, declaredRed = null }) {
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return capability;
   const probed = probeMergedTree({ root, branch, hostBranch });
   if (probed.refusal) return probed.refusal;
   const phases = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch, landedTickets }, out });
   if (phases) return phases.refusal;
+  const candidate = declaredRed == null ? null : git(["commit-tree", probed.tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root);
+  const candidateSha = (candidate?.stdout ?? "").trim();
+  const candidateRef = "refs/afk/declared-red-candidate";
+  if (candidateSha) git(["update-ref", candidateRef, candidateSha], root);
+  let mergedVeto = null;
+  try {
+    mergedVeto = await containerVeto({ declaredRed, root, commit: candidateSha, out });
+  } finally {
+    if (candidateSha) git(["update-ref", "-d", candidateRef], root);
+  }
+  if (mergedVeto) return mergedVeto;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
   return { outcome: "synced", via: "reconcile" };
@@ -1339,19 +1353,6 @@ function boundaryState({ root, branch, base, deleteOnSuccess }) {
   };
 }
 
-function preflightRecheckRefusal({ re, merge }) {
-  return { kind: "preflight", repair: re.stderr, mergeErr: merge.stderr, detail: re.stderr };
-}
-
-function refusalFromMerge({ kind, merge }) {
-  return {
-    kind,
-    repair: "the merge failed for an unrecognized reason — git's real output below is the diagnosis; work through the steps under it by hand.",
-    mergeErr: merge.stderr,
-    detail: merge.stderr,
-  };
-}
-
 async function attemptGatedRebase(args) {
   try {
     return await rebaseLanding(args);
@@ -1361,10 +1362,10 @@ async function attemptGatedRebase(args) {
   }
 }
 
-async function reconcileFallbackLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, deleteOnSuccess, onLanded, landedTickets = null }) {
+async function reconcileFallbackLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, deleteOnSuccess, onLanded, landedTickets = null, declaredRed = null }) {
   let rec;
   try {
-    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets });
+    rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets, declaredRed });
   } catch (e) {
     rec = {
       kind: "unknown",
@@ -1377,16 +1378,63 @@ async function reconcileFallbackLanding({ root, branch, hostBranch, commits, pre
   return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "reconcile" });
 }
 
-async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null }) {
+async function containerVeto({ declaredRed, root, commit, out }) {
+  if (declaredRed == null) return null;
+  if (typeof declaredRed.check !== "function") {
+    out.write("AFK sync: REFUSED — this launch declared its container red but the container check is missing from the boundary call (fail closed).\n");
+    return {
+      kind: "container",
+      repair:
+        "the launch declared its container red (a probe-red repair that did not go green), so this landing must be compared against that declaration — but the boundary was given no check to run. Fail closed: nothing publishes. This is a launcher wiring defect, not a tree problem; the refusal names it so the next run does not land unchecked.",
+      mergeErr: null,
+      detail: "the declared-red container check was not callable",
+    };
+  }
+  let res = null;
+  try {
+    res = await declaredRed.check({ root, commit });
+  } catch (e) {
+    res = { grown: [`the container check crashed (${e?.message ?? e})`] };
+  }
+  const grown = Array.isArray(res?.grown) ? res.grown : ["the container check gave no verdict (fail closed)"];
+  if (grown.length === 0) {
+    out.write(`AFK sync: the declared-red container check passed — ${String(commit).slice(0, 12)} adds no failure the launch did not already have.\n`);
+    return null;
+  }
+  out.write(`AFK sync: REFUSED — the container got worse than the launch's declared red: ${grown.join("; ")}.\n`);
+  return {
+    kind: "container",
+    repair:
+      "the launch's container probe was red and a repair did not turn it green, so this night continues on the recorded failures and refuses any landing that adds a new one. This candidate adds " +
+      `${grown.join("; ")}. Fix the new failure (or land a fix that keeps the set no larger than the launch's) and let the boundary judge again — main never moves for a tree the container reads worse than its launch.`,
+    mergeErr: null,
+    detail: `the container got worse: ${grown.join("; ")}`,
+  };
+}
+
+async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null, declaredRed = null }) {
   const re = preflight(syncPath, root);
   if (!re.ok) return reportRefused({ branch, hostBranch, refusal: preflightRecheckRefusal({ re, merge }), commits, out });
   const kind = classifyMergeFailure(merge.stderr);
   if (kind !== "non-ff") return reportRefused({ branch, hostBranch, refusal: refusalFromMerge({ kind, merge }), commits, out });
-  const args = { root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded };
+  const args = { root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded, declaredRed };
   const rebase = await attemptGatedRebase(args);
   if (rebase.landed) return rebase.landed;
   if (rebase.refusal) return reportRefused({ branch, hostBranch, refusal: rebase.refusal, commits, out, fallbackKind: "unknown" });
   return reconcileFallbackLanding(args);
+}
+
+function preflightRecheckRefusal({ re, merge }) {
+  return { kind: "preflight", repair: re.stderr, mergeErr: merge.stderr, detail: re.stderr };
+}
+
+function refusalFromMerge({ kind, merge }) {
+  return {
+    kind,
+    repair: "the merge failed for an unrecognized reason — git's real output below is the diagnosis; work through the steps under it by hand.",
+    mergeErr: merge.stderr,
+    detail: merge.stderr,
+  };
 }
 
 function reportRefused({ branch, hostBranch, refusal, commits, out, fallbackKind = null }) {
@@ -1423,6 +1471,7 @@ function endOfRunOptions(options = {}) {
     deleteOnSuccess: options.deleteOnSuccess ?? true,
     onLanded: options.onLanded ?? null,
     landedTickets: options.landedTickets ?? null,
+    declaredRed: options.declaredRed ?? null,
     out: options.out ?? process.stderr,
   };
 }
@@ -1431,7 +1480,7 @@ function syncPreflightRefusal(pre) {
   return { kind: "preflight", repair: pre.stderr, mergeErr: null, detail: pre.stderr };
 }
 
-async function publishableHeadRefusal({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets }) {
+async function publishableHeadRefusal({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets, declaredRed }) {
   if (commits <= 0) return null;
   const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch }, out });
   if (phases) return reportRefused({ branch, hostBranch, refusal: phases.refusal, commits, out, fallbackKind: phases.gate.refusalKind });
@@ -1452,11 +1501,15 @@ async function publishableHeadRefusal({ root, branch, hostBranch, commits, gateC
       out,
     });
   }
-  return publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out, landedTickets });
+  const pub = await publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out, landedTickets });
+  if (pub) return pub;
+  const veto = await containerVeto({ declaredRed, root, commit: revOf(root, branch), out });
+  if (veto) return reportRefused({ branch, hostBranch, refusal: veto, commits, out });
+  return null;
 }
 
 export async function endOfRunSync(options = {}) {
-  const { repoRoot, branch, base, deleteOnSuccess, onLanded, landedTickets, out } = endOfRunOptions(options);
+  const { repoRoot, branch, base, deleteOnSuccess, onLanded, landedTickets, declaredRed, out } = endOfRunOptions(options);
   const gateConfigs = resolveGateConfigs(options);
   const root = resolve(repoRoot);
   const syncPath = join(root, "bin", "lib", "afksync.sh");
@@ -1468,12 +1521,12 @@ export async function endOfRunSync(options = {}) {
   const state = boundaryState({ root, branch, base, deleteOnSuccess });
   if (!state) return nothingToSyncResult();
 
-  const refused = await publishableHeadRefusal({ root, branch, hostBranch, commits: state.commits, gateConfigs, out, landedTickets });
+  const refused = await publishableHeadRefusal({ root, branch, hostBranch, commits: state.commits, gateConfigs, out, landedTickets, declaredRed });
   if (refused) return refused;
 
   const merge = git(["merge", "--ff-only", branch], root);
   if (merge.status === 0) {
     return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits: state.commits, preMergeHead: state.preMergeHead, via: "ff" });
   }
-  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits: state.commits, preMergeHead: state.preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets });
+  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits: state.commits, preMergeHead: state.preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets, declaredRed });
 }

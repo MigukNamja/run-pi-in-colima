@@ -8,6 +8,7 @@
     "coverage": "bash test/lib/bashcov.sh --out coverage -- node .github/scripts/suite-guard.mjs \"test/*.test.mjs\" \"afk-run/test/*.test.mjs\" \"herdr/test/*.test.mjs\" \"tui-run/test/*.test.mjs\" \"vmguard/test/*.test.mjs\"",
     "complexity": "node .github/scripts/suite-guard.mjs test/complexity.test.mjs",
     "complexity:rebaseline": "python3 bin/lib/graphscan.py --rebaseline",
+    "ccn": "python3 bin/lib/ccnscan.py .",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "verify": "bash .github/scripts/verify-local.sh",
     "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only complexity",
