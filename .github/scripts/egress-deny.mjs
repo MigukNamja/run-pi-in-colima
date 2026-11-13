@@ -109,6 +109,10 @@ export function servedShadows(root, readManifest) {
   return [...seen].sort();
 }
 
+function freshContainerName() {
+  return `${CONTAINER_NAME_PREFIX}${process.pid}-${randomBytes(2).toString("hex")}`;
+}
+
 function mountVisibilityErr(deps, image, root) {
   const r = boundedSpawnSync(deps, [
     "docker",
@@ -132,11 +136,36 @@ function mountVisibilityErr(deps, image, root) {
   return null;
 }
 
-function reaperOk(deps) {
+export function containerOwnerPid(name) {
+  const m = String(name).match(new RegExp(`^${CONTAINER_NAME_PREFIX}(\\d+)-`));
+  return m ? Number(m[1]) : null;
+}
+
+export function ownerAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code !== "ESRCH";
+  }
+}
+
+export function reapableNames(names, ownPid = process.pid, alive = ownerAlive) {
+  const stale = [];
+  for (const name of names) {
+    const pid = containerOwnerPid(name);
+    if (pid === null) continue;
+    if (pid !== ownPid && alive(pid)) continue;
+    stale.push(name);
+  }
+  return stale;
+}
+
+export function reaperOk(deps) {
   const ps = boundedSpawnSync(deps, ["docker", "ps", "-a", "--filter", `name=${CONTAINER_NAME_PREFIX}`, "--format", "{{.Names}}"]);
   if (ps.status !== 0 || !ps.stdout.trim()) return false;
-  for (const name of ps.stdout.trim().split("\n")) {
-    if (name) boundedSpawnSync(deps, ["docker", "rm", "-f", name]);
+  for (const name of reapableNames(ps.stdout.trim().split("\n"))) {
+    boundedSpawnSync(deps, ["docker", "rm", "-f", name]);
   }
   return true;
 }
@@ -186,7 +215,7 @@ export function denyPlan(env = process.env, deps = { spawnSync }) {
     extraMount: commonTopdir && commonTopdir !== root ? commonTopdir : null,
     containerPlatform: containerPlatform(deps),
     shadows,
-    containerName: `${CONTAINER_NAME_PREFIX}${process.pid}-${randomBytes(2).toString("hex")}`,
+    containerName: freshContainerName(),
     probe,
   };
 }
@@ -452,6 +481,7 @@ function execMain(argv) {
     process.exit(2);
   }
   argv = argv.slice(1);
+  if (plan.mode === "docker") plan.containerName = freshContainerName();
   const usesDocker = plan.mode === "docker";
   if (usesDocker) reaperOk(deps);
   process.stderr.write(`${bannerLine(plan)}\n`);
