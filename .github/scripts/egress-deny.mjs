@@ -17,7 +17,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MARKER_ENV = "RPI_EGRESS_DENIED_NS";
@@ -104,6 +104,29 @@ export function servedShadows(root, readManifest) {
   return [...seen].sort();
 }
 
+function mountVisibilityErr(deps, image, root) {
+  const r = boundedSpawnSync(deps, [
+    "docker",
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "-v",
+    `${root}:${CONTAINER_ALIAS}`,
+    "-w",
+    CONTAINER_ALIAS,
+    "--entrypoint",
+    "/usr/bin/env",
+    image,
+    "sh",
+    "-c",
+    `test -e ${CONTAINER_ALIAS}/.git`,
+  ]);
+  if (r.error) return `${r.error.code ?? ""} ${r.error.message}`.trim();
+  if (r.status !== 0) return `the tree at ${root} is not visible inside the container — the bind mount came up empty`;
+  return null;
+}
+
 function reaperOk(deps) {
   const ps = boundedSpawnSync(deps, ["docker", "ps", "-a", "--filter", `name=${CONTAINER_NAME_PREFIX}`, "--format", "{{.Names}}"]);
   if (ps.status !== 0 || !ps.stdout.trim()) return false;
@@ -137,6 +160,11 @@ export function denyPlan(env = process.env, deps = { spawnSync }) {
     probe.docker = `cwd is not inside a git tree`;
     return { mode: "none", mechanism: null, probe };
   }
+  const visibility = mountVisibilityErr(deps, image, root);
+  if (visibility) {
+    probe.docker = visibility;
+    return { mode: "none", mechanism: null, probe };
+  }
   const commonTop = gitField(deps, ["rev-parse", "--path-format=absolute", "--git-common-dir"], root);
   const commonTopdir = commonTop ? commonTop.replace(/\/\.git$/, "") : root;
   const cwd = env.PWD ?? process.cwd();
@@ -149,12 +177,17 @@ export function denyPlan(env = process.env, deps = { spawnSync }) {
     cwd,
     aliasMount: root === CONTAINER_ALIAS ? false : true,
     workdir: root === CONTAINER_ALIAS ? root : CONTAINER_ALIAS,
+    scriptsRoot: join(dirname(fileURLToPath(import.meta.url)), "..", ".."),
     extraMount: commonTopdir && commonTopdir !== root ? commonTopdir : null,
     containerPlatform: containerPlatform(deps),
     shadows,
     containerName: `${CONTAINER_NAME_PREFIX}${process.pid}-${randomBytes(2).toString("hex")}`,
     probe,
   };
+}
+
+export function planForTree(root, env = process.env, deps = { spawnSync }) {
+  return denyPlan({ ...env, PWD: root }, deps);
 }
 
 export function denyChildEnv(plan, base = process.env) {
@@ -207,7 +240,7 @@ function hostOnlyKey(key) {
 }
 
 function safeDirectoryFlags(plan) {
-  const dirs = [...new Set([plan.root, plan.extraMount, CONTAINER_ALIAS].filter(Boolean))];
+  const dirs = [...new Set([plan.root, plan.scriptsRoot, plan.extraMount, CONTAINER_ALIAS].filter(Boolean))];
   const flags = ["-e", `GIT_CONFIG_COUNT=${dirs.length}`];
   dirs.forEach((dir, i) => {
     flags.push("-e", `GIT_CONFIG_KEY_${i}=safe.directory`, "-e", `GIT_CONFIG_VALUE_${i}=${dir}`);
@@ -253,6 +286,7 @@ function containerEnvFlags(plan, env) {
 
 function mountFlags(plan) {
   const flags = ["-v", `${plan.root}:${plan.root}`];
+  if (plan.scriptsRoot && plan.scriptsRoot !== plan.root) flags.push("-v", `${plan.scriptsRoot}:${plan.scriptsRoot}`);
   if (plan.extraMount) flags.push("-v", `${plan.extraMount}:${plan.extraMount}`);
   if (plan.aliasMount) flags.push("-v", `${plan.root}:${CONTAINER_ALIAS}`);
   for (const shadow of plan.shadows ?? []) {

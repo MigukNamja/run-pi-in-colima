@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { guardHookPath } from "../.github/scripts/suite-guard.mjs";
@@ -186,7 +186,8 @@ outcome.then((code) => { process.stdout.write("OUTCOME " + code + "\\n"); proces
 });
 
 const denyModuleUrl = new URL("../.github/scripts/egress-deny.mjs", import.meta.url);
-const { denyPlan, wrapArgv, wrapCommandString, unavailableLine, bannerLine, denyChildEnv, servedShadows, containerBinaryPath } = await import(denyModuleUrl.href);
+const { denyPlan, planForTree, wrapArgv, wrapCommandString, unavailableLine, bannerLine, denyChildEnv, servedShadows, containerBinaryPath, CONTAINER_ALIAS } =
+  await import(denyModuleUrl.href);
 
 function fakeDeps(handlers) {
   return {
@@ -283,6 +284,43 @@ test("#568: the docker wrap mounts the tree at /home/agent/workspace, shadows th
   assert.equal(argv[argv.indexOf("/usr/bin/env") + 2], "node", "the host node's absolute path becomes PATH-resolved node inside the container");
   const string = wrapCommandString("npm --prefix vito/front-end run build", plan, {});
   assert.match(string, /'bash' '-c' 'npm --prefix vito\/front-end run build'/, "every docker argv element is shell-quoted for the bash -c composition");
+});
+
+const gitTopAt = (root) => (cmd) => (cmd === "git" ? { status: 0, stdout: `${root}\n`, stderr: "" } : null);
+const mountVisible = (cmd, args) => (cmd === "docker" && args[0] === "run" ? { status: 0, stdout: "", stderr: "" } : null);
+const mountEmpty = (cmd, args) => (cmd === "docker" && args[0] === "run" ? { status: 1, stdout: "", stderr: "" } : null);
+
+test("#593: the plan roots at the tree the executor is running, never at the PWD it inherited", () => {
+  const deps = fakeDeps([unshareEperm, dockerOk, imageOk, gitTopAt("/Users/host/run-tree"), mountVisible]);
+  const plan = planForTree("/Users/host/run-tree", { PWD: "/Users/host/repo" }, deps);
+  assert.equal(plan.mode, "docker");
+  assert.equal(plan.root, "/Users/host/run-tree", "the run's own tree is the one mounted, not the caller's repo");
+  assert.equal(plan.workdir, CONTAINER_ALIAS);
+});
+
+test("#593: the docker wrap also mounts the executor's tree, so the preload it puts in NODE_OPTIONS resolves", () => {
+  const deps = fakeDeps([unshareEperm, dockerOk, imageOk, gitTopAt("/Users/host/run-tree"), mountVisible]);
+  const plan = planForTree("/Users/host/run-tree", {}, deps);
+  assert.ok(plan.scriptsRoot && plan.scriptsRoot !== plan.root, "the executor names its own tree when it is not the run tree");
+  assert.ok(
+    existsSync(join(plan.scriptsRoot, "test/lib/netguard.cjs")),
+    "the tree it names is the one that actually holds the guard the suites are started with",
+  );
+  const argv = wrapArgv([process.execPath, "--test", "a.test.mjs"], plan, { NODE_OPTIONS: `--require ${plan.scriptsRoot}/test/lib/netguard.cjs` });
+  const mounted = (pair) => argv.some((a, i) => a === pair && argv[i - 1] === "-v");
+  assert.ok(mounted(`${plan.root}:${plan.root}`), "the run tree is mounted at its own path");
+  assert.ok(mounted(`${plan.scriptsRoot}:${plan.scriptsRoot}`), "the executor's tree is mounted at its own path");
+  assert.ok(mounted(`${plan.root}:${CONTAINER_ALIAS}`), "the run tree is still the working directory");
+  const safeDir = argv.filter((a, i) => i > 0 && argv[i - 1] === "-e" && /^GIT_CONFIG_VALUE_\d+=/.test(a)).map((a) => a.split("=")[1]);
+  assert.ok(safeDir.includes(plan.scriptsRoot), "git is told the mounted executor tree is safe, as it is told for every other mount");
+});
+
+test("#593: a tree the container cannot see is refused, never mounted as an empty directory that passes every suite", () => {
+  const deps = fakeDeps([unshareEperm, dockerOk, imageOk, gitTopAt("/private/var/folders/x/run"), mountEmpty]);
+  const plan = planForTree("/private/var/folders/x/run", {}, deps);
+  assert.equal(plan.mode, "none", "an unshareable tree is not a wrapping plan");
+  assert.match(plan.probe.docker, /not visible inside the container/);
+  assert.match(unavailableLine(plan), /the test phase runs with the in-process guard only/);
 });
 
 test("#613: the docker wrap never forwards the host's temp root — the container's own /tmp is the only temp dir that can exist there", () => {
