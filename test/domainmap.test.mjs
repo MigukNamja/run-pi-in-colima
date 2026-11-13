@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -399,4 +399,35 @@ test("#600: run mode refuses a stale served tree naming both hashes and runs the
   } finally {
     rmSync(repo.dir, { recursive: true, force: true });
   }
+});
+
+test("#610 the domains runner answers through a symlinked entry path (macOS /var -> /private/var)", () => {
+  const link = mkdtempSync(join(tmpdir(), "domainmap-link-"));
+  const repo = tempRepo();
+  try {
+    symlinkSync(join(ROOT, ".github", "scripts"), join(link, "scripts"));
+    repo.commit("vito/front-end/src/api/client.ts");
+    const r = spawnSync(
+      process.execPath,
+      [join(link, "scripts", "domains.mjs"), "plan", "--root", repo.dir, "--base", "HEAD~1", "--json"],
+      { cwd: repo.dir, encoding: "utf8" },
+    );
+    assert.equal(r.status, 0, `the runner must answer, not fall silent, when its entry path resolves through a symlink:\n${r.stdout}${r.stderr}`);
+    assert.deepEqual(names(JSON.parse(r.stdout)), ["vito/front-end"], "the plan must be printed, not a silent exit 0");
+  } finally {
+    rmSync(link, { recursive: true, force: true });
+    rmSync(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test("#610 no entry guard in .github/scripts carries the string-form identity check — the silent-pass hazard", () => {
+  const stringForm = /import\.meta\.url\s*={2,3}\s*pathToFileURL\(|pathToFileURL\([^)]*\)(?:\.href)?\s*={2,3}\s*import\.meta\.url/;
+  const offenders = readdirSync(join(ROOT, ".github", "scripts"))
+    .filter((f) => f.endsWith(".mjs"))
+    .filter((f) => stringForm.test(readFileSync(join(ROOT, ".github", "scripts", f), "utf8")));
+  assert.deepEqual(
+    offenders,
+    [],
+    "an entry guard must compare realpathSync(argv[1]) with realpathSync(fileURLToPath(import.meta.url)), false on throw — the string form falls silent when the entry path resolves through a symlink",
+  );
 });

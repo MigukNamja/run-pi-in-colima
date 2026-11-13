@@ -10,9 +10,9 @@
  * silent pass. Pin: test/domainmap.test.mjs.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_REPORTER_RE } from "./suite-guard.mjs";
 import { requiresState } from "./deps-satisfied.mjs";
@@ -503,6 +503,15 @@ async function main() {
 
 export { runCommand, domainTimeoutSecs, domainDrainSecs };
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   main().catch((e) => fail(e instanceof Error ? e.message : String(e)));
 }
