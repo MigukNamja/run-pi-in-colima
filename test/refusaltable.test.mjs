@@ -10,7 +10,7 @@ const TABLE = R("bin/lib/sentences.sh");
 const TEMPLATES = { tui: R("bin/lib/tpl/tui.sh.tpl"), afk: R("bin/lib/tpl/afk.sh.tpl") };
 
 const CENSUS = {
-  SENT_REINIT_SHIPS_LIBS: { tui: 3, afk: 6 },
+  SENT_REINIT_SHIPS_LIBS: { tui: 3, afk: 7 },
   SENT_RUN_TO_PROVISION: { tui: 0, afk: 1 },
 };
 

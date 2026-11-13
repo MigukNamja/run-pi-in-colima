@@ -1,6 +1,6 @@
 # ADR-0050: the advisor pick is promoted on the launch path — an in-sandbox advisor edit survives to the next TUI start
 
-**Status:** Accepted · 2026-11-12 · part of #597, follows #595 · narrows ADR-0007's "in-sandbox advisor edits are ephemeral" (its §Decision.1 and the matching consequence) without amending the mount/bake decision itself · relates ADR-0004 (launchers own the run-time rebuild), ADR-0007 (config is mounted, not baked) and #62 (matchers carry the shape, call sites carry the policy)
+**Status:** Accepted · 2026-11-12 · part of #597, follows #595 · narrows ADR-0007's "in-sandbox advisor edits are ephemeral" (its §Decision.1 and the matching consequence) without amending the mount/bake decision itself · relates ADR-0004 (launchers own the run-time rebuild), ADR-0007 (config is mounted, not baked) and #62 (matchers carry the shape, call sites carry the policy) · amended 2026-11-13, #617 (ADR-0054): §Decision.4's "the AFK launcher stays out" is superseded — `bin/afk.sh` promotes the pick too, and the promotion consumes it only after the staged copy lands.
 
 ## Context
 
@@ -20,6 +20,8 @@ The path is not the only thing that was missing: the promoter lived in `bin/lib/
 2. **Refusal keeps #62's policy: warn, not die.** A secret-shaped pick is removed with a warning, the last known-good host config and staged file stay in place, and the launch proceeds — the same outcome provisioning has, so a dirty pick never becomes a launch-shaped refusal. A promotion that cannot be written (unwritable `~/.pi/agent`, unstageable `.sandcastle/advisor.json`) returns non-zero without consuming the pick; the launcher warns and continues, so a persistence convenience never blocks a launch.
 3. **The narrow supersede.** ADR-0007 §Decision.1's "ephemeral" and "the host and repo copies are only ever written by the user" now have one sanctioned exception path, and only for this file: a session's `/advisor-models` pick reaches the host config and the staged copy at the next launch or provision. A hand edit of `~/.pi/agent/advisor.json` inside the container that never goes through the command remains ephemeral — the launch-to-launch window is unchanged for everything the pick mechanism does not carry.
 4. **The AFK launcher stays out.** The AFK image bakes no extensions (`bin/afk.sh` ships no advisor surface), so no AFK session can write a pick; the promotion has no counterpart there to keep in lockstep.
+
+   **The amendment (#617, ADR-0054).** The reasoning covered only who can *write* a pick, not who must *consume* one: a TUI session's pending pick sits in the shared workspace, and an AFK launch mounted the stale staged copy past it. `bin/afk.sh` now sources the same shipped module and calls the same function after the preflight and before the image ensure (warn-not-die, the `--preflight` probe still writes nothing), and the promotion consumes the pick only after the staged copy lands so a boot never mounts an older generation than a pending pick. ADR-0054 carries the full ruling.
 
 ## Consequences
 

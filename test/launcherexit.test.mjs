@@ -49,9 +49,10 @@ function sandbox() {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "stub"));
-  for (const m of ["envcheck", "gitleakspin", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "advisorstage", "secretgate", "seamcontract"]) {
+  for (const m of ["envcheck", "gitleakspin", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   }
+  copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
@@ -360,6 +361,109 @@ test("#597 both launcher surfaces promote the pick after the preflight and befor
     assert.ok(clean.indexOf("launcher_preflight") < promote, `${name}: the promotion runs after the preflight`);
     assert.ok(promote < clean.indexOf("npx --yes tsx .sandcastle/tui.mts"), `${name}: the promotion runs before the runner builds its mounts`);
     assert.ok(clean.includes("source bin/lib/advisorstage.sh"), `${name} must source the module it calls — and it must be the shipped module, not the installer-only phase module`);
+    assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < promote, `${name}: --preflight writes nothing`);
+  }
+});
+
+test("#617 tui: a stale staged copy loses to the pending pick — the launch stages newest-of(host, pick) (AC 1)", () => {
+  const dir = sandbox();
+  try {
+    const stale = `${JSON.stringify({ advisor: "greenpt/kimi-k3", executor: "greenpt/glm-5.3-flash" }, null, 2)}\n`;
+    writeFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), stale);
+    writeFileSync(join(dir, ".sandcastle", "advisor.json"), stale);
+    const pickBody = `${JSON.stringify({ advisor: "tensorx/moonshotai/kimi-k3.1-pro", executor: "greenpt/deepseek-v4.1-flash-1017" }, null, 2)}\n`;
+    writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
+    const r = launch(dir, "tui.sh", { NPX_EXIT: "7" });
+    assert.equal(r.status, 7, `the launch must proceed past the promotion: ${r.stderr}`);
+    assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the staged copy carries the pick's generation, not the stale one the host had");
+    assert.equal(readFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the host config is brought up to the pick too");
+    assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the consumed pick is gone — staged is now the newest generation");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/tui.mts"], "the promotion precedes the runner, and the runner still runs once");
+  } finally {
+    rmFixtureSync(dir);
+  }
+});
+
+test("#617 afk: the AFK launch promotes the pending pick before the runner starts — the stale staged copy loses (AC 1)", () => {
+  const dir = sandbox();
+  try {
+    const stale = `${JSON.stringify({ advisor: "greenpt/kimi-k3", executor: "greenpt/glm-5.3-flash" }, null, 2)}\n`;
+    writeFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), stale);
+    writeFileSync(join(dir, ".sandcastle", "advisor.json"), stale);
+    const pickBody = `${JSON.stringify({ advisor: "tensorx/moonshotai/kimi-k3.1-pro", executor: "greenpt/deepseek-v4.1-flash-1017" }, null, 2)}\n`;
+    writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
+    const r = launch(dir, "afk.sh", { NPX_EXIT: "7" });
+    assert.equal(r.status, 7, `the launch must proceed past the promotion: ${r.stderr}`);
+    assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the AFK launch stages the pick — the file main.mts mounts is the newest generation");
+    assert.equal(readFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the host config is brought up to the pick too");
+    assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the pick is consumed — no pending generation is left behind");
+    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the promotion precedes the AFK runner, and the runner still runs once");
+  } finally {
+    rmFixtureSync(dir);
+  }
+});
+
+test("#617 the promotion consumes the pick only after the staged copy lands — a staging failure keeps it, the next call catches up", () => {
+  const dir = mkdtempSync(join(tmpdir(), "advisorstage-"));
+  const lib = resolve(ROOT, "bin", "lib");
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  for (const m of ["advisorstage.sh", "seamcontract.sh", "secretgate.sh"]) {
+    copyFileSync(join(lib, m), join(dir, "bin", "lib", m));
+  }
+  execSync("git init -q -b main", { cwd: dir, stdio: "ignore" });
+  try {
+    const pickBody = `${JSON.stringify({ advisor: "tensorx/moonshotai/kimi-k3.1-pro", executor: "greenpt/deepseek-v4.1-flash-1017" }, null, 2)}\n`;
+    const stale = `${JSON.stringify({ advisor: "greenpt/kimi-k3" }, null, 2)}\n`;
+    const home = join(dir, "home");
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    mkdirSync(join(dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(home, ".pi", "agent", "advisor.json"), pickBody);
+    writeFileSync(join(dir, ".sandcastle", "advisor.pick.json"), pickBody);
+    writeFileSync(join(dir, ".sandcastle", "advisor.json"), stale);
+    chmodSync(join(dir, ".sandcastle", "advisor.json"), 0o444);
+    chmodSync(join(dir, ".sandcastle"), 0o555);
+    const failed = spawnSync("bash", ["-c", [
+      'cd "$REPO"',
+      'info() { :; }',
+      'warn() { printf "%s\\n" "WARNING: $*" >&2; }',
+      'source "$LIB/advisorstage.sh"',
+      'advisorstage_promote',
+      'echo "rc=$?"',
+    ].join("\n")], { encoding: "utf8", cwd: dir, env: { ...process.env, REPO: dir, LIB: join(dir, "bin", "lib"), HOME: home } });
+    assert.equal(failed.status, 0, `the harness itself must not fail: ${failed.stderr}`);
+    assert.match(failed.stdout, /rc=1/, "a staging write that cannot land must return non-zero");
+    assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.pick.json"), "utf8"), pickBody, "the pick survives — the staged copy never caught up, so consuming it would orphan the generation");
+    assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), stale, "the staged copy is untouched by the failed staging leg");
+    chmodSync(join(dir, ".sandcastle"), 0o755);
+    const healed = spawnSync("bash", ["-c", [
+      'cd "$REPO"',
+      'info() { :; }',
+      'warn() { :; }',
+      'source "$LIB/advisorstage.sh"',
+      'advisorstage_promote',
+      'echo "rc=$?"',
+    ].join("\n")], { encoding: "utf8", cwd: dir, env: { ...process.env, REPO: dir, LIB: join(dir, "bin", "lib"), HOME: home } });
+    assert.equal(healed.status, 0, healed.stderr);
+    assert.match(healed.stdout, /rc=0/, "the retried promotion succeeds once the staging write can land");
+    assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the next promotion stages the pick's generation — the launch path catches up");
+    assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the pick is consumed only after the staged copy landed");
+  } finally {
+    chmodSync(join(dir, ".sandcastle"), 0o755);
+    rmFixtureSync(dir);
+  }
+});
+
+test("#617 both AFK surfaces promote the pick after the preflight and before the image ensure (the probe still writes nothing)", () => {
+  const tpl = readFileSync(resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl"), "utf8");
+  const live = readFileSync(AFK_SH, "utf8");
+  for (const [name, src] of [["afk.sh.tpl", tpl], ["bin/afk.sh", live]]) {
+    const clean = stripComments(src);
+    const promote = clean.indexOf("advisorstage_promote");
+    assert.ok(promote > 0, `${name} must promote the advisor pick on the launch path (#617 — the AFK launch stages newest-of(host, pick))`);
+    assert.ok(clean.indexOf("launcher_preflight") < promote, `${name}: the promotion runs after the preflight`);
+    assert.ok(promote < clean.indexOf("launcher_ensure_image"), `${name}: the promotion runs before the image ensure`);
+    assert.ok(promote < clean.indexOf("npx --yes tsx .sandcastle/main.mts"), `${name}: the promotion runs before the runner builds its mounts`);
+    assert.ok(clean.includes("source bin/lib/advisorstage.sh"), `${name} must source the shipped module, not the installer-only phase module`);
     assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < promote, `${name}: --preflight writes nothing`);
   }
 });

@@ -212,9 +212,9 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 ## Interactive sandbox container
 
-<a name="config-staging-adr-0007"></a>
+<a name="config-staging-adr-0007-adr-0054"></a>
 
-**config staging (ADR-0007)** — The delivery path for the scaffold's config: the launchers bind-mount the provisioned `models.json` and `advisor.json` read-only at `/home/agent/.sandcastle-config/` (inside `/home/agent` — single-file mount parents must live under the sandbox home) and the image's baked **entrypoint wrapper** copies them into `/home/agent/.pi/agent/` at container start, then execs the CMD. `models.json` lands read-only (`444` — pi core never writes it); `advisor.json` stays writable but ephemeral (`/advisor-settings` works; the change dies with the container). Missing advisor config → defaults; missing models config → the launcher pre-check and the runner's guard fail fast with the remedy. Config is never an image input: a provider/advisor edit takes effect on the next launch with zero rebuilds.
+**config staging (ADR-0007, ADR-0054)** — The delivery path for the scaffold's config: the launchers bind-mount the provisioned `models.json` and `advisor.json` read-only at `/home/agent/.sandcastle-config/` (inside `/home/agent` — single-file mount parents must live under the sandbox home) and the image's baked **entrypoint wrapper** copies them into `/home/agent/.pi/agent/` at container start, then execs the CMD. `models.json` lands read-only (`444` — pi core never writes it); `advisor.json` stays writable but ephemeral (`/advisor-settings` works; the change dies with the container). The advisor copy prefers a pending **advisor pick**: a pick present in the workspace at boot wins over the staged file — the pick is the only generation carrier across a boot, because every boot is a fresh container and nothing host-side can read the dying container's home (ADR-0054); the entrypoint never removes the pick (consumption stays the host promotion's job). Missing advisor config → defaults; missing models config → the launcher pre-check and the runner's guard fail fast with the remedy. Config is never an image input: a provider/advisor edit takes effect on the next launch with zero rebuilds.
 
 <a name="interactive-image"></a>
 

@@ -86,6 +86,10 @@ launcher_preflight
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 
+source bin/lib/advisorstage.sh 2>/dev/null \
+  || die "bin/lib/advisorstage.sh missing — __SENT_REINIT_SHIPS_LIBS__"
+advisorstage_promote || warn "advisor config promotion failed — the launch continues with the config already staged."
+
 source bin/lib/gitleakspin.sh 2>/dev/null || true
 if command -v gitleakspin_notice >/dev/null 2>&1; then
   gitleakspin_notice

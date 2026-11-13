@@ -79,7 +79,7 @@ const FROZEN_TERMS = [
   "child ticket",
   "claim (ticket)",
   "close-implies-merged (#260)",
-  "config staging (ADR-0007)",
+  "config staging (ADR-0007, ADR-0054)",
   "container probe (#602)",
   "context-scoped ADR",
   "copied provider set",

@@ -29,6 +29,7 @@ test("#364: the contract's data emitters pin the seam values — one declaration
   assert.equal(seam("seam_pi_config_tail"), ".pi/agent");
   assert.equal(seam("seam_models_host_rel"), ".sandcastle/models.json");
   assert.equal(seam("seam_advisor_host_rel"), ".sandcastle/advisor.json");
+  assert.equal(seam("seam_advisor_pick_rel"), ".sandcastle/advisor.pick.json");
   assert.equal(seam("seam_skills_host_tail"), ".agents/skills");
   assert.equal(seam("seam_agents_host_tail"), ".pi/agent/agents");
   assert.equal(seam("seam_sessions_rel"), ".sandcastle/pi-sessions");
@@ -59,6 +60,7 @@ test("#364: the render-value emitters emit exactly the NAME=VALUE pairs the plac
     "SEAM_WORKSPACE=/home/agent/workspace",
     "SEAM_CONFIG_STAGE=/home/agent/.sandcastle-config",
     "SEAM_PI_CONFIG_TAIL=.pi/agent",
+    "SEAM_ADVISOR_PICK_REL=.sandcastle/advisor.pick.json",
   ]);
   assert.deepEqual(seamLines("seam_afk_wiring_values"), [
     "AFK_OUTBOX_REL=.sandcastle/outbox",
@@ -82,6 +84,7 @@ test("#364: no converted consumer re-declares a contract-owned literal (negative
     "/home/agent/.sandcastle-config",
     ".sandcastle/models.json",
     ".sandcastle/advisor.json",
+    ".sandcastle/advisor.pick.json",
     ".sandcastle/outbox",
     "/home/agent/outbox",
   ];

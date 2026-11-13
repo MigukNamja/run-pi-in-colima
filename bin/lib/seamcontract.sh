@@ -7,6 +7,7 @@ seam_config_stage()          { printf '%s\n' "$(seam_sandbox_home)/.sandcastle-c
 seam_pi_config_tail()        { printf '%s\n' ".pi/agent"; }
 seam_models_host_rel()       { printf '%s\n' ".sandcastle/models.json"; }
 seam_advisor_host_rel()      { printf '%s\n' ".sandcastle/advisor.json"; }
+seam_advisor_pick_rel()      { printf '%s\n' ".sandcastle/advisor.pick.json"; }
 seam_skills_host_tail()      { printf '%s\n' ".agents/skills"; }
 seam_agents_host_tail()      { printf '%s\n' ".pi/agent/agents"; }
 seam_sessions_rel()          { printf '%s\n' ".sandcastle/pi-sessions"; }
@@ -37,6 +38,7 @@ seam_entrypoint_render_values() {
   printf 'SEAM_WORKSPACE=%s\n' "$(seam_workspace)"
   printf 'SEAM_CONFIG_STAGE=%s\n' "$(seam_config_stage)"
   printf 'SEAM_PI_CONFIG_TAIL=%s\n' "$(seam_pi_config_tail)"
+  printf 'SEAM_ADVISOR_PICK_REL=%s\n' "$(seam_advisor_pick_rel)"
 }
 
 seam_afk_wiring_values() {

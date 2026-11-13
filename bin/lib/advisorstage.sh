@@ -5,7 +5,7 @@ source "$ADVISORSTAGE_DIR/seamcontract.sh" || return 1
 advisorstage_promote() {
 local ADV_STAGED ADV_PICK
 ADV_STAGED="$(seam_advisor_host_rel)"
-ADV_PICK="$(dirname "$ADV_STAGED")/advisor.pick.json"
+ADV_PICK="$(seam_advisor_pick_rel)"
 if [[ -f "$ADV_PICK" ]]; then
   if secret_literal_in "$ADV_PICK" || json_apikey_literal_in "$ADV_PICK"; then
     rm -f "$ADV_PICK"
@@ -13,7 +13,6 @@ if [[ -f "$ADV_PICK" ]]; then
   else
     mkdir -p "$HOME/.pi/agent" || return 1
     cp -f "$ADV_PICK" "$HOME/.pi/agent/advisor.json" || return 1
-    rm -f "$ADV_PICK"
     info "advisor.pick.json promoted to the host config — the sandbox picks it up at this start."
   fi
 fi
@@ -25,6 +24,7 @@ if [[ -f "$HOME/.pi/agent/advisor.json" ]]; then
   else
     info "advisor.json: copied from host config (no literal-key patterns) — mounted at container start (ADR-0007)."
   fi
+  rm -f "$ADV_PICK"
 else
   rm -f "$ADV_STAGED"
 fi

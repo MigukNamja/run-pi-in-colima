@@ -6,7 +6,9 @@ if [ -f __SEAM_CONFIG_STAGE__/models.json ]; then
   cp -f __SEAM_CONFIG_STAGE__/models.json __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/models.json
   chmod 444 __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/models.json
 fi
-if [ -f __SEAM_CONFIG_STAGE__/advisor.json ]; then
+if [ -f __SEAM_WORKSPACE__/__SEAM_ADVISOR_PICK_REL__ ]; then
+  cp -f __SEAM_WORKSPACE__/__SEAM_ADVISOR_PICK_REL__ __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/advisor.json
+elif [ -f __SEAM_CONFIG_STAGE__/advisor.json ]; then
   cp -f __SEAM_CONFIG_STAGE__/advisor.json __SEAM_SANDBOX_HOME__/__SEAM_PI_CONFIG_TAIL__/advisor.json
 fi
 

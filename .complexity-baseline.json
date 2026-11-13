@@ -3,7 +3,7 @@
     "A1_cycles": [],
     "A2_fanout": {
       "advisorstage": 2,
-      "afk": 6,
+      "afk": 7,
       "afk-doctor": 0,
       "afklogrotate": 0,
       "afkreport": 0,
@@ -47,7 +47,7 @@
         "loc_per_fn": 35
       },
       "afk": {
-        "loc_per_fn": 161
+        "loc_per_fn": 165
       },
       "afk-doctor": {
         "loc_per_fn": 13
@@ -169,6 +169,10 @@
       [
         "advisorstage",
         "secretgate"
+      ],
+      [
+        "afk",
+        "advisorstage"
       ],
       [
         "afk",

@@ -6,7 +6,9 @@ if [ -f /home/agent/.sandcastle-config/models.json ]; then
   cp -f /home/agent/.sandcastle-config/models.json /home/agent/.pi/agent/models.json
   chmod 444 /home/agent/.pi/agent/models.json
 fi
-if [ -f /home/agent/.sandcastle-config/advisor.json ]; then
+if [ -f /home/agent/workspace/.sandcastle/advisor.pick.json ]; then
+  cp -f /home/agent/workspace/.sandcastle/advisor.pick.json /home/agent/.pi/agent/advisor.json
+elif [ -f /home/agent/.sandcastle-config/advisor.json ]; then
   cp -f /home/agent/.sandcastle-config/advisor.json /home/agent/.pi/agent/advisor.json
 fi
 
