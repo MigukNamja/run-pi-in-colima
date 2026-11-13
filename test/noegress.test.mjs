@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { guardHookPath } from "../.github/scripts/suite-guard.mjs";
@@ -186,7 +186,7 @@ outcome.then((code) => { process.stdout.write("OUTCOME " + code + "\\n"); proces
 });
 
 const denyModuleUrl = new URL("../.github/scripts/egress-deny.mjs", import.meta.url);
-const { denyPlan, wrapArgv, wrapCommandString, unavailableLine, bannerLine, denyChildEnv, servedShadows } = await import(denyModuleUrl.href);
+const { denyPlan, wrapArgv, wrapCommandString, unavailableLine, bannerLine, denyChildEnv, servedShadows, containerBinaryPath } = await import(denyModuleUrl.href);
 
 function fakeDeps(handlers) {
   return {
@@ -264,9 +264,13 @@ test("#568: the docker wrap mounts the tree at /home/agent/workspace, shadows th
   assert.equal(argv[argv.indexOf("--user") + 1], `${process.getuid()}:${process.getgid()}`);
   assert.equal(argv[argv.indexOf("--name") + 1], "sandcastle-egress-9-ab");
   assert.equal(argv[argv.indexOf("--entrypoint") + 1], "/usr/bin/env");
-  assert.equal(argv[argv.indexOf("-e") + 1], "HOME=/tmp");
-  assert.equal(argv[argv.indexOf("-e", argv.indexOf("-e") + 1) + 1], "TMPDIR=/tmp");
-  assert.equal(argv[argv.indexOf("-e", argv.indexOf("-e", argv.indexOf("-e") + 1) + 1) + 1], "RPI_EGRESS_DENIED_NS=docker");
+  const envFlags = argv.filter((a, i) => i > 0 && argv[i - 1] === "-e");
+  assert.deepEqual(envFlags.slice(0, 4), ["HOME=/tmp", "TMPDIR=/tmp", "LANG=C.UTF-8", "LC_ALL=C.UTF-8"]);
+  assert.ok(envFlags.includes("RPI_EGRESS_DENIED_NS=docker"));
+  assert.ok(
+    envFlags.includes("GIT_CONFIG_VALUE_0=/Users/host/repo") && envFlags.includes("GIT_CONFIG_VALUE_1=/Users/host/repo-parent"),
+    "git is told the mounted trees are safe, since a Colima mount can present them under another owner",
+  );
   const flags = argv.join(" ");
   assert.match(flags, /-e NODE_OPTIONS=--require \/Users\/host\/repo\/\.github\/scripts\/suite-guard\.mjs/);
   assert.doesNotMatch(flags, /sekret/);
@@ -305,6 +309,85 @@ test("#613: the docker wrap never forwards the host's temp root — the containe
   assert.doesNotMatch(flags, /var\/folders/, "a macOS per-user temp path cannot resolve in a Linux container — every mkdtemp fixture would die ENOENT");
   assert.doesNotMatch(flags, /var\/host-tmp/, "TMP is a temp root too, never forwarded");
   assert.doesNotMatch(flags, /var\/host-temp/, "TEMP is a temp root too, never forwarded");
+});
+
+test("#613: the docker wrap constructs the container env — the host's locale, PATH, executable paths, cert bundle and git config never cross", () => {
+  const plan = {
+    mode: "docker",
+    mechanism: "docker",
+    image: "sandcastle:run-pi-in-colima-afk",
+    root: "/Users/host/repo",
+    cwd: "/Users/host/repo",
+    aliasMount: true,
+    workdir: "/home/agent/workspace",
+    extraMount: null,
+    shadows: [],
+    containerName: "sandcastle-egress-9-ab",
+    probe: {},
+  };
+  const argv = wrapArgv(["node", "--test", "a.test.mjs"], plan, {
+    LC_ALL: "en_US.UTF-8",
+    LC_CTYPE: "en_US.UTF-8",
+    LANG: "en_US.UTF-8",
+    LANGUAGE: "en_US",
+    PATH: "/opt/homebrew/bin:/usr/bin:/bin",
+    PWD: "/Users/host/repo",
+    GIT_DIR: "/Users/host/repo/.git",
+    ESBUILD_BINARY_PATH: "/Users/host/repo/node_modules/@esbuild/darwin-arm64/bin/esbuild",
+    NODE_EXTRA_CA_CERTS: "/Users/host/.pi/agent/certs/ca.pem",
+    NODE_OPTIONS: "--require /Users/host/repo/.github/scripts/suite-guard.mjs",
+    TERM: "xterm-256color",
+  });
+  const envFlags = argv.filter((a, i) => i > 0 && argv[i - 1] === "-e");
+  const flags = argv.join(" ");
+  assert.ok(envFlags.includes("LC_ALL=C.UTF-8"), "an ungenerated host locale prints one setlocale warning per child bash and every byte-silence assertion reads it as noise");
+  assert.doesNotMatch(flags, /en_US/, "no host locale value reaches the container");
+  assert.doesNotMatch(flags, /opt\/homebrew/, "the container resolves its own PATH — a macOS PATH names directories it does not have");
+  assert.doesNotMatch(flags, /darwin-arm64/, "the host's ESBUILD_BINARY_PATH names a binary the container cannot exec — it resolves its own platform from the tree");
+  assert.doesNotMatch(flags, /certs\/ca\.pem/, "the container is offline, so a host cert bundle is a path that cannot be read and a warning on every child");
+  assert.doesNotMatch(flags, /GIT_DIR/, "host git state never crosses; the wrap pins only safe.directory");
+  assert.ok(envFlags.includes("GIT_CONFIG_VALUE_0=/Users/host/repo"), "the mounted tree is declared safe by the wrap, not by the host's git config");
+  assert.ok(envFlags.includes("NODE_OPTIONS=--require /Users/host/repo/.github/scripts/suite-guard.mjs"), "the suite guard rides a path inside the mounted tree, so it still resolves");
+  assert.ok(envFlags.includes("TERM=xterm-256color"), "ordinary pass-through is unchanged");
+});
+
+test("#613: the docker wrap hands esbuild the binary for the container's platform, never the host's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "egress-esbuild-"));
+  try {
+    const hostBin = join(dir, "node_modules", "@esbuild", "darwin-arm64", "bin", "esbuild");
+    const guestBin = join(dir, "node_modules", "@esbuild", "linux-arm64", "bin", "esbuild");
+    mkdirSync(join(hostBin, ".."), { recursive: true });
+    mkdirSync(join(guestBin, ".."), { recursive: true });
+    writeFileSync(hostBin, "");
+    assert.equal(containerBinaryPath(hostBin, "linux-arm64", "darwin-arm64"), null, "a host binary with no container sibling is dropped, never forwarded");
+    writeFileSync(guestBin, "");
+    assert.equal(containerBinaryPath(hostBin, "linux-arm64", "darwin-arm64"), guestBin, "the sibling path resolves inside the container, because the tree is mounted at its own path too");
+    assert.equal(containerBinaryPath(hostBin, null, "darwin-arm64"), null, "an unprobed container platform forwards nothing rather than a guess");
+    assert.equal(containerBinaryPath("/tmp/nowhere/esbuild", "linux-arm64", "darwin-arm64"), null, "a path with no platform component is not rewritten");
+
+    const plan = {
+      mode: "docker",
+      mechanism: "docker",
+      image: "sandcastle:run-pi-in-colima-afk",
+      root: "/Users/host/repo",
+      cwd: "/Users/host/repo",
+      aliasMount: true,
+      workdir: "/home/agent/workspace",
+      extraMount: null,
+      shadows: [],
+      containerName: "sandcastle-egress-9-ab",
+      containerPlatform: `${process.platform}-${process.arch}`,
+      probe: {},
+    };
+    const local = join(dir, "node_modules", "@esbuild", `${process.platform}-${process.arch}`, "bin", "esbuild");
+    mkdirSync(join(local, ".."), { recursive: true });
+    writeFileSync(local, "");
+    const argv = wrapArgv(["node", "--test", "a.test.mjs"], plan, { ESBUILD_BINARY_PATH: local });
+    const envFlags = argv.filter((a, i) => i > 0 && argv[i - 1] === "-e");
+    assert.ok(envFlags.includes(`ESBUILD_BINARY_PATH=${local}`), "a platform sibling that exists in the mounted tree is passed at its own path");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("#568: the unshare wrap brings loopback up and execs the original argv; the composition quotes the command", () => {

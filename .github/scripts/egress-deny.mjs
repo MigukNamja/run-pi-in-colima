@@ -79,6 +79,15 @@ function pickImage(deps) {
   return null;
 }
 
+function containerPlatform(deps) {
+  const r = boundedSpawnSync(deps, ["docker", "version", "--format", "{{.Server.Arch}}"]);
+  if (r.status !== 0) return null;
+  const arch = String(r.stdout).trim();
+  if (arch === "arm64" || arch === "aarch64") return "linux-arm64";
+  if (arch === "amd64" || arch === "x86_64") return "linux-x64";
+  return null;
+}
+
 export function servedShadows(root, readManifest) {
   let manifest;
   try {
@@ -141,6 +150,7 @@ export function denyPlan(env = process.env, deps = { spawnSync }) {
     aliasMount: root === CONTAINER_ALIAS ? false : true,
     workdir: root === CONTAINER_ALIAS ? root : CONTAINER_ALIAS,
     extraMount: commonTopdir && commonTopdir !== root ? commonTopdir : null,
+    containerPlatform: containerPlatform(deps),
     shadows,
     containerName: `${CONTAINER_NAME_PREFIX}${process.pid}-${randomBytes(2).toString("hex")}`,
     probe,
@@ -170,13 +180,71 @@ export function bannerLine(plan) {
   return unavailableLine(plan);
 }
 
-const HOST_ONLY_ENV = new Set(["HOME", "TMPDIR", "TMP", "TEMP", "_"]);
+const HOST_ONLY_ENV = new Set([
+  "HOME",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "_",
+  "PATH",
+  "PWD",
+  "OLDPWD",
+  "LANG",
+  "LANGUAGE",
+  "NODE_EXTRA_CA_CERTS",
+  "ESBUILD_BINARY_PATH",
+  "BASH_ENV",
+  "ENV",
+]);
+
+const HOST_ONLY_PREFIX = ["LC_", "GIT_"];
+
+const CONTAINER_LOCALE = "C.UTF-8";
+
+function hostOnlyKey(key) {
+  if (HOST_ONLY_ENV.has(key)) return true;
+  return HOST_ONLY_PREFIX.some((prefix) => key.startsWith(prefix));
+}
+
+function safeDirectoryFlags(plan) {
+  const dirs = [...new Set([plan.root, plan.extraMount, CONTAINER_ALIAS].filter(Boolean))];
+  const flags = ["-e", `GIT_CONFIG_COUNT=${dirs.length}`];
+  dirs.forEach((dir, i) => {
+    flags.push("-e", `GIT_CONFIG_KEY_${i}=safe.directory`, "-e", `GIT_CONFIG_VALUE_${i}=${dir}`);
+  });
+  return flags;
+}
+
+export function containerBinaryPath(hostPath, platform, hostPlatform = `${process.platform}-${process.arch}`, exists = existsSync) {
+  if (!hostPath || !platform) return null;
+  const parts = String(hostPath).split("/");
+  const index = parts.lastIndexOf(hostPlatform);
+  if (index === -1) return null;
+  const candidate = [...parts.slice(0, index), platform, ...parts.slice(index + 1)].join("/");
+  return exists(candidate) ? candidate : null;
+}
 
 function containerEnvFlags(plan, env) {
-  const flags = ["-e", "HOME=/tmp", "-e", "TMPDIR=/tmp", "-e", `${MARKER_ENV}=docker`, "-e", "CI=true"];
+  const flags = [
+    "-e",
+    "HOME=/tmp",
+    "-e",
+    "TMPDIR=/tmp",
+    "-e",
+    `LANG=${CONTAINER_LOCALE}`,
+    "-e",
+    `LC_ALL=${CONTAINER_LOCALE}`,
+    ...safeDirectoryFlags(plan),
+    "-e",
+    `${MARKER_ENV}=docker`,
+    "-e",
+    "CI=true",
+  ];
+  const esbuild = containerBinaryPath(env?.ESBUILD_BINARY_PATH, plan.containerPlatform);
+  if (esbuild) flags.push("-e", `ESBUILD_BINARY_PATH=${esbuild}`);
   for (const [key, value] of Object.entries(env ?? {})) {
     if (!secretSafeKey(key)) continue;
-    if (HOST_ONLY_ENV.has(key) || key === MARKER_ENV || key === "CI") continue;
+    if (hostOnlyKey(key) || key === MARKER_ENV || key === "CI") continue;
     if (value === undefined || value === null) continue;
     flags.push("-e", `${key}=${value}`);
   }
