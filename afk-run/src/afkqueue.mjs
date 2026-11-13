@@ -2402,6 +2402,76 @@ function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, 
   };
 }
 
+function probeLogText(logPath) {
+  try {
+    return readFileSync(logPath, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+async function runProbeAttempt({ root, gate, sandbox, hooks, createSandbox, sha, branch, log, now, onHandle }) {
+  const logPath = join(root, log);
+  const startedAt = new Date(now()).toISOString();
+  const startedMs = now();
+  let handle = null;
+  let a = null;
+  try {
+    handle = await createSandbox({ branch, baseBranch: sha, cwd: root, sandbox, hooks });
+  } catch (e) {
+    a = { status: -1, timedOut: false, error: `the probe sandbox could not start: ${e?.message ?? e}`, output: "" };
+  }
+  onHandle(handle);
+  if (handle) a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
+  a.output = probeLogText(logPath);
+  a.log = log;
+  a.startedAt = startedAt;
+  a.finishedAt = new Date(now()).toISOString();
+  a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
+  const cls = classifyProbeAttempt(a);
+  return {
+    handle,
+    last: { ...cls, durationSecs: a.durationSecs },
+    attempt: { verdict: cls.verdict, durationSecs: a.durationSecs, startedAt, finishedAt: a.finishedAt, log },
+  };
+}
+
+async function runProbeAttempts({ root, gate, sandbox, hooks, createSandbox, sha, stamp, now, errOut }) {
+  const attempts = [];
+  let last = null;
+  let live = { handle: null, branch: null };
+  try {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const branch = `${PROBE_BRANCH_PREFIX}${stamp}-a${attempt}`;
+      const log = join(".sandcastle", "logs", `probe-${stamp}-a${attempt}.log`);
+      live = { handle: null, branch };
+      const one = await runProbeAttempt({
+        root,
+        gate,
+        sandbox,
+        hooks,
+        createSandbox,
+        sha,
+        branch,
+        log,
+        now,
+        onHandle: (handle) => {
+          live = { handle, branch };
+        },
+      });
+      attempts.push(one.attempt);
+      last = one.last;
+      if (last.verdict !== "unknown" || attempt === 2) break;
+      errOut.write(`AFK queue: the container probe could not produce a verdict (unknown: ${last.note ?? "no cause named"}) — retrying once.\n`);
+      await probeTeardown({ handle: one.handle, branch, root });
+      live = { handle: null, branch: null };
+    }
+  } finally {
+    await probeTeardown({ ...live, root });
+  }
+  return { attempts, last };
+}
+
 async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir, baseSha = null, checkOnly = false }) {
   const recordPath = join(root, ".sandcastle", PROBE_RECORD);
   const artifactPath = join(outboxDir, PROBE_ARTIFACT);
@@ -2422,49 +2492,10 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
   }
   const attempts = [];
   let last = misconfigured;
-  let handle = null;
-  let branch = null;
   if (!misconfigured) {
-    try {
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        branch = `${PROBE_BRANCH_PREFIX}${stamp}-a${attempt}`;
-        const log = join(".sandcastle", "logs", `probe-${stamp}-a${attempt}.log`);
-        const logPath = join(root, log);
-        const startedAt = new Date(now()).toISOString();
-        const startedMs = now();
-        let a = null;
-        try {
-          handle = await createSandbox({ branch, baseBranch: sha, cwd: root, sandbox, hooks });
-        } catch (e) {
-          handle = null;
-          a = { status: -1, timedOut: false, error: `the probe sandbox could not start: ${e?.message ?? e}`, output: "" };
-        }
-        if (handle) {
-          a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
-        }
-        a.output = (() => {
-          try {
-            return readFileSync(logPath, "utf8");
-          } catch {
-            return "";
-          }
-        })();
-        a.log = log;
-        a.startedAt = startedAt;
-        a.finishedAt = new Date(now()).toISOString();
-        a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
-        const cls = classifyProbeAttempt(a);
-        attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log });
-        last = { ...cls, durationSecs: a.durationSecs };
-        if (cls.verdict !== "unknown" || attempt === 2) break;
-        errOut.write(`AFK queue: the container probe could not produce a verdict (unknown: ${cls.note ?? "no cause named"}) — retrying once.\n`);
-        await probeTeardown({ handle, branch, root });
-        handle = null;
-        branch = null;
-      }
-    } finally {
-      await probeTeardown({ handle, branch, root });
-    }
+    const ran = await runProbeAttempts({ root, gate, sandbox, hooks, createSandbox, sha, stamp, now, errOut });
+    attempts.push(...ran.attempts);
+    last = ran.last;
   }
   const { verdict, consumed, unwaivered } = probeVerdict({ classification: last, waivers });
   const census = last?.parsed?.census ?? {};
