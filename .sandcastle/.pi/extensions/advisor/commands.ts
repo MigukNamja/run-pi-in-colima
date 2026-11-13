@@ -56,6 +56,9 @@ const effortOf = (choice: string): string | undefined => {
 const modelOptions = (current: string | undefined, refs: string[], extra: string[] = []): string[] =>
 	[...new Set([...extra, ...(current ? [current] : []), ...refs])];
 
+const executorOptions = (executor: string | undefined, refs: string[]): string[] =>
+	executor ? [executor, ...refs.filter((ref) => ref !== executor), FOLLOW_SESSION] : [FOLLOW_SESSION, ...refs];
+
 const pick = async (ctx: ExtensionContext, title: string, options: string[]): Promise<string | undefined> => {
 	const choice = await ctx.ui.select(title, options);
 	return choice || undefined;
@@ -73,7 +76,7 @@ export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 				return;
 			}
 
-			const executorChoice = await pick(ctx, "Select Executor Model", modelOptions(config.executor, refs, [FOLLOW_SESSION]));
+			const executorChoice = await pick(ctx, "Select Executor Model", executorOptions(config.executor, refs));
 			if (executorChoice === undefined) return;
 			let executorEffort: string | undefined;
 			if (executorChoice !== FOLLOW_SESSION) {
@@ -124,19 +127,30 @@ export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 				}
 			}
 			activateAdvisorTools(pi);
-			let activation = "";
+			let summary: string;
+			let severity: "info" | "warning" = "info";
 			if (executorChoice === FOLLOW_SESSION) {
-				activation = "the Executor follows the session model; ask_advisor and record_advisor_outcome are enabled";
+				const removed = config.executor ? `the configured Executor ${config.executor} was removed; ` : "";
+				summary = `${removed}the Executor follows the session model; ask_advisor and record_advisor_outcome are enabled`;
 			} else {
 				const applied = await applyExecutor(pi, ctx, executorChoice, executorEffort);
-				activation = applied.switched
-					? `${applied.message}; ask_advisor and record_advisor_outcome are enabled`
-					: applied.message;
+				if (applied.switched) {
+					summary = `${applied.message}; ask_advisor and record_advisor_outcome are enabled`;
+				} else {
+					summary = `${applied.message}; this session keeps its current model`;
+					severity = "warning";
+				}
 			}
-			ctx.ui.notify(
-				`Saved Executor + Advisor configurations to ${savedPaths.join(" and ")}${durableNote} — ${activation}; ask_advisor reads them on its next call; the next bin/tui.sh start promotes the pick to the host config and the container picks it up at boot.`,
-				"info",
-			);
+			const savedTo = savedPaths.join(" and ");
+			const persistence = "ask_advisor reads them on its next call; the next bin/tui.sh start promotes the pick to the host config and the container picks it up at boot";
+			if (severity === "warning") {
+				ctx.ui.notify(`${summary}. The pick is still saved to ${savedTo}${durableNote}; ${persistence}.`, severity);
+			} else {
+				ctx.ui.notify(
+					`Saved Executor + Advisor configurations to ${savedTo}${durableNote} — ${summary}; ${persistence}.`,
+					severity,
+				);
+			}
 		},
 	});
 };

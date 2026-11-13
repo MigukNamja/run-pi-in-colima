@@ -578,11 +578,15 @@ test("#595 the picker persists the picked refs to the live copy and the workspac
 		"Select Advisor Reasoning/Thinking Level",
 		"Select Fallback Advisor Model (optional)",
 	]);
-	assert.equal(ui.prompts[0].options[0], FOLLOW);
 	assert.deepEqual(ui.prompts[2].options.slice(0, 2), ["greenpt/deepseek-v4.1-flash-1017", "greenpt/glm-5.3-flash"]);
 	assert.ok(ui.prompts[2].options.includes("greenpt/kimi-k3"));
 	assert.equal(ui.prompts[4].options[0], NO_FALLBACK);
 	assert.ok(ui.prompts[4].options.includes("tensorx/deepseek/deepseek-v4.1-flash-1017"), "the configured fallback must stay selectable even off-registry");
+	assert.deepEqual(
+		ui.prompts[0].options,
+		["greenpt/glm-5.3-flash", "greenpt/deepseek-v4.1-flash-1017", "greenpt/kimi-k3", "tensorx/deepseek/deepseek-v4.1-flash-1017", FOLLOW],
+		"the configured Executor is the pre-highlighted default; (follow the session model) is never first while one is configured (#616)",
+	);
 
 	const expected = {
 		advisor: "greenpt/kimi-k3",
@@ -622,6 +626,8 @@ test("#595 Default effort, no-fallback, and follow-session omit their keys; the 
 	assert.deepEqual(calls.thinking, []);
 	assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]], "the advisor tools are switched on regardless");
 	assert.deepEqual(readFileSync(join(agentDir, "advisor.json"), "utf8"), `${JSON.stringify({ advisor: "greenpt/kimi-k3", advisorOutcomeLogging: true }, null, 2)}\n`);
+	assert.match(ui.notifications[0].message, /the configured Executor greenpt\/glm-5\.3-flash was removed/, "the completion message names the removal (#616)");
+	assert.match(ui.notifications[0].message, /the Executor follows the session model/);
 	assert.deepEqual(ui.prompts.map((prompt) => prompt.title), [
 		"Select Executor Model",
 		"Select Advisor Model",
@@ -630,7 +636,7 @@ test("#595 Default effort, no-fallback, and follow-session omit their keys; the 
 	], "follow-session skips the executor effort prompt");
 });
 
-test("#595 an Executor with no credentials is saved but not switched; the notification names both", { skip: stripSkip }, async () => {
+test("#595 an Executor with no credentials is saved but not switched; the notification names both and never reads as success", { skip: stripSkip }, async () => {
 	const agentDir = freshAgentDir();
 	const { commands, calls } = await registered({ setModelOk: false });
 	const ui = commandContext({ picks: ["greenpt/glm-5.3-flash", DEFAULT_EFFORT, "greenpt/kimi-k3", "high", NO_FALLBACK] });
@@ -640,6 +646,20 @@ test("#595 an Executor with no credentials is saved but not switched; the notifi
 	assert.deepEqual(calls.tools, [["ask_advisor", "record_advisor_outcome"]]);
 	assert.equal(JSON.parse(readFileSync(join(agentDir, "advisor.json"), "utf8")).executor, "greenpt/glm-5.3-flash");
 	assert.match(ui.notifications[0].message, /the Executor was not switched — no API key for greenpt\/glm-5\.3-flash/);
+	assert.equal(ui.notifications[0].type, "warning", "a failed switch must not read as success (#616)");
+	assert.match(ui.notifications[0].message, /^the Executor was not switched/, "the failure leads the message (#616)");
+	assert.match(ui.notifications[0].message, /this session keeps its current model/);
+	assert.match(ui.notifications[0].message, /The pick is still saved to .*advisor\.json/);
+	assert.ok(!ui.notifications[0].message.includes("Saved Executor + Advisor configurations"), "the success line never leads a failed switch (#616)");
+
+	const unresolvable = commandContext({
+		registry: { ...listRegistry(), find: () => undefined },
+		picks: ["greenpt/gone", DEFAULT_EFFORT, "greenpt/kimi-k3", "high", NO_FALLBACK],
+	});
+	await runCommand(commands, unresolvable.ctx);
+	assert.equal(unresolvable.notifications[0].type, "warning");
+	assert.match(unresolvable.notifications[0].message, /^the Executor was not switched — model greenpt\/gone is not in the registry/);
+	assert.equal(JSON.parse(readFileSync(join(agentDir, "advisor.json"), "utf8")).executor, "greenpt/gone", "the files may keep the pick when the switch fails (#616)");
 });
 
 test("#595 cancelling any prompt writes nothing", { skip: stripSkip }, async () => {
@@ -685,6 +705,7 @@ test("#595 without a .sandcastle session dir the command writes the live copy on
 		const { commands } = await registered();
 		const ui = commandContext({ picks: [FOLLOW, "greenpt/deepseek-v4.1-flash-1017", "high", NO_FALLBACK] });
 		await runCommand(commands, ui.ctx);
+		assert.equal(ui.prompts[0].options[0], FOLLOW, "with no Executor configured, (follow the session model) stays the default");
 		assert.match(readFileSync(join(agentDir, "advisor.json"), "utf8"), /deepseek-v4\.1-flash-1017/);
 		assert.match(ui.notifications[0].message, /no workspace session dir/);
 
@@ -695,6 +716,40 @@ test("#595 without a .sandcastle session dir the command writes the live copy on
 	} finally {
 		delete process.env.PI_CODING_AGENT_SESSION_DIR;
 	}
+});
+
+test("#616 the reported symptom end to end — /new opens on the saved Executor, and only a deliberate follow-session pick returns the next /new to the launcher default", { skip: stripSkip }, async () => {
+	const agentDir = freshAgentDir({ ...fullConfig, executor: "greenpt/deepseek-v4.1-flash-1017", executorEffort: "high" });
+	const sandcastle = join(box, "e2e", ".sandcastle");
+	mkdirSync(sandcastle, { recursive: true });
+	const { events, calls, commands } = await registered();
+	const launcherDefault = { provider: "greenpt", id: "glm-5.3-flash" };
+
+	const opened = commandContext({ model: launcherDefault });
+	await runSessionStart(events, opened.ctx, "new");
+	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017"], "a /new with the Executor saved opens on it, not the launcher default");
+	assert.deepEqual(opened.notifications, [
+		{ message: "advisor.json Executor: the session model is now greenpt/deepseek-v4.1-flash-1017 (thinking: high)", type: "info" },
+	]);
+
+	const keep = commandContext({ picks: ["greenpt/deepseek-v4.1-flash-1017", DEFAULT_EFFORT, "greenpt/kimi-k3", "high", NO_FALLBACK] });
+	await withSessionDir(sandcastle, () => runCommand(commands, keep.ctx));
+	assert.match(keep.notifications[0].message, /Saved Executor \+ Advisor configurations to .*advisor\.json and \S*advisor\.pick\.json/);
+	assert.match(keep.notifications[0].message, /the session model is now greenpt\/deepseek-v4\.1-flash-1017 \(thinking: default\)/);
+	for (const path of [join(agentDir, "advisor.json"), join(sandcastle, "advisor.pick.json")]) {
+		assert.equal(JSON.parse(readFileSync(path, "utf8")).executor, "greenpt/deepseek-v4.1-flash-1017", "the pick keeps the Executor in both files");
+	}
+	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017", "greenpt/deepseek-v4.1-flash-1017"]);
+
+	const follow = commandContext({ picks: [FOLLOW, "greenpt/kimi-k3", DEFAULT_EFFORT, NO_FALLBACK] });
+	await withSessionDir(sandcastle, () => runCommand(commands, follow.ctx));
+	assert.match(follow.notifications[0].message, /the configured Executor greenpt\/deepseek-v4\.1-flash-1017 was removed/);
+	assert.equal("executor" in JSON.parse(readFileSync(join(agentDir, "advisor.json"), "utf8")), false);
+
+	const next = commandContext({ model: launcherDefault });
+	await runSessionStart(events, next.ctx, "new");
+	assert.deepEqual(calls.models, ["greenpt/deepseek-v4.1-flash-1017", "greenpt/deepseek-v4.1-flash-1017"], "no executor key: the launcher default stands");
+	assert.deepEqual(next.notifications, [], "no error, no noise");
 });
 
 test.after(() => {
