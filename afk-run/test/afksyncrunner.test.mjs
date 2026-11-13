@@ -125,6 +125,19 @@ test("#627 a declared-red night lands a candidate that adds no container failure
       h3.cleanup();
     }
 
+    const h5 = fixture();
+    try {
+      const base5 = h5.rev("main");
+      h5.commitOn();
+      const unwired = await runSync(h5, { suiteGate: greenGate, declaredRed: { baseline: { steps: ["suite"], tests: [] } } });
+      assert.equal(unwired.r.outcome, "refused", "a declared-red launch with no callable check fails closed, never open");
+      assert.equal(unwired.r.kind, "container");
+      assert.match(unwired.r.detail, /not callable/);
+      assert.equal(h5.rev("main"), base5, "the fail-open configuration never publishes");
+    } finally {
+      h5.cleanup();
+    }
+
     const h4 = fixture();
     try {
       const base4 = h4.rev("main");

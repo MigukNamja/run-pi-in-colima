@@ -2158,7 +2158,9 @@ function declaredRedCheck({ root, gate, createSandbox, sandbox, hooks, now, errO
       return { grown: [`the container check produced no verdict (${record.verdict}) — an unanswered check is not "not worse"`] };
     }
     const nowS = containerFailingSet(root, record);
+    const unchecked = [...declared.steps].filter((s) => !(s in (record.census ?? {})));
     const grown = [
+      ...unchecked.map((s) => `the step ${s} was red at launch and did not run in this check — an unchecked step is not a fixed one`),
       ...[...nowS.steps].filter((s) => !declared.steps.has(s)).map((s) => `the step ${s} fails now and did not at launch`),
       ...[...nowS.tests].filter((t) => !declared.tests.has(t)).map((t) => `the test ${t} fails now and did not at launch`),
     ];

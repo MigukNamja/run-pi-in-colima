@@ -1180,8 +1180,16 @@ async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, 
   if (probed.refusal) return probed.refusal;
   const phases = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch, landedTickets }, out });
   if (phases) return phases.refusal;
-  const candidate = declaredRed?.check ? git(["commit-tree", probed.tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root) : null;
-  const mergedVeto = await containerVeto({ declaredRed, root, commit: (candidate?.stdout ?? "").trim(), out });
+  const candidate = declaredRed == null ? null : git(["commit-tree", probed.tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root);
+  const candidateSha = (candidate?.stdout ?? "").trim();
+  const candidateRef = "refs/afk/declared-red-candidate";
+  if (candidateSha) git(["update-ref", candidateRef, candidateSha], root);
+  let mergedVeto = null;
+  try {
+    mergedVeto = await containerVeto({ declaredRed, root, commit: candidateSha, out });
+  } finally {
+    if (candidateSha) git(["update-ref", "-d", candidateRef], root);
+  }
   if (mergedVeto) return mergedVeto;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
@@ -1264,7 +1272,17 @@ function boundaryState({ root, branch, base, deleteOnSuccess }) {
 }
 
 async function containerVeto({ declaredRed, root, commit, out }) {
-  if (!declaredRed?.check) return null;
+  if (declaredRed == null) return null;
+  if (typeof declaredRed.check !== "function") {
+    out.write("AFK sync: REFUSED — this launch declared its container red but the container check is missing from the boundary call (fail closed).\n");
+    return {
+      kind: "container",
+      repair:
+        "the launch declared its container red (a probe-red repair that did not go green), so this landing must be compared against that declaration — but the boundary was given no check to run. Fail closed: nothing publishes. This is a launcher wiring defect, not a tree problem; the refusal names it so the next run does not land unchecked.",
+      mergeErr: null,
+      detail: "the declared-red container check was not callable",
+    };
+  }
   let res = null;
   try {
     res = await declaredRed.check({ root, commit });
