@@ -60,12 +60,12 @@ ${skipLines.join("\n")}
 `;
 }
 
-function verdict(log) {
+function verdict(log, args = []) {
   const dir = mkdtempSync(join(tmpdir(), "suitelog-"));
   try {
     const path = join(dir, "suite.log");
     if (log !== null) writeFileSync(path, log);
-    const r = spawnSync("bash", [VERDICT, path], { encoding: "utf8" });
+    const r = spawnSync("bash", [VERDICT, ...args, path], { encoding: "utf8" });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -167,6 +167,41 @@ test("the verdict is fail-closed: a log it cannot read as TAP is a failure", () 
   assert.notEqual(empty.status, 0, "an empty file must not pass this job");
   const untap = verdict("ok 1 - something\n");
   assert.notEqual(untap.status, 0, "output with no TAP summary must not pass this job");
+});
+
+test("#619 the verdict refuses a zero-test summary in both variants — node prints 1..0 and exits 0 when a glob matches nothing, so an empty mount reported PASS", () => {
+  const log = `TAP version 13
+1..0
+# tests 0
+# suites 0
+# pass 0
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+`;
+  const bite = verdict(log);
+  assert.notEqual(bite.status, 0, "an empty suite must not pass the bite variant");
+  assert.match(bite.stderr, /the suite ran no tests/, "the finding must be named");
+  const nobite = verdict(log, ["--no-bite"]);
+  assert.notEqual(nobite.status, 0, "an empty suite must not pass the --no-bite variant — #593's empty mount reported PASS there");
+  assert.match(nobite.stderr, /the suite ran no tests/, "the finding must be named there too");
+  assert.match(nobite.stderr, /# tests 0/, "the refusal must quote the summary line it refuses");
+});
+
+test("#619 a --no-bite suite with tests still passes — the floor refuses only the zero-test summary", () => {
+  const log = `TAP version 13
+ok 1 - a domain test
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+`;
+  const r = verdict(log, ["--no-bite"]);
+  assert.equal(r.status, 0, `a one-test --no-bite suite must pass, got ${r.status}: ${r.stderr}`);
 });
 
 test("test.yml installs gitleaks before the suite and refuses a skip afterwards", () => {

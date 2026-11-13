@@ -20,6 +20,12 @@ if ! grep -qE '^# tests [0-9]+$' "$log"; then
   exit 1
 fi
 
+tests_count="$(grep -oE '^# tests [0-9]+' "$log" | grep -oE '[0-9]+$' | tail -n 1)"
+if [ "$tests_count" = "0" ]; then
+  printf 'suite-log-verdict: the suite ran no tests — the TAP summary in %s counts 0; a glob that matches nothing is not an error in node, so an empty mount or a mispathed suite reports # tests 0 and exits 0 (#593)\n' "$log" >&2
+  exit 1
+fi
+
 fail_report="$(grep -E '^not ok( |$)' "$log" || true)"
 fail_count="$(grep -oE '^# fail [0-9]+' "$log" | grep -oE '[0-9]+$' | tail -n 1)"
 if [ -n "$fail_report" ] || { [ -n "$fail_count" ] && [ "$fail_count" -gt 0 ]; }; then
