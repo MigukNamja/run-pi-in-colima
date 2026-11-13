@@ -11,6 +11,7 @@ models.json
 advisor.json
 advisor.pick.json
 ssh
+container-probe.json
 
 # prototype/run artifacts (never commit; evidence lives in ticket comments)
 channel-state
