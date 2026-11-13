@@ -152,37 +152,43 @@ const rendered = (node) => flat(node).join("\n");
 
 test("format: token scales, usage parts, and one call line per known tool", { skip: stripSkip }, async () => {
   const { format, formatToolCall } = await modules();
-  assert.equal(format.formatTokens(999), "999");
-  assert.equal(format.formatTokens(1000), "1.0k");
-  assert.equal(format.formatTokens(9999), "10.0k");
-  assert.equal(format.formatTokens(10000), "10k");
-  assert.equal(format.formatTokens(999999), "1000k");
-  assert.equal(format.formatTokens(1000000), "1.0M");
-  assert.equal(format.formatTokens(2500000), "2.5M");
+  const savedHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    assert.equal(format.formatTokens(999), "999");
+    assert.equal(format.formatTokens(1000), "1.0k");
+    assert.equal(format.formatTokens(9999), "10.0k");
+    assert.equal(format.formatTokens(10000), "10k");
+    assert.equal(format.formatTokens(999999), "1000k");
+    assert.equal(format.formatTokens(1000000), "1.0M");
+    assert.equal(format.formatTokens(2500000), "2.5M");
 
-  const stats = format.formatUsageStats(usage, "p/m");
-  assert.match(stats, /^2 turns/);
-  assert.match(stats, /↑1\.2k/);
-  assert.match(stats, /↓340/);
-  assert.match(stats, /R50/);
-  assert.doesNotMatch(stats, /W/, "a zero cacheWrite must not render a part");
-  assert.match(stats, /\$0\.0123/);
-  assert.match(stats, /ctx:1\.5k/);
-  assert.match(stats, /p\/m$/);
-  assert.equal(format.formatUsageStats({ ...usage, turns: 1, cacheRead: 0, cost: 0, contextTokens: 0 }, undefined), "1 turn ↑1.2k ↓340");
+    const stats = format.formatUsageStats(usage, "p/m");
+    assert.match(stats, /^2 turns/);
+    assert.match(stats, /↑1\.2k/);
+    assert.match(stats, /↓340/);
+    assert.match(stats, /R50/);
+    assert.doesNotMatch(stats, /W/, "a zero cacheWrite must not render a part");
+    assert.match(stats, /\$0\.0123/);
+    assert.match(stats, /ctx:1\.5k/);
+    assert.match(stats, /p\/m$/);
+    assert.equal(format.formatUsageStats({ ...usage, turns: 1, cacheRead: 0, cost: 0, contextTokens: 0 }, undefined), "1 turn ↑1.2k ↓340");
 
-  const fg = (color, text) => `${color}|${text}`;
-  assert.equal(formatToolCall.formatToolCall("bash", { command: "ls -la" }, fg), "muted|$ toolOutput|ls -la");
-  assert.match(formatToolCall.formatToolCall("read", { file_path: "/tmp/x", offset: 3, limit: 2 }, fg), /accent\|\/tmp\/x/);
-  assert.match(formatToolCall.formatToolCall("read", { path: "/tmp/x", offset: 3, limit: 2 }, fg), /warning\|:3-4/, "an offset/limit range renders its warning part");
-  assert.match(formatToolCall.formatToolCall("write", { path: "/tmp/x", content: "a\nb" }, fg), /\(2 lines\)/);
-  assert.match(formatToolCall.formatToolCall("edit", { path: "/tmp/x" }, fg), /^muted\|edit /);
-  assert.match(formatToolCall.formatToolCall("ls", { path: "/tmp" }, fg), /^muted\|ls /);
-  assert.match(formatToolCall.formatToolCall("find", { pattern: "*.ts", path: "/tmp" }, fg), /accent\|\*\.ts/);
-  assert.match(formatToolCall.formatToolCall("grep", { pattern: "needle", path: "/tmp" }, fg), /accent\|\/needle\//);
-  assert.match(formatToolCall.formatToolCall("mystery", { a: 1 }, fg), /^accent\|mysterydim\| \{"a":1\}$/);
-  assert.equal(formatToolCall.shortenPath("/opt/elsewhere"), "/opt/elsewhere");
-  assert.match(formatToolCall.shortenPath(join(homedir(), "agents")), /^~\/agents$/);
+    const fg = (color, text) => `${color}|${text}`;
+    assert.equal(formatToolCall.formatToolCall("bash", { command: "ls -la" }, fg), "muted|$ toolOutput|ls -la");
+    assert.match(formatToolCall.formatToolCall("read", { file_path: "/tmp/x", offset: 3, limit: 2 }, fg), /accent\|\/tmp\/x/);
+    assert.match(formatToolCall.formatToolCall("read", { path: "/tmp/x", offset: 3, limit: 2 }, fg), /warning\|:3-4/, "an offset/limit range renders its warning part");
+    assert.match(formatToolCall.formatToolCall("write", { path: "/tmp/x", content: "a\nb" }, fg), /\(2 lines\)/);
+    assert.match(formatToolCall.formatToolCall("edit", { path: "/tmp/x" }, fg), /^muted\|edit /);
+    assert.match(formatToolCall.formatToolCall("ls", { path: "/tmp" }, fg), /^muted\|ls /);
+    assert.match(formatToolCall.formatToolCall("find", { pattern: "*.ts", path: "/tmp" }, fg), /accent\|\*\.ts/);
+    assert.match(formatToolCall.formatToolCall("grep", { pattern: "needle", path: "/tmp" }, fg), /accent\|\/needle\//);
+    assert.match(formatToolCall.formatToolCall("mystery", { a: 1 }, fg), /^accent\|mysterydim\| \{"a":1\}$/);
+    assert.equal(formatToolCall.shortenPath("/opt/elsewhere"), "/opt/elsewhere");
+    assert.match(formatToolCall.shortenPath(join(homedir(), "agents")), /^~\/agents$/);
+  } finally {
+    process.env.HOME = savedHome;
+  }
 });
 
 test("output: final text, failure classification, error selection, and the 50 KiB per-task cap", { skip: stripSkip }, async () => {

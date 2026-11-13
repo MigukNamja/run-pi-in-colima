@@ -555,8 +555,8 @@ test("#576 the Darwin locale pin is validated, not assumed — sourcing stays si
     assert.equal(r.stderr, "", `an unpinned or invalid locale is refused by setlocale and warns on every subshell:\n${r.stderr}`);
     const pinned = r.stdout.match(/^LC_ALL=(.*)$/m)[1];
     assert.ok(
-      pinned === "" || pinned === "en_US.UTF-8" || pinned === "UTF-8",
-      `only a locale the host accepts is pinned, and a host with neither stays untouched (got ${JSON.stringify(pinned)})`,
+      pinned === "" || pinned === "en_US.UTF-8" || pinned === "UTF-8" || pinned === "C.UTF-8",
+      `only a locale the host accepts is pinned, and a host with neither stays untouched — an already-valid ambient locale (#613: the deny wrap pins C.UTF-8) is left alone rather than guessed over (got ${JSON.stringify(pinned)})`,
     );
     assert.match(r.stdout, /^AFK▶ #9 multibyte survives$/m, "the pinned locale keeps the banner glyphs round-tripping through awk (#465)");
   } finally {

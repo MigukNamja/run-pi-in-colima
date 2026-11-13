@@ -21,10 +21,12 @@ const STEPS = ["deps", "comments", "secrets", "workflows", "health", "complexity
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {
+  const env = { ...process.env, ...(opts.env || {}) };
+  for (const key of opts.dropEnv || []) delete env[key];
   const r = spawnSync(BASH, [opts.script || SCRIPT, ...args], {
     encoding: "utf8",
     cwd: opts.cwd || ROOT,
-    env: { ...process.env, ...(opts.env || {}) },
+    env,
   });
   return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "", out: `${r.stdout || ""}${r.stderr || ""}` };
 }
@@ -810,8 +812,8 @@ test("#568: a failing hint under the active egress deny names the deny beside th
     assert.match(denied.stdout, /FAIL deps — the step cannot run here: install exit 7/);
     assert.match(denied.stdout, /the egress deny is active \(docker\)/);
     assert.match(denied.stdout, /provisioning cannot download inside the denied phase; run the install outside the denied phase, then re-run the gate/);
-    const open = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    const open = run(["--only", "deps", "--strict"], { cwd: dir, script, env: { VERIFY_BASE: "main" }, dropEnv: ["RPI_EGRESS_DENIED_NS"] });
     assert.equal(open.status, 1, open.out);
-    assert.doesNotMatch(open.stdout, /egress deny is active/, "without the marker the install line stands alone");
+    assert.doesNotMatch(open.stdout, /egress deny is active/, "without the marker the install line stands alone — the fixture drops the marker rather than inheriting the one an active deny wrap forces into the whole suite (#613)");
   });
 });
