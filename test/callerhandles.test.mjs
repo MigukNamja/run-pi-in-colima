@@ -263,10 +263,11 @@ test("#421 endOfRunSync: the synced shape the queue branches on — via ff, dele
       suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 },
       out: collector().stream,
     });
-    assert.deepEqual(keysOf(r), ["commits", "deleted", "detail", "head", "kind", "outcome", "preMergeHead", "via"]);
+    assert.deepEqual(keysOf(r), ["commits", "deleted", "detail", "head", "kind", "outcome", "preMergeHead", "rebaseFrom", "via"]);
     assert.equal(r.outcome, "synced");
     assert.equal(r.kind, null, "a synced boundary carries no refusal kind");
     assert.equal(r.via, "ff");
+    assert.equal(r.rebaseFrom, null, "only the rebase landing carries the pre-rebase tip");
     assert.equal(r.deleted, true, "branch -d runs only after the merge landed (#162's ordering)");
     assert.equal(r.commits, 1);
     assert.equal(r.detail, null);
@@ -279,8 +280,9 @@ test("#421 endOfRunSync: the synced shape the queue branches on — via ff, dele
     );
     assert.equal(landed.length, 1, "the closure hook fires exactly once");
     const hook = landed[0];
-    assert.deepEqual(keysOf(hook), ["branch", "commits", "deleted", "head", "hostBranch", "out", "preMergeHead", "via"]);
+    assert.deepEqual(keysOf(hook), ["branch", "commits", "deleted", "head", "hostBranch", "out", "preMergeHead", "rebaseFrom", "via"]);
     assert.equal(hook.via, "ff");
+    assert.equal(hook.rebaseFrom, null);
     assert.equal(hook.deleted, true);
     assert.equal(hook.commits, 1);
     assert.equal(hook.branch, "afk/staging");

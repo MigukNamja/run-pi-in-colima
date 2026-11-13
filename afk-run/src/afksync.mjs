@@ -485,9 +485,9 @@ export function printRefusal({ branch, hostBranch, repair, mergeErr, reds = null
 
 export function nonFfRepair(hostBranch, branch = STAGING_BRANCH) {
   return (
-    `main moved during the run — the merge is not a fast-forward. Compare the two sides ` +
-    `(\`git log --oneline ${hostBranch}..${branch}\` vs \`git log --oneline ${branch}..${hostBranch}\`), ` +
-    `then merge by hand; the runner never rebases or force-merges.`
+    `main moved during the run — the merge is not a fast-forward. The boundary's own gated rebase could not take the divergence either, ` +
+    `so compare the two sides (\`git log --oneline ${hostBranch}..${branch}\` vs \`git log --oneline ${branch}..${hostBranch}\`), ` +
+    `then merge by hand; the runner never force-merges and never rewrites ${hostBranch}'s history.`
   );
 }
 
@@ -674,21 +674,24 @@ async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
   };
 }
 
-function gateProgressLine({ branch, hostBranch, gate, ff }) {
-  const judge = ff
-    ? `${branch} fast-forwards ${hostBranch} — the publishable tree is the staging tip's tree`
-    : `${branch} is ahead of ${hostBranch} and the merge is not a fast-forward — the publishable tree is the merged tree`;
+function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false }) {
+  const judge = rebase
+    ? `${branch} rebases onto ${hostBranch}'s tip (one gated attempt; a conflict falls back to the gated reconcile merge) — the publishable tree is the rebased tree`
+    : ff
+      ? `${branch} fast-forwards ${hostBranch} — the publishable tree is the staging tip's tree`
+      : `${branch} is ahead of ${hostBranch} and the merge is not a fast-forward — the publishable tree is the merged tree`;
   return (
-    `==> The AFK run's sync is ${ff ? "testing the whole tree before landing" : "testing the merged tree before landing"} — ${judge}; ` +
+    `==> The AFK run's sync is ${rebase ? "testing the rebased tree before landing" : ff ? "testing the whole tree before landing" : "testing the merged tree before landing"} — ${judge}; ` +
     `dependency install + the whole-tree gate (CI=true npm run verify -- --all --strict) run in a throwaway worktree, up to ${gate.timeoutSecs}s each, output captured (silence here is expected).\n`
   );
 }
 
-function suiteReuseLine({ branch, pass }) {
-  return (
-    `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the gate stands; ` +
-    `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`
-  );
+function suiteReuseLine({ branch, pass, treeKeyed = false }) {
+  return treeKeyed
+    ? `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the record keys on the tree oid: the rebased tree and the base it was tested against are unchanged, so the gate stands; ` +
+      `a different tree or a base movement moves a key and forces a rerun.\n`
+    : `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the gate stands; ` +
+      `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`;
 }
 
 function deepGateMisconfigRefusal(gate) {
@@ -715,11 +718,12 @@ function deepMarkerLine({ gate, tickets }) {
   );
 }
 
-function deepReuseLine({ branch, pass }) {
-  return (
-    `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the deep requirement stands satisfied; ` +
-    `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`
-  );
+function deepReuseLine({ branch, pass, treeKeyed = false }) {
+  return treeKeyed
+    ? `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the record keys on the tree oid: the rebased tree and the base it was tested against are unchanged, so the deep requirement stands satisfied; ` +
+      `a different tree or a base movement moves a key and forces a rerun.\n`
+    : `==> The AFK run's sync reuses the recorded deep-gate pass for ${branch} (${(pass.tip || "").slice(0, 12)}, recorded ${pass.testedAt}) — the tested tree of the publishable head and both tips are unchanged, so the deep requirement stands satisfied; ` +
+      `a repair commit, a reconciliation, or base movement moves a key and forces a rerun.\n`;
 }
 
 function ensureDeepRequiredBestEffort({ root, gate, tickets, pending, branch, out }) {
@@ -784,10 +788,10 @@ function deepTrigger({ root, branch, gate, landedTickets, out }) {
   return { tickets: landed.size, marker };
 }
 
-function deepFreshPass({ root, keys, branch, out }) {
+function deepFreshPass({ root, keys, branch, out, treeKeyed = false }) {
   const pass = readDeepPass(root);
-  if (!passStillFresh(pass, keys)) return false;
-  out.write(deepReuseLine({ branch, pass }));
+  if (!(treeKeyed ? treePassStillFresh(pass, keys) : passStillFresh(pass, keys))) return false;
+  out.write(deepReuseLine({ branch, pass, treeKeyed }));
   clearDeepRequired(root);
   return true;
 }
@@ -817,15 +821,15 @@ function recordDeepPass({ root, keys, out }) {
   }
 }
 
-async function gateDeepTest({ root, tree, branch, gate, out, commit = null, landedTickets = null }) {
+async function gateDeepTest({ root, tree, branch, gate, out, commit = null, landedTickets = null, gateKeys = null, treeKeyed = false }) {
   const misconfig = deepGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const trigger = deepTrigger({ root, branch, gate, landedTickets, out });
   if (!trigger) return null;
   const tip = (git(["rev-parse", branch], root).stdout || "").trim();
   const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim();
-  const keys = { tip, head, tree };
-  if (deepFreshPass({ root, keys, branch, out })) return null;
+  const keys = gateKeys ?? { tip, head, tree };
+  if (deepFreshPass({ root, keys, branch, out, treeKeyed })) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
   const wtBase = `afk-deep-${process.pid}-${Date.now().toString(36)}`;
   const wt = join(root, "tmp", wtBase);
@@ -863,7 +867,7 @@ export const LANDING_GATES = [
     id: "suite",
     option: "suiteGate",
     phase: "publish",
-    judges: "the whole tree of the publishable head — the staging branch's tip when the boundary can fast-forward, the staging branch merged into the host branch (the throwaway probe commit + temp worktree) when it cannot — against the landing battery, strictly (ADR-0014's gate ③ on the non-ff path; mandatory before every landing since #541)",
+    judges: "the whole tree of the publishable head — the staging branch's tip when the boundary can fast-forward, the staging branch rebased onto the host branch's tip (the throwaway rebase worktree; the rebase path of ADR-0014 §1) when main has moved and the rebase is clean, the staging branch merged into the host branch (the throwaway probe commit + temp worktree) when the reconcile lands it — against the landing battery, strictly (ADR-0014's gate ③ on the non-ff path; mandatory before every landing since #541)",
     executor: "npm ci --no-audit --no-fund --loglevel=error, then CI=true npm run verify -- --all --strict, cwd = the throwaway worktree",
     boundSecs: 600,
     refusalKind: "suite",
@@ -913,6 +917,10 @@ function passStillFresh(pass, keys) {
   return Boolean(pass) && pass.tip === keys.tip && pass.head === keys.head && pass.tree === keys.tree;
 }
 
+function treePassStillFresh(pass, keys) {
+  return Boolean(pass) && pass.tree === keys.tree && pass.head === keys.head;
+}
+
 function materializeGateCommit({ root, tree, branch, commit }) {
   if (commit) return { sha: commit, refusal: null };
   const probe = git(
@@ -939,17 +947,17 @@ function recordPassBestEffort({ root, keys, out }) {
   }
 }
 
-async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null }) {
+async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null, gateKeys = null, treeKeyed = false, rebase = false }) {
   const misconfig = suiteGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const bash = suiteBashRefusal(gate);
   if (bash) return bash;
   const tip = (git(["rev-parse", branch], root).stdout || "").trim();
   const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim();
-  const keys = { tip, head, tree };
+  const keys = gateKeys ?? { tip, head, tree };
   const pass = readSuitePass(root);
-  if (passStillFresh(pass, keys)) {
-    out.write(suiteReuseLine({ branch, pass }));
+  if (treeKeyed ? treePassStillFresh(pass, keys) : passStillFresh(pass, keys)) {
+    out.write(suiteReuseLine({ branch, pass, treeKeyed }));
     return null;
   }
   const ff = commit != null;
@@ -962,7 +970,7 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: "" });
     if (added.refusal) return added.refusal;
     mkdirSync(dirname(verifyLog), { recursive: true });
-    out.write(gateProgressLine({ branch, hostBranch, gate, ff }));
+    out.write(gateProgressLine({ branch, hostBranch, gate, ff, rebase }));
     const installed = await installMergedDeps({ wt, gate, logPath });
     if (installed) return keepGateLog({ root, wt, logPath, refusal: installed, verifyLog });
     const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
@@ -1025,6 +1033,110 @@ export async function runCandidateHostGate({ root, tree, tip, head, gate, out, c
   }
 }
 
+function rebaseFallbackNote(out, why) {
+  out.write(`AFK sync: ${why} — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
+}
+
+function rebaseInputRefusal() {
+  return {
+    kind: "plumbing",
+    repair: `reading the rebase inputs failed (main's tip, the staging tip, or the merge base is unreadable) — git's real output above the guide; no rebase was attempted.`,
+    mergeErr: null,
+    detail: "rebase inputs unreadable",
+  };
+}
+
+async function rebaseGateVerdict({ root, branch, hostBranch, mainTip, rebasedTip, rebasedTree, gateConfigs, out, landedTickets }) {
+  try {
+    const phases = await runPhaseGates({
+      phase: "publish",
+      gateConfigs,
+      args: {
+        root,
+        tree: rebasedTree,
+        branch,
+        hostBranch,
+        commit: rebasedTip,
+        landedTickets,
+        gateKeys: { tip: rebasedTip, head: mainTip, tree: rebasedTree },
+        treeKeyed: true,
+        rebase: true,
+      },
+      out,
+    });
+    if (!phases) return { rebasedTip, rebasedTree };
+    return { refusal: { ...phases.refusal, kind: phases.refusal.kind ?? phases.gate.refusalKind } };
+  } catch (e) {
+    return {
+      refusal: {
+        kind: "unknown",
+        repair: `a publish gate over the rebased tree failed unexpectedly (${e?.message ?? e}) — the host branch was left untouched; the refusal stands.`,
+        mergeErr: null,
+        detail: String(e?.message ?? e),
+      },
+    };
+  }
+}
+
+async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTip, base, gateConfigs, out, landedTickets }) {
+  const wtBase = `afk-rebase-${process.pid}-${Date.now().toString(36)}`;
+  const wt = join(root, "tmp", wtBase);
+  let wtActive = false;
+  const cleanup = () => {
+    if (!wtActive) return;
+    git(["rebase", "--abort"], wt);
+    git(["worktree", "remove", "--force", wt], root);
+    rmSync(wt, { recursive: true, force: true });
+    wtActive = false;
+  };
+  try {
+    const added = git(["worktree", "add", "--detach", wt, stagingTip], root);
+    wtActive = added.status === 0 && existsSync(wt);
+    if (!wtActive) return { fallback: `the rebase worktree for ${branch} could not be created under tmp/` };
+    const rebased = git(["rebase", "--onto", mainTip, base], wt);
+    if (rebased.status !== 0) {
+      cleanup();
+      return { fallback: `the rebase of ${branch} onto ${hostBranch}'s tip did not apply cleanly` };
+    }
+    const rebasedTip = (git(["rev-parse", "HEAD"], wt).stdout || "").trim();
+    const rebasedTree = (git(["rev-parse", "HEAD^{tree}"], wt).stdout || "").trim();
+    if (!rebasedTip || !rebasedTree) {
+      cleanup();
+      return { fallback: `the rebased tip of ${branch} could not be read back` };
+    }
+    return await rebaseGateVerdict({ root, branch, hostBranch, mainTip, rebasedTip, rebasedTree, gateConfigs, out, landedTickets });
+  } finally {
+    cleanup();
+  }
+}
+
+async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded }) {
+  const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
+  if (capability) return { refusal: capability };
+  const mainTip = headOrNull(root);
+  const stagingTip = (git(["rev-parse", branch], root).stdout || "").trim();
+  const base = (git(["merge-base", hostBranch, branch], root).stdout || "").trim();
+  if (!mainTip || !stagingTip || !base) return { refusal: rebaseInputRefusal() };
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const work = await rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTip, base, gateConfigs, out, landedTickets });
+  if (work.fallback) {
+    rebaseFallbackNote(out, work.fallback);
+    return { fallback: true };
+  }
+  if (work.refusal) return { refusal: work.refusal };
+  const moved = git(["branch", "-f", branch, work.rebasedTip], root);
+  if (moved.status !== 0) {
+    rebaseFallbackNote(out, `moving ${branch} to the rebased tip failed`);
+    return { fallback: true };
+  }
+  const ff = git(["merge", "--ff-only", branch], root);
+  if (ff.status !== 0) {
+    rebaseFallbackNote(out, `${branch} moved to the rebased tip but ${hostBranch} could not fast-forward to it`);
+    return { fallback: true };
+  }
+  return { landed: await land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "rebase", rebaseFrom: stagingTip }) };
+}
+
 function performMerge({ root, branch, hostBranch, commits }) {
   const subject = reconcileSubject(root, branch, hostBranch, commits);
   const real = git(["merge", "--no-ff", "-m", subject, branch], root);
@@ -1072,8 +1184,8 @@ function refusedResult(kind, commits, detail) {
   return { outcome: "refused", kind, deleted: false, commits, detail };
 }
 
-function syncedResult({ deleted, commits, head, preMergeHead, via }) {
-  return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead, via };
+function syncedResult({ deleted, commits, head, preMergeHead, via, rebaseFrom = null }) {
+  return { outcome: "synced", kind: null, deleted, commits, detail: null, head, preMergeHead, via, rebaseFrom };
 }
 
 function deleteStagingBranch({ root, branch, out }) {
@@ -1083,7 +1195,10 @@ function deleteStagingBranch({ root, branch, out }) {
   return false;
 }
 
-function landedSummaryLine({ via, branch, hostBranch, commits }) {
+function landedSummaryLine({ via, branch, hostBranch, commits, rebaseFrom = null, head = null }) {
+  if (via === "rebase") {
+    return `AFK sync: ${branch} rebased onto ${hostBranch}'s tip and landed by fast-forward (pre-rebase tip ${(rebaseFrom || "").slice(0, 12)} → landed ${(head || "").slice(0, 12)}; ${commits} commit${commits === 1 ? "" : "s"})`;
+  }
   return via === "ff"
     ? `AFK sync: ${branch} fast-forwarded into ${hostBranch} (${commits} commit${commits === 1 ? "" : "s"})`
     : `AFK sync: ${branch} landed on ${hostBranch} via a gated non-ff reconcile merge (whole-tree gate green; ${commits} commit${commits === 1 ? "" : "s"})`;
@@ -1095,22 +1210,22 @@ function landedStatusLine({ deleted, landed }) {
     : `${landed}; staging branch KEPT (catch path — inspect before deleting).\n`;
 }
 
-async function callOnLanded({ onLanded, preMergeHead, head, branch, hostBranch, deleted, commits, via, out }) {
+async function callOnLanded({ onLanded, preMergeHead, head, branch, hostBranch, deleted, commits, via, rebaseFrom = null, out }) {
   if (typeof onLanded !== "function") return;
   try {
-    await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via, out });
+    await onLanded({ preMergeHead, head, branch, hostBranch, deleted, commits, via, rebaseFrom, out });
   } catch (e) {
     out.write(`WARNING: the post-merge closure step threw (${e?.message ?? e}) — the merge has landed; a closure failure never fails the sync (the run-end report and the push straggler check surface what stayed open).\n`);
   }
 }
 
-async function land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via }) {
+async function land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via, rebaseFrom = null }) {
   const deleted = deleteOnSuccess ? deleteStagingBranch({ root, branch, out }) : false;
-  const landed = landedSummaryLine({ via, branch, hostBranch, commits });
-  out.write(landedStatusLine({ deleted, landed }));
   const head = headOrNull(root);
-  await callOnLanded({ onLanded, preMergeHead, head, branch, hostBranch, deleted, commits, via, out });
-  return syncedResult({ deleted, commits, head, preMergeHead, via });
+  const landed = landedSummaryLine({ via, branch, hostBranch, commits, rebaseFrom, head });
+  out.write(landedStatusLine({ deleted, landed }));
+  await callOnLanded({ onLanded, preMergeHead, head, branch, hostBranch, deleted, commits, via, rebaseFrom, out });
+  return syncedResult({ deleted, commits, head, preMergeHead, via, rebaseFrom });
 }
 
 function revCount(root, range) {
@@ -1149,6 +1264,18 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
     return refusedResult(kind, commits, merge.stderr);
   }
   let rec;
+  let rebase = null;
+  try {
+    rebase = await rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded });
+  } catch (e) {
+    out.write(`AFK sync: the gated rebase failed unexpectedly (${e?.message ?? e}) — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
+    rebase = { fallback: true };
+  }
+  if (rebase.landed) return rebase.landed;
+  if (rebase.refusal) {
+    printRefusal({ branch, hostBranch, repair: rebase.refusal.repair, mergeErr: rebase.refusal.mergeErr, reds: rebase.refusal.reds ?? null, out });
+    return refusedResult(rebase.refusal.kind ?? "unknown", commits, rebase.refusal.detail);
+  }
   try {
     rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets });
   } catch (e) {

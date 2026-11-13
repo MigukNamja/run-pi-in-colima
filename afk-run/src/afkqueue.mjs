@@ -384,7 +384,7 @@ async function closeDrainedRefsBug({ gh, bug, refs, facts, errOut }) {
   const states = await Promise.all(refs.map((n) => ghIssueState(gh, n)));
   if (!allRefsClosed(states)) return null;
   try {
-    await gh(["issue", "close", String(bug.number), "--comment", `Staging is ${st.exists ? "empty" : "gone"} and every recorded ticket ref (${refs.map((n) => `#${n}`).join(", ")}) is closed — the rebase repair cell: rewritten tips are never ancestors, the work landed patch-equivalent. The merge-blocked bug closes (the launcher's sweep, #267).`]);
+    await gh(["issue", "close", String(bug.number), "--comment", `Staging is ${st.exists ? "empty" : "gone"} and every recorded ticket ref (${refs.map((n) => `#${n}`).join(", ")}) is closed — the rebase repair cell: rewritten tips are never ancestors, the work landed patch-equivalent. Landed on main in ${facts.landing()}. The merge-blocked bug closes (the launcher's sweep, #267).`]);
     return bug.number;
   } catch (e) {
     errOut.write(`AFK queue: closing the merge-blocked bug #${bug.number} failed — ${e?.message ?? e}; it stays open and retries at the next startup/pre-pick.\n`);
@@ -451,14 +451,16 @@ async function sweepMergeBlockedBugs({ gh, root, errOut }) {
   return closed;
 }
 
-async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null }) {
+async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null, rebaseFrom = null }) {
   const lines = commits.map((c) => `- \`${c.short}\` ${c.subject}`);
   const viaLine =
     via === "absorb"
       ? "This boundary first absorbed main into the staging branch (main had moved under the run) — landed via staging absorb."
       : via === "reconcile"
         ? "This boundary landed via the launcher's gated non-ff reconcile merge (read-only merge-tree pre-check; the whole tree passed the landing gate under a hard bound; hooks active) — no agent session was spent on the divergence."
-        : "";
+        : via === "rebase"
+          ? `This boundary landed via the launcher's gated rebase (ADR-0014 §1: the staging branch was rebased onto main's tip in a throwaway worktree, the rebased tree passed the whole-tree gate, and main fast-forwarded — no merge commit, no agent session was spent on the divergence; pre-rebase tip \`${(rebaseFrom || "").slice(0, 12)}\` → landed \`${(head || "").slice(0, 12)}\`).`
+          : "";
   const body = [
     `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,
     viaLine,
@@ -1041,10 +1043,11 @@ async function applySyncOutcome({ sync, mode, state, summary, errOut }) {
 }
 
 function landedVia(viaParam, boundaryVia) {
-  return viaParam === "reconcile" ? "reconcile" : boundaryVia === "absorb" ? "absorb" : null;
+  if (viaParam === "reconcile" || viaParam === "rebase") return viaParam;
+  return boundaryVia === "absorb" ? "absorb" : null;
 }
 
-async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, n }) {
+async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n }) {
   const issueState = await ghIssueState(gh, n);
   if (issueState == null) {
     errOut.write(`AFK queue: tracker state for #${n} unavailable — leaving it open for the push straggler check.\n`);
@@ -1052,19 +1055,19 @@ async function closeLandedTicket({ gh, state, out, errOut, head, commits, hostBr
   }
   if (issueState !== "OPEN") return;
   const via = landedVia(viaParam, state.boundaryVia);
-  if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via })) {
+  if (await ghCloseOnMerge(gh, n, { head, commits, hostBranch, via, rebaseFrom })) {
     out.write(`AFK✔ #${n} closed on merge (${head.slice(0, 7)})\n`);
   } else {
     errOut.write(`AFK queue: closing #${n} failed — it stays open; the push straggler check closes it after the next landing.\n`);
   }
 }
 
-async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam, deepMinTickets }) {
+async function closeLandedTickets({ gh, root, state, out, errOut, preMergeHead, head, hostBranch, via: viaParam, rebaseFrom, deepMinTickets }) {
   if (!preMergeHead || !head || preMergeHead === head) return;
   const commits = revListWithSubjects(root, preMergeHead, head);
   for (const n of orderedIssueNumbers(commits)) {
     state.landed.add(n);
-    await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, n });
+    await closeLandedTicket({ gh, state, out, errOut, head, commits, hostBranch, viaParam, rebaseFrom, n });
   }
   persistDeepRequired({ root, state, minTickets: deepMinTickets, errOut });
 }
@@ -2139,8 +2142,8 @@ export async function runQueue({
 
   const stop = (stopReason, exitCode) => exitFunnel({ stopReason, exitCode, gh: ghFn, root, state, summary, out, errOut });
 
-  const onLanded = ({ preMergeHead, head, hostBranch, via }) =>
-    closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, deepMinTickets });
+  const onLanded = ({ preMergeHead, head, hostBranch, via, rebaseFrom }) =>
+    closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
 
   const deepDefaults = defaultDeepGate(process.env);
   const deepMinTickets = Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;

@@ -89,7 +89,7 @@ test("ff-only happy path: the staging branch lands on main and is deleted, only 
   }
 });
 
-test("gated reconcile announces the wait before it starts: one console-visible line names the branch, the host branch and the bound", async () => {
+test("the rebase path announces the wait before it starts: one console-visible line names the branch, the host branch and the bound", async () => {
   const h = fixture();
   try {
     h.commitOn();
@@ -99,12 +99,13 @@ test("gated reconcile announces the wait before it starts: one console-visible l
     const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 7 };
     const { r, stderr } = await runSync(h, { suiteGate: gate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    const line = stderr.split("\n").find((l) => l.includes("testing the merged tree"));
+    const line = stderr.split("\n").find((l) => l.includes("testing the rebased tree"));
     assert.ok(line, `the wait is announced before the silent gate:\n${stderr}`);
     assert.match(line, /^==> The AFK run/, "the console filter admits only `==> The AFK run` lines — an unprefixed line is invisible on the terminal");
-    assert.match(line, /afk\/staging is ahead of main/);
+    assert.match(line, /afk\/staging rebases onto main's tip/);
+    assert.match(line, /one gated attempt/, "the line names the one-attempt rule itself");
     assert.match(line, /up to 7s each/, "the bound is the gate's own timeoutSecs, never an invented number");
-    assert.ok(stderr.indexOf(line) < stderr.indexOf("gated non-ff reconcile merge"), "the announcement precedes the verdict, not the other way round");
+    assert.ok(stderr.indexOf(line) < stderr.indexOf("landed by fast-forward"), "the announcement precedes the verdict, not the other way round");
   } finally {
     h.cleanup();
   }
@@ -237,7 +238,8 @@ test("the shape gate judges only the branch's own changes: over a moved main, th
     };
     const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(r.via, "reconcile", "the fixture is the non-ff path");
+    assert.equal(r.via, "rebase", "the fixture is the non-ff path — the boundary takes the rebase path first");
+    assert.match(stderr, /testing the rebased tree/, "the shape gate runs before the rebase, on the branch's own changes only");
     const [base] = readFileSync(join(h.dir, "gate-args.txt"), "utf8").trim().split(/\s+/);
     assert.equal(base, mbBefore, "the base is the merge-base — main's intervening commits are not re-judged, so a multi-ticket invocation never re-judges landed tickets");
     assert.notEqual(base, mainBefore, "main's tip is not the base once main has moved under the branch");
@@ -335,8 +337,8 @@ test("the reconcile path runs the shape gate exactly once — before the ff atte
     };
     const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(r.via, "reconcile");
-    assert.equal(readFileSync(join(h.dir, "gate-count.txt"), "utf8").trim(), "1", "one gate run for a landing that crosses both the ff attempt and the reconcile");
+    assert.equal(r.via, "rebase");
+    assert.equal(readFileSync(join(h.dir, "gate-count.txt"), "utf8").trim(), "1", "one shape-gate run for a landing that crosses the ff attempt and the rebase");
   } finally {
     h.cleanup();
   }
@@ -399,17 +401,20 @@ test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff,
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const mainTip = h.rev("main");
-    const { r, stderr } = await runSync(h, { suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 } });
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
     assert.equal(r.outcome, "refused");
     assert.equal(r.kind, "non-ff", `stderr: ${stderr}`);
     assert.equal(r.deleted, false);
     assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
+    assert.equal(h.rev(BRANCH), tip, "the refused rebase leaves the branch at its pre-rebase tip — never a half-rebased state");
     assert.equal(h.rev("main"), mainTip, "main is untouched — the conflict refused before any merge");
     const mid = h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
     assert.notEqual(mid.status, 0, "no merge is left in progress after the refusal");
     assert.match(stderr, /conflict/, "the conflict reaches the guide");
+    assert.match(stderr, /did not apply cleanly/, "the rebase's conflict reaches the guide before the fallback");
+    assert.match(stderr, /falls back to the gated reconcile merge/, "one rebase attempt per boundary — the divergence is named");
     assert.match(stderr, /main moved during the run|merge by hand/);
-    assert.match(stderr, /never rebases or force-merges/);
+    assert.match(stderr, /never force-merges/, "ADR-0052: the boundary rebases its own branch — the ban is on rewriting main");
   } finally {
     h.cleanup();
   }
@@ -440,7 +445,7 @@ test("non-ff with a refusing gate (default npm ci in a fixture without a lockfil
   }
 });
 
-test("#267 gated reconcile (clean non-ff, suite green): the merged tree lands as a merge commit, the branch is deleted, the throwaway worktree is gone", async () => {
+test("#605 the rebase path (clean non-ff, suite green): the branch rebases onto main's frozen tip and main fast-forwards — no merge commit, mapping reported, branch deleted, worktree gone", async () => {
   const h = fixture();
   try {
     const tip = h.commitOn();
@@ -451,25 +456,55 @@ test("#267 gated reconcile (clean non-ff, suite green): the merged tree lands as
     const { r, stderr } = await runSync(h, { suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
     assert.equal(r.kind, null);
-    assert.equal(r.via, "reconcile", "the landing is reported as the reconcile path, never a fast-forward");
+    assert.equal(r.via, "rebase", "the clean non-ff lands via the gated rebase path (ADR-0014 §1's rebase amendment)");
+    assert.equal(r.rebaseFrom, tip, "the mapping names the pre-rebase tip");
     assert.equal(r.deleted, true);
-    assert.equal(h.rev(BRANCH), null, "the branch is deleted after the reconcile lands (#162's ordering)");
+    assert.equal(h.rev(BRANCH), null, "the branch is deleted after the rebase lands (#162's ordering)");
     const head = h.rev("main");
-    assert.notEqual(head, tip, "main is NOT fast-forwarded to the staging tip — a merge commit was created");
+    assert.notEqual(head, tip, "the landing is the rewritten tip, not the staging tip's sha");
     assert.notEqual(head, mainBefore, "main moved past its old tip");
+    assert.equal(h.rev(`${head}^`), mainBefore, "the landed commit's parent is main's frozen tip — a fast-forward, not a merge commit");
     const parents = h.git(["rev-list", "--parents", "-1", "main"]).stdout.trim().split(/\s+/);
-    assert.equal(parents.length, 3, "a true merge commit with two parents");
+    assert.equal(parents.length, 2, "no merge commit — a rebase landing keeps the history linear");
     const subj = h.git(["log", "-1", "--format=%s", "main"]).stdout.trim();
-    assert.match(subj, /^Reconcile afk\/staging into main/, "the human reconcile's subject shape (d4a9549/e31812e)");
+    assert.doesNotMatch(subj, /^Reconcile afk\/staging into main/, "no reconcile commit is created on the rebase path");
     const tree = h.git(["ls-tree", "--name-only", "main"]).stdout;
-    assert.match(tree, /f-\d/, "the staging side's file is in the merged tree");
-    assert.match(tree, /moved\.txt/, "main's own move is in the merged tree");
-    assert.match(stderr, /gated non-ff reconcile merge/);
-    assert.doesNotMatch(stderr, /fast-forwarded/);
+    assert.match(tree, /f-\d/, "the staging side's file is in the landed tree");
+    assert.match(tree, /moved\.txt/, "main's own move is in the landed tree");
+    assert.match(stderr, /rebased onto main's tip and landed by fast-forward/);
+    assert.match(stderr, new RegExp(`pre-rebase tip ${tip.slice(0, 12)} → landed ${head.slice(0, 12)}`), "the pre-rebase tip → landed tip mapping is reported verbatim");
+    assert.doesNotMatch(stderr, /gated non-ff reconcile merge/, "the reconcile fallback never ran");
     const wt = h.git(["worktree", "list"]).stdout;
     assert.equal(wt.trim().split("\n").length, 1, `only the main worktree remains: ${wt}`);
     const tmp = h.sh("ls -A tmp 2>/dev/null | wc -l");
-    assert.equal(tmp.stdout.trim(), "0", "the throwaway worktree and its log are removed");
+    assert.equal(tmp.stdout.trim(), "0", "the rebase worktree is removed");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#605 the reconcile fallback still lands a merge commit when the rebase is forced to fail — the gate runs on the merged tree only", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`], timeoutSecs: 5 };
+    const failLine = `if [ "$1" = "rebase" ] && [ "$2" = "--onto" ]; then echo "rebase: simulated lost race" >&2; exit 1; fi`;
+    const { result, stderr } = runSyncInChildWithGitShim(h, gate, failLine);
+    assert.equal(result.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(result.via, "reconcile", "a rebase that does not apply cleanly falls back to the gated reconcile merge");
+    assert.match(stderr, /falls back to the gated reconcile merge/);
+    const head = h.rev("main");
+    const parents = h.git(["rev-list", "--parents", "-1", "main"]).stdout.trim().split(/\s+/);
+    assert.equal(parents.length, 3, "the fallback lands a true merge commit");
+    const subj = h.git(["log", "-1", "--format=%s", "main"]).stdout.trim();
+    assert.match(subj, /^Reconcile afk\/staging into main/, "the human reconcile's subject shape");
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(marks.length, 1, "the rebase path never ran a gate — the whole-tree gate judged the merged tree only");
+    assert.equal(marks[0], h.git(["rev-parse", "main^{tree}"]).stdout.trim(), "the tested tree is the merged tree");
   } finally {
     h.cleanup();
   }
@@ -666,16 +701,17 @@ test("#570 an ordinary red gate stays kind suite — an install line quoted insi
 test("#267 gated reconcile (hook failure): a failing pre-merge-commit hook aborts the merge — no MERGE_HEAD, the gate is never bypassed", async () => {
   const h = fixture();
   try {
-    const tip = h.commitOn();
+    h.commitOn();
     writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
     h.git(["add", "moved.txt"]);
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const mainBefore = h.rev("main");
     h.sh("mkdir -p .githooks && printf '#!/bin/sh\necho gitleaks: simulated secret finding >&2\nexit 1\n' > .githooks/pre-merge-commit && chmod +x .githooks/pre-merge-commit");
     h.git(["config", "core.hooksPath", ".githooks"]);
-    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
-    assert.equal(r.outcome, "refused");
-    assert.equal(r.kind, "hook", `stderr: ${stderr}`);
+    const failLine = `if [ "$1" = "rebase" ] && [ "$2" = "--onto" ]; then exit 1; fi`;
+    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, failLine);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "hook", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "the merge was aborted — main is untouched");
     assert.ok(h.rev(BRANCH), "the staging branch survives");
     const mid = h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
@@ -723,7 +759,7 @@ test("catch-reconcile: a rejected run's commits sync by the same path and the br
   }
 });
 
-test("catch path over a moved main (rejected run, non-ff): the gated reconcile lands and the branch is NEVER deleted", async () => {
+test("catch path over a moved main (rejected run, non-ff): the gated rebase lands and the branch is NEVER deleted", async () => {
   const h = fixture();
   try {
     const base = h.rev("main");
@@ -734,14 +770,14 @@ test("catch path over a moved main (rejected run, non-ff): the gated reconcile l
     const mainBefore = h.rev("main");
     const { r, stderr } = await runSync(h, { deleteOnSuccess: false, base, suiteGate: greenGate });
     assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
-    assert.equal(r.via, "reconcile", "main moved during the run, so the landing went through the gated reconcile");
-    assert.equal(r.deleted, false, "the catch path must never delete the branch — even on a reconcile landing");
-    assert.equal(h.rev(BRANCH), tip, "the staging branch survives for inspection");
-    assert.notEqual(h.rev("main"), tip, "a merge commit, not a fast-forward");
+    assert.equal(r.via, "rebase", "main moved during the run, so the landing went through the gated rebase");
+    assert.equal(r.deleted, false, "the catch path must never delete the branch — even on a rebase landing");
+    assert.notEqual(h.rev(BRANCH), tip, "the branch moved to the rebased tip");
+    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the moved branch points at the rebased tip — built on main's frozen tip");
+    assert.equal(h.rev("main"), h.rev(BRANCH), "main fast-forwarded to the rebased tip");
     assert.notEqual(h.rev("main"), mainBefore, "main moved past its old tip");
-    assert.match(stderr, /gated non-ff reconcile merge/);
+    assert.match(stderr, /rebased onto main's tip and landed by fast-forward/);
     assert.match(stderr, /staging branch KEPT \(catch path — inspect before deleting\)/);
-    assert.doesNotMatch(stderr, /fast-forwarded/);
   } finally {
     h.cleanup();
   }
@@ -796,7 +832,8 @@ test("the non-ff repair speaks the guide's vocabulary: both log ranges named, me
   assert.match(line, /git log --oneline main\.\.afk\/staging/);
   assert.match(line, /git log --oneline afk\/staging\.\.main/);
   assert.match(line, /merge by hand/);
-  assert.match(line, /never rebases or force-merges/);
+  assert.match(line, /never force-merges/, "ADR-0052: the boundary's own rebase is sanctioned — the ban is on force-merges and on rewriting main");
+  assert.doesNotMatch(line, /never rebases/);
 });
 
 test("printRefusal: a merge failure carries git's real captured output — never swallowed", () => {
@@ -1061,7 +1098,9 @@ test("#529 reconcile plumbing: a failed read-only merge pre-check (git merge-tre
   try {
     const tip = h.rev(BRANCH);
     const mainBefore = h.rev("main");
-    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, `if [ "$1" = "merge-tree" ]; then echo "merge-tree: simulated plumbing failure" >&2; exit 128; fi`);
+    const failLine = `if [ "$1" = "rebase" ] && [ "$2" = "--onto" ]; then exit 1; fi
+if [ "$1" = "merge-tree" ]; then echo "merge-tree: simulated plumbing failure" >&2; exit 128; fi`;
+    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, failLine);
     assert.equal(result.outcome, "refused");
     assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
@@ -1079,7 +1118,9 @@ test("#529 reconcile plumbing: a failed commit-tree refuses fail-closed — the 
   try {
     const tip = h.rev(BRANCH);
     const mainBefore = h.rev("main");
-    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, `if [ "$1" = "commit-tree" ]; then echo "commit-tree: simulated plumbing failure" >&2; exit 128; fi`);
+    const failLine = `if [ "$1" = "rebase" ] && [ "$2" = "--onto" ]; then exit 1; fi
+if [ "$1" = "commit-tree" ]; then echo "commit-tree: simulated plumbing failure" >&2; exit 128; fi`;
+    const { result, stderr } = runSyncInChildWithGitShim(h, syncedSuiteGate, failLine);
     assert.equal(result.outcome, "refused");
     assert.equal(result.kind, "plumbing", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
@@ -1176,13 +1217,33 @@ test("#529 reconcileFailedFf: an unexpected throw inside the gated reconcile ref
     const tip = h.rev(BRANCH);
     const mainBefore = h.rev("main");
     const gate = { gitVersion: "git version 2.39.5", installArgv: [42], testArgv: ["true"], timeoutSecs: 5 };
-    const { r, stderr } = await runSync(h, { suiteGate: gate });
-    assert.equal(r.outcome, "refused");
-    assert.equal(r.kind, "unknown", `stderr: ${stderr}`);
+    const failLine = `if [ "$1" = "rebase" ] && [ "$2" = "--onto" ]; then exit 1; fi`;
+    const { result, stderr } = runSyncInChildWithGitShim(h, gate, failLine);
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "unknown", `stderr: ${stderr}`);
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
-    assert.equal(h.rev(BRANCH), tip, "the staging branch survives");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives — the failed rebase never moved it");
     assert.match(stderr, /the gated reconcile merge failed unexpectedly/);
     assert.match(stderr, /the host branch was left untouched/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#605 an unexpected throw inside the gated rebase refuses as unknown — the host branch is left untouched, staging at its pre-rebase tip", async () => {
+  const h = movedMainFixture();
+  try {
+    const tip = h.rev(BRANCH);
+    const mainBefore = h.rev("main");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [42], testArgv: ["true"], timeoutSecs: 5 };
+    const { result, stderr } = runSyncInChildWithGitShim(h, gate, "");
+    assert.equal(result.outcome, "refused");
+    assert.equal(result.kind, "unknown", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch survives — the refusal came before the branch moved");
+    assert.match(stderr, /a publish gate over the rebased tree failed unexpectedly/);
+    assert.match(stderr, /the host branch was left untouched/);
+    assert.doesNotMatch(stderr, /AFK sync: .*falls back to the gated reconcile merge/, "a gate throw is a refusal, not a fallback — the divergence never lands untested");
   } finally {
     h.cleanup();
   }
@@ -1545,7 +1606,7 @@ test("#541 a whole-tree gate whose install cannot run refuses fail-closed — a 
   }
 });
 
-test("#541 the non-ff boundary tests the merged tree, and a fresh publishable head forces a rerun — a pass is never reused across tickets", async () => {
+test("#605/#541 the non-ff boundary tests the rebased tree, and a fresh publishable head forces a rerun — a pass is never reused across tickets", async () => {
   const h = fixture();
   try {
     const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
@@ -1565,15 +1626,15 @@ test("#541 the non-ff boundary tests the merged tree, and a fresh publishable he
     h.git(["commit", "-q", "-m", "human commit mid-run"]);
     const second = await runSync(h, { suiteGate: mkGate() });
     assert.equal(second.r.outcome, "synced", `stderr: ${second.stderr}`);
-    assert.equal(second.r.via, "reconcile", "main moved under the run — the boundary reconcile-merges");
+    assert.equal(second.r.via, "rebase", "main moved under the run — the boundary takes the gated rebase path");
     const marks = readFileSync(marksPath, "utf8").trim().split("\n");
     assert.equal(marks.length, 2, "the landing gate ran again — the recorded pass never covers a different ticket's tree");
-    const mergedTree = h.git(["rev-parse", "main^{tree}"]).stdout.trim();
-    assert.equal(marks[1], mergedTree, "the non-ff boundary tests the merged tree — main's tree after the reconcile merge is exactly that merge");
+    const rebasedTree = h.git(["rev-parse", "main^{tree}"]).stdout.trim();
+    assert.equal(marks[1], rebasedTree, "the non-ff boundary tests the rebased tree — main's tree after the fast-forward is exactly that rebased tree");
     const tip2Tree = h.git(["rev-parse", `${tip2}^{tree}`]).stdout.trim();
-    assert.notEqual(marks[1], tip2Tree, "the tested tree is the merged tree, not the staging tip's");
+    assert.notEqual(marks[1], tip2Tree, "the tested tree is the rebased tree, not the staging tip's");
     const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
-    assert.equal(rec.tree, mergedTree, "the record tracks the merged tree after the reconcile landing");
+    assert.equal(rec.tree, rebasedTree, "the record tracks the rebased tree after the rebase landing");
   } finally {
     h.cleanup();
   }
@@ -1649,6 +1710,134 @@ function commitPendingTicket(h, n, file = null) {
   h.git(["checkout", "-q", "main"]);
   return tip;
 }
+
+test("#605 lost race after a clean rebase: exactly one rebase attempt, the boundary falls back and the gated reconcile merge lands it — the gate runs at most twice", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`], timeoutSecs: 5 };
+    const cnt = join(h.dir, ".ff-count.txt");
+    const failLine = `if [ "$1" = "merge" ] && [ "$2" = "--ff-only" ]; then n=$(cat ${JSON.stringify(cnt)} 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > ${JSON.stringify(cnt)}; if [ "$n" = "1" ]; then echo "fatal: Not possible to fast-forward, aborting." >&2; exit 128; fi; echo "simulated lost race" >&2; exit 1; fi`;
+    const { result, stderr } = runSyncInChildWithGitShim(h, gate, failLine);
+    assert.equal(result.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(result.via, "reconcile", "the lost race falls back to the gated reconcile merge");
+    assert.match(stderr, /could not fast-forward/);
+    assert.match(stderr, /falls back to the gated reconcile merge/);
+    const parents = h.git(["rev-list", "--parents", "-1", "main"]).stdout.trim().split(/\s+/);
+    assert.equal(parents.length, 3, "the fallback lands a true merge commit");
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.ok(marks.length >= 1 && marks.length <= 2, `the whole-tree gate judged the publishable tree at most twice: ${marks.length}`);
+    assert.equal(marks[marks.length - 1], h.git(["rev-parse", "main^{tree}"]).stdout.trim(), "the last judged tree is the landed tree");
+    assert.equal(h.rev(BRANCH), null, "the branch is deleted after the fallback lands");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#605 the deep gate runs on the crossing publish through the rebase path — the rebased tree is what the deep test judges", async () => {
+  const h = fixture();
+  try {
+    for (const n of [201, 202, 203, 204]) commitLandedTicket(h, n);
+    commitPendingTicket(h, 205);
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const marksPath = join(h.dir, ".sandcastle", "deep-marks.txt");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: greenDeepGate(marksPath) });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.via, "rebase");
+    const marks = readFileSync(marksPath, "utf8").trim().split("\n");
+    assert.equal(marks.length, 1, `the deep gate ran exactly once for this landing: ${stderr}`);
+    const landedTree = h.git(["rev-parse", "main^{tree}"]).stdout.trim();
+    assert.equal(marks[0], landedTree, "the deep gate tests the publishable tree — the rebased tree on the rebase path");
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-deep-pass.json"), "utf8"));
+    assert.equal(rec.tree, landedTree, "the deep pass records the rebased tree");
+    assert.equal(rec.head, mainBefore, "the deep pass records the frozen main tip it was tested against");
+    assert.equal(existsDeep(h, "deepRequired"), false, "the pass clears the deepRequired marker");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#605 a red deep gate refuses the rebase landing fail-closed — the staging branch stays at its pre-rebase tip", async () => {
+  const h = fixture();
+  try {
+    for (const n of [201, 202, 203, 204]) commitLandedTicket(h, n);
+    const tip = commitPendingTicket(h, 205);
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const gate = { argv: ["false"], minTickets: 5, timeoutSecs: 5 };
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, deepGate: gate });
+    assert.equal(r.outcome, "refused");
+    assert.equal(r.kind, "deep", `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), mainBefore, "nothing landed");
+    assert.equal(h.rev(BRANCH), tip, "the refused rebase leaves the branch at its pre-rebase tip");
+    assert.equal(existsDeep(h, "deepRequired"), true, "the marker stands — the requirement survives the refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#605 pass reuse keys on the tree oid: a stale tip with the same tree authorizes the rebase landing, a different tree never does", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn("shared.txt");
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const base = h.git(["merge-base", "main", BRANCH]).stdout.trim();
+    const wt = join(h.dir, "tmp", "rebase-probe");
+    h.git(["worktree", "add", "--detach", wt, tip]);
+    h.git(["-C", wt, "rebase", "--onto", mainBefore, base]);
+    const rebasedTip = h.git(["-C", wt, "rev-parse", "HEAD"]).stdout.trim();
+    const rebasedTree = h.git(["-C", wt, "rev-parse", "HEAD^{tree}"]).stdout.trim();
+    h.git(["worktree", "remove", "--force", wt]);
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`], timeoutSecs: 5 };
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), JSON.stringify({ tip: "f".repeat(40), head: mainBefore, tree: rebasedTree, testedAt: "2026-01-01T00:00:00.000Z" }));
+    const first = await runSync(h, { suiteGate: gate });
+    assert.equal(first.r.outcome, "synced", `stderr: ${first.stderr}`);
+    assert.equal(first.r.via, "rebase");
+    assert.match(first.stderr, /record keys on the tree oid/, "the reuse line names the key the record carries");
+    assert.ok(!existsSync(marksPath), "the gate never re-ran — the recorded tree is exactly the rebased tree");
+    assert.equal(h.rev("main"), rebasedTip, "main fast-forwarded to the rebased tip");
+    assert.equal(first.r.rebaseFrom, tip, "the mapping still names the pre-rebase tip — reuse never hides the rewrite");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#605 a stale pass with a different tree forces a rerun on the rebase path — a rewritten tree can never inherit a stale pass", async () => {
+  const h = fixture();
+  try {
+    const tip = h.commitOn("shared.txt");
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    const mainBefore = h.rev("main");
+    const stagingTree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
+    const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
+    const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`], timeoutSecs: 5 };
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), JSON.stringify({ tip: "f".repeat(40), head: mainBefore, tree: stagingTree, testedAt: "2026-01-01T00:00:00.000Z" }));
+    const { r, stderr } = await runSync(h, { suiteGate: gate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.via, "rebase");
+    assert.equal(readFileSync(marksPath, "utf8").trim().split("\n").length, 1, "the gate re-ran — the recorded tree is the pre-rebase tree, not the rebased one");
+    assert.equal(readFileSync(marksPath, "utf8").trim().split("\n")[0], h.git(["rev-parse", "main^{tree}"]).stdout.trim(), "the rerun judged the rebased tree");
+  } finally {
+    h.cleanup();
+  }
+});
 
 const greenDeepGate = (marksPath) => ({
   argv: ["bash", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`],
@@ -1947,7 +2136,8 @@ test("#586 the reconcile merge refused before it starts by an untracked collisio
     assert.match(stderr, /untracked working tree files would be overwritten/, "git's real output reaches the guide, not a swallow");
     assert.match(r.detail, /untracked working tree files would be overwritten/);
     assert.equal(h.rev("main"), mainBefore, "main is untouched — the merge never started");
-    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+    assert.notEqual(h.rev(BRANCH), tip, "the gated rebase moved the branch before the merge refused — the rebased tip survives for inspection");
+    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the surviving branch points at the rebased tip — built on main's frozen tip");
     assert.notEqual(h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status, 0, "no merge is left in progress");
   } finally {
     h.cleanup();
@@ -1971,7 +2161,8 @@ test("#586 the reconcile merge refused before it starts by a dirty tracked file:
     assert.match(stderr, /Your local changes to the following files would be overwritten/, "git's real output reaches the guide, not a swallow");
     assert.match(r.detail, /Your local changes to the following files would be overwritten/);
     assert.equal(h.rev("main"), mainBefore, "main is untouched — the merge never started");
-    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+    assert.notEqual(h.rev(BRANCH), tip, "the gated rebase moved the branch before the merge refused — the rebased tip survives for inspection");
+    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the surviving branch points at the rebased tip — built on main's frozen tip");
     assert.notEqual(h.git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).status, 0, "no merge is left in progress");
   } finally {
     h.cleanup();
@@ -2000,7 +2191,8 @@ test("#586 a held index.lock refuses the reconcile merge, git's real output nami
       assert.match(stderr, /WARNING: MERGE_HEAD survived the abort/, "a merge that started is reported as started, with the by-hand warning");
     }
     assert.equal(h.rev("main"), mainBefore, "nothing landed");
-    assert.equal(h.rev(BRANCH), tip, "the staging branch survives the refusal");
+    assert.notEqual(h.rev(BRANCH), tip, "the branch -f is not blocked by the held lock — the rebased tip survives for inspection");
+    assert.equal(h.rev(`${h.rev(BRANCH)}^`), mainBefore, "the surviving branch points at the rebased tip — built on main's frozen tip");
   } finally {
     h.cleanup();
   }

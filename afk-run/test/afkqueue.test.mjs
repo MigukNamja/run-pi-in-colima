@@ -400,14 +400,15 @@ test("#267 boundary: a clean non-ff reconcile-merges at the boundary itself — 
     assert.equal(r.exitCode, 0, err);
     assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
     assert.equal(prompts.length, 1, "only the ticket session ran — the boundary landed the clean non-ff itself");
-    assert.match(err, /gated non-ff reconcile merge/);
-    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the reconcile landing still closes the ticket");
-    assert.match(gh.closes[0].comment, /gated non-ff reconcile merge/);
-    assert.match(gh.closes[0].comment, /no agent session was spent/);
-    assert.equal(h.rev(BRANCH), null, "the staging branch is deleted after the reconcile lands");
+    assert.match(err, /rebased onto main's tip and landed by fast-forward/, "the boundary takes the gated rebase path (ADR-0014 §1's rebase amendment)");
+    assert.deepEqual(gh.closes.map((c) => c.number), [260], "the rebase landing still closes the ticket");
+    assert.match(gh.closes[0].comment, /gated rebase/);
+    assert.match(gh.closes[0].comment, /no agent session was spent/, "the rebase path also spends no agent session on the divergence");
+    assert.match(gh.closes[0].comment, /pre-rebase tip `[0-9a-f]{7,12}` → landed `[0-9a-f]{7,12}`/, "the close comment carries the pre-rebase tip → landed tip mapping");
+    assert.equal(h.rev(BRANCH), null, "the staging branch is deleted after the rebase lands");
     const subj = h.git(["log", "-1", "--format=%s", "main"]);
-    assert.match(subj, /^Reconcile afk\/staging into main: #260 the ticket work$/, "the human reconcile's subject shape");
-    assert.equal(h.git(["rev-list", "--parents", "-1", "main"]).trim().split(/\s+/).length, 3, "a true merge commit (two parents)");
+    assert.equal(subj, "#260: the ticket work", "the landing is the rewritten ticket commit itself — no reconcile commit is created");
+    assert.equal(h.git(["rev-list", "--parents", "-1", "main"]).split(/\s+/).length, 2, "history stays linear — a fast-forward, never a merge commit");
     const files = h.git(["ls-tree", "--name-only", "main"]);
     assert.match(files, /f-1\.txt/, "the staging side's file landed");
     assert.match(files, /f-2\.txt/, "main's own move survived");
@@ -900,8 +901,9 @@ test("#267 sweep: a merge-blocked bug whose recorded tip has landed closes at th
     assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "the startup reconcile landing and the fresh ticket's landing");
     assert.equal(prompts.length, 1, "no repair session — the startup reconcile landed the strand itself");
     assert.deepEqual(gh.closes.map((c) => c.number), [300, 260, 420], "the strand's ticket closes at the startup landing, the fresh one at its boundary; the bug closes at the exit sweep");
-    assert.match(gh.closes[2].comment, /recorded stranded tip/);
-    assert.match(gh.closes[2].comment, new RegExp(`Landed on main in ${h.rev("main").slice(0, 7)}`));
+    assert.match(gh.closes[2].comment, /rewritten tips are never ancestors/, "the rebase path rewrites the recorded tip — the sweep closes through the rebase repair cell");
+    assert.match(gh.closes[2].comment, /The merge-blocked bug closes/);
+    assert.match(gh.closes[2].comment, new RegExp(`Landed on main in ${h.rev("main").slice(0, 7)}`), "the sweep still names the landing sha from the ticket's history");
     assert.equal(gh.creates.length, 0, "nothing is stranded at the exit — no new bug");
   } finally {
     h.cleanup();
