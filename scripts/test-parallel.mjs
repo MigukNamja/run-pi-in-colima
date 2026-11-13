@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { startSuiteHeartbeat } from "../.github/scripts/suite-heartbeat.mjs";
 import { deadlineFlag, guardNodeOptions, NODE_OPTIONS_REPORTER_RE } from "../.github/scripts/suite-guard.mjs";
-import { denyChildEnv, denyPlan, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
+import { denyChildEnv, denyPlan, droppedKeysLine, unavailableLine, wrapArgv } from "../.github/scripts/egress-deny.mjs";
 
 let denyMemo = null;
 let denyAnnounced = false;
@@ -12,6 +12,8 @@ const suiteDenyPlan = () => {
   if (!denyAnnounced) {
     denyAnnounced = true;
     if (denyMemo.mode === "none") process.stderr.write(`${unavailableLine(denyMemo)}\n`);
+    const dropped = droppedKeysLine(denyMemo);
+    if (dropped) process.stderr.write(`${dropped}\n`);
   }
   return denyMemo;
 };

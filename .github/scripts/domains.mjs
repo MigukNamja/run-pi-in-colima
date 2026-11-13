@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_REPORTER_RE } from "./suite-guard.mjs";
 import { requiresState } from "./deps-satisfied.mjs";
-import { CANARY_STEP, canaryRefusalLine, denyChildEnv, planForTree, runCanary, unavailableLine, wrapCommandString } from "./egress-deny.mjs";
+import { CANARY_STEP, canaryRefusalLine, denyChildEnv, droppedKeysLine, planForTree, runCanary, unavailableLine, wrapCommandString } from "./egress-deny.mjs";
 
 let denyMemo = null;
 let denyAnnounced = false;
@@ -25,6 +25,8 @@ function suiteDenyPlan(root) {
   if (!denyAnnounced) {
     denyAnnounced = true;
     if (denyMemo.mode === "none") process.stderr.write(`${unavailableLine(denyMemo)}\n`);
+    const dropped = droppedKeysLine(denyMemo);
+    if (dropped) process.stderr.write(`${dropped}\n`);
   }
   return denyMemo;
 }

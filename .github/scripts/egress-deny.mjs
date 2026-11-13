@@ -11,6 +11,11 @@
  * closed). The docker rung mounts the tree at /home/agent/workspace so a
  * servedBy requires[] path (ADR-0049) resolves through the image's baked
  * tree exactly as it does in the sandbox, and tmpfs-shadows the local copy.
+ * The container's environment is built from scratch as an allowlist (#615):
+ * the pins (HOME, TMPDIR, the C.UTF-8 locale, the safe.directory triple, the
+ * marker, CI) plus the named forwards in FORWARDED_ENV, each carrying its
+ * reason as data — every other host key is dropped, and one bounded stderr
+ * line names what was dropped, by key only, once per wrapping driver.
  * Deny never wraps provisioning: npm ci and the mirror's deps step run
  * outside it by construction. Pin: test/noegress.test.mjs.
  */
@@ -213,31 +218,34 @@ export function bannerLine(plan) {
   return unavailableLine(plan);
 }
 
-const HOST_ONLY_ENV = new Set([
-  "HOME",
-  "TMPDIR",
-  "TMP",
-  "TEMP",
-  "_",
-  "PATH",
-  "PWD",
-  "OLDPWD",
-  "LANG",
-  "LANGUAGE",
-  "NODE_EXTRA_CA_CERTS",
-  "ESBUILD_BINARY_PATH",
-  "BASH_ENV",
-  "ENV",
-]);
-
-const HOST_ONLY_PREFIX = ["LC_", "GIT_"];
-
 const CONTAINER_LOCALE = "C.UTF-8";
 
-function hostOnlyKey(key) {
-  if (HOST_ONLY_ENV.has(key)) return true;
-  return HOST_ONLY_PREFIX.some((prefix) => key.startsWith(prefix));
-}
+const CONTAINER_PINS = [
+  ["HOME", "/tmp"],
+  ["TMPDIR", "/tmp"],
+  ["LANG", CONTAINER_LOCALE],
+  ["LC_ALL", CONTAINER_LOCALE],
+];
+
+const PINNED_KEYS = new Set([...CONTAINER_PINS.map(([key]) => key), "CI", MARKER_ENV]);
+
+export const FORWARDED_ENV = [
+  {
+    key: "NODE_OPTIONS",
+    because: "the suite guard's --require preload rides it; its path is inside the mounted trees, so the guard resolves inside the container (ADR-0053 §3)",
+  },
+  {
+    key: "VERIFY_LOG",
+    because: "the whole-tree gate hands the in-container verify run its TAP log path, which names a file under the mounted main tree",
+  },
+  {
+    key: "ESBUILD_BINARY_PATH",
+    because: "rewritten to the container platform's sibling and forwarded only when that sibling exists in the mounted tree, dropped otherwise",
+    rewrite: (value, plan) => containerBinaryPath(value, plan.containerPlatform),
+  },
+];
+
+const DROPPED_KEYS_NAMED = 12;
 
 function safeDirectoryFlags(plan) {
   const dirs = [...new Set([plan.root, plan.scriptsRoot, plan.extraMount, CONTAINER_ALIAS].filter(Boolean))];
@@ -257,31 +265,39 @@ export function containerBinaryPath(hostPath, platform, hostPlatform = `${proces
   return exists(candidate) ? candidate : null;
 }
 
-function containerEnvFlags(plan, env) {
-  const flags = [
-    "-e",
-    "HOME=/tmp",
-    "-e",
-    "TMPDIR=/tmp",
-    "-e",
-    `LANG=${CONTAINER_LOCALE}`,
-    "-e",
-    `LC_ALL=${CONTAINER_LOCALE}`,
-    ...safeDirectoryFlags(plan),
-    "-e",
-    `${MARKER_ENV}=docker`,
-    "-e",
-    "CI=true",
-  ];
-  const esbuild = containerBinaryPath(env?.ESBUILD_BINARY_PATH, plan.containerPlatform);
-  if (esbuild) flags.push("-e", `ESBUILD_BINARY_PATH=${esbuild}`);
-  for (const [key, value] of Object.entries(env ?? {})) {
-    if (!secretSafeKey(key)) continue;
-    if (hostOnlyKey(key) || key === MARKER_ENV || key === "CI") continue;
-    if (value === undefined || value === null) continue;
-    flags.push("-e", `${key}=${value}`);
+function forwardEntry(entry, env, plan) {
+  const value = env?.[entry.key];
+  if (value == null || !secretSafeKey(entry.key)) return null;
+  return entry.rewrite ? entry.rewrite(value, plan) : value;
+}
+
+function uncarriedKeys(env, carried) {
+  return Object.keys(env ?? {})
+    .filter((key) => env[key] != null && !carried.has(key))
+    .sort();
+}
+
+function containerEnv(plan, env) {
+  const flags = [];
+  for (const [key, value] of CONTAINER_PINS) flags.push("-e", `${key}=${value}`);
+  flags.push(...safeDirectoryFlags(plan), "-e", `${MARKER_ENV}=docker`, "-e", "CI=true");
+  const carried = new Set(PINNED_KEYS);
+  for (const entry of FORWARDED_ENV) {
+    const forwarded = forwardEntry(entry, env, plan);
+    if (forwarded == null) continue;
+    flags.push("-e", `${entry.key}=${forwarded}`);
+    carried.add(entry.key);
   }
-  return flags;
+  return { flags, dropped: uncarriedKeys(env, carried) };
+}
+
+export function droppedKeysLine(plan, env = process.env) {
+  if (plan.mode !== "docker") return null;
+  const dropped = containerEnv(plan, env).dropped;
+  if (dropped.length === 0) return null;
+  const named = dropped.slice(0, DROPPED_KEYS_NAMED);
+  const more = dropped.length - named.length;
+  return `egress-deny: dropped ${dropped.length} host-only keys: ${named.join(", ")}${more > 0 ? `, +${more} more` : ""}`;
 }
 
 function mountFlags(plan) {
@@ -312,7 +328,7 @@ function dockerArgv(plan, argv, env, name = plan.containerName) {
     `${uid}:${gid}`,
     "--name",
     name,
-    ...containerEnvFlags(plan, env),
+    ...containerEnv(plan, env).flags,
     ...mountFlags(plan),
     "-w",
     plan.workdir,
@@ -439,6 +455,8 @@ function execMain(argv) {
   const usesDocker = plan.mode === "docker";
   if (usesDocker) reaperOk(deps);
   process.stderr.write(`${bannerLine(plan)}\n`);
+  const dropped = droppedKeysLine(plan);
+  if (dropped) process.stderr.write(`${dropped}\n`);
   execCanaryStop(plan, argv, deps);
   const wrapped = wrapArgv(argv, plan, process.env);
   const child = spawn(wrapped[0], wrapped.slice(1), { stdio: "inherit", detached: true });
