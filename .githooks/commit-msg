@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -u
+
+[ "${PI_CODING_AGENT+x}" = x ] || exit 0
+
+MSG_FILE="${1:-}"
+[ -n "$MSG_FILE" ] && [ -f "$MSG_FILE" ] || exit 0
+
+SUBJECT="$(head -n 1 "$MSG_FILE")"
+[ -n "$SUBJECT" ] || exit 0
+
+case "$SUBJECT" in
+  Merge\ *|Revert\ \"*|fixup!\ *|squash!\ *) exit 0 ;;
+esac
+
+[[ "$SUBJECT" =~ ^(#[0-9]+|[0-9]+)([[:space:],]+(#[0-9]+|[0-9]+))*: ]] || exit 0
+PREFIX="${BASH_REMATCH[0]}"
+[[ "$PREFIX" =~ (^|[^#0-9])[0-9] ]] || exit 0
+
+{
+  echo "commit-msg: commit blocked — the subject names a ticket without the '#'."
+  echo "  subject: $SUBJECT"
+  echo "  rule: a ticket's commits carry #<n>: <what changed>"
+  echo "  escapes: rewrite the subject to carry the '#', or use --no-verify for a deliberately manual commit"
+} >&2
+exit 1
