@@ -140,6 +140,7 @@ const FROZEN_TERMS = [
   "plain-language framing",
   "platform package",
   "probe differential (#602)",
+  "probe-red repair run (#627)",
   "provider key name",
   "provider-key refusal (proxy-mode forward sweep, #334)",
   "push-straggler check (#260)",

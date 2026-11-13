@@ -1797,7 +1797,6 @@ test("#605 pass reuse keys on the tree oid: a stale tip with the same tree autho
     const wt = join(h.dir, "tmp", "rebase-probe");
     h.git(["worktree", "add", "--detach", wt, tip]);
     h.git(["-C", wt, "rebase", "--onto", mainBefore, base]);
-    const rebasedTip = h.git(["-C", wt, "rev-parse", "HEAD"]).stdout.trim();
     const rebasedTree = h.git(["-C", wt, "rev-parse", "HEAD^{tree}"]).stdout.trim();
     h.git(["worktree", "remove", "--force", wt]);
     const marksPath = join(h.dir, ".sandcastle", "gate-marks.txt");
@@ -1809,7 +1808,9 @@ test("#605 pass reuse keys on the tree oid: a stale tip with the same tree autho
     assert.equal(first.r.via, "rebase");
     assert.match(first.stderr, /record keys on the tree oid/, "the reuse line names the key the record carries");
     assert.ok(!existsSync(marksPath), "the gate never re-ran — the recorded tree is exactly the rebased tree");
-    assert.equal(h.rev("main"), rebasedTip, "main fast-forwarded to the rebased tip");
+    assert.equal(h.git(["rev-parse", "main^{tree}"]).stdout.trim(), rebasedTree, "main holds exactly the rebased tree — a rebase mints a fresh commit (its committer timestamp is the wall clock), so the tree, never the oid, is the identity the reuse claim carries");
+    assert.equal(h.git(["rev-parse", "main^"]).stdout.trim(), mainBefore, "main fast-forwarded onto one new commit on the old tip — no merge commit");
+    assert.notEqual(h.rev("main"), tip, "the staging tip was never landed as-is");
     assert.equal(first.r.rebaseFrom, tip, "the mapping still names the pre-rebase tip — reuse never hides the rewrite");
   } finally {
     h.cleanup();

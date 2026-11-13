@@ -29,6 +29,8 @@ const CANNOT_RUN_LINE = /the step cannot run here:[ \t]*(install .*)$/;
 const CONTAINER_CANARY_STEP = "canary";
 const MAIN_RED_TAG = "afk:main-red";
 const MAIN_RED_LABEL = "ready-for-agent";
+const PROBE_RED_TAG = "afk:probe-red";
+const PROBE_RED_LABEL = "ready-for-agent";
 const PROBE_RECORD = "container-probe.json";
 const PROBE_ARTIFACT = "probe.md";
 const PROBE_WAIVER_FILE = "probe-waivers.json";
@@ -715,10 +717,32 @@ async function baselinePhase({ root, baselineGate, ghFn, turn, state, summary, n
   return { baseline, stopped: false };
 }
 
-async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, stop }) {
-  let probe = null;
+async function repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop }) {
+  state.probeRepairUsed = true;
+  const repair = await runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe });
+  if (!repair.ok) return { stopped: true, exit: stop(repair.stopReason, 1) };
+  night.probeRepair = { firstVerdict: probe.record?.verdict ?? "red", firstFailure: probeRedSummary(probe.record), issueNumber: repair.issueNumber };
+  errOut.write(`AFK queue: the probe-red repair landed via the boundary — the container probe runs once more on the repaired tree; its verdict is the launch's claim about the container.\n`);
+  let again = null;
   try {
-    probe = await runContainerProbe({
+    again = await runProbe();
+  } catch (e) {
+    errOut.write(`AFK queue: the re-probe after the repair crashed (${e?.message ?? e}) — the container is unchecked on the repaired tree, so no ticket session starts.\n`);
+    return { stopped: true, exit: stop("container probe crashed on the re-probe after the probe-red repair — no ticket session starts", 1) };
+  }
+  night.probe = phaseFacts(again);
+  night.probeRecord = again?.record ?? null;
+  if (!again.refusal) return { probe: again, stopped: false };
+  state.lastRefusal = again.refusal;
+  return {
+    stopped: true,
+    exit: stop(`container probe still red after the probe-red repair landed (issue #${repair.issueNumber}) — no ticket session starts on a container the repair did not fix`, 1),
+  };
+}
+
+async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, stop }) {
+  const runProbe = () =>
+    runContainerProbe({
       root,
       sandbox,
       hooks,
@@ -729,19 +753,21 @@ async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, basel
       errOut,
       outboxDir,
     });
-    night.probe = phaseFacts(probe);
-    night.probeRecord = probe?.record ?? null;
-    if (probe.refusal) {
-      state.lastRefusal = probe.refusal;
-      return { stopped: true, exit: stop(probe.stopReason, 1) };
-    }
+  let probe = null;
+  try {
+    probe = await runProbe();
   } catch (e) {
     errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
     state.lastRefusal = { kind: "unknown", detail: `container probe phase crashed: ${e?.message ?? e}` };
     night.probe = { crashed: String(e?.message ?? e) };
     return { stopped: true, exit: stop("container probe crashed — no ticket session starts", 1) };
   }
-  return { probe, stopped: false };
+  night.probe = phaseFacts(probe);
+  night.probeRecord = probe?.record ?? null;
+  if (!probe.refusal) return { probe, stopped: false };
+  state.lastRefusal = probe.refusal;
+  if (!probeRepairable(probe, state)) return { stopped: true, exit: stop(probe.stopReason, 1) };
+  return await repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
 }
 
 async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
@@ -870,6 +896,7 @@ function loopState(startedAt) {
     pendingAbsorb: false,
     absorbUsed: false,
     repairExtraUsed: false,
+    probeRepairUsed: false,
     repairPending: false,
     repairBugNumber: null,
     boundaryVia: null,
@@ -1346,6 +1373,12 @@ function collectWaivers(probeRecord, candidateRecord) {
   return rows;
 }
 
+function probeRepairText(night) {
+  const r = night.probeRepair;
+  if (!r) return "";
+  return ` — after a probe-red repair (first verdict ${r.firstVerdict}: ${r.firstFailure}; repair issue #${r.issueNumber}, the re-probe on the repaired tree is the verdict above)`;
+}
+
 function nightReport({ night, stopReason, summary, strandCount, refusalKind, now }) {
   const L = [];
   L.push("# AFK night report");
@@ -1366,7 +1399,7 @@ function nightReport({ night, stopReason, summary, strandCount, refusalKind, now
   L.push("## Phases");
   L.push("");
   L.push(`- P0 host baseline: ${phaseVerdictText(night.baseline)}`);
-  L.push(`- P1 container probe: ${phaseVerdictText(night.probe)}`);
+  L.push(`- P1 container probe: ${phaseVerdictText(night.probe)}${probeRepairText(night)}`);
   L.push(`- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`);
   L.push(`- P2 sessions: ${p2PhaseText(night)}`);
   L.push(`- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`);
@@ -1847,32 +1880,26 @@ export function buildMainRedRepairPrompt({ issueNumber, evidence = [], recentCom
   ].join("\n");
 }
 
-async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errOut, out }) {
-  const record = baseline.record;
-  const evidence = mainRedEvidence(root, record);
-  let issueNumber = NaN;
+async function fileDedicatedRepairIssue({ gh, errOut, what, title, body, label, evidenceLine }) {
+  let created = null;
   try {
-    const created = await gh([
-      "issue", "create",
-      "--title", mainRedTitle(record),
-      "--body", mainRedIssueBody({ sha: record.sha, record, evidence }),
-      "--label", MAIN_RED_LABEL,
-    ]);
-    issueNumber = Number(String(created).match(/issues\/(\d+)/)?.[1]);
+    created = await gh(["issue", "create", "--title", title, "--body", body, "--label", label]);
   } catch (e) {
-    errOut.write(`AFK queue: the main-red repair issue could not be filed (${e?.message ?? e}) — no repair session runs without its own issue; the baseline record and captured log remain the evidence.\n`);
-    return { ok: false, stopReason: baseline.stopReason };
+    errOut.write(`AFK queue: the ${what} repair issue could not be filed (${e?.message ?? e}) — no repair session runs without its own issue; ${evidenceLine}.\n`);
+    return NaN;
   }
-  if (!Number.isFinite(issueNumber)) {
-    errOut.write("AFK queue: the main-red repair issue's number could not be read back — no repair session runs without its own issue; the baseline record and captured log remain the evidence.\n");
-    return { ok: false, stopReason: baseline.stopReason };
+  const number = Number(String(created).match(/issues\/(\d+)/)?.[1]);
+  if (!Number.isFinite(number)) {
+    errOut.write(`AFK queue: the ${what} repair issue's number could not be read back — no repair session runs without its own issue; ${evidenceLine}.\n`);
+    return NaN;
   }
-  errOut.write(`AFK queue: main is red (red-suite) — filed repair issue #${issueNumber} and buying the invocation's one repair run; the boundary's green run is tonight's evidence, no re-baseline runs.\n`);
-  state.tried.add(issueNumber);
+  return number;
+}
+
+async function runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what }) {
   const { outboxDir } = turn;
   rmSync(join(outboxDir, OUTBOX_FILE(issueNumber)), { force: true });
   clearSetupStatus(outboxDir);
-  const prompt = `${buildMainRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const { runResult, rejected } = await runSession({
     run: turn.run,
     agent: turn.agent,
@@ -1886,9 +1913,28 @@ async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errO
   await postAgentNote({ gh, outboxDir, number: issueNumber, errOut });
   const turnError = rejected ? null : await finalTurnError(turn.agent, root, runResult);
   if (rejected || turnError) {
-    errOut.write(`AFK queue: the main-red repair session ${rejected ? "was rejected" : `errored in its final turn (${turnError})`} — the boundary still judges what it committed.\n`);
+    errOut.write(`AFK queue: the ${what} repair session ${rejected ? "was rejected" : `errored in its final turn (${turnError})`} — the boundary still judges what it committed.\n`);
   }
-  const sync = await endOfRunSync({ ...turn.syncArgs, deleteOnSuccess: true });
+  return await endOfRunSync({ ...turn.syncArgs, deleteOnSuccess: true });
+}
+
+async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errOut, out }) {
+  const record = baseline.record;
+  const evidence = mainRedEvidence(root, record);
+  const issueNumber = await fileDedicatedRepairIssue({
+    gh,
+    errOut,
+    what: "main-red",
+    title: mainRedTitle(record),
+    body: mainRedIssueBody({ sha: record.sha, record, evidence }),
+    label: MAIN_RED_LABEL,
+    evidenceLine: "the baseline record and captured log remain the evidence",
+  });
+  if (!Number.isFinite(issueNumber)) return { ok: false, stopReason: baseline.stopReason };
+  errOut.write(`AFK queue: main is red (red-suite) — filed repair issue #${issueNumber} and buying the invocation's one repair run; the boundary's green run is tonight's evidence, no re-baseline runs.\n`);
+  state.tried.add(issueNumber);
+  const prompt = `${buildMainRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
+  const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "main-red" });
   if (sync.outcome === "synced") {
     if ((sync.commits ?? 1) > 0) summary.landed++;
     state.pendingAbsorb = false;
@@ -1910,6 +1956,148 @@ async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errO
       ? `main-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
       : "main-red repair produced nothing — the tree is still red; the evidence is on the repair issue",
   };
+}
+
+function probeRedFailingSteps(record) {
+  return (record?.failing ?? []).map((f) => f.step);
+}
+
+function probeRedTests(root, record) {
+  const log = Array.isArray(record?.logs) ? record.logs.at(-1) ?? null : null;
+  if (!log) return [];
+  try {
+    return parseBaselineOutput(readFileSync(join(root, log), "utf8")).failures ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function probeRedEvidence(root, record) {
+  const steps = probeRedFailingSteps(record);
+  const lines = [`- failing steps: ${steps.join(", ") || "suite"}`];
+  for (const d of (record?.differential ?? []).filter((x) => steps.includes(x.step))) {
+    lines.push(`- differential: \`${d.step}\` ran ${d.host} on the host and ${d.container} in the container — ${d.bucket}`);
+  }
+  const tests = probeRedTests(root, record);
+  if (tests.length) {
+    lines.push("- failing tests:");
+    for (const f of tests) lines.push(`    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`);
+  }
+  lines.push("- install lines are filtered out as capability: a step the container cannot run is an image gap, never a suite failure to chase in the tree");
+  return lines;
+}
+
+function probeRedTitle(record) {
+  const step = probeRedFailingSteps(record)[0];
+  return step ? `AFK container probe is red — ${step}` : "AFK container probe is red";
+}
+
+function probeRedIssueBody({ sha, record, evidence }) {
+  const baseline = record.baseline;
+  return [
+    `<!-- ${PROBE_RED_TAG} -->`,
+    "The launch's container probe is red: the same tree passed the host baseline green moments earlier, so this is the container's own verdict about the tree. Every invocation after this one re-probes before its first session, so a tree that stays red keeps stopping every night until it is fixed. This issue is that repair's own ticket (#627): the launcher's one probe-red repair run works from the evidence below, commits `probe-red: <what changed>` — never a `#<n>:` subject (closure derives from `#<n>:` prefixes, so a borrowed number would silently close a ticket the repair only patched) — and lands only through the boundary's whole-tree gate, judged by the same run as anything else. A green landing is followed by one more probe of the repaired tree, because the container verdict is the claim the repair exists for. A repair that does not go green lands nothing, and this issue stays open carrying the refusal.",
+    "",
+    `- probe: ${record.verdict} at ${String(sha).slice(0, 12)} (${record.durationSecs}s, bound ${record.boundSecs}s)`,
+    `- host baseline: ${baseline?.verdict ?? "unknown"}${Number.isFinite(baseline?.durationSecs) ? ` (${baseline.durationSecs}s)` : ""} — the container-only failure is a flake or a container-visible defect, not a tree only the host sees`,
+    ...evidence,
+    `- captured output: ${Array.isArray(record.logs) ? record.logs.at(-1) ?? "(none)" : "(none)"} (machine-local)`,
+    `- record: .sandcastle/${PROBE_RECORD} (machine-local)`,
+    `- artifact: .sandcastle/outbox/${PROBE_ARTIFACT}`,
+  ].join("\n");
+}
+
+function probeRedRefusalComment({ sync, probe }) {
+  const refused = sync.outcome === "refused";
+  const head = refused
+    ? `The probe-red repair did not go green: the boundary refused (${sync.kind ?? "unknown"}) — nothing was published and main is untouched.`
+    : "The probe-red repair produced nothing: the session committed no repair, nothing was published, and main is untouched — the container is still unchecked.";
+  return [
+    head,
+    "",
+    `- probe: ${probe.refusal.detail}`,
+    refused ? `- boundary refusal: ${sync.detail ?? sync.kind}` : null,
+    "",
+    "The repair lands only through the boundary's whole-tree gate; a repair that does not go green lands nothing. This issue stays open carrying the refusal (#627) — the next red probe files its own repair issue and buys its own repair run.",
+  ].filter((line) => line !== null).join("\n");
+}
+
+export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [] } = {}) {
+  const n = issueNumber ?? "?";
+  const log = recentCommits.length
+    ? recentCommits.map((c) => `- ${c.short} ${c.subject}`).join("\n")
+    : "- (none)";
+  return [
+    "## AFK probe-red repair session (generated by the launcher — one repair run per invocation)",
+    "",
+    `The launch's container probe is red on the tree it was about to work: the same tree passed the host baseline green, so the failure is the container's own verdict on this tree — a flake in a test, or something only the container's runtime shows. The launcher filed issue #${n} as this repair's own ticket. You get exactly one repair run this invocation: make the failing steps green, then end — the boundary re-runs the whole-tree gate and lands on green, and the container probe then runs once more on the repaired tree. A repair that does not go green lands nothing.`,
+    "",
+    "**The container probe's failing evidence (install lines filtered out as capability):**",
+    "",
+    ...evidence,
+    "",
+    "The captured transcript is machine-local host state this worktree may not carry; the evidence above is what the probe parsed from it.",
+    "",
+    "Your job:",
+    "",
+    "1. Reproduce the failing steps on this host (`npm test`, or the failing suites the evidence names). A test that passes here but fails in the container is the usual shape: a wall-clock assumption, a path that only exists on one platform, an ordering the host happens to give you. Fix the cause, not the symptom — a retry or a skip that hides the flake is not a repair.",
+    `2. Commit on the staging branch with the subject \`probe-red: <what changed>\` — NEVER a \`#<n>:\` subject: the boundary derives ticket closure from \`#<n>:\` prefixes, and a borrowed number would silently close a ticket this repair only patched.`,
+    `3. End the session. The boundary's whole-tree gate re-judges the tree and lands on green; a repair that does not go green lands nothing, and the refusal is attached to issue #${n}.`,
+    "",
+    `These instructions override the session contract below where they conflict: commit subjects read \`probe-red: <what changed>\`, never \`#<n>:\`; never comment on or close any issue — the launcher owns issue #${n} and posts the evidence; write your what-was-done note to \`/home/agent/outbox/${n}.md\` and the launcher posts it there; print no AFK▶/AFK⏸/AFK✘ markers — this session carries no ticket's banner.`,
+    "",
+    `**Recent afk/staging commits:**\n${log}`,
+  ].join("\n");
+}
+
+async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe }) {
+  const record = probe.record;
+  const evidence = probeRedEvidence(root, record);
+  const issueNumber = await fileDedicatedRepairIssue({
+    gh,
+    errOut,
+    what: "probe-red",
+    title: probeRedTitle(record),
+    body: probeRedIssueBody({ sha: record.sha, record, evidence }),
+    label: PROBE_RED_LABEL,
+    evidenceLine: `the probe record and its captured output remain the evidence (.sandcastle/${PROBE_RECORD}, .sandcastle/outbox/${PROBE_ARTIFACT})`,
+  });
+  if (!Number.isFinite(issueNumber)) return { ok: false, stopReason: probe.stopReason };
+  errOut.write(`AFK queue: the container probe is red (${probeRedFailingSteps(record).join(", ") || "suite"}) — filed repair issue #${issueNumber} and buying the invocation's one probe-red repair run; the container is re-probed once the repair lands.\n`);
+  if (record?.verdict === "red") state.tried.add(issueNumber);
+  const prompt = `${buildProbeRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
+  const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "probe-red" });
+  if (sync.outcome === "synced") {
+    if ((sync.commits ?? 1) > 0) summary.landed++;
+    state.pendingAbsorb = false;
+    state.lastRefusal = null;
+    return { ok: true, issueNumber };
+  }
+  summary.failed++;
+  try {
+    await gh(["issue", "comment", String(issueNumber), "--body", probeRedRefusalComment({ sync, probe })]);
+  } catch (e) {
+    errOut.write(`AFK queue: posting the probe-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the probe record and its captured output remain the evidence.\n`);
+  }
+  return {
+    ok: false,
+    issueNumber,
+    stopReason: sync.outcome === "refused"
+      ? `probe-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
+      : `probe-red repair produced nothing — the container is still red; the evidence is on issue #${issueNumber}`,
+  };
+}
+
+function probeRedSummary(record) {
+  const steps = probeRedFailingSteps(record);
+  return steps.length ? steps.join(", ") : "suite";
+}
+
+function probeRepairable(probe, state) {
+  const record = probe?.record;
+  if (state.probeRepairUsed) return false;
+  if (record?.verdict !== "red") return false;
+  return (record.failing ?? []).some((f) => f.outcome === "fail");
 }
 
 export function defaultProbeGate(env = process.env) {
@@ -2116,7 +2304,7 @@ function probeArtifact({ sha, record }) {
   return lines.join("\n");
 }
 
-function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried }) {
+function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record = null }) {
   const containerOnly = unwaivered.filter((f) => differential.find((d) => d.step === f.step)?.bucket === "container-only").map((f) => f.step);
   const detail =
     verdict === "red"
@@ -2130,6 +2318,7 @@ function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, 
       detail: `container probe ${verdict} at ${String(sha).slice(0, 12)}: ${detail} — captured output: ${attempts.at(-1)?.log ?? "(none)"}; record: .sandcastle/${PROBE_RECORD}; artifact: .sandcastle/outbox/${PROBE_ARTIFACT}`,
     },
     stopReason: `container probe ${verdict === "unknown" ? "unknown — treated as red" : "red"} — no ticket session starts until the repair path has run`,
+    record,
   };
 }
 
@@ -2225,7 +2414,7 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
     `${probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note: last?.note })}\n`,
   );
   if (verdict === "green" || verdict === "green-modulo-waivers") return { refusal: null, record };
-  return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried });
+  return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record });
 }
 
 export function selectLandingCandidate(root) {
@@ -2637,6 +2826,7 @@ export async function runQueue({
     baseline: null,
     probe: null,
     probeRecord: null,
+    probeRepair: null,
     candidate: null,
     candidateRecord: null,
     sessions: { ticket: 0, absorb: 0, repair: 0 },
@@ -2679,7 +2869,7 @@ export async function runQueue({
   if (baselineOutcome.stopped) return baselineOutcome.exit;
   const baseline = baselineOutcome.baseline;
 
-  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, stop });
+  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: ghFn, turn, stop });
   if (probeOutcome.stopped) return probeOutcome.exit;
   const probe = probeOutcome.probe;
 
