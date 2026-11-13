@@ -36,6 +36,8 @@ Six contracts. Four carry the four-section shape here (no folder, so no `## Inte
 
 The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (ADR-0025; design record `docs/specs/container-seam-contract.md`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
 
+Where both sandbox seams put the workspace matters to an agent reasoning about "the human's machine": the container mounts the host main tree at that target, so the tree a session commits in **is** the human's tree — one git dir, one HEAD. A step handed back as "run this on your Mac" is therefore usually already done where the agent stands, and "their tree is behind" is a claim about a tree the agent can read itself (AGENTS.md's handoff precondition).
+
 ### 1. Mac host → interactive sandbox container
 
 The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mts`, rendered from `tui-run/src/tui.mts.tpl`) that creates and owns the container, wraps the pi session in tmux, stages the mounts, gates the env and owns the graceful stop path — lives in the `tui-run/` folder (ADR-0030): its runner-half contract is [`tui-run/README.md`](../../tui-run/README.md); the full boundary's design record is `docs/specs/container-seam-contract.md` (the provisioning half — image build, baked payload, config/registry staging — is seam 6's); ADRs 0002, 0006, 0007, 0009, 0012, 0013, 0022.
@@ -44,7 +46,7 @@ The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mt
 
 #### What crosses the seam
 
-- **rw bind mount:** the host main tree (the run commits to `afk/staging` inside it — which is why host-tree hygiene exists).
+- **rw bind mount:** the host main tree (the run commits to `afk/staging` inside it — which is why host-tree hygiene exists, and why a commit the agent makes is already in the human's tree).
 - **rw outbox mount:** `.sandcastle/outbox/` → `/home/agent/outbox` (ADR-0002 amendment, #356): the agent's only outbound channel.
 - **env:** the store's forwards minus `TAILSCALE_AUTHKEY` (`main.mts` excludes it); `GH_TOKEN` is captured-then-deleted on the runner for the host-side `gh` subprocess (ADR-0002's #260/#337 order).
 - **the prompt:** the ticket body, labels and comments embedded in the generated session prompt; the queue state; the run-marker contract (`.sandcastle/prompt.md`).

@@ -4,11 +4,11 @@
 
 When work requires steps only the human can run, hand over a **script**:
 
-- Before blocking on the human, **consult the advisor** if it's really necessary. If possible, find another way other than blocking and waiting on the human.
+- Before blocking on the human, **consult the advisor**; if there is another way, take it rather than waiting.
 - State preconditions up front (directory, tools, credentials)
-- **Fingerprint the machine** — `uname -m`, `bash --version`, `node -v`, `command -v node`.
-- Create a bash shell script in .scratch/ give it to the human
-- Shell script output goes in a logfile in tmp/ so the agent can read the results after the human has executed
+- **Prove the step is theirs, then fingerprint both machines** — the workspace is the host tree mounted rw (one git dir), so a step "on their Mac" is often already done here: `git log -1` first, then `uname -m`, `bash --version`, `node -v`, `command -v node`.
+- Create a bash script in .scratch/ to hand over
+- Its output goes to a logfile in tmp/ the agent reads back
 - **Budget every handoff: ≤2 steps, ~1 minute of human time.** Longer procedures split into sequential handoffs (the next lands when the results come back) or become a `wizard` script. Completed steps are recorded on the ticket, never re-listed; the paste-back list is ≤6 items.
 
 ## An interactive session ends at merge
@@ -64,4 +64,4 @@ An AFK run may be in flight at any moment, so an interactive session must **not 
 
 ## Session logs
 
-Pi session transcripts (JSONL, one per run) land in `.sandcastle/pi-sessions/` — machine-local (gitignored), never committed. Read them for retrospectives or to reconstruct what a past session did; quote findings into ticket comments rather than referencing the files.
+Pi session transcripts (JSONL, one per run) land in `.sandcastle/pi-sessions/` — machine-local (gitignored), never committed. Read them to reconstruct a past session; quote findings into ticket comments rather than the files.
