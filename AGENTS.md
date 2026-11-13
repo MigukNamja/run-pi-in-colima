@@ -17,6 +17,7 @@ When work requires steps only the human can run, hand over a **script**:
 
 - **The brief is a handoff, not a farewell.** Produced with the `handoff` skill and posted as a ticket comment (durable, it survives this session) — it carries what landed (shas), what to run, and what "green" means, so the next session starts from evidence instead of this transcript.
 - **The next task belongs to the next session**, however small it looks from inside the context that merged.
+- **A verified branch is merged, not offered** — asking the human to approve the merge turns a finished ticket into a waiting room. Merge, then close the ticket (`#<n>:` subjects; `627:` never matches) and label its follow-ups.
 
 ## The advisor trigger counts failure density
 
