@@ -124,6 +124,7 @@ const FROZEN_TERMS = [
   "Lima user-mode network gateway",
   "llmproxy (per-run proxy sidecar)",
   "loopback translation",
+  "main-red repair run (#606)",
   "merge-blocked bug (#267)",
   "model reference",
   "model-traffic plane separation",

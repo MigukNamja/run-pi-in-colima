@@ -41,7 +41,7 @@ every session, so a multi-ticket invocation pays P3/P4 per ticket, exactly as it
 
 | Phase | End | When | What runs | Verdict and consequence | State |
 |---|---|---|---|---|---|
-| **P0 — launch preflight + host baseline** | host | once, before the container exists | `bin/afk.sh`'s preflight: docker + the credential-proxy store (the key gate's module), build-if-needed + the image smoke battery; then `startupGuard`'s git preflight + the single-flight lock; then **#601's host baseline** — `system-full`/`host-macos` at the host branch tip, before any session | the preflight refuses the launch — judges the host, not a diff (ADR-0044's scope boundary); the **baseline answers in four verdicts** — `green` / `red-suite` / `red-capability` / `unknown`, an `unknown` retried once — and any non-green stops the night before the first pick, with the record and captured output as evidence and the night still ending in a report | the preflight exists today; **the baseline is new — #601** |
+| **P0 — launch preflight + host baseline** | host | once, before the container exists | `bin/afk.sh`'s preflight: docker + the credential-proxy store (the key gate's module), build-if-needed + the image smoke battery; then `startupGuard`'s git preflight + the single-flight lock; then **#601's host baseline** — `system-full`/`host-macos` at the host branch tip, before any session | the preflight refuses the launch — judges the host, not a diff (ADR-0044's scope boundary); the **baseline answers in four verdicts** — `green` / `red-suite` / `red-capability` / `unknown`, an `unknown` retried once — and any non-green stops the night before the first pick, with the record and captured output as evidence and the night still ending in a report; **a `red-suite` baseline files the repair its own issue and buys the invocation's one repair run (#606)** — its landing is the boundary's green run, and no re-baseline runs that night | the preflight exists today; **the baseline is new — #601; the repair run is new — #606** |
 | **P1 — container probe** | container | once, after the sandbox exists, before the first session | **`system-full`** inside a throwaway probe container (`afk/probe-<stamp>-a<N>` from the judged tip, the sessions' setup hooks, torn down after the verdict) — the landing battery, whose `deps` step is the one provisioning definition; platform-qualified; container-only waivers read from `probe-waivers.json` | `green` / `green-modulo-waivers` / `red` / `unknown`; an `unknown` gets one retry and a second `unknown` is `red`; a `red` ends the invocation before the first session, with the captured output as evidence, the census-diffed **differential** (a container-only failure is reported container-only, never a ticket suite red), the record `.sandcastle/container-probe.json`, and one outbox artifact `.sandcastle/outbox/probe.md` carrying both platform-qualified verdicts and both durations | **landed — #602** |
 | **P2 — session verification** | container | per ticket, inside the session | the ladder, stated by the session contract (#603): rung 1 — the ticket's own tests (a change to a surface adds or updates its test — stated, not enforced: no gate or report line claims it); rung 2 — `npm run verify`, the change-scoped mirror: the touched domains' suites plus the always-run cross-domain contract group; gate — `npm run gate` after committing, with the shape-gate re-run duty (ADR-0042's session-contract layer). Whole-tree runs belong to the invocation, never the session | the session keeps committing fixes until green and records the verdict in the outbox note; the boundary re-judges everything at P3 | exists today (the session contract) |
 | **P3 — landing-candidate test** | host | per landing, before any ref moves | the boundary's gates over the **landing candidate** — the tree that would publish: the staging tip (fast-forward path), the rebased tree (rebase path), the materialized merged tree (reconcile path). Shape ⓪; whole-tree ⓪′/③ (**`system-full`**, never waived); deep ③′ at the ticket threshold | a red refuses the landing — refusal kinds `shape` / `suite` / `deep` into the merge-blocked machinery, nothing published | exists today (ADR-0042/0045/0046); this epic adds the rebased tree as one more candidate shape |
@@ -104,6 +104,22 @@ unchecked tree until the repair path has run. The classification is #570's, not 
 `red-suite` is session-repairable (`ready-for-agent`), `red-capability` and `unknown` are not
 (`ready-for-human`) — carried by the merge-blocked machinery when a strand exists, and by the
 record plus the baseline line when it does not.
+
+**The main-red repair run (#606)** — a `red-suite` baseline does not merely stop the night; the
+launcher files the repair its own dedicated issue (labeled per the failure area — `ready-for-agent`,
+per #570's suite routing; a `red-capability` baseline files nothing agent-actionable, it reports
+and stops) and buys exactly **one repair session per invocation**, before any pick. The session's
+prompt is the baseline's failing evidence — the failing domain, the failing steps, the failing
+tests with their reasons parsed from the captured transcript, and the install lines filtered out as
+capability (a step that cannot run here is a host tool gap, never a suite failure to chase) — and
+it pins the subject vocabulary: repair commits read `main-red: <what changed>`, never a `#<n>:`
+subject, because closure derives from `#<n>:` prefixes and a borrowed number would silently close a
+ticket the workaround only patched. The repair lands only through the boundary's whole-tree gate —
+the same whole-tree gate as anything else, judged by the same run; it may change main and is judged
+like any landing. No re-baseline runs tonight: the boundary's green run is the evidence, and the
+next night's P0 baseline re-judges the tree anyway (P3 then runs labelled diagnostic). A repair
+that does not go green lands nothing — no publish — and one comment on its own issue carries the
+refusal; the issue stays open as an ordinary ticket.
 
 **Waivers and the computed floor** — a waiver excuses one named step of the container probe, and
 carries three fields: the **reason** (what cannot run there, and why), the **ticket** (the issue

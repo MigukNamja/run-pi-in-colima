@@ -26,6 +26,8 @@ const BASELINE_STEP_HEADER = /^== ([a-z-]+)[ \t]*$/;
 const BASELINE_VERDICT_LINE = /^[ \t]*(PASS|FAIL|SKIP)[ \t]+(\S+)(?:[ \t]+—[ \t]*(.*))?[ \t]*$/;
 const BASELINE_CONTRACT_LINE = /^[ \t]*contract group:[ \t]*(PASS|FAIL)[ \t]+—/;
 const CANNOT_RUN_LINE = /the step cannot run here:[ \t]*(install .*)$/;
+const MAIN_RED_TAG = "afk:main-red";
+const MAIN_RED_LABEL = "ready-for-agent";
 const PROBE_RECORD = "container-probe.json";
 const PROBE_ARTIFACT = "probe.md";
 const PROBE_WAIVER_FILE = "probe-waivers.json";
@@ -1217,6 +1219,7 @@ export function parseBaselineOutput(output) {
   const census = {};
   const headers = new Set();
   const reds = [];
+  const failures = [];
   let current = null;
   let contractFailed = false;
   for (const raw of String(output ?? "").split("\n")) {
@@ -1237,13 +1240,14 @@ export function parseBaselineOutput(output) {
         census[name] = gap ? { outcome: "capability", install: gap[1].trim() } : { outcome: mark, install: null };
       } else if (mark === "fail" && !CANNOT_RUN_LINE.test(reason)) {
         reds.push(name);
+        failures.push({ name, reason: reason.trim() });
       }
       continue;
     }
     const contract = BASELINE_CONTRACT_LINE.exec(raw);
     if (contract && contract[1] === "FAIL") contractFailed = true;
   }
-  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed };
+  return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures };
 }
 
 function classifyBaselineAttempt({ status, timedOut, error, output }) {
@@ -1419,6 +1423,157 @@ async function runHostBaseline({ root, gate, gh, now, errOut }) {
     return { refusal: null, record };
   }
   return { ...baselineRefusal({ last, failing, sha, attempts, retried }), record };
+}
+
+function mainRedEvidence(root, record) {
+  const domain = record.failing?.domain ?? null;
+  const lines = [`- failing domain: ${domain ?? (record.failing?.step ?? "the suite step")}`];
+  const log = Array.isArray(record.logs) ? record.logs.at(-1) ?? null : null;
+  let parsed = null;
+  if (log) {
+    try {
+      parsed = parseBaselineOutput(readFileSync(join(root, log), "utf8"));
+    } catch {
+      parsed = null;
+    }
+  }
+  const failingSteps = Object.entries(parsed?.census ?? {})
+    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+    .map(([step]) => step);
+  if (failingSteps.length) lines.push(`- failing steps: ${failingSteps.join(", ")}`);
+  const tests = parsed?.failures ?? [];
+  if (tests.length) {
+    lines.push("- failing tests:");
+    for (const f of tests) lines.push(`    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`);
+  }
+  if (parsed?.contractFailed) lines.push("- the cross-domain contract group failed");
+  lines.push("- install lines are filtered out as capability: a step that cannot run here is a host tool gap, never a suite failure to chase");
+  return lines;
+}
+
+function mainRedTitle(record) {
+  const domain = record.failing?.domain;
+  return domain ? `AFK main is red — ${domain}` : "AFK main is red";
+}
+
+function mainRedIssueBody({ sha, record, evidence }) {
+  return [
+    `<!-- ${MAIN_RED_TAG} -->`,
+    "The launch's host baseline is red: `main` failed the whole-tree gate (`CI=true npm run verify -- --all --strict`) before any ticket session, and the night refuses to write on a red tree. This issue is that repair's own ticket (#606): the launcher's one repair run works from the evidence below, commits `main-red: <what changed>` — never a `#<n>:` subject (closure derives from `#<n>:` prefixes, so a borrowed number would silently close a ticket the workaround only patched) — and lands only through the boundary's whole-tree gate, judged by the same run as anything else. No re-baseline runs tonight: the boundary's green run is the evidence, and the next night's baseline re-judges the tree. A repair that does not go green lands nothing — no publish — and this issue stays open carrying the refusal.",
+    "",
+    `- baseline: ${record.verdict} at ${String(sha).slice(0, 12)} (${record.durationSecs}s)`,
+    ...evidence,
+    `- captured output: ${Array.isArray(record.logs) ? record.logs.at(-1) ?? "(none)" : "(none)"} (machine-local)`,
+    `- record: .sandcastle/${BASELINE_RECORD} (machine-local)`,
+  ].join("\n");
+}
+
+function mainRedRefusalComment({ sync, baseline }) {
+  const refused = sync.outcome === "refused";
+  const head = refused
+    ? `The main-red repair did not go green: the boundary refused (${sync.kind ?? "unknown"}) — nothing was published and main is untouched.`
+    : "The main-red repair produced nothing: the session committed no repair, nothing was published, and main is untouched — the tree is still red.";
+  return [
+    head,
+    "",
+    `- baseline: ${baseline.refusal.detail}`,
+    refused ? `- boundary refusal: ${sync.detail ?? sync.kind}` : null,
+    "",
+    "The repair lands only through the boundary's whole-tree gate; a repair that does not go green lands nothing. This issue stays open carrying the refusal (#606) — the next red-suite launch files its own repair issue and buys its own repair run.",
+  ].filter((line) => line !== null).join("\n");
+}
+
+export function buildMainRedRepairPrompt({ issueNumber, evidence = [], recentCommits = [], hostBranch = "main" } = {}) {
+  const n = issueNumber ?? "?";
+  const log = recentCommits.length
+    ? recentCommits.map((c) => `- ${c.short} ${c.subject}`).join("\n")
+    : "- (none)";
+  return [
+    "## AFK main-red repair session (generated by the launcher — one repair run per invocation)",
+    "",
+    `\`${hostBranch}\` is red: the launch's host baseline failed the whole-tree gate (\`CI=true npm run verify -- --all --strict\`) before any ticket session, and the night refuses to write on a red tree. The launcher filed issue #${n} as this repair's own ticket. You get exactly one repair run this invocation: repair the tree so the whole-tree gate goes green, then end — the boundary re-runs the gate and lands on green; a repair that does not go green lands nothing.`,
+    "",
+    "**The baseline's failing evidence (install lines filtered out as capability):**",
+    "",
+    ...evidence,
+    "",
+    "The captured transcript is machine-local host state this worktree may not carry; the evidence above is what the baseline parsed from it.",
+    "",
+    "Your job:",
+    "",
+    "1. Reproduce the failures in this worktree (`npm test`, or the failing suites the evidence names) and fix them — the smallest change that turns the whole tree green.",
+    `2. Commit on the staging branch with the subject \`main-red: <what changed>\` — NEVER a \`#<n>:\` subject: the boundary derives ticket closure from \`#<n>:\` prefixes, and a borrowed number would silently close a ticket this repair only patched.`,
+    `3. End the session. The boundary's whole-tree gate re-judges the tree and lands on green; a repair that does not go green lands nothing, and the refusal is attached to issue #${n}.`,
+    "",
+    `These instructions override the session contract below where they conflict: commit subjects read \`main-red: <what changed>\`, never \`#<n>:\`; never comment on or close any issue — the launcher owns issue #${n} and posts the evidence; write your what-was-done note to \`/home/agent/outbox/${n}.md\` and the launcher posts it there; print no AFK▶/AFK⏸/AFK✘ markers — this session carries no ticket's banner.`,
+    "",
+    `**Recent afk/staging commits:**\n${log}`,
+  ].join("\n");
+}
+
+async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errOut, out }) {
+  const record = baseline.record;
+  const evidence = mainRedEvidence(root, record);
+  let issueNumber = NaN;
+  try {
+    const created = await gh([
+      "issue", "create",
+      "--title", mainRedTitle(record),
+      "--body", mainRedIssueBody({ sha: record.sha, record, evidence }),
+      "--label", MAIN_RED_LABEL,
+    ]);
+    issueNumber = Number(String(created).match(/issues\/(\d+)/)?.[1]);
+  } catch (e) {
+    errOut.write(`AFK queue: the main-red repair issue could not be filed (${e?.message ?? e}) — no repair session runs without its own issue; the baseline record and captured log remain the evidence.\n`);
+    return { ok: false, stopReason: baseline.stopReason };
+  }
+  if (!Number.isFinite(issueNumber)) {
+    errOut.write("AFK queue: the main-red repair issue's number could not be read back — no repair session runs without its own issue; the baseline record and captured log remain the evidence.\n");
+    return { ok: false, stopReason: baseline.stopReason };
+  }
+  errOut.write(`AFK queue: main is red (red-suite) — filed repair issue #${issueNumber} and buying the invocation's one repair run; the boundary's green run is tonight's evidence, no re-baseline runs.\n`);
+  state.tried.add(issueNumber);
+  const { outboxDir } = turn;
+  rmSync(join(outboxDir, OUTBOX_FILE(issueNumber)), { force: true });
+  clearSetupStatus(outboxDir);
+  const prompt = `${buildMainRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
+  const { runResult, rejected } = await runSession({
+    run: turn.run,
+    agent: turn.agent,
+    sandbox: turn.sandbox,
+    maxIterations: turn.maxIterations,
+    env: turn.env,
+    prompt,
+    hooks: turn.hooks,
+  });
+  out.write(`${setupStatusLine(outboxDir)}\n`);
+  await postAgentNote({ gh, outboxDir, number: issueNumber, errOut });
+  const turnError = rejected ? null : await finalTurnError(turn.agent, root, runResult);
+  if (rejected || turnError) {
+    errOut.write(`AFK queue: the main-red repair session ${rejected ? "was rejected" : `errored in its final turn (${turnError})`} — the boundary still judges what it committed.\n`);
+  }
+  const sync = await endOfRunSync({ ...turn.syncArgs, deleteOnSuccess: true });
+  if (sync.outcome === "synced") {
+    if ((sync.commits ?? 1) > 0) summary.landed++;
+    state.pendingAbsorb = false;
+    state.lastRefusal = null;
+    errOut.write(`AFK queue: the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds (no re-baseline).\n`);
+    return { ok: true, issueNumber };
+  }
+  summary.failed++;
+  if (sync.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  try {
+    await gh(["issue", "comment", String(issueNumber), "--body", mainRedRefusalComment({ sync, baseline })]);
+  } catch (e) {
+    errOut.write(`AFK queue: posting the main-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the refusal record and the baseline log remain the evidence.\n`);
+  }
+  return {
+    ok: false,
+    issueNumber,
+    stopReason: sync.outcome === "refused"
+      ? `main-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
+      : "main-red repair produced nothing — the tree is still red; the evidence is on the repair issue",
+  };
 }
 
 export function defaultProbeGate(env = process.env) {
@@ -2161,12 +2316,20 @@ export async function runQueue({
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
 
+  const promptTemplate = templateBody(root, promptFileFallback);
+  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep };
+
   let baseline = null;
   try {
     baseline = await runHostBaseline({ root, gate: baselineGate ?? defaultBaselineGate(process.env), gh: ghFn, now, errOut });
     if (baseline.refusal) {
       state.lastRefusal = baseline.refusal;
-      return stop(baseline.stopReason, 1);
+      if (baseline.record?.verdict === "red-suite" && !baseline.record?.note) {
+        const repair = await runMainRedRepair({ root, gh: ghFn, turn, baseline, state, summary, errOut, out });
+        if (!repair.ok) return stop(repair.stopReason, 1);
+      } else {
+        return stop(baseline.stopReason, 1);
+      }
     }
   } catch (e) {
     errOut.write(`AFK queue: the host baseline phase crashed (${e?.message ?? e}) — the tree is unchecked, so the night stops rather than writing on it.\n`);
@@ -2221,10 +2384,6 @@ export async function runQueue({
     state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
     return stop("landing candidate crashed — no ticket session starts", 1);
   }
-
-  const promptTemplate = templateBody(root, promptFileFallback);
-
-  const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep };
 
   try {
     while (true) {

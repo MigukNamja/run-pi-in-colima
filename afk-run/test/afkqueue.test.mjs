@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   buildAbsorbPrompt,
+  buildMainRedRepairPrompt,
   buildRepairPrompt,
   buildTicketPrompt,
   CANDIDATE_BUDGET_CAP,
@@ -2273,19 +2274,106 @@ test("#601 the host baseline runs before the first pick: one line, a record with
   }
 });
 
-test("#601 a red-suite baseline stops the night before any ticket session, names the failing domain, and hands the strand to the repair path as ready-for-agent", async () => {
+test("#606 a red-suite baseline files one repair issue and buys exactly one repair run; the repair landing green continues the night", async () => {
   const h = fixture();
   try {
-    h.commitStaging("#7: stranded work");
-    const gh = fakeGh();
-    let ran = false;
+    const gh = fakeGh({ issues: [{ number: 186, title: "the ticket work", body: "the body" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        writeNote(h, 400, "what the repair did");
+        h.commitStaging("main-red: fix the suite");
+      },
+      () => h.commitStaging("#186: the ticket work"),
+    ], prompts);
     const { r, err } = await runQ(h, {
       gh,
-      suiteGate: redGate,
-      run: async () => {
-        ran = true;
-        return { iterations: [] };
+      run,
+      baselineGate: {
+        argv: ["sh", "-c", "printf '== suite\\n   FAIL suite\\n   FAIL vito/back-end — cmd exited 1 (verdict null)\\n'; exit 1"],
+        timeoutSecs: 5,
+        targetSecs: 300,
       },
+    });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 2, skipped: 0, absorbed: 0, failed: 0 }, "the repair run and the ticket session both landed");
+    assert.equal(baselineLines(err).length, 1, "no re-baseline tonight — the boundary's green run is the evidence");
+    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: vito\/back-end/);
+    assert.match(err, /filed repair issue #400 and buying the invocation's one repair run/);
+    assert.match(err, /the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds \(no re-baseline\)/);
+    assert.match(err, /==> AFK probe:/, "the night proceeds past the container probe");
+    assert.equal(gh.creates.length, 1, "exactly one repair issue is filed");
+    const create = gh.creates[0];
+    assert.equal(create.title, "AFK main is red — vito/back-end");
+    assert.deepEqual(create.labels, ["ready-for-agent"], "the repair issue is agent-actionable (#570's suite routing)");
+    assert.match(create.body, /afk:main-red/);
+    assert.match(create.body, /- baseline: red-suite at [0-9a-f]{12} \(\d+s\)/);
+    assert.match(create.body, /- failing domain: vito\/back-end/);
+    assert.match(create.body, /- failing tests:/);
+    assert.match(create.body, /- vito\/back-end — cmd exited 1 \(verdict null\)/);
+    assert.match(create.body, /install lines are filtered out as capability/);
+    assert.match(create.body, /never a `#<n>:` subject/);
+    assert.match(create.body, /\.sandcastle\/host-baseline\.json/);
+    assert.equal(prompts.length, 2, "one repair session, then the ticket session");
+    assert.match(prompts[0], /AFK main-red repair session/);
+    assert.match(prompts[0], /issue #400 as this repair's own ticket/);
+    assert.match(prompts[0], /- failing domain: vito\/back-end/);
+    assert.match(prompts[0], /- vito\/back-end — cmd exited 1 \(verdict null\)/);
+    assert.match(prompts[0], /`main-red: <what changed>`/);
+    assert.match(prompts[0], /NEVER a `#<n>:` subject/);
+    assert.match(prompts[0], /\/home\/agent\/outbox\/400\.md/);
+    assert.match(prompts[0], /print no AFK▶\/AFK⏸\/AFK✘ markers/);
+    assert.match(prompts[1], /# AFK run/, "the second session is an ordinary ticket session");
+    assert.match(prompts[1], /#186/);
+    assert.deepEqual(gh.comments, [{ number: 400, body: "what the repair did" }], "the repair session's outbox note posts to its own issue");
+    const subjects = h.git(["log", "--format=%s", "main"]).split("\n");
+    assert.deepEqual(subjects.slice(0, 2), ["#186: the ticket work", "main-red: fix the suite"], "the repair landed through the boundary like anything else");
+    assert.deepEqual(gh.closes.map((c) => c.number), [186], "the repair issue is never closed by the landing — its commits carry no #<n>: prefix");
+    assert.ok(!gh.calls.some((c) => c[0] === "issue" && c[1] === "close" && c[2] === "400"));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#606 the repair prompt is the baseline's failing evidence with install lines filtered out, and pins the main-red subject vocabulary", () => {
+  const prompt = buildMainRedRepairPrompt({
+    issueNumber: 401,
+    evidence: [
+      "- failing domain: vito/back-end",
+      "- failing steps: secrets",
+      "- failing tests:",
+      "    - vito/back-end — cmd exited 1 (verdict null)",
+      "- install lines are filtered out as capability: a step that cannot run here is a host tool gap, never a suite failure to chase",
+    ],
+    recentCommits: [{ short: "abc1234", subject: "#7: stranded work" }],
+  });
+  assert.match(prompt, /one repair run per invocation/);
+  assert.match(prompt, /issue #401 as this repair's own ticket/);
+  assert.match(prompt, /- failing domain: vito\/back-end/);
+  assert.match(prompt, /- failing steps: secrets/);
+  assert.match(prompt, /- vito\/back-end — cmd exited 1 \(verdict null\)/);
+  assert.match(prompt, /install lines are filtered out as capability/);
+  assert.match(prompt, /`main-red: <what changed>`/);
+  assert.match(prompt, /NEVER a `#<n>:` subject.*borrowed number would silently close a ticket/);
+  assert.match(prompt, /\/home\/agent\/outbox\/401\.md/);
+  assert.match(prompt, /never comment on or close any issue/);
+  assert.match(prompt, /print no AFK▶\/AFK⏸\/AFK✘ markers/);
+  assert.match(prompt, /- abc1234 #7: stranded work/, "the recent afk\/staging commits ride the prompt");
+  const bare = buildMainRedRepairPrompt({ issueNumber: 402 });
+  assert.match(bare, /- \(none\)/, "an empty strand renders as none");
+});
+
+test("#606 a repair that does not go green lands nothing: no publish, one refusal comment on its own issue, the night stops", async () => {
+  const h = fixture();
+  try {
+    const before = h.rev("main");
+    const gh = fakeGh();
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("main-red: attempt the fix")], prompts);
+    const { r, out, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      run,
       baselineGate: {
         argv: ["sh", "-c", "printf '== suite\\n   FAIL suite\\n   FAIL vito/back-end — cmd exited 1 (verdict null)\\n'; exit 1"],
         timeoutSecs: 5,
@@ -2293,22 +2381,28 @@ test("#601 a red-suite baseline stops the night before any ticket session, names
       },
     });
     assert.equal(r.exitCode, 1);
-    assert.equal(r.stopReason, "host baseline red-suite — no ticket session starts until the repair path has run");
-    assert.equal(ran, false, "red means no ticket session starts");
+    assert.equal(r.stopReason, "main-red repair refused (suite) — nothing published; the refusal is on issue #400");
+    assert.match(out, /landed 0 · skipped 0 · absorbed 0 · failed 1 · stranded 1 · bug #401 filed · stop: main-red repair refused/);
+    assert.equal(h.rev("main"), before, "main is untouched — a refused repair lands nothing");
+    assert.equal(prompts.length, 1, "no ticket session starts — the only session is the repair run");
+    assert.match(prompts[0], /AFK main-red repair session/);
+    assert.doesNotMatch(err, /==> AFK probe:/, "the night stops before the container probe");
     assert.equal(baselineLines(err).length, 1);
-    assert.match(err, /==> AFK baseline: [0-9a-f]{12} · red-suite · \d+s · failed: vito\/back-end/);
     const rec = baselineRecordOf(h);
     assert.equal(rec.verdict, "red-suite");
     assert.deepEqual(rec.failing, { step: "suite", domain: "vito/back-end", install: null });
     assert.deepEqual(rec.census, { suite: { outcome: "fail", install: null } });
     assert.equal(rec.logs.length, 1, "a red baseline keeps its captured log");
-    assert.ok(existsSync(join(h.dir, rec.logs[0])), "the named captured log exists on disk");
-    const create = gh.creates[0];
-    assert.ok(create, "the strand survives the refused startup sync, and the red baseline files the merge-blocked bug");
-    assert.match(create.title, / — suite$/);
-    assert.deepEqual(create.labels, ["ready-for-agent"], "a red-suite baseline reuses #570's classification: suite is session-repairable");
-    assert.match(create.body, /host baseline red-suite .*failed: vito\/back-end/, "the bug carries the baseline's detail");
-    assert.match(create.body, /\.sandcastle\/host-baseline\.json/, "the bug names the record");
+    assert.equal(gh.creates.length, 2, "the repair issue and the exit funnel's merge-blocked bug for the stranded fix");
+    assert.equal(gh.creates[0].title, "AFK main is red — vito/back-end");
+    assert.deepEqual(gh.creates[0].labels, ["ready-for-agent"]);
+    assert.deepEqual(gh.creates[1].labels, ["ready-for-agent"], "the stranded fix is a suite-classified strand (#570's routing)");
+    assert.equal(gh.comments.length, 1, "exactly one comment, on the repair issue");
+    assert.equal(gh.comments[0].number, 400);
+    assert.match(gh.comments[0].body, /The main-red repair did not go green: the boundary refused \(suite\) — nothing was published and main is untouched\./);
+    assert.match(gh.comments[0].body, /- baseline: host baseline red-suite at [0-9a-f]{12}/);
+    assert.match(gh.comments[0].body, /#606/);
+    assert.ok(existsSync(join(h.dir, rec.logs[0])), "the baseline's captured log survives as evidence");
   } finally {
     h.cleanup();
   }
@@ -2345,6 +2439,7 @@ test("#601 a host missing a tool is red-capability with the install line — nev
     assert.ok(create);
     assert.match(create.title, / — capability$/);
     assert.deepEqual(create.labels, ["ready-for-human"], "a host tool gap is not session-repairable (#570's routing)");
+    assert.equal(gh.creates.length, 1, "a red-capability baseline files nothing agent-actionable — no repair issue, no repair run");
   } finally {
     h.cleanup();
   }
@@ -2515,6 +2610,7 @@ test("#601 a misconfigured baseline gate fails closed as red-suite, and a crashe
     assert.equal(r.exitCode, 1);
     assert.equal(r.stopReason, "host baseline red-suite — no ticket session starts until the repair path has run");
     assert.equal(ran, false);
+    assert.equal(gh.creates.length, 0, "a misconfigured baseline gate buys no repair run — there is no failing evidence to work from");
     assert.equal(baselineRecordOf(h).note, "misconfigured baseline gate");
   } finally {
     h.cleanup();
