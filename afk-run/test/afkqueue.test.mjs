@@ -8,6 +8,8 @@ import {
   buildAbsorbPrompt,
   buildRepairPrompt,
   buildTicketPrompt,
+  CANDIDATE_BUDGET_CAP,
+  candidateDifferential,
   defaultBaselineGate,
   defaultProbeGate,
   landedIssueNumbers,
@@ -18,6 +20,7 @@ import {
   probeHostWaiverRefusals,
   probeVerdict,
   runQueue,
+  selectLandingCandidate,
   stagingStranded,
 } from "../src/afkqueue.mjs";
 import { mergeBlockedLabel, STAGING_BRANCH } from "../src/afksync.mjs";
@@ -2881,4 +2884,382 @@ test("#602 the default probe gate is the whole-tree gate's executor form bounded
   assert.equal(tuned.timeoutSecs, 2400);
   const bad = defaultProbeGate({ AFK_PROBE_TIMEOUT_SECS: "gibberish" });
   assert.equal(bad.timeoutSecs, 1800, "an unparsable bound falls back");
+});
+
+const candidateRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "landing-candidate.json"), "utf8"));
+const candidateArtifactOf = (h) => readFileSync(join(h.dir, ".sandcastle", "outbox", "candidate.md"), "utf8");
+const candidateLines = (err) => err.match(/^==> AFK candidate: .*$/gm) ?? [];
+
+const onceRedShapeGate = {
+  argv: ["bash", "-c", "if [ -f .sandcastle/logs/shape-flag ]; then exit 0; else mkdir -p .sandcastle/logs && touch .sandcastle/logs/shape-flag && echo 'CRITICAL src/hotspot.mjs:12 fn_ccn CCN 25 (was 20)' >&2; exit 1; fi"],
+  timeoutSecs: 5,
+};
+
+const censusHostGate = (h) => ({
+  gitVersion: "git version 2.39.5",
+  bashVersion: "4.4",
+  installArgv: [],
+  testArgv: ["bash", "-c", `echo executed >> "${h.dir}/.sandcastle/logs/suite-count"; printf '${PROBE_GREEN_OUTPUT.replace(/\n/g, "\\n")}\\n'`],
+  timeoutSecs: 5,
+});
+
+const routedCensusSandbox = (probeText, candidateText) => async (opts) => ({
+  exec: async (command, { onLine } = {}) => {
+    const text = opts.branch.startsWith("afk/candidate-") ? candidateText : probeText;
+    if (onLine) for (const line of text.split("\n")) onLine(line);
+    return { stdout: "", stderr: "", exitCode: text.includes("FAIL") ? 1 : 0 };
+  },
+  close: async () => ({}),
+});
+
+test("#604 candidateDifferential names the domain buckets over the two candidate censuses", () => {
+  const d = candidateDifferential(
+    { deps: { outcome: "pass" }, suite: { outcome: "fail" }, secrets: { outcome: "capability" }, health: { outcome: "pass" } },
+    { deps: { outcome: "pass" }, suite: { outcome: "pass" }, secrets: { outcome: "capability" }, workflows: { outcome: "fail" } },
+  );
+  assert.deepEqual(d.map((x) => `${x.step}:${x.bucket}`), [
+    "deps:pass-both", "health:host-not-run", "secrets:both", "suite:container-only", "workflows:host-only",
+  ]);
+  assert.deepEqual(candidateDifferential({ deps: { outcome: "pass" } }, null), [
+    { step: "deps", container: "pass", host: "not-run", bucket: "host-not-run" },
+  ], "a step the host never produced a verdict for is not a failure — it is missing evidence");
+  assert.deepEqual(candidateDifferential(null, null), []);
+});
+
+test("#604 selectLandingCandidate: the staging tip verbatim when main hasn't moved, a same-tree strand is no candidate, and a conflicting rebase skips with the named why", () => {
+  const h = fixture();
+  try {
+    assert.equal(selectLandingCandidate(h.dir).candidate, null);
+    assert.match(selectLandingCandidate(h.dir).why, /afk\/staging does not exist/);
+
+    h.commitStaging("#7: work");
+    const direct = selectLandingCandidate(h.dir);
+    assert.equal(direct.why, null);
+    assert.equal(direct.candidate.rebased, false, "main hasn't moved — the staging tip itself is the candidate");
+    assert.equal(direct.candidate.sha, h.rev(BRANCH));
+    assert.equal(direct.candidate.tree, h.rev(`${h.rev(BRANCH)}^{tree}`));
+    assert.equal(direct.candidate.mainTip, h.rev("main"));
+    assert.equal(direct.candidate.mergeBase, h.rev("main"));
+    h.git(["checkout", "-q", BRANCH]);
+    h.git(["rm", "-q", "f-1.txt"]);
+    h.git(["rm", "-q", "--cached", ".gitignore"]);
+    h.git(["commit", "-q", "-m", "#7: reverted to main's tree"]);
+    h.git(["checkout", "-q", "main"]);
+    const sameTree = selectLandingCandidate(h.dir);
+    assert.equal(sameTree.candidate, null);
+    assert.match(sameTree.why, /same tree — nothing to pre-verify/, "a strand whose tip holds main's tree is nothing to pre-verify");
+
+    h.commitMain("#9: main moved on");
+    h.commitFixed(BRANCH, "the strand edits the shared file", "strand\n");
+    h.commitFixed("main", "main edits the shared file", "main\n");
+    const conflict = selectLandingCandidate(h.dir);
+    assert.equal(conflict.candidate, null);
+    assert.match(conflict.why, /conflicts/, "a conflicting rebase skips the phase — never a merge fight to force a candidate");
+  } finally { h.cleanup(); }
+});
+
+test("#604 the landing candidate runs container-first, then the boundary's own whole-tree gate; one record names the tree and both verdicts and both durations, and the boundary reuses the recorded pass", async () => {
+  const h = fixture();
+  try {
+    mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
+    const stagingTip = h.commitStaging("#7: stranded work");
+    const stagingTree = h.rev(`${stagingTip}^{tree}`);
+    const mainTip = h.rev("main");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    const prompts = [];
+    const sandboxes = [];
+    const suiteExecutions = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: async (opts) => {
+        sandboxes.push({ branch: opts.branch, baseBranch: opts.baseBranch });
+        return routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT)(opts);
+      },
+      run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
+    });
+    suiteExecutions.push(...readFileSync(join(h.dir, ".sandcastle", "logs", "suite-count"), "utf8").trim().split("\n"));
+    assert.equal(r.exitCode, 0, "a green candidate lets the night proceed");
+
+    assert.equal(candidateLines(err).length, 1, "exactly one candidate line");
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host green · \d+s\+\d+s · diagnostic$/m);
+
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.mode, "diagnostic", "the candidate run predicts, never authorizes");
+    assert.equal(rec.candidate.sha, stagingTip);
+    assert.equal(rec.candidate.tree, stagingTree);
+    assert.equal(rec.candidate.stagingTip, stagingTip);
+    assert.equal(rec.candidate.mainTip, mainTip);
+    assert.equal(rec.candidate.rebased, false);
+    assert.deepEqual(rec.verdicts, { container: "green", host: "green" });
+    assert.ok(Number.isFinite(rec.durations.containerSecs) && rec.durations.containerSecs >= 0, "the record carries the container run's duration");
+    assert.ok(Number.isFinite(rec.durations.hostSecs) && rec.durations.hostSecs >= 0, "the record carries the host run's duration");
+    assert.equal(rec.budget.used, 2, "one container execution + one host execution");
+    assert.equal(rec.budget.cap, CANDIDATE_BUDGET_CAP);
+    assert.deepEqual(rec.failing, []);
+    assert.deepEqual(rec.preExisting, []);
+    assert.equal(rec.container.attempts.length, 1);
+    assert.match(rec.container.attempts[0].log, /candidate/);
+    assert.equal(rec.host.reused, false);
+    assert.equal(rec.host.census.suite.outcome, "pass");
+
+    const candidateCalls = sandboxes.filter((s) => s.branch.startsWith("afk/candidate-"));
+    assert.equal(candidateCalls.length, 1, "one candidate container");
+    assert.equal(candidateCalls[0].baseBranch, stagingTip, "the candidate container starts from the candidate sha");
+    assert.equal(sandboxes.filter((s) => s.branch.startsWith("afk/probe-")).length, 1);
+
+    assert.equal(suiteExecutions.length, 1, `the landing reuses the candidate's recorded pass instead of re-running the whole-tree gate (got ${suiteExecutions.length})`);
+    const pass = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
+    assert.equal(pass.tip, stagingTip);
+    assert.equal(pass.head, mainTip);
+    assert.equal(pass.tree, stagingTree, "the recorded pass names the exact tree it tested");
+    assert.match(pass.testedAt, /T/);
+
+    const artifact = candidateArtifactOf(h);
+    assert.match(artifact, /mode: `diagnostic` — the candidate run predicts, never authorizes/);
+    assert.match(artifact, /candidate tree: `[0-9a-f]{40}` — the afk\/staging tip verbatim \(main has not moved: merge base [0-9a-f]+ is main's tip\)/);
+    assert.match(artifact, /container run \(system-full @container-linux\): `green` in \d+s — 1 attempt/);
+    assert.match(artifact, /host run \(system-full @host-macos\): `green` — fresh run of the boundary's own whole-tree executor in \d+s/);
+    assert.match(artifact, /whole-tree executions: 2 of 3 budgeted for the night/);
+    assert.match(artifact, /launch baseline: `green@host-macos`/);
+    assert.match(artifact, /launch probe: `green@container-linux`/);
+    assert.match(artifact, /repair pending at run time: yes/);
+    assert.match(artifact, /\| deps \| pass \| pass \| pass-both \|/);
+    assert.match(artifact, /\| suite \| pass \| pass \| pass-both \|/);
+
+    assert.equal(prompts.length, 1, "the absorb session runs after the green candidate");
+    assert.ok(gh.closes.some((c) => c.number === 7), "the strand lands at the absorb session's boundary and the ticket closes");
+  } finally { h.cleanup(); }
+});
+
+test("#604 a container-only candidate failure is red: the cheap failure pre-empts the host run and the refusal names the domain", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: regressed work");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    let ran = false;
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT),
+      run: async () => { ran = true; return { iterations: [] }; },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false, "no session starts on a red candidate");
+
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container red · host not-run · \d+s\+0s · diagnostic · failed: suite \(container-only\)$/m);
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.verdicts.container, "red");
+    assert.equal(rec.verdicts.host, "not-run");
+    assert.ok(rec.host.why.includes("pre-empts"), "the record says why the host run did not happen");
+    assert.equal(rec.budget.used, 1, "the container red costs one execution; the host run is not spent");
+    assert.deepEqual(rec.failing, [{ step: "suite", bucket: "container-only", container: "fail", host: "not-run" }]);
+    assert.deepEqual(rec.preExisting, []);
+
+    const create = gh.creates[0];
+    assert.ok(create, "the merge-blocked bug is filed");
+    assert.deepEqual(create.labels, ["ready-for-agent"], "a candidate suite red is session-repairable");
+    assert.match(create.body, /landing candidate red/, "the bug names the candidate's evidence");
+    assert.match(create.body, /suite \(container-only\)/);
+
+    const artifact = candidateArtifactOf(h);
+    assert.match(artifact, /new failures \(absent from the launch baseline and probe\): suite \(container-only\)/);
+    assert.match(artifact, /host run \(system-full @host-macos\): `not-run`/);
+  } finally { h.cleanup(); }
+});
+
+test("#604 a host-side candidate failure is red: the boundary's own executor refuses and the night stops before any session", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    let ran = false;
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: { gitVersion: "git version 2.39.5", bashVersion: "4.4", installArgv: [], testArgv: ["false"], timeoutSecs: 5 },
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT),
+      run: async () => { ran = true; return { iterations: [] }; },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host red · \d+s\+\d+s · diagnostic · failed: suite \(host-only\)$/m);
+    const rec = candidateRecordOf(h);
+    assert.deepEqual(rec.verdicts, { container: "green", host: "red" });
+    assert.equal(rec.budget.used, 2);
+    assert.equal(rec.host.refusal.kind, "suite", "the host refusal is the boundary's own executor form");
+    assert.equal(rec.host.census, null, "a refused host run records no census — the differential reads host not-run");
+    assert.deepEqual(rec.failing, [{ step: "suite", bucket: "host-only", container: "not-run", host: "fail" }]);
+    const create = gh.creates[0];
+    assert.ok(create);
+    assert.match(create.body, /landing candidate red/);
+  } finally { h.cleanup(); }
+});
+
+test("#604 a recorded pass with unchanged keys is reused: the host run costs 0 executions and the record says so", async () => {
+  const h = fixture();
+  try {
+    const stagingTip = h.commitStaging("#7: stranded work");
+    const stagingTree = h.rev(`${stagingTip}^{tree}`);
+    const mainTip = h.rev("main");
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), `${JSON.stringify({ tip: stagingTip, head: mainTip, tree: stagingTree, testedAt: "2026-01-01T00:00:00.000Z" }, null, 2)}\n`);
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    const suiteExecutions = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT),
+      run: async () => ({ iterations: [{ sessionId: "s1" }] }),
+    });
+    assert.equal(r.exitCode, 0);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host green · \d+s\+0s · diagnostic · host pass reused$/m);
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.host.reused, true);
+    assert.equal(rec.host.durationSecs, 0);
+    assert.equal(rec.host.census.suite.outcome, "pass", "the reuse stands in for a host census over the container's step set");
+    assert.equal(rec.budget.used, 1, "the reused pass costs no whole-tree execution");
+    assert.deepEqual(rec.failing, []);
+    assert.equal(suiteExecutions.length, 0, "the whole-tree gate never ran — both the candidate and the landing reused the recorded pass");
+    assert.equal(existsSync(join(h.dir, ".sandcastle", "logs", "suite-count")), false, "the gate's counter file was never created");
+    assert.match(candidateArtifactOf(h), /reused, 0 executions/);
+  } finally { h.cleanup(); }
+});
+
+test("#604 the budget bounds the night at three whole-tree executions: two unknown container attempts still leave the host run, and the explicit container-unverified line stands in place of a green", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    const prompts = [];
+    const branches = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: async (opts) => {
+        branches.push(opts.branch);
+        if (opts.branch.startsWith("afk/probe-")) return routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT)(opts);
+        throw new Error("docker: the exec died");
+      },
+      run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
+    });
+    assert.equal(r.exitCode, 0, "an unknown container does not stop the night — the host's authority stands");
+    assert.equal(branches.filter((b) => b.startsWith("afk/candidate-")).length, 2, "the unknown container retried exactly once");
+    assert.match(err, /could not produce a verdict \(unknown: the candidate sandbox could not start: docker: the exec died\) — retrying once/);
+    assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container unknown · host green · \d+s\+\d+s · diagnostic · container unverified$/m);
+    const rec = candidateRecordOf(h);
+    assert.deepEqual(rec.verdicts, { container: "unknown", host: "green" });
+    assert.equal(rec.container.attempts.length, 2);
+    assert.equal(rec.budget.used, CANDIDATE_BUDGET_CAP, "two container attempts + the host run = the whole night's budget");
+    assert.equal(rec.budget.cap, 3);
+    assert.deepEqual(rec.budget.skipped, []);
+    assert.match(candidateArtifactOf(h), /container unverified — the container run produced no verdict/);
+    assert.equal(prompts.length, 1, "the absorb session still runs — the repair owns the strand");
+    assert.ok(gh.closes.some((c) => c.number === 7), "the strand still lands on the host's authority");
+  } finally { h.cleanup(); }
+});
+
+test("#604 no candidate: the phase skips with a named why, the record says so, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const prompts = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT),
+      run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
+    });
+    assert.equal(r.exitCode, 0);
+    assert.equal(candidateLines(err).length, 0, "a skipped candidate prints no candidate line");
+    assert.match(err, /AFK queue: no landing candidate — afk\/staging does not exist; the launch phases already judged the tree the sessions share\./);
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.skipped.why, "afk/staging does not exist");
+    assert.equal(rec.candidate, null);
+    assert.equal(rec.mode, "diagnostic");
+    assert.ok(rec.baseline && rec.probe, "the skip record still points at the launch phases' records");
+    assert.match(candidateArtifactOf(h), /no candidate ran — afk\/staging does not exist/);
+    assert.equal(prompts.length, 1, "the ticket session ran");
+  } finally { h.cleanup(); }
+});
+
+test("#604 main moved: the candidate is staging rebased onto main's frozen tip in a throwaway worktree — the branch never moves", async () => {
+  const h = fixture();
+  try {
+    mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
+    const stagingTip = h.commitStaging("#7: stranded work");
+    const stagingTree = h.rev(`${stagingTip}^{tree}`);
+    const mainTip = h.commitMain("#9: main moved on");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    const sandboxes = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: async (opts) => {
+        sandboxes.push({ branch: opts.branch, baseBranch: opts.baseBranch });
+        return routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT)(opts);
+      },
+      run: async () => ({ iterations: [{ sessionId: "s1" }] }),
+    });
+    assert.equal(r.exitCode, 0);
+    const branchAfter = h.rev(BRANCH);
+    assert.ok(branchAfter === null || branchAfter === stagingTip, "the candidate rebase never moves afk/staging (the boundary's own landing deletes it after the merge)");
+    assert.match(err, /^==> AFK candidate: /m);
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.candidate.rebased, true);
+    assert.equal(rec.candidate.stagingTip, stagingTip);
+    assert.equal(rec.candidate.mainTip, mainTip);
+    assert.notEqual(rec.candidate.tree, stagingTree, "the candidate tree is the rebased tree, not the staging tip's");
+    assert.equal(h.rev(`${rec.candidate.sha}^`), mainTip, "the candidate sits directly on main's frozen tip");
+    const candidateCall = sandboxes.find((s) => s.branch.startsWith("afk/candidate-"));
+    assert.equal(candidateCall.baseBranch, rec.candidate.sha, "the candidate container runs the rebased tree");
+    assert.match(candidateArtifactOf(h), /rebased onto main's tip/);
+  } finally { h.cleanup(); }
+});
+
+test("#604 a failure the launch phases already own is pre-existing: the candidate records it and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
+    h.commitStaging("#7: stranded work");
+    writeFileSync(join(h.dir, "probe-waivers.json"), `${JSON.stringify({ waivers: [{ step: "suite", reason: "the container cannot run the suite yet", ticket: 999, expiry: "2999-12-31" }] }, null, 2)}\n`);
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    const prompts = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_RED_OUTPUT, PROBE_RED_OUTPUT),
+      run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
+    });
+    assert.equal(r.exitCode, 0, "a pre-existing failure is never addressed by the candidate loop");
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.verdicts.container, "green-modulo-waivers", "the same waiver the launch probe consumed covers the candidate's run");
+    assert.deepEqual(rec.waivers.consumed.map((w) => w.step), ["suite"]);
+    assert.equal(rec.waivers.available, 1);
+    assert.deepEqual(rec.waivers.consumed.map((w) => w.step), ["suite"]);
+    assert.deepEqual(rec.preExisting, [{ step: "suite", bucket: "container-only" }]);
+    assert.deepEqual(rec.failing, []);
+    assert.equal(rec.budget.used, 2, "the waived container failure does not pre-empt the host run");
+    assert.deepEqual(rec.verdicts, { container: "green-modulo-waivers", host: "green" });
+    assert.equal(rec.host.census.suite.outcome, "pass");
+    assert.equal(prompts.length, 1);
+    assert.match(candidateArtifactOf(h), /pre-existing failures \(already failed in the launch baseline\/probe — the launch's waivers own them; not addressed here\)/);
+    assert.match(candidateArtifactOf(h), /`suite` \(container-only\)/);
+  } finally { h.cleanup(); }
 });

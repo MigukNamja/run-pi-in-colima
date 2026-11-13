@@ -134,6 +134,26 @@ landing's floor by construction, minus named waivers.
 | 13 | A red baseline stops ticket sessions but never refuses the launch: the night still ends with a report. | The baseline's job is to keep the night from writing on an unchecked tree, not to hide the night: the record, the one baseline line and (when a strand exists) the merge-blocked bug are the report, and the decision they ask for belongs to the human the labels name. (#601) |
 | 14 | The baseline's 5-minute target reports and never refuses; two consecutive overruns open one issue. | The target is a cost budget, not a correctness gate — a slow-but-green host is still verified per landing. Counting keeps the cost visible (a nightly launch end that takes half an hour is a debt), and one issue per pair keeps it from becoming noise. (#601) |
 
+## The landing-candidate pre-verification (#604)
+
+The P3 boundary gates above run per landing, during the loop. #604 adds the launch-end counterpart:
+once per invocation, after a green P0 baseline and a green P1 probe and before the first pick,
+`runLandingCandidate` pre-verifies the whole tree the night's first landing would publish — the
+**landing candidate** (decision 9's tree, at the launch end). The candidate is the staging tip when
+main hasn't moved; when main has moved it is staging rebased onto main's frozen tip (decision 10's
+rebase), computed on a detached HEAD in a throwaway worktree — the phase never moves a ref, and a
+conflict skips it, named, leaving the merge to the boundary's reconcile path (decision 11). Both
+ends run the landing form over the candidate, container first (cheap failures surface first): the
+container run reuses the probe gate and sandbox provider; the host run is the boundary's own
+executor (`runCandidateHostGate`), which reuses `.sandcastle/last-suite-pass.json` when the tested
+tree and both tips are unchanged and records the pass on green — so the boundary's own gate reuses
+the evidence, only for that exact tree. The night is bounded to 3 whole-tree executions (a
+container red pre-empts the host run), and only failures absent from the P0/P1 censuses are
+addressed — pre-existing failures ride the record, the launch's waivers own them. Every verdict is
+labelled `diagnostic`: the candidate run predicts, never authorizes — the boundary's own pass stays
+the authority — and a `container unverified` verdict (the P1 `unknown` shape at the candidate) is
+recorded, never read as green.
+
 ## What lands with the wiring, and what cites this
 
 This file and [ADR-0052](../adr/0052-the-launchers-verification-shape.md) land the design only: no

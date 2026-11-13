@@ -357,7 +357,9 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "==> AFK baseline: 1abe75a12345 · green · 213s\n" +
     "==> AFK baseline: 1abe75a12345 · red-suite · 240s · failed: vito/back-end\n" +
     "==> AFK probe: 1abe75a12345 · green · 412s\n" +
-    "==> AFK probe: 1abe75a12345 · red · 88s · failed: suite\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
+    "==> AFK probe: 1abe75a12345 · red · 88s · failed: suite\n" +
+    "==> AFK candidate: 1abe75a12345 · container green · host green · 88s+240s · diagnostic\n" +
+    "==> AFK candidate: 1abe75a12345 · container red · host not-run · 12s+0s · diagnostic · failed: suite (container-only)\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n";
   assert.equal(decorateConsole(input),
     "▶ ISSUE #186 : the console shows four signals\n" +
@@ -372,7 +374,9 @@ test("#263 console mode admits exactly the four signals' producer renders (both 
     "==> AFK baseline: 1abe75a12345 · green · 213s\n" +
     "==> AFK baseline: 1abe75a12345 · red-suite · 240s · failed: vito/back-end\n" +
     "==> AFK probe: 1abe75a12345 · green · 412s\n" +
-    "==> AFK probe: 1abe75a12345 · red · 88s · failed: suite\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
+    "==> AFK probe: 1abe75a12345 · red · 88s · failed: suite\n" +
+    "==> AFK candidate: 1abe75a12345 · container green · host green · 88s+240s · diagnostic\n" +
+    "==> AFK candidate: 1abe75a12345 · container red · host not-run · 12s+0s · diagnostic · failed: suite (container-only)\n" +    "AFK guard: final model turn errored (boom) — exiting 1 after the sync (see #17/#18).\n" +
     "AFK run rejected: npx tsx .sandcastle/main.mts exited 3: boom\n",
     "admission strips the banner rules/blanks — the pentad's payload line alone reaches the console");
 });
@@ -390,6 +394,7 @@ test("#263 console mode drops the pinned firehose: the whole drop set, banner-wr
     "==> AFK baseline took 341s — over the 300s target\n" +
     "==> AFK baseline near-miss, no colon-suffix\n" +
     "==> AFK probe near-miss, no colon-suffix\n" +
+    "==> AFK candidate near-miss, no colon-suffix\n" +
     "WARNING: AFK run exited 1 — human log: .sandcastle/logs/afk.log\n" +
     "    Step 1 — run the merge yourself; this time git prints WHY it failed:\n" +
     "    Preserved branch: afk/staging\n" +

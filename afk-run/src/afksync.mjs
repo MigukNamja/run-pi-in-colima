@@ -981,6 +981,50 @@ async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit
   }
 }
 
+export function candidateHostGatePrecheck({ root, tip, head, tree, gate }) {
+  const misconfig = suiteGateMisconfigRefusal(gate);
+  if (misconfig) return { refusal: misconfig };
+  const bash = suiteBashRefusal(gate);
+  if (bash) return { refusal: bash };
+  if (passStillFresh(readSuitePass(root), { tip, head, tree })) return { reused: true };
+  return { willRun: true };
+}
+
+export async function runCandidateHostGate({ root, tree, tip, head, gate, out, commit = null }) {
+  const pre = candidateHostGatePrecheck({ root, tip, head, tree, gate });
+  if (pre.refusal) return { refusal: pre.refusal };
+  if (pre.reused) {
+    out.write(suiteReuseLine({ branch: "afk/staging", pass: readSuitePass(root) }));
+    return { reused: true };
+  }
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const wtBase = `afk-candidate-${process.pid}-${Date.now().toString(36)}`;
+  const wt = join(root, "tmp", wtBase);
+  const logPath = join(root, "tmp", `${wtBase}.log`);
+  const verifyLog = join(root, ".sandcastle", "logs", `gate-${wtBase}`, "verify-local.log");
+  try {
+    const added = addGateWorktree({ root, tree, branch: "afk/staging", commit, wt, what: " for the landing candidate's host run" });
+    if (added.refusal) return { refusal: added.refusal };
+    mkdirSync(dirname(verifyLog), { recursive: true });
+    out.write(gateProgressLine({ branch: "afk/staging", hostBranch: "main", gate, ff: commit != null }));
+    const installed = await installMergedDeps({ wt, gate, logPath });
+    if (installed) return { refusal: keepGateLog({ root, wt, logPath, refusal: installed, verifyLog }) };
+    const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
+    if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
+    recordPassBestEffort({ root, keys: { tip, head, tree }, out });
+    try {
+      rmSync(dirname(verifyLog), { recursive: true, force: true });
+    } catch (e) {
+      out.write(`WARNING: the landing candidate's host run passed but clearing its per-domain TAP directory failed (${e?.message ?? e}) — .sandcastle/logs/gate-${wtBase}/ keeps the green run's logs.\n`);
+    }
+    return { transcript: readGateLog(logPath) };
+  } finally {
+    git(["worktree", "remove", "--force", wt], root);
+    rmSync(wt, { recursive: true, force: true });
+    rmSync(logPath, { force: true });
+  }
+}
+
 function performMerge({ root, branch, hostBranch, commits }) {
   const subject = reconcileSubject(root, branch, hostBranch, commits);
   const real = git(["merge", "--no-ff", "-m", subject, branch], root);

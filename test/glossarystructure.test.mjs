@@ -118,6 +118,7 @@ const FROZEN_TERMS = [
   "key gate",
   "keyless provider",
   "keyless sentinel",
+  "landing-candidate verification (#604)",
   "last log",
   "legacy credential mode (loud, #334)",
   "Lima user-mode network gateway",

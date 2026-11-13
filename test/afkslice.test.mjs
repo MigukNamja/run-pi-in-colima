@@ -531,8 +531,8 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     }
   }
   const queueSrc = readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8");
-  assert.match(queueSrc, /import \{ defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired \} from "\.\/afksync\.mjs";/,
-    'afkqueue.mjs must import { defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired } from ./afksync.mjs (#601: the baseline reuses runBounded and #570\'s hostToolGap routing)');
+  assert.match(queueSrc, /import \{ candidateHostGatePrecheck, defaultDeepGate, defaultSuiteGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired \} from "\.\/afksync\.mjs";/,
+    'afkqueue.mjs must import { candidateHostGatePrecheck, defaultDeepGate, defaultSuiteGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from ./afksync.mjs (#601: the baseline reuses runBounded; #570\'s hostToolGap routing; #604: the landing candidate\'s host run reuses the boundary\'s whole-tree executor through runCandidateHostGate/candidateHostGatePrecheck, defaultSuiteGate its fallback gate)');
 });
 
 test("#528 afkslice_decide_build takes the build arm when --skip-build is unset (image_ensure runs, smoke-tagged)", () => {

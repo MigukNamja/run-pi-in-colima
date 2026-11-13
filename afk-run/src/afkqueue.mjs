@@ -2,7 +2,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { defaultDeepGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { candidateHostGatePrecheck, defaultDeepGate, defaultSuiteGate, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
@@ -33,6 +33,10 @@ const PROBE_BOUND_FALLBACK_SECS = 1800;
 const PROBE_BRANCH_PREFIX = "afk/probe-";
 const PROBE_HOST_QUALIFIER = "@host-macos";
 const PROBE_CONTAINER_QUALIFIER = "@container-linux";
+const CANDIDATE_RECORD = "landing-candidate.json";
+const CANDIDATE_ARTIFACT = "candidate.md";
+const CANDIDATE_BRANCH_PREFIX = "afk/candidate-";
+export const CANDIDATE_BUDGET_CAP = 3;
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
 
@@ -1730,6 +1734,372 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
   return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried });
 }
 
+export function selectLandingCandidate(root) {
+  const staging = gitOut(["rev-parse", "--verify", "--quiet", "refs/heads/afk/staging"], root) ?? "";
+  if (!staging) return { candidate: null, why: "afk/staging does not exist" };
+  const main = gitOut(["rev-parse", "main"], root) ?? "";
+  if (!main) return { candidate: null, why: "main does not exist" };
+  const stagingTree = gitOut(["rev-parse", "afk/staging^{tree}"], root) ?? "";
+  const mainTree = gitOut(["rev-parse", "main^{tree}"], root) ?? "";
+  if (!stagingTree || !mainTree) return { candidate: null, why: "the tips of afk/staging and main could not be read" };
+  if (stagingTree === mainTree) return { candidate: null, why: "afk/staging and main hold the same tree — nothing to pre-verify" };
+  const mergeBase = gitOut(["merge-base", "main", "afk/staging"], root) ?? "";
+  if (!mergeBase) return { candidate: null, why: "afk/staging and main share no merge base" };
+  if (mergeBase === main) {
+    return { candidate: { sha: staging, tree: stagingTree, stagingTip: staging, mainTip: main, mergeBase, rebased: false }, why: null };
+  }
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const wtBase = `afk-candidate-freeze-${process.pid}-${Date.now().toString(36)}`;
+  const wt = join(root, "tmp", wtBase);
+  let wtActive = false;
+  const cleanup = () => {
+    if (!wtActive) return;
+    gitOut(["rebase", "--abort"], wt);
+    gitOut(["worktree", "remove", "--force", wt], root);
+    rmSync(wt, { recursive: true, force: true });
+    wtActive = false;
+  };
+  try {
+    gitOut(["worktree", "add", "--detach", wt, staging], root);
+    wtActive = existsSync(wt);
+    if (!wtActive) return { candidate: null, why: "the candidate freeze worktree could not be created under tmp/" };
+    const rebased = gitOut(["rebase", "--onto", main, mergeBase], wt);
+    if (rebased === null) {
+      cleanup();
+      return { candidate: null, why: "the candidate rebase onto main's tip conflicts or fails — the phase skips rather than fight a merge" };
+    }
+    const sha = gitOut(["rev-parse", "HEAD"], wt) ?? "";
+    const tree = gitOut(["rev-parse", "HEAD^{tree}"], wt) ?? "";
+    if (!sha || !tree) {
+      cleanup();
+      return { candidate: null, why: "the candidate rebase onto main's tip could not be read back" };
+    }
+    cleanup();
+    return { candidate: { sha, tree, stagingTip: staging, mainTip: main, mergeBase, rebased: true }, why: null };
+  } finally {
+    cleanup();
+  }
+}
+
+export function candidateDifferential(containerCensus, hostCensus) {
+  const steps = [...new Set([...Object.keys(containerCensus ?? {}), ...Object.keys(hostCensus ?? {})])].sort();
+  return steps.map((step) => {
+    const container = containerCensus?.[step]?.outcome ?? "not-run";
+    const host = hostCensus?.[step]?.outcome ?? "not-run";
+    const cf = container === "fail" || container === "capability";
+    const hf = host === "fail" || host === "capability";
+    const bucket = hf && cf ? "both" : cf ? "container-only" : hf ? "host-only" : host === "not-run" ? (container === "not-run" ? "neither" : "host-not-run") : container === "not-run" ? "container-not-run" : "pass-both";
+    return { step, container, host, bucket };
+  });
+}
+
+function candidateLine({ sha, container, host, containerSecs, hostSecs, failed, unverified, reused }) {
+  const head = `==> AFK candidate: ${String(sha).slice(0, 12)} · container ${container} · host ${host} · ${containerSecs}s+${hostSecs}s · diagnostic`;
+  const tail = [];
+  if (reused) tail.push("host pass reused");
+  if (failed.length > 0) tail.push(`failed: ${failed.map((f) => `${f.step} (${f.bucket})`).join(", ")}`);
+  if (unverified) tail.push("container unverified");
+  return tail.length > 0 ? `${head} · ${tail.join(" · ")}` : head;
+}
+
+function candidateArtifactSkipLines(record, lines) {
+  lines.push(`no candidate ran — ${record.skipped.why}`);
+  lines.push("the launch phases already judged the tree the sessions share.");
+  lines.push("");
+}
+
+function candidateArtifactTreeLine(c) {
+  return c.rebased
+    ? `candidate tree: \`${c.tree}\` — afk/staging (${String(c.stagingTip).slice(0, 12)}) rebased onto main's tip (${String(c.mainTip).slice(0, 12)}); merge base ${String(c.mergeBase).slice(0, 12)}`
+    : `candidate tree: \`${c.tree}\` — the afk/staging tip verbatim (main has not moved: merge base ${String(c.mergeBase).slice(0, 12)} is main's tip)`;
+}
+
+function candidateArtifactHostWhy(record) {
+  if (record.host.reused) return "the recorded whole-tree pass was still fresh for this exact tree (tested tree + both tips unchanged) — reused, 0 executions";
+  if (record.host.verdict === "not-run") return `not-run — ${record.host.why}`;
+  return `fresh run of the boundary's own whole-tree executor in ${record.durations.hostSecs}s`;
+}
+
+function candidateArtifactDifferential(record, lines) {
+  lines.push("## Differential — container@container-linux vs host@host-macos, per step");
+  lines.push("");
+  lines.push("| step | container | host | reading |");
+  lines.push("|---|---|---|---|");
+  for (const d of record.differential) lines.push(`| ${d.step} | ${d.container} | ${d.host} | ${d.bucket} |`);
+  lines.push("");
+}
+
+function candidateArtifactPreExisting(record, lines) {
+  if (record.preExisting.length > 0) {
+    lines.push("pre-existing failures (already failed in the launch baseline/probe — the launch's waivers own them; not addressed here):");
+    for (const p of record.preExisting) lines.push(`- \`${p.step}\` (${p.bucket})`);
+  } else {
+    lines.push("pre-existing failures: none");
+  }
+  lines.push("");
+}
+
+function candidateArtifactNewFailures(record, lines) {
+  if (record.failing.length > 0) {
+    lines.push(`new failures (absent from the launch baseline and probe): ${record.failing.map((f) => `${f.step} (${f.bucket})`).join(", ")}`);
+  } else if (record.verdicts.container === "unknown") {
+    lines.push("container unverified — the container run produced no verdict, so no container-side claim is made; the host run and the boundary stay the authority");
+  } else {
+    lines.push("new failures: none");
+  }
+  lines.push("");
+}
+
+function candidateArtifactWaiverLine(record) {
+  const consumed = record.waivers.consumed.length === 0 ? "none consumed" : record.waivers.consumed.map((w) => `\`${w.step}\` (#${w.ticket}, expires ${w.expiry})`).join(", ");
+  const refused = record.waivers.refusals.length === 0 ? "" : ` — refusals: ${record.waivers.refusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")}`;
+  return `waivers: ${consumed}${refused}`;
+}
+
+function candidateArtifactTail(record, lines) {
+  lines.push(`whole-tree executions: ${record.budget.used} of ${record.budget.cap} budgeted for the night${record.budget.skipped.length > 0 ? ` — skipped by the budget: ${record.budget.skipped.join(", ")}` : ""}`);
+  lines.push(candidateArtifactWaiverLine(record));
+  lines.push(`launch baseline: \`${record.baseline.verdict}@host-macos\` — record \`${record.baseline.record}\``);
+  lines.push(`launch probe: \`${record.probe.verdict}@container-linux\` — record \`${record.probe.record}\``);
+  lines.push(`repair pending at run time: ${record.repairPending ? "yes — the startup boundary refused; this candidate's verdicts are diagnostic input for the repair session" : "no"}`);
+  lines.push(`raw transcripts: ${record.container.logs.length > 0 ? record.container.logs.join(", ") : "(none kept)"}`);
+  lines.push("");
+}
+
+function candidateArtifact({ record }) {
+  const lines = [];
+  lines.push(`# AFK landing-candidate verification — ${String(record.candidate?.sha ?? "none").slice(0, 12)}`);
+  lines.push("");
+  lines.push("mode: `diagnostic` — the candidate run predicts, never authorizes; the boundary's own whole-tree pass stays the authority.");
+  lines.push("");
+  if (record.skipped) {
+    candidateArtifactSkipLines(record, lines);
+    return lines.join("\n");
+  }
+  lines.push(candidateArtifactTreeLine(record.candidate));
+  lines.push(`container run (system-full @container-linux): \`${record.verdicts.container}\` in ${record.durations.containerSecs}s — ${record.container.attempts.length} attempt${record.container.attempts.length === 1 ? "" : "s"}, bound ${record.container.boundSecs}s`);
+  lines.push(`host run (system-full @host-macos): \`${record.verdicts.host}\`${record.host.reused ? " (pass reused)" : ""} — ${candidateArtifactHostWhy(record)}`);
+  lines.push("");
+  candidateArtifactDifferential(record, lines);
+  candidateArtifactPreExisting(record, lines);
+  candidateArtifactNewFailures(record, lines);
+  candidateArtifactTail(record, lines);
+  return lines.join("\n");
+}
+
+function candidateRefusal({ failing, hostRefusal, sha, attempts, record }) {
+  const detail = `${failing.map((f) => `${f.step} (${f.bucket})`).join(", ") || "suite"} — container ${record.verdicts.container}, host ${record.verdicts.host}; captured output: ${attempts.at(-1)?.log ?? "(none)"}; record: .sandcastle/${CANDIDATE_RECORD}; artifact: .sandcastle/outbox/${CANDIDATE_ARTIFACT}`;
+  return {
+    refusal: {
+      kind: hostRefusal?.kind ?? "suite",
+      ...(hostRefusal?.repair ? { repair: hostRefusal.repair } : {}),
+      ...(hostRefusal?.reds ? { reds: hostRefusal.reds } : {}),
+      detail: `landing candidate red at ${String(sha).slice(0, 12)}: ${detail}`,
+    },
+    stopReason: `landing candidate red — no ticket session starts until the repair path has run`,
+  };
+}
+
+function candidateWaivers({ root, now, baselineCensus, errOut }) {
+  const text = waiverFileText(root);
+  const read = text === null ? { waivers: [], refusals: [] } : parseWaivers(text, { nowMs: now() });
+  const { waivers } = probeHostWaiverRefusals(read.waivers, baselineCensus);
+  if (read.refusals.length > 0) {
+    errOut.write(`AFK queue: the waiver file refused ${read.refusals.length} entr${read.refusals.length === 1 ? "y" : "ies"}: ${read.refusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")} — refused waivers are not honored; the steps' failures count.\n`);
+  }
+  return { waivers, refusals: read.refusals };
+}
+
+async function runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut }) {
+  const attempts = [];
+  const misconfigured = misconfiguredProbeVerdict(gate);
+  let last = misconfigured;
+  let handle = null;
+  let branch = null;
+  if (misconfigured) {
+    return { attempts, last };
+  }
+  try {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (budget.used >= budget.cap) {
+        budget.skipped.push(`container attempt ${attempt}`);
+        break;
+      }
+      budget.used++;
+      branch = `${CANDIDATE_BRANCH_PREFIX}${stamp}-a${attempt}`;
+      const log = join(".sandcastle", "logs", `candidate-${stamp}-a${attempt}.log`);
+      const logPath = join(root, log);
+      const startedAt = new Date(now()).toISOString();
+      const startedMs = now();
+      let a = null;
+      try {
+        handle = await createSandbox({ branch, baseBranch: cand.sha, cwd: root, sandbox, hooks });
+      } catch (e) {
+        handle = null;
+        a = { status: -1, timedOut: false, error: `the candidate sandbox could not start: ${e?.message ?? e}`, output: "" };
+      }
+      if (handle) {
+        a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
+      }
+      a.output = (() => {
+        try {
+          return readFileSync(logPath, "utf8");
+        } catch {
+          return "";
+        }
+      })();
+      a.log = log;
+      a.startedAt = startedAt;
+      a.finishedAt = new Date(now()).toISOString();
+      a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
+      const cls = classifyProbeAttempt(a);
+      attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log });
+      last = { ...cls, durationSecs: a.durationSecs };
+      if (cls.verdict !== "unknown" || attempt === 2) break;
+      errOut.write(`AFK queue: the candidate's container run could not produce a verdict (unknown: ${cls.note ?? "no cause named"}) — retrying once.\n`);
+      await probeTeardown({ handle, branch, root });
+      handle = null;
+      branch = null;
+    }
+  } finally {
+    await probeTeardown({ handle, branch, root });
+  }
+  return { attempts, last };
+}
+
+async function runCandidateHostPhase({ root, cand, hostGate, containerVerdict, budget, now, errOut }) {
+  const host = { verdict: "not-run", durationSecs: 0, reused: false, census: null, refusal: null, why: null };
+  let hostRefusal = null;
+  let hostTranscript = null;
+  if (containerVerdict === "red") {
+    host.why = "the container red pre-empts it — the cheap failure names the regression; the boundary's own gates judge the landing when the repair lands";
+  } else if (budget.used >= budget.cap) {
+    budget.skipped.push("host run");
+    host.why = "the whole-tree execution budget is exhausted";
+  } else {
+    const pre = candidateHostGatePrecheck({ root, tip: cand.sha, head: cand.mainTip, tree: cand.tree, gate: hostGate });
+    if (pre.refusal) {
+      hostRefusal = pre.refusal;
+      host.verdict = "red";
+      host.refusal = { kind: pre.refusal.kind, detail: pre.refusal.detail };
+    } else if (pre.reused) {
+      host.verdict = "green";
+      host.reused = true;
+    } else {
+      budget.used++;
+      const startedMs = now();
+      const r = await runCandidateHostGate({ root, tree: cand.tree, tip: cand.sha, head: cand.mainTip, gate: hostGate, out: errOut, commit: cand.sha });
+      host.durationSecs = Math.round((now() - startedMs) / 1000);
+      if (r.refusal) {
+        hostRefusal = r.refusal;
+        host.verdict = "red";
+        host.refusal = { kind: r.refusal.kind, detail: r.refusal.detail };
+      } else {
+        hostTranscript = r.transcript;
+        host.verdict = "green";
+      }
+    }
+  }
+  return { host, hostRefusal, hostTranscript };
+}
+
+function candidateHostCensus({ host, containerCensus, hostTranscript }) {
+  if (host.reused) return Object.fromEntries(Object.keys(containerCensus).map((s) => [s, { outcome: "pass" }]));
+  if (hostTranscript) return parseBaselineOutput(hostTranscript).census ?? {};
+  return null;
+}
+
+function candidateFailures({ differential, launchFailedSteps, hostVerdict }) {
+  const preExisting = [];
+  const failing = [];
+  for (const d of differential) {
+    if (d.bucket !== "both" && d.bucket !== "container-only" && d.bucket !== "host-only") continue;
+    if (launchFailedSteps.has(d.step)) {
+      preExisting.push({ step: d.step, bucket: d.bucket });
+      continue;
+    }
+    failing.push({ step: d.step, bucket: d.bucket, container: d.container, host: d.host });
+  }
+  if (hostVerdict === "red" && failing.length === 0) {
+    failing.push({ step: "suite", bucket: "host-only", container: "not-run", host: "fail" });
+  }
+  return { preExisting, failing };
+}
+
+async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
+  const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
+  const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(outboxDir, { recursive: true });
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  const budget = { used: 0, cap: CANDIDATE_BUDGET_CAP, skipped: [] };
+  const baselinePtr = baseline?.record ? { verdict: baseline.record.verdict, record: `.sandcastle/${BASELINE_RECORD}` } : null;
+  const probePtr = probe?.record ? { verdict: probe.record.verdict, record: `.sandcastle/${PROBE_RECORD}` } : null;
+  const launchFailedSteps = new Set(
+    [...Object.entries(baseline?.record?.census ?? {}), ...Object.entries(probe?.record?.census ?? {})]
+      .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+      .map(([s]) => s),
+  );
+
+  const sel = selectLandingCandidate(root);
+  if (!sel.candidate) {
+    const record = {
+      ranAt: new Date(now()).toISOString(),
+      mode: "diagnostic",
+      skipped: { why: sel.why },
+      candidate: null,
+      repairPending: Boolean(state?.pendingAbsorb),
+      budget,
+      baseline: baselinePtr,
+      probe: probePtr,
+    };
+    writeRecordFile(recordPath, record);
+    writeFileSync(artifactPath, candidateArtifact({ record }));
+    errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
+    return { refusal: null, record };
+  }
+  const cand = sel.candidate;
+
+  const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
+
+  const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
+  const { verdict: containerVerdict, consumed } = probeVerdict({ classification: last, waivers });
+  const containerCensus = last?.parsed?.census ?? {};
+  const containerSecs = last?.durationSecs ?? 0;
+
+  const { host, hostRefusal, hostTranscript } = await runCandidateHostPhase({ root, cand, hostGate, containerVerdict, budget, now, errOut });
+  const hostSecs = host.durationSecs;
+  const hostCensus = candidateHostCensus({ host, containerCensus, hostTranscript });
+  const differential = candidateDifferential(containerCensus, hostCensus);
+  const { preExisting, failing } = candidateFailures({ differential, launchFailedSteps, hostVerdict: host.verdict });
+
+  const record = {
+    ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
+    mode: "diagnostic",
+    skipped: null,
+    candidate: cand,
+    repairPending: Boolean(state?.pendingAbsorb),
+    container: { verdict: containerVerdict, durationSecs: containerSecs, boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS, attempts, census: containerCensus, logs: attempts.map((a) => a.log) },
+    host: { verdict: host.verdict, durationSecs: hostSecs, reused: host.reused, census: hostCensus, refusal: host.refusal, why: host.why },
+    durations: { containerSecs, hostSecs },
+    verdicts: { container: containerVerdict, host: host.verdict },
+    differential,
+    preExisting,
+    failing,
+    waivers: { available: waivers.length, consumed, refusals },
+    budget: { used: budget.used, cap: budget.cap, skipped: budget.skipped },
+    baseline: baselinePtr,
+    probe: probePtr,
+  };
+  writeRecordFile(recordPath, record);
+  writeFileSync(artifactPath, candidateArtifact({ record }));
+  errOut.write(
+    `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
+  );
+  if (failing.length === 0) return { refusal: null, record };
+  return candidateRefusal({ failing, hostRefusal, sha: cand.sha, attempts, record });
+}
+
 export async function runQueue({
   repoRoot = resolve(import.meta.dirname, ".."),
   run,
@@ -1801,8 +2171,9 @@ export async function runQueue({
     return stop("host baseline crashed — no ticket session starts", 1);
   }
 
+  let probe = null;
   try {
-    const probe = await runContainerProbe({
+    probe = await runContainerProbe({
       root,
       sandbox,
       hooks,
@@ -1821,6 +2192,31 @@ export async function runQueue({
     errOut.write(`AFK queue: the container probe phase crashed (${e?.message ?? e}) — the container is unchecked, so the night stops rather than writing in it.\n`);
     state.lastRefusal = { kind: "unknown", detail: `container probe phase crashed: ${e?.message ?? e}` };
     return stop("container probe crashed — no ticket session starts", 1);
+  }
+
+  try {
+    const candidate = await runLandingCandidate({
+      root,
+      sandbox,
+      hooks,
+      gate: probeGate ?? defaultProbeGate(process.env),
+      createSandbox: probeSandbox ?? defaultProbeSandbox,
+      hostGate: suiteGate ?? defaultSuiteGate(process.env),
+      baseline,
+      probe,
+      state,
+      now,
+      errOut,
+      outboxDir,
+    });
+    if (candidate.refusal) {
+      state.lastRefusal = candidate.refusal;
+      return stop(candidate.stopReason, 1);
+    }
+  } catch (e) {
+    errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
+    return stop("landing candidate crashed — no ticket session starts", 1);
   }
 
   const promptTemplate = templateBody(root, promptFileFallback);

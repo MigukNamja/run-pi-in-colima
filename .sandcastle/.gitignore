@@ -12,6 +12,7 @@ advisor.json
 advisor.pick.json
 ssh
 container-probe.json
+landing-candidate.json
 
 # prototype/run artifacts (never commit; evidence lives in ticket comments)
 channel-state
