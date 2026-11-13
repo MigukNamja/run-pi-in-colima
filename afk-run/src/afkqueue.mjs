@@ -26,6 +26,7 @@ const BASELINE_STEP_HEADER = /^== ([a-z-]+)[ \t]*$/;
 const BASELINE_VERDICT_LINE = /^[ \t]*(PASS|FAIL|SKIP)[ \t]+(\S+)(?:[ \t]+—[ \t]*(.*))?[ \t]*$/;
 const BASELINE_CONTRACT_LINE = /^[ \t]*contract group:[ \t]*(PASS|FAIL)[ \t]+—/;
 const CANNOT_RUN_LINE = /the step cannot run here:[ \t]*(install .*)$/;
+const CONTAINER_CANARY_STEP = "canary";
 const MAIN_RED_TAG = "afk:main-red";
 const MAIN_RED_LABEL = "ready-for-agent";
 const PROBE_RECORD = "container-probe.json";
@@ -1581,24 +1582,28 @@ export function parseBaselineOutput(output) {
   return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures };
 }
 
+function capabilityActor(step) {
+  return step === CONTAINER_CANARY_STEP ? "container" : "host";
+}
+
 function classifyBaselineAttempt({ status, timedOut, error, output }) {
   const parsed = parseBaselineOutput(output);
-  if (status === 0) return { verdict: "green", kind: null, step: null, domain: null, install: null, note: null, parsed };
+  if (status === 0) return { verdict: "green", kind: null, step: null, domain: null, install: null, actor: "host", note: null, parsed };
   const gap = hostToolGap(output);
   if (gap) {
     const step = Object.keys(parsed.census).find((k) => parsed.census[k].outcome === "capability") ?? null;
-    return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, note: null, parsed };
+    return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, actor: capabilityActor(step), note: null, parsed };
   }
   if (timedOut || error || status === -1) {
-    return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
+    return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, actor: "host", note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
   }
-  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, note: null, parsed };
+  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
 }
 
 function baselineLine({ sha, verdict, durationSecs, failing, note, retried }) {
   const head = `==> AFK baseline: ${String(sha).slice(0, 12)} · ${verdict} · ${durationSecs}s`;
   if (verdict === "green") return head;
-  if (verdict === "red-capability") return `${head} · ${failing?.step ?? "a step"} cannot run here: ${failing?.install ?? "unparsed"}`;
+  if (verdict === "red-capability") return `${head} · ${failing?.actor ?? "host"} · ${failing?.step ?? "a step"} cannot run here: ${failing?.install ?? "unparsed"}`;
   if (verdict === "red-suite") return `${head} · failed: ${failing?.domain ?? "suite"}`;
   return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
 }
@@ -1697,7 +1702,7 @@ async function runBaselineAttempts({ root, gate, now, errOut }) {
 
 function baselineFailing(last) {
   if (last.verdict === "green" || last.verdict === "unknown") return null;
-  return { step: last.step ?? (last.verdict === "red-suite" ? "suite" : null), domain: last.domain, install: last.install };
+  return { step: last.step ?? (last.verdict === "red-suite" ? "suite" : null), domain: last.domain, install: last.install, actor: last.actor ?? "host" };
 }
 
 function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, failing }) {
@@ -1718,7 +1723,7 @@ function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, fail
 
 function baselineRefusal({ last, failing, sha, attempts, retried }) {
   const detail = last.verdict === "red-capability"
-    ? `${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`
+    ? `${last.actor === "container" ? "container · " : ""}${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`
     : last.verdict === "red-suite"
       ? `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`
       : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;

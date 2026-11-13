@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { startSuiteHeartbeat } from "./suite-heartbeat.mjs";
 import { guardNodeOptions, isNodeTestCommand, renderSuiteCommand, NODE_OPTIONS_REPORTER_RE } from "./suite-guard.mjs";
 import { requiresState } from "./deps-satisfied.mjs";
-import { denyChildEnv, planForTree, unavailableLine, wrapCommandString } from "./egress-deny.mjs";
+import { CANARY_STEP, canaryRefusalLine, denyChildEnv, planForTree, runCanary, unavailableLine, wrapCommandString } from "./egress-deny.mjs";
 
 let denyMemo = null;
 let denyAnnounced = false;
@@ -426,6 +426,16 @@ function publishLog(root, logPath) {
   }
 }
 
+function canaryRefusalExit(plan, result) {
+  if (plan.mode !== "docker") return null;
+  const runnerCommand = result.selected[0]?.domain.suite[0]?.command ?? result.contract.command;
+  const runner = (runnerCommand ?? "node").trim().split(/\s+/)[0] || "node";
+  const said = runCanary(plan, denyChildEnv(plan, childEnv(false, runnerCommand)), runner, { spawnSync });
+  if (!said) return null;
+  process.stdout.write(`== ${CANARY_STEP}\n   ${canaryRefusalLine(said)}\n`);
+  return 3;
+}
+
 async function execute(root, opts, result, logBase) {
   const passed = [];
   const failed = [];
@@ -495,6 +505,8 @@ async function main() {
     process.exit(0);
   }
   printPlan(result);
+  const canaryExit = canaryRefusalExit(suiteDenyPlan(opts.root), result);
+  if (canaryExit !== null) process.exit(canaryExit);
   const logBase = resolve(opts.root, opts.log || join(".scratch", "domains-run"));
   mkdirSync(dirname(logBase), { recursive: true });
   writeFileSync(logBase, "");
