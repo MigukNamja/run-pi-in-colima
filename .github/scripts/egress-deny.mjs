@@ -170,11 +170,13 @@ export function bannerLine(plan) {
   return unavailableLine(plan);
 }
 
+const HOST_ONLY_ENV = new Set(["HOME", "TMPDIR", "TMP", "TEMP", "_"]);
+
 function containerEnvFlags(plan, env) {
-  const flags = ["-e", "HOME=/tmp", "-e", `${MARKER_ENV}=docker`, "-e", "CI=true"];
+  const flags = ["-e", "HOME=/tmp", "-e", "TMPDIR=/tmp", "-e", `${MARKER_ENV}=docker`, "-e", "CI=true"];
   for (const [key, value] of Object.entries(env ?? {})) {
     if (!secretSafeKey(key)) continue;
-    if (key === "HOME" || key === MARKER_ENV || key === "CI" || key === "_") continue;
+    if (HOST_ONLY_ENV.has(key) || key === MARKER_ENV || key === "CI") continue;
     if (value === undefined || value === null) continue;
     flags.push("-e", `${key}=${value}`);
   }

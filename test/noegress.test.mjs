@@ -265,7 +265,8 @@ test("#568: the docker wrap mounts the tree at /home/agent/workspace, shadows th
   assert.equal(argv[argv.indexOf("--name") + 1], "sandcastle-egress-9-ab");
   assert.equal(argv[argv.indexOf("--entrypoint") + 1], "/usr/bin/env");
   assert.equal(argv[argv.indexOf("-e") + 1], "HOME=/tmp");
-  assert.equal(argv[argv.indexOf("-e", argv.indexOf("-e") + 1) + 1], "RPI_EGRESS_DENIED_NS=docker");
+  assert.equal(argv[argv.indexOf("-e", argv.indexOf("-e") + 1) + 1], "TMPDIR=/tmp");
+  assert.equal(argv[argv.indexOf("-e", argv.indexOf("-e", argv.indexOf("-e") + 1) + 1) + 1], "RPI_EGRESS_DENIED_NS=docker");
   const flags = argv.join(" ");
   assert.match(flags, /-e NODE_OPTIONS=--require \/Users\/host\/repo\/\.github\/scripts\/suite-guard\.mjs/);
   assert.doesNotMatch(flags, /sekret/);
@@ -278,6 +279,32 @@ test("#568: the docker wrap mounts the tree at /home/agent/workspace, shadows th
   assert.equal(argv[argv.indexOf("/usr/bin/env") + 2], "node", "the host node's absolute path becomes PATH-resolved node inside the container");
   const string = wrapCommandString("npm --prefix vito/front-end run build", plan, {});
   assert.match(string, /'bash' '-c' 'npm --prefix vito\/front-end run build'/, "every docker argv element is shell-quoted for the bash -c composition");
+});
+
+test("#613: the docker wrap never forwards the host's temp root — the container's own /tmp is the only temp dir that can exist there", () => {
+  const plan = {
+    mode: "docker",
+    mechanism: "docker",
+    image: "sandcastle:run-pi-in-colima-afk",
+    root: "/Users/host/repo",
+    cwd: "/Users/host/repo",
+    aliasMount: true,
+    workdir: "/home/agent/workspace",
+    extraMount: null,
+    shadows: [],
+    containerName: "sandcastle-egress-9-ab",
+    probe: {},
+  };
+  const argv = wrapArgv(["node", "--test", "a.test.mjs"], plan, {
+    TMPDIR: "/var/folders/nn/kqjtnnpj7flfgwl6l3xrm98h0000gn/T",
+    TMP: "/var/host-tmp",
+    TEMP: "/var/host-temp",
+  });
+  const flags = argv.join(" ");
+  assert.match(flags, /-e TMPDIR=\/tmp(\s|$)/, "the container gets a temp root that exists inside it");
+  assert.doesNotMatch(flags, /var\/folders/, "a macOS per-user temp path cannot resolve in a Linux container — every mkdtemp fixture would die ENOENT");
+  assert.doesNotMatch(flags, /var\/host-tmp/, "TMP is a temp root too, never forwarded");
+  assert.doesNotMatch(flags, /var\/host-temp/, "TEMP is a temp root too, never forwarded");
 });
 
 test("#568: the unshare wrap brings loopback up and execs the original argv; the composition quotes the command", () => {
