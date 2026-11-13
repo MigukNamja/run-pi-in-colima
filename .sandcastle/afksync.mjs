@@ -45,6 +45,10 @@ function git(args, cwd) {
   }
 }
 
+function revOf(root, ref) {
+  return (git(["rev-parse", ref], root).stdout || "").trim();
+}
+
 function preflight(syncPath, root) {
   try {
     execFileSync("bash", [syncPath, "--preflight"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -231,38 +235,49 @@ function pendingTicketNumbers(root, branch) {
   return ticketNumbersIn(root, [`HEAD..${branch}`]);
 }
 
-export async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
-  let fd;
+function appendFdOf(logPath) {
   try {
-    fd = openSync(logPath, "a");
+    return { fd: openSync(logPath, "a"), error: null };
   } catch (e) {
-    return { status: -1, timedOut: false, error: `cannot write ${logPath}: ${e?.message ?? e}` };
+    return { fd: null, error: `cannot write ${logPath}: ${e?.message ?? e}` };
   }
+}
+
+function killBounded(child) {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    try {
+      child.kill("SIGKILL");
+    } catch {}
+  }
+}
+
+function awaitBoundedExit(child, timeoutSecs) {
+  return new Promise((res) => {
+    let settled = false;
+    let timedOut = false;
+    const finish = (r) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      res(r);
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killBounded(child);
+    }, timeoutSecs * 1000);
+    child.on("error", (e) => finish({ status: -1, timedOut, error: String(e?.message ?? e) }));
+    child.on("exit", (code, signal) => finish({ status: signal ? -1 : (code ?? -1), timedOut, error: null }));
+  });
+}
+
+export async function runBounded(cwd, argv, timeoutSecs, logPath, env = undefined) {
+  const { fd, error } = appendFdOf(logPath);
+  if (error) return { status: -1, timedOut: false, error };
   try {
     const child = spawn(argv[0], argv.slice(1), { cwd, stdio: ["ignore", fd, fd], detached: true, ...(env ? { env } : {}) });
-    return await new Promise((res) => {
-      let settled = false;
-      let timedOut = false;
-      let timer = null;
-      const finish = (r) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        res(r);
-      };
-      timer = setTimeout(() => {
-        timedOut = true;
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch {
-          try {
-            child.kill("SIGKILL");
-          } catch {}
-        }
-      }, timeoutSecs * 1000);
-      child.on("error", (e) => finish({ status: -1, timedOut, error: String(e?.message ?? e) }));
-      child.on("exit", (code, signal) => finish({ status: signal ? -1 : (code ?? -1), timedOut, error: null }));
-    });
+    return await awaitBoundedExit(child, timeoutSecs);
   } finally {
     try {
       closeSync(fd);
@@ -276,6 +291,15 @@ function tailOf(logPath, maxLines = 40) {
   } catch {
     return "(no captured output)";
   }
+}
+
+async function runGateCommand({ cwd, argv, timeoutSecs, logPath, env = undefined }) {
+  const r = await runBounded(cwd, argv, timeoutSecs, logPath, env);
+  return { r, tail: tailOf(logPath), full: readGateLog(logPath) };
+}
+
+function skipLineOf(text, matches) {
+  return text.split("\n").find(matches) ?? null;
 }
 
 const DOMAIN_RUN_LINE = /^\s*RUN\s+(.+?)\s+—/;
@@ -370,40 +394,57 @@ function shapeRepair({ hostBranch, branch, timedOut, timeoutSecs, error }) {
   );
 }
 
-async function runShapeGate({ root, branch, hostBranch, gate, out }) {
-  if (!Array.isArray(gate.argv) || gate.argv.length === 0) {
-    return {
-      repair: "the shape gate is misconfigured (no command) — the tree cannot be shape-checked, so nothing lands (fail closed: an unchecked tree never lands).",
-      mergeErr: null,
-      detail: "shape gate misconfigured",
-    };
-  }
+function shapeMisconfigRefusal() {
+  return {
+    repair: "the shape gate is misconfigured (no command) — the tree cannot be shape-checked, so nothing lands (fail closed: an unchecked tree never lands).",
+    mergeErr: null,
+    detail: "shape gate misconfigured",
+  };
+}
+
+function shapeBaseOf({ root, branch }) {
   const mb = git(["merge-base", "HEAD", branch], root);
   if (mb.status !== 0) return null;
-  const base = (mb.stdout || "").trim();
+  return (mb.stdout || "").trim() || null;
+}
+
+function shapeSkipLine(text) {
+  return skipLineOf(text, (l) => l.trimStart().startsWith("SKIP "));
+}
+
+function shapeSkipRefusal({ skipLine, captured }) {
+  return {
+    repair: `the shape gate exited 0 but its log carries a skip — a did-not-run outcome is a failure at a gate, never a pass (#543, ADR-0047): the step must run --strict, where a missing tool refuses instead of skipping. The skip line:\n    ${skipLine.trim()}`,
+    mergeErr: captured,
+    detail: `shape gate skipped: ${skipLine.trim()}`,
+  };
+}
+
+function shapeFailRefusal({ r, gate, hostBranch, branch, captured }) {
+  return {
+    repair: shapeRepair({ hostBranch, branch, timedOut: r.timedOut, timeoutSecs: gate.timeoutSecs, error: r.status === -1 ? r.error : null }),
+    mergeErr: captured,
+    detail: captured.trim() || `the shape gate exited ${r.status}`,
+  };
+}
+
+function shapeGateVerdict({ r, tail, gate, hostBranch, branch }) {
+  if (r.status !== 0) return shapeFailRefusal({ r, gate, hostBranch, branch, captured: tail });
+  const skipLine = shapeSkipLine(tail);
+  if (!skipLine) return null;
+  return shapeSkipRefusal({ skipLine, captured: tail });
+}
+
+async function runShapeGate({ root, branch, hostBranch, gate }) {
+  if (!Array.isArray(gate.argv) || gate.argv.length === 0) return shapeMisconfigRefusal();
+  const base = shapeBaseOf({ root, branch });
   if (!base) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
   const stamp = `afk-shape-${process.pid}-${Date.now().toString(36)}`;
   const logPath = join(root, "tmp", `${stamp}.log`);
   try {
-    const r = await runBounded(root, gate.argv, gate.timeoutSecs, logPath, { ...process.env, VERIFY_BASE: base, VERIFY_HEAD: branch });
-    const captured = tailOf(logPath);
-    if (r.status === 0) {
-      const skipLine = captured.split("\n").find((l) => l.trimStart().startsWith("SKIP "));
-      if (skipLine) {
-        return {
-          repair: `the shape gate exited 0 but its log carries a skip — a did-not-run outcome is a failure at a gate, never a pass (#543, ADR-0047): the step must run --strict, where a missing tool refuses instead of skipping. The skip line:\n    ${skipLine.trim()}`,
-          mergeErr: captured,
-          detail: `shape gate skipped: ${skipLine.trim()}`,
-        };
-      }
-      return null;
-    }
-    return {
-      repair: shapeRepair({ hostBranch, branch, timedOut: r.timedOut, timeoutSecs: gate.timeoutSecs, error: r.status === -1 ? r.error : null }),
-      mergeErr: captured,
-      detail: captured.trim() || `the shape gate exited ${r.status}`,
-    };
+    const step = await runGateCommand({ cwd: root, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath, env: { ...process.env, VERIFY_BASE: base, VERIFY_HEAD: branch } });
+    return shapeGateVerdict({ ...step, gate, hostBranch, branch });
   } finally {
     rmSync(logPath, { force: true });
   }
@@ -592,29 +633,31 @@ function gateStepRefusal({ repair, logPath, detail }) {
   return { kind: "suite", repair, mergeErr: tailOf(logPath), detail };
 }
 
+function depsStepRefusal({ r, gate, logPath, full }) {
+  const gap = hostToolGap(full);
+  if (gap) return hostToolGapRefusal({ gap, logPath });
+  return gateStepRefusal({
+    repair:
+      `provisioning the tree's declared dependencies for the whole-tree gate failed (the mirror's deps step, verify-local.sh --only deps --strict)${r.timedOut ? ` — killed at the hard ${gate.timeoutSecs}s bound` : ""} — the suite step cannot run without them, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
+    logPath,
+    detail: `whole-tree gate dependency install failed: ${r.error ?? ""}`.trim(),
+  });
+}
+
 async function installMergedDeps({ wt, gate, logPath }) {
   if (!Array.isArray(gate.installArgv) || gate.installArgv.length === 0) return null;
-  const inst = await runBounded(wt, gate.installArgv, gate.timeoutSecs, logPath);
-  if (inst.status !== 0) {
+  const inst = await runGateCommand({ cwd: wt, argv: gate.installArgv, timeoutSecs: gate.timeoutSecs, logPath });
+  if (inst.r.status !== 0) {
     return gateStepRefusal({
       repair:
-        `dependency install for the whole-tree gate failed${inst.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the verify run cannot go host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
+        `dependency install for the whole-tree gate failed${inst.r.timedOut ? ` (killed at the hard ${gate.timeoutSecs}s bound)` : ""} — the verify run cannot go host-side, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
       logPath,
-      detail: `whole-tree gate install failed: ${inst.error ?? ""}`.trim(),
+      detail: `whole-tree gate install failed: ${inst.r.error ?? ""}`.trim(),
     });
   }
-  const deps = await runBounded(wt, ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"], gate.timeoutSecs, logPath);
-  if (deps.status !== 0) {
-    const gap = hostToolGap(readGateLog(logPath));
-    if (gap) return hostToolGapRefusal({ gap, logPath });
-    return gateStepRefusal({
-      repair:
-        `provisioning the tree's declared dependencies for the whole-tree gate failed (the mirror's deps step, verify-local.sh --only deps --strict)${deps.timedOut ? ` — killed at the hard ${gate.timeoutSecs}s bound` : ""} — the suite step cannot run without them, so the tree cannot be tested and nothing lands (fail closed). Captured output below.`,
-      logPath,
-      detail: `whole-tree gate dependency install failed: ${deps.error ?? ""}`.trim(),
-    });
-  }
-  return null;
+  const deps = await runGateCommand({ cwd: wt, argv: ["bash", ".github/scripts/verify-local.sh", "--only", "deps", "--strict"], timeoutSecs: gate.timeoutSecs, logPath });
+  if (deps.r.status === 0) return null;
+  return depsStepRefusal({ r: deps.r, gate, logPath, full: deps.full });
 }
 
 function egressDenyRefusal(plan) {
@@ -643,41 +686,57 @@ function readEgressDenyPlan(wt) {
   }
 }
 
-async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
-  const deny = readEgressDenyPlan(wt);
-  let argv = gate.testArgv;
-  if (!deny.absent) {
-    if (deny.error) {
-      return gateStepRefusal({
-        repair:
-          `the subprocess egress deny could not be established for the whole-tree gate (#568) — the plan probe itself failed (${deny.error}) — the landing refuses to test the tree with unknown network state, so nothing lands (fail closed). Fix the deny (unshare on Linux, docker with the repo's images on macOS) and re-run.`,
-        logPath,
-        detail: `egress deny plan probe failed: ${deny.error}`,
-      });
-    }
-    if (deny.plan.mode === "none") return egressDenyRefusal(deny.plan);
-    if (deny.plan.mode === "unshare" || deny.plan.mode === "docker") {
-      argv = [process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...gate.testArgv];
-    }
+function egressPlanArgv({ deny, gate }) {
+  if (deny.plan.mode === "unshare" || deny.plan.mode === "docker") {
+    return [process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...gate.testArgv];
   }
+  return gate.testArgv;
+}
+
+function egressProbeRefusal({ deny, logPath }) {
+  if (deny.error) {
+    return gateStepRefusal({
+      repair:
+        `the subprocess egress deny could not be established for the whole-tree gate (#568) — the plan probe itself failed (${deny.error}) — the landing refuses to test the tree with unknown network state, so nothing lands (fail closed). Fix the deny (unshare on Linux, docker with the repo's images on macOS) and re-run.`,
+      logPath,
+      detail: `egress deny plan probe failed: ${deny.error}`,
+    });
+  }
+  if (deny.plan.mode === "none") return egressDenyRefusal(deny.plan);
+  return null;
+}
+
+function suiteEnv({ verifyLog }) {
   const env = { ...process.env, CI: "true" };
   if (verifyLog) env.VERIFY_LOG = verifyLog;
-  const test = await runBounded(wt, argv, gate.timeoutSecs, logPath, env);
-  if (test.status === 0) return null;
-  if (!test.timedOut) {
-    const gap = hostToolGap(readGateLog(logPath));
-    if (gap) return hostToolGapRefusal({ gap, logPath });
-  }
-  const table = test.timedOut ? `\n${domainStatusTable(readGateLog(logPath))}` : "";
+  return env;
+}
+
+function suiteFailRefusal({ r, gate, logPath, full, tail }) {
+  const gap = r.timedOut ? null : hostToolGap(full);
+  if (gap) return hostToolGapRefusal({ gap, logPath });
+  const table = r.timedOut ? `\n${domainStatusTable(full)}` : "";
   return {
     kind: "suite",
     repair:
-      test.timedOut
+      r.timedOut
         ? `the whole-tree gate's verify run (CI=true npm run verify -- --all --strict) exceeded the hard ${gate.timeoutSecs}s bound (AFK_TEST_TIMEOUT_SECS) and was killed — no unverified tree ever lands; the captured partial output is below. Raise AFK_TEST_TIMEOUT_SECS only if the whole-tree run is legitimately slow, never to wave the gate.${table}`
         : "the whole-tree gate's verify run (CI=true npm run verify -- --all --strict) failed in the throwaway worktree — no unverified tree ever lands; the captured output is below. Residual: a repair session (merge main INTO the staging branch, or rebase the staging branch onto main — the gate green either way).",
-    mergeErr: tailOf(logPath),
-    detail: `whole-tree gate ${test.timedOut ? "timed out" : "failed"}: ${test.error ?? ""}`.trim(),
+    mergeErr: tail,
+    detail: `whole-tree gate ${r.timedOut ? "timed out" : "failed"}: ${r.error ?? ""}`.trim(),
   };
+}
+
+async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
+  const deny = readEgressDenyPlan(wt);
+  if (!deny.absent) {
+    const refusal = egressProbeRefusal({ deny, logPath });
+    if (refusal) return refusal;
+  }
+  const argv = deny.absent ? gate.testArgv : egressPlanArgv({ deny, gate });
+  const step = await runGateCommand({ cwd: wt, argv, timeoutSecs: gate.timeoutSecs, logPath, env: suiteEnv({ verifyLog }) });
+  if (step.r.status === 0) return null;
+  return suiteFailRefusal({ r: step.r, gate, logPath, full: step.full, tail: step.tail });
 }
 
 function gateProgressLine({ branch, hostBranch, gate, ff, rebase = false }) {
@@ -746,42 +805,52 @@ function ensureDeepRequiredBestEffort({ root, gate, tickets, pending, branch, ou
   }
 }
 
-function deepSkipReason(logPath) {
-  try {
-    const line = readFileSync(logPath, "utf8").split("\n").find((l) => l.startsWith("skip:"));
-    return line ? line.trim() : null;
-  } catch {
-    return null;
-  }
+function deepSkipReasonOf(full) {
+  const line = skipLineOf(full, (l) => l.startsWith("skip:"));
+  return line ? line.trim() : null;
 }
 
-async function runDeepSmoke({ wt, gate, logPath }) {
-  const test = await runBounded(wt, gate.argv, gate.timeoutSecs, logPath, { ...process.env, CI: "true", RPI_E2E: "1" });
-  if (test.status === 0) {
-    const skipReason = deepSkipReason(logPath);
-    if (!skipReason) return { refusal: null };
-    return {
-      refusal: {
-        kind: "deep",
-        repair: `the deep gate exited 0 but its log carries a named skip (${skipReason}) — a did-not-run outcome is a failure when the gate requires it, never a skip (#543, ADR-0047): the deepRequired marker stands, the crossing is refused with no publish and no success summary. The gate's command must be the smoke itself (RPI_E2E=1 bash test/e2e/smoke.sh), which refuses docker absence with its own named failure instead of skipping.`,
-        mergeErr: tailOf(logPath),
-        detail: `deep gate skipped: ${skipReason}`,
-      },
-    };
-  }
-  const dockerless = /docker unavailable \(CLI or daemon\)/.test(tailOf(logPath));
+function deepSkipRefusal({ skipReason, tail }) {
   return {
     refusal: {
       kind: "deep",
-      repair: dockerless
-        ? `the deep gate did not run: docker is unavailable (CLI or daemon) on this host — the host full system test is never vacuous at a gate (a did-not-run outcome is a failure, #543/ADR-0047). The repair is host-side, not a code fix: bring docker up (colima; test/e2e/host-wizard.sh walks the steps), then re-run bin/afk.sh. The deepRequired marker stands, nothing published.`
-        : test.timedOut
-          ? `the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) exceeded the hard ${gate.timeoutSecs}s bound (AFK_DEEP_TIMEOUT_SECS) and was killed — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Raise AFK_DEEP_TIMEOUT_SECS only if real provisioning is legitimately slower, never to wave the gate. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.`
-          : "the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) failed in the throwaway worktree — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.",
-      mergeErr: tailOf(logPath),
-      detail: `deep gate ${test.timedOut ? "timed out" : dockerless ? "did not run (docker unavailable)" : "failed"}: ${test.error ?? ""}`.trim(),
+      repair: `the deep gate exited 0 but its log carries a named skip (${skipReason}) — a did-not-run outcome is a failure when the gate requires it, never a skip (#543, ADR-0047): the deepRequired marker stands, the crossing is refused with no publish and no success summary. The gate's command must be the smoke itself (RPI_E2E=1 bash test/e2e/smoke.sh), which refuses docker absence with its own named failure instead of skipping.`,
+      mergeErr: tail,
+      detail: `deep gate skipped: ${skipReason}`,
     },
   };
+}
+
+function deepFailRepair({ dockerless, r, gate }) {
+  if (dockerless) {
+    return "the deep gate did not run: docker is unavailable (CLI or daemon) on this host — the host full system test is never vacuous at a gate (a did-not-run outcome is a failure, #543/ADR-0047). The repair is host-side, not a code fix: bring docker up (colima; test/e2e/host-wizard.sh walks the steps), then re-run bin/afk.sh. The deepRequired marker stands, nothing published.";
+  }
+  if (r.timedOut) {
+    return `the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) exceeded the hard ${gate.timeoutSecs}s bound (AFK_DEEP_TIMEOUT_SECS) and was killed — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Raise AFK_DEEP_TIMEOUT_SECS only if real provisioning is legitimately slower, never to wave the gate. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.`;
+  }
+  return "the deep gate (RPI_E2E=1 bash test/e2e/smoke.sh) failed in the throwaway worktree — the deepRequired marker stands, the crossing is refused with no publish and no success summary. Residual: a repair session (merge main INTO the staging branch) that fixes the bug or the test; the gate runs again over the repaired tree.";
+}
+
+function deepFailRefusal({ r, gate, tail }) {
+  const dockerless = /docker unavailable \(CLI or daemon\)/.test(tail);
+  return {
+    refusal: {
+      kind: "deep",
+      repair: deepFailRepair({ dockerless, r, gate }),
+      mergeErr: tail,
+      detail: `deep gate ${r.timedOut ? "timed out" : dockerless ? "did not run (docker unavailable)" : "failed"}: ${r.error ?? ""}`.trim(),
+    },
+  };
+}
+
+async function runDeepSmoke({ wt, gate, logPath }) {
+  const step = await runGateCommand({ cwd: wt, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath, env: { ...process.env, CI: "true", RPI_E2E: "1" } });
+  if (step.r.status === 0) {
+    const skipReason = deepSkipReasonOf(step.full);
+    if (!skipReason) return { refusal: null };
+    return deepSkipRefusal({ skipReason, tail: step.tail });
+  }
+  return deepFailRefusal({ r: step.r, gate, tail: step.tail });
 }
 
 function deepTrigger({ root, branch, gate, landedTickets, out }) {
@@ -827,33 +896,48 @@ function recordDeepPass({ root, keys, out }) {
   }
 }
 
+function gateKeysFor({ root, tree, branch, gateKeys }) {
+  if (gateKeys) return gateKeys;
+  return { tip: revOf(root, branch), head: revOf(root, "HEAD"), tree };
+}
+
+function gateTempPaths(root, prefix) {
+  const wtBase = `${prefix}-${process.pid}-${Date.now().toString(36)}`;
+  const wt = join(root, "tmp", wtBase);
+  return { wtBase, wt, logPath: join(root, "tmp", `${wtBase}.log`), verifyLog: join(root, ".sandcastle", "logs", `gate-${wtBase}`, "verify-local.log") };
+}
+
+function removeGateWorktree({ root, wt, logPath }) {
+  git(["worktree", "remove", "--force", wt], root);
+  rmSync(wt, { recursive: true, force: true });
+  rmSync(logPath, { force: true });
+}
+
+function deepAnnounce({ gate, out, trigger }) {
+  const markerTickets = Number.isFinite(Number(trigger.marker?.landed)) ? Number(trigger.marker.landed) : trigger.tickets;
+  out.write(trigger.marker ? deepMarkerLine({ gate, tickets: markerTickets }) : deepProgressLine({ gate, tickets: trigger.tickets }));
+}
+
 async function gateDeepTest({ root, tree, branch, gate, out, commit = null, landedTickets = null, gateKeys = null, treeKeyed = false }) {
   const misconfig = deepGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const trigger = deepTrigger({ root, branch, gate, landedTickets, out });
   if (!trigger) return null;
-  const tip = (git(["rev-parse", branch], root).stdout || "").trim();
-  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim();
-  const keys = gateKeys ?? { tip, head, tree };
+  const keys = gateKeysFor({ root, tree, branch, gateKeys });
   if (deepFreshPass({ root, keys, branch, out, treeKeyed })) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
-  const wtBase = `afk-deep-${process.pid}-${Date.now().toString(36)}`;
-  const wt = join(root, "tmp", wtBase);
-  const logPath = join(root, "tmp", `${wtBase}.log`);
+  const { wt, logPath } = gateTempPaths(root, "afk-deep");
   try {
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the deep gate" });
     if (added.refusal) return added.refusal;
-    const markerTickets = Number.isFinite(Number(trigger.marker?.landed)) ? Number(trigger.marker.landed) : trigger.tickets;
-    out.write(trigger.marker ? deepMarkerLine({ gate, tickets: markerTickets }) : deepProgressLine({ gate, tickets: trigger.tickets }));
+    deepAnnounce({ gate, out, trigger });
     const result = await runDeepSmoke({ wt, gate, logPath });
     if (result.refusal) return result.refusal;
     recordDeepPass({ root, keys, out });
     clearDeepRequired(root);
     return null;
   } finally {
-    git(["worktree", "remove", "--force", wt], root);
-    rmSync(wt, { recursive: true, force: true });
-    rmSync(logPath, { force: true });
+    removeGateWorktree({ root, wt, logPath });
   }
 }
 
@@ -953,45 +1037,50 @@ function recordPassBestEffort({ root, keys, out }) {
   }
 }
 
+function suiteFreshPass({ root, keys, branch, out, treeKeyed = false }) {
+  const pass = readSuitePass(root);
+  if (!(treeKeyed ? treePassStillFresh(pass, keys) : passStillFresh(pass, keys))) return false;
+  out.write(suiteReuseLine({ branch, pass, treeKeyed }));
+  return true;
+}
+
+function clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out }) {
+  try {
+    rmSync(dirname(verifyLog), { recursive: true, force: true });
+  } catch (e) {
+    out.write(`WARNING: ${subject} passed but clearing its per-domain TAP directory failed (${e?.message ?? e}) — .sandcastle/logs/gate-${wtBase}/ keeps the green run's logs.\n`);
+  }
+}
+
+async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, logPath, verifyLog, wtBase, keys, out, commit, rebase = false, what, subject }) {
+  const added = addGateWorktree({ root, tree, branch, commit, wt, what });
+  if (added.refusal) return { refusal: added.refusal };
+  mkdirSync(dirname(verifyLog), { recursive: true });
+  out.write(gateProgressLine({ branch, hostBranch, gate, ff: commit != null, rebase }));
+  const installed = await installMergedDeps({ wt, gate, logPath });
+  if (installed) return { refusal: keepGateLog({ root, wt, logPath, refusal: installed, verifyLog }) };
+  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
+  if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
+  recordPassBestEffort({ root, keys, out });
+  clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out });
+  return { refusal: null };
+}
+
 async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null, gateKeys = null, treeKeyed = false, rebase = false }) {
   const misconfig = suiteGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const bash = suiteBashRefusal(gate);
   if (bash) return bash;
-  const tip = (git(["rev-parse", branch], root).stdout || "").trim();
-  const head = (git(["rev-parse", "HEAD"], root).stdout || "").trim();
-  const keys = gateKeys ?? { tip, head, tree };
-  const pass = readSuitePass(root);
-  if (treeKeyed ? treePassStillFresh(pass, keys) : passStillFresh(pass, keys)) {
-    out.write(suiteReuseLine({ branch, pass, treeKeyed }));
-    return null;
-  }
-  const ff = commit != null;
+  const keys = gateKeysFor({ root, tree, branch, gateKeys });
+  if (suiteFreshPass({ root, keys, branch, out, treeKeyed })) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
-  const wtBase = `afk-reconcile-${process.pid}-${Date.now().toString(36)}`;
-  const wt = join(root, "tmp", wtBase);
-  const logPath = join(root, "tmp", `${wtBase}.log`);
-  const verifyLog = join(root, ".sandcastle", "logs", `gate-${wtBase}`, "verify-local.log");
+  const { wt, logPath, verifyLog, wtBase } = gateTempPaths(root, "afk-reconcile");
   try {
-    const added = addGateWorktree({ root, tree, branch, commit, wt, what: "" });
-    if (added.refusal) return added.refusal;
-    mkdirSync(dirname(verifyLog), { recursive: true });
-    out.write(gateProgressLine({ branch, hostBranch, gate, ff, rebase }));
-    const installed = await installMergedDeps({ wt, gate, logPath });
-    if (installed) return keepGateLog({ root, wt, logPath, refusal: installed, verifyLog });
-    const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
-    if (suite) return keepGateLog({ root, wt, logPath, refusal: suite, verifyLog });
-    recordPassBestEffort({ root, keys, out });
-    try {
-      rmSync(dirname(verifyLog), { recursive: true, force: true });
-    } catch (e) {
-      out.write(`WARNING: the whole-tree gate passed but clearing its per-domain TAP directory failed (${e?.message ?? e}) — .sandcastle/logs/gate-${wtBase}/ keeps the green run's logs.\n`);
-    }
+    const step = await runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, logPath, verifyLog, wtBase, keys, out, commit, rebase, what: "", subject: "the whole-tree gate" });
+    if (step.refusal) return step.refusal;
     return null;
   } finally {
-    git(["worktree", "remove", "--force", wt], root);
-    rmSync(wt, { recursive: true, force: true });
-    rmSync(logPath, { force: true });
+    removeGateWorktree({ root, wt, logPath });
   }
 }
 
@@ -1012,30 +1101,13 @@ export async function runCandidateHostGate({ root, tree, tip, head, gate, out, c
     return { reused: true };
   }
   mkdirSync(join(root, "tmp"), { recursive: true });
-  const wtBase = `afk-candidate-${process.pid}-${Date.now().toString(36)}`;
-  const wt = join(root, "tmp", wtBase);
-  const logPath = join(root, "tmp", `${wtBase}.log`);
-  const verifyLog = join(root, ".sandcastle", "logs", `gate-${wtBase}`, "verify-local.log");
+  const { wt, logPath, verifyLog, wtBase } = gateTempPaths(root, "afk-candidate");
   try {
-    const added = addGateWorktree({ root, tree, branch: "afk/staging", commit, wt, what: " for the landing candidate's host run" });
-    if (added.refusal) return { refusal: added.refusal };
-    mkdirSync(dirname(verifyLog), { recursive: true });
-    out.write(gateProgressLine({ branch: "afk/staging", hostBranch: "main", gate, ff: commit != null }));
-    const installed = await installMergedDeps({ wt, gate, logPath });
-    if (installed) return { refusal: keepGateLog({ root, wt, logPath, refusal: installed, verifyLog }) };
-    const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
-    if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
-    recordPassBestEffort({ root, keys: { tip, head, tree }, out });
-    try {
-      rmSync(dirname(verifyLog), { recursive: true, force: true });
-    } catch (e) {
-      out.write(`WARNING: the landing candidate's host run passed but clearing its per-domain TAP directory failed (${e?.message ?? e}) — .sandcastle/logs/gate-${wtBase}/ keeps the green run's logs.\n`);
-    }
+    const step = await runWholeTreeSteps({ root, tree, branch: "afk/staging", hostBranch: "main", gate, wt, logPath, verifyLog, wtBase, keys: { tip, head, tree }, out, commit, what: " for the landing candidate's host run", subject: "the landing candidate's host run" });
+    if (step.refusal) return { refusal: step.refusal };
     return { transcript: readGateLog(logPath) };
   } finally {
-    git(["worktree", "remove", "--force", wt], root);
-    rmSync(wt, { recursive: true, force: true });
-    rmSync(logPath, { force: true });
+    removeGateWorktree({ root, wt, logPath });
   }
 }
 
@@ -1104,8 +1176,8 @@ async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTi
       cleanup();
       return { fallback: `the rebase of ${branch} onto ${hostBranch}'s tip did not apply cleanly` };
     }
-    const rebasedTip = (git(["rev-parse", "HEAD"], wt).stdout || "").trim();
-    const rebasedTree = (git(["rev-parse", "HEAD^{tree}"], wt).stdout || "").trim();
+    const rebasedTip = revOf(wt, "HEAD");
+    const rebasedTree = revOf(wt, "HEAD^{tree}");
     if (!rebasedTip || !rebasedTree) {
       cleanup();
       return { fallback: `the rebased tip of ${branch} could not be read back` };
@@ -1116,20 +1188,15 @@ async function rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTi
   }
 }
 
-async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded }) {
-  const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
-  if (capability) return { refusal: capability };
-  const mainTip = headOrNull(root);
-  const stagingTip = (git(["rev-parse", branch], root).stdout || "").trim();
-  const base = (git(["merge-base", hostBranch, branch], root).stdout || "").trim();
-  if (!mainTip || !stagingTip || !base) return { refusal: rebaseInputRefusal() };
-  mkdirSync(join(root, "tmp"), { recursive: true });
-  const work = await rebaseTreeOntoMain({ root, branch, hostBranch, mainTip, stagingTip, base, gateConfigs, out, landedTickets });
-  if (work.fallback) {
-    rebaseFallbackNote(out, work.fallback);
-    return { fallback: true };
-  }
-  if (work.refusal) return { refusal: work.refusal };
+function rebaseInputs({ root, branch, hostBranch }) {
+  return {
+    mainTip: headOrNull(root),
+    stagingTip: revOf(root, branch),
+    base: (git(["merge-base", hostBranch, branch], root).stdout || "").trim(),
+  };
+}
+
+async function fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip }) {
   const moved = git(["branch", "-f", branch, work.rebasedTip], root);
   if (moved.status !== 0) {
     rebaseFallbackNote(out, `moving ${branch} to the rebased tip failed`);
@@ -1141,6 +1208,21 @@ async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, 
     return { fallback: true };
   }
   return { landed: await land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "rebase", rebaseFrom: stagingTip }) };
+}
+
+async function rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded }) {
+  const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
+  if (capability) return { refusal: capability };
+  const inputs = rebaseInputs({ root, branch, hostBranch });
+  if (!inputs.mainTip || !inputs.stagingTip || !inputs.base) return { refusal: rebaseInputRefusal() };
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const work = await rebaseTreeOntoMain({ root, branch, hostBranch, ...inputs, gateConfigs, out, landedTickets });
+  if (work.fallback) {
+    rebaseFallbackNote(out, work.fallback);
+    return { fallback: true };
+  }
+  if (work.refusal) return { refusal: work.refusal };
+  return fastForwardRebasedLanding({ root, branch, hostBranch, work, out, commits, preMergeHead, deleteOnSuccess, onLanded, stagingTip: inputs.stagingTip });
 }
 
 function performMerge({ root, branch, hostBranch, commits }) {
@@ -1239,7 +1321,7 @@ function revCount(root, range) {
 }
 
 function headOrNull(root) {
-  return (git(["rev-parse", "HEAD"], root).stdout || "").trim() || null;
+  return revOf(root, "HEAD") || null;
 }
 
 function baseRangeHasCommits({ root, base, branch }) {
@@ -1257,31 +1339,30 @@ function boundaryState({ root, branch, base, deleteOnSuccess }) {
   };
 }
 
-async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null }) {
-  const re = preflight(syncPath, root);
-  if (!re.ok) {
-    printRefusal({ branch, hostBranch, repair: re.stderr, mergeErr: merge.stderr, out });
-    return refusedResult("preflight", commits, re.stderr);
-  }
-  const kind = classifyMergeFailure(merge.stderr);
-  if (kind !== "non-ff") {
-    const repair = "the merge failed for an unrecognized reason — git's real output below is the diagnosis; work through the steps under it by hand.";
-    printRefusal({ branch, hostBranch, repair, mergeErr: merge.stderr, out });
-    return refusedResult(kind, commits, merge.stderr);
-  }
-  let rec;
-  let rebase = null;
+function preflightRecheckRefusal({ re, merge }) {
+  return { kind: "preflight", repair: re.stderr, mergeErr: merge.stderr, detail: re.stderr };
+}
+
+function refusalFromMerge({ kind, merge }) {
+  return {
+    kind,
+    repair: "the merge failed for an unrecognized reason — git's real output below is the diagnosis; work through the steps under it by hand.",
+    mergeErr: merge.stderr,
+    detail: merge.stderr,
+  };
+}
+
+async function attemptGatedRebase(args) {
   try {
-    rebase = await rebaseLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded });
+    return await rebaseLanding(args);
   } catch (e) {
-    out.write(`AFK sync: the gated rebase failed unexpectedly (${e?.message ?? e}) — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
-    rebase = { fallback: true };
+    args.out.write(`AFK sync: the gated rebase failed unexpectedly (${e?.message ?? e}) — one rebase attempt per boundary, so the boundary falls back to the gated reconcile merge.\n`);
+    return { fallback: true };
   }
-  if (rebase.landed) return rebase.landed;
-  if (rebase.refusal) {
-    printRefusal({ branch, hostBranch, repair: rebase.refusal.repair, mergeErr: rebase.refusal.mergeErr, reds: rebase.refusal.reds ?? null, out });
-    return refusedResult(rebase.refusal.kind ?? "unknown", commits, rebase.refusal.detail);
-  }
+}
+
+async function reconcileFallbackLanding({ root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, deleteOnSuccess, onLanded, landedTickets = null }) {
+  let rec;
   try {
     rec = await reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets });
   } catch (e) {
@@ -1292,25 +1373,34 @@ async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, 
       detail: String(e?.message ?? e),
     };
   }
-  if (rec.outcome !== "synced") {
-    printRefusal({ branch, hostBranch, repair: rec.repair, mergeErr: rec.mergeErr, reds: rec.reds ?? null, out });
-    return refusedResult(rec.kind, commits, rec.detail);
-  }
+  if (rec.outcome !== "synced") return reportRefused({ branch, hostBranch, refusal: rec, commits, out });
   return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "reconcile" });
 }
 
-function wholeTreePublishRefusal({ branch, hostBranch, refusal, gateKind, commits, out }) {
+async function reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets = null }) {
+  const re = preflight(syncPath, root);
+  if (!re.ok) return reportRefused({ branch, hostBranch, refusal: preflightRecheckRefusal({ re, merge }), commits, out });
+  const kind = classifyMergeFailure(merge.stderr);
+  if (kind !== "non-ff") return reportRefused({ branch, hostBranch, refusal: refusalFromMerge({ kind, merge }), commits, out });
+  const args = { root, branch, hostBranch, commits, preMergeHead, gateConfigs, out, landedTickets, deleteOnSuccess, onLanded };
+  const rebase = await attemptGatedRebase(args);
+  if (rebase.landed) return rebase.landed;
+  if (rebase.refusal) return reportRefused({ branch, hostBranch, refusal: rebase.refusal, commits, out, fallbackKind: "unknown" });
+  return reconcileFallbackLanding(args);
+}
+
+function reportRefused({ branch, hostBranch, refusal, commits, out, fallbackKind = null }) {
   printRefusal({ branch, hostBranch, repair: refusal.repair, mergeErr: refusal.mergeErr, reds: refusal.reds ?? null, out });
-  return refusedResult(refusal.kind ?? gateKind, commits, refusal.detail);
+  return refusedResult(refusal.kind ?? fallbackKind, commits, refusal.detail);
 }
 
 async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree, commit, out, landedTickets = null }) {
   try {
     const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit, landedTickets }, out });
     if (!pub) return null;
-    return wholeTreePublishRefusal({ branch, hostBranch, refusal: pub.refusal, gateKind: pub.gate.refusalKind, commits, out });
+    return reportRefused({ branch, hostBranch, refusal: pub.refusal, commits, out, fallbackKind: pub.gate.refusalKind });
   } catch (e) {
-    return wholeTreePublishRefusal({
+    return reportRefused({
       branch,
       hostBranch,
       refusal: {
@@ -1318,72 +1408,72 @@ async function publishGateRefusal({ root, branch, hostBranch, commits, gateConfi
         mergeErr: null,
         detail: String(e?.message ?? e),
       },
-      gateKind: "unknown",
+      fallbackKind: "unknown",
       commits,
       out,
     });
   }
 }
 
+function endOfRunOptions(options = {}) {
+  return {
+    repoRoot: options.repoRoot ?? resolve(import.meta.dirname, ".."),
+    branch: options.branch ?? STAGING_BRANCH,
+    base: options.base ?? process.env.AFKREPORT_BASE ?? "",
+    deleteOnSuccess: options.deleteOnSuccess ?? true,
+    onLanded: options.onLanded ?? null,
+    landedTickets: options.landedTickets ?? null,
+    out: options.out ?? process.stderr,
+  };
+}
+
+function syncPreflightRefusal(pre) {
+  return { kind: "preflight", repair: pre.stderr, mergeErr: null, detail: pre.stderr };
+}
+
+async function publishableHeadRefusal({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets }) {
+  if (commits <= 0) return null;
+  const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch }, out });
+  if (phases) return reportRefused({ branch, hostBranch, refusal: phases.refusal, commits, out, fallbackKind: phases.gate.refusalKind });
+  const anc = git(["merge-base", "--is-ancestor", "HEAD", branch], root);
+  if (anc.status !== 0) return null;
+  const t = git(["rev-parse", `${branch}^{tree}`], root);
+  if (t.status !== 0) {
+    return reportRefused({
+      branch,
+      hostBranch,
+      refusal: {
+        kind: "plumbing",
+        repair: "resolving the staging branch's tree for the whole-tree gate failed — git's real output below; no merge was attempted (fail closed).",
+        mergeErr: t.stderr,
+        detail: t.stderr.trim(),
+      },
+      commits,
+      out,
+    });
+  }
+  return publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out, landedTickets });
+}
+
 export async function endOfRunSync(options = {}) {
-  const {
-    repoRoot = resolve(import.meta.dirname, ".."),
-    branch = STAGING_BRANCH,
-    base = process.env.AFKREPORT_BASE ?? "",
-    deleteOnSuccess = true,
-    onLanded = null,
-    landedTickets = null,
-    out = process.stderr,
-  } = options;
+  const { repoRoot, branch, base, deleteOnSuccess, onLanded, landedTickets, out } = endOfRunOptions(options);
   const gateConfigs = resolveGateConfigs(options);
   const root = resolve(repoRoot);
   const syncPath = join(root, "bin", "lib", "afksync.sh");
   const hostBranch = (git(["rev-parse", "--abbrev-ref", "HEAD"], root).stdout || "").trim() || "HEAD";
 
   const pre = preflight(syncPath, root);
-  if (!pre.ok) {
-    printRefusal({ branch, hostBranch, repair: pre.stderr, mergeErr: null, out });
-    return refusedResult("preflight", 0, pre.stderr);
-  }
+  if (!pre.ok) return reportRefused({ branch, hostBranch, refusal: syncPreflightRefusal(pre), commits: 0, out });
 
   const state = boundaryState({ root, branch, base, deleteOnSuccess });
   if (!state) return nothingToSyncResult();
-  const { commits, preMergeHead } = state;
 
-  if (commits > 0) {
-    const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch }, out });
-    if (phases) {
-      printRefusal({ branch, hostBranch, repair: phases.refusal.repair, mergeErr: phases.refusal.mergeErr, reds: phases.refusal.reds ?? null, out });
-      return refusedResult(phases.gate.refusalKind, commits, phases.refusal.detail);
-    }
-  }
-
-  if (commits > 0) {
-    const anc = git(["merge-base", "--is-ancestor", "HEAD", branch], root);
-    if (anc.status === 0) {
-      const t = git(["rev-parse", `${branch}^{tree}`], root);
-      if (t.status !== 0) {
-        return wholeTreePublishRefusal({
-          branch,
-          hostBranch,
-          refusal: {
-            repair: "resolving the staging branch's tree for the whole-tree gate failed — git's real output below; no merge was attempted (fail closed).",
-            mergeErr: t.stderr,
-            detail: t.stderr.trim(),
-          },
-          gateKind: "plumbing",
-          commits,
-          out,
-        });
-      }
-      const pub = await publishGateRefusal({ root, branch, hostBranch, commits, gateConfigs, tree: t.stdout.trim(), commit: branch, out, landedTickets });
-      if (pub) return pub;
-    }
-  }
+  const refused = await publishableHeadRefusal({ root, branch, hostBranch, commits: state.commits, gateConfigs, out, landedTickets });
+  if (refused) return refused;
 
   const merge = git(["merge", "--ff-only", branch], root);
   if (merge.status === 0) {
-    return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits, preMergeHead, via: "ff" });
+    return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits: state.commits, preMergeHead: state.preMergeHead, via: "ff" });
   }
-  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits, preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets });
+  return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits: state.commits, preMergeHead: state.preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets });
 }
