@@ -276,7 +276,7 @@ afkslice_ship_and_gate() {
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/prompt.md
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/diffcov.mjs .sandcastle/prompt.md
 }
 
 afkslice_stage_extras() {

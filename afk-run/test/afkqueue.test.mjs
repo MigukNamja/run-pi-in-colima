@@ -40,11 +40,12 @@ function fixture() {
   spawnSync("bash", ["-c", `mkdir -p "${join(dir, "bin", "lib")}" "${join(dir, ".sandcastle")}"`]);
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
   copyFileSync(join(ROOT, "bin", "lib", "afksync.sh"), join(dir, "bin", "lib", "afksync.sh"));
+  copyFileSync(join(ROOT, "afk-run", "test", "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
   git(["init", "-q", "-b", "main"]);
   git(["config", "user.email", "t@t"]);
   git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "base.txt"), "base\n");
-  git(["add", "base.txt"]);
+  git(["add", "base.txt", "fake-capture.cjs"]);
   git(["commit", "-q", "-m", "base"]);
   let n = 0;
   const commitOn = (ref, subject) => {
@@ -220,7 +221,11 @@ function queueEnvScope(env, minutesEnv) {
   };
 }
 
-async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
+async function runQ(h, opts = {}) {
+  if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
+    opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
+  }
+  const { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = opts;
   const restoreEnv = queueEnvScope(env, minutesEnv);
   try {
     const r = await runQueue({
@@ -251,7 +256,7 @@ async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, ses
   }
 }
 
-const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+const greenGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 };
 const redGate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["false"], timeoutSecs: 5 };
 const greenDeepGate = { argv: ["true"], minTickets: 5, timeoutSecs: 5 };
 
@@ -3360,6 +3365,13 @@ test("#602 the default probe gate is the whole-tree gate's executor form bounded
 });
 
 const candidateRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "landing-candidate.json"), "utf8"));
+
+function plantCapture(h, tree) {
+  const dir = join(h.dir, ".sandcastle", "logs", "coverage-capture");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${tree}.info`), "");
+  writeFileSync(join(dir, `${tree}.json`), JSON.stringify({ tree, tip: tree, head: null, testedAt: "2026-01-01T00:00:00.000Z" }));
+}
 const candidateArtifactOf = (h) => readFileSync(join(h.dir, ".sandcastle", "outbox", "candidate.md"), "utf8");
 const candidateLines = (err) => err.match(/^==> AFK candidate: .*$/gm) ?? [];
 
@@ -3621,6 +3633,7 @@ test("#604 a recorded pass with unchanged keys is reused: the host run costs 0 e
     const mainTip = h.rev("main");
     mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), `${JSON.stringify({ tip: stagingTip, head: mainTip, tree: stagingTree, testedAt: "2026-01-01T00:00:00.000Z" }, null, 2)}\n`);
+    plantCapture(h, stagingTree);
     const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
     const suiteExecutions = [];
     const { r, err } = await runQ(h, {

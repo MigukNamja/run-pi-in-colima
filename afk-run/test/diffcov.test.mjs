@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const SRC = join(ROOT, "afk-run", "src");
+const V8TOLCOV = join(ROOT, "test", "lib", "v8tolcov.mjs");
+
+const { scoreDiffCoverage, addedLinesByFile, isCandidateLine, parseLcovDA, twinMapFromTreeish } = await import(
+  join(SRC, "diffcov.mjs")
+);
+
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), "diffcov-"));
+  const git = (args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@example.invalid"]);
+  git(["config", "user.name", "t"]);
+  writeFileSync(join(dir, ".gitignore"), "v8out/\ncovout/\ncapture.info\nverdict.json\n.sandcastle/logs/\n");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  return { dir, git, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+function commitBranch(h, rel, text) {
+  h.git(["checkout", "-q", "-B", "afk/staging"]);
+  const abs = join(h.dir, rel);
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, text);
+  h.git(["add", "-A"]);
+  h.git(["commit", "-q", "-m", "landing"]);
+  return h.git(["rev-parse", "afk/staging^{tree}"]).trim();
+}
+
+function lcov(records) {
+  return records
+    .map(([sf, das]) =>
+      ["TN:js", `SF:${sf}`, ...das.map(([l, c]) => `DA:${l},${c}`), `LF:${das.length}`, `LH:${das.filter(([, c]) => c > 0).length}`, "end_of_record"].join("\n"),
+    )
+    .join("\n");
+}
+
+test("#654 the diff's added lines are the judged set: addedLinesByFile resolves hunk numbering over a whole-file add", () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", "afk/staging"]);
+    writeFileSync(join(h.dir, "mod.mjs"), "one\ntwo\nthree\nfour\nfive\n");
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "landing"]);
+    const tree = h.git(["rev-parse", "afk/staging^{tree}"]).trim();
+    const added = addedLinesByFile({ root: h.dir, base: "main", head: tree });
+    assert.deepEqual([...added.keys()], ["mod.mjs"]);
+    assert.deepEqual([...added.get("mod.mjs")], [1, 2, 3, 4, 5], "a whole-file add numbers every line from 1");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a candidate line is an added line that is neither blank nor brace-only (the rule's carve-outs, verbatim)", () => {
+  assert.equal(isCandidateLine("export function f(n) { return n; }"), true);
+  assert.equal(isCandidateLine("  return n + 1;"), true);
+  assert.equal(isCandidateLine("} else {"), true, "a compound line has words — judged");
+  assert.equal(isCandidateLine(""), false, "blank");
+  assert.equal(isCandidateLine("   "), false, "whitespace-only");
+  assert.equal(isCandidateLine("{"), false);
+  assert.equal(isCandidateLine("}"), false);
+  assert.equal(isCandidateLine("}}"), false);
+  assert.equal(isCandidateLine("{ }"), false, "braces and whitespace only");
+});
+
+test("#654 a planted uncovered changed line refuses, naming path:line against a REAL V8 capture produced by test/lib/v8tolcov.mjs", () => {
+  const h = fixture();
+  try {
+    const v8dir = join(h.dir, "v8out");
+    const covdir = join(h.dir, "covout");
+    const innerEnv = { ...process.env, NODE_V8_COVERAGE: v8dir };
+    delete innerEnv.NODE_TEST_CONTEXT;
+    writeFileSync(join(h.dir, "mod.mjs"), "export function covered(n) {\n  return n + 1;\n}\n");
+    writeFileSync(
+      join(h.dir, "mod.test.mjs"),
+      "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { covered } from './mod.mjs';\ntest('covered', () => { assert.equal(covered(1), 2); });\n",
+    );
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "measured"]);
+    const r = spawnSync(process.execPath, ["--test", "mod.test.mjs"], {
+      cwd: h.dir,
+      encoding: "utf8",
+      env: innerEnv,
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(existsSync(v8dir), "the V8 dump exists after the run");
+    mkdirSync(covdir, { recursive: true });
+    const conv = spawnSync(process.execPath, [V8TOLCOV, "--v8", v8dir, "--out", covdir, "--root", h.dir], { encoding: "utf8" });
+    assert.equal(conv.status, 0, conv.stderr);
+    const lcovPath = join(covdir, "js-lcov.info");
+    assert.ok(existsSync(lcovPath), "the converter wrote the capture");
+    const tree = commitBranch(h, "mod.mjs", "export function covered(n) {\n  return n + 1;\n}\n\nexport function uncovered(n) {\n  return n + 2;\n}\n");
+    h.git(["checkout", "-q", "main"]);
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "coverage");
+    assert.deepEqual(v.lines, ["mod.mjs:5", "mod.mjs:6"], "the landing's never-executed lines are named as path:line (line texts read from the judged tree, not the worktree)");
+    assert.match(v.repair, /#640/);
+    assert.match(v.repair, /never executed under the suite's capture/);
+    assert.match(v.repair, /committed to afk\/staging/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 the same capture with every measured candidate covered passes, and blank/brace-only added lines are never judged (DA 0 on a `}` line is fine)", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod2.mjs", ["export function twice(n) {", "  return n * 2;", "}", "", "{"].join("\n"));
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["mod2.mjs", [[1, 1], [2, 1], [3, 0], [5, 0]]]]));
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "pass", JSON.stringify(v));
+    assert.deepEqual(v.judged, { files: 1, lines: 2 }, "only lines 1 and 2 are candidates — '}', blank and '{' carve out");
+    assert.equal(v.skipped.nonCandidates, 3);
+    assert.match(v.detail, /every added line measured covered/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a missing or unreadable capture refuses unmeasured, never passes — by function and through the CLI (exit 1, JSON verdict)", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod3.mjs", "export const a = 1;\n");
+    h.git(["checkout", "-q", "main"]);
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath: join(h.dir, "nope", "js-lcov.info") });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "unmeasured");
+    assert.equal(v.missingCapture, true);
+    assert.match(v.repair, /measured-only/);
+    assert.match(v.repair, /never passes/);
+    const cli = spawnSync(
+      process.execPath,
+      [join(SRC, "diffcov.mjs"), "--root", h.dir, "--base", "main", "--head", tree, "--lcov", "nope/js-lcov.info", "--json", join(h.dir, "verdict.json")],
+      { encoding: "utf8" },
+    );
+    assert.equal(cli.status, 1, "the CLI exits 1 on a refusal");
+    const verdict = JSON.parse(readFileSync(join(h.dir, "verdict.json"), "utf8"));
+    assert.equal(verdict.verdict, "refuse");
+    assert.equal(verdict.kind, "unmeasured");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 an empty or DA-less lcov record is no measured basis: the in-scope file refuses unmeasured, naming it", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod4.mjs", "export const b = 2;\n");
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["mod4.mjs", []]]));
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "unmeasured");
+    assert.deepEqual(v.unmeasuredFiles, ["mod4.mjs"]);
+    assert.deepEqual(v.lines, []);
+    assert.match(v.repair, /no measured basis/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-written shell outside bin/ refuses unmeasured", () => {
+  const h = fixture();
+  try {
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([]));
+    const tree1 = commitBranch(h, "scripts/run.sh", "#!/usr/bin/env bash\necho hi\n");
+    h.git(["checkout", "-q", "main"]);
+    let v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree1, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "unmeasured");
+    assert.deepEqual(v.shellFiles, ["scripts/run.sh"], "shell outside bin/ has no measured basis at the boundary");
+    assert.match(v.repair, /\+44%/);
+    const tree2 = commitBranch(h, "bin/lib/tool.sh", "#!/usr/bin/env bash\n:\n");
+    v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree2, lcovPath });
+    assert.equal(v.verdict, "pass", "bin/ is out of scope — nothing to judge");
+    assert.equal(v.judged.files, 0);
+    const tree3 = commitBranch(h, "test/new.test.mjs", "import test from 'node:test';\ntest('x', () => {});\n");
+    v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree3, lcovPath: join(h.dir, "absent.info") });
+    assert.equal(v.verdict, "pass", "a test-only diff has no in-scope files — nothing is judged, the missing capture is never consulted");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a .sandcastle/ twin's added lines are judged at its source twin — the refusal names the source path:line", () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", "afk/staging"]);
+    mkdirSync(join(h.dir, "herdr", "src"), { recursive: true });
+    writeFileSync(join(h.dir, "herdr", "src", "foo.mjs"), "export const one = 1;\nexport const two = 2;\n");
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "foo.mjs"), "export const one = 1;\nexport const two = 2;\n");
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "landing"]);
+    const tree = h.git(["rev-parse", "afk/staging^{tree}"]).trim();
+    const twins = twinMapFromTreeish(h.dir, tree);
+    assert.deepEqual([...twins.keys()], [".sandcastle/foo.mjs"], "the twin map comes from the judged tree");
+    assert.equal(twins.get(".sandcastle/foo.mjs"), "herdr/src/foo.mjs", "unique basename maps to its source twin");
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["herdr/src/foo.mjs", [[1, 1], [2, 1]]]]));
+    let v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "pass", JSON.stringify(v));
+    assert.equal(v.skipped.twinsRemapped, 2, "both added lines are remapped to the source twin and judged there");
+    assert.deepEqual(v.judged, { files: 1, lines: 2 }, "the judged file is the source twin, not the twin path");
+    writeFileSync(lcovPath, lcov([["herdr/src/foo.mjs", [[1, 1], [2, 0]]]]));
+    v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "coverage");
+    assert.deepEqual(v.lines, ["herdr/src/foo.mjs:2"], "the twin's added line is judged — and named — at the source twin");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 the CLI refuses to run without its required flags: usage on stderr, exit 2", () => {
+  const cli = spawnSync(process.execPath, [join(SRC, "diffcov.mjs")], { encoding: "utf8" });
+  assert.equal(cli.status, 2);
+  assert.match(cli.stderr, /^usage: node diffcov\.mjs --root <repo>/);
+});
+
+test("#654 an --json path that cannot be written is a could-not-run exit, never a swallow", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod9.mjs", "export const a = 1;\n");
+    h.git(["checkout", "-q", "main"]);
+    writeFileSync(join(h.dir, "blocker"), "a file where a directory is needed\n");
+    const cli = spawnSync(
+      process.execPath,
+      [join(SRC, "diffcov.mjs"), "--root", h.dir, "--base", "main", "--head", tree, "--lcov", "nope.info", "--json", join(h.dir, "blocker", "verdict.json")],
+      { encoding: "utf8" },
+    );
+    assert.equal(cli.status, 2, cli.stderr);
+    assert.match(cli.stderr, /cannot write --json/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a deleted .mjs mints no candidate lines: the deletion's hunk carries no +++ path", () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "main"]);
+    writeFileSync(join(h.dir, "gone.mjs"), "export const a = 1;\nexport const b = 2;\n");
+    h.git(["add", "gone.mjs"]);
+    h.git(["commit", "-q", "-m", "tracked"]);
+    h.git(["checkout", "-q", "-B", "afk/staging"]);
+    h.git(["rm", "-q", "gone.mjs"]);
+    h.git(["commit", "-q", "-m", "delete it"]);
+    const tree = h.git(["rev-parse", "afk/staging^{tree}"]).trim();
+    const added = addedLinesByFile({ root: h.dir, base: "main", head: tree });
+    assert.equal(added.size, 0, "a deletion's @@ header has no +++ path — no candidate lines are minted");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 worktree mode (head null) reads line text from the worktree; an unreadable worktree file keeps its lines candidates", () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", "afk/staging"]);
+    mkdirSync(join(h.dir, "herdr", "src"), { recursive: true });
+    writeFileSync(join(h.dir, "herdr", "src", "src9.mjs"), "export const one = 1;\n");
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "src9.mjs"), "export const one = 1;\n");
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "tracked"]);
+    const base = h.git(["rev-parse", "HEAD"]).trim();
+    writeFileSync(join(h.dir, ".sandcastle", "src9.mjs"), "export const one = 1;\nexport const two = 2;\n");
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["herdr/src/src9.mjs", [[1, 1], [2, 1]]]]));
+    let v = scoreDiffCoverage({ root: h.dir, base, head: null, lcovPath });
+    assert.equal(v.verdict, "pass", JSON.stringify(v));
+    assert.equal(v.skipped.twinsRemapped, 1, "the twin's worktree line is judged at the source twin");
+    writeFileSync(lcovPath, lcov([["herdr/src/src9.mjs", [[1, 1]]]]));
+    rmSync(join(h.dir, "herdr", "src", "src9.mjs"));
+    v = scoreDiffCoverage({ root: h.dir, base, head: null, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.deepEqual(v.lines, ["herdr/src/src9.mjs:2"], "the unreadable worktree file's added lines stay candidates and refuse");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 an orphan twin (no unique source basename) is out of scope, never unmeasured", () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", "afk/staging"]);
+    mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "orphan.mjs"), "export const a = 1;\n");
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "landing"]);
+    const tree = h.git(["rev-parse", "afk/staging^{tree}"]).trim();
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([[".sandcastle/orphan.mjs", [[1, 0]]]]));
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "pass", JSON.stringify(v));
+    assert.equal(v.skipped.outOfScope, 1, "the orphan twin's added line is out of the judged set");
+    assert.equal(v.unmeasuredFiles.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 the capture glob set has one definition: afksync's COVERAGE_CAPTURE_GLOBS is the coverage script's nine node globs, verbatim", async () => {
+  const { COVERAGE_CAPTURE_GLOBS } = await import(join(SRC, "afksync.mjs"));
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const globs = [...pkg.scripts.coverage.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
+  assert.equal(globs.length, 9, "the coverage script drives nine node globs");
+  assert.deepEqual(COVERAGE_CAPTURE_GLOBS, globs, "drift between the capture's globs and the coverage script unmeasures a domain — the pin fires");
+});
+
+test("#654 the lcov parser keeps the last DA count per line and drops records with none", () => {
+  const da = parseLcovDA(lcov([["a.mjs", [[1, 1], [1, 3], [2, 0]]]]));
+  assert.equal(da.get("a.mjs").get(1), 3, "the last DA row wins");
+  assert.equal(da.get("a.mjs").get(2), 0);
+  const empty = parseLcovDA("TN:js\nSF:b.mjs\nLF:0\nLH:0\nend_of_record\n");
+  assert.equal(empty.size, 0, "an SF block with no DA rows yields no entry — no measured basis");
+});

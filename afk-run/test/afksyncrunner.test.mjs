@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
-import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, readEgressDenyPlan, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, pruneCoverageCapturesBestEffort, readEgressDenyPlan, reconcileSubject, runCoverageGate, STAGING_BRANCH, tryReadJsonFile, versionAtLeast } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -26,12 +26,13 @@ function fixture() {
   sh("mkdir -p bin/lib .sandcastle");
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
   copyFileSync(AFKSYNC_SH, join(dir, "bin", "lib", "afksync.sh"));
+  copyFileSync(join(import.meta.dirname, "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
   const init = git(["init", "-q", "-b", "main"]);
   assert.equal(init.status, 0, init.stderr);
   git(["config", "user.email", "t@t"]);
   git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "base.txt"), "base\n");
-  git(["add", "base.txt"]);
+  git(["add", "-A"]);
   git(["commit", "-q", "-m", "base"]);
   return {
     dir,
@@ -61,6 +62,9 @@ function collector() {
 
 async function runSync(h, opts = {}) {
   const c = collector();
+  if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
+    opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
+  }
   const withBash = opts.suiteGate ? { ...opts, suiteGate: { bashVersion: "5.2.15", ...opts.suiteGate } } : opts;
   const r = await endOfRunSync({ repoRoot: h.dir, shapeGate: greenShapeGate, out: c.stream, ...withBash });
   return { r, stderr: c.text() };
@@ -291,6 +295,13 @@ process.stdout.write(JSON.stringify(r));
 
 const countOf = (s, re) => (s.match(re) ?? []).length;
 
+function plantCapture(h, tree) {
+  const dir = join(h.dir, ".sandcastle", "logs", "coverage-capture");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${tree}.info`), "");
+  writeFileSync(join(dir, `${tree}.json`), JSON.stringify({ tree, tip: tree, head: null, testedAt: "2026-01-01T00:00:00.000Z" }));
+}
+
 test("the default shape gate is the local mirror's health step, strict, over the merge-base with VERIFY_HEAD pinned to the staging branch", async () => {
   assert.deepEqual(defaultShapeGate().argv, ["bash", ".github/scripts/verify-local.sh", "--only", "health", "--strict"]);
   const h = fixture();
@@ -452,6 +463,239 @@ test("#651 the same landing with no human-only path in its diff passes the defau
   }
 });
 
+test("#654 a landing whose changed lines are all covered by the tree's own capture lands — the boundary prints one judged line", async () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", BRANCH]);
+    writeFileSync(join(h.dir, "mod.mjs"), "export const a = 1;\n");
+    h.git(["add", "mod.mjs"]);
+    h.git(["commit", "-q", "-m", "agent work"]);
+    const tip = h.git(["rev-parse", "HEAD"]).stdout.trim();
+    h.git(["checkout", "-q", "main"]);
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.match(stderr, /judged the landing's changed-line coverage/, `stderr: ${stderr}`);
+    assert.equal(h.rev("main"), tip, "main fast-forwarded to the branch tip");
+    const tree = h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim();
+    const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "logs", "coverage-capture", `${tree}.json`), "utf8"));
+    assert.equal(rec.tree, tree, "the capture is keyed by the judged tree oid — the coverage gate can never score another tree's capture");
+    assert.match(rec.testedAt, /^\d{4}-\d{2}-\d{2}T/, "the capture record is timestamped");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a landing with no coverage basis refuses at the boundary — measured-only, kind coverage, routed ready-for-agent, zero refs moved", async () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", BRANCH]);
+    writeFileSync(join(h.dir, "mod.mjs"), "export const a = 1;\n");
+    h.git(["add", "mod.mjs"]);
+    h.git(["commit", "-q", "-m", "agent work"]);
+    const tip = h.git(["rev-parse", "HEAD"]).stdout.trim();
+    h.git(["checkout", "-q", "main"]);
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: noCaptureGate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "coverage");
+    assert.match(stderr, /measured-only \(ADR-0059\)/);
+    assert.match(stderr, /refuses, never passes/);
+    assert.equal(mergeBlockedLabel(r.kind), "ready-for-agent", "a coverage refusal routes the tree back to the agent, not to a human");
+    assert.equal(h.rev("main"), mainBefore, "main was never touched");
+    assert.equal(h.rev(BRANCH), tip, "the staging branch kept every commit");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a planted uncovered changed line refuses at the boundary, naming the scorer's path:line against the judged tree", async () => {
+  const h = fixture();
+  try {
+    h.git(["checkout", "-q", "-B", BRANCH]);
+    writeFileSync(join(h.dir, "mod.mjs"), "export const a = 1;\nexport function never(n) {\n  return n;\n}\n");
+    h.git(["add", "mod.mjs"]);
+    h.git(["commit", "-q", "-m", "agent work"]);
+    h.git(["checkout", "-q", "main"]);
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: darkGate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "coverage");
+    assert.match(stderr, /mod\.mjs:1/, "the scorer's uncovered path:line list reaches the boundary's relay");
+    assert.match(stderr, /mod\.mjs:2/);
+    assert.doesNotMatch(stderr, /mod\.mjs:4/, "blank and brace-only lines are never candidates");
+    assert.equal(h.rev("main"), mainBefore, "main was never touched");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a coverage refusal is never silent: the run-end report tells the human where the capture and verdict logs live", async () => {
+  const h = fixture();
+  try {
+    h.commitOn("mod.mjs");
+    const { r, stderr } = await runSync(h, { suiteGate: noCaptureGate });
+    assert.equal(r.outcome, "refused");
+    assert.match(stderr, /\.sandcastle\/logs\/coverage-capture/, "the refusal names the capture path");
+    assert.match(stderr, /judged tree/, "the refusal names the tree oid it scored");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a capture step that fails is a refusal at the suite gate — no whole-tree pass is recorded", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, captureArgv: ["false"] } });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite");
+    assert.match(stderr, /coverage capture \(the suite run under NODE_V8_COVERAGE \(failed\)\) did not produce a usable basis/);
+    assert.match(stderr, /no capture, no landing, so the whole-tree pass is not recorded/);
+    assert.equal(existsSync(join(h.dir, ".sandcastle", "last-suite-pass.json")), false, "a capture failure records no pass");
+    assert.equal(h.rev("main"), mainBefore, "main was never touched");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 an lcov conversion that fails is a refusal — the capture never becomes the gate's basis", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, convertArgv: ["false"] } });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite");
+    assert.match(stderr, /the lcov conversion \(node test\/lib\/v8tolcov\.mjs\)\) did not produce a usable basis/);
+    assert.match(r.detail, /the lcov conversion failed/, "the capture's why rides the refusal detail");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a capture that exits 0 but writes no lcov is a refusal, never a silent pass", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, { suiteGate: { ...greenGate, captureArgv: ["true"], convertArgv: [] } });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite");
+    assert.match(stderr, /the lcov conversion \(node test\/lib\/v8tolcov\.mjs\)\) did not produce a usable basis/);
+    assert.match(r.detail, /exited 0 but wrote no coverage\/js-lcov\.info/, "the produced-check's why rides the refusal detail");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a capture basis that cannot be recorded is a refusal — the gate fails closed on its own plumbing", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
+    writeFileSync(join(h.dir, ".sandcastle", "logs", "coverage-capture"), "a file where the capture directory must go\n");
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "suite");
+    assert.match(stderr, /recording the capture/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a misconfigured coverage gate refuses fail-closed, and the coverageGate option overrides the registry default", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate, coverageGate: {} });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "coverage");
+    assert.match(stderr, /the coverage gate is misconfigured \(no time bound\)/);
+    assert.match(stderr, /fail closed/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 a scorer that cannot run is a runner refusal, never a skip", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const tree = h.git(["rev-parse", "HEAD^{tree}"]).stdout.trim();
+    plantCapture(h, tree);
+    const chunks = [];
+    const refusal = await runCoverageGate({ root: h.dir, tree, gateKeys: { tip: "t", head: "not-a-ref", tree }, gate: { timeoutSecs: 5 }, out: { write: (s) => chunks.push(s) } });
+    assert.equal(refusal.kind, "coverage");
+    assert.match(refusal.repair, /did not produce a usable verdict/);
+    assert.match(refusal.detail, /produced no verdict/);
+    assert.ok(!chunks.join("").includes("judged the landing's changed-line coverage"), "no judged line is printed for a runner refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 an unresolvable base refuses before any scoring — the gate never scores a diff it cannot name", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const tree = h.git(["rev-parse", "HEAD^{tree}"]).stdout.trim();
+    plantCapture(h, tree);
+    renameSync(join(h.dir, ".git"), join(h.dir, ".git-away"));
+    try {
+      const refusal = await runCoverageGate({ root: h.dir, tree, gateKeys: null, gate: { timeoutSecs: 5 }, out: { write: () => {} } });
+      assert.equal(refusal.kind, "coverage");
+      assert.match(refusal.repair, /the base to diff the landing against does not resolve/);
+    } finally {
+      renameSync(join(h.dir, ".git-away"), join(h.dir, ".git"));
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 the capture directory keeps the four newest captures plus the judged tree's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "covprune-"));
+  try {
+    const keepTree = "k".repeat(40);
+    for (let i = 0; i < 7; i++) {
+      const f = join(dir, `${String(i).padStart(40, "0")}.info`);
+      writeFileSync(f, "");
+      utimesSync(f, new Date(2026, 0, 1, 0, 0, i), new Date(2026, 0, 1, 0, 0, i));
+    }
+    const kept = join(dir, `${keepTree}.info`);
+    writeFileSync(kept, "");
+    pruneCoverageCapturesBestEffort(dir, keepTree);
+    const left = readdirSync(dir).filter((f) => f.endsWith(".info")).sort();
+    assert.equal(left.length, 4, `the four newest survive: ${left.join(", ")}`);
+    assert.ok(left.includes(`${keepTree}.info`), "the judged tree's capture always survives");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#654 pruning is best-effort: an unreadable capture directory is left alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "covprune2-"));
+  try {
+    const blocker = join(dir, "not-a-dir");
+    writeFileSync(blocker, "x");
+    assert.doesNotThrow(() => pruneCoverageCapturesBestEffort(blocker, "k"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#654 the verdict reader returns null on a missing or corrupt verdict file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "covread-"));
+  try {
+    assert.equal(tryReadJsonFile(join(dir, "absent.json")), null);
+    writeFileSync(join(dir, "bad.json"), "{not json");
+    assert.equal(tryReadJsonFile(join(dir, "bad.json")), null);
+    writeFileSync(join(dir, "ok.json"), '{"verdict":"pass"}');
+    assert.deepEqual(tryReadJsonFile(join(dir, "ok.json")), { verdict: "pass" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("#651 the image-ownership gate cannot decide without its inputs — a did-not-run is a refusal, never a skip (ADR-0047)", async () => {
   const h = fixture();
   try {
@@ -580,7 +824,9 @@ test("non-ff the boundary cannot reconcile (a true conflict): classified non-ff,
 });
 
 
-const greenGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], timeoutSecs: 5 };
+const greenGate = { gitVersion: "git version 2.39.5", bashVersion: "5.2.15", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 };
+const noCaptureGate = { ...greenGate, captureArgv: [] };
+const darkGate = { ...greenGate, captureArgv: ["node", "fake-capture.cjs", "--dark"] };
 
 test("non-ff with a refusing gate (default npm ci in a fixture without a lockfile): the suite-gate cell refuses, npm's real output shown, branch survives", async () => {
   const h = fixture();
@@ -1211,6 +1457,7 @@ const r = await endOfRunSync({ repoRoot: process.argv[2], shapeGate: { argv: ["t
 process.stdout.write(JSON.stringify(r));
 `);
   const gated = { bashVersion: "5.2.15", ...gate };
+  if (gated.captureArgv === undefined) gated.captureArgv = ["node", "fake-capture.cjs"];
   const r = spawnSync(process.execPath, [f, h.dir, JSON.stringify(gated), ...(deepGate ? [JSON.stringify(deepGate)] : [])], {
     cwd: h.dir,
     encoding: "utf8",
@@ -1689,7 +1936,9 @@ test("#558 a green whole-tree gate leaves no gate-evidence directory behind — 
     const rec = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), "utf8"));
     assert.equal(rec.tip, tip, "the pass record is written as before");
     const leftovers = h.sh("ls -A .sandcastle/logs 2>/dev/null || true").stdout.trim();
-    assert.equal(leftovers, "", `no gate-evidence directory survives a green run:\n${leftovers}`);
+    assert.equal(leftovers, "coverage-capture", `no gate-evidence directory survives a green run — only #654's capture basis persists by design (the coverage gate scores it and later landings reuse it):\n${leftovers}`);
+    const gateDirs = h.sh("ls -A .sandcastle/logs/coverage-capture 2>/dev/null || true").stdout.trim();
+    assert.ok(!gateDirs.includes("gate-"), "no per-gate evidence directory is left behind");
     const tmp = h.sh("ls -A tmp 2>/dev/null | wc -l").stdout.trim();
     assert.equal(tmp, "0", "the throwaway worktree and its log are removed as before");
   } finally {
@@ -1962,6 +2211,7 @@ test("#605 pass reuse keys on the tree oid: a stale tip with the same tree autho
     const gate = { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["sh", "-c", `printf '%s\\n' "$(git rev-parse HEAD^{tree})" >> ${marksPath}`], timeoutSecs: 5 };
     mkdirSync(join(h.dir, ".sandcastle"), { recursive: true });
     writeFileSync(join(h.dir, ".sandcastle", "last-suite-pass.json"), JSON.stringify({ tip: "f".repeat(40), head: mainBefore, tree: rebasedTree, testedAt: "2026-01-01T00:00:00.000Z" }));
+    plantCapture(h, rebasedTree);
     const first = await runSync(h, { suiteGate: gate });
     assert.equal(first.r.outcome, "synced", `stderr: ${first.stderr}`);
     assert.equal(first.r.via, "rebase");
@@ -2434,9 +2684,10 @@ test("#568: the landing wraps the gate in the deny CLI's exec and passes the pla
     writeEgressStub(h.dir, EGRESS_STUB_PLAN);
     h.git(["add", "-A"]);
     h.git(["commit", "-q", "-m", "stub the deny seam"]);
-    h.commitOn();
+    const tip = h.commitOn();
+    plantCapture(h, h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim());
     rmSync(join(h.dir, "egress-trace.jsonl"), { force: true });
-    const { r } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], timeoutSecs: 7 } });
+    const { r } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], captureArgv: [], timeoutSecs: 7 } });
     assert.equal(r.outcome, "synced", stderrOf(r));
     const trace = readFileSync(join(h.dir, "egress-trace.jsonl"), "utf8").trim().split("\n");
     assert.equal(trace.length, 1, "the gate ran exactly once, under one deny exec");
@@ -2457,9 +2708,10 @@ test("#568: a marker or opt-out plan wraps nothing — the gate runs bare under 
     writeEgressStub(h.dir, { mode: "optout", mechanism: null, probe: {} });
     h.git(["add", "-A"]);
     h.git(["commit", "-q", "-m", "stub the deny seam"]);
-    h.commitOn();
+    const tip = h.commitOn();
+    plantCapture(h, h.git(["rev-parse", `${tip}^{tree}`]).stdout.trim());
     rmSync(join(h.dir, "egress-trace.jsonl"), { force: true });
-    const { r } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], timeoutSecs: 7 } });
+    const { r } = await runSync(h, { suiteGate: { installArgv: [], testArgv: ["true"], captureArgv: [], timeoutSecs: 7 } });
     assert.equal(r.outcome, "synced", stderrOf(r));
     assert.ok(!existsSync(join(h.dir, "egress-trace.jsonl")), "the deny CLI never execs — no nested wrap");
   } finally {

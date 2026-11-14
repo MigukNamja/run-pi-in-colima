@@ -188,12 +188,13 @@ function queueFixture() {
   };
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
   copyFileSync(join(ROOT, "bin", "lib", "afksync.sh"), join(dir, "bin", "lib", "afksync.sh"));
+  copyFileSync(join(ROOT, "afk-run", "test", "fake-capture.cjs"), join(dir, "fake-capture.cjs"));
   writeFileSync(join(dir, ".gitignore"), "bin/\n.sandcastle/\n");
   git(["init", "-q", "-b", "main"]);
   git(["config", "user.email", "t@t"]);
   git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "base.txt"), "base\n");
-  git(["add", "base.txt"]);
+  git(["add", "-A"]);
   git(["commit", "-q", "-m", "base"]);
   return { dir, git };
 }
@@ -260,7 +261,7 @@ test("#421 endOfRunSync: the synced shape the queue branches on — via ff, dele
       repoRoot: h.dir,
       onLanded: (hook) => landed.push(hook),
       shapeGate: { argv: ["true"], timeoutSecs: 5 },
-      suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], timeoutSecs: 5 },
+      suiteGate: { gitVersion: "git version 2.39.5", installArgv: [], testArgv: ["true"], captureArgv: ["node", "fake-capture.cjs"], timeoutSecs: 5 },
       out: collector().stream,
     });
     assert.deepEqual(keysOf(r), ["commits", "deleted", "detail", "head", "kind", "outcome", "preMergeHead", "rebaseFrom", "via"]);

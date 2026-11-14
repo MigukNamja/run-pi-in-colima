@@ -1,6 +1,6 @@
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 export const STAGING_BRANCH = "afk/staging";
@@ -70,6 +70,7 @@ export function mergeBlockedLabel(kind) {
     case "shape":
     case "hook":
     case "container":
+    case "coverage":
       return "ready-for-agent";
     default:
       return "ready-for-human";
@@ -132,9 +133,30 @@ export function defaultSuiteGate(env = process.env) {
     bashVersion: null,
     installArgv: ["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
+    captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
+    convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage"],
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 600,
   };
 }
+
+/**
+ * The suite globs whose node --test execution produces the boundary's only V8
+ * capture (#654): the same nine node-globs the coverage script in
+ * package.json runs, mirrored here so a glob change that loses one side fails
+ * afk-run/test/diffcov.test.mjs's drift pin instead of silently unmeasuring a
+ * domain.
+ */
+export const COVERAGE_CAPTURE_GLOBS = [
+  "test/*.test.mjs",
+  "credential-proxy/test/*.test.mjs",
+  "afk-run/test/*.test.mjs",
+  "herdr/test/*.test.mjs",
+  "tui-run/test/*.test.mjs",
+  "vmguard/test/*.test.mjs",
+  "comment-gate/test/*.test.mjs",
+  "vito/orchestrator/test/*.test.mjs",
+  "vito/back-end/test/*.test.mjs",
+];
 
 export function suitePassPath(root) {
   return join(root, ".sandcastle", "last-suite-pass.json");
@@ -782,11 +804,15 @@ export function readEgressDenyPlan(wt, execPath = process.execPath) {
   }
 }
 
-function egressPlanArgv({ deny, gate }) {
+function egressWrappedArgv(deny, argv) {
   if (deny.plan.mode === "unshare" || deny.plan.mode === "docker") {
-    return [deny.execPath ?? process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...gate.testArgv];
+    return [deny.execPath ?? process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...argv];
   }
-  return gate.testArgv;
+  return argv;
+}
+
+function egressPlanArgv({ deny, gate }) {
+  return egressWrappedArgv(deny, gate.testArgv);
 }
 
 function egressProbeRepair(deny) {
@@ -817,6 +843,258 @@ function suiteEnv({ verifyLog }) {
   return env;
 }
 
+function coverageCaptureDir(root) {
+  return join(root, ".sandcastle", "logs", "coverage-capture");
+}
+
+/**
+ * The capture the whole-tree gate produces for one tree, keyed by the judged
+ * tree oid so the coverage gate can never score a diff against a capture of a
+ * different tree: <tree>.info is the lcov, <tree>.json the record naming the
+ * run that produced it.
+ */
+export function coverageCapturePaths(root, tree) {
+  return {
+    dir: coverageCaptureDir(root),
+    lcov: join(coverageCaptureDir(root), `${tree}.info`),
+    record: join(coverageCaptureDir(root), `${tree}.json`),
+  };
+}
+
+function coverageCaptureFailRefusal({ gate, phase, tail, why = null }) {
+  return {
+    kind: "suite",
+    repair:
+      `the whole-tree gate's coverage capture (${phase}) did not produce a usable basis for the #654 changed-line gate — ` +
+      `a did-not-run outcome is a failure at a gate, never a skip (ADR-0047): no capture, no landing, so the whole-tree pass is not recorded and the next boundary re-runs both. ` +
+      `The captured output is below. Raise AFK_TEST_TIMEOUT_SECS only if the run is legitimately slow, never to wave the gate.`,
+    mergeErr: tail,
+    detail: `${why ?? "coverage capture failed"}${gate ? ` (bound ${gate.timeoutSecs}s per step)` : ""}`.trim(),
+  };
+}
+
+const COVERAGE_CAPTURE_KEEP = 4;
+
+export function pruneCoverageCapturesBestEffort(dir, keepTree) {
+  try {
+    const infos = readdirSync(dir).filter((f) => f.endsWith(".info"));
+    if (infos.length <= COVERAGE_CAPTURE_KEEP + 1) return;
+    const keep = new Set([`${keepTree}.info`]);
+    for (const { f } of infos
+      .map((f) => ({ f, m: statSync(join(dir, f)).mtimeMs }))
+      .sort((a, b) => b.m - a.m)
+      .slice(0, COVERAGE_CAPTURE_KEEP)) {
+      keep.add(f);
+    }
+    for (const f of infos) {
+      if (keep.has(f)) continue;
+      rmSync(join(dir, f), { force: true });
+      rmSync(join(dir, `${f.slice(0, -".info".length)}.json`), { force: true });
+    }
+  } catch {
+    return;
+  }
+}
+
+/**
+ * The capture half of the whole-tree gate (#654): re-runs the suite in the
+ * same throwaway worktree under NODE_V8_COVERAGE — via suite-guard, which
+ * drives the nine suite globs' node --test children — then converts the V8
+ * dumps to lcov with test/lib/v8tolcov.mjs (whose twin remap already
+ * attributes .sandcastle/ twins to their source twins), and records both
+ * keyed by the judged tree for the coverage gate to score against. Runs only
+ * after the suite itself has passed; any capture failure refuses (kind
+ * "suite") without recording the pass, so a repair attempt cannot strand the
+ * landing on a tree whose capture never comes.
+ */
+async function runCaptureStep({ cwd, argv, gate, logPath, env = undefined }) {
+  return runGateCommand({ cwd, argv, timeoutSecs: gate.timeoutSecs, logPath, env });
+}
+
+async function recordCapture({ root, keys, produced }) {
+  const { dir, lcov, record } = coverageCapturePaths(root, keys.tree);
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(produced, lcov);
+  writeFileSync(
+    record,
+    JSON.stringify(
+      {
+        tree: keys.tree,
+        tip: keys.tip,
+        head: keys.head,
+        testedAt: new Date().toISOString(),
+        producedBy: "the whole-tree gate's V8 capture: node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE, converted by node test/lib/v8tolcov.mjs",
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  pruneCoverageCapturesBestEffort(dir, keys.tree);
+}
+
+async function runCapturePhases({ wt, gate, logPath, deny, env }) {
+  const cap = await runCaptureStep({
+    cwd: wt,
+    argv: deny.absent ? gate.captureArgv : egressWrappedArgv(deny, gate.captureArgv),
+    gate,
+    logPath,
+    env,
+  });
+  if (cap.r.status !== 0) {
+    return {
+      refusal: coverageCaptureFailRefusal({
+        gate,
+        phase: `the suite run under NODE_V8_COVERAGE (${cap.r.timedOut ? `timed out at ${gate.timeoutSecs}s` : "failed"})`,
+        tail: cap.tail,
+        why: cap.r.timedOut ? "the V8-captured suite run timed out" : "the V8-captured suite run failed",
+      }),
+      cap,
+    };
+  }
+  if (Array.isArray(gate.convertArgv) && gate.convertArgv.length > 0) {
+    const conv = await runCaptureStep({ cwd: wt, argv: gate.convertArgv, gate, logPath });
+    if (conv.r.status !== 0) {
+      return { refusal: coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: conv.tail, why: "the lcov conversion failed" }), cap };
+    }
+  }
+  return { refusal: null, cap };
+}
+
+async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
+  const v8Dir = join(wt, "coverage", "v8");
+  const suiteEnvCapture = suiteEnv({ verifyLog: null });
+  suiteEnvCapture.NODE_V8_COVERAGE = v8Dir;
+  const { refusal, cap } = await runCapturePhases({ wt, gate, logPath, deny, env: suiteEnvCapture });
+  if (refusal) return refusal;
+  const produced = join(wt, "coverage", "js-lcov.info");
+  if (!existsSync(produced)) {
+    return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: cap.tail, why: "the capture step exited 0 but wrote no coverage/js-lcov.info" });
+  }
+  try {
+    await recordCapture({ root, keys, produced });
+  } catch (e) {
+    return coverageCaptureFailRefusal({ gate, phase: "recording the capture", tail: cap.tail, why: e?.message ?? String(e) });
+  }
+  return null;
+}
+
+export function defaultCoverageGate(env = process.env) {
+  const n = Number.parseInt(env?.AFK_COVERAGE_TIMEOUT_SECS ?? "", 10);
+  return { timeoutSecs: Number.isFinite(n) && n > 0 ? n : 30 };
+}
+
+function coverageMisconfigRefusal(gate) {
+  if (Number.isFinite(gate?.timeoutSecs) && gate.timeoutSecs > 0) return null;
+  return {
+    kind: "coverage",
+    repair: "the coverage gate is misconfigured (no time bound) — the scoring pass cannot be bounded, so nothing lands (fail closed: ADR-0047).",
+    mergeErr: null,
+    detail: "coverage gate misconfigured",
+  };
+}
+
+function coverageBasisRefusal({ why, tree, lcovPath }) {
+  return {
+    kind: "coverage",
+    repair:
+      `${why} — the changed-line gate is measured-only (ADR-0059): with no basis for the judged tree it refuses, never passes. ` +
+      `If the whole-tree gate reused a recorded pass predating the capture step, remove .sandcastle/last-suite-pass.json and re-run the landing; otherwise re-run the boundary. ` +
+      `Judged tree ${tree}; capture ${lcovPath}.`,
+    mergeErr: null,
+    detail: "coverage gate unmeasured",
+  };
+}
+
+function coverageVerdictRefusal({ verdict, tail }) {
+  const count = verdict.kind === "coverage" ? (verdict.lines?.length ?? 0) : (verdict.unmeasuredFiles?.length ?? 0) + (verdict.shellFiles?.length ?? 0);
+  return {
+    kind: "coverage",
+    repair: verdict.repair,
+    mergeErr: tail,
+    detail: `diffcov verdict: refuse (${verdict.kind}) — ${verdict.detail} (${count} named location${count === 1 ? "" : "s"})`,
+  };
+}
+
+function coverageRunnerRefusal({ step, gate }) {
+  return {
+    kind: "coverage",
+    repair: `the coverage scoring pass did not produce a usable verdict (exit ${step.r.status}${step.r.timedOut ? `, killed at the ${gate.timeoutSecs}s bound` : ""}) — a did-not-run outcome is a failure at a gate, never a skip (ADR-0047): nothing lands. The captured output is below; fix the boundary's inputs and re-run.`,
+    mergeErr: step.tail,
+    detail: "the diffcov scorer produced no verdict",
+  };
+}
+
+export function tryReadJsonFile(path) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function coverageCliPath() {
+  return join(import.meta.dirname, "diffcov.mjs");
+}
+
+/**
+ * The changed-line coverage gate (#654, ADR-0059): scores the landing's own
+ * diff — every added candidate line must carry a DA count >= 1 in the capture
+ * the whole-tree gate produced for exactly this tree — via afk-run/src/
+ * diffcov.mjs, measured-only (a missing or stale capture refuses, never
+ * passes) and fail-closed (a scorer that cannot run refuses too).
+ */
+function coverageBasisRefusalFor({ root, tree, gateKeys }) {
+  const base = (gateKeys?.head || revOf(root, "HEAD") || "").trim();
+  if (!base) {
+    return coverageBasisRefusal({ why: "the base to diff the landing against does not resolve", tree, lcovPath: "n/a" });
+  }
+  const { lcov, record } = coverageCapturePaths(root, tree);
+  let rec = null;
+  try {
+    rec = JSON.parse(readFileSync(record, "utf8"));
+  } catch {
+    rec = null;
+  }
+  if (!rec || rec.tree !== tree || !existsSync(lcov)) {
+    return coverageBasisRefusal({
+      why: existsSync(record) ? "the capture record names a different tree (a stale capture)" : "no capture record exists for the judged tree",
+      tree,
+      lcovPath: lcov,
+    });
+  }
+  return { base, lcov };
+}
+
+export async function runCoverageGate({ root, tree, gateKeys = null, gate, out }) {
+  const misconfig = coverageMisconfigRefusal(gate);
+  if (misconfig) return misconfig;
+  const basis = coverageBasisRefusalFor({ root, tree, gateKeys });
+  if (basis.kind) return basis;
+  const { base, lcov } = basis;
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const stamp = `afk-coverage-${process.pid}-${Date.now().toString(36)}`;
+  const logPath = join(root, "tmp", `${stamp}.log`);
+  const verdictPath = join(root, "tmp", `${stamp}.json`);
+  try {
+    const step = await runGateCommand({
+      cwd: root,
+      argv: ["node", coverageCliPath(), "--root", root, "--base", base, "--head", tree, "--lcov", lcov, "--json", verdictPath],
+      timeoutSecs: gate.timeoutSecs,
+      logPath,
+    });
+    const verdict = existsSync(verdictPath) ? tryReadJsonFile(verdictPath) : null;
+    if (verdict?.verdict === "refuse") return coverageVerdictRefusal({ verdict, tail: step.tail });
+    if (step.r.status === 0 && verdict?.verdict === "pass") {
+      out.write(`==> The AFK run's sync judged the landing's changed-line coverage — ${verdict.detail}\n`);
+      return null;
+    }
+    return coverageRunnerRefusal({ step, gate });
+  } finally {
+    rmSync(logPath, { force: true });
+    rmSync(verdictPath, { force: true });
+  }
+}
+
 function suiteFailRefusal({ r, gate, logPath, full, tail }) {
   const gap = r.timedOut ? null : hostToolGap(full);
   if (gap) return hostToolGapRefusal({ gap, logPath });
@@ -832,12 +1110,7 @@ function suiteFailRefusal({ r, gate, logPath, full, tail }) {
   };
 }
 
-async function runMergedSuite({ wt, gate, logPath, verifyLog = null }) {
-  const deny = readEgressDenyPlan(wt);
-  if (!deny.absent) {
-    const refusal = egressProbeRefusal({ deny, logPath });
-    if (refusal) return refusal;
-  }
+async function runMergedSuite({ wt, gate, logPath, verifyLog = null, deny }) {
   const argv = deny.absent ? gate.testArgv : egressPlanArgv({ deny, gate });
   const step = await runGateCommand({ cwd: wt, argv, timeoutSecs: gate.timeoutSecs, logPath, env: suiteEnv({ verifyLog }) });
   if (step.r.status === 0) return null;
@@ -1081,6 +1354,17 @@ export const LANDING_GATES = [
     run: gateWholeTree,
   },
   {
+    id: "coverage",
+    option: "coverageGate",
+    phase: "publish",
+    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured (ADR-0059's scope decision)",
+    executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node test/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only, ADR-0047)",
+    boundSecs: 30,
+    refusalKind: "coverage",
+    defaults: (env) => defaultCoverageGate(env),
+    run: runCoverageGate,
+  },
+  {
     id: "deep",
     option: "deepGate",
     phase: "publish",
@@ -1175,8 +1459,17 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
   out.write(gateProgressLine({ branch, hostBranch, gate, ff: commit != null, rebase }));
   const installed = await installMergedDeps({ wt, gate, logPath });
   if (installed) return { refusal: keepGateLog({ root, wt, logPath, refusal: installed, verifyLog }) };
-  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog });
+  const deny = readEgressDenyPlan(wt);
+  if (!deny.absent) {
+    const probe = egressProbeRefusal({ deny, logPath });
+    if (probe) return { refusal: keepGateLog({ root, wt, logPath, refusal: probe, verifyLog }) };
+  }
+  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, deny });
   if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
+  if (Array.isArray(gate.captureArgv) && gate.captureArgv.length > 0) {
+    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny });
+    if (capture) return { refusal: keepGateLog({ root, wt, logPath, refusal: capture, verifyLog }) };
+  }
   recordPassBestEffort({ root, keys, out });
   clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out });
   return { refusal: null };

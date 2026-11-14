@@ -28,6 +28,7 @@ AFK_MODULES_SHIPPED=(
   "proxylifecycle.mjs"
   "forwards.mjs"
   "vmguard.mjs"
+  "diffcov.mjs"
 )
 
 HOST_ONLY_FOLDERS=(
@@ -76,7 +77,7 @@ shipmanifest_host_only_folders() {
 shipmanifest_service_source() {
   case "$1" in
     proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
-    afkqueue.mjs|afksync.mjs|afklock.mjs) printf 'afk-run\n' ;;
+    afkqueue.mjs|afksync.mjs|afklock.mjs|diffcov.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
     tui.mts|pipatch.mjs) printf 'tui-run\n' ;;
     vmguard.mjs) printf 'vmguard\n' ;;
