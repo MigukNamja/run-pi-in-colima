@@ -623,6 +623,32 @@ test("#603 the generated ticket prompt states the verification ladder and the cu
   assert.match(p, /a session never re-cuts it and never lands it/, "a session never re-cuts the branch and never lands it");
 });
 
+test("#670 both prompt surfaces bound a command by its runtime, not its shape, and carry the 600s arithmetic", () => {
+  const template = readFileSync(join(ROOT, ".sandcastle", "prompt.md"), "utf8");
+  assert.match(template, /600 s with no line from your stream/, "the template states the arithmetic as a budget of silence");
+  assert.match(template, /warnings go to the human console only — you never see them/, "the human-only warning channel is named, so watching for warnings is not a strategy");
+  assert.match(template, /each streamed output line resets the timer/, "the measured mechanism (tool output feeds the stream) is stated as the reason printing works at all");
+  assert.match(template, /longer than ~5 minutes/, "the trigger is the expected runtime");
+  assert.match(template, /in the background with its output going to a file/, "the sanctioned form is background + file");
+  assert.match(template, /bounded polls \(`tail -n 20 tmp\/x\.log`, `grep -c …`, `kill -0 <pid>`\)/, "the polls are bounded and named");
+  assert.match(template, /The polls are what keeps the stream alive; a backgrounded command on its own is silence too/, "backgrounding alone is not a fix either");
+  assert.match(template, /`timeout` around such a command is not a fix either — it converts the kill into a truncated result/, "a timeout around the whole batch truncates data, never bounds silence");
+  assert.match(template, /`tail -f`\/`tail -F`, `watch`, long-running servers or dev daemons/, "the bare follower the old rule forbade stays forbidden");
+
+  const p = buildTicketPrompt({ issue: { number: 670, title: "t", body: "b" }, recentCommits: [] });
+  assert.match(p, /Bound every command by runtime, not shape/, "SESSION_RULES' one-line form triggers on runtime");
+  assert.match(p, /the runner rejects the session after 600s with no line from your stream/, "the session rules carry the same arithmetic in their own spelling");
+  assert.match(p, /its idle warnings are the human console's, never yours/, "the session is told it cannot see the warnings");
+  assert.match(p, /runs in the background writing to a file and is checked with bounded `tail -n`\/`grep` polls/, "the sanctioned background + poll pattern is in the session rules too");
+  assert.match(p, /a `timeout` around the whole batch only truncates the result into data that looks real/, "the timeout-as-fix is refused in both surfaces");
+  assert.match(p, /the bare follower — `tail -f`, `watch`, a never-closing pipe — stays forbidden/, "the session rules keep the follower prohibition");
+
+  assert.ok(
+    readFileSync(join(ROOT, ".sandcastle", "afkqueue.mjs")).equals(readFileSync(join(ROOT, "afk-run", "src", "afkqueue.mjs"))),
+    "the shipped twin stays byte-identical to its source",
+  );
+});
+
 test("#426 chooser: the boundary refusal's one repair session, once it lands, counts as landed and the invocation continues to its natural end", async () => {
   const h = fixture();
   try {
@@ -1620,6 +1646,134 @@ test("#356 wiring: main.mts mounts the outbox and the queue loop owns the postin
   const queue = readFileSync(join(import.meta.dirname, "..", "src", "afkqueue.mjs"), "utf8");
   assert.match(queue, /ghToken: AFK_GH_TOKEN|ghToken = ""/, "the host-side token remains the only credential");
   assert.match(queue, /await gh\(\[\"issue\", \"comment\", String\(number\), \"--body\", note\]\)/, "the launcher posts the note host-side");
+});
+
+const promptTicket = (p) => p.match(/\*\*Ticket #(\d+):/)[1];
+
+test("#671 a retried session's prompt carries what the previous attempt was doing — the watchdog's kill and the last tool call", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 671, title: "the ten-landing sweep" }] });
+    const prompts = [];
+    const run = async ({ prompt, logging }) => {
+      prompts.push(prompt);
+      if (prompts.length === 1) {
+        assert.equal(logging?.type, "file", "the launcher asks the library for the run log so it can read the stream's tool calls");
+        assert.match(logging.path, /\.sandcastle\/logs\/afk-staging\.log$/, "and the path is the one the human log already names");
+        logging.onAgentStreamEvent({ type: "toolCall", name: "read", formattedArgs: "FILE.txt" });
+        logging.onAgentStreamEvent({ type: "toolCall", name: "bash", formattedArgs: `npm run verify -- --all ${"x".repeat(400)}` });
+        logging.onAgentStreamEvent({ type: "text", message: "prose after the call never displaces it" });
+        throw new Error("Agent idle for 600 seconds — no output received");
+      }
+      h.commitStaging("#671: the work, with the sweep in the background");
+      return { iterations: [{ sessionId: "s1" }] };
+    };
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(prompts.length, 2, "the rejection bought exactly one retry");
+    const retry = prompts[1];
+    assert.match(retry, /The previous attempt on #671 died before it finished \(attempt 1 of 3, /);
+    assert.match(retry, /Agent idle for 600 seconds/);
+    assert.match(retry, /silence watchdog/, "the note names the watchdog — a crash would read the same otherwise");
+    assert.match(retry, /not a failure of the work/);
+    assert.match(retry, /bash\(npm run verify -- --all x+…\)/, "the last tool call and a bounded slice of its arguments reach the retry");
+    assert.doesNotMatch(retry, /read\(FILE\.txt\)/, "the last call wins, not the first");
+    assert.ok(!retry.includes("x".repeat(200)), "a 4 KB command is capped, never pasted whole into the prompt");
+    assert.match(retry, /#670/, "the retried session is pointed at the rule that should have bound the command");
+    assert.doesNotMatch(prompts[0], /previous attempt/, "the first attempt has no death notice to read");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#671 the note is cleared by the retry's own landing — the next ticket's prompt carries no death notice", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 671, title: "first" }, { number: 672, title: "second" }] });
+    const prompts = [];
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      if (prompts.length === 1) throw new Error("Agent idle for 600 seconds — no output received");
+      h.commitStaging(`#${promptTicket(prompt)}: the ticket work`);
+      return { iterations: [{ sessionId: "s1" }] };
+    };
+    const { r, err } = await runQ(h, { gh, run, maxTickets: 2 });
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(prompts.length, 3, "671, its retry, then 672");
+    assert.match(prompts[1], /previous attempt on #671/);
+    assert.doesNotMatch(prompts[2], /previous attempt/);
+    assert.doesNotMatch(prompts[2], /silence watchdog/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#671 a skipped retry clears the note — a fresh ticket never inherits the last one's death", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 671, title: "first" }, { number: 672, title: "second" }] });
+    const prompts = [];
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      if (prompts.length === 1) throw new Error("Agent idle for 600 seconds — no output received");
+      if (prompts.length === 2) return { iterations: [{ sessionId: "s1" }] };
+      h.commitStaging(`#${promptTicket(prompt)}: the ticket work`);
+      return { iterations: [{ sessionId: "s1" }] };
+    };
+    const { r, err } = await runQ(h, { gh, run, maxTickets: 2 });
+    assert.equal(r.exitCode, 0, err);
+    assert.deepEqual(r.summary, { landed: 1, skipped: 1, absorbed: 0, failed: 0 });
+    assert.equal(prompts.length, 3);
+    assert.match(prompts[1], /previous attempt on #671/);
+    assert.doesNotMatch(prompts[2], /previous attempt/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#671 an exhausted retry budget clears the note — the ticket is left to the human, not the next prompt", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 671, title: "first" }, { number: 672, title: "second" }] });
+    const prompts = [];
+    const run = async ({ prompt }) => {
+      prompts.push(prompt);
+      if (prompts.length <= 2) throw new Error("Agent idle for 600 seconds — no output received");
+      h.commitStaging(`#${promptTicket(prompt)}: the ticket work`);
+      return { iterations: [{ sessionId: "s1" }] };
+    };
+    const { r, err } = await runQ(h, { gh, run, maxTickets: 2, sessionRetries: 1 });
+    assert.equal(r.exitCode, 0, err);
+    assert.match(err, /retrying the same ticket \(attempt 2 of 2\)/);
+    assert.match(err, /it stays open; the queue moves on/, "the budget is spent after one retry");
+    assert.equal(prompts.length, 3);
+    assert.match(prompts[1], /previous attempt on #671 died before it finished \(attempt 1 of 2/);
+    assert.doesNotMatch(prompts[2], /previous attempt/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#671 the repair prompt can carry the kill too, and ignores a note that belongs to another ticket", () => {
+  const note = {
+    ticket: 655,
+    attempt: 1,
+    attempts: 3,
+    at: "2026-11-14T18:43:00Z",
+    message: "run rejected: Agent idle for 600 seconds — no output received.",
+    tool: { name: "bash", args: "npm run verify -- --all" },
+  };
+  const repair = buildRepairPrompt({ previousAttempt: note });
+  assert.match(repair, /previous attempt on #655 died before it finished/);
+  assert.match(repair, /silence watchdog/);
+  assert.match(repair, /bash\(npm run verify -- --all\)/);
+  assert.match(repair, /make the staging branch a fast-forward of main/, "the repair instruction itself is unchanged");
+  assert.doesNotMatch(buildRepairPrompt({}), /previous attempt/, "no note, no block");
+  assert.doesNotMatch(
+    buildTicketPrompt({ issue: { number: 700, title: "another ticket", body: "b" }, previousAttempt: note }),
+    /previous attempt/,
+    "a note about a different ticket never leaks into this ticket's prompt",
+  );
 });
 
 test("#483 a rejected session with nothing on staging retries the ticket, then trips the no-progress breaker", async () => {
@@ -3555,7 +3709,7 @@ test("#604 the candidate record carries the attempts and the artifact names the 
   } finally { h.cleanup(); }
 });
 
-test("#604 a container-only candidate failure is red: the cheap failure pre-empts the host run and the refusal names the domain", async () => {
+test("#604 a container-only candidate failure is noted, not a stop: the entry red is declared, the night's sessions start, and only a grown failing set may refuse a landing", async () => {
   const h = fixture();
   try {
     h.commitStaging("#7: regressed work");
@@ -3569,11 +3723,12 @@ test("#604 a container-only candidate failure is red: the cheap failure pre-empt
       probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT),
       run: async () => { ran = true; return { iterations: [] }; },
     });
-    assert.equal(r.exitCode, 1);
-    assert.equal(r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
-    assert.equal(ran, false, "no session starts on a red candidate");
+    assert.equal(r.exitCode, 0, `a noted entry red does not stop the night: ${err}`);
+    assert.equal(ran, true, "the entry red is a note, not an entry block — a session starts");
 
     assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container red · host not-run · \d+s\+0s · diagnostic · failed: suite \(container-only\)$/m);
+    assert.match(err, /the landing candidate is red on the entry tree \(suite \(container-only\)\) — this is noted, not a reason to stop/);
+    assert.match(err, /a landing is refused only when the container's failing set grows beyond \{ steps: \[suite\], tests: \[[^\]]*\] \}/);
     const rec = candidateRecordOf(h);
     assert.equal(rec.verdicts.container, "red");
     assert.equal(rec.verdicts.host, "not-run");
@@ -3582,15 +3737,18 @@ test("#604 a container-only candidate failure is red: the cheap failure pre-empt
     assert.deepEqual(rec.failing, [{ step: "suite", bucket: "container-only", container: "fail", host: "not-run" }]);
     assert.deepEqual(rec.preExisting, []);
 
-    const create = gh.creates[0];
-    assert.ok(create, "the merge-blocked bug is filed");
-    assert.deepEqual(create.labels, ["ready-for-agent"], "a candidate suite red is session-repairable");
-    assert.match(create.body, /landing candidate red/, "the bug names the candidate's evidence");
-    assert.match(create.body, /suite \(container-only\)/);
+    assert.equal(gh.creates.length, 0, "no merge-blocked bug is filed for a red that the night is allowed to work through");
+    const declared = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "known-container-red.json"), "utf8"));
+    assert.equal(declared.source, "landing candidate", "the record says which phase declared the red");
+    assert.deepEqual(declared.steps, ["suite"], "the declared baseline is the candidate tree's failing step set");
+    assert.match(declared.decision, /a landing is refused if the container's failing set grows/);
 
     const artifact = candidateArtifactOf(h);
     assert.match(artifact, /new failures \(absent from the launch baseline and probe\): suite \(container-only\)/);
     assert.match(artifact, /host run \(system-full @host-macos\): `not-run`/);
+
+    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+    assert.match(report, /the entry red is noted, not a stop \(steps: suite, tests: vito\/back-end\)/);
   } finally { h.cleanup(); }
 });
 

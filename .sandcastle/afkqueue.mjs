@@ -49,6 +49,9 @@ export const P4_WORST_CASE_RUNS = 2;
 const NIGHT_REPORT = "night.md";
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
+const REJECTION_MESSAGE_MAX = 240;
+const REJECTION_CALL_NAME_MAX = 40;
+const REJECTION_CALL_ARGS_MAX = 160;
 
 const sandboxSetupHooks = {
   sandbox: {
@@ -525,10 +528,31 @@ const SESSION_RULES = [
   "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
   "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
   "- Print `AFK▶ #<n> <title>` (one line, nothing after the title) when you start; print `AFK✔` NEVER — closure is the launcher's, and its boundary banners render the close.",
-  "- Bound every probe (`timeout`/`head`); never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
+  "- Bound every command by runtime, not shape (the bare follower — `tail -f`, `watch`, a never-closing pipe — stays forbidden under `timeout`/`head`): the runner rejects the session after 600s with no line from your stream, and its idle warnings are the human console's, never yours, so anything that may run longer than ~5 minutes runs in the background writing to a file and is checked with bounded `tail -n`/`grep` polls while you do other work — a `timeout` around the whole batch only truncates the result into data that looks real.",
+  "- Never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
 ].join("\n");
 
-export function buildTicketPrompt({ issue, recentCommits = [] } = {}) {
+function boundedText(raw, max) {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+const WATCHDOG_KILL = /idle for \d+ seconds|no output received/i;
+
+function previousAttemptLines(note) {
+  if (!note) return [];
+  const call = note.tool ? `The last call it started was \`${note.tool.name}(${note.tool.args})\`.` : "";
+  const named = WATCHDOG_KILL.test(note.message)
+    ? `That rejection is the runner's silence watchdog — 600 s with no line from the session's stream — not a failure of the work the attempt had done. ${call}`
+    : call;
+  return [
+    `**The previous attempt on #${note.ticket} died before it finished (attempt ${note.attempt} of ${note.attempts}, ${note.at}): \`${note.message}\`.**`,
+    named,
+    "Do not re-run that work in the foreground: anything that can run longer than ~5 minutes runs in the background writing to a file and is polled with bounded `tail -n`/`grep` while you do other work, or is narrowed into smaller bounded steps (#670).",
+  ].filter((l) => l !== "");
+}
+
+export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt = null } = {}) {
   const comments = (issue.comments ?? [])
     .map((c) => {
       const who = typeof c.author === "string" ? c.author : (c.author?.login ?? "comment");
@@ -550,6 +574,7 @@ export function buildTicketPrompt({ issue, recentCommits = [] } = {}) {
     "",
     `**Recent afk/staging commits (this invocation's prior sessions):**\n${log}`,
     "",
+    ...previousAttemptLines(previousAttempt?.ticket === issue.number ? previousAttempt : null),
     SESSION_RULES,
   ]
     .filter((l) => l !== "")
@@ -574,7 +599,7 @@ export function buildAbsorbPrompt({ hostBranch = "main", recentCommits = [] } = 
   ].join("\n");
 }
 
-export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBranch = "main", recentCommits = [] } = {}) {
+export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBranch = "main", recentCommits = [], previousAttempt = null } = {}) {
   const aim =
     bugNumber != null
       ? `This session repairs merge-blocked bug #${bugNumber} (#267): its recorded commits are stranded on \`${STAGING_BRANCH}\`, and a previous repair attempt failed. You may READ bug #${bugNumber} for its captured refusal output; the launcher closes it when the strand lands — never comment on or close it yourself.`
@@ -588,6 +613,7 @@ export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBr
     "\n\n" +
     [
       aim,
+      ...previousAttemptLines(previousAttempt),
       "You get exactly one repair attempt this invocation — make the staging branch a fast-forward of main with the suite green, then end; the boundary re-verifies and lands.",
     ].join("\n")
   );
@@ -806,6 +832,7 @@ function candidatePhaseFacts(candidate) {
     verdicts: candidate.record?.verdicts ?? null,
     durations: candidate.record?.durations ?? null,
     refusal: candidate.refusal ? candidate.stopReason : null,
+    declaredRed: candidate.declaredRed ?? null,
   };
 }
 
@@ -816,7 +843,7 @@ function candidateCrash({ e, state, night, errOut, stop }) {
   return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
 }
 
-async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
+async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, turn, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
   let floor = initialFloor;
   const remainingBeforeCandidate = candidateRemainingSecs({ minutesValue, startedAt, now });
   if (remainingBeforeCandidate !== null && remainingBeforeCandidate < floor.secs) {
@@ -832,6 +859,7 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
       hostGate: suiteGate ?? defaultSuiteGate(process.env),
       baseline,
       probe,
+      turn,
       state,
       now,
       errOut,
@@ -839,6 +867,7 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
     });
     night.candidateRecord = candidate.record ?? null;
     night.candidate = candidatePhaseFacts(candidate);
+    if (candidate.declaredRed) night.declaredRed = candidate.declaredRed;
     if (candidate.refusal) {
       state.lastRefusal = candidate.refusal;
       return { stopped: true, exit: stop(candidate.stopReason, 1) };
@@ -951,6 +980,7 @@ function loopState(startedAt) {
     startupStop: null,
     retryAction: null,
     retryAttempts: 0,
+    lastRejection: null,
     resyncPending: false,
     consecutiveFailures: 0,
     consecutiveRefusals: 0,
@@ -1122,10 +1152,12 @@ async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root,
   return drainedQueueAction({ state, gh, pick, errOut });
 }
 
-function composePrompt({ mode, pick, repairBugNumber, lastRefusal, recent, template }) {
+function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template }) {
   if (mode === "absorb") return buildAbsorbPrompt({ recentCommits: recent }) + "\n\n" + template;
-  if (mode === "repair") return buildRepairPrompt({ bugNumber: repairBugNumber, refusalKind: lastRefusal?.kind ?? null, recentCommits: recent }) + "\n\n" + template;
-  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent }) + "\n\n" + template;
+  if (mode === "repair") {
+    return buildRepairPrompt({ bugNumber: repairBugNumber, refusalKind: lastRefusal?.kind ?? null, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
+  }
+  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
 }
 
 function progressReset(state) {
@@ -1134,6 +1166,21 @@ function progressReset(state) {
   state.refusalStopReason = null;
   state.retryAction = null;
   state.retryAttempts = 0;
+  state.lastRejection = null;
+}
+
+function recordRejection({ state, action, detail, sessionRetries, tool }) {
+  if (action.mode !== "ticket") return;
+  state.lastRejection = {
+    ticket: action.pick.issue.number,
+    attempt: state.retryAttempts + 1,
+    attempts: sessionRetries + 1,
+    at: new Date().toISOString(),
+    message: boundedText(detail, REJECTION_MESSAGE_MAX),
+    tool: tool?.name
+      ? { name: boundedText(tool.name, REJECTION_CALL_NAME_MAX), args: boundedText(tool.args, REJECTION_CALL_ARGS_MAX) }
+      : null,
+  };
 }
 
 function noProgressStop(state, why) {
@@ -1205,6 +1252,7 @@ async function failedSessionOutcome({
     return { next: "continue" };
   }
   state.retryAttempts = 0;
+  state.lastRejection = null;
   summary.failed++;
   if (action.mode === "ticket") {
     errOut.write(`AFK queue: ${stopReason} on #${action.pick.issue.number} — it stays open; the queue moves on.\n`);
@@ -1247,6 +1295,7 @@ function summarySkip(state, summary) {
   state.pendingAbsorb = false;
   state.consecutiveFailures = 0;
   state.retryAttempts = 0;
+  state.lastRejection = null;
 }
 
 function syncedOutcome({ sync, mode, state, summary }) {
@@ -1366,12 +1415,20 @@ function phaseVerdictText(p) {
   return `${p.verdict ?? "unknown"}${Number.isFinite(p.durationSecs) ? ` in ${p.durationSecs}s` : ""}`;
 }
 
+function candidateDeclaredText(declared) {
+  if (!declared) return "";
+  const tests = declared.tests.length ? `, tests: ${declared.tests.join(", ")}` : "";
+  return ` — the entry red is noted, not a stop (steps: ${declared.steps.join(", ") || "none"}${tests}); landings are refused only when that set grows`;
+}
+
 function candidatePhaseText(c) {
   if (!c) return "not reached — the night stopped before it ran";
   if (c.crashed) return `crashed — ${c.crashed}`;
   if (c.skipped) return `skipped — ${c.skipped}`;
-  if (c.refusal) return `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"} — ${c.refusal}`;
-  return `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"}${c.durations ? ` in ${c.durations.containerSecs}s+${c.durations.hostSecs}s` : ""} — diagnostic`;
+  const verdicts = `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"}`;
+  if (c.refusal) return `${verdicts} — ${c.refusal}`;
+  const durations = c.durations ? ` in ${c.durations.containerSecs}s+${c.durations.hostSecs}s` : "";
+  return `${verdicts}${durations} — diagnostic${candidateDeclaredText(c.declaredRed)}`;
 }
 
 function p2PhaseText(night) {
@@ -1579,9 +1636,23 @@ function boundaryAfterSession(syncArgs) {
   return endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
 }
 
-async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks }) {
+function sessionLogPath(root) {
+  return join(root, ".sandcastle", "logs", `${STAGING_BRANCH.replace(/[/\\:*?"<>|]/g, "-")}.log`);
+}
+
+async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks, root = null, onToolCall = null }) {
   let runResult = null;
   let rejected = null;
+  const logging =
+    root && onToolCall
+      ? {
+          type: "file",
+          path: sessionLogPath(root),
+          onAgentStreamEvent: (event) => {
+            if (event?.type === "toolCall") onToolCall(event);
+          },
+        }
+      : null;
   try {
     runResult = await run({
       agent,
@@ -1591,6 +1662,7 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
       env,
       prompt,
       hooks,
+      ...(logging ? { logging } : {}),
     });
   } catch (err) {
     rejected = err;
@@ -1610,9 +1682,11 @@ async function runAction({ action, state, summary, turn }) {
     pick: action.pick,
     repairBugNumber: state.repairBugNumber,
     lastRefusal: state.lastRefusal,
+    lastRejection: state.lastRejection,
     recent: strandedCommitsSinceLastBoundary(root),
     template: turn.promptTemplate,
   });
+  const lastCall = { name: null, args: null };
   const { runResult, rejected } = await runSession({
     run: turn.run,
     agent: turn.agent,
@@ -1621,6 +1695,11 @@ async function runAction({ action, state, summary, turn }) {
     env: turn.env,
     prompt,
     hooks: turn.hooks,
+    root,
+    onToolCall: (event) => {
+      lastCall.name = event.name;
+      lastCall.args = event.formattedArgs;
+    },
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
   const guard = await guardRun({
@@ -1635,6 +1714,7 @@ async function runAction({ action, state, summary, turn }) {
     errOut,
   });
   if (guard.next === "failed") {
+    recordRejection({ state, action, detail: guard.detail, sessionRetries: turn.sessionRetries, tool: lastCall });
     return await failedSessionOutcome({
       action,
       state,
@@ -2245,13 +2325,14 @@ function declaredRedBaseline(root, record) {
   };
 }
 
-function writeDeclaredRed(root, baseline, { issueNumber, firstFailure }) {
+function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, source = "container probe" }) {
   const path = join(root, ".sandcastle", DECLARED_RED_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeRecordFile(path, {
     ...baseline,
     issueNumber,
     firstFailure,
+    source,
     decision: "declare and continue: the night keeps working, and a landing is refused if the container's failing set grows beyond this one",
   });
   return path;
@@ -3068,7 +3149,44 @@ function candidateRecord({ now, attempts, cand, state, containerVerdict, contain
   };
 }
 
-async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
+function candidateContainerRecord({ record, cand }) {
+  return {
+    ranAt: record.ranAt,
+    sha: cand.sha,
+    verdict: record.verdicts.container,
+    census: record.container.census ?? {},
+    failing: probeFailingSteps(record.container.census ?? {}),
+    logs: record.container.logs ?? [],
+  };
+}
+
+function candidateRedNames(failing) {
+  return failing.map((f) => `${f.step} (${f.bucket})`).join(", ");
+}
+
+function declareCandidateRed({ root, cand, record, failing, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, state, turn }) {
+  const fresh = declaredRedBaseline(root, candidateContainerRecord({ record, cand }));
+  const prior = state?.declaredRed ?? null;
+  const declared = {
+    ...fresh,
+    steps: [...new Set([...(prior?.steps ?? []), ...fresh.steps])].sort(),
+    tests: [...new Set([...(prior?.tests ?? []), ...fresh.tests])].sort(),
+  };
+  const file = writeDeclaredRed(root, declared, { issueNumber: null, firstFailure: candidateRedNames(failing), source: "landing candidate" });
+  state.declaredRed = declared;
+  errOut.write(
+    `AFK queue: the landing candidate is red on the entry tree (${candidateRedNames(failing)}) — this is noted, not a reason to stop: the night's sessions start, and a landing is refused only when the container's failing set grows beyond { steps: [${declared.steps.join(", ")}], tests: [${declared.tests.join(", ")}] } (.sandcastle/${DECLARED_RED_FILE}). Only a NEW failure may not publish.\n`,
+  );
+  if (turn?.syncArgs) {
+    turn.syncArgs.declaredRed = {
+      baseline: declared,
+      check: declaredRedCheck({ root, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, baseline: declared }),
+    };
+  }
+  return { ...declared, file, source: "landing candidate" };
+}
+
+async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, turn, state, now, errOut, outboxDir }) {
   const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
   const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
@@ -3124,7 +3242,10 @@ async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, 
     `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs: host.durationSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
   );
   if (failing.length === 0) return { refusal: null, record };
-  return candidateRefusal({ failing, hostRefusal, sha: cand.sha, attempts, record });
+  const hostOnly = failing.filter((f) => f.bucket === "host-only" || f.container === "pass");
+  if (hostOnly.length > 0) return candidateRefusal({ failing: hostOnly, hostRefusal, sha: cand.sha, attempts, record });
+  const declaredRed = declareCandidateRed({ root, cand, record, failing, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, state, turn });
+  return { refusal: null, record, declaredRed };
 }
 
 function queueBudgets({ maxTickets, maxMinutes, errOut }) {
@@ -3196,6 +3317,7 @@ async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, 
     suiteGate,
     baseline,
     probe,
+    turn,
     state,
     night,
     now,
