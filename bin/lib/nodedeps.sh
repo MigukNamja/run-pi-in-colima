@@ -138,9 +138,8 @@ nd_fetch_download() {
   printf '%s' "$tgz"
 }
 
-nd_fetch_publish() {
-  local root="$1" plat="$2" ver="$3" tgz="$4" ctx="$5" stage dest lock tries=""
-  stage="$root/.fetch-stage-${plat}.$$"
+nd_fetch_unpack() {
+  local root="$1" plat="$2" ver="$3" tgz="$4" ctx="$5" stage="$root/.fetch-stage-${plat}.$$"
   if ! mkdir -p "$stage" 2>/dev/null || ! tar -xzf "$tgz" -C "$stage" 2>/dev/null; then
     rm -rf "$stage" "$tgz"
     nd_die "${ctx}: the @esbuild/${plat}@${ver} download did not unpack into the expected package shape — nothing was cached.
@@ -152,11 +151,11 @@ nd_fetch_publish() {
     nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball carries no bin/esbuild binary — nothing was cached.
   Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
   fi
-  chmod +x "$stage/package/bin/esbuild" 2>/dev/null || true
-  mkdir -p "$root/$ver" 2>/dev/null || true
-  dest="$root/$ver/$plat"
-  lock="$root/.publish-$plat.lock"
-  tries=0
+  printf '%s' "$stage"
+}
+
+nd_publish_lock() {
+  local lock="$1" tries=0
   until mkdir "$lock" 2>/dev/null; do
     sleep 0.1
     tries=$((tries + 1))
@@ -166,6 +165,16 @@ nd_fetch_publish() {
       break
     fi
   done
+}
+
+nd_fetch_publish() {
+  local root="$1" plat="$2" ver="$3" tgz="$4" ctx="$5" stage dest lock
+  stage="$(nd_fetch_unpack "$root" "$plat" "$ver" "$tgz" "$ctx")"
+  chmod +x "$stage/package/bin/esbuild" 2>/dev/null || true
+  mkdir -p "$root/$ver" 2>/dev/null || true
+  dest="$root/$ver/$plat"
+  lock="$root/.publish-$plat.lock"
+  nd_publish_lock "$lock"
   if [[ -e "$dest" ]]; then
     rm -rf "$stage"
   elif mv "$stage/package" "$dest" 2>/dev/null; then
