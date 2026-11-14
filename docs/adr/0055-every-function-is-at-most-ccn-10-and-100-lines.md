@@ -1,6 +1,6 @@
 # ADR-0055: every function is at most CCN 10 and 100 lines
 
-**Status:** Accepted · 2026-11-14 · issue #626 · relates ADR-0047 (a did-not-run gate outcome is a failure), ADR-0033 (the local mirror is the floor), ADR-0044 (the launcher is the fifth floor token), ADR-0045 (the whole-tree gate is mandatory before every landing), ADR-0041 (a floor cell is a falsifiable claim about this machine), #622's census · amends the cleanup tickets' touched-file semantics (#623–#625) to whole-tree.
+**Status:** Accepted · 2026-11-14 · issue #626 · amended 2026-11-14, #653: the five wiring sites are built, and decision 6's `LANDING_GATES` entry (with decision 7's second floor term) is withdrawn — the boundary inherits the step through its mandatory whole-tree gate, which runs every mirror step (see the amendment at the bottom) · relates ADR-0047 (a did-not-run gate outcome is a failure), ADR-0033 (the local mirror is the floor), ADR-0044 (the launcher is the fifth floor token), ADR-0045 (the whole-tree gate is mandatory before every landing), ADR-0041 (a floor cell is a falsifiable claim about this machine), #622's census · amends the cleanup tickets' touched-file semantics (#623–#625) to whole-tree.
 
 The repo has a complexity rule nobody enforces. `bin/lib/ccnscan.py` (#622) measures it — every function's CCN and length — but reports only: afkqueue reached twenty-one over-ceiling functions while every gate stayed green, because the rule lived in ticket prose and the cleanup tickets (#623–#625) judged only the files a diff touched. A shape rule that nothing refuses decays exactly as fast as the next hot function lands. The ticket's title is the finding: nothing stopped a new function from being as complex as the ones being cleaned up.
 
@@ -26,3 +26,51 @@ The repo has a complexity rule nobody enforces. `bin/lib/ccnscan.py` (#622) meas
 - **The `test`-segment rule is a judgment call with a stated edge.** A production directory named `test` would silently leave the census; the rule's honest reading is "code lives outside dirs named test in this repo", and the ADR names that reading so a violation is a documented decision, not an accident. Auditing the doubles themselves stays available through the explicit-root form.
 - **The hook now runs four strict gates.** Push cost grows by one python spawn (~1s); the mirror's `--list` and the gates row carry the step, and `test/gatesmap.test.mjs` holds the row to the wiring both ways.
 - **The npm flag trap is a standing hazard** for every hand-run of the gate command; the repair guides and the ADR pin the `--` form, and the owning suite proves both spellings over a hot fixture.
+
+## Amendment (#653, 2026-11-14): the wiring is built, and the boundary inherits the step instead of carrying a fourth landing gate
+
+Decision 6's five wiring sites were never built. #653 found the rule still prose: `verify-local.sh`'s
+`STEPS` had no `ccn`, `GATE_STEPS` had no `ccn`, `test.yml` ran no `ccn` step, `npm run gate` named
+none, and `LANDING_GATES` carried no `ccn` entry — `git log -S"ccn"` over those files returned
+nothing. Meanwhile the census at the tip had seven over-ceiling functions in one file,
+`.github/scripts/assertions-gate.mjs` (`maskJs` 24, `run` 12, `stepLexer` 12,
+`regexAllowedAfter` 12, `resolveDeclaration` 11, `parseHunks` 11, `blockTitle` 11). The rule's decay
+is the ADR's own prediction reproduced: no gate, seven new hotspots.
+
+**What was built.** Split in two commits: the seven functions first, with the tree held to its own
+judgment (the assertions suite green, the gate's CLI byte-identical over a 25-commit window, the
+census at `over=0`) before any gate existed to judge it; the wiring second — the mirror's `ccn` step,
+`GATE_STEPS`, `test.yml`'s fail-fast step, `npm run gate`, and the `ccn` row in
+[`docs/architecture/gates.md`](../../docs/architecture/gates.md) whose owning suite is
+`test/ccnscan.test.mjs`. The step runs `python3 bin/lib/ccnscan.py . --fail` from the root, whole
+tree, never a diff (decision 3). The census is now 263 files, 7,917 functions, over=0.
+
+**Decision 6's `LANDING_GATES` entry is withdrawn, and decision 7's second floor term with it.** The
+boundary already runs this step: its whole-tree gate executes `CI=true npm run verify -- --all
+--strict` — the mirror with no `--only`, hence every step in `STEPS` — in a throwaway worktree at the
+publishable tree, on all three landing paths (fast-forward, throwaway rebase, reconcile merge), and
+that gate is mandatory before every landing (ADR-0045). A fourth registry entry would open a second
+worktree to scan the same tree twice and cost a second 120s slot for a scan that takes a second,
+which is ADR-0033's one-executor rule read backwards. Two consequences are recorded rather than
+papered over:
+
+- **The verdict rides the whole-tree gate's fresh-pass record** (`.sandcastle/last-suite-pass.json`),
+  keyed on the tested tree oid plus both tips. So a landing either scans the exact tree it lands or
+  runs the whole tree again first — a landed tree is never unscanned. What the dedicated entry would
+  have bought is re-running the *scan* on an unchanged tree, at the price of also re-running
+  everything else it was already reusing evidence for; the tree-keyed record is the stronger judge of
+  the two, because a CCN is a pure function of the tree's bytes.
+- **A fourth entry would also need a refusal kind, and the kind routing is the argument against it.**
+  `mergeBlockedLabel` sends every unrecognized kind to `ready-for-human`; a `ccn` kind would have to
+  be added to the switch to keep the routing right, and the repair — split an over-ceiling function
+  in the change that added it — is exactly the `ready-for-agent` shape the shape and suite gates
+  carry. Not creating the entry means not risking a mechanically fixable split landing in a human's
+  queue.
+
+Decision 7's arithmetic is unchanged because nothing new runs at the boundary: the whole-tree term
+already covers the scan, so a separate `shapeSecs`-style term would double-count a cost the boundary
+pays once. The floor's named gates stay the shape, whole-tree and deep gates.
+
+**The census's over-count is still the gate's green state, and it is now enforced rather than
+reported.** The hook's `GATE_STEPS` carries six steps; push cost grows by one python spawn (~1s) over
+the whole tree, which is the cheapest step in the list.
