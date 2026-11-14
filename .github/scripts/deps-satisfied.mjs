@@ -26,18 +26,22 @@ function rooted(root, path) {
   return isAbsolute(path) ? path : join(root, path);
 }
 
-export function requiresState(root, need) {
-  if (!need || typeof need.path !== "string" || !need.path) return { state: "absent" };
-  if (existsSync(rooted(root, need.path))) return { state: "present" };
-  if (typeof need.servedBy !== "string" || !need.servedBy) return { state: "absent" };
-  const marker = rooted(root, need.servedBy);
-  if (!existsSync(marker)) return { state: "absent" };
+function servedState(root, need, marker) {
   const lockfile =
     typeof need.servedLockfile === "string" && need.servedLockfile ? rooted(root, need.servedLockfile) : null;
   if (!lockfile || !existsSync(lockfile)) return { state: "stale", served: markerSha(marker), current: "unknown" };
   const served = markerSha(marker);
   const current = lockfileSha256(lockfile);
   return served === current ? { state: "served", served, current } : { state: "stale", served, current };
+}
+
+export function requiresState(root, need) {
+  if (!need || typeof need.path !== "string" || !need.path) return { state: "absent" };
+  if (existsSync(rooted(root, need.path))) return { state: "present" };
+  if (typeof need.servedBy !== "string" || !need.servedBy) return { state: "absent" };
+  const marker = rooted(root, need.servedBy);
+  if (!existsSync(marker)) return { state: "absent" };
+  return servedState(root, need, marker);
 }
 
 function markerSha(marker) {
