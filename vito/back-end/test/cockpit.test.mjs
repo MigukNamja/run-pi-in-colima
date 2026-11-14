@@ -192,12 +192,12 @@ test("#516 allowlisted fixtures are served byte-identically, at the captured sta
   try {
     const base = await listen(steward);
     const table = loadFixtureTable(REAL_FIXTURES);
+    const expected = new Map([...table].map(([key, row]) => [key, readFileSync(row.abs)]));
     for (const [key, row] of table) {
       const path = `/api/v1${key.slice("GET ".length)}`;
       const direct = await get(base, path);
-      const expected = readFileSync(row.abs);
       assert.equal(direct.status, row.status, `${path} must answer the captured status`);
-      assert.ok(direct.raw.equals(expected), `${path} must be byte-identical to ${row.file}`);
+      assert.ok(direct.raw.equals(expected.get(key)), `${path} must be byte-identical to ${row.file}`);
       assert.equal(direct.headers.get("content-type"), "application/json");
     }
   } finally {
@@ -276,49 +276,108 @@ async function stewardWithRuns() {
   return { runs, steward };
 }
 
-test("#516 GET /api/v1/runs/:id projects the run record onto the cockpit shape, per the recorded contract", async () => {
+const PROJECTION_ID = "20261109-101010-abc123";
+
+function projectedRunRecord() {
+  return {
+    id: PROJECTION_ID,
+    status: "running",
+    task: "ship the cockpit\nsecond line",
+    createdAt: "2026-11-09T10:10:10.000Z",
+    startedAt: "2026-11-09T10:10:11.000Z",
+    branch: "vito/20261109-101010-abc123",
+    baseBranch: "main",
+    model: "greenpt/glm-5.3-flash",
+    worktree: "/tmp/vito-worktrees/20261109-101010-abc123",
+    container: { name: "vito-20261109-101010-abc123" },
+    attachments: [{ name: "shot.png", bytes: 3, mediaType: "image/png" }],
+  };
+}
+
+async function stewardWithProjectedRun() {
   const { runs, steward } = await stewardWithRuns();
+  seedRun(runs, PROJECTION_ID, projectedRunRecord());
+  return { runs, steward };
+}
+
+async function projectedRun() {
+  const { runs, steward } = await stewardWithProjectedRun();
   try {
-    seedRun(runs, "20261109-101010-abc123", {
-      id: "20261109-101010-abc123",
-      status: "running",
-      task: "ship the cockpit\nsecond line",
-      createdAt: "2026-11-09T10:10:10.000Z",
-      startedAt: "2026-11-09T10:10:11.000Z",
-      branch: "vito/20261109-101010-abc123",
-      baseBranch: "main",
-      model: "greenpt/glm-5.3-flash",
-      worktree: "/tmp/vito-worktrees/20261109-101010-abc123",
-      container: { name: "vito-20261109-101010-abc123" },
-      attachments: [{ name: "shot.png", bytes: 3, mediaType: "image/png" }],
-    });
     const base = await listen(steward);
-    const res = await get(base, `/api/v1/runs/20261109-101010-abc123`);
+    const res = await get(base, `/api/v1/runs/${PROJECTION_ID}`);
     assert.equal(res.status, 200);
-    const body = JSON.parse(res.text);
-    assert.equal(body.id, "20261109-101010-abc123");
+    return { runs, steward, body: JSON.parse(res.text) };
+  } catch (e) {
+    await steward.close();
+    rmSync(runs, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+async function withProjectedRun(fn) {
+  const { runs, steward, body } = await projectedRun();
+  try {
+    return await fn(body);
+  } finally {
+    await steward.close();
+    rmSync(runs, { recursive: true, force: true });
+  }
+}
+
+test("#516 GET /api/v1/runs/:id projects the recorded identity onto the cockpit shape", () => {
+  return withProjectedRun((body) => {
+    assert.equal(body.id, PROJECTION_ID);
     assert.equal(body.title, "ship the cockpit");
     assert.equal(body.task, "ship the cockpit\nsecond line");
     assert.equal(body.workflow, "direct");
     assert.equal(body.runner, "pi");
     assert.equal(body.status, "running");
+  });
+});
+
+test("#516 GET /api/v1/runs/:id projects model, baseBranch, container and taskImages", () => {
+  return withProjectedRun((body) => {
     assert.equal(body.model, "greenpt/glm-5.3-flash");
     assert.equal(body.baseBranch, "main");
     assert.deepEqual(body.container, { name: "vito-20261109-101010-abc123" });
     assert.deepEqual(body.taskImages, ["shot.png"]);
+  });
+});
+
+test("#516 GET /api/v1/runs/:id projects the recorded timestamps", () => {
+  return withProjectedRun((body) => {
     assert.equal(body.createdAt, "2026-11-09T10:10:10.000Z");
     assert.equal(body.startedAt, "2026-11-09T10:10:11.000Z");
     assert.equal(body.closedAt, undefined);
     assert.equal(body.finishedAt, undefined, "an open run has no finishedAt");
+  });
+});
+
+test("#516 GET /api/v1/runs/:id defaults an open run's counters and collections", () => {
+  return withProjectedRun((body) => {
     assert.equal(body.tokensUsed, 0);
     assert.equal(body.archived, false);
-    assert.equal(body.branch, "vito/20261109-101010-abc123");
-    assert.equal(body.worktreePath, "/tmp/vito-worktrees/20261109-101010-abc123");
     assert.equal(body.error, undefined, "an open run carries no error");
     assert.deepEqual(body.steps, []);
-    const scoped = await get(base, `/api/v1/p/workspace/runs/20261109-101010-abc123`);
+  });
+});
+
+test("#516 GET /api/v1/runs/:id projects branch and worktreePath", () => {
+  return withProjectedRun((body) => {
+    assert.equal(body.branch, "vito/20261109-101010-abc123");
+    assert.equal(body.worktreePath, "/tmp/vito-worktrees/20261109-101010-abc123");
+  });
+});
+
+test("#516 the scoped run form answers the same projection", async () => {
+  const { runs, steward } = await stewardWithProjectedRun();
+  try {
+    const base = await listen(steward);
+    const unscoped = await get(base, `/api/v1/runs/${PROJECTION_ID}`);
+    assert.equal(unscoped.status, 200);
+    const scoped = await get(base, `/api/v1/p/workspace/runs/${PROJECTION_ID}`);
     assert.equal(scoped.status, 200);
-    assert.deepEqual(JSON.parse(scoped.text), body, "the scoped form answers the same projection");
+    assert.deepEqual(JSON.parse(scoped.text), JSON.parse(unscoped.text), "the scoped form answers the same projection");
   } finally {
     await steward.close();
     rmSync(runs, { recursive: true, force: true });

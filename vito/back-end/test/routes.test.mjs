@@ -7,7 +7,7 @@
  * in the table — so a new surface without a documented row, or a row whose
  * method the router refuses, fails here rather than in a browser.
  */
-import { test } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,34 +71,16 @@ function liveShapes() {
   return shapes;
 }
 
-function topLevelKeys(cell) {
-  const text = cell.replaceAll("`", "");
-  const open = text.indexOf("{");
-  if (open < 0) return [];
-  const keys = [];
-  let depth = 0;
-  let token = "";
-  for (const char of text.slice(open)) {
-    if (char === "{") {
-      depth += 1;
-      continue;
-    }
-    if (char === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        if (token.trim()) keys.push(token.trim());
-        break;
-      }
-      continue;
-    }
-    if (depth === 1 && char === ",") {
-      if (token.trim()) keys.push(token.trim());
-      token = "";
-      continue;
-    }
-    if (depth >= 1) token += char;
+function documentedKeys(behaviour) {
+  const cell = behaviour.replaceAll("`", "");
+  const json = cell.slice(cell.indexOf("{"), cell.lastIndexOf("}") + 1).replace(/([A-Za-z_][A-Za-z0-9_]*)(\s*:)?/g, (match, key, colon) => (colon ? `"${key}"${colon}` : `"${key}":null`));
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch (e) {
+    throw new Error(`the Interface table's behaviour cell is not a readable key shape: ${behaviour} (${e.message})`);
   }
-  return keys.map((key) => key.split(":")[0].trim()).filter(Boolean);
+  return Object.keys(parsed);
 }
 
 function runsDir() {
@@ -111,15 +93,19 @@ function runsDir() {
   return dir;
 }
 
-async function withSteward(fn) {
-  const steward = createSteward({ port: 0, host: "127.0.0.1", runsDir: runsDir() });
-  const bound = await steward.listen();
-  try {
-    return await fn(bound);
-  } finally {
-    await steward.close();
-  }
-}
+const ROWS = interfaceRows();
+
+let steward;
+let bound;
+
+before(async () => {
+  steward = createSteward({ port: 0, host: "127.0.0.1", runsDir: runsDir() });
+  bound = await steward.listen();
+});
+
+after(async () => {
+  if (steward) await steward.close();
+});
 
 function request(port, method, path, body) {
   return new Promise((resolveRequest, rejectRequest) => {
@@ -138,32 +124,46 @@ function concrete(path) {
   return path.replace(":id", RUN_ID);
 }
 
-test("every documented Interface row is a route the router answers, and the health row's keys reach the response", async () => {
-  await withSteward(async ({ port }) => {
-    for (const row of interfaceRows()) {
-      const response = await request(port, row.method, concrete(row.path), row.method === "POST" && !row.path.includes("/cancel") ? "{}" : undefined);
-      assert.notEqual(response.status, 405, `${row.method} ${row.path} is documented but the router refuses that method`);
-      assert.ok(
-        response.status !== 404 || !response.body.includes("no steward surface"),
-        `${row.method} ${row.path} is documented but the router does not serve it: ${response.body}`,
-      );
-      assert.ok(response.status < 500, `${row.method} ${row.path} answered ${response.status}: ${response.body}`);
-      if (row.path === "/api/vito/health") {
-        const parsed = JSON.parse(response.body);
-        const promised = topLevelKeys(row.behaviour);
-        assert.ok(promised.length >= 3, `the health row promises no keys this pin can read: ${row.behaviour}`);
-        for (const key of promised) assert.ok(key in parsed, `the health row promises "${key}" and the response omits it: ${response.body}`);
-      }
-      if (row.path === "/api/vito/runs" && row.method === "GET") {
-        const parsed = JSON.parse(response.body);
-        assert.ok(Array.isArray(parsed) && parsed.some((run) => run.id === RUN_ID), "the runs row promises projected rows for every record");
-      }
-    }
+function assertRowServed(response, row) {
+  assert.notEqual(response.status, 405, `${row.method} ${row.path} is documented but the router refuses that method`);
+  assert.ok(
+    response.status !== 404 || !response.body.includes("no steward surface"),
+    `${row.method} ${row.path} is documented but the router does not serve it: ${response.body}`,
+  );
+  assert.ok(response.status < 500, `${row.method} ${row.path} answered ${response.status}: ${response.body}`);
+}
+
+function documentedRow(path, method = "GET") {
+  const row = ROWS.find((candidate) => candidate.path === path && candidate.method === method);
+  assert.ok(row, `the Interface table must document ${method} ${path}`);
+  return row;
+}
+
+ROWS.forEach((row) => {
+  test(`the documented row ${row.method} ${row.path} is a route the router answers`, async () => {
+    const response = await request(bound.port, row.method, concrete(row.path), row.method === "POST" && !row.path.includes("/cancel") ? "{}" : undefined);
+    assertRowServed(response, row);
   });
 });
 
+test("the health row's keys reach the response", async () => {
+  const row = documentedRow("/api/vito/health");
+  const response = await request(bound.port, row.method, concrete(row.path));
+  const parsed = JSON.parse(response.body);
+  const promised = documentedKeys(row.behaviour);
+  assert.deepEqual(promised, ["ok", "runsDir", "steward", "activeRunId"], `the health row's behaviour cell must read as the keys it promises: ${row.behaviour}`);
+  for (const key of promised) assert.ok(key in parsed, `the health row promises "${key}" and the response omits it: ${response.body}`);
+});
+
+test("the runs row answers projected rows for the seeded record", async () => {
+  const row = documentedRow("/api/vito/runs");
+  const response = await request(bound.port, row.method, concrete(row.path));
+  const parsed = JSON.parse(response.body);
+  assert.ok(Array.isArray(parsed) && parsed.some((run) => run.id === RUN_ID), "the runs row promises projected rows for every record");
+});
+
 test("every route the router answers appears in the Interface table — a new surface without a row fails here", () => {
-  const documented = new Set(interfaceRows().map((row) => shape(row.path)));
+  const documented = new Set(ROWS.map((row) => shape(row.path)));
   const live = liveShapes();
   for (const route of live) {
     assert.ok(documented.has(route), `vito/back-end/src/server.mjs serves ${route}, which vito/back-end/README.md's Interface table never documents`);
@@ -173,12 +173,10 @@ test("every route the router answers appears in the Interface table — a new su
   }
 });
 
-test("each documented row's method is the only one the router allows on that route", async () => {
-  await withSteward(async ({ port }) => {
-    for (const row of interfaceRows()) {
-      const wrong = "PUT";
-      const response = await request(port, wrong, concrete(row.path));
-      assert.equal(response.status, 405, `${row.path} documents only ${row.method}, so ${wrong} must be 405, got ${response.status}: ${response.body}`);
-    }
+ROWS.forEach((row) => {
+  test(`${row.path} documents only ${row.method}, so PUT must be refused`, async () => {
+    const wrong = "PUT";
+    const response = await request(bound.port, wrong, concrete(row.path));
+    assert.equal(response.status, 405, `${row.path} documents only ${row.method}, so ${wrong} must be 405, got ${response.status}: ${response.body}`);
   });
 });

@@ -59,11 +59,10 @@ export function projectRow(record, controllable) {
 
 export function listRunRows(runsDir, { controllableId = null } = {}) {
   if (!existsSync(runsDir)) return [];
-  const rows = [];
-  for (const entry of readdirSync(runsDir)) {
-    if (!existsSync(runRecordPath(runsDir, entry))) continue;
-    rows.push(projectRow(readRunRecordOr(runsDir, entry), controllableId === entry));
-  }
+  const rows = readdirSync(runsDir)
+    .map((entry) => ({ entry, record: readRunRecordOr(runsDir, entry) }))
+    .filter(({ record }) => record !== null)
+    .map(({ entry, record }) => projectRow(record, controllableId === entry));
   return sortNewestFirst(rows);
 }
 

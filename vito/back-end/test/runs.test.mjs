@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunRecord, transitionRunRecord, writeRunRecord } from "../../orchestrator/src/run-record.mjs";
@@ -78,6 +78,14 @@ test("listRunRows projects every record newest first with controllable flags", (
   mkdirSync(join(runsDir, "torn"), { recursive: true });
   writeFileSync(join(runsDir, "torn", "record.json"), "{");
   assert.throws(() => listRunRows(runsDir), /torn\/record\.json/);
+});
+
+test("listRunRows skips a run whose record vanishes between the listing and the read", () => {
+  const runsDir = makeRunsDir();
+  seedRun(runsDir, "keep", "survives the vanish", { createdAt: "2026-11-09T04:00:00Z" });
+  seedRun(runsDir, "gone", "record deleted after the listing", { createdAt: "2026-11-09T05:00:00Z" });
+  rmSync(join(runsDir, "gone", "record.json"));
+  assert.deepEqual(listRunRows(runsDir).map((row) => row.id), ["keep"]);
 });
 
 test("projectRow tolerates sparse records", () => {
