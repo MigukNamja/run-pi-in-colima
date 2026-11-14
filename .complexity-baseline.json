@@ -107,7 +107,7 @@
         "loc_per_fn": 14
       },
       "launcherlib": {
-        "loc_per_fn": 18
+        "loc_per_fn": 13
       },
       "launchers": {
         "loc_per_fn": 40
@@ -116,7 +116,7 @@
         "loc": 56
       },
       "modelsfile": {
-        "loc_per_fn": 14
+        "loc_per_fn": 13
       },
       "nodedeps": {
         "loc_per_fn": 13
@@ -131,7 +131,7 @@
         "loc_per_fn": 16
       },
       "report": {
-        "loc_per_fn": 20
+        "loc_per_fn": 19
       },
       "seamcontract": {
         "loc_per_fn": 3

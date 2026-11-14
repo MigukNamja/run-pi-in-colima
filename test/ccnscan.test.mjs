@@ -174,10 +174,11 @@ test("the shipped tree parses: every tracked first-party source is scanned and t
   for (const hotspot of [
     "afk-run/test/afkqueue.test.mjs:fakeGh",
     "afk-run/test/afkqueue.test.mjs:runQ",
-    ".github/scripts/domains.mjs:select",
-    ".github/scripts/egress-deny.mjs:denyPlan",
   ]) {
     assert.ok(over.has(hotspot), `${hotspot} is #622's named hotspot but the census does not list it over the ceiling`);
+  }
+  for (const fixed of [".github/scripts/domains.mjs:select", ".github/scripts/egress-deny.mjs:denyPlan"]) {
+    assert.ok(!over.has(fixed), `${fixed} was #622's named hotspot and #625 brought it under the ceiling — if it is over again, the carve regressed`);
   }
   assert.ok(
     !scan.functions.some((f) => f.path.startsWith(".sandcastle/")),
