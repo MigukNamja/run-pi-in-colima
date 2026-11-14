@@ -4,7 +4,8 @@
 # GitHub Actions is usage-blocked on this private repo, so the checks that used
 # to run on a runner run here instead — for every committer, agent or human,
 # over exactly the commits being pushed: the comment gate (ADR-0016), the
-# gitleaks scan, the complexity baseline and the change-scoped suite (ADR-0057). The executor is
+# gitleaks scan, the assertion floor, the ccn census, the file-length ceiling
+# (ADR-0059), the complexity baseline and the change-scoped suite (ADR-0057). The executor is
 # .github/scripts/verify-local.sh --strict, the same commands the workflows'
 # jobs carried; --strict turns "no tool here" into a failed step, because with
 # no runner there is no second chance at an unrecoverable leak.
@@ -20,7 +21,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions ccn complexity suite)
+GATE_STEPS=(comments secrets assertions ccn filelength complexity suite)
 
 skip() {
   echo "pre-push: skipped — $1" >&2
@@ -152,7 +153,7 @@ RW="$(find_repowise)" || {
   echo "repowise-gate: skipped — repowise is not installed on this machine." >&2
   echo "  local install: python3 -m pip install --user 'repowise==0.60.1'  (the pin ADR-0032 names)" >&2
   echo "  sandbox container: bash .scratch/repowise-mcp/setup.sh" >&2
-  echo "repowise-gate: the four blocking gates above already ran; shape debt stays unratcheted until this tool is installed." >&2
+  echo "repowise-gate: the seven blocking gates above already ran; shape debt stays unratcheted until this tool is installed." >&2
   exit 0
 }
 

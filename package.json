@@ -11,7 +11,7 @@
     "ccn": "python3 bin/lib/ccnscan.py .",
     "quality": "repowise health check \"origin/main...HEAD\" --fail-on worsened --fail-at high",
     "verify": "bash .github/scripts/verify-local.sh",
-    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only assertions --only ccn --only complexity --only suite",
+    "gate": "bash .github/scripts/verify-local.sh --strict --only comments --only secrets --only assertions --only ccn --only filelength --only complexity --only suite",
     "report": "bash bin/report.sh",
     "afk": "bin/afk.sh",
     "sandcastle": "npx tsx .sandcastle/main.mts"

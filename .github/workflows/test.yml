@@ -39,6 +39,8 @@ jobs:
 
       - name: Every function at most CCN 10 and 100 lines (the ccn step, ADR-0055)
         run: bash .github/scripts/verify-local.sh --only ccn --strict
+      - name: Every file at most 150 lines, JSON at 400 (the filelength step, ADR-0059)
+        run: bash .github/scripts/verify-local.sh --only filelength --strict
 
       - name: Install gitleaks (checksum-pinned, shared with secret-scan)
         uses: ./.github/actions/install-gitleaks

@@ -388,12 +388,12 @@ test("#648: the CLI's exit contract — 2 for usage and an unresolvable base, ne
 
 test("#648: the wiring — the mirror's step list, dispatch arm, hint and the push gate's step list carry the floor", () => {
   const verify = readFileSync(VERIFY, "utf8");
-  assert.match(verify, /STEPS=\(deps comments secrets assertions workflows health ccn reachability complexity suite\)/, "the step sits with the other static analyzers, after secrets");
+  assert.match(verify, /STEPS=\(deps comments secrets assertions workflows health ccn filelength reachability complexity suite\)/, "the step sits with the other static analyzers, after secrets");
   assert.match(verify, /assertions\) step_assertions ;;/, "the dispatch arm exists");
   assert.match(verify, /step_assertions\(\) \{\n  command -v node >\/dev\/null 2>&1 \|\| return 3\n  node \.github\/scripts\/assertions-gate\.mjs --base "\$BASE"\n\}/, "the step runs the scanner over the pinned base; a missing node is a loud skip the --strict hinge turns into a FAIL");
   assert.match(verify, /assertions\) printf '%s\\n' "install node \(the assertion floor's runtime\)"/, "the hint names the missing tool");
   const hook = readFileSync(HOOK, "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn complexity suite\)/, "the push gate runs the floor after secrets");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn filelength complexity suite\)/, "the push gate runs the floor after secrets");
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only assertions/, "npm run gate is the push gate's command");
 });

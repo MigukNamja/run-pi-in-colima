@@ -17,10 +17,13 @@
  * probe in #622's history did exactly that, which is why the fixtures below
  * lean so hard on quoting.
  *
- * The last test is the wiring (#653): the census refuses at the mirror's `ccn`
+ * The last tests are the wiring: the census refuses at the mirror's `ccn`
  * step, the push gate's `GATE_STEPS`, `test.yml` and `npm run gate`, and the
  * gates inventory carries the row — so a repo that ships the scanner without a
- * caller fails here, not in a decade of green pushes.
+ * caller fails here, not in a decade of green pushes. The file-length pass
+ * (#657, ADR-0059) shares the scanner and this suite: absolute at 150 for a
+ * file with no baseline entry, recorded for a baselined one, JSON data at 400,
+ * and a shrink-only baseline whose rebaseline refuses to raise the total.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -195,7 +198,7 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
   assert.match(
     verify,
-    /STEPS=\(deps comments secrets assertions workflows health ccn reachability complexity suite\)/,
+    /STEPS=\(deps comments secrets assertions workflows health ccn filelength reachability complexity suite\)/,
     "the census sits with the other whole-tree shape steps, after the ratchet",
   );
   assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
@@ -206,11 +209,252 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   );
   assert.match(verify, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn complexity suite\)/, "the push gate runs the census for every committer");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn filelength complexity suite\)/, "the push gate runs the census for every committer");
   const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
   assert.match(workflow, /verify-local\.sh --only ccn --strict/, "test.yml runs the step fail-fast and strictly");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
   assert.match(pkg.scripts.gate, /--only ccn/, "npm run gate is the push gate's command");
   const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");
   assert.match(gates, /^\| `ccn` \|/m, "the gates inventory carries the row that names this suite");
+});
+
+const codeLines = (n) => `${Array.from({ length: n }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;
+const jsonLines = (n) => `{\n${Array.from({ length: n - 3 }, (_, i) => `  "k${i}": ${i},`).join("\n")}\n  "last": 1\n}\n`;
+const writeTree = (root, files) => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(root, name, ".."), { recursive: true });
+    writeFileSync(join(root, name), text);
+  }
+};
+const runFiles = (args) => spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
+const censusLine = (out) => out.trim().split("\n").at(-1);
+const tempTree = (files, baseline = { total: 0 }) => {
+  const root = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
+  writeTree(root, files);
+  writeFileSync(join(root, ".filelength-baseline.json"), JSON.stringify(baseline) + "\n");
+  return root;
+};
+
+test("#657: a file over its kind's ceiling with no baseline entry is refused absolutely — the new-file ceiling bites from day one", () => {
+  const root = tempTree({ "big.mjs": codeLines(200), "at.mjs": codeLines(150) });
+  try {
+    const r = runFiles([root, "--files", "--fail"]);
+    assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /big\.mjs lines=200 ceiling=150/, "the offender is named in the pinned shape");
+    assert.ok(!r.stdout.includes("at.mjs"), "a file exactly at the ceiling is within it");
+    assert.equal(censusLine(r.stdout), "files=3 over=1 baselined=0", "the census line prints on every run — the baseline itself is a judged JSON file");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: the ceilings are per kind — code at 150, JSON data at 400, and the generated JSONs are excluded by name", () => {
+  const root = tempTree({
+    "data.json": jsonLines(401),
+    "data-ok.json": jsonLines(400),
+    "package-lock.json": jsonLines(500),
+    ".complexity-baseline.json": jsonLines(500),
+  });
+  try {
+    const r = runFiles([root, "--files", "--fail"]);
+    assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /data\.json lines=401 ceiling=400/);
+    assert.ok(!r.stdout.includes("data-ok.json"), "400 lines is within the data ceiling");
+    assert.ok(!r.stdout.includes("package-lock.json"), "the generated lockfile is never judged — nobody edits it by hand");
+    assert.ok(!r.stdout.includes(".complexity-baseline.json"), "the complexity baseline is never judged by this pass");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: the judged set carries the extensionless scripts under .githooks/ and the awk and template files a suffix walk would miss", () => {
+  const root = tempTree({
+    ".githooks/pre-push": codeLines(200),
+    "sieve.awk": codeLines(160),
+    "Dockerfile.tpl": codeLines(155),
+    "README": codeLines(300),
+  });
+  try {
+    const r = runFiles([root, "--files", "--fail"]);
+    assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /\.githooks\/pre-push lines=200 ceiling=150/);
+    assert.match(r.stdout, /sieve\.awk lines=160 ceiling=150/);
+    assert.match(r.stdout, /Dockerfile\.tpl lines=155 ceiling=150/);
+    assert.ok(!r.stdout.includes("README "), "an extensionless file outside .githooks/ is outside the judged set");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: the shrink-only ratchet — a baselined file is refused only for growing past its recorded length, never for shrinking", () => {
+  const root = tempTree({ "big.mjs": codeLines(180) }, { total: 180, "big.mjs": 180 });
+  try {
+    assert.equal(runFiles([root, "--files", "--fail"]).status, 0, "at the recorded length the file passes, though it is over the absolute ceiling");
+    writeFileSync(join(root, "big.mjs"), codeLines(181));
+    const grown = runFiles([root, "--files", "--fail"]);
+    assert.equal(grown.status, 1, `stdout: ${grown.stdout}`);
+    assert.match(grown.stdout, /big\.mjs lines=181 recorded=180/, "a baselined growth is named with the recorded bound, not the ceiling");
+    writeFileSync(join(root, "big.mjs"), codeLines(160));
+    const shrunk = runFiles([root, "--files", "--fail"]);
+    assert.equal(shrunk.status, 0, "shrinking is free — the recorded bound governs a baselined file, so a carve cannot be undone by the gate");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: a missing, unparsable or stale baseline is an exit 2 — the pass cannot do its job, and a stale entry is never ignored", () => {
+  const root = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
+  try {
+    writeFileSync(join(root, "app.mjs"), codeLines(10));
+    const missing = runFiles([root, "--files"]);
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /the baseline is missing/);
+    writeFileSync(join(root, ".filelength-baseline.json"), "{not json\n");
+    const unparsable = runFiles([root, "--files"]);
+    assert.equal(unparsable.status, 2);
+    assert.match(unparsable.stderr, /the baseline is unparsable/);
+    writeFileSync(join(root, ".filelength-baseline.json"), JSON.stringify({ total: 5, "ghost.mjs": 5 }) + "\n");
+    const stale = runFiles([root, "--files"]);
+    assert.equal(stale.status, 2, `stdout: ${stale.stdout}\nstderr: ${stale.stderr}`);
+    assert.match(stale.stderr, /a stale entry for ghost\.mjs/, "an entry for a path no longer in the judged set is refused, never silently ignored");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file reached the ceiling or is gone, and refuses to raise the total", () => {
+  const fresh = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
+  try {
+    writeTree(fresh, { "big.mjs": codeLines(200), "medium.mjs": codeLines(100) });
+    const wrote = runFiles([fresh, "--rebaseline"]);
+    assert.equal(wrote.status, 0, `stderr: ${wrote.stderr}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(fresh, ".filelength-baseline.json"), "utf8")), { total: 200, "big.mjs": 200 }, "the baseline records the over-ceiling set, not the whole judged set");
+  } finally {
+    rmSync(fresh, { recursive: true, force: true });
+  }
+  const shrunk = tempTree({ "big.mjs": codeLines(100) }, { total: 200, "big.mjs": 200 });
+  try {
+    const dropped = runFiles([shrunk, "--rebaseline"]);
+    assert.equal(dropped.status, 0, `stderr: ${dropped.stderr}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(shrunk, ".filelength-baseline.json"), "utf8")), { total: 0 }, "a file at the ceiling drops its entry — the entry is deleted with the growth");
+    assert.match(dropped.stdout, /dropped \(at or under the ceiling now, or gone\): big\.mjs/);
+  } finally {
+    rmSync(shrunk, { recursive: true, force: true });
+  }
+  const raise = tempTree({ "big.mjs": codeLines(200), "new.mjs": codeLines(160) }, { total: 1, "big.mjs": 200 });
+  try {
+    const refused = runFiles([raise, "--rebaseline"]);
+    assert.equal(refused.status, 2, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
+    assert.match(refused.stderr, /the total would rise from 1 to 360/, "the ratchet is shrink-only: a rebaseline can only lower the recorded total");
+    assert.deepEqual(JSON.parse(readFileSync(join(raise, ".filelength-baseline.json"), "utf8")), { total: 1, "big.mjs": 200 }, "the refused rebaseline wrote nothing");
+  } finally {
+    rmSync(raise, { recursive: true, force: true });
+  }
+  const rename = tempTree({ "new.mjs": codeLines(200) }, { total: 200, "old.mjs": 200 });
+  try {
+    const moved = runFiles([rename, "--rebaseline"]);
+    assert.equal(moved.status, 0, `stderr: ${moved.stderr}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(rename, ".filelength-baseline.json"), "utf8")), { total: 200, "new.mjs": 200 }, "a rename at the same length is a net-zero rebaseline — allowed, the recorded total is untouched");
+  } finally {
+    rmSync(rename, { recursive: true, force: true });
+  }
+});
+
+test("#657: the whole tree is clean under the gate's exact command, and over == baselined holds on a rebaselined tree", () => {
+  const r = runFiles([".", "--files", "--baseline", ".filelength-baseline.json", "--fail"]);
+  assert.equal(r.status, 0, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+  const m = censusLine(r.stdout).match(/^files=(\d+) over=(\d+) baselined=(\d+)$/);
+  assert.ok(m, `the census line: ${censusLine(r.stdout)}`);
+  assert.equal(Number(m[2]), Number(m[3]), `every over-ceiling file has an entry and every entry names an over-ceiling file (census: ${censusLine(r.stdout)}) — if this fails, the tree moved without a --rebaseline`);
+  assert.ok(Number(m[1]) > 200, "the judged set covers the tree, not a slice");
+});
+
+test("#657: a planted over-ceiling file fails the whole-tree run and is named worst first", () => {
+  const canary = join(REPO, "filelength-canary.mjs");
+  writeFileSync(canary, codeLines(200));
+  try {
+    const r = runFiles([".", "--files", "--baseline", ".filelength-baseline.json", "--fail"]);
+    assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.match(r.stdout, /filelength-canary\.mjs lines=200 ceiling=150/);
+  } finally {
+    rmSync(canary, { force: true });
+  }
+});
+
+function tempMirror(files, opts = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "ccnscan-mirror-"));
+  mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  writeTree(dir, files);
+  writeFileSync(join(dir, ".github", "scripts", "verify-local.sh"), readFileSync(join(REPO, ".github", "scripts", "verify-local.sh"), "utf8"));
+  for (const name of opts.scanner === false ? [] : ["bin/lib/ccnscan.py"]) {
+    mkdirSync(join(dir, name, ".."), { recursive: true });
+    writeFileSync(join(dir, name), readFileSync(join(REPO, name), "utf8"));
+  }
+  const seeded = spawnSync("python3", [SCANNER, dir, "--rebaseline"], { encoding: "utf8" });
+  assert.equal(seeded.status, 0, `the temp mirror's ratchet baseline: ${seeded.stderr}`);
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  spawnSync("git", ["add", "-A"], { cwd: dir });
+  spawnSync("git", ["-c", "user.email=g@t", "-c", "user.name=g", "commit", "-qm", "mirror"], { cwd: dir });
+  return dir;
+}
+
+const runMirror = (dir, args, env = {}) =>
+  spawnSync("bash", [".github/scripts/verify-local.sh", ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
+
+test("#657: the mirror's filelength step passes a clean tree and prints the census, and fails a planted offender — the gate's exact behavior", () => {
+  const dir = tempMirror({ "app.mjs": codeLines(10) });
+  try {
+    const green = runMirror(dir, ["--only", "filelength"]);
+    assert.equal(green.status, 0, `stdout: ${green.stdout}\nstderr: ${green.stderr}`);
+    assert.match(green.stdout, /PASS filelength/);
+    assert.match(green.stdout, /files=4 over=2 baselined=2/, "the copied scanner and script stay over the absolute ceiling under their recorded bounds; the tree is still green");
+    writeFileSync(join(dir, "canary.mjs"), codeLines(200));
+    const red = runMirror(dir, ["--only", "filelength", "--strict"]);
+    assert.equal(red.status, 1, `stdout: ${red.stdout}\nstderr: ${red.stderr}`);
+    assert.match(red.stdout, /FAIL filelength/);
+    assert.match(red.stdout, /canary\.mjs lines=200 ceiling=150/, "the offender reaches the gate's output, not just the scanner's");
+    assert.ok(!red.stdout.includes("SKIP filelength"), "a found violation is a FAIL, never a skip");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#657: a missing scanner is a failed step under --strict, never a skip (ADR-0047); a missing python3 fails with the pinned install line", () => {
+  const dir = tempMirror({ "app.mjs": codeLines(10) }, { scanner: false });
+  try {
+    const noScanner = runMirror(dir, ["--only", "filelength", "--strict"]);
+    assert.equal(noScanner.status, 1, `stdout: ${noScanner.stdout}\nstderr: ${noScanner.stderr}`);
+    assert.match(noScanner.stdout, /FAIL filelength/);
+    assert.ok(!noScanner.stdout.includes("SKIP filelength"), "--strict turns a missing scanner into a failure — no runner would pick the check up afterwards");
+    const stubBin = mkdtempSync(join(tmpdir(), "ccnscan-path-"));
+    for (const tool of ["bash", "git", "mktemp", "dirname", "mkdir", "sed", "tail"]) {
+      spawnSync("ln", ["-s", spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim(), join(stubBin, tool)]);
+    }
+    try {
+      const noPython = runMirror(dir, ["--only", "filelength", "--strict"], { PATH: stubBin });
+      assert.equal(noPython.status, 1, `stdout: ${noPython.stdout}\nstderr: ${noPython.stderr}`);
+      assert.match(noPython.stdout, /FAIL filelength — the step cannot run here: install python3 \(the file census is python3 and its standard library only\)/);
+      assert.ok(!noPython.stdout.includes("SKIP filelength"), "the push gate runs --strict, so a push is never unverified");
+    } finally {
+      rmSync(stubBin, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#657: the wiring — the mirror's step, the hook's step list, test.yml, npm run gate and the gates row all carry the file ceiling", () => {
+  const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
+  assert.match(verify, /filelength\) step_filelength ;;/, "the dispatch arm exists");
+  assert.match(verify, /python3 bin\/lib\/ccnscan\.py \. --files --baseline \.filelength-baseline\.json --fail/, "the step judges files against the committed ratchet and refuses with --fail");
+  assert.match(verify, /filelength\) printf '%s\\n' "install python3 \(the file census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
+  const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn filelength complexity suite\)/, "the push gate runs the ceiling for every committer");
+  assert.match(hook, /the seven blocking gates above already ran/, "the hook's fallback prose counts the gate it ran");
+  const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /verify-local\.sh --only filelength --strict/, "test.yml runs the step fail-fast and strictly");
+  const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
+  assert.match(pkg.scripts.gate, /--only filelength/, "npm run gate is the push gate's command");
+  const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");
+  assert.match(gates, /^\| `filelength` \|/m, "the gates inventory carries the row that names this suite");
 });
