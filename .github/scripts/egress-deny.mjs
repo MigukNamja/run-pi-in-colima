@@ -170,7 +170,7 @@ export function reaperOk(deps) {
   return true;
 }
 
-export function denyPlan(env = process.env, deps = { spawnSync }) {
+function denyPlanProbe(env, deps) {
   if (env[MARKER_ENV]) {
     return { mode: "marker", mechanism: String(env[MARKER_ENV]), probe: {} };
   }
@@ -199,16 +199,19 @@ export function denyPlan(env = process.env, deps = { spawnSync }) {
     probe.docker = visibility;
     return { mode: "none", mechanism: null, probe };
   }
+  return { mode: "docker", image, root, probe };
+}
+
+function dockerPlan(image, root, probe, env, deps) {
   const commonTop = gitField(deps, ["rev-parse", "--path-format=absolute", "--git-common-dir"], root);
   const commonTopdir = commonTop ? commonTop.replace(/\/\.git$/, "") : root;
-  const cwd = env.PWD ?? process.cwd();
   const shadows = servedShadows(root, (p) => readFileSync(p, "utf8"));
   return {
     mode: "docker",
     mechanism: "docker",
     image,
     root,
-    cwd,
+    cwd: env.PWD ?? process.cwd(),
     aliasMount: root === CONTAINER_ALIAS ? false : true,
     workdir: root === CONTAINER_ALIAS ? root : CONTAINER_ALIAS,
     scriptsRoot: join(dirname(fileURLToPath(import.meta.url)), "..", ".."),
@@ -218,6 +221,12 @@ export function denyPlan(env = process.env, deps = { spawnSync }) {
     containerName: freshContainerName(),
     probe,
   };
+}
+
+export function denyPlan(env = process.env, deps = { spawnSync }) {
+  const head = denyPlanProbe(env, deps);
+  if (head.mode !== "docker") return head;
+  return dockerPlan(head.image, head.root, head.probe, env, deps);
 }
 
 export function planForTree(root, env = process.env, deps = { spawnSync }) {
@@ -434,15 +443,23 @@ export function canaryRefusalLine(said) {
   return `FAIL ${CANARY_STEP} — the step cannot run here: install a container environment that can run the suites (rebuild the image: bin/afk.sh) — ${diag || "the container produced no diagnostic"}`;
 }
 
+function canarySaid(r) {
+  return String(r.stderr ?? r.stdout ?? "").trim();
+}
+
+function canaryTimeoutLine(r) {
+  if (r.error?.code === "ETIMEDOUT" || r.signal === "SIGTERM") {
+    return `canary: killed at the ${CANARY_BOUND_MS / 1000}s bound before any probe reported`;
+  }
+  return `canary: exited ${r.status ?? r.error?.code ?? "unknown"} without a diagnostic`;
+}
+
 export function runCanary(plan, env = process.env, runner = "node", deps = { spawnSync }) {
   const argv = canaryArgv(plan, env, runner);
   if (!argv) return null;
   const r = deps.spawnSync(argv[0], argv.slice(1), { encoding: "utf8", timeout: CANARY_BOUND_MS, env });
   if (r.status === 0 && !r.error) return null;
-  const said = String(r.stderr ?? r.stdout ?? "").trim();
-  if (said) return said;
-  if (r.error?.code === "ETIMEDOUT" || r.signal === "SIGTERM") return `canary: killed at the ${CANARY_BOUND_MS / 1000}s bound before any probe reported`;
-  return `canary: exited ${r.status ?? r.error?.code ?? "unknown"} without a diagnostic`;
+  return canarySaid(r) || canaryTimeoutLine(r);
 }
 
 function canaryCleanup(plan, deps) {
@@ -473,8 +490,7 @@ function execCanaryStop(plan, argv, deps) {
   process.exit(3);
 }
 
-function execMain(argv) {
-  const deps = { spawnSync };
+function execPlanArgv(argv) {
   let plan;
   if (argv[0] === "--plan") {
     plan = parsePlanJson(argv[1]);
@@ -490,16 +506,10 @@ function execMain(argv) {
     process.stderr.write(`egress-deny: usage: egress-deny.mjs exec [--plan <json>] -- <command> [args...]\n`);
     process.exit(2);
   }
-  argv = argv.slice(1);
-  if (plan.mode === "docker") plan.containerName = freshContainerName();
-  const usesDocker = plan.mode === "docker";
-  if (usesDocker) reaperOk(deps);
-  process.stderr.write(`${bannerLine(plan)}\n`);
-  const dropped = droppedKeysLine(plan);
-  if (dropped) process.stderr.write(`${dropped}\n`);
-  execCanaryStop(plan, argv, deps);
-  const wrapped = wrapArgv(argv, plan, process.env);
-  const child = spawn(wrapped[0], wrapped.slice(1), { stdio: "inherit", detached: true });
+  return { plan, argv: argv.slice(1) };
+}
+
+function execRelay(child) {
   const relay = (signal) => {
     try {
       process.kill(-child.pid, signal);
@@ -511,16 +521,39 @@ function execMain(argv) {
   };
   process.on("SIGTERM", () => relay("SIGTERM"));
   process.on("SIGINT", () => relay("SIGINT"));
-  child.on("exit", (code, signal) => {
+}
+
+function execChildExit(deps, plan, usesDocker) {
+  return (code, signal) => {
     if (usesDocker) {
       boundedSpawnSync(deps, ["docker", "rm", "-f", plan.containerName], { timeoutMs: 5000 });
     }
     process.exit(signal ? 1 : (code ?? 1));
-  });
-  child.on("error", (e) => {
-    process.stderr.write(`egress-deny: cannot spawn the denied command: ${e.message}\n`);
-    process.exit(1);
-  });
+  };
+}
+
+function execChildError(e) {
+  process.stderr.write(`egress-deny: cannot spawn the denied command: ${e.message}\n`);
+  process.exit(1);
+}
+
+function execMain(argv) {
+  const deps = { spawnSync };
+  const parsed = execPlanArgv(argv);
+  const plan = parsed.plan;
+  argv = parsed.argv;
+  if (plan.mode === "docker") plan.containerName = freshContainerName();
+  const usesDocker = plan.mode === "docker";
+  if (usesDocker) reaperOk(deps);
+  process.stderr.write(`${bannerLine(plan)}\n`);
+  const dropped = droppedKeysLine(plan);
+  if (dropped) process.stderr.write(`${dropped}\n`);
+  execCanaryStop(plan, argv, deps);
+  const wrapped = wrapArgv(argv, plan, process.env);
+  const child = spawn(wrapped[0], wrapped.slice(1), { stdio: "inherit", detached: true });
+  execRelay(child);
+  child.on("exit", execChildExit(deps, plan, usesDocker));
+  child.on("error", execChildError);
 }
 
 function planMain(json) {
