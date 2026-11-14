@@ -12,37 +12,69 @@ source bin/lib/imagebuild.sh 2>/dev/null \
 source bin/lib/pimirror.sh 2>/dev/null \
   || launcher_die "bin/lib/pimirror.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
-launcher_parse_args() {
-  local spec="$1"
-  shift
+launcher_spec_verify() {
   local tok
-  for tok in $spec; do
+  for tok in $1; do
     case "$tok" in
       attach|sep|help|probe) ;;
       *) launcher_die "launcher_parse_args: unknown SPEC token '$tok' — fix the launcher (bin/lib/launcherlib.sh knows attach, sep, help, probe)." ;;
     esac
   done
+}
+
+launcher_arg_preflight() {
+  if [[ " $1 " == *" probe "* ]]; then PROBE=1; else ARGS+=("$2"); fi
+}
+
+launcher_arg_attach() {
+  if [[ " $1 " == *" attach "* ]]; then ATTACH=1; else ARGS+=("$2"); fi
+}
+
+launcher_arg_named() {
+  NAME_GIVEN=1
+  if [[ $# -lt 2 || "$2" == --* ]]; then
+    launcher_die "--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>."
+  fi
+  NAME_RAW="$2"
+  ARG_CONSUMED=2
+}
+
+launcher_arg_separator() {
+  if [[ " $1 " == *" sep "* ]]; then
+    shift 2
+    ARGS+=("$@")
+    ARG_CONSUMED=$(( $# + 1 ))
+  else
+    ARGS+=("$2")
+  fi
+}
+
+launcher_arg_help() {
+  if [[ " $1 " == *" help "* ]]; then
+    awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"
+    exit 0
+  fi
+  ARGS+=("$2")
+}
+
+launcher_parse_args() {
+  local spec="$1"
+  shift
+  launcher_spec_verify "$spec"
   REBUILD=0; ATTACH=0; PROBE=0; NAME_GIVEN=0; NAME_RAW=""; ARGS=()
   while [[ $# -gt 0 ]]; do
+    ARG_CONSUMED=1
     case "$1" in
       --rebuild) REBUILD=1 ;;
-      --preflight)
-        if [[ " $spec " == *" probe "* ]]; then PROBE=1; else ARGS+=("$1"); fi ;;
-      --attach)
-        if [[ " $spec " == *" attach "* ]]; then ATTACH=1; else ARGS+=("$1"); fi ;;
-      --name)
-        NAME_GIVEN=1
-        if [[ $# -lt 2 || "$2" == --* ]]; then
-          launcher_die "--name requires a value — pass the label as the next argument (e.g. --name work) or use --name=<label>."
-        fi
-        NAME_RAW="$2"; shift ;;
-      --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;  # #242: = form — same contract
-      --)
-        if [[ " $spec " == *" sep "* ]]; then shift; ARGS+=("$@"); break; else ARGS+=("$1"); fi ;;
-      -h|--help)
-        if [[ " $spec " == *" help "* ]]; then awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; exit 0; else ARGS+=("$1"); fi ;;
+      --preflight) launcher_arg_preflight "$spec" "$1" ;;
+      --attach) launcher_arg_attach "$spec" "$1" ;;
+      --name) launcher_arg_named "$@" ;;
+      --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;
+      --) launcher_arg_separator "$spec" "$@" ;;
+      -h|--help) launcher_arg_help "$spec" "$1" ;;
       *) ARGS+=("$1") ;;
-    esac; shift
+    esac
+    shift "$ARG_CONSUMED"
   done
 }
 
