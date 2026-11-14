@@ -1644,38 +1644,48 @@ export function defaultBaselineGate(env = process.env) {
   };
 }
 
+function baselineLineState() {
+  return { census: {}, headers: new Set(), reds: [], failures: [], current: null, contractFailed: false };
+}
+
+function applyBaselineHeader(st, header) {
+  st.current = header[1];
+  st.headers.add(st.current);
+  if (!st.census[st.current]) st.census[st.current] = { outcome: "not-run", install: null };
+}
+
+function applyBaselineVerdict(st, match) {
+  const mark = match[1].toLowerCase();
+  const name = match[2];
+  const reason = match[3] ?? "";
+  if (st.current !== null && name === st.current) {
+    const gap = CANNOT_RUN_LINE.exec(reason);
+    st.census[name] = gap ? { outcome: "capability", install: gap[1].trim() } : { outcome: mark, install: null };
+    return;
+  }
+  if (mark === "fail" && !CANNOT_RUN_LINE.test(reason)) {
+    st.reds.push(name);
+    st.failures.push({ name, reason: reason.trim() });
+  }
+}
+
 export function parseBaselineOutput(output) {
-  const census = {};
-  const headers = new Set();
-  const reds = [];
-  const failures = [];
-  let current = null;
-  let contractFailed = false;
+  const st = baselineLineState();
   for (const raw of String(output ?? "").split("\n")) {
     const header = BASELINE_STEP_HEADER.exec(raw);
     if (header) {
-      current = header[1];
-      headers.add(current);
-      if (!census[current]) census[current] = { outcome: "not-run", install: null };
+      applyBaselineHeader(st, header);
       continue;
     }
     const verdict = BASELINE_VERDICT_LINE.exec(raw);
     if (verdict) {
-      const mark = verdict[1].toLowerCase();
-      const name = verdict[2];
-      const reason = verdict[3] ?? "";
-      if (current !== null && name === current) {
-        const gap = CANNOT_RUN_LINE.exec(reason);
-        census[name] = gap ? { outcome: "capability", install: gap[1].trim() } : { outcome: mark, install: null };
-      } else if (mark === "fail" && !CANNOT_RUN_LINE.test(reason)) {
-        reds.push(name);
-        failures.push({ name, reason: reason.trim() });
-      }
+      applyBaselineVerdict(st, verdict);
       continue;
     }
     const contract = BASELINE_CONTRACT_LINE.exec(raw);
-    if (contract && contract[1] === "FAIL") contractFailed = true;
+    if (contract && contract[1] === "FAIL") st.contractFailed = true;
   }
+  const { census, headers, reds, failures, contractFailed } = st;
   return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures };
 }
 
@@ -1683,18 +1693,30 @@ function capabilityActor(step) {
   return step === CONTAINER_CANARY_STEP ? "container" : "host";
 }
 
+function greenClassification(parsed) {
+  return { verdict: "green", kind: null, step: null, domain: null, install: null, actor: "host", note: null, parsed };
+}
+
+function capabilityClassification(parsed, gap) {
+  const step = Object.keys(parsed.census).find((k) => parsed.census[k].outcome === "capability") ?? null;
+  return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, actor: capabilityActor(step), note: null, parsed };
+}
+
+function unknownClassification({ status, timedOut, error, parsed }) {
+  return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, actor: "host", note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
+}
+
+function suiteClassification(parsed) {
+  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
+}
+
 function classifyBaselineAttempt({ status, timedOut, error, output }) {
   const parsed = parseBaselineOutput(output);
-  if (status === 0) return { verdict: "green", kind: null, step: null, domain: null, install: null, actor: "host", note: null, parsed };
   const gap = hostToolGap(output);
-  if (gap) {
-    const step = Object.keys(parsed.census).find((k) => parsed.census[k].outcome === "capability") ?? null;
-    return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, actor: capabilityActor(step), note: null, parsed };
-  }
-  if (timedOut || error || status === -1) {
-    return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, actor: "host", note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
-  }
-  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
+  if (status === 0) return greenClassification(parsed);
+  if (gap) return capabilityClassification(parsed, gap);
+  if (timedOut || error || status === -1) return unknownClassification({ status, timedOut, error, parsed });
+  return suiteClassification(parsed);
 }
 
 function baselineLine({ sha, verdict, durationSecs, failing, note, retried }) {
@@ -1818,12 +1840,26 @@ function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, fail
   };
 }
 
+function capabilityRefusalDetail(last, failing) {
+  return `${last.actor === "container" ? "container · " : ""}${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`;
+}
+
+function suiteRefusalDetail(last, failing) {
+  return `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`;
+}
+
+function noVerdictRefusalDetail(last, retried) {
+  return `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;
+}
+
+function baselineRefusalDetail(last, failing, retried) {
+  if (last.verdict === "red-capability") return capabilityRefusalDetail(last, failing);
+  if (last.verdict === "red-suite") return suiteRefusalDetail(last, failing);
+  return noVerdictRefusalDetail(last, retried);
+}
+
 function baselineRefusal({ last, failing, sha, attempts, retried }) {
-  const detail = last.verdict === "red-capability"
-    ? `${last.actor === "container" ? "container · " : ""}${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`
-    : last.verdict === "red-suite"
-      ? `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`
-      : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;
+  const detail = baselineRefusalDetail(last, failing, retried);
   return {
     refusal: {
       kind: last.kind,
@@ -1858,27 +1894,33 @@ async function runHostBaseline({ root, gate, gh, now, errOut }) {
   return { ...baselineRefusal({ last, failing, sha, attempts, retried }), record };
 }
 
+function failingStepNames(parsed) {
+  return Object.entries(parsed?.census ?? {})
+    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+    .map(([step]) => step);
+}
+
+function failingTestLines(tests) {
+  return ["- failing tests:", ...tests.map((f) => `    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`)];
+}
+
+function baselineLogParse(root, log) {
+  if (!log) return null;
+  try {
+    return parseBaselineOutput(readFileSync(join(root, log), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 function mainRedEvidence(root, record) {
   const domain = record.failing?.domain ?? null;
   const lines = [`- failing domain: ${domain ?? (record.failing?.step ?? "the suite step")}`];
-  const log = Array.isArray(record.logs) ? record.logs.at(-1) ?? null : null;
-  let parsed = null;
-  if (log) {
-    try {
-      parsed = parseBaselineOutput(readFileSync(join(root, log), "utf8"));
-    } catch {
-      parsed = null;
-    }
-  }
-  const failingSteps = Object.entries(parsed?.census ?? {})
-    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
-    .map(([step]) => step);
+  const parsed = baselineLogParse(root, Array.isArray(record.logs) ? record.logs.at(-1) ?? null : null);
+  const failingSteps = failingStepNames(parsed);
   if (failingSteps.length) lines.push(`- failing steps: ${failingSteps.join(", ")}`);
   const tests = parsed?.failures ?? [];
-  if (tests.length) {
-    lines.push("- failing tests:");
-    for (const f of tests) lines.push(`    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`);
-  }
+  if (tests.length) lines.push(...failingTestLines(tests));
   if (parsed?.contractFailed) lines.push("- the cross-domain contract group failed");
   lines.push("- install lines are filtered out as capability: a step that cannot run here is a host tool gap, never a suite failure to chase");
   return lines;
@@ -1982,6 +2024,31 @@ async function runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumbe
   return await endOfRunSync({ ...turn.syncArgs, deleteOnSuccess: true });
 }
 
+function landedMainRedRepair({ sync, summary, state, errOut, issueNumber }) {
+  if ((sync.commits ?? 1) > 0) summary.landed++;
+  state.pendingAbsorb = false;
+  state.lastRefusal = null;
+  errOut.write(`AFK queue: the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds (no re-baseline).\n`);
+  return { ok: true, issueNumber };
+}
+
+async function refusedMainRedRepair({ gh, errOut, issueNumber, sync, summary, state, baseline }) {
+  summary.failed++;
+  if (sync.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  try {
+    await gh(["issue", "comment", String(issueNumber), "--body", mainRedRefusalComment({ sync, baseline })]);
+  } catch (e) {
+    errOut.write(`AFK queue: posting the main-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the refusal record and the baseline log remain the evidence.\n`);
+  }
+  return {
+    ok: false,
+    issueNumber,
+    stopReason: sync.outcome === "refused"
+      ? `main-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
+      : "main-red repair produced nothing — the tree is still red; the evidence is on the repair issue",
+  };
+}
+
 async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errOut, out }) {
   const record = baseline.record;
   const evidence = mainRedEvidence(root, record);
@@ -1999,27 +2066,8 @@ async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errO
   state.tried.add(issueNumber);
   const prompt = `${buildMainRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "main-red" });
-  if (sync.outcome === "synced") {
-    if ((sync.commits ?? 1) > 0) summary.landed++;
-    state.pendingAbsorb = false;
-    state.lastRefusal = null;
-    errOut.write(`AFK queue: the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds (no re-baseline).\n`);
-    return { ok: true, issueNumber };
-  }
-  summary.failed++;
-  if (sync.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
-  try {
-    await gh(["issue", "comment", String(issueNumber), "--body", mainRedRefusalComment({ sync, baseline })]);
-  } catch (e) {
-    errOut.write(`AFK queue: posting the main-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the refusal record and the baseline log remain the evidence.\n`);
-  }
-  return {
-    ok: false,
-    issueNumber,
-    stopReason: sync.outcome === "refused"
-      ? `main-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
-      : "main-red repair produced nothing — the tree is still red; the evidence is on the repair issue",
-  };
+  if (sync.outcome === "synced") return landedMainRedRepair({ sync, summary, state, errOut, issueNumber });
+  return await refusedMainRedRepair({ gh, errOut, issueNumber, sync, summary, state, baseline });
 }
 
 function probeRedFailingSteps(record) {
