@@ -289,9 +289,7 @@ afkdoctor_line() {
   printf '%s | last log %s\n' "$1" "$(afkdoctor_age_text)"
 }
 
-afkdoctor_cache_read() {
-  CACHE_LINE=""
-  [[ -f $CACHE ]] || return 1
+afkdoctor_cache_fields() {
   local l state="" ts="" line=""
   while IFS= read -r l; do
     case "$l" in
@@ -300,6 +298,14 @@ afkdoctor_cache_read() {
       line=*) line="${l#line=}" ;;
     esac
   done < "$CACHE"
+  printf '%s\t%s\t%s' "$state" "$ts" "$line"
+}
+
+afkdoctor_cache_read() {
+  CACHE_LINE=""
+  [[ -f $CACHE ]] || return 1
+  local state ts line
+  IFS=$'\t' read -r state ts line <<< "$(afkdoctor_cache_fields)"
   if [[ "$state" != "OK" || -z "$ts" || -z "$line" ]]; then return 1; fi
   case "$ts" in ''|*[!0-9]*) return 1 ;; esac
   local ttl="${AFK_DOCTOR_TTL_SECONDS:-600}"
