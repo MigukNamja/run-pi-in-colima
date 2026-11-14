@@ -163,7 +163,7 @@ test("the human table names every over-ceiling function worst-first and closes w
   assert.deepEqual(ordered, ["grade"], "a one-function fixture still prints exactly one row");
 });
 
-test("the shipped tree parses: every tracked first-party source is scanned and the named hotspots are over the ceiling", () => {
+test("the shipped tree parses: every tracked first-party source is scanned and #622's named hotspots stay under the ceiling", () => {
   const scan = scanJson(REPO);
   assert.ok(scan.counts.files > 200, `expected the real tree to carry hundreds of sources, scanned ${scan.counts.files}`);
   assert.ok(scan.counts.functions > 3000, `expected thousands of functions, counted ${scan.counts.functions}`);
@@ -171,14 +171,14 @@ test("the shipped tree parses: every tracked first-party source is scanned and t
   const over = new Map(
     scan.functions.filter((f) => f.ccn > 10 || f.lines > 100).map((f) => [`${f.path}:${f.name}`, f]),
   );
-  for (const hotspot of [
+  for (const fixed of [
+    ".github/scripts/domains.mjs:select",
+    ".github/scripts/egress-deny.mjs:denyPlan",
     "afk-run/test/afkqueue.test.mjs:fakeGh",
+    "afk-run/test/afkqueue.test.mjs:gh",
     "afk-run/test/afkqueue.test.mjs:runQ",
   ]) {
-    assert.ok(over.has(hotspot), `${hotspot} is #622's named hotspot but the census does not list it over the ceiling`);
-  }
-  for (const fixed of [".github/scripts/domains.mjs:select", ".github/scripts/egress-deny.mjs:denyPlan"]) {
-    assert.ok(!over.has(fixed), `${fixed} was #622's named hotspot and #625 brought it under the ceiling — if it is over again, the carve regressed`);
+    assert.ok(!over.has(fixed), `${fixed} was #622's named hotspot and #625/#635 brought it under the ceiling — if it is over again, the carve regressed`);
   }
   assert.ok(
     !scan.functions.some((f) => f.path.startsWith(".sandcastle/")),

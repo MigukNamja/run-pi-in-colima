@@ -108,77 +108,82 @@ function writeNote(h, number, body) {
 
 const noteAt = (h, number) => join(h.dir, ".sandcastle", "outbox", `${number}.md`);
 
+const ghFlag = (args, name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : null;
+};
+
+const issueNumber = (s) => Number(String(s).match(/(\d+)$/)?.[1]);
+
+function applyIssueEdit(issue, { body, addLabel, removeLabel }) {
+  if (body !== null) issue.body = body;
+  if (addLabel !== null) issue.labels = [...(issue.labels ?? []), addLabel];
+  if (removeLabel !== null) issue.labels = (issue.labels ?? []).filter((l) => l !== removeLabel);
+}
+
+const GH_HANDLERS = {
+  "issue list": (args, t) => JSON.stringify(
+    t.issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
+  ),
+  api: (args, t) => {
+    const n = issueNumber(args[1]);
+    return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: t.blocked[n] ?? 0 } });
+  },
+  "issue view": (args, t) => {
+    const n = issueNumber(args[2]);
+    if (t.failView.includes(n)) throw new Error("gh: simulated view failure");
+    return JSON.stringify({ state: t.states[n] ?? "OPEN" });
+  },
+  "issue create": (args, t) => {
+    if (t.failCreate) throw new Error("gh: simulated create failure");
+    const label = ghFlag(args, "--label");
+    const issue = {
+      number: 400 + t.creates.length,
+      title: args[args.indexOf("--title") + 1],
+      body: args[args.indexOf("--body") + 1],
+      labels: label === null ? [] : [label],
+    };
+    t.creates.push(issue);
+    t.issues.push(issue);
+    return `https://github.com/t/t/issues/${issue.number}`;
+  },
+  "issue comment": (args, t) => {
+    const n = issueNumber(args[2]);
+    if (t.failComment.includes(n)) throw new Error("gh: simulated comment failure");
+    t.comments.push({ number: n, body: args[args.indexOf("--body") + 1] });
+    return "";
+  },
+  "issue edit": (args, t) => {
+    const n = issueNumber(args[2]);
+    if (t.failEdit.includes(n)) throw new Error("gh: simulated edit failure");
+    const edit = { number: n, body: ghFlag(args, "--body"), addLabel: ghFlag(args, "--add-label"), removeLabel: ghFlag(args, "--remove-label") };
+    t.edits.push(edit);
+    const issue = t.issues.find((i) => i.number === n);
+    if (issue) applyIssueEdit(issue, edit);
+    return "";
+  },
+  "issue close": (args, t) => {
+    const n = issueNumber(args[2]);
+    t.closes.push({ number: n, comment: ghFlag(args, "--comment") ?? "" });
+    if (t.failClose.includes(n)) throw new Error("gh: simulated close failure");
+    t.states[n] = "CLOSED";
+    return "";
+  },
+};
+
 function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [] } = {}) {
-  const calls = [];
-  const closes = [];
-  const creates = [];
-  const comments = [];
-  const edits = [];
+  const t = { issues, blocked, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [], edits: [] };
   const gh = async (args) => {
-    calls.push(args);
-    const num = (s) => Number(String(s).match(/(\d+)$/)?.[1]);
-    if (args[0] === "issue" && args[1] === "list") {
-      return JSON.stringify(
-        issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
-      );
-    }
-    if (args[0] === "api") {
-      const n = num(args[1]);
-      return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: blocked[n] ?? 0 } });
-    }
-    if (args[0] === "issue" && args[1] === "view") {
-      const n = num(args[2]);
-      if (failView.includes(n)) throw new Error("gh: simulated view failure");
-      return JSON.stringify({ state: states[n] ?? "OPEN" });
-    }
-    if (args[0] === "issue" && args[1] === "create") {
-      const ti = args.indexOf("--title");
-      const bi = args.indexOf("--body");
-      const li = args.indexOf("--label");
-      if (failCreate) throw new Error("gh: simulated create failure");
-      const n = 400 + creates.length;
-      const issue = { number: n, title: args[ti + 1], body: args[bi + 1], labels: li >= 0 ? [args[li + 1]] : [] };
-      creates.push(issue);
-      issues.push(issue);
-      return `https://github.com/t/t/issues/${n}`;
-    }
-    if (args[0] === "issue" && args[1] === "comment") {
-      const bi = args.indexOf("--body");
-      const n = num(args[2]);
-      if (failComment.includes(n)) throw new Error("gh: simulated comment failure");
-      comments.push({ number: n, body: args[bi + 1] });
-      return "";
-    }
-    if (args[0] === "issue" && args[1] === "edit") {
-      const n = num(args[2]);
-      if (failEdit.includes(n)) throw new Error("gh: simulated edit failure");
-      const bi = args.indexOf("--body");
-      const ai = args.indexOf("--add-label");
-      const ri = args.indexOf("--remove-label");
-      edits.push({ number: n, body: bi >= 0 ? args[bi + 1] : null, addLabel: ai >= 0 ? args[ai + 1] : null, removeLabel: ri >= 0 ? args[ri + 1] : null });
-      const iss = issues.find((i) => i.number === n);
-      if (iss) {
-        if (bi >= 0) iss.body = args[bi + 1];
-        if (ai >= 0) iss.labels = [...(iss.labels ?? []), args[ai + 1]];
-        if (ri >= 0) iss.labels = (iss.labels ?? []).filter((l) => l !== args[ri + 1]);
-      }
-      return "";
-    }
-    if (args[0] === "issue" && args[1] === "close") {
-      const n = num(args[2]);
-      const ci = args.indexOf("--comment");
-      closes.push({ number: n, comment: ci >= 0 ? args[ci + 1] : "" });
-      if (failClose.includes(n)) throw new Error("gh: simulated close failure");
-      states[n] = "CLOSED";
-      return "";
-    }
-    throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
+    t.calls.push(args);
+    const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];
+    if (!handle) throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
+    return handle(args, t);
   };
-  gh.calls = calls;
-  gh.closes = closes;
-  gh.creates = creates;
-  gh.comments = comments;
-  gh.edits = edits;
+  gh.calls = t.calls;
+  gh.closes = t.closes;
+  gh.creates = t.creates;
+  gh.comments = t.comments;
+  gh.edits = t.edits;
   return gh;
 }
 
@@ -197,45 +202,52 @@ const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () =
 const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
 const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
 
-async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
-  const prevEnv = env === undefined ? undefined : process.env.AFK_MAX_TICKETS;
-  if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
-  const prevMinutes = process.env.AFK_MAX_MINUTES;
+function queueEnvScope(env, minutesEnv) {
+  const saved = {
+    AFK_MAX_TICKETS: env === undefined ? undefined : process.env.AFK_MAX_TICKETS,
+    AFK_MAX_MINUTES: process.env.AFK_MAX_MINUTES,
+    AFKREPORT_BASE: process.env.AFKREPORT_BASE,
+  };
+  delete process.env.AFKREPORT_BASE;
   delete process.env.AFK_MAX_MINUTES;
   if (minutesEnv !== undefined) process.env.AFK_MAX_MINUTES = minutesEnv;
-  const prevBase = process.env.AFKREPORT_BASE;
-  delete process.env.AFKREPORT_BASE;
+  if (env !== undefined) process.env.AFK_MAX_TICKETS = env;
+  return () => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
+async function runQ(h, { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = {}) {
+  const restoreEnv = queueEnvScope(env, minutesEnv);
   try {
     const r = await runQueue({
       repoRoot: h.dir,
       run,
       agent: agent ?? agentSession(HEALTHY_SESSION),
       gh,
-      ...(ghBin !== undefined ? { ghBin } : {}),
-      ...(maxTickets !== undefined ? { maxTickets } : {}),
-      ...(maxMinutes !== undefined ? { maxMinutes } : {}),
-      ...(now !== undefined ? { now } : {}),
-      ...(sessionRetries !== undefined ? { sessionRetries } : {}),
+      ghBin,
+      maxTickets,
+      maxMinutes,
+      now,
+      sessionRetries,
       retryBackoffMs,
-      ...(sleep !== undefined ? { sleep } : {}),
-      ...(suiteGate !== undefined ? { suiteGate } : {}),
-      ...(shapeGate ? { shapeGate } : {}),
-      ...(deepGate ? { deepGate } : {}),
-      ...(baselineGate !== undefined ? { baselineGate } : {}),
-      ...(probeGate !== undefined ? { probeGate } : {}),
-      ...(probeSandbox !== undefined ? { probeSandbox } : {}),
-      ...(hooks !== undefined ? { hooks } : {}),
+      sleep,
+      suiteGate,
+      shapeGate,
+      deepGate,
+      baselineGate,
+      probeGate,
+      probeSandbox,
+      hooks,
       out: outC.stream,
       errOut: errC.stream,
     });
     return { r, out: outC.text(), err: errC.text() };
   } finally {
-    if (prevEnv === undefined) delete process.env.AFK_MAX_TICKETS;
-    else process.env.AFK_MAX_TICKETS = prevEnv;
-    if (prevMinutes === undefined) delete process.env.AFK_MAX_MINUTES;
-    else process.env.AFK_MAX_MINUTES = prevMinutes;
-    if (prevBase === undefined) delete process.env.AFKREPORT_BASE;
-    else process.env.AFKREPORT_BASE = prevBase;
+    restoreEnv();
   }
 }
 
@@ -534,12 +546,11 @@ test("#541 a red whole-tree gate on the fast-forward path strands the ticket the
   }
 });
 
-test("#525 a shape-gate refusal is agent-actionable: exactly one repair session, then the merge-blocked bug carries the fix-the-finding repair", async () => {
+test("#525 a shape-gate refusal is agent-actionable: exactly one repair session, then the sync refuses", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
     const prompts = [];
-    const mainBefore = h.rev("main");
     const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
     const { r, out, err } = await runQ(h, { gh, run, shapeGate: redShapeGate });
     assert.equal(r.exitCode, 1, err);
@@ -549,6 +560,19 @@ test("#525 a shape-gate refusal is agent-actionable: exactly one repair session,
     assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session, same budget as a suite red");
     assert.match(err, /CRITICAL src\/hotspot\.mjs:12/, "repowise's finding lines reach the run log");
     assert.match(err, /commits are safe on the staging branch/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#525 the shape-gate merge-blocked bug carries the fix-the-finding repair and ready-for-agent", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const mainBefore = h.rev("main");
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    await runQ(h, { gh, run, shapeGate: redShapeGate });
     assert.equal(gh.creates.length, 1);
     assert.equal(mergeBlockedLabel("shape"), "ready-for-agent");
     assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a shape red is agent-actionable — the agent can fix its own finding");
@@ -2321,24 +2345,33 @@ test("#587 an escalation whose gh edit fails reports the retry and the sweep con
   }
 });
 
-test("#587 an empty or unreadable prompt.md falls back to the built-in session body", async () => {
-  const cases = [
-    ["empty", (dir) => writeFileSync(join(dir, ".sandcastle", "prompt.md"), "   \n")],
-    ["unreadable", (dir) => mkdirSync(join(dir, ".sandcastle", "prompt.md"))],
-  ];
-  for (const [label, write] of cases) {
-    const h = fixture();
-    try {
-      write(h.dir);
-      const gh = fakeGh({ issues: [{ number: 300, title: "a" }] });
-      const prompts = [];
-      const run = fakeRun(h, [() => h.commitStaging("#300: the work")], prompts);
-      const { r, err } = await runQ(h, { gh, run });
-      assert.equal(r.exitCode, 0, err);
-      assert.match(prompts[0], /Work the ticket in the context block above, then move to the next session the launcher hands you/, `${label} prompt.md falls back to the built-in body`);
-    } finally {
-      h.cleanup();
-    }
+test("#587 an empty prompt.md falls back to the built-in session body", async () => {
+  const h = fixture();
+  try {
+    writeFileSync(join(h.dir, ".sandcastle", "prompt.md"), "   \n");
+    const gh = fakeGh({ issues: [{ number: 300, title: "a" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("#300: the work")], prompts);
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.match(prompts[0], /Work the ticket in the context block above, then move to the next session the launcher hands you/, "an empty prompt.md falls back to the built-in body");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#587 an unreadable prompt.md falls back to the built-in session body", async () => {
+  const h = fixture();
+  try {
+    mkdirSync(join(h.dir, ".sandcastle", "prompt.md"));
+    const gh = fakeGh({ issues: [{ number: 300, title: "a" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("#300: the work")], prompts);
+    const { r, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0, err);
+    assert.match(prompts[0], /Work the ticket in the context block above, then move to the next session the launcher hands you/, "an unreadable prompt.md falls back to the built-in body");
+  } finally {
+    h.cleanup();
   }
 });
 
@@ -2406,6 +2439,36 @@ test("#606 a red-suite baseline files one repair issue and buys exactly one repa
     assert.match(err, /the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds \(no re-baseline\)/);
     assert.match(err, /==> AFK probe:/, "the night proceeds past the container probe");
     assert.equal(gh.creates.length, 1, "exactly one repair issue is filed");
+    const subjects = h.git(["log", "--format=%s", "main"]).split("\n");
+    assert.deepEqual(subjects.slice(0, 2), ["#186: the ticket work", "main-red: fix the suite"], "the repair landed through the boundary like anything else");
+    assert.deepEqual(gh.closes.map((c) => c.number), [186], "the repair issue is never closed by the landing — its commits carry no #<n>: prefix");
+    assert.ok(!gh.calls.some((c) => c[0] === "issue" && c[1] === "close" && c[2] === "400"));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#606 the filed repair issue carries the baseline's failing evidence, the failing tests and the ready-for-agent labels", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the ticket work", body: "the body" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        writeNote(h, 400, "what the repair did");
+        h.commitStaging("main-red: fix the suite");
+      },
+      () => h.commitStaging("#186: the ticket work"),
+    ], prompts);
+    await runQ(h, {
+      gh,
+      run,
+      baselineGate: {
+        argv: ["sh", "-c", "printf '== suite\\n   FAIL suite\\n   FAIL vito/back-end — cmd exited 1 (verdict null)\\n'; exit 1"],
+        timeoutSecs: 5,
+        targetSecs: 300,
+      },
+    });
     const create = gh.creates[0];
     assert.equal(create.title, "AFK main is red — vito/back-end");
     assert.deepEqual(create.labels, ["ready-for-agent"], "the repair issue is agent-actionable (#570's suite routing)");
@@ -2417,6 +2480,32 @@ test("#606 a red-suite baseline files one repair issue and buys exactly one repa
     assert.match(create.body, /install lines are filtered out as capability/);
     assert.match(create.body, /never a `#<n>:` subject/);
     assert.match(create.body, /\.sandcastle\/host-baseline\.json/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#606 the repair session's prompt carries the failing evidence and the main-red subject vocabulary; its outbox note posts to its own issue", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the ticket work", body: "the body" }] });
+    const prompts = [];
+    const run = fakeRun(h, [
+      () => {
+        writeNote(h, 400, "what the repair did");
+        h.commitStaging("main-red: fix the suite");
+      },
+      () => h.commitStaging("#186: the ticket work"),
+    ], prompts);
+    await runQ(h, {
+      gh,
+      run,
+      baselineGate: {
+        argv: ["sh", "-c", "printf '== suite\\n   FAIL suite\\n   FAIL vito/back-end — cmd exited 1 (verdict null)\\n'; exit 1"],
+        timeoutSecs: 5,
+        targetSecs: 300,
+      },
+    });
     assert.equal(prompts.length, 2, "one repair session, then the ticket session");
     assert.match(prompts[0], /AFK main-red repair session/);
     assert.match(prompts[0], /issue #400 as this repair's own ticket/);
@@ -2429,10 +2518,6 @@ test("#606 a red-suite baseline files one repair issue and buys exactly one repa
     assert.match(prompts[1], /# AFK run/, "the second session is an ordinary ticket session");
     assert.match(prompts[1], /#186/);
     assert.deepEqual(gh.comments, [{ number: 400, body: "what the repair did" }], "the repair session's outbox note posts to its own issue");
-    const subjects = h.git(["log", "--format=%s", "main"]).split("\n");
-    assert.deepEqual(subjects.slice(0, 2), ["#186: the ticket work", "main-red: fix the suite"], "the repair landed through the boundary like anything else");
-    assert.deepEqual(gh.closes.map((c) => c.number), [186], "the repair issue is never closed by the landing — its commits carry no #<n>: prefix");
-    assert.ok(!gh.calls.some((c) => c[0] === "issue" && c[1] === "close" && c[2] === "400"));
   } finally {
     h.cleanup();
   }
@@ -3346,7 +3431,7 @@ test("#604 selectLandingCandidate: the staging tip verbatim when main hasn't mov
   } finally { h.cleanup(); }
 });
 
-test("#604 the landing candidate runs container-first, then the boundary's own whole-tree gate; one record names the tree and both verdicts and both durations, and the boundary reuses the recorded pass", async () => {
+test("#604 the landing candidate runs container-first, then the boundary's own whole-tree gate; one candidate line names both verdicts, and the landing reuses the recorded pass", async () => {
   const h = fixture();
   try {
     mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
@@ -3354,7 +3439,6 @@ test("#604 the landing candidate runs container-first, then the boundary's own w
     const stagingTree = h.rev(`${stagingTip}^{tree}`);
     const mainTip = h.rev("main");
     const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
-    const prompts = [];
     const sandboxes = [];
     const suiteExecutions = [];
     const { r, err } = await runQ(h, {
@@ -3366,32 +3450,13 @@ test("#604 the landing candidate runs container-first, then the boundary's own w
         sandboxes.push({ branch: opts.branch, baseBranch: opts.baseBranch });
         return routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT)(opts);
       },
-      run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
+      run: async () => ({ iterations: [{ sessionId: "s1" }] }),
     });
     suiteExecutions.push(...readFileSync(join(h.dir, ".sandcastle", "logs", "suite-count"), "utf8").trim().split("\n"));
     assert.equal(r.exitCode, 0, "a green candidate lets the night proceed");
 
     assert.equal(candidateLines(err).length, 1, "exactly one candidate line");
     assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container green · host green · \d+s\+\d+s · diagnostic$/m);
-
-    const rec = candidateRecordOf(h);
-    assert.equal(rec.mode, "diagnostic", "the candidate run predicts, never authorizes");
-    assert.equal(rec.candidate.sha, stagingTip);
-    assert.equal(rec.candidate.tree, stagingTree);
-    assert.equal(rec.candidate.stagingTip, stagingTip);
-    assert.equal(rec.candidate.mainTip, mainTip);
-    assert.equal(rec.candidate.rebased, false);
-    assert.deepEqual(rec.verdicts, { container: "green", host: "green" });
-    assert.ok(Number.isFinite(rec.durations.containerSecs) && rec.durations.containerSecs >= 0, "the record carries the container run's duration");
-    assert.ok(Number.isFinite(rec.durations.hostSecs) && rec.durations.hostSecs >= 0, "the record carries the host run's duration");
-    assert.equal(rec.budget.used, 2, "one container execution + one host execution");
-    assert.equal(rec.budget.cap, CANDIDATE_BUDGET_CAP);
-    assert.deepEqual(rec.failing, []);
-    assert.deepEqual(rec.preExisting, []);
-    assert.equal(rec.container.attempts.length, 1);
-    assert.match(rec.container.attempts[0].log, /candidate/);
-    assert.equal(rec.host.reused, false);
-    assert.equal(rec.host.census.suite.outcome, "pass");
 
     const candidateCalls = sandboxes.filter((s) => s.branch.startsWith("afk/candidate-"));
     assert.equal(candidateCalls.length, 1, "one candidate container");
@@ -3404,6 +3469,62 @@ test("#604 the landing candidate runs container-first, then the boundary's own w
     assert.equal(pass.head, mainTip);
     assert.equal(pass.tree, stagingTree, "the recorded pass names the exact tree it tested");
     assert.match(pass.testedAt, /T/);
+  } finally { h.cleanup(); }
+});
+
+test("#604 the candidate record names the tree, both verdicts and both durations", async () => {
+  const h = fixture();
+  try {
+    mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
+    const stagingTip = h.commitStaging("#7: stranded work");
+    const stagingTree = h.rev(`${stagingTip}^{tree}`);
+    const mainTip = h.rev("main");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT),
+      run: async () => ({ iterations: [{ sessionId: "s1" }] }),
+    });
+    const rec = candidateRecordOf(h);
+    assert.equal(rec.mode, "diagnostic", "the candidate run predicts, never authorizes");
+    assert.equal(rec.candidate.sha, stagingTip);
+    assert.equal(rec.candidate.tree, stagingTree);
+    assert.equal(rec.candidate.stagingTip, stagingTip);
+    assert.equal(rec.candidate.mainTip, mainTip);
+    assert.equal(rec.candidate.rebased, false);
+    assert.deepEqual(rec.verdicts, { container: "green", host: "green" });
+    assert.ok(Number.isFinite(rec.durations.containerSecs) && rec.durations.containerSecs >= 0, "the record carries the container run's duration");
+    assert.ok(Number.isFinite(rec.durations.hostSecs) && rec.durations.hostSecs >= 0, "the record carries the host run's duration");
+    assert.equal(rec.budget.used, 2, "one container execution + one host execution");
+    assert.equal(rec.budget.cap, CANDIDATE_BUDGET_CAP);
+  } finally { h.cleanup(); }
+});
+
+test("#604 the candidate record carries the attempts and the artifact names the phases; the strand lands at the absorb session", async () => {
+  const h = fixture();
+  try {
+    mkdirSync(join(h.dir, ".sandcastle", "logs"), { recursive: true });
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh({ issues: [{ number: 7, title: "the work" }] });
+    const prompts = [];
+    await runQ(h, {
+      gh,
+      shapeGate: onceRedShapeGate,
+      suiteGate: censusHostGate(h),
+      probeGate: defaultProbeGate({}),
+      probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_GREEN_OUTPUT),
+      run: async (args) => { prompts.push(args.prompt); return { iterations: [{ sessionId: "s1" }] }; },
+    });
+    const rec = candidateRecordOf(h);
+    assert.deepEqual(rec.failing, []);
+    assert.deepEqual(rec.preExisting, []);
+    assert.equal(rec.container.attempts.length, 1);
+    assert.match(rec.container.attempts[0].log, /candidate/);
+    assert.equal(rec.host.reused, false);
+    assert.equal(rec.host.census.suite.outcome, "pass");
 
     const artifact = candidateArtifactOf(h);
     assert.match(artifact, /mode: `diagnostic` — the candidate run predicts, never authorizes/);
