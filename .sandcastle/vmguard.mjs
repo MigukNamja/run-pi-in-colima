@@ -152,22 +152,24 @@ function vmguardStop(S) {
 }
 
 export function startVmGuard(options = {}) {
-  const nowFn = options.now ?? (() => new Date());
+  const opt = (key, fallback) => options[key] ?? fallback;
+  const nowFn = opt("now", () => new Date());
+  const runId = options.runId ?? `${process.pid}-${nowFn().getTime()}`;
   const S = {
-    network: options.network ?? "",
-    memory: options.memory ?? CONTAINER_MEMORY,
-    memoryBytes: options.memoryBytes ?? CONTAINER_MEMORY_BYTES,
-    intervalMs: options.intervalMs ?? SAMPLE_INTERVAL_MS,
-    retryMs: options.retryMs ?? CAP_RETRY_MS,
-    logPath: options.logPath ?? "",
-    run: options.run ?? defaultRun,
-    warn: options.warn ?? (() => {}),
+    network: opt("network", ""),
+    memory: opt("memory", CONTAINER_MEMORY),
+    memoryBytes: opt("memoryBytes", CONTAINER_MEMORY_BYTES),
+    intervalMs: opt("intervalMs", SAMPLE_INTERVAL_MS),
+    retryMs: opt("retryMs", CAP_RETRY_MS),
+    logPath: opt("logPath", ""),
+    run: opt("run", defaultRun),
+    warn: opt("warn", () => {}),
     now: nowFn,
-    setTimer: options.setTimeoutFn ?? setTimeout,
-    clearTimer: options.clearTimeoutFn ?? clearTimeout,
-    mkdir: options.mkdirFn ?? ((dir) => mkdirSync(dir, { recursive: true })),
-    append: options.appendFn ?? appendFileSync,
-    runId: options.runId ?? `${process.pid}-${nowFn().getTime()}`,
+    setTimer: opt("setTimeoutFn", setTimeout),
+    clearTimer: opt("clearTimeoutFn", clearTimeout),
+    mkdir: opt("mkdirFn", (dir) => mkdirSync(dir, { recursive: true })),
+    append: opt("appendFn", appendFileSync),
+    runId,
     capped: new Set(),
     discovered: -1,
     stopped: false,
