@@ -126,11 +126,25 @@ test("every registered landing gate has exactly one launcher-floor row, and ever
         `the "${name}" row routes through verify-local step "${m[1]}", which .github/scripts/verify-local.sh does not run`,
       );
     }
-    assert.equal(
-      mergeBlockedLabel(name),
-      "ready-for-agent",
-      `the "${name}" landing gate's refusal must label the merge-blocked bug ready-for-agent — a landing refusal is the next session's repair`,
-    );
+    const gate = LANDING_GATES.find((g) => g.id === name);
+    assert.ok(gate, `the "${name}" row claims the launcher floor but no registry entry matches its id`);
+    const routed = mergeBlockedLabel(gate.refusalKind);
+    if (routed === "ready-for-agent") {
+      assert.ok(
+        cells[5].includes("ready-for-agent"),
+        `the "${name}" landing gate's refusal must label the merge-blocked bug ready-for-agent — a landing refusal is the next session's repair`,
+      );
+    } else {
+      assert.equal(
+        routed,
+        "ready-for-human",
+        `the "${name}" landing gate's refusal kind ${gate.refusalKind} routes somewhere #570's routing table does not name`,
+      );
+      assert.ok(
+        cells[5].includes("ready-for-human"),
+        `the "${name}" landing gate refuses as ${gate.refusalKind} → ready-for-human (#570) — the repair is the human's, and its refusal cell must say so`,
+      );
+    }
   }
 });
 

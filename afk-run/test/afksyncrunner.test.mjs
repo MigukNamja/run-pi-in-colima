@@ -414,6 +414,74 @@ test("a skip line with a zero exit refuses the shape gate — a did-not-run outc
   }
 });
 
+test("#651 a staging diff touching a human-only image path refuses at the boundary: kind capability, the path and the ruling named, zero refs moved", async () => {
+  const h = fixture();
+  try {
+    const mainTip = h.rev("main");
+    h.git(["checkout", "-q", "-B", BRANCH]);
+    h.sh("mkdir -p test");
+    writeFileSync(join(h.dir, "test", "templategolden.test.mjs"), "// a session's rewrite of a pin that freezes the image templates\n");
+    h.git(["add", "-A"]);
+    h.git(["commit", "-q", "-m", "#651: rewrite the image golden"]);
+    const stagingTip = h.rev(BRANCH);
+    h.git(["checkout", "-q", "main"]);
+    const { r, stderr } = await runSync(h);
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capability", `stderr: ${stderr}`);
+    assert.equal(r.deleted, false);
+    assert.equal(h.rev("main"), mainTip, "main must not move");
+    assert.equal(h.rev(BRANCH), stagingTip, "the staging branch keeps the commits");
+    assert.match(stderr, /human-only image path set \(ADR-0058/);
+    assert.match(stderr, /test\/templategolden\.test\.mjs/, "the touched path is named");
+    assert.match(stderr, /ready-for-human/, "capability routes ready-for-human (#570) — the repair is the human's, never a session's");
+    assert.match(stderr, /docs\/adr\/0058-the-image-is-human-authored\.md/, "the captured output cites the ruling");
+    assert.match(stderr, /human-only-paths\.json/, "the captured output names the declared set");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#651 the same landing with no human-only path in its diff passes the default image-ownership gate", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, { suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#651 the image-ownership gate cannot decide without its inputs — a did-not-run is a refusal, never a skip (ADR-0047)", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, {
+      imageOwnershipGate: { argv: ["node", "/nonexistent/humanonlygate.mjs", "check"], timeoutSecs: 5 },
+    });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capability");
+    assert.match(stderr, /could not decide/);
+    assert.match(stderr, /never a skip/);
+    assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#651 an image-ownership gate that exits 0 without a checked verdict refuses — silence is not a pass (ADR-0047)", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, { imageOwnershipGate: { argv: ["true"], timeoutSecs: 5 } });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capability");
+    assert.match(stderr, /no checked verdict/);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("the reconcile path runs the shape gate exactly once — before the ff attempt, never again inside the gated reconcile", async () => {
   const h = fixture();
   try {

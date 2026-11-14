@@ -88,5 +88,15 @@ if ! "$NO_NODE" "$NO_SCRIPT" check --staged; then
   exit 1 # findings + guidance already printed
 fi
 
+HO_SCRIPT="$(git rev-parse --show-toplevel)/.github/scripts/humanonlygate.mjs"
+if [ ! -f "$HO_SCRIPT" ]; then
+  echo "humanonly-gate: agentic commit blocked — .github/scripts/humanonlygate.mjs is missing." >&2
+  echo "  The image-ownership gate (ADR-0058) cannot decide without it; do not bypass this gate." >&2
+  exit 1
+fi
+if ! "$NO_NODE" "$HO_SCRIPT" check --staged; then
+  exit 1
+fi
+
 echo "gitleaks-gate: scanning staged changes (agentic commit)..." >&2
 exec "$GITLEAKS_BIN" git --pre-commit --staged --redact
