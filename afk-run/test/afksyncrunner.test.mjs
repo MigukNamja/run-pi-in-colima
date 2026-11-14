@@ -5,7 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
-import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
+import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, readEgressDenyPlan, reconcileSubject, STAGING_BRANCH, versionAtLeast } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
@@ -2464,5 +2464,67 @@ test("#568: a marker or opt-out plan wraps nothing — the gate runs bare under 
     assert.ok(!existsSync(join(h.dir, "egress-trace.jsonl")), "the deny CLI never execs — no nested wrap");
   } finally {
     h.cleanup();
+  }
+});
+
+function egressProbeFixture(scriptBody = null) {
+  const dir = mkdtempSync(join(tmpdir(), "egress-probe-"));
+  const wt = join(dir, "tmp", "afk-reconcile-652-probe");
+  mkdirSync(wt, { recursive: true });
+  if (scriptBody != null) {
+    mkdirSync(join(wt, ".github", "scripts"), { recursive: true });
+    writeFileSync(join(wt, ".github", "scripts", "egress-deny.mjs"), scriptBody);
+  }
+  return { dir, wt, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("#652 a worktree that is gone is a named fail-closed refusal, never the absent-deny path that unwraps the gate", () => {
+  const f = egressProbeFixture("process.exit(2);\n");
+  try {
+    rmSync(f.wt, { recursive: true, force: true });
+    const deny = readEgressDenyPlan(f.wt);
+    assert.notEqual(deny.absent, true, "the absent path would run the gate with the deny unwrapped — a gone worktree must refuse instead");
+    assert.equal(deny.spawn, true);
+    assert.match(deny.error, /throwaway worktree was gone/);
+    assert.ok(deny.facts.includes(`cwd ${f.wt}: gone`), `the facts name the worktree as the false one: ${deny.facts}`);
+    assert.ok(deny.facts.includes(`interpreter ${process.execPath}: present`), `the facts name the live interpreter beside it: ${deny.facts}`);
+    assert.match(deny.facts, /node v\d+\./, "the facts carry the node version the probe would have run under");
+  } finally {
+    f.done();
+  }
+});
+
+test("#652 an interpreter that does not resolve is named with the worktree still present — the bare ENOENT the boundary reported", () => {
+  const f = egressProbeFixture("process.stdout.write('{\"mode\":\"none\"}\\n');\n");
+  try {
+    const missing = join(f.dir, "no-such-interpreter", "node");
+    const deny = readEgressDenyPlan(f.wt, missing);
+    assert.notEqual(deny.absent, true, "the deny script is present — the probe must be attempted, not skipped");
+    assert.equal(deny.spawn, true);
+    assert.match(deny.error, /^ENOENT — the probe's spawn never ran a process$/, `the errno rides with the fact that no process started: ${deny.error}`);
+    assert.ok(deny.facts.includes(`cwd ${f.wt}: present`), "the worktree is exonerated by name, not by inference");
+    assert.ok(deny.facts.includes(`interpreter ${missing}: missing`), `the interpreter is the named false fact: ${deny.facts}`);
+  } finally {
+    f.done();
+  }
+});
+
+test("#652 a live worktree and a live interpreter still read the plan, and the exec wrap uses the interpreter the probe used", () => {
+  const f = egressProbeFixture("if (process.argv[2] === 'plan') process.stdout.write('{\"mode\":\"unshare\"}\\n');\n");
+  try {
+    const deny = readEgressDenyPlan(f.wt);
+    assert.equal(deny.plan.mode, "unshare");
+    assert.equal(deny.execPath, process.execPath, "the probe records the interpreter it ran under, so the exec wrap cannot drift from it");
+  } finally {
+    f.done();
+  }
+});
+
+test("#652 a worktree that ships no deny CLI keeps the #568 seam's absent reading — the gate runs bare, unchanged", () => {
+  const f = egressProbeFixture(null);
+  try {
+    assert.deepEqual(readEgressDenyPlan(f.wt), { absent: true });
+  } finally {
+    f.done();
   }
 });

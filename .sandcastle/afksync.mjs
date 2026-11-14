@@ -1,6 +1,6 @@
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 export const STAGING_BRANCH = "afk/staging";
@@ -755,14 +755,27 @@ function egressDenyRefusal(plan) {
   };
 }
 
-function readEgressDenyPlan(wt) {
+function probeSpawnFacts({ wt, execPath }) {
+  let real = null;
+  try {
+    real = realpathSync(execPath);
+  } catch {
+    real = null;
+  }
+  const interpreter = real && real !== execPath ? `${execPath} → ${real}` : execPath;
+  return `cwd ${wt}: ${existsSync(wt) ? "present" : "gone"}; interpreter ${interpreter}: ${existsSync(execPath) ? "present" : "missing"}; node ${process.version}`;
+}
+
+export function readEgressDenyPlan(wt, execPath = process.execPath) {
+  const facts = probeSpawnFacts({ wt, execPath });
+  if (!existsSync(wt)) return { error: "the throwaway worktree was gone before the probe ran", spawn: true, facts };
   if (!existsSync(join(wt, ".github", "scripts", "egress-deny.mjs"))) return { absent: true };
-  const r = spawnSync(process.execPath, [".github/scripts/egress-deny.mjs", "plan", "--json"], { cwd: wt, encoding: "utf8", timeout: 30000 });
-  if (r.error) return { error: r.error.code ?? String(r.error) };
+  const r = spawnSync(execPath, [".github/scripts/egress-deny.mjs", "plan", "--json"], { cwd: wt, encoding: "utf8", timeout: 30000 });
+  if (r.error) return { error: `${r.error.code ?? String(r.error)} — the probe's spawn never ran a process`, spawn: true, facts };
   const line = String(r.stdout ?? "").split("\n").find((l) => l.trim().startsWith("{"));
   try {
     const plan = JSON.parse(line ?? "");
-    if (plan && typeof plan.mode === "string") return { plan };
+    if (plan && typeof plan.mode === "string") return { plan, execPath };
     return { error: `unparseable plan output` };
   } catch {
     return { error: `unparseable plan output` };
@@ -771,18 +784,27 @@ function readEgressDenyPlan(wt) {
 
 function egressPlanArgv({ deny, gate }) {
   if (deny.plan.mode === "unshare" || deny.plan.mode === "docker") {
-    return [process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...gate.testArgv];
+    return [deny.execPath ?? process.execPath, ".github/scripts/egress-deny.mjs", "exec", "--plan", JSON.stringify(deny.plan), "--", ...gate.testArgv];
   }
   return gate.testArgv;
+}
+
+function egressProbeRepair(deny) {
+  if (deny.spawn) {
+    return (
+      `the whole-tree gate's egress deny plan probe never ran a process (${deny.error}) — the landing refuses to test the tree with the deny's real state unknown, so nothing lands (fail closed). ` +
+      `The facts at the failure point: ${deny.facts}. This is the boundary's own environment, not the deny's mechanism — do not install or reconfigure unshare/docker for it — and no session can repair it from inside the tree: re-run the sync once the host's interpreter and workspace are stable.`
+    );
+  }
+  return `the subprocess egress deny could not be established for the whole-tree gate (#568) — the plan probe itself failed (${deny.error}) — the landing refuses to test the tree with unknown network state, so nothing lands (fail closed). Fix the deny (unshare on Linux, docker with the repo's images on macOS) and re-run.`;
 }
 
 function egressProbeRefusal({ deny, logPath }) {
   if (deny.error) {
     return gateStepRefusal({
-      repair:
-        `the subprocess egress deny could not be established for the whole-tree gate (#568) — the plan probe itself failed (${deny.error}) — the landing refuses to test the tree with unknown network state, so nothing lands (fail closed). Fix the deny (unshare on Linux, docker with the repo's images on macOS) and re-run.`,
+      repair: egressProbeRepair(deny),
       logPath,
-      detail: `egress deny plan probe failed: ${deny.error}`,
+      detail: `egress deny plan probe failed: ${deny.error}${deny.facts ? ` — ${deny.facts}` : ""}`,
     });
   }
   if (deny.plan.mode === "none") return egressDenyRefusal(deny.plan);
