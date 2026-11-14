@@ -27,7 +27,7 @@ Four facts follow, and together they are the threat model the ticket needed:
 
 ## The residual this ADR does not close
 
-Nothing today refuses a session's diff from touching the image definition: `build-if-needed` will rebuild from whatever lands on main, so the promotion path in fact 1 exists in a slower, human-reviewed form. This ADR rules that sessions must not author the image; it wires no refusal. That enforcement — a gate naming the image definition, the install set and the smoke battery as human-only paths, with an allowlisted human path and a named refusal — is the follow-up ticket #628's closure files, and until it lands the rule is a convention backed by the pins in decision 4. Saying so here is deliberate: a ruling that reads as enforcement while nothing enforces would be the ADR-0047 shape in the other direction.
+Nothing today refuses a session's diff from touching the image definition: `build-if-needed` will rebuild from whatever lands on main, so the promotion path in fact 1 exists in a slower, human-reviewed form. This ADR rules that sessions must not author the image; it wires no refusal. That enforcement — a gate naming the image definition, the install set and the smoke battery as human-only paths, with an allowlisted human path and a named refusal — is the follow-up ticket #651, filed with #628's closure, and until it lands the rule is a convention backed by the pins in decision 4. Saying so here is deliberate: a ruling that reads as enforcement while nothing enforces would be the ADR-0047 shape in the other direction.
 
 ## Consequences
 
