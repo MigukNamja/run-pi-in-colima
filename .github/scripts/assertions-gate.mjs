@@ -63,21 +63,16 @@ const JS_REGEX_KEYWORDS = new Set([
   "throw", "case", "do", "else", "yield", "await",
 ]);
 const JS_BLOCKED_TAIL = /[0)\]'"`}.]/;
-const regexAllowedAfter = (prevSig, prevWord, prevSig2) => {
-  if (prevSig === "" || prevSig === "word" || prevSig === "regex") return false;
-  if (prevSig === "`" || prevSig === '"' || prevSig === "'") return false;
-  if ((prevSig === "+" || prevSig === "-") && prevSig2 === prevSig) return false;
-  if (JS_REGEX_KEYWORDS.has(prevWord)) return true;
-  if (prevSig === "word") return false;
-  return !JS_BLOCKED_TAIL.test(prevSig);
-};
+const REGEX_BLOCKED_SIGS = new Set(["", "word", "regex", "`", '"', "'"]);
 
-/**
- * Same-length mask of everything that is not code: line/block comments
- * (JSDoc included), strings, template literals (with ${} recursion) and
- * regex literals. Masked characters become spaces; newlines survive, so
- * every offset and line number in the masked text is the original's.
- */
+const isDoubledOperator = (prevSig, prevSig2) =>
+  (prevSig === "+" || prevSig === "-") && prevSig2 === prevSig;
+
+const regexAllowedAfter = (prevSig, prevWord, prevSig2) =>
+  !REGEX_BLOCKED_SIGS.has(prevSig) &&
+  !isDoubledOperator(prevSig, prevSig2) &&
+  (JS_REGEX_KEYWORDS.has(prevWord) || !JS_BLOCKED_TAIL.test(prevSig));
+
 /**
  * Same-length mask of everything that is not code: line/block comments
  * (JSDoc included), strings, template literals (with ${} recursion) and
@@ -173,40 +168,71 @@ function scanBraces(text, from, fail) {
   return k;
 }
 
-function stepLexer(text, k, state, fail) {
+const resetSig = (state) => {
+  state.sig = "";
+  state.sig2 = "";
+  state.word = "";
+};
+
+function lexComment(text, k, state, fail) {
+  if (text[k] !== "/") return -1;
+  if (text[k + 1] !== "/" && text[k + 1] !== "*") return -1;
+  const end = skipComment(text, k, fail);
+  resetSig(state);
+  return end;
+}
+
+function lexQuoted(text, k, state, fail) {
   const c = text[k];
-  if (c === "/" && (text[k + 1] === "/" || text[k + 1] === "*")) {
-    const end = skipComment(text, k, fail);
-    state.sig = "";
-    state.sig2 = "";
-    state.word = "";
-    return end;
+  if (!JS_QUOTES.has(c)) return -1;
+  const end = c === "`" ? scanTemplate(text, k, fail) : scanString(text, k, c, fail);
+  state.sig = c;
+  state.sig2 = "";
+  state.word = "";
+  return end;
+}
+
+function lexRegex(text, k, state) {
+  if (text[k] !== "/") return -1;
+  const end = tryRegex(text, k, state);
+  if (end < 0) return -1;
+  state.sig = "regex";
+  state.sig2 = "";
+  state.word = "";
+  return end;
+}
+
+function lexWord(text, k, state) {
+  if (!JS_WORDCHAR.test(text[k])) return -1;
+  const end = scanWord(text, k, state);
+  state.sig = "word";
+  state.sig2 = "";
+  return end;
+}
+
+function lexBrace(text, k, state) {
+  const c = text[k];
+  if (c !== "{" && c !== "}") return -1;
+  state.depth += c === "{" ? 1 : -1;
+  state.sig = c;
+  state.sig2 = "";
+  state.word = "";
+  return k + 1;
+}
+
+const LEX_STEPS = [lexComment, lexQuoted, lexRegex, lexWord, lexBrace];
+
+function stepLexer(text, k, state, fail) {
+  for (const step of LEX_STEPS) {
+    const end = step(text, k, state, fail);
+    if (end >= 0) return end;
   }
-  if (JS_QUOTES.has(c)) {
-    const end = c === "`" ? scanTemplate(text, k, fail) : scanString(text, k, c, fail);
+  const c = text[k];
+  if (!JS_WS.test(c)) {
+    state.sig2 = state.sig;
     state.sig = c;
-    state.sig2 = "";
     state.word = "";
-    return end;
   }
-  if (c === "/") {
-    const end = tryRegex(text, k, state);
-    if (end > 0) {
-      state.sig = "regex";
-      state.sig2 = "";
-      state.word = "";
-      return end;
-    }
-  }
-  if (JS_WORDCHAR.test(c)) {
-    const end = scanWord(text, k, state);
-    state.sig = "word";
-    state.sig2 = "";
-    return end;
-  }
-  if (c === "{") { state.depth++; state.sig = c; state.sig2 = ""; state.word = ""; return k + 1; }
-  if (c === "}") { state.depth--; state.sig = c; state.sig2 = ""; state.word = ""; return k + 1; }
-  if (!JS_WS.test(c)) { state.sig2 = state.sig; state.sig = c; state.word = ""; }
   return k + 1;
 }
 
@@ -221,62 +247,77 @@ function maskSpan(text, out, from, kind) {
   return end;
 }
 
+const maskRange = (out, from, to) => {
+  for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
+};
+
+const maskFailer = (text) => (why, idx) => failAt(text, why, idx);
+
+function maskCommentAt(text, i, state, out) {
+  if (text[i] !== "/") return -1;
+  if (text[i + 1] !== "/" && text[i + 1] !== "*") return -1;
+  const end = skipComment(text, i, maskFailer(text));
+  maskRange(out, i, end);
+  resetSig(state);
+  return end;
+}
+
+function maskQuotedAt(text, i, state, out) {
+  const c = text[i];
+  if (!JS_QUOTES.has(c)) return -1;
+  const end = maskSpan(text, out, i, c);
+  state.sig = c;
+  state.sig2 = "";
+  state.word = "";
+  return end;
+}
+
+function maskRegexAt(text, i, state, out) {
+  if (text[i] !== "/") return -1;
+  if (!regexAllowedAfter(state.sig, state.word, state.sig2)) return -1;
+  const end = scanRegexBody(text, i);
+  if (end < 0) return -1;
+  maskRange(out, i, end);
+  state.sig = "regex";
+  state.sig2 = "";
+  state.word = "";
+  return end;
+}
+
+function maskWordAt(text, i, state) {
+  if (!JS_WORDCHAR.test(text[i])) return -1;
+  const end = scanWord(text, i, state);
+  state.sig = "word";
+  state.sig2 = "";
+  return end;
+}
+
+const MASK_STEPS = [maskCommentAt, maskQuotedAt, maskRegexAt, maskWordAt];
+
+function maskAt(text, i, state, out) {
+  for (const step of MASK_STEPS) {
+    const end = step(text, i, state, out);
+    if (end >= 0) return end;
+  }
+  return -1;
+}
+
 export function maskJs(text) {
   const out = text.split("");
-  const n = text.length;
-  let prevSig = "";
-  let prevSig2 = "";
-  let prevWord = "";
+  const state = { sig: "", sig2: "", word: "" };
   let i = 0;
-  while (i < n) {
-    const c = text[i];
-    if (c === "/" && text[i + 1] === "/") {
-      const end = text.indexOf("\n", i) < 0 ? n : text.indexOf("\n", i);
-      for (let k = i; k < end; k++) if (out[k] !== "\n") out[k] = " ";
+  while (i < text.length) {
+    const end = maskAt(text, i, state, out);
+    if (end >= 0) {
       i = end;
-      prevSig = "";
-      prevSig2 = "";
-      prevWord = "";
       continue;
     }
-    if (c === "/" && text[i + 1] === "*") {
-      const j = text.indexOf("*/", i + 2);
-      if (j < 0) failAt(text, "unterminated block comment", i);
-      for (let k = i; k < j + 2; k++) if (out[k] !== "\n") out[k] = " ";
-      i = j + 2;
-      prevSig = "";
-      prevSig2 = "";
-      prevWord = "";
-      continue;
+    const c = text[i];
+    if (!JS_WS.test(c)) {
+      state.sig2 = state.sig;
+      state.sig = c;
+      state.word = "";
     }
-    if (c === '"' || c === "'" || c === "`") {
-      i = maskSpan(text, out, i, c);
-      prevSig = c;
-      prevSig2 = "";
-      prevWord = "";
-      continue;
-    }
-    if (c === "/" && regexAllowedAfter(prevSig, prevWord, prevSig2)) {
-      const j = scanRegexBody(text, i);
-      if (j > 0) {
-        for (let k = i; k < j; k++) if (out[k] !== "\n") out[k] = " ";
-        i = j;
-        prevSig = "regex";
-        prevSig2 = "";
-        prevWord = "";
-        continue;
-      }
-    }
-    if (/[A-Za-z0-9_$]/.test(c)) {
-      let j = i;
-      while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
-      prevWord = text.slice(i, j);
-      prevSig2 = "";
-      prevSig = "word";
-      i = j;
-      continue;
-    }
-    if (!/\s/.test(c)) { prevSig2 = prevSig; prevSig = c; prevWord = ""; }
     i++;
   }
   return out.join("");
@@ -346,19 +387,26 @@ export function extractBlocks(masked, original) {
   return blocks;
 }
 
+function quotedTitleAt(original, k) {
+  const q = original[k];
+  if (q !== '"' && q !== "'" && q !== "`") return null;
+  let j = k + 1;
+  while (j < original.length) {
+    if (original[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (original[j] === q) return original.slice(k + 1, j).replace(/\s+/g, " ").slice(0, 120);
+    j++;
+  }
+  return null;
+}
+
 function blockTitle(original, startIdx, openParen) {
   let k = openParen + 1;
   while (k < original.length && /\s/.test(original[k])) k++;
-  const q = original[k];
-  if (q === '"' || q === "'" || q === "`") {
-    let j = k + 1;
-    while (j < original.length) {
-      if (original[j] === "\\") { j += 2; continue; }
-      if (original[j] === q) break;
-      j++;
-    }
-    if (j < original.length) return original.slice(k + 1, j).replace(/\s+/g, " ").slice(0, 120);
-  }
+  const quoted = quotedTitleAt(original, k);
+  if (quoted !== null) return quoted;
   const lineEnd = original.indexOf("\n", startIdx) < 0 ? original.length : original.indexOf("\n", startIdx);
   return normText(original.slice(startIdx, lineEnd)).slice(0, 120);
 }
@@ -375,33 +423,36 @@ export function helperCallsIn(maskedSpan) {
   return names;
 }
 
-function resolveDeclaration(name, masked) {
-  const fnRe = new RegExp(`(?<![\\w$.])(?:async\\s+)?function\\s+${name}\\s*\\(`);
-  const fn = fnRe.exec(masked);
-  if (fn) {
-    const openParen = fn.index + fn[0].length - 1;
-    const closeParen = matchForward(masked, openParen, "(", ")");
-    if (closeParen < 0) return null;
-    const bodyOpen = masked.indexOf("{", closeParen + 1);
-    if (bodyOpen < 0) return null;
-    const bodyClose = matchForward(masked, bodyOpen, "{", "}");
-    if (bodyClose < 0) return null;
-    return { bodyStart: bodyOpen + 1, bodyEnd: bodyClose, declStart: fn.index };
-  }
+function functionDeclAt(name, masked) {
+  const fn = new RegExp(`(?<![\\w$.])(?:async\\s+)?function\\s+${name}\\s*\\(`).exec(masked);
+  if (!fn) return null;
+  const openParen = fn.index + fn[0].length - 1;
+  const closeParen = matchForward(masked, openParen, "(", ")");
+  if (closeParen < 0) return null;
+  const bodyOpen = masked.indexOf("{", closeParen + 1);
+  if (bodyOpen < 0) return null;
+  const bodyClose = matchForward(masked, bodyOpen, "{", "}");
+  if (bodyClose < 0) return null;
+  return { bodyStart: bodyOpen + 1, bodyEnd: bodyClose, declStart: fn.index };
+}
+
+function arrowDeclAt(name, masked) {
   const arrowRe = new RegExp(`(?<![\\w$.])(?:const|let|var)\\s+${name}\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$][\\w$]*)\\s*=>`);
   const arrow = arrowRe.exec(masked);
-  if (arrow) {
-    let k = arrow.index + arrow[0].length;
-    while (k < masked.length && /\s/.test(masked[k])) k++;
-    if (masked[k] === "{") {
-      const bodyClose = matchForward(masked, k, "{", "}");
-      if (bodyClose < 0) return null;
-      return { bodyStart: k + 1, bodyEnd: bodyClose, declStart: arrow.index };
-    }
-    const lineEnd = masked.indexOf("\n", k);
-    return { bodyStart: k, bodyEnd: lineEnd < 0 ? masked.length : lineEnd, declStart: arrow.index };
+  if (!arrow) return null;
+  let k = arrow.index + arrow[0].length;
+  while (k < masked.length && /\s/.test(masked[k])) k++;
+  if (masked[k] === "{") {
+    const bodyClose = matchForward(masked, k, "{", "}");
+    if (bodyClose < 0) return null;
+    return { bodyStart: k + 1, bodyEnd: bodyClose, declStart: arrow.index };
   }
-  return null;
+  const lineEnd = masked.indexOf("\n", k);
+  return { bodyStart: k, bodyEnd: lineEnd < 0 ? masked.length : lineEnd, declStart: arrow.index };
+}
+
+function resolveDeclaration(name, masked) {
+  return functionDeclAt(name, masked) ?? arrowDeclAt(name, masked);
 }
 
 /**
@@ -424,25 +475,39 @@ export function helperAsserts(names, masked, depth = 0, visited = new Set()) {
   return null;
 }
 
+const DIFF_GIT_RE = /^diff --git (?:"a\/(.+)"|a\/(.+)) (?:"b\/(.+)"|b\/(.+))$/;
+const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+
+function sectionAt(line) {
+  const m = line.match(DIFF_GIT_RE);
+  if (!m) return null;
+  return { path: m[3] ?? m[4], hunks: [], deleted: false };
+}
+
+function hunkAt(line) {
+  const m = line.match(HUNK_HEADER_RE);
+  if (!m) return null;
+  return { c: Number(m[1]), d: m[2] === undefined ? 1 : Number(m[2]) };
+}
+
 export function parseHunks(diffText) {
   const files = new Map();
   let current = null;
   for (const line of diffText.split("\n")) {
-    const gitLine = line.match(/^diff --git (?:"a\/(.+)"|a\/(.+)) (?:"b\/(.+)"|b\/(.+))$/);
-    if (gitLine) {
-      const newPath = gitLine[3] ?? gitLine[4];
-      current = { path: newPath, hunks: [], deleted: false };
-      files.set(newPath, current);
+    const section = sectionAt(line);
+    if (section) {
+      current = section;
+      files.set(section.path, current);
       continue;
     }
     if (current && line.startsWith("+++ ")) {
       if (line === "+++ /dev/null") current.deleted = true;
       continue;
     }
-    const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+    const hunk = hunkAt(line);
     if (hunk) {
       if (!current) throw new Error(`hunk header outside a diff --git section: ${line}`);
-      current.hunks.push({ c: Number(hunk[1]), d: hunk[2] === undefined ? 1 : Number(hunk[2]) });
+      current.hunks.push(hunk);
       continue;
     }
     if (/^@@ /.test(line)) throw new Error(`unparsable hunk header: ${line}`);
@@ -536,38 +601,44 @@ function gitOrDie(args) {
   return r.stdout;
 }
 
-export function run({ base, head = "HEAD", out = process.stdout }) {
+function loadTables() {
+  return {
+    vetted: requireFields(loadTable(VETTED_PATH), VETTED_PATH, ["file", "name", "sha256", "because"]),
+    allowlist: requireFields(loadTable(ALLOWLIST_PATH), ALLOWLIST_PATH, ["hash", "because"]),
+  };
+}
+
+function changedTestFiles(base, head) {
   gitOrDie(["rev-parse", "--verify", `${base}^{commit}`]);
   const headSha = gitOrDie(["rev-parse", "--verify", `${head}^{commit}`]).trim();
   const diffText = gitOrDie(["diff", "-U0", "--no-color", "-M", `${base}..${head}`]);
-  const files = parseHunks(diffText);
-  const testFiles = [...files.values()].filter((f) => f.path.endsWith(".test.mjs") && f.hunks.length > 0 && !f.deleted);
-  const vetted = requireFields(loadTable(VETTED_PATH), VETTED_PATH, ["file", "name", "sha256", "because"]);
-  const allowlist = requireFields(loadTable(ALLOWLIST_PATH), ALLOWLIST_PATH, ["hash", "because"]);
-  let scanned = 0;
-  const flagged = [];
-  const unparsable = [];
-  for (const file of testFiles) {
-    const fileText = readHeadFile(headSha, file.path);
-    const masked = maskJs(fileText);
-    let blocks;
-    try {
-      assertBalanced(masked);
-      blocks = extractBlocks(masked, fileText);
-    } catch (e) {
-      if (e instanceof UnparsableError) {
-        unparsable.push({ file: file.path, line: e.line, why: e.message });
-        continue;
-      }
-      throw e;
-    }
-    const inScope = blocks.filter((b) => blockInScope(b, file.hunks));
-    scanned += inScope.length;
-    for (const block of inScope) {
-      const v = classifyBlock(block, fileText, masked, vetted, allowlist);
-      if (v.verdict === "flagged") flagged.push({ file: file.path, line: block.startLine, title: block.title, reason: v.reason });
+  const files = [...parseHunks(diffText).values()];
+  return { headSha, files: files.filter((f) => f.path.endsWith(".test.mjs") && f.hunks.length > 0 && !f.deleted) };
+}
+
+function scanFile(file, headSha, tables, into) {
+  const fileText = readHeadFile(headSha, file.path);
+  const masked = maskJs(fileText);
+  let blocks;
+  try {
+    assertBalanced(masked);
+    blocks = extractBlocks(masked, fileText);
+  } catch (e) {
+    if (!(e instanceof UnparsableError)) throw e;
+    into.unparsable.push({ file: file.path, line: e.line, why: e.message });
+    return 0;
+  }
+  const inScope = blocks.filter((b) => blockInScope(b, file.hunks));
+  for (const block of inScope) {
+    const v = classifyBlock(block, fileText, masked, tables.vetted, tables.allowlist);
+    if (v.verdict === "flagged") {
+      into.flagged.push({ file: file.path, line: block.startLine, title: block.title, reason: v.reason });
     }
   }
+  return inScope.length;
+}
+
+function reportVerdicts({ scanned, flagged, unparsable, fileCount }, out) {
   for (const u of unparsable) {
     out.write(`assertions: UNPARSABLE ${u.file}:${u.line} — ${u.why}\n`);
   }
@@ -580,8 +651,16 @@ export function run({ base, head = "HEAD", out = process.stdout }) {
     out.write(`assertions: ${flagged.length} flagged block(s), ${unparsable.length} unparsable file(s)\n`);
     return 1;
   }
-  out.write(`assertions: ${scanned} in-scope block(s) across ${testFiles.length} changed test file(s), no flagged block\n`);
+  out.write(`assertions: ${scanned} in-scope block(s) across ${fileCount} changed test file(s), no flagged block\n`);
   return 0;
+}
+
+export function run({ base, head = "HEAD", out = process.stdout }) {
+  const { headSha, files } = changedTestFiles(base, head);
+  const tables = loadTables();
+  const into = { scanned: 0, flagged: [], unparsable: [] };
+  for (const file of files) into.scanned += scanFile(file, headSha, tables, into);
+  return reportVerdicts({ ...into, fileCount: files.length }, out);
 }
 
 function usage() {
