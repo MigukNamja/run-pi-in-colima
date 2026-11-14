@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-STEPS=(deps comments secrets assertions workflows health ccn reachability complexity suite)
+STEPS=(deps comments secrets assertions workflows health ccn filelength reachability complexity suite)
 ONLY=()
 LIST=0
 STRICT=0
@@ -29,6 +29,9 @@ steps:
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
   ccn         test.yml             — the per-function census over the whole tree:
               every function at most CCN 10 and 100 lines (ADR-0055)
+  filelength  test.yml             — every judged file at most 150 code lines,
+              JSON at 400; new files absolutely, baselined ones against the
+              shrink-only ratchet in .filelength-baseline.json (ADR-0059)
   reachability (advisory)           — which complex touched functions no test
               reaches, and what the tool's claim rests on (measured / estimated
               pairing / unverified); findings never fail (#646)
@@ -126,20 +129,23 @@ SKIPPED=()
 pass() { PASSED+=("$1"); printf '   PASS %s\n' "$1"; }
 fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
 
+deps_hint() {
+  if [ -n "$DEPS_HINT" ]; then
+    printf 'install %s\n' "$DEPS_HINT"
+  else
+    printf '%s\n' "install node (the deps step reads domains.json and runs the manifest's declared installs with it)"
+  fi
+}
+
 hint_for() {
   case "$1" in
-    deps)
-      if [ -n "$DEPS_HINT" ]; then
-        printf 'install %s\n' "$DEPS_HINT"
-      else
-        printf '%s\n' "install node (the deps step reads domains.json and runs the manifest's declared installs with it)"
-      fi
-      ;;
+    deps) deps_hint ;;
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
     assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health|reachability) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
     ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
+    filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;
     suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
@@ -350,6 +356,19 @@ step_ccn() {
   return "$rc"
 }
 
+step_filelength() {
+  command -v python3 >/dev/null 2>&1 || return 3
+  local out="$LOG.filelength" rc
+  python3 bin/lib/ccnscan.py . --files --baseline .filelength-baseline.json --fail > "$out" 2>&1
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    tail -n 1 "$out" | sed 's/^/   /'
+  else
+    sed 's/^/   /' "$out"
+  fi
+  return "$rc"
+}
+
 step_reachability() {
   command -v node >/dev/null 2>&1 || return 3
   local rw
@@ -396,6 +415,7 @@ dispatch_shape() {
   case "$1" in
     health) step_health ;;
     ccn) step_ccn ;;
+    filelength) step_filelength ;;
     reachability) step_reachability ;;
     complexity) step_complexity ;;
     suite) step_suite ;;

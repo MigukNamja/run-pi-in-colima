@@ -132,6 +132,8 @@ function withRepo(fn, opts = {}) {
     writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
 
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
+    const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline"], { encoding: "utf8" });
+    assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
     g("add", "-A");
     g("commit", "-q", "-m", "base");
     g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
@@ -213,6 +215,8 @@ function stubPlanner(repo) {
       "",
     ].join("\n"),
   );
+  const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), repo.dir, "--rebaseline"], { encoding: "utf8" });
+  assert.equal(seeded.status, 0, `the stubbed tree's ratchet baseline: ${seeded.stderr}`);
 }
 
 test("#416: a clean push runs the comment gate, the secret scan, the assertion floor, complexity and the scoped suite, then lets the push through", () => {
@@ -220,10 +224,11 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions ccn complexity suite/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions ccn filelength complexity suite/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS assertions/);
+    assert.match(r.out, /PASS filelength/);
     assert.match(r.out, /PASS complexity/);
     assert.match(r.out, /PASS suite/);
     assert.match(r.calls, /gitleaks git --redact --log-opts [0-9a-f]{40}\.\.HEAD \./, "the scan covers exactly the pushed range");
@@ -253,7 +258,7 @@ test("#644: a failing domain in a scoped run blocks the push and names the domai
     assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
     assert.match(r.out, /FAIL app — bash \.github\/scripts\/suite-stub\.sh app src exited 1/, "the refusing domain is named");
     assert.match(r.out, /log {2}\S+/, "the TAP log path is named");
-    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only ccn --only complexity --only suite/, "the re-run command is the one the hook ran");
+    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only ccn --only filelength --only complexity --only suite/, "the re-run command is the one the hook ran");
     assert.match(r.out, /A suite failure is a refusal, full stop/, "the refusal separates a red test from a planning escalation");
     assert.doesNotMatch(r.out, /--no-verify/, "no bypass is suggested");
   });
@@ -369,10 +374,10 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644, #653: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the six-step push command", () => {
+test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the seven-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "ccn", "complexity", "suite"], "the hook's step list is the six-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "ccn", "filelength", "complexity", "suite"], "the hook's step list is the seven-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
@@ -409,7 +414,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions ccn complexity suite refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions ccn filelength complexity suite refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });

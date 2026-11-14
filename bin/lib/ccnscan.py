@@ -29,6 +29,21 @@ brace inside either cannot close a body. Both are corpus cases, because both
 are exactly what a brace-counting probe gets wrong (and did: a three-line
 logging function read CCN 66 in the throwaway probe #622 was filed from).
 
+FILE LENGTH (--files, issue #657, ADR-0059). The same walk also judges whole
+files: `.mjs .cjs .js .ts .mts .sh .py .awk .tpl` at a 150-line ceiling, JSON
+data at 400 (package-lock.json and the complexity baseline are excluded by
+name — generated, never edited), plus the extensionless scripts under
+`.githooks/`, which a suffix walk would miss. Lines are physical (count of
+`splitlines`); no lexical reading at all — a file's length is text. A file
+over its kind's ceiling with no baseline entry is refused absolutely; a file
+recorded in `.filelength-baseline.json` is refused only for growing past its
+recorded length (the shrink-only ratchet of ADR-0059 decision 4: entries are
+written by `--rebaseline`, a rebaseline refuses to raise the recorded total,
+and an entry is dropped when its file reaches the ceiling or is deleted).
+`--fail` exits 1 naming an offender `path lines=N ceiling=150` (or
+`ceiling=400`, or `recorded=N`); exit 2 is reserved for a missing, unparsable
+or stale baseline and an unreadable file.
+
 EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
@@ -52,7 +67,7 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CCN_CEILING = 10
 LINES_CEILING = 100
@@ -1026,22 +1041,201 @@ def print_table(functions, over, files, args):
     print(f"files={len(files)} functions={len(functions)} over={len(over)}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("root", nargs="?", default=".", help="repo root (default: the whole tree)")
-    parser.add_argument("--json", action="store_true", help="machine-readable census")
-    parser.add_argument("--ccn", type=int, default=CCN_CEILING, help=f"CCN ceiling (default {CCN_CEILING})")
-    parser.add_argument("--lines", type=int, default=LINES_CEILING, help=f"length ceiling (default {LINES_CEILING})")
-    parser.add_argument("--fail", action="store_true", help="exit 1 when a function is over the ceiling (#626)")
-    parser.add_argument("--all", action="store_true", help="print every function, not just the over-ceiling ones")
-    args = parser.parse_args()
+FILE_LINES_CEILING = 150
+DATA_LINES_CEILING = 400
+FILE_CODE_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts", ".sh", ".py", ".awk", ".tpl")
+EXCLUDED_DATA_NAMES = frozenset({"package-lock.json", ".complexity-baseline.json"})
+BASELINE_NAME = ".filelength-baseline.json"
 
-    root = Path(args.root).resolve()
-    if not root.is_dir():
-        die(f"{root} is not a directory")
+
+def file_kind(rel, file_ceiling, data_ceiling):
+    path = PurePosixPath(rel)
+    if path.suffix == "":
+        if rel.startswith(".githooks/"):
+            return ("code", file_ceiling)
+        return None
+    if path.suffix in FILE_CODE_SUFFIXES:
+        return ("code", file_ceiling)
+    if path.suffix == ".json" and path.name not in EXCLUDED_DATA_NAMES:
+        return ("data", data_ceiling)
+    return None
+
+
+def file_targets(root, file_ceiling, data_ceiling):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(dirpath).relative_to(root).as_posix()
+        dirnames[:] = sorted(name for name in dirnames if not skip_entry(rel_dir, name))
+        for name in sorted(filenames):
+            rel = name if rel_dir == "." else f"{rel_dir}/{name}"
+            if file_kind(rel, file_ceiling, data_ceiling) is not None:
+                out.append(rel)
+    return out
+
+
+def file_records(root, file_ceiling, data_ceiling):
+    records = []
+    for rel in file_targets(root, file_ceiling, data_ceiling):
+        try:
+            text = (root / rel).read_text(errors="strict")
+        except (OSError, UnicodeDecodeError, ValueError) as error:
+            die(f"{rel}: the file cannot be read ({error})")
+        kind, ceiling = file_kind(rel, file_ceiling, data_ceiling)
+        records.append({"path": rel, "kind": kind, "lines": len(text.splitlines()), "ceiling": ceiling, "recorded": None})
+    return records
+
+
+def check_total(path, data):
+    total = data.get("total")
+    if not isinstance(total, int) or isinstance(total, bool):
+        die(f"{path}: the baseline's total must be an integer")
+    return total
+
+
+def baseline_entries(path, data):
+    entries = {}
+    for name, lines in data.items():
+        if name == "total":
+            continue
+        if not isinstance(lines, int) or isinstance(lines, bool):
+            die(f"{path}: the entry for {name} must be an integer line count")
+        entries[name] = lines
+    return entries
+
+
+def load_baseline(path):
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        die(f"{path}: the baseline cannot be read ({error})")
+    try:
+        data = json.loads(raw)
+    except ValueError as error:
+        die(f"{path}: the baseline is unparsable ({error})")
+    if not isinstance(data, dict):
+        die(f"{path}: the baseline must be a JSON object holding {{path: lines}} plus an integer total")
+    return {"total": check_total(path, data), "entries": baseline_entries(path, data)}
+
+
+def file_line(record):
+    if record["recorded"] is not None:
+        return f"{record['path']} lines={record['lines']} recorded={record['recorded']}"
+    return f"{record['path']} lines={record['lines']} ceiling={record['ceiling']}"
+
+
+def file_violations(records):
+    out = []
+    for record in records:
+        if record["recorded"] is not None:
+            if record["lines"] > record["recorded"]:
+                out.append(record)
+        elif record["lines"] > record["ceiling"]:
+            out.append(record)
+    return out
+
+
+def write_baseline(baseline_path, total, entries):
+    payload = {"total": total}
+    payload.update(entries)
+    try:
+        baseline_path.write_text(json.dumps(payload, indent=2) + "\n")
+    except OSError as error:
+        die(f"{baseline_path}: the baseline cannot be written ({error})")
+
+
+def dropped_entries(previous, entries):
+    old = previous["entries"] if previous else {}
+    return [name for name in old if name not in entries]
+
+
+def file_rebaseline(baseline_path, records, args):
+    previous = load_baseline(baseline_path)
+    over = [record for record in records if record["lines"] > record["ceiling"]]
+    total = sum(record["lines"] for record in over)
+    if previous is not None and total > previous["total"]:
+        die(f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it (ADR-0059 decision 4)")
+    entries = {record["path"]: record["lines"] for record in sorted(over, key=lambda record: record["path"])}
+    write_baseline(baseline_path, total, entries)
+    dropped = dropped_entries(previous, entries)
+    print(f"baseline written: {baseline_path} ({len(entries)} entries, total={total})")
+    if dropped:
+        print(f"dropped (at or under the ceiling now, or gone): {', '.join(dropped)}")
+    print(f"files={len(records)} over={len(over)} baselined={len(entries)}")
+    return 0
+
+
+def file_ceilings(args):
+    file_ceiling = FILE_LINES_CEILING if args.max_file_lines is None else args.max_file_lines
+    data_ceiling = DATA_LINES_CEILING if args.max_data_lines is None else args.max_data_lines
+    return file_ceiling, data_ceiling
+
+
+def file_baseline(baseline_path, records):
+    previous = load_baseline(baseline_path)
+    if previous is None:
+        die(f"{baseline_path}: the baseline is missing — the shrink-only ratchet has no state to judge against; --rebaseline writes it (ADR-0059 decision 4)")
+    present = {record["path"] for record in records}
+    stale = sorted(path for path in previous["entries"] if path not in present)
+    if stale:
+        die(f"{baseline_path}: a stale entry for {stale[0]} — the path is no longer in the judged set, and a stale entry is refused, never ignored (--rebaseline drops it)")
+    for record in records:
+        record["recorded"] = previous["entries"].get(record["path"])
+    return previous
+
+
+def file_report(records, over, violations, baselined, args):
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "root": args.root,
+                    "thresholds": {"file": args.max_file_lines or FILE_LINES_CEILING, "data": args.max_data_lines or DATA_LINES_CEILING},
+                    "counts": {"files": len(records), "over": len(over), "baselined": baselined},
+                    "files": records,
+                },
+                indent=2,
+            )
+        )
+        return
+    print(f"ccnscan — file length: code > {args.max_file_lines or FILE_LINES_CEILING}, data > {args.max_data_lines or DATA_LINES_CEILING}; {len(records)} files judged (--all prints every file)")
+    flagged = {record["path"]: record for record in over}
+    for record in violations:
+        flagged.setdefault(record["path"], record)
+    if args.all:
+        shown = records
+    else:
+        shown = [flagged[path] for path in sorted(flagged, key=lambda path: (-flagged[path]["lines"], path))]
+    for record in shown:
+        print(file_line(record))
+    if not shown:
+        print("(nothing over the ceiling)")
+    print(f"files={len(records)} over={len(over)} baselined={baselined}")
+
+
+def file_pass(root, args):
+    file_ceiling, data_ceiling = file_ceilings(args)
+    baseline_path = Path(args.baseline) if args.baseline else root / BASELINE_NAME
+    records = file_records(root, file_ceiling, data_ceiling)
+    if args.rebaseline:
+        return file_rebaseline(baseline_path, records, args)
+    previous = file_baseline(baseline_path, records)
+    over = [record for record in records if record["lines"] > record["ceiling"]]
+    violations = file_violations(records)
+    file_report(records, over, violations, len(previous["entries"]), args)
+    if args.fail and violations:
+        return 1
+    return 0
+
+
+def file_args_given(args):
+    return args.baseline is not None or args.max_file_lines is not None or args.max_data_lines is not None
+
+
+def function_pass(args, root):
     functions, files = census(root)
     over = [f for f in functions if f["ccn"] > args.ccn or f["lines"] > args.lines]
-
     if args.json:
         print(
             json.dumps(
@@ -1056,9 +1250,34 @@ def main():
         )
     else:
         print_table(functions, over, files, args)
-
     if args.fail and over:
         sys.exit(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("root", nargs="?", default=".", help="repo root (default: the whole tree)")
+    parser.add_argument("--json", action="store_true", help="machine-readable census")
+    parser.add_argument("--ccn", type=int, default=CCN_CEILING, help=f"CCN ceiling (default {CCN_CEILING})")
+    parser.add_argument("--lines", type=int, default=LINES_CEILING, help=f"length ceiling (default {LINES_CEILING})")
+    parser.add_argument("--fail", action="store_true", help="exit 1 when a function is over the ceiling (#626)")
+    parser.add_argument("--all", action="store_true", help="print every function, not just the over-ceiling ones")
+    parser.add_argument("--files", action="store_true", help="judge file lengths instead of functions (#657, ADR-0059)")
+    parser.add_argument("--max-file-lines", type=int, default=None, metavar="N", help=f"code file ceiling (default {FILE_LINES_CEILING})")
+    parser.add_argument("--max-data-lines", type=int, default=None, metavar="N", help=f"JSON data ceiling (default {DATA_LINES_CEILING})")
+    parser.add_argument("--baseline", metavar="PATH", default=None, help=f"the shrink-only ratchet baseline (default {BASELINE_NAME} at the root)")
+    parser.add_argument("--rebaseline", action="store_true", help="rewrite the baseline from the current scan; refuses to raise the total")
+    args = parser.parse_args()
+
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        die(f"{root} is not a directory")
+
+    if args.files or args.rebaseline:
+        sys.exit(file_pass(root, args))
+    if file_args_given(args):
+        die("--baseline/--max-file-lines/--max-data-lines judge files; pass --files (or --rebaseline)")
+    function_pass(args, root)
 
 
 if __name__ == "__main__":
