@@ -2,7 +2,7 @@
 /**
  * Seam: the changed-line (diff) coverage scorer behind the landing boundary's
  * `coverage` gate (#654; the rule is #640's — fixed there, this module is the
- * code behind it; ADR-0059 carries the ruling and the scope decisions).
+ * code behind it; ADR-0060 carries the ruling and the scope decisions).
  *
  * The rule, verbatim: for the landing's `git diff -U0 --no-renames`, every
  * added line that is a candidate line must carry a DA count >= 1 in the
@@ -297,7 +297,7 @@ function noCaptureVerdict(lcovPath) {
     lines: [],
     unmeasuredFiles: [],
     shellFiles: [],
-    repair: "the changed-line coverage gate is measured-only (ADR-0059): the capture it scores is missing or unreadable, so it refuses, never passes. Re-run bin/afk.sh's end-of-run sync so the whole-tree gate produces a fresh capture for the judged tree.",
+    repair: "the changed-line coverage gate is measured-only (ADR-0060): the capture it scores is missing or unreadable, so it refuses, never passes. Re-run bin/afk.sh's end-of-run sync so the whole-tree gate produces a fresh capture for the judged tree.",
     detail: `no readable capture at ${lcovPath}`,
   };
 }
@@ -306,7 +306,7 @@ function unmeasuredVerdict(shellFiles, unmeasuredFiles) {
   const why = [];
   if (shellFiles.length > 0) {
     why.push(
-      `hand-written shell outside bin/ has no measured basis at the boundary (${shellFiles.join(", ")}) — the bash tracer's +44% (ADR-0040's macOS band) does not fit the whole-tree bound, so the scope decision refuses rather than passes silently (ADR-0059)`,
+      `hand-written shell outside bin/ has no measured basis at the boundary (${shellFiles.join(", ")}) — the bash tracer's +44% (ADR-0040's macOS band) does not fit the whole-tree bound, so the scope decision refuses rather than passes silently (ADR-0060)`,
     );
   }
   if (unmeasuredFiles.length > 0) {
@@ -335,7 +335,7 @@ function uncoveredVerdict(uncovered) {
     lines: uncovered,
     unmeasuredFiles: [],
     shellFiles: [],
-    repair: `the changed-line coverage gate refuses (the rule is #640's, ADR-0059): ${n} added candidate line${n === 1 ? "" : "s"} in the landing's diff never executed under the suite's capture: ${uncovered.join(", ")}. The repair is a test that executes the named lines, committed to afk/staging — the next boundary re-runs the gate and lands.`,
+    repair: `the changed-line coverage gate refuses (the rule is #640's, ADR-0060): ${n} added candidate line${n === 1 ? "" : "s"} in the landing's diff never executed under the suite's capture: ${uncovered.join(", ")}. The repair is a test that executes the named lines, committed to afk/staging — the next boundary re-runs the gate and lands.`,
     detail: `${n} uncovered changed line${n === 1 ? "" : "s"}`,
   };
 }

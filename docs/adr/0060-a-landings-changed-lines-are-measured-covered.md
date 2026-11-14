@@ -1,4 +1,4 @@
-# ADR-0059: a landing's changed lines are measured covered — the changed-line coverage gate
+# ADR-0060: a landing's changed lines are measured covered — the changed-line coverage gate
 
 **Status:** Accepted · 2026-11-15 · issue #654 (implements ruling #640) · relates ADR-0047 (a did-not-run gate outcome is a failure — the measured-only refusal's spine), ADR-0038 (JS coverage is measured by V8 with child attribution — the capture mechanism this reuses), ADR-0044 (the launcher is a floor token — why no hook and no workflow carries this gate), ADR-0045 (the whole-tree gate — the capture rides its pass), ADR-0056 (coverage is excluded from the per-file floor — the relocation this ADR lands), ADR-0032 (the change gate that judges shape, unchanged)
 

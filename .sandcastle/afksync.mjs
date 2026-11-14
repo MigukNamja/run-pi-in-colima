@@ -997,7 +997,7 @@ function coverageBasisRefusal({ why, tree, lcovPath }) {
   return {
     kind: "coverage",
     repair:
-      `${why} — the changed-line gate is measured-only (ADR-0059): with no basis for the judged tree it refuses, never passes. ` +
+      `${why} — the changed-line gate is measured-only (ADR-0060): with no basis for the judged tree it refuses, never passes. ` +
       `If the whole-tree gate reused a recorded pass predating the capture step, remove .sandcastle/last-suite-pass.json and re-run the landing; otherwise re-run the boundary. ` +
       `Judged tree ${tree}; capture ${lcovPath}.`,
     mergeErr: null,
@@ -1037,7 +1037,7 @@ function coverageCliPath() {
 }
 
 /**
- * The changed-line coverage gate (#654, ADR-0059): scores the landing's own
+ * The changed-line coverage gate (#654, ADR-0060): scores the landing's own
  * diff — every added candidate line must carry a DA count >= 1 in the capture
  * the whole-tree gate produced for exactly this tree — via afk-run/src/
  * diffcov.mjs, measured-only (a missing or stale capture refuses, never
@@ -1357,7 +1357,7 @@ export const LANDING_GATES = [
     id: "coverage",
     option: "coverageGate",
     phase: "publish",
-    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured (ADR-0059's scope decision)",
+    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured (ADR-0060's scope decision)",
     executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node test/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only, ADR-0047)",
     boundSecs: 30,
     refusalKind: "coverage",

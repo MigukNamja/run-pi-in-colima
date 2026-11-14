@@ -498,7 +498,7 @@ test("#654 a landing with no coverage basis refuses at the boundary — measured
     const { r, stderr } = await runSync(h, { suiteGate: noCaptureGate });
     assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
     assert.equal(r.kind, "coverage");
-    assert.match(stderr, /measured-only \(ADR-0059\)/);
+    assert.match(stderr, /measured-only \(ADR-0060\)/);
     assert.match(stderr, /refuses, never passes/);
     assert.equal(mergeBlockedLabel(r.kind), "ready-for-agent", "a coverage refusal routes the tree back to the agent, not to a human");
     assert.equal(h.rev("main"), mainBefore, "main was never touched");
