@@ -123,6 +123,8 @@ function withRepo(fn, opts = {}) {
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
     mkdirSync(join(dir, "test", "lib"), { recursive: true });
     cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
+    mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+    cpSync(join(ROOT, "bin", "lib", "ccnscan.py"), join(dir, "bin", "lib", "ccnscan.py"));
     writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
     mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
     cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
@@ -218,7 +220,7 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions complexity suite/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions ccn complexity suite/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS assertions/);
@@ -251,7 +253,7 @@ test("#644: a failing domain in a scoped run blocks the push and names the domai
     assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
     assert.match(r.out, /FAIL app — bash \.github\/scripts\/suite-stub\.sh app src exited 1/, "the refusing domain is named");
     assert.match(r.out, /log {2}\S+/, "the TAP log path is named");
-    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only complexity --only suite/, "the re-run command is the one the hook ran");
+    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only ccn --only complexity --only suite/, "the re-run command is the one the hook ran");
     assert.match(r.out, /A suite failure is a refusal, full stop/, "the refusal separates a red test from a planning escalation");
     assert.doesNotMatch(r.out, /--no-verify/, "no bypass is suggested");
   });
@@ -367,10 +369,10 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the five-step push command", () => {
+test("#644, #653: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the six-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "complexity", "suite"], "the hook's step list is the five-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "ccn", "complexity", "suite"], "the hook's step list is the six-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
@@ -407,7 +409,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions complexity suite refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions ccn complexity suite refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });

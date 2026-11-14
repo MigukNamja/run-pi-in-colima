@@ -37,6 +37,20 @@ function failUndecided(why) {
   ]);
 }
 
+function declaredPaths(parsed) {
+  const seen = new Set();
+  const paths = [];
+  for (const entry of parsed.paths) {
+    if (typeof entry?.path !== "string" || entry.path.length === 0 || typeof entry?.reason !== "string" || entry.reason.length === 0) {
+      failUndecided(`${DATA} carries an entry without a path or without a reason — the set declares the why per path`);
+    }
+    if (seen.has(entry.path)) failUndecided(`${DATA} names ${entry.path} twice`);
+    seen.add(entry.path);
+    paths.push(entry.path);
+  }
+  return paths;
+}
+
 function loadSet() {
   if (!existsSync(DATA)) failUndecided(`${DATA} does not exist — the declared set is the gate's one input`);
   let parsed;
@@ -48,17 +62,7 @@ function loadSet() {
   if (!Array.isArray(parsed?.paths) || parsed.paths.length === 0) {
     failUndecided(`${DATA} declares no paths — an empty set would gate nothing and is refused, not skipped`);
   }
-  const seen = new Set();
-  const paths = [];
-  for (const entry of parsed.paths) {
-    if (typeof entry?.path !== "string" || entry.path.length === 0 || typeof entry?.reason !== "string" || entry.reason.length === 0) {
-      failUndecided(`${DATA} carries an entry without a path or without a reason — the set declares the why per path`);
-    }
-    if (seen.has(entry.path)) failUndecided(`${DATA} names ${entry.path} twice`);
-    seen.add(entry.path);
-    paths.push(entry.path);
-  }
-  return { paths, ruling: typeof parsed.ruling === "string" && parsed.ruling ? parsed.ruling : RULING_DEFAULT };
+  return { paths: declaredPaths(parsed), ruling: typeof parsed.ruling === "string" && parsed.ruling ? parsed.ruling : RULING_DEFAULT };
 }
 
 function changedPaths(base, head) {

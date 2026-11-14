@@ -8,14 +8,15 @@ guarantee that anything ran.
 The executor is [`../../.github/scripts/verify-local.sh`](../scripts/verify-local.sh)
 (`npm run verify`), which runs the same commands on this machine over a commit
 range. The blocking gates are hosted in `.githooks/pre-push`, which runs the
-comment gate, the gitleaks scan, the complexity baseline and the change-scoped
-suite with `--strict` over exactly the commits being pushed, for every committer.
+comment gate, the gitleaks scan, the ccn census, the complexity baseline and
+the change-scoped suite with `--strict` over exactly the commits being pushed,
+for every committer.
 
 | Workflow | What it checks | Local equivalent |
 |---|---|---|
 | `comment-gate.yml` | banned comments on added lines (ADR-0016) | `npm run verify -- --only comments`, and the push gate |
 | `secret-scan.yml` | gitleaks over the branch's commits | `npm run verify -- --only secrets`, and the push gate |
-| `test.yml` | the deps step's provisioning, `npm run complexity`, then `npm test` | `npm run verify -- --only deps` / `--only complexity` / `--only suite` |
+| `test.yml` | the deps step's provisioning, the ccn census (ADR-0055), `npm run complexity`, then `npm test` | `npm run verify -- --only deps` / `--only ccn` / `--only complexity` / `--only suite` |
 | `macos.yml` | the deps step's provisioning, then the suite on macOS — GNU-vs-BSD divergence | the deps step; the suite: **none on Linux**, needs a Mac |
 | `quality-gate.yml` | repowise health ratchet (ADR-0032) | `npm run verify -- --only health`, and the push gate (advisory when the tool is absent) |
 | `workflow-lint.yml` | actionlint over this directory | `npm run verify -- --only workflows` |

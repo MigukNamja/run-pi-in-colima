@@ -20,7 +20,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions complexity suite)
+GATE_STEPS=(comments secrets assertions ccn complexity suite)
 
 skip() {
   echo "pre-push: skipped — $1" >&2

@@ -16,11 +16,16 @@
  * of a body reports a 3-line logging function at CCN 66 — the older throwaway
  * probe in #622's history did exactly that, which is why the fixtures below
  * lean so hard on quoting.
+ *
+ * The last test is the wiring (#653): the census refuses at the mirror's `ccn`
+ * step, the push gate's `GATE_STEPS`, `test.yml` and `npm run gate`, and the
+ * gates inventory carries the row — so a repo that ships the scanner without a
+ * caller fails here, not in a decade of green pushes.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
@@ -184,4 +189,28 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
     !scan.functions.some((f) => f.path.startsWith(".sandcastle/")),
     "the rendered twins under .sandcastle/ must never enter the census",
   );
+});
+
+test("#653: the wiring — the mirror's step, the hook's step list, test.yml, npm run gate and the gates row all carry the census", () => {
+  const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
+  assert.match(
+    verify,
+    /STEPS=\(deps comments secrets assertions workflows health ccn reachability complexity suite\)/,
+    "the census sits with the other whole-tree shape steps, after the ratchet",
+  );
+  assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
+  assert.match(
+    verify,
+    /python3 bin\/lib\/ccnscan\.py \. --fail/,
+    "the step scans the whole tree and refuses with --fail — no diff scope, and no npm wrapper to swallow the flag",
+  );
+  assert.match(verify, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
+  const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn complexity suite\)/, "the push gate runs the census for every committer");
+  const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /verify-local\.sh --only ccn --strict/, "test.yml runs the step fail-fast and strictly");
+  const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));
+  assert.match(pkg.scripts.gate, /--only ccn/, "npm run gate is the push gate's command");
+  const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");
+  assert.match(gates, /^\| `ccn` \|/m, "the gates inventory carries the row that names this suite");
 });

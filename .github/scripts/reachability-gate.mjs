@@ -187,6 +187,29 @@ function readSnapshot(recompute) {
   }
 }
 
+function snapshotFindings(snapshot, judged) {
+  const judgedSet = new Set(judged);
+  return snapshot.findings
+    .filter((f) => f?.biomarker_type === "untested_complexity" && judgedSet.has(f.file_path))
+    .sort((a, b) => (b.details?.crap ?? 0) - (a.details?.crap ?? 0) || (a.file_path || "").localeCompare(b.file_path || ""));
+}
+
+function reportFindings(findings, judgedCount) {
+  process.stdout.write("   reachability: snapshot — no base comparison available, touched files only\n");
+  if (findings.length === 0) {
+    process.stdout.write(`   reachability: no untested-complexity findings on the ${judgedCount} touched production file(s)\n`);
+    process.exit(0);
+  }
+  for (const f of findings) process.stdout.write(findingLine(f) + "\n");
+  const { measured, estimated, unverified } = summarize(findings);
+  process.stdout.write(
+    `   reachability: ${findings.length} function(s) flagged ` +
+    `(${measured} measured, ${estimated} estimated, ${unverified} unverified); ` +
+    "only a measured finding may support a refusal\n",
+  );
+  process.exit(0);
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
@@ -214,24 +237,7 @@ function main() {
     if (snapshot.tail) process.stderr.write(snapshot.tail + "\n");
     process.exit(1);
   }
-  const judgedSet = new Set(judged);
-  const findings = snapshot.findings
-    .filter((f) => f?.biomarker_type === "untested_complexity" && judgedSet.has(f.file_path))
-    .sort((a, b) => (b.details?.crap ?? 0) - (a.details?.crap ?? 0) || (a.file_path || "").localeCompare(b.file_path || ""));
-
-  process.stdout.write("   reachability: snapshot — no base comparison available, touched files only\n");
-  if (findings.length === 0) {
-    process.stdout.write(`   reachability: no untested-complexity findings on the ${judged.length} touched production file(s)\n`);
-    process.exit(0);
-  }
-  for (const f of findings) process.stdout.write(findingLine(f) + "\n");
-  const { measured, estimated, unverified } = summarize(findings);
-  process.stdout.write(
-    `   reachability: ${findings.length} function(s) flagged ` +
-    `(${measured} measured, ${estimated} estimated, ${unverified} unverified); ` +
-    "only a measured finding may support a refusal\n",
-  );
-  process.exit(0);
+  reportFindings(snapshotFindings(snapshot, judged), judged.length);
 }
 
 main();
