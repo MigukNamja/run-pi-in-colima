@@ -2162,6 +2162,29 @@ export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCo
   ].join("\n");
 }
 
+function landedProbeRedRepair({ sync, summary, state, issueNumber }) {
+  if ((sync.commits ?? 1) > 0) summary.landed++;
+  state.pendingAbsorb = false;
+  state.lastRefusal = null;
+  return { ok: true, issueNumber };
+}
+
+async function refusedProbeRedRepair({ gh, errOut, issueNumber, sync, summary, probe }) {
+  summary.failed++;
+  try {
+    await gh(["issue", "comment", String(issueNumber), "--body", probeRedRefusalComment({ sync, probe })]);
+  } catch (e) {
+    errOut.write(`AFK queue: posting the probe-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the probe record and its captured output remain the evidence.\n`);
+  }
+  return {
+    ok: false,
+    issueNumber,
+    stopReason: sync.outcome === "refused"
+      ? `probe-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
+      : `probe-red repair produced nothing — the container is still red; the evidence is on issue #${issueNumber}`,
+  };
+}
+
 async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe }) {
   const record = probe.record;
   const evidence = probeRedEvidence(root, record);
@@ -2179,25 +2202,8 @@ async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, 
   if (record?.verdict === "red") state.tried.add(issueNumber);
   const prompt = `${buildProbeRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "probe-red" });
-  if (sync.outcome === "synced") {
-    if ((sync.commits ?? 1) > 0) summary.landed++;
-    state.pendingAbsorb = false;
-    state.lastRefusal = null;
-    return { ok: true, issueNumber };
-  }
-  summary.failed++;
-  try {
-    await gh(["issue", "comment", String(issueNumber), "--body", probeRedRefusalComment({ sync, probe })]);
-  } catch (e) {
-    errOut.write(`AFK queue: posting the probe-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the probe record and its captured output remain the evidence.\n`);
-  }
-  return {
-    ok: false,
-    issueNumber,
-    stopReason: sync.outcome === "refused"
-      ? `probe-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
-      : `probe-red repair produced nothing — the container is still red; the evidence is on issue #${issueNumber}`,
-  };
+  if (sync.outcome === "synced") return landedProbeRedRepair({ sync, summary, state, issueNumber });
+  return await refusedProbeRedRepair({ gh, errOut, issueNumber, sync, summary, probe });
 }
 
 const DECLARED_RED_FILE = "known-container-red.json";
@@ -2283,38 +2289,47 @@ async function defaultProbeSandbox(opts) {
   return mod.createSandbox(opts);
 }
 
-export function parseWaivers(text, { nowMs } = {}) {
-  const today = new Date(typeof nowMs === "number" ? nowMs : Date.now()).toISOString().slice(0, 10);
+function waiverToday(nowMs) {
+  return new Date(typeof nowMs === "number" ? nowMs : Date.now()).toISOString().slice(0, 10);
+}
+
+function waiverFile(text) {
   let file;
   try {
     file = JSON.parse(String(text));
   } catch {
-    return { waivers: [], refusals: [{ index: 0, step: null, why: "the waiver file is not valid JSON" }] };
+    return { error: "the waiver file is not valid JSON" };
   }
-  const entries = Array.isArray(file?.waivers) ? file.waivers : null;
-  if (!entries) return { waivers: [], refusals: [{ index: 0, step: null, why: "the waiver file has no waivers[] array" }] };
+  return Array.isArray(file?.waivers) ? { entries: file.waivers } : { error: "the waiver file has no waivers[] array" };
+}
+
+function waiverRefusal(index, step, why) {
+  return { index, step: typeof step === "string" && step ? step : null, why };
+}
+
+function waiverEntryEmpty(w, field) {
+  return w?.[field] === undefined || w?.[field] === null || w?.[field] === "";
+}
+
+function waiverFromEntry(w, i, today) {
+  const missing = ["step", "reason", "ticket", "expiry"].filter((f) => waiverEntryEmpty(w, f));
+  if (missing.length > 0) return { refusal: waiverRefusal(i, w?.step, `missing ${missing.join(", ")}`) };
+  if (!Number.isInteger(w.ticket) || w.ticket <= 0) return { refusal: waiverRefusal(i, w.step, `ticket ${JSON.stringify(w.ticket)} is not a positive integer`) };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(w.expiry)) return { refusal: waiverRefusal(i, w.step, `expiry ${JSON.stringify(w.expiry)} is not a YYYY-MM-DD date`) };
+  if (w.expiry < today) return { refusal: waiverRefusal(i, w.step, `expired ${w.expiry} (today ${today})`) };
+  return { waiver: { index: i, step: String(w.step), reason: String(w.reason), ticket: w.ticket, expiry: w.expiry } };
+}
+
+export function parseWaivers(text, { nowMs } = {}) {
+  const today = waiverToday(nowMs);
+  const file = waiverFile(text);
+  if (file.error) return { waivers: [], refusals: [waiverRefusal(0, null, file.error)] };
   const waivers = [];
   const refusals = [];
-  for (let i = 0; i < entries.length; i++) {
-    const w = entries[i];
-    const missing = ["step", "reason", "ticket", "expiry"].filter((f) => w?.[f] === undefined || w?.[f] === null || w?.[f] === "");
-    if (missing.length > 0) {
-      refusals.push({ index: i, step: typeof w?.step === "string" && w.step ? w.step : null, why: `missing ${missing.join(", ")}` });
-      continue;
-    }
-    if (!Number.isInteger(w.ticket) || w.ticket <= 0) {
-      refusals.push({ index: i, step: w.step, why: `ticket ${JSON.stringify(w.ticket)} is not a positive integer` });
-      continue;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(w.expiry)) {
-      refusals.push({ index: i, step: w.step, why: `expiry ${JSON.stringify(w.expiry)} is not a YYYY-MM-DD date` });
-      continue;
-    }
-    if (w.expiry < today) {
-      refusals.push({ index: i, step: w.step, why: `expired ${w.expiry} (today ${today})` });
-      continue;
-    }
-    waivers.push({ index: i, step: String(w.step), reason: String(w.reason), ticket: w.ticket, expiry: w.expiry });
+  for (let i = 0; i < file.entries.length; i++) {
+    const read = waiverFromEntry(file.entries[i], i, today);
+    if (read.waiver) waivers.push(read.waiver);
+    else refusals.push(read.refusal);
   }
   return { waivers, refusals };
 }
@@ -2341,15 +2356,23 @@ export function probeHostWaiverRefusals(waivers, hostCensus) {
   return { waivers: kept, refusals };
 }
 
+function failingOutcome(outcome) {
+  return outcome === "fail" || outcome === "capability";
+}
+
+function probeBucket(hf, cf) {
+  if (hf && cf) return "both";
+  if (cf) return "container-only";
+  if (hf) return "host-only";
+  return "pass-both";
+}
+
 export function probeDifferential(hostCensus, containerCensus) {
   const steps = [...new Set([...Object.keys(hostCensus ?? {}), ...Object.keys(containerCensus ?? {})])].sort();
   return steps.map((step) => {
     const host = hostCensus?.[step]?.outcome ?? "not-run";
     const container = containerCensus?.[step]?.outcome ?? "not-run";
-    const hf = host === "fail" || host === "capability";
-    const cf = container === "fail" || container === "capability";
-    const bucket = hf && cf ? "both" : cf ? "container-only" : hf ? "host-only" : "pass-both";
-    return { step, host, container, bucket };
+    return { step, host, container, bucket: probeBucket(failingOutcome(host), failingOutcome(container)) };
   });
 }
 
@@ -2366,35 +2389,47 @@ function misconfiguredProbeVerdict(gate) {
   return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, note: "misconfigured probe gate", parsed: { census: {} } };
 }
 
-export function probeVerdict({ classification, waivers }) {
-  if (classification.verdict === "unknown" || !classification.parsed) {
-    return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
-  }
-  const census = classification.parsed.census ?? {};
-  let failing = Object.entries(census)
-    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+function probeFailingSteps(census) {
+  return Object.entries(census)
+    .filter(([, v]) => failingOutcome(v.outcome))
     .map(([step, v]) => ({ step, outcome: v.outcome, install: v.install ?? null }));
-  if (classification.verdict !== "green" && failing.length === 0) {
-    failing = [
-      {
-        step: classification.step ?? classification.domain ?? "suite",
-        outcome: classification.kind === "capability" ? "capability" : "fail",
-        install: classification.install ?? null,
-      },
-    ];
-  }
+}
+
+function probeSuiteFailure(classification) {
+  return {
+    step: classification.step ?? classification.domain ?? "suite",
+    outcome: classification.kind === "capability" ? "capability" : "fail",
+    install: classification.install ?? null,
+  };
+}
+
+function probeFailingSet(classification) {
+  if (classification.verdict === "unknown" || !classification.parsed) return null;
+  const failing = probeFailingSteps(classification.parsed.census ?? {});
+  if (classification.verdict === "green" || failing.length > 0) return failing;
+  return [probeSuiteFailure(classification)];
+}
+
+function applyWaivers(failing, waivers) {
   const consumed = [];
   const unwaivered = [];
   const pool = [...(waivers ?? [])];
   for (const f of failing) {
     const idx = pool.findIndex((w) => w.step === f.step);
-    if (idx >= 0) {
-      consumed.push({ ...pool[idx], outcome: f.outcome });
-      pool.splice(idx, 1);
-    } else {
+    if (idx < 0) {
       unwaivered.push(f);
+      continue;
     }
+    consumed.push({ ...pool[idx], outcome: f.outcome });
+    pool.splice(idx, 1);
   }
+  return { consumed, unwaivered };
+}
+
+export function probeVerdict({ classification, waivers }) {
+  const failing = probeFailingSet(classification);
+  if (failing === null) return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
+  const { consumed, unwaivered } = applyWaivers(failing, waivers);
   if (unwaivered.length > 0) return { verdict: "red", consumed, unwaivered, failing };
   return { verdict: consumed.length > 0 ? "green-modulo-waivers" : "green", consumed, unwaivered, failing };
 }
@@ -2439,49 +2474,80 @@ function probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, 
   return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
 }
 
+function attemptCountText(n) {
+  return `${n} attempt${n === 1 ? "" : "s"}`;
+}
+
+function probeArtifactBaselineLine(b) {
+  if (!b) return "host baseline: unavailable";
+  return `host baseline: \`${b.verdict}${PROBE_HOST_QUALIFIER}\` in ${b.durationSecs}s — record \`${b.record}\``;
+}
+
+function probeArtifactDifferentialRows(differential) {
+  return ["| step | host | container | reading |", "|---|---|---|---|", ...differential.map((d) => `| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`)];
+}
+
+function probeArtifactWaiverLines(consumed) {
+  if (consumed.length === 0) return ["none — the probe's green is waiver-free"];
+  return consumed.map((w) => `- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+}
+
+function probeArtifactRefusalLines(refusals) {
+  if (refusals.length === 0) return ["none"];
+  return refusals.map((r) => `- entry ${r.index}${r.step ? ` (\`${r.step}\`)` : ""}: ${r.why} — refused waivers are not honored; the step's failure counts`);
+}
+
 function probeArtifact({ sha, record }) {
-  const b = record.baseline;
-  const lines = [];
-  lines.push(`# AFK container probe — ${String(sha).slice(0, 12)}`);
-  lines.push("");
-  lines.push(`verdict: \`${record.verdict}${PROBE_CONTAINER_QUALIFIER}\``);
-  lines.push(
-    b
-      ? `host baseline: \`${b.verdict}${PROBE_HOST_QUALIFIER}\` in ${b.durationSecs}s — record \`${b.record}\``
-      : `host baseline: unavailable`,
-  );
-  lines.push(`container probe: ${record.durationSecs}s (bound ${record.boundSecs}s, ${record.attempts.length} attempt${record.attempts.length === 1 ? "" : "s"})`);
-  lines.push("");
-  lines.push(`## Differential — host${PROBE_HOST_QUALIFIER} vs container${PROBE_CONTAINER_QUALIFIER}, per step`);
-  lines.push("");
-  lines.push("| step | host | container | reading |");
-  lines.push("|---|---|---|---|");
-  for (const d of record.differential) lines.push(`| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`);
-  lines.push("");
-  lines.push("## Waivers consumed");
-  lines.push("");
-  if (record.waivers.consumed.length === 0) lines.push("none — the probe's green is waiver-free");
-  for (const w of record.waivers.consumed) lines.push(`- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
-  lines.push("");
-  lines.push("## Waiver refusals (read-time)");
-  lines.push("");
-  if (record.waivers.refusals.length === 0) lines.push("none");
-  for (const r of record.waivers.refusals) lines.push(`- entry ${r.index}${r.step ? ` (\`${r.step}\`)` : ""}: ${r.why} — refused waivers are not honored; the step's failure counts`);
-  lines.push("");
+  const lines = [
+    `# AFK container probe — ${String(sha).slice(0, 12)}`,
+    "",
+    `verdict: \`${record.verdict}${PROBE_CONTAINER_QUALIFIER}\``,
+    probeArtifactBaselineLine(record.baseline),
+    `container probe: ${record.durationSecs}s (bound ${record.boundSecs}s, ${attemptCountText(record.attempts.length)})`,
+    "",
+    `## Differential — host${PROBE_HOST_QUALIFIER} vs container${PROBE_CONTAINER_QUALIFIER}, per step`,
+    "",
+    ...probeArtifactDifferentialRows(record.differential),
+    "",
+    "## Waivers consumed",
+    "",
+    ...probeArtifactWaiverLines(record.waivers.consumed),
+    "",
+    "## Waiver refusals (read-time)",
+    "",
+    ...probeArtifactRefusalLines(record.waivers.refusals),
+    "",
+  ];
   if (record.failing.length > 0) lines.push(`unwaivered failures: ${record.failing.map((f) => f.step).join(", ")}`);
   lines.push(`raw transcripts: ${record.logs.length > 0 ? record.logs.join(", ") : "(none kept)"}`);
   lines.push("");
   return lines.join("\n");
 }
 
+function probeFailureText(f) {
+  return f.outcome === "capability" ? `${f.step} cannot run here: ${f.install ?? "unparsed"}` : f.step;
+}
+
+function probeContainerOnlySteps(unwaivered, differential) {
+  return unwaivered.filter((f) => differential.find((d) => d.step === f.step)?.bucket === "container-only").map((f) => f.step);
+}
+
+function probeRedDetail(unwaivered, differential) {
+  const containerOnly = probeContainerOnlySteps(unwaivered, differential);
+  const steps = unwaivered.map(probeFailureText).join(", ") || "suite";
+  return `${steps}${containerOnly.length > 0 ? ` (container-only: ${containerOnly.join(", ")})` : ""}`;
+}
+
+function probeNoVerdictDetail(last, retried) {
+  return `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed, crashed or lost"})`;
+}
+
+function probeRefusalDetail({ verdict, unwaivered, differential, last, retried }) {
+  return verdict === "red" ? probeRedDetail(unwaivered, differential) : probeNoVerdictDetail(last, retried);
+}
+
 function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record = null }) {
-  const containerOnly = unwaivered.filter((f) => differential.find((d) => d.step === f.step)?.bucket === "container-only").map((f) => f.step);
-  const detail =
-    verdict === "red"
-      ? `${unwaivered
-          .map((f) => (f.outcome === "capability" ? `${f.step} cannot run here: ${f.install ?? "unparsed"}` : f.step))
-          .join(", ") || "suite"}${containerOnly.length > 0 ? ` (container-only: ${containerOnly.join(", ")})` : ""}`
-      : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed, crashed or lost"})`;
+  const detail = probeRefusalDetail({ verdict, unwaivered, differential, last, retried });
   return {
     refusal: {
       kind: last.kind ?? "unknown",
@@ -2562,41 +2628,28 @@ async function runProbeAttempts({ root, gate, sandbox, hooks, createSandbox, sha
   return { attempts, last };
 }
 
-async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir, baseSha = null, checkOnly = false }) {
-  const recordPath = join(root, ".sandcastle", PROBE_RECORD);
-  const artifactPath = join(outboxDir, PROBE_ARTIFACT);
-  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
-  mkdirSync(outboxDir, { recursive: true });
-  const sha = baseSha ?? gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
-  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
-  const misconfigured = misconfiguredProbeVerdict(gate);
-  const waiverRead = (() => {
-    const text = waiverFileText(root);
-    return text === null ? { waivers: [], refusals: [] } : parseWaivers(text, { nowMs: now() });
-  })();
-  const hostCensus = baseline?.record?.census ?? {};
-  const { waivers, refusals } = probeHostWaiverRefusals(waiverRead.waivers, hostCensus);
-  const allRefusals = [...waiverRead.refusals, ...refusals];
+function probeWaiverReport({ root, now, hostCensus, errOut }) {
+  const text = waiverFileText(root);
+  const read = text === null ? { waivers: [], refusals: [] } : parseWaivers(text, { nowMs: now() });
+  const hostCheck = probeHostWaiverRefusals(read.waivers, hostCensus);
+  const allRefusals = [...read.refusals, ...hostCheck.refusals];
   if (allRefusals.length > 0) {
     errOut.write(`AFK queue: the waiver file refused ${allRefusals.length} entr${allRefusals.length === 1 ? "y" : "ies"}: ${allRefusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")} — refused waivers are not honored; the steps' failures count.\n`);
   }
-  const attempts = [];
-  let last = misconfigured;
-  if (!misconfigured) {
-    const ran = await runProbeAttempts({ root, gate, sandbox, hooks, createSandbox, sha, stamp, now, errOut });
-    attempts.push(...ran.attempts);
-    last = ran.last;
-  }
-  const { verdict, consumed, unwaivered } = probeVerdict({ classification: last, waivers });
-  const census = last?.parsed?.census ?? {};
-  const differential = probeDifferential(hostCensus, census);
-  const retried = attempts.length > 1;
-  const durationSecs = last?.durationSecs ?? 0;
-  const record = {
+  return { waivers: hostCheck.waivers, allRefusals };
+}
+
+async function probeAttemptRecords({ misconfigured, ...args }) {
+  if (misconfigured) return { attempts: [], last: misconfigured };
+  return await runProbeAttempts(args);
+}
+
+function probeRecord({ now, sha, gate, attempts, last, verdict, hostCensus, census, differential, waivers, consumed, allRefusals, unwaivered, baseline }) {
+  return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
     sha,
     verdict,
-    durationSecs,
+    durationSecs: last?.durationSecs ?? 0,
     boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS,
     attempts,
     census,
@@ -2609,13 +2662,46 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
       : null,
     logs: attempts.map((a) => a.log),
   };
-  if (!checkOnly) {
-    writeRecordFile(recordPath, record);
-    writeFileSync(artifactPath, probeArtifact({ sha, record }));
-    errOut.write(
-      `${probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note: last?.note })}\n`,
-    );
-  }
+}
+
+function publishProbeRecord({ recordPath, artifactPath, record, sha, last, retried, errOut }) {
+  writeRecordFile(recordPath, record);
+  writeFileSync(artifactPath, probeArtifact({ sha, record }));
+  errOut.write(`${probeLine({ sha, verdict: record.verdict, durationSecs: record.durationSecs, consumed: record.waivers.consumed, unwaivered: record.failing, retried, note: last?.note })}\n`);
+}
+
+async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir, baseSha = null, checkOnly = false }) {
+  const recordPath = join(root, ".sandcastle", PROBE_RECORD);
+  const artifactPath = join(outboxDir, PROBE_ARTIFACT);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(outboxDir, { recursive: true });
+  const sha = baseSha ?? gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  const misconfigured = misconfiguredProbeVerdict(gate);
+  const hostCensus = baseline?.record?.census ?? {};
+  const { waivers, allRefusals } = probeWaiverReport({ root, now, hostCensus, errOut });
+  const { attempts, last } = await probeAttemptRecords({ misconfigured, root, gate, sandbox, hooks, createSandbox, sha, stamp, now, errOut });
+  const { verdict, consumed, unwaivered } = probeVerdict({ classification: last, waivers });
+  const census = last?.parsed?.census ?? {};
+  const differential = probeDifferential(hostCensus, census);
+  const retried = attempts.length > 1;
+  const record = probeRecord({
+    now,
+    sha,
+    gate,
+    attempts,
+    last,
+    verdict,
+    hostCensus,
+    census,
+    differential,
+    waivers,
+    consumed,
+    allRefusals,
+    unwaivered,
+    baseline,
+  });
+  if (!checkOnly) publishProbeRecord({ recordPath, artifactPath, record, sha, last, retried, errOut });
   if (verdict === "green" || verdict === "green-modulo-waivers") return { refusal: null, record };
   return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record });
 }
