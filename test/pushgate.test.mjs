@@ -59,7 +59,7 @@ const STUB_SUITE = [
   "printf '# fail 0\\n'",
   "",
 ].join("\n");
-const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs"];
+const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "assertions-vetted.json", "assertions-allowlist.json"];
 const FIXTURE_MANIFEST = {
   version: 1,
   globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
@@ -213,14 +213,15 @@ function stubPlanner(repo) {
   );
 }
 
-test("#416: a clean push runs the comment gate, the secret scan, complexity and the scoped suite, then lets the push through", () => {
+test("#416: a clean push runs the comment gate, the secret scan, the assertion floor, complexity and the scoped suite, then lets the push through", () => {
   withRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets complexity suite/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions complexity suite/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
+    assert.match(r.out, /PASS assertions/);
     assert.match(r.out, /PASS complexity/);
     assert.match(r.out, /PASS suite/);
     assert.match(r.calls, /gitleaks git --redact --log-opts [0-9a-f]{40}\.\.HEAD \./, "the scan covers exactly the pushed range");
@@ -250,7 +251,7 @@ test("#644: a failing domain in a scoped run blocks the push and names the domai
     assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
     assert.match(r.out, /FAIL app — bash \.github\/scripts\/suite-stub\.sh app src exited 1/, "the refusing domain is named");
     assert.match(r.out, /log {2}\S+/, "the TAP log path is named");
-    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only complexity --only suite/, "the re-run command is the one the hook ran");
+    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only complexity --only suite/, "the re-run command is the one the hook ran");
     assert.match(r.out, /A suite failure is a refusal, full stop/, "the refusal separates a red test from a planning escalation");
     assert.doesNotMatch(r.out, /--no-verify/, "no bypass is suggested");
   });
@@ -350,16 +351,21 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the four-step push command", () => {
+test("#644: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the five-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "complexity", "suite"], "the hook's step list is the four-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "complexity", "suite"], "the hook's step list is the five-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
-  const rerun = src.match(/npm run verify -- --strict([^\n]*)/)[1].replace(/"\s*$/, "").trim();
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
-  assert.deepEqual(flags(gate), ["--only comments", "--only secrets", "--only complexity", "--only suite"], "npm run gate is the push gate's exact command");
-  assert.deepEqual(flags(rerun), ["--only comments", "--only secrets", "--only complexity", "--only suite"], "the refusal's re-run line is the same command the hook ran");
+  assert.deepEqual(flags(gate).map((f) => f.slice("--only ".length)), steps, "npm run gate is the push gate's exact command");
+  assert.match(src, /RERUN="npm run verify -- --strict"/, "the hook seeds the re-run command it hands a blocked pusher");
+  assert.match(
+    src,
+    /for step in "\$\{GATE_STEPS\[@\]\}"; do\n  RERUN="\$RERUN --only \$step"\ndone/,
+    "the re-run command is derived from GATE_STEPS — a step list that grows must grow the re-run line with it",
+  );
+  assert.match(src, /echo "    \$RERUN"/, "the blocked pusher is shown the command the hook ran");
   assert.match(src, /VERIFY_BASE=/, "the hook pins one merge base for every step that reads a base");
 });
 
@@ -385,7 +391,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets complexity suite refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions complexity suite refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });

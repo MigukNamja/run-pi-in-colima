@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-STEPS=(deps comments secrets workflows health complexity suite)
+STEPS=(deps comments secrets assertions workflows health complexity suite)
 ONLY=()
 LIST=0
 STRICT=0
@@ -21,6 +21,10 @@ steps:
               with `install <hint>` when a path is still missing
   comments    comment-gate.yml     — banned comments on the lines this branch adds
   secrets     secret-scan.yml      — gitleaks over the commits this branch adds
+  assertions  pre-push (hook floor) — a test()/it() block this branch's diff touches
+              whose body carries no assertion — direct, through a same-file
+              helper that asserts, a vetted helper or an allowlist entry — is
+              refused (#648)
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
   complexity  test.yml             — npm run complexity (the committed graph baseline)
@@ -127,6 +131,7 @@ hint_for() {
       fi
       ;;
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
+    assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
     suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
@@ -309,6 +314,11 @@ step_secrets() {
   "$g" git --redact --log-opts "$BASE..HEAD" .
 }
 
+step_assertions() {
+  command -v node >/dev/null 2>&1 || return 3
+  node .github/scripts/assertions-gate.mjs --base "$BASE"
+}
+
 step_workflows() {
   local a
   a="$(find_actionlint)" || return 3
@@ -350,6 +360,7 @@ dispatch() {
     deps) step_deps ;;
     comments) step_comments ;;
     secrets) step_secrets ;;
+    assertions) step_assertions ;;
     workflows) step_workflows ;;
     health) step_health ;;
     complexity) step_complexity ;;

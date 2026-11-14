@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const STEPS = ["deps", "comments", "secrets", "workflows", "health", "complexity", "suite"];
+const STEPS = ["deps", "comments", "secrets", "assertions", "workflows", "health", "complexity", "suite"];
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {
@@ -47,7 +47,7 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
-  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs"]) {
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
     cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
   mkdirSync(join(dir, "test", "lib"), { recursive: true });
@@ -71,7 +71,7 @@ test("#413: --list names every step the workflows' local mirror runs, in order",
 test("#413: an unknown step is refused with the known list, never silently ignored", () => {
   const r = run(["--only", "nope"]);
   assert.equal(r.status, 2, "an unknown step must be a usage error, not a green run");
-  assert.match(r.out, /unknown step nope \(known: deps comments secrets workflows health complexity suite\)/);
+  assert.match(r.out, /unknown step nope \(known: deps comments secrets assertions workflows health complexity suite\)/);
   const bare = run(["--only"]);
   assert.equal(bare.status, 2, "--only with no name must be refused");
 });
@@ -119,6 +119,28 @@ test("#413: a missing tool skips loudly with its install line and does not fail 
     rmSync(home, { recursive: true, force: true });
     rmSync(bin, { recursive: true, force: true });
   }
+});
+
+test("#648: the assertions step passes a block that asserts and refuses a block that asserts nothing", () => {
+  withTempRepo((dir, g, script) => {
+    g("checkout", "-q", "-b", "feature");
+    const covered = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("a covered block", () => {\n  assert.equal(1, 1);\n});\n';
+    writeFileSync(join(dir, "clean.test.mjs"), covered);
+    g("add", "-A");
+    g("commit", "-q", "-m", "a covered block");
+    const clean = run(["--only", "assertions"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(clean.status, 0, `a block that asserts must pass, got:\n${clean.out}`);
+    assert.match(clean.stdout, /PASS assertions/);
+    writeFileSync(join(dir, "clean.test.mjs"), `${covered}test("asserts nothing", () => {\n  const x = 1;\n});\n`);
+    g("add", "-A");
+    g("commit", "-q", "-m", "a block that asserts nothing");
+    const red = run(["--only", "assertions"], { cwd: dir, script, env: { VERIFY_BASE: "main" } });
+    assert.equal(red.status, 1, `the assertion floor's refusal must fail the run, got:\n${red.out}`);
+    assert.match(red.stdout, /FAIL assertions/);
+    assert.match(red.stdout, /clean\.test\.mjs:6/);
+    assert.match(red.stdout, /asserts nothing/);
+    assert.ok(!/PASS assertions/.test(red.stdout), "a refusing step must never be reported as passing");
+  });
 });
 
 test("#573: the deps step provisions an absent requires path by running its hint, then passes once the path exists", () => {
