@@ -156,56 +156,58 @@ function scanWord(text, k, state) {
   return j;
 }
 
-function tryRegex(text, k, state, fail) {
+function tryRegex(text, k, state) {
   if (!regexAllowedAfter(state.sig, state.word, state.sig2)) return -1;
-  const j = scanRegexBody(text, k);
-  return j > 0 ? j : -1;
+  return scanRegexBody(text, k);
 }
 
+const JS_WORDCHAR = /[A-Za-z0-9_$]/;
+const JS_WS = /\s/;
+const JS_QUOTES = new Set(["`", '"', "'"]);
+
 function scanBraces(text, from, fail) {
-  const n = text.length;
-  let depth = 1;
+  const state = { sig: "", sig2: "", word: "", depth: 1 };
   let k = from;
-  const state = { sig: "", sig2: "", word: "" };
-  while (k < n && depth > 0) {
-    const c = text[k];
-    if (c === "/" && (text[k + 1] === "/" || text[k + 1] === "*")) {
-      k = skipComment(text, k, fail);
-      state.sig = "";
-      state.sig2 = "";
-      state.word = "";
-      continue;
-    }
-    if (c === "`" || c === '"' || c === "'") {
-      k = c === "`" ? scanTemplate(text, k, fail) : scanString(text, k, c, fail);
-      state.sig = c;
-      state.sig2 = "";
-      state.word = "";
-      continue;
-    }
-    if (c === "/") {
-      const j = tryRegex(text, k, state, fail);
-      if (j > 0) {
-        k = j;
-        state.sig = "regex";
-        state.sig2 = "";
-        state.word = "";
-        continue;
-      }
-    }
-    if (/[A-Za-z0-9_$]/.test(c)) {
-      k = scanWord(text, k, state);
-      state.sig = "word";
-      state.sig2 = "";
-      continue;
-    }
-    if (c === "{") { depth++; state.sig = c; state.sig2 = ""; state.word = ""; k++; continue; }
-    if (c === "}") { depth--; state.sig = c; state.sig2 = ""; state.word = ""; k++; continue; }
-    if (!/\s/.test(c)) { state.sig2 = state.sig; state.sig = c; state.word = ""; }
-    k++;
-  }
-  if (depth > 0) fail("unterminated ${…} interpolation at end of file", from);
+  while (k < text.length && state.depth > 0) k = stepLexer(text, k, state, fail);
+  if (state.depth > 0) fail("unterminated ${…} interpolation at end of file", from);
   return k;
+}
+
+function stepLexer(text, k, state, fail) {
+  const c = text[k];
+  if (c === "/" && (text[k + 1] === "/" || text[k + 1] === "*")) {
+    const end = skipComment(text, k, fail);
+    state.sig = "";
+    state.sig2 = "";
+    state.word = "";
+    return end;
+  }
+  if (JS_QUOTES.has(c)) {
+    const end = c === "`" ? scanTemplate(text, k, fail) : scanString(text, k, c, fail);
+    state.sig = c;
+    state.sig2 = "";
+    state.word = "";
+    return end;
+  }
+  if (c === "/") {
+    const end = tryRegex(text, k, state);
+    if (end > 0) {
+      state.sig = "regex";
+      state.sig2 = "";
+      state.word = "";
+      return end;
+    }
+  }
+  if (JS_WORDCHAR.test(c)) {
+    const end = scanWord(text, k, state);
+    state.sig = "word";
+    state.sig2 = "";
+    return end;
+  }
+  if (c === "{") { state.depth++; state.sig = c; state.sig2 = ""; state.word = ""; return k + 1; }
+  if (c === "}") { state.depth--; state.sig = c; state.sig2 = ""; state.word = ""; return k + 1; }
+  if (!JS_WS.test(c)) { state.sig2 = state.sig; state.sig = c; state.word = ""; }
+  return k + 1;
 }
 
 function maskSpan(text, out, from, kind) {
