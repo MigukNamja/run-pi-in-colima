@@ -16,35 +16,44 @@ import {
 const ID = "0123456789abcdef";
 const STATS_LINE = `${ID}|sandcastle-0123456789abcdef|1.2GiB / 4GiB|30.00%|12.34%|42`;
 
+const baselineMemory = (state, id) => (typeof state.memory === "function" ? state.memory(id) : state.memory);
+
+const DOCKER_HANDLERS = {
+  "ps --quiet": (_args, state) => {
+    if (state.psError) return { status: 1, stdout: "", stderr: state.psError };
+    return { status: 0, stdout: state.ids.map((id) => `${id}\n`).join(""), stderr: "" };
+  },
+  "inspect --format": (args, state) => {
+    if (state.inspectError) return { status: 1, stdout: "", stderr: state.inspectError };
+    const id = args.at(-1);
+    const value = state.updated.has(id) ? CONTAINER_MEMORY_BYTES : baselineMemory(state, id);
+    return { status: 0, stdout: `${value}\n`, stderr: "" };
+  },
+  "update --memory": (args, state) => {
+    if (state.updateError) return { status: 1, stdout: "", stderr: state.updateError };
+    state.updated.add(args.at(-1));
+    return { status: 0, stdout: "", stderr: "" };
+  },
+  "stats --no-stream": (_args, state) => {
+    if (state.statsError) return { status: 1, stdout: "", stderr: state.statsError };
+    return { status: 0, stdout: (state.stats ?? `${STATS_LINE}\n`), stderr: "" };
+  },
+};
+
 function fakeDocker(overrides = {}) {
   const calls = [];
   const state = { ids: [ID], memory: 0, updated: new Set(), ...overrides };
-  const baseline = (id) => (typeof state.memory === "function" ? state.memory(id) : state.memory);
   const run = (args) => {
     calls.push(args);
-    const key = `${args[0]} ${args[1] ?? ""}`.trim();
-    if (key === "ps --quiet") {
-      if (state.psError) return { status: 1, stdout: "", stderr: state.psError };
-      return { status: 0, stdout: state.ids.map((id) => `${id}\n`).join(""), stderr: "" };
-    }
-    if (key === "inspect --format") {
-      if (state.inspectError) return { status: 1, stdout: "", stderr: state.inspectError };
-      const id = args.at(-1);
-      const value = state.updated.has(id) ? CONTAINER_MEMORY_BYTES : baseline(id);
-      return { status: 0, stdout: `${value}\n`, stderr: "" };
-    }
-    if (key === "update --memory") {
-      if (state.updateError) return { status: 1, stdout: "", stderr: state.updateError };
-      state.updated.add(args.at(-1));
-      return { status: 0, stdout: "", stderr: "" };
-    }
-    if (key === "stats --no-stream") {
-      if (state.statsError) return { status: 1, stdout: "", stderr: state.statsError };
-      return { status: 0, stdout: (state.stats ?? `${STATS_LINE}\n`), stderr: "" };
-    }
-    return { status: 1, stdout: "", stderr: `unexpected docker call: ${args.join(" ")}` };
+    const handle = DOCKER_HANDLERS[`${args[0]} ${args[1] ?? ""}`.trim()];
+    if (!handle) return { status: 1, stdout: "", stderr: `unexpected docker call: ${args.join(" ")}` };
+    return handle(args, state);
   };
   return { run, calls, state };
+}
+
+function startGuard(docker, logPath, extra = {}) {
+  return startVmGuard({ network: "net", logPath, run: docker.run, warn: () => {}, ...extra });
 }
 
 function withLog(fn) {
@@ -78,7 +87,7 @@ test("parseStatsLines reads docker stats rows and skips malformed output", () =>
 test("a first tick caps the discovered container, then samples it", () => {
   withLog((logPath) => {
     const docker = fakeDocker();
-    const guard = startVmGuard({ network: "rpi-run-1", logPath, run: docker.run, autoStart: false, warn: () => {} });
+    const guard = startGuard(docker, logPath, { network: "rpi-run-1", autoStart: false });
     assert.equal(guard.tick(), true);
     const ps = docker.calls.find((a) => a[0] === "ps");
     assert.deepEqual(ps, ["ps", "--quiet", "--filter", "network=rpi-run-1", "--filter", "name=sandcastle-", "--format", "{{.ID}}"]);
@@ -95,7 +104,7 @@ test("a first tick caps the discovered container, then samples it", () => {
 test("an already-capped container is never updated again and keeps being sampled", () => {
   withLog((logPath) => {
     const docker = fakeDocker({ memory: CONTAINER_MEMORY_BYTES });
-    const guard = startVmGuard({ network: "net", logPath, run: docker.run, autoStart: false, warn: () => {} });
+    const guard = startGuard(docker, logPath, { autoStart: false });
     guard.tick();
     guard.tick();
     assert.equal(docker.calls.filter((a) => a[0] === "update").length, 0);
@@ -109,13 +118,13 @@ test("an already-capped container is never updated again and keeps being sampled
 test("a stricter limit is left alone, a looser one is tightened", () => {
   withLog((logPath) => {
     const strict = fakeDocker({ memory: 1024 ** 3 });
-    const a = startVmGuard({ network: "net", logPath, run: strict.run, autoStart: false, warn: () => {} });
+    const a = startGuard(strict, logPath, { autoStart: false });
     a.tick();
     assert.equal(strict.calls.filter((c) => c[0] === "update").length, 0);
     a.stop();
 
     const loose = fakeDocker({ memory: 16 * 1024 ** 3 });
-    const b = startVmGuard({ network: "net", logPath, run: loose.run, autoStart: false, warn: () => {} });
+    const b = startGuard(loose, logPath, { autoStart: false });
     b.tick();
     assert.deepEqual(loose.calls.find((c) => c[0] === "update"), ["update", "--memory", CONTAINER_MEMORY, "--memory-swap", CONTAINER_MEMORY, ID]);
     b.stop();
@@ -126,11 +135,7 @@ test("no container yet: nothing is capped, nothing throws, and the retry delay i
   withLog((logPath) => {
     const docker = fakeDocker({ ids: [] });
     const delays = [];
-    const guard = startVmGuard({
-      network: "net",
-      logPath,
-      run: docker.run,
-      warn: () => {},
+    const guard = startGuard(docker, logPath, {
       setTimeoutFn: (fn, delay) => {
         delays.push(delay);
         if (delays.length <= 2) fn();
@@ -150,9 +155,7 @@ test("the schedule settles on the sample interval once the container is capped",
     const delays = [];
     const docker = fakeDocker({ ids: [] });
     let discovery = 0;
-    const guard = startVmGuard({
-      network: "net",
-      logPath,
+    const guard = startGuard(docker, logPath, {
       run: (args) => {
         if (args[0] === "ps") {
           discovery += 1;
@@ -161,7 +164,6 @@ test("the schedule settles on the sample interval once the container is capped",
         }
         return docker.run(args);
       },
-      warn: () => {},
       setTimeoutFn: (fn, delay) => {
         delays.push(delay);
         if (delays.length <= 3) fn();
@@ -178,7 +180,7 @@ test("an update failure is logged and retried on the next tick while sampling co
   withLog((logPath) => {
     const docker = fakeDocker({ updateError: "cannot update" });
     const guards = [];
-    const guard = startVmGuard({ network: "net", logPath, run: docker.run, autoStart: false, warn: (line) => guards.push(line) });
+    const guard = startGuard(docker, logPath, { warn: (line) => guards.push(line), autoStart: false });
     assert.equal(guard.tick(), false);
     assert.equal(guard.tick(), false);
     assert.equal(docker.calls.filter((c) => c[0] === "update").length, 2);
@@ -193,17 +195,17 @@ test("an update failure is logged and retried on the next tick while sampling co
 test("discovery, inspect and stats failures never throw and land in the log", () => {
   withLog((logPath) => {
     const psDown = fakeDocker({ psError: "daemon down" });
-    const a = startVmGuard({ network: "net", logPath, run: psDown.run, autoStart: false, warn: () => {} });
+    const a = startGuard(psDown, logPath, { autoStart: false });
     assert.equal(a.tick(), false);
     a.stop();
 
     const inspectDown = fakeDocker({ inspectError: "no such object" });
-    const b = startVmGuard({ network: "net", logPath, run: inspectDown.run, autoStart: false, warn: () => {} });
+    const b = startGuard(inspectDown, logPath, { autoStart: false });
     assert.equal(b.tick(), false);
     b.stop();
 
     const statsDown = fakeDocker({ statsError: "boom" });
-    const c = startVmGuard({ network: "net", logPath, run: statsDown.run, autoStart: false, warn: () => {} });
+    const c = startGuard(statsDown, logPath, { autoStart: false });
     assert.equal(c.tick(), true);
     c.stop();
 
@@ -216,7 +218,7 @@ test("several containers on the run network are each capped and sampled", () => 
   withLog((logPath) => {
     const second = "fedcba9876543210";
     const docker = fakeDocker({ ids: [ID, second] });
-    const guard = startVmGuard({ network: "net", logPath, run: docker.run, autoStart: false, warn: () => {} });
+    const guard = startGuard(docker, logPath, { autoStart: false });
     assert.equal(guard.tick(), true);
     assert.deepEqual(docker.calls.filter((c) => c[0] === "update").map((c) => c.at(-1)), [ID, second]);
     assert.deepEqual(guard.cappedContainers(), [ID, second]);
@@ -230,12 +232,8 @@ test("a tick touches the log once: one mkdir and one append per tick, whatever t
   const docker = fakeDocker({ ids: [ID, second] });
   const mkdirs = [];
   const appends = [];
-  const guard = startVmGuard({
-    network: "net",
-    logPath: "/vmguard-counts/logs/vmguard.jsonl",
-    run: docker.run,
+  const guard = startGuard(docker, "/vmguard-counts/logs/vmguard.jsonl", {
     autoStart: false,
-    warn: () => {},
     mkdirFn: (dir) => mkdirs.push(dir),
     appendFn: (path, text) => appends.push({ path, text }),
   });
@@ -261,7 +259,7 @@ test("a tick touches the log once: one mkdir and one append per tick, whatever t
 test("an unreadable memory value is a failed cap, not a false success", () => {
   withLog((logPath) => {
     const docker = fakeDocker({ memory: "unlimited" });
-    const guard = startVmGuard({ network: "net", logPath, run: docker.run, autoStart: false, warn: () => {} });
+    const guard = startGuard(docker, logPath, { autoStart: false });
     assert.equal(guard.tick(), false);
     assert.equal(docker.calls.filter((c) => c[0] === "update").length, 0);
     assert.deepEqual(guard.cappedContainers(), []);
@@ -273,11 +271,7 @@ test("stop clears the pending timer, is idempotent, and records the stop", () =>
   withLog((logPath) => {
     const docker = fakeDocker();
     const cleared = [];
-    const guard = startVmGuard({
-      network: "net",
-      logPath,
-      run: docker.run,
-      warn: () => {},
+    const guard = startGuard(docker, logPath, {
       setTimeoutFn: () => 7,
       clearTimeoutFn: (handle) => cleared.push(handle),
     });
@@ -291,14 +285,14 @@ test("stop clears the pending timer, is idempotent, and records the stop", () =>
 
 test("an unwritable log path degrades to no logging instead of failing the run", () => {
   const docker = fakeDocker();
-  const guard = startVmGuard({ network: "net", logPath: "/proc/vmguard-cannot-write.jsonl", run: docker.run, autoStart: false, warn: () => {} });
+  const guard = startGuard(docker, "/proc/vmguard-cannot-write.jsonl", { autoStart: false });
   assert.equal(guard.tick(), true);
   guard.stop();
 });
 
 test("no logPath records nothing", () => {
   const docker = fakeDocker();
-  const guard = startVmGuard({ network: "net", run: docker.run, autoStart: false, warn: () => {} });
+  const guard = startGuard(docker, undefined, { autoStart: false });
   assert.equal(guard.tick(), true);
   guard.stop();
   assert.equal(guard.logPath, "");
