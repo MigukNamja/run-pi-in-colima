@@ -31,7 +31,7 @@ const FIXTURES = resolve(import.meta.dirname, "fixtures", "ccnscan");
 const fixture = (name) => join(FIXTURES, name);
 
 function run(args) {
-  return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
+  return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
 function scanJson(root, extra = []) {
@@ -172,8 +172,8 @@ test("the shipped tree parses: every tracked first-party source is scanned and t
     scan.functions.filter((f) => f.ccn > 10 || f.lines > 100).map((f) => [`${f.path}:${f.name}`, f]),
   );
   for (const hotspot of [
-    "afk-run/src/afkqueue.mjs:runQueue",
-    "afk-run/src/afkqueue.mjs:selectLandingCandidate",
+    "afk-run/test/afkqueue.test.mjs:fakeGh",
+    "afk-run/test/afkqueue.test.mjs:runQ",
     ".github/scripts/domains.mjs:select",
     ".github/scripts/egress-deny.mjs:denyPlan",
   ]) {
