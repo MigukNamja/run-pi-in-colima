@@ -56,39 +56,55 @@ export function mediaTypeFor(name) {
   return MEDIA_TYPES[String(name).slice(dot + 1).toLowerCase()] ?? null;
 }
 
-export function stageAttachments(runsDir, runId, sources, limits = {}) {
-  const list = (sources ?? []).map((s) => String(s));
-  const maxCount = limits.maxCount ?? MAX_ATTACHMENT_COUNT;
-  const maxFileBytes = limits.maxFileBytes ?? MAX_ATTACHMENT_FILE_BYTES;
-  const maxTotalBytes = limits.maxTotalBytes ?? MAX_ATTACHMENT_TOTAL_BYTES;
-  if (list.length > maxCount) {
-    throw new AttachmentError(`${list.length} attachments exceed the limit of ${maxCount} per run`);
+function attachmentLimits(limits = {}) {
+  return {
+    maxCount: limits.maxCount ?? MAX_ATTACHMENT_COUNT,
+    maxFileBytes: limits.maxFileBytes ?? MAX_ATTACHMENT_FILE_BYTES,
+    maxTotalBytes: limits.maxTotalBytes ?? MAX_ATTACHMENT_TOTAL_BYTES,
+  };
+}
+
+function assertStagedBytes(source, total, maxFileBytes, maxTotalBytes) {
+  let stats;
+  try {
+    stats = statSync(source);
+  } catch (e) {
+    throw new AttachmentError(`attachment source '${source}' is missing or unreadable (${e?.code ?? e?.message ?? e})`);
   }
-  const targetDir = join(runsDir, runId, ATTACHMENTS_DIR_NAME);
+  if (!stats.isFile()) {
+    throw new AttachmentError(`attachment source '${source}' is not a regular file`);
+  }
+  if (stats.size > maxFileBytes) {
+    throw new AttachmentError(`attachment '${source}' is ${stats.size} bytes — over the per-file limit of ${maxFileBytes}`);
+  }
+  total += stats.size;
+  if (total > maxTotalBytes) {
+    throw new AttachmentError(`attachments total ${total} bytes — over the total limit of ${maxTotalBytes}`);
+  }
+  return total;
+}
+
+function planAttachments(list, targetDir, maxFileBytes, maxTotalBytes) {
   const taken = new Set(existsSync(targetDir) ? readdirSync(targetDir) : []);
   const planned = [];
   let total = 0;
   for (const source of list) {
     const name = uniqueName(safeAttachmentName(source), taken);
-    let stats;
-    try {
-      stats = statSync(source);
-    } catch (e) {
-      throw new AttachmentError(`attachment source '${source}' is missing or unreadable (${e?.code ?? e?.message ?? e})`);
-    }
-    if (!stats.isFile()) {
-      throw new AttachmentError(`attachment source '${source}' is not a regular file`);
-    }
-    if (stats.size > maxFileBytes) {
-      throw new AttachmentError(`attachment '${source}' is ${stats.size} bytes — over the per-file limit of ${maxFileBytes}`);
-    }
-    total += stats.size;
-    if (total > maxTotalBytes) {
-      throw new AttachmentError(`attachments total ${total} bytes — over the total limit of ${maxTotalBytes}`);
-    }
+    total = assertStagedBytes(source, total, maxFileBytes, maxTotalBytes);
     taken.add(name);
     planned.push({ source, name });
   }
+  return planned;
+}
+
+export function stageAttachments(runsDir, runId, sources, limits = {}) {
+  const list = (sources ?? []).map((s) => String(s));
+  const { maxCount, maxFileBytes, maxTotalBytes } = attachmentLimits(limits);
+  if (list.length > maxCount) {
+    throw new AttachmentError(`${list.length} attachments exceed the limit of ${maxCount} per run`);
+  }
+  const targetDir = join(runsDir, runId, ATTACHMENTS_DIR_NAME);
+  const planned = planAttachments(list, targetDir, maxFileBytes, maxTotalBytes);
   if (planned.length === 0) return [];
   mkdirSync(targetDir, { recursive: true });
   return planned.map(({ source, name }) => {
