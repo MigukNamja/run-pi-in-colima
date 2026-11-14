@@ -74,7 +74,7 @@ export const COCKPIT_FIXTURE_ALLOWLIST = [
 
 export class CockpitCorpusError extends Error {}
 
-export function loadFixtureTable(fixturesDir, allowlist = COCKPIT_FIXTURE_ALLOWLIST) {
+function fixtureIndexByFile(fixturesDir) {
   const indexPath = join(fixturesDir, "index.json");
   let index;
   try {
@@ -92,6 +92,11 @@ export function loadFixtureTable(fixturesDir, allowlist = COCKPIT_FIXTURE_ALLOWL
       if (!byFile.has(name)) byFile.set(name, entry);
     }
   }
+  return { indexPath, byFile };
+}
+
+export function loadFixtureTable(fixturesDir, allowlist = COCKPIT_FIXTURE_ALLOWLIST) {
+  const { indexPath, byFile } = fixtureIndexByFile(fixturesDir);
   const table = new Map();
   for (const file of allowlist) {
     const entry = byFile.get(file);
@@ -433,6 +438,13 @@ function removeStaging(dir) {
   } catch {}
 }
 
+function attachmentNames(record) {
+  const rows = Array.isArray(record.attachments) ? record.attachments : [];
+  return rows
+    .map((a) => (a && typeof a.name === "string" ? a.name : null))
+    .filter((name) => name !== null);
+}
+
 function projectRun(record) {
   const body = {
     id: record.id,
@@ -454,9 +466,7 @@ function projectRun(record) {
   if (record.closedAt) body.closedAt = record.closedAt;
   if (typeof record.worktree === "string") body.worktreePath = record.worktree;
   if (typeof record.container?.name === "string") body.container = { name: record.container.name };
-  const names = (Array.isArray(record.attachments) ? record.attachments : [])
-    .map((a) => (a && typeof a.name === "string" ? a.name : null))
-    .filter((name) => name !== null);
+  const names = attachmentNames(record);
   if (names.length > 0) body.taskImages = names;
   if (record.status === "failed" && record.exitReason) body.error = record.exitReason;
   return body;
@@ -576,20 +586,28 @@ async function answerRunsPost(req, res, ctx) {
   return replyJson(res, 201, { id, ...(warnings.length > 0 ? { warnings } : {}) });
 }
 
+const LIVE_ROUTE_HEAD = [
+  { method: "GET", kind: "live-health", match: (path) => (path === "/health" || path === "/workspace/health" ? {} : null) },
+  { method: "GET", kind: "live-config", match: (path) => (path === "/config" ? {} : null) },
+  { method: "GET", kind: "live-providers", match: (path) => (path === "/providers/status" ? {} : null) },
+  { method: "GET", kind: "live-models", match: (path) => (path === "/models" ? {} : null) },
+  { method: "GET", kind: "run-read", match: (path) => {
+      const m = RUN_READ_PATTERN.exec(path);
+      return m ? { id: decodeURIComponent(m[1]) } : null;
+    } },
+];
+
+const LIVE_ROUTE_TAIL = [
+  { method: "POST", kind: "runs-create", match: (path) => (RUNS_POST_PATTERN.test(path) ? {} : null) },
+  { method: "POST", kind: "telemetry-drop", match: (path) => (TELEMETRY_POST_PATTERN.test(path) ? {} : null) },
+  { method: "GET", kind: "sse", match: (path) => (SSE_PATTERN.test(path) ? {} : null) },
+];
+
 function buildRouteTable(fixtureRows) {
   return [
-    { method: "GET", kind: "live-health", match: (path) => (path === "/health" || path === "/workspace/health" ? {} : null) },
-    { method: "GET", kind: "live-config", match: (path) => (path === "/config" ? {} : null) },
-    { method: "GET", kind: "live-providers", match: (path) => (path === "/providers/status" ? {} : null) },
-    { method: "GET", kind: "live-models", match: (path) => (path === "/models" ? {} : null) },
-    { method: "GET", kind: "run-read", match: (path) => {
-        const m = RUN_READ_PATTERN.exec(path);
-        return m ? { id: decodeURIComponent(m[1]) } : null;
-      } },
+    ...LIVE_ROUTE_HEAD,
     ...fixtureRows.map((row) => ({ method: "GET", kind: "fixture", row, match: (path) => (path === row.path ? {} : null) })),
-    { method: "POST", kind: "runs-create", match: (path) => (RUNS_POST_PATTERN.test(path) ? {} : null) },
-    { method: "POST", kind: "telemetry-drop", match: (path) => (TELEMETRY_POST_PATTERN.test(path) ? {} : null) },
-    { method: "GET", kind: "sse", match: (path) => (SSE_PATTERN.test(path) ? {} : null) },
+    ...LIVE_ROUTE_TAIL,
   ];
 }
 
@@ -642,6 +660,19 @@ export function createCockpit(options = {}) {
   };
 }
 
+function routeReply(req, res, url, ctx, route, hit) {
+  if (route.kind === "live-health") return replyJson(res, 200, liveHealth(ctx));
+  if (route.kind === "live-config") return replyJson(res, 200, liveConfig());
+  if (route.kind === "live-providers") return replyJson(res, 200, liveProviderStatus(ctx));
+  if (route.kind === "live-models") return answerModels(res, url, ctx);
+  if (route.kind === "run-read") return answerRunRead(res, hit.id, ctx.config.runsDir);
+  if (route.kind === "fixture") return serveFixtureBytes(res, route.row);
+  if (route.kind === "runs-create") return answerRunsPost(req, res, ctx);
+  if (route.kind === "telemetry-drop") return res.writeHead(204).end();
+  if (route.kind === "sse") return serveIdleSse(res, ctx.streams);
+  return null;
+}
+
 async function cockpitRequest(req, res, url, ctx) {
   const original = url.pathname;
   const path = apiSubpath(original);
@@ -651,15 +682,8 @@ async function cockpitRequest(req, res, url, ctx) {
     if (route.method !== method) continue;
     const hit = route.match(path);
     if (!hit) continue;
-    if (route.kind === "live-health") return replyJson(res, 200, liveHealth(ctx));
-    if (route.kind === "live-config") return replyJson(res, 200, liveConfig());
-    if (route.kind === "live-providers") return replyJson(res, 200, liveProviderStatus(ctx));
-    if (route.kind === "live-models") return answerModels(res, url, ctx);
-    if (route.kind === "run-read") return answerRunRead(res, hit.id, ctx.config.runsDir);
-    if (route.kind === "fixture") return serveFixtureBytes(res, route.row);
-    if (route.kind === "runs-create") return answerRunsPost(req, res, ctx);
-    if (route.kind === "telemetry-drop") return res.writeHead(204).end();
-    if (route.kind === "sse") return serveIdleSse(res, ctx.streams);
+    const reply = routeReply(req, res, url, ctx, route, hit);
+    if (reply !== null) return reply;
   }
 
   const line = `${method} ${original}`;
