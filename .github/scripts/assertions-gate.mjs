@@ -139,35 +139,69 @@ function scanTemplate(text, from, fail) {
   fail("unterminated template literal at end of file", from);
 }
 
+function skipComment(text, k, fail) {
+  if (text[k + 1] === "/") {
+    const end = text.indexOf("\n", k) < 0 ? text.length : text.indexOf("\n", k);
+    return end;
+  }
+  const j = text.indexOf("*/", k + 2);
+  if (j < 0) fail("unterminated block comment", k);
+  return j + 2;
+}
+
+function scanWord(text, k, state) {
+  let j = k;
+  while (j < text.length && /[A-Za-z0-9_$]/.test(text[j])) j++;
+  state.word = text.slice(k, j);
+  return j;
+}
+
+function tryRegex(text, k, state, fail) {
+  if (!regexAllowedAfter(state.sig, state.word, state.sig2)) return -1;
+  const j = scanRegexBody(text, k);
+  return j > 0 ? j : -1;
+}
+
 function scanBraces(text, from, fail) {
   const n = text.length;
   let depth = 1;
-  let sig = "";
-  let sig2 = "";
-  let word = "";
   let k = from;
+  const state = { sig: "", sig2: "", word: "" };
   while (k < n && depth > 0) {
     const c = text[k];
-    if (c === "`") { k = scanTemplate(text, k, fail); sig = "`"; sig2 = ""; word = ""; continue; }
-    if (c === '"' || c === "'") { k = scanString(text, k, c, fail); sig = c; sig2 = ""; word = ""; continue; }
-    if (c === "/" && text[k + 1] === "/") { k = text.indexOf("\n", k) < 0 ? n : text.indexOf("\n", k); sig = ""; sig2 = ""; word = ""; continue; }
-    if (c === "/" && text[k + 1] === "*") {
-      const j = text.indexOf("*/", k + 2);
-      if (j < 0) fail("unterminated block comment", k);
-      k = j + 2; sig = ""; sig2 = ""; word = ""; continue;
+    if (c === "/" && (text[k + 1] === "/" || text[k + 1] === "*")) {
+      k = skipComment(text, k, fail);
+      state.sig = "";
+      state.sig2 = "";
+      state.word = "";
+      continue;
     }
-    if (c === "/" && regexAllowedAfter(sig, word, sig2)) {
-      const j = scanRegexBody(text, k);
-      if (j > 0) { k = j; sig = "regex"; sig2 = ""; word = ""; continue; }
+    if (c === "`" || c === '"' || c === "'") {
+      k = c === "`" ? scanTemplate(text, k, fail) : scanString(text, k, c, fail);
+      state.sig = c;
+      state.sig2 = "";
+      state.word = "";
+      continue;
+    }
+    if (c === "/") {
+      const j = tryRegex(text, k, state, fail);
+      if (j > 0) {
+        k = j;
+        state.sig = "regex";
+        state.sig2 = "";
+        state.word = "";
+        continue;
+      }
     }
     if (/[A-Za-z0-9_$]/.test(c)) {
-      let j = k;
-      while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
-      word = text.slice(k, j); sig = "word"; sig2 = ""; k = j; continue;
+      k = scanWord(text, k, state);
+      state.sig = "word";
+      state.sig2 = "";
+      continue;
     }
-    if (c === "{") { depth++; sig = "{"; sig2 = ""; word = ""; k++; continue; }
-    if (c === "}") { depth--; sig = "}"; sig2 = ""; word = ""; k++; continue; }
-    if (!/\s/.test(c)) { sig2 = sig; sig = c; word = ""; }
+    if (c === "{") { depth++; state.sig = c; state.sig2 = ""; state.word = ""; k++; continue; }
+    if (c === "}") { depth--; state.sig = c; state.sig2 = ""; state.word = ""; k++; continue; }
+    if (!/\s/.test(c)) { state.sig2 = state.sig; state.sig = c; state.word = ""; }
     k++;
   }
   if (depth > 0) fail("unterminated ${…} interpolation at end of file", from);
@@ -440,10 +474,9 @@ function loadTable(path) {
 
 function requireFields(entries, path, fields) {
   for (const entry of entries) {
-    for (const field of fields) {
-      if (typeof entry[field] !== "string" || !entry[field]) {
-        throw new Error(`${path}: every entry needs a string ${field}${field === "because" ? " — an exemption is named, never silent" : ""}`);
-      }
+    const missing = fields.find((field) => typeof entry[field] !== "string" || !entry[field]);
+    if (missing) {
+      throw new Error(`${path}: every entry needs a string ${missing}${missing === "because" ? " — an exemption is named, never silent" : ""}`);
     }
   }
   return entries;
