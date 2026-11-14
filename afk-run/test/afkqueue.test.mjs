@@ -3709,7 +3709,7 @@ test("#604 the candidate record carries the attempts and the artifact names the 
   } finally { h.cleanup(); }
 });
 
-test("#604 a container-only candidate failure is red: the cheap failure pre-empts the host run and the refusal names the domain", async () => {
+test("#604 a container-only candidate failure is noted, not a stop: the entry red is declared, the night's sessions start, and only a grown failing set may refuse a landing", async () => {
   const h = fixture();
   try {
     h.commitStaging("#7: regressed work");
@@ -3723,11 +3723,12 @@ test("#604 a container-only candidate failure is red: the cheap failure pre-empt
       probeSandbox: routedCensusSandbox(PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT),
       run: async () => { ran = true; return { iterations: [] }; },
     });
-    assert.equal(r.exitCode, 1);
-    assert.equal(r.stopReason, "landing candidate red — no ticket session starts until the repair path has run");
-    assert.equal(ran, false, "no session starts on a red candidate");
+    assert.equal(r.exitCode, 0, `a noted entry red does not stop the night: ${err}`);
+    assert.equal(ran, true, "the entry red is a note, not an entry block — a session starts");
 
     assert.match(err, /^==> AFK candidate: [0-9a-f]{12} · container red · host not-run · \d+s\+0s · diagnostic · failed: suite \(container-only\)$/m);
+    assert.match(err, /the landing candidate is red on the entry tree \(suite \(container-only\)\) — this is noted, not a reason to stop/);
+    assert.match(err, /a landing is refused only when the container's failing set grows beyond \{ steps: \[suite\], tests: \[[^\]]*\] \}/);
     const rec = candidateRecordOf(h);
     assert.equal(rec.verdicts.container, "red");
     assert.equal(rec.verdicts.host, "not-run");
@@ -3736,15 +3737,18 @@ test("#604 a container-only candidate failure is red: the cheap failure pre-empt
     assert.deepEqual(rec.failing, [{ step: "suite", bucket: "container-only", container: "fail", host: "not-run" }]);
     assert.deepEqual(rec.preExisting, []);
 
-    const create = gh.creates[0];
-    assert.ok(create, "the merge-blocked bug is filed");
-    assert.deepEqual(create.labels, ["ready-for-agent"], "a candidate suite red is session-repairable");
-    assert.match(create.body, /landing candidate red/, "the bug names the candidate's evidence");
-    assert.match(create.body, /suite \(container-only\)/);
+    assert.equal(gh.creates.length, 0, "no merge-blocked bug is filed for a red that the night is allowed to work through");
+    const declared = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "known-container-red.json"), "utf8"));
+    assert.equal(declared.source, "landing candidate", "the record says which phase declared the red");
+    assert.deepEqual(declared.steps, ["suite"], "the declared baseline is the candidate tree's failing step set");
+    assert.match(declared.decision, /a landing is refused if the container's failing set grows/);
 
     const artifact = candidateArtifactOf(h);
     assert.match(artifact, /new failures \(absent from the launch baseline and probe\): suite \(container-only\)/);
     assert.match(artifact, /host run \(system-full @host-macos\): `not-run`/);
+
+    const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
+    assert.match(report, /the entry red is noted, not a stop \(steps: suite, tests: vito\/back-end\)/);
   } finally { h.cleanup(); }
 });
 

@@ -832,6 +832,7 @@ function candidatePhaseFacts(candidate) {
     verdicts: candidate.record?.verdicts ?? null,
     durations: candidate.record?.durations ?? null,
     refusal: candidate.refusal ? candidate.stopReason : null,
+    declaredRed: candidate.declaredRed ?? null,
   };
 }
 
@@ -842,7 +843,7 @@ function candidateCrash({ e, state, night, errOut, stop }) {
   return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
 }
 
-async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
+async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, turn, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
   let floor = initialFloor;
   const remainingBeforeCandidate = candidateRemainingSecs({ minutesValue, startedAt, now });
   if (remainingBeforeCandidate !== null && remainingBeforeCandidate < floor.secs) {
@@ -858,6 +859,7 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
       hostGate: suiteGate ?? defaultSuiteGate(process.env),
       baseline,
       probe,
+      turn,
       state,
       now,
       errOut,
@@ -865,6 +867,7 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
     });
     night.candidateRecord = candidate.record ?? null;
     night.candidate = candidatePhaseFacts(candidate);
+    if (candidate.declaredRed) night.declaredRed = candidate.declaredRed;
     if (candidate.refusal) {
       state.lastRefusal = candidate.refusal;
       return { stopped: true, exit: stop(candidate.stopReason, 1) };
@@ -1412,12 +1415,20 @@ function phaseVerdictText(p) {
   return `${p.verdict ?? "unknown"}${Number.isFinite(p.durationSecs) ? ` in ${p.durationSecs}s` : ""}`;
 }
 
+function candidateDeclaredText(declared) {
+  if (!declared) return "";
+  const tests = declared.tests.length ? `, tests: ${declared.tests.join(", ")}` : "";
+  return ` — the entry red is noted, not a stop (steps: ${declared.steps.join(", ") || "none"}${tests}); landings are refused only when that set grows`;
+}
+
 function candidatePhaseText(c) {
   if (!c) return "not reached — the night stopped before it ran";
   if (c.crashed) return `crashed — ${c.crashed}`;
   if (c.skipped) return `skipped — ${c.skipped}`;
-  if (c.refusal) return `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"} — ${c.refusal}`;
-  return `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"}${c.durations ? ` in ${c.durations.containerSecs}s+${c.durations.hostSecs}s` : ""} — diagnostic`;
+  const verdicts = `container ${c.verdicts?.container ?? "unknown"} · host ${c.verdicts?.host ?? "not-run"}`;
+  if (c.refusal) return `${verdicts} — ${c.refusal}`;
+  const durations = c.durations ? ` in ${c.durations.containerSecs}s+${c.durations.hostSecs}s` : "";
+  return `${verdicts}${durations} — diagnostic${candidateDeclaredText(c.declaredRed)}`;
 }
 
 function p2PhaseText(night) {
@@ -2314,13 +2325,14 @@ function declaredRedBaseline(root, record) {
   };
 }
 
-function writeDeclaredRed(root, baseline, { issueNumber, firstFailure }) {
+function writeDeclaredRed(root, baseline, { issueNumber, firstFailure, source = "container probe" }) {
   const path = join(root, ".sandcastle", DECLARED_RED_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeRecordFile(path, {
     ...baseline,
     issueNumber,
     firstFailure,
+    source,
     decision: "declare and continue: the night keeps working, and a landing is refused if the container's failing set grows beyond this one",
   });
   return path;
@@ -3137,7 +3149,44 @@ function candidateRecord({ now, attempts, cand, state, containerVerdict, contain
   };
 }
 
-async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
+function candidateContainerRecord({ record, cand }) {
+  return {
+    ranAt: record.ranAt,
+    sha: cand.sha,
+    verdict: record.verdicts.container,
+    census: record.container.census ?? {},
+    failing: probeFailingSteps(record.container.census ?? {}),
+    logs: record.container.logs ?? [],
+  };
+}
+
+function candidateRedNames(failing) {
+  return failing.map((f) => `${f.step} (${f.bucket})`).join(", ");
+}
+
+function declareCandidateRed({ root, cand, record, failing, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, state, turn }) {
+  const fresh = declaredRedBaseline(root, candidateContainerRecord({ record, cand }));
+  const prior = state?.declaredRed ?? null;
+  const declared = {
+    ...fresh,
+    steps: [...new Set([...(prior?.steps ?? []), ...fresh.steps])].sort(),
+    tests: [...new Set([...(prior?.tests ?? []), ...fresh.tests])].sort(),
+  };
+  const file = writeDeclaredRed(root, declared, { issueNumber: null, firstFailure: candidateRedNames(failing), source: "landing candidate" });
+  state.declaredRed = declared;
+  errOut.write(
+    `AFK queue: the landing candidate is red on the entry tree (${candidateRedNames(failing)}) — this is noted, not a reason to stop: the night's sessions start, and a landing is refused only when the container's failing set grows beyond { steps: [${declared.steps.join(", ")}], tests: [${declared.tests.join(", ")}] } (.sandcastle/${DECLARED_RED_FILE}). Only a NEW failure may not publish.\n`,
+  );
+  if (turn?.syncArgs) {
+    turn.syncArgs.declaredRed = {
+      baseline: declared,
+      check: declaredRedCheck({ root, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, baseline: declared }),
+    };
+  }
+  return { ...declared, file, source: "landing candidate" };
+}
+
+async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, turn, state, now, errOut, outboxDir }) {
   const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
   const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
   mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
@@ -3193,7 +3242,10 @@ async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, 
     `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs: host.durationSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
   );
   if (failing.length === 0) return { refusal: null, record };
-  return candidateRefusal({ failing, hostRefusal, sha: cand.sha, attempts, record });
+  const hostOnly = failing.filter((f) => f.bucket === "host-only" || f.container === "pass");
+  if (hostOnly.length > 0) return candidateRefusal({ failing: hostOnly, hostRefusal, sha: cand.sha, attempts, record });
+  const declaredRed = declareCandidateRed({ root, cand, record, failing, gate, createSandbox, sandbox, hooks, now, errOut, outboxDir, state, turn });
+  return { refusal: null, record, declaredRed };
 }
 
 function queueBudgets({ maxTickets, maxMinutes, errOut }) {
@@ -3265,6 +3317,7 @@ async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, 
     suiteGate,
     baseline,
     probe,
+    turn,
     state,
     night,
     now,
