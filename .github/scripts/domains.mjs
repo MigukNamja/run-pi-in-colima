@@ -132,17 +132,77 @@ function touchedPaths(root, base) {
   return { range: `${base}...HEAD`, paths: [...new Set(lines)].sort() };
 }
 
-function select(manifest, paths) {
-  const selected = new Map();
+function classificationBuckets(classifications) {
   const exemptHits = [];
   const globalHits = [];
   const unknown = [];
-  const classifications = paths.map((path) => ({ path, ...classify(manifest, path) }));
   for (const hit of classifications) {
     if (hit.kind === "unclassified") unknown.push(hit.path);
     if (hit.kind === "exempt") exemptHits.push({ path: hit.path, because: hit.exempt.because });
     if (hit.kind === "global") globalHits.push({ path: hit.path, trigger: hit.trigger });
   }
+  return { exemptHits, globalHits, unknown };
+}
+
+function mapAdd(selected, name, because) {
+  if (selected.has(name)) return false;
+  selected.set(name, because);
+  return true;
+}
+
+function domainHitsAdd(selected, classifications) {
+  for (const hit of classifications) {
+    if (hit.kind === "domain") mapAdd(selected, hit.domain.name, `touched ${hit.path}`);
+  }
+}
+
+function touchedIn(paths, pattern) {
+  return paths.some((path) => matches(pattern, path));
+}
+
+function contractConsumers(contracts, name, paths, selected) {
+  let grew = false;
+  for (const contract of contracts || []) {
+    if (!touchedIn(paths, contract.path)) continue;
+    for (const consumer of contract.consumers || []) {
+      if (mapAdd(selected, consumer, `consumer of ${name} — contract ${contract.path} moved`)) grew = true;
+    }
+  }
+  return grew;
+}
+
+function renderInputConsumers(inputs, name, paths, selected) {
+  let grew = false;
+  for (const input of inputs || []) {
+    if (!touchedIn(paths, input.path)) continue;
+    for (const consumer of input.rerun || ["host"]) {
+      if (mapAdd(selected, consumer, `ships ${name} — rendered source ${input.path} moved`)) grew = true;
+    }
+  }
+  return grew;
+}
+
+function domainConsumers(manifest, name, paths, selected) {
+  const domain = manifest.domains.find((d) => d.name === name);
+  const fromContracts = contractConsumers(domain.contracts, name, paths, selected);
+  const fromInputs = renderInputConsumers(domain.renderInputs, name, paths, selected);
+  return fromContracts || fromInputs;
+}
+
+function consumerClosure(manifest, selected, paths) {
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const name of [...selected.keys()]) {
+      if (domainConsumers(manifest, name, paths, selected)) grew = true;
+    }
+  }
+}
+
+function select(manifest, paths) {
+  const selected = new Map();
+  const classifications = paths.map((path) => ({ path, ...classify(manifest, path) }));
+  const { exemptHits, globalHits, unknown } = classificationBuckets(classifications);
   if (unknown.length > 0) {
     fail(`no domain owns ${unknown.join(", ")} — add a row to ${MANIFEST} (or an exempt entry with its reason) before scoping can be trusted`);
   }
@@ -150,35 +210,8 @@ function select(manifest, paths) {
     for (const domain of manifest.domains) selected.set(domain.name, `the verification surface moved (${globalHits[0].path})`);
     return { selected, exemptHits, globalHits };
   }
-  const add = (name, because) => {
-    if (!selected.has(name)) selected.set(name, because);
-  };
-  for (const hit of classifications) {
-    if (hit.kind === "domain") add(hit.domain.name, `touched ${hit.path}`);
-  }
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const name of [...selected.keys()]) {
-      const domain = manifest.domains.find((d) => d.name === name);
-      for (const contract of domain.contracts || []) {
-        if (!paths.some((path) => matches(contract.path, path))) continue;
-        for (const consumer of contract.consumers || []) {
-          if (selected.has(consumer)) continue;
-          add(consumer, `consumer of ${name} — contract ${contract.path} moved`);
-          grew = true;
-        }
-      }
-      for (const input of domain.renderInputs || []) {
-        if (!paths.some((path) => matches(input.path, path))) continue;
-        for (const consumer of input.rerun || ["host"]) {
-          if (selected.has(consumer)) continue;
-          add(consumer, `ships ${name} — rendered source ${input.path} moved`);
-          grew = true;
-        }
-      }
-    }
-  }
+  domainHitsAdd(selected, classifications);
+  consumerClosure(manifest, selected, paths);
   return { selected, exemptHits, globalHits };
 }
 
@@ -438,50 +471,60 @@ function canaryRefusalExit(plan, result) {
   return 3;
 }
 
-async function execute(root, opts, result, logBase) {
-  const passed = [];
-  const failed = [];
-  const notRun = [];
-  let contractOk = null;
-  const runOne = async (name, entry, requires, index) => {
-    const absent = [];
-    const stale = [];
-    for (const need of requires || []) {
-      const st = requiresState(root, need);
-      if (st.state === "absent") absent.push(need);
-      else if (st.state === "stale") stale.push({ need, served: st.served, current: st.current });
-    }
-    if (stale.length > 0) {
-      const why = stale
-        .map(
-          (s) =>
-            `${s.need.path} is served by ${s.need.servedBy} but the baked tree is stale — baked lockfile ${s.served}, current ${s.current} — the served tree is rebuilt by the image, never provisioned into the shared tree; relaunch the launcher (bin/afk.sh) to rebuild the image once`,
-        )
-        .join("; ");
-      process.stdout.write(`   FAIL ${name} — ${why}\n`);
-      return "fail";
-    }
-    if (absent.length > 0) {
-      const why = absent.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
-      notRun.push(name);
-      process.stdout.write(`   ${opts.strict ? "FAIL" : "SKIP"} ${name} — ${why}\n`);
-      return "skip";
-    }
-    const ran = await runCommand(root, name, entry, index, logBase);
-    if (ran.exceeded) {
-      process.stdout.write(`   FAIL ${name} — exceeded ${ran.exceeded.timeoutSecs}s — ${entry.command}\n`);
-      process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
-      return "fail";
-    }
-    const verdict = verdictOf(root, ran.logPath, entry);
-    if (ran.status === 0 && (verdict === null || verdict === 0)) {
-      process.stdout.write(`   PASS ${name} — ${entry.command}\n`);
-      return "pass";
-    }
-    process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
+function requiresOutcome(root, requires) {
+  const absent = [];
+  const stale = [];
+  for (const need of requires || []) {
+    const st = requiresState(root, need);
+    if (st.state === "absent") absent.push(need);
+    else if (st.state === "stale") stale.push({ need, served: st.served, current: st.current });
+  }
+  return { absent, stale };
+}
+
+function staleRequiresWhy(stale) {
+  return stale
+    .map(
+      (s) =>
+        `${s.need.path} is served by ${s.need.servedBy} but the baked tree is stale — baked lockfile ${s.served}, current ${s.current} — the served tree is rebuilt by the image, never provisioned into the shared tree; relaunch the launcher (bin/afk.sh) to rebuild the image once`,
+    )
+    .join("; ");
+}
+
+function runRequiresGate(root, name, requires, opts, notRun) {
+  const { absent, stale } = requiresOutcome(root, requires);
+  if (stale.length > 0) {
+    process.stdout.write(`   FAIL ${name} — ${staleRequiresWhy(stale)}\n`);
+    return "fail";
+  }
+  if (absent.length > 0) {
+    const why = absent.map((need) => `${need.path} is missing (${need.hint})`).join("; ");
+    notRun.push(name);
+    process.stdout.write(`   ${opts.strict ? "FAIL" : "SKIP"} ${name} — ${why}\n`);
+    return "skip";
+  }
+  return null;
+}
+
+function runVerdictOutcome(root, name, entry, logBase, ran) {
+  if (ran.exceeded) {
+    process.stdout.write(`   FAIL ${name} — exceeded ${ran.exceeded.timeoutSecs}s — ${entry.command}\n`);
     process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
     return "fail";
-  };
+  }
+  const verdict = verdictOf(root, ran.logPath, entry);
+  if (ran.status === 0 && (verdict === null || verdict === 0)) {
+    process.stdout.write(`   PASS ${name} — ${entry.command}\n`);
+    return "pass";
+  }
+  process.stdout.write(`   FAIL ${name} — ${entry.command} exited ${ran.status}${verdict === null ? "" : ` (verdict ${verdict})`}\n`);
+  process.stdout.write(`   log  ${publishLog(root, ran.logPath)}\n`);
+  return "fail";
+}
+
+async function runSelectedSuites(result, runOne) {
+  const passed = [];
+  const failed = [];
   for (const entry of result.selected) {
     for (let index = 0; index < entry.domain.suite.length; index++) {
       const outcome = await runOne(entry.domain.name, entry.domain.suite[index], entry.domain.requires, index);
@@ -489,13 +532,28 @@ async function execute(root, opts, result, logBase) {
       if (outcome === "fail") failed.push(entry.domain.name);
     }
   }
-  contractOk = await runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
-  process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${result.contract.paths.length} cross-domain pins\n`);
-  process.stdout.write(`   ${passed.length} domain suites passed, ${failed.length} failed, ${notRun.length} could not run\n`);
-  if (failed.length > 0 || contractOk !== "pass") return 1;
+  return { passed, failed };
+}
+
+function executionExitCode(opts, tally, contractOk, notRun) {
+  if (tally.failed.length > 0 || contractOk !== "pass") return 1;
   if (opts.strict && notRun.length > 0) return 1;
-  if (passed.length === 0 && contractOk !== "pass") return 3;
+  if (tally.passed.length === 0 && contractOk !== "pass") return 3;
   return 0;
+}
+
+async function execute(root, opts, result, logBase) {
+  const notRun = [];
+  const runOne = async (name, entry, requires, index) => {
+    const gated = runRequiresGate(root, name, requires, opts, notRun);
+    if (gated) return gated;
+    return runVerdictOutcome(root, name, entry, logBase, await runCommand(root, name, entry, index, logBase));
+  };
+  const tally = await runSelectedSuites(result, runOne);
+  const contractOk = await runOne("contract", { command: result.contract.command, tap: true, bite: false }, [], 0);
+  process.stdout.write(`   contract group: ${contractOk === "pass" ? "PASS" : "FAIL"} — ${result.contract.paths.length} cross-domain pins\n`);
+  process.stdout.write(`   ${tally.passed.length} domain suites passed, ${tally.failed.length} failed, ${notRun.length} could not run\n`);
+  return executionExitCode(opts, tally, contractOk, notRun);
 }
 
 async function main() {
