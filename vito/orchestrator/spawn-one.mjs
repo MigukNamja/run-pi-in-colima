@@ -30,37 +30,47 @@ export const RUN_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
 export class SpawnArgsError extends Error {}
 
+const FLAG_FIELDS = {
+  "--run-id": "runId",
+  "--model": "model",
+  "--image": "image",
+  "--base": "base",
+  "--attachment": "attachment",
+};
+
+function flagValue(argv, i, flag) {
+  const value = argv[i];
+  if (!value) throw new SpawnArgsError(`${flag} needs a value`);
+  return value;
+}
+
+function runIdRefusal(runId) {
+  if (runId !== undefined && !RUN_ID_PATTERN.test(runId)) {
+    return `--run-id '${runId}' is not container-name safe (allowed: letters, digits, '_', '.', '-', starting alphanumeric)`;
+  }
+  return null;
+}
+
 export function parseSpawnArgs(argv, defaults = {}) {
   const positional = [];
   const attachments = [];
-  let close = false;
-  let model = defaults.model;
-  let image = defaults.image;
-  let useProxy = defaults.useProxy ?? true;
-  let runId = defaults.runId;
-  let base = defaults.base;
+  const state = {
+    close: false,
+    model: defaults.model,
+    image: defaults.image,
+    useProxy: defaults.useProxy ?? true,
+    runId: defaults.runId,
+    base: defaults.base,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--close") {
-      close = true;
-    } else if (arg === "--run-id") {
-      runId = argv[++i];
-      if (!runId) throw new SpawnArgsError("--run-id needs a value");
-    } else if (arg === "--model") {
-      model = argv[++i];
-      if (!model) throw new SpawnArgsError("--model needs a value");
-    } else if (arg === "--image") {
-      image = argv[++i];
-      if (!image) throw new SpawnArgsError("--image needs a value");
-    } else if (arg === "--base") {
-      base = argv[++i];
-      if (!base) throw new SpawnArgsError("--base needs a value");
-    } else if (arg === "--attachment") {
-      const path = argv[++i];
-      if (!path) throw new SpawnArgsError("--attachment needs a value");
-      attachments.push(path);
-    } else if (arg === "--no-proxy") {
-      useProxy = false;
+    if (arg === "--close") state.close = true;
+    else if (arg === "--no-proxy") state.useProxy = false;
+    else if (arg in FLAG_FIELDS) {
+      i += 1;
+      const value = flagValue(argv, i, arg);
+      if (arg === "--attachment") attachments.push(value);
+      else state[FLAG_FIELDS[arg]] = value;
     } else if (arg.startsWith("--")) {
       throw new SpawnArgsError(`unknown flag '${arg}' — ${USAGE}`);
     } else {
@@ -69,12 +79,9 @@ export function parseSpawnArgs(argv, defaults = {}) {
   }
   const task = positional.join(" ").trim();
   if (!task) throw new SpawnArgsError(USAGE);
-  if (runId !== undefined && !RUN_ID_PATTERN.test(runId)) {
-    throw new SpawnArgsError(
-      `--run-id '${runId}' is not container-name safe (allowed: letters, digits, '_', '.', '-', starting alphanumeric)`,
-    );
-  }
-  return { task, close, model, image, useProxy, runId, base, attachments };
+  const refusal = runIdRefusal(state.runId);
+  if (refusal) throw new SpawnArgsError(refusal);
+  return { task, close: state.close, model: state.model, image: state.image, useProxy: state.useProxy, runId: state.runId, base: state.base, attachments };
 }
 
 export function makeAbort() {
