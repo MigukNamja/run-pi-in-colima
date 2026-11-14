@@ -62,6 +62,25 @@ function run(outDir, cmd, { status = 0 } = {}) {
   return r;
 }
 
+function parseLcovRecord(rec) {
+  const rel = rec.match(/^SF:(.+)$/m)[1];
+  const da = [...rec.matchAll(/^DA:(\d+),(\d+)$/gm)];
+  return {
+    rel,
+    da,
+    lf: Number(rec.match(/^LF:(\d+)$/m)[1]),
+    lh: Number(rec.match(/^LH:(\d+)$/m)[1]),
+    hitLines: da.filter((m) => m[2] === "1").map((m) => Number(m[1])),
+  };
+}
+
+function lineSet(out, rel) {
+  return new Set(
+    readFileSync(join(out, "lines", `${rel.replaceAll("/", "_")}.lines`), "utf8")
+      .split("\n").filter(Boolean).map(Number),
+  );
+}
+
 test("#194 the tracer measures sourcing a bin/lib module end-to-end", NO_TRACER, () => {
   const out = mkdtempSync(join(tmpdir(), "bashcov-"));
   try {
@@ -102,27 +121,22 @@ test("#512 the tracer writes an lcov artifact: repo-relative SF, per-candidate D
       const row = table.find((l) => l.startsWith(rel));
       return Number(row.trim().split(/\s+/)[1].split("/")[1]);
     };
+    const parsedRecords = records.map(parseLcovRecord);
+    const executedByRel = new Map(
+      parsedRecords.filter((p) => p.hitLines.length > 0).map((p) => [p.rel, lineSet(out, p.rel)]),
+    );
     let sawZeroHitRecord = false;
-    for (const rec of records) {
-      const rel = rec.match(/^SF:(.+)$/m)[1];
-      const da = [...rec.matchAll(/^DA:(\d+),(\d+)$/gm)];
-      const lf = Number(rec.match(/^LF:(\d+)$/m)[1]);
-      const lh = Number(rec.match(/^LH:(\d+)$/m)[1]);
-      assert.ok(da.length > 0, `${rel}: a record with candidates carries DA lines`);
-      assert.equal(lf, da.length, `${rel}: LF must equal the DA line count`);
-      assert.equal(lf, tableTotal(rel), `${rel}: LF must equal the table's total (one candidate model)`);
-      assert.ok(da.every((m) => Number(m[1]) >= 1), `${rel}: DA lines are physical line numbers`);
-      const hitLines = da.filter((m) => m[2] === "1").map((m) => Number(m[1]));
-      assert.equal(lh, hitLines.length, `${rel}: LH must equal the hit count`);
-      if (hitLines.length === 0) sawZeroHitRecord = true;
+    parsedRecords.forEach((p) => {
+      assert.ok(p.da.length > 0, `${p.rel}: a record with candidates carries DA lines`);
+      assert.equal(p.lf, p.da.length, `${p.rel}: LF must equal the DA line count`);
+      assert.equal(p.lf, tableTotal(p.rel), `${p.rel}: LF must equal the table's total (one candidate model)`);
+      assert.ok(p.da.every((m) => Number(m[1]) >= 1), `${p.rel}: DA lines are physical line numbers`);
+      assert.equal(p.lh, p.hitLines.length, `${p.rel}: LH must equal the hit count`);
+      if (p.hitLines.length === 0) sawZeroHitRecord = true;
       else {
-        const executed = new Set(
-          readFileSync(join(out, "lines", `${rel.replaceAll("/", "_")}.lines`), "utf8")
-            .split("\n").filter(Boolean).map(Number),
-        );
-        assert.ok(hitLines.every((n) => executed.has(n)), `${rel}: a hit DA line must be an executed line`);
+        assert.ok(p.hitLines.every((n) => executedByRel.get(p.rel).has(n)), `${p.rel}: a hit DA line must be an executed line`);
       }
-    }
+    });
     assert.ok(records.some((r) => r.includes("SF:bin/lib/sentences.sh")), "the sourced module has a record");
     assert.ok(sawZeroHitRecord, "at least one measured bin/ file is unhit in this run — its 0% must be measured (all DA:0), not absent");
     const sentencesRec = records.find((r) => r.includes("SF:bin/lib/sentences.sh"));

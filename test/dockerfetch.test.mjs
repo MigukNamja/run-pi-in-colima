@@ -231,43 +231,36 @@ function hasRealSha256sum() {
 
 const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 
-function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = "v8.30.1" } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "dockerfetch-"));
-  const stage = join(dir, "stage");
-  const payloads = join(dir, "payloads");
-  const stubBin = join(dir, "stub");
-  mkdirSync(stage, { recursive: true });
-  mkdirSync(payloads, { recursive: true });
-  mkdirSync(stubBin, { recursive: true });
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+function writeStubs(stubBin) {
+  const stubs = [
+    ["curl", STUB_CURL],
+    ["sleep", "#!/bin/sh\nexit 0\n"],
+    ["uname", '#!/bin/sh\nif [ -n "${STUB_UNAME_ARCH:-}" ]; then printf \'%s\\n\' "$STUB_UNAME_ARCH"; exit 0; fi\nexec /usr/bin/uname "$@"\n'],
+  ];
+  if (!hasRealSha256sum()) stubs.push(["sha256sum", SHA256SUM_SHIM]);
+  stubs.forEach(([name, body]) => {
+    writeFileSync(join(stubBin, name), body);
+    chmodSync(join(stubBin, name), 0o755);
+  });
+}
 
-  writeFileSync(join(stubBin, "curl"), STUB_CURL);
-  writeFileSync(join(stubBin, "sleep"), "#!/bin/sh\nexit 0\n");
-  writeFileSync(join(stubBin, "uname"), '#!/bin/sh\nif [ -n "${STUB_UNAME_ARCH:-}" ]; then printf \'%s\\n\' "$STUB_UNAME_ARCH"; exit 0; fi\nexec /usr/bin/uname "$@"\n');
-  chmodSync(join(stubBin, "curl"), 0o755);
-  chmodSync(join(stubBin, "sleep"), 0o755);
-  chmodSync(join(stubBin, "uname"), 0o755);
+function writeStageHelper(stage) {
   mkdirSync(join(stage, "bin"), { recursive: true });
   writeFileSync(join(stage, "bin", "ghfetch"), extractHelper());
   chmodSync(join(stage, "bin", "ghfetch"), 0o755);
-  if (!hasRealSha256sum()) {
-    writeFileSync(join(stubBin, "sha256sum"), SHA256SUM_SHIM);
-    chmodSync(join(stubBin, "sha256sum"), 0o755);
-  }
+}
 
-  const arch = hostArch();
-  const payload = (inner, file, content) => {
-    const b = join(dir, "tarbuild", inner);
-    mkdirSync(b, { recursive: true });
-    writeFileSync(join(b, file), content);
-    const out = join(payloads, `${inner}.tar.gz`);
-    const r = spawnSync("tar", ["czf", out, "-C", join(dir, "tarbuild"), inner]);
-    assert.equal(r.status, 0, `tar czf ${inner} failed: ${r.stderr}`);
-    return out;
-  };
-  const fdTar = payload(`fd-v10.5.0-${arch}-unknown-linux-musl`, "fd", "#!/bin/sh\necho fd-test-binary\n");
-  const rgTar = payload(`ripgrep-15.2.0-${arch}-unknown-linux-musl`, "rg", "#!/bin/sh\necho rg-test-binary\n");
-  const uvTar = payload(`uv-${arch}-unknown-linux-musl`, "uv", "#!/bin/sh\necho uv-test-binary\n");
+function buildTarball(dir, payloads, inner, file, content) {
+  const b = join(dir, "tarbuild", inner);
+  mkdirSync(b, { recursive: true });
+  writeFileSync(join(b, file), content);
+  const out = join(payloads, `${inner}.tar.gz`);
+  const r = spawnSync("tar", ["czf", out, "-C", join(dir, "tarbuild"), inner]);
+  assert.equal(r.status, 0, `tar czf ${inner} failed: ${r.stderr}`);
+  return out;
+}
+
+function buildGitleaksTarball(dir, payloads, arch, gitleaksVersion) {
   const glDir = join(dir, "tarbuild", "gitleaks-flat");
   mkdirSync(glDir, { recursive: true });
   writeFileSync(join(glDir, "gitleaks"), `#!/bin/sh\nprintf '%s\\n' '${gitleaksVersion}'\n`);
@@ -275,31 +268,29 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = 
   const glTar = join(payloads, glAsset);
   const glTarR = spawnSync("tar", ["czf", glTar, "-C", glDir, "gitleaks"]);
   assert.equal(glTarR.status, 0, `tar czf ${glAsset} failed: ${glTarR.stderr}`);
+  return { glAsset, glTar };
+}
 
+function writeShaFiles(payloads, arch, { rgSha, uvSha, rgTar, uvTar }) {
   const rgShaName = `ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz.sha256`;
   const uvShaName = `uv-${arch}-unknown-linux-musl.tar.gz.sha256`;
-  const rgShaFile = join(payloads, rgShaName);
-  const uvShaFile = join(payloads, uvShaName);
   const zero = "0".repeat(64);
-  writeFileSync(rgShaFile, `${rgSha === "honest" ? sha256(rgTar) : zero}  ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz\n`);
-  writeFileSync(uvShaFile, `${uvSha === "honest" ? sha256(uvTar) : zero}  uv-${arch}-unknown-linux-musl.tar.gz\n`);
+  writeFileSync(join(payloads, rgShaName), `${rgSha === "honest" ? sha256(rgTar) : zero}  ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz\n`);
+  writeFileSync(join(payloads, uvShaName), `${uvSha === "honest" ? sha256(uvTar) : zero}  uv-${arch}-unknown-linux-musl.tar.gz\n`);
+  return { rgShaFile: join(payloads, rgShaName), uvShaFile: join(payloads, uvShaName) };
+}
 
+function registerAssets(payloads, specs) {
   const assets = [];
-  let id = 100;
-  const addAsset = (name, file) => {
-    id += 1;
+  specs.forEach(([name, file]) => {
+    const id = 101 + assets.length;
     assets.push({ name, id });
     cpSync(file, join(payloads, `asset-${id}`));
-  };
-  addAsset(`fd-v10.5.0-${arch}-unknown-linux-musl.tar.gz`, fdTar);
-  addAsset(`ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz`, rgTar);
-  addAsset(rgShaName, rgShaFile);
-  addAsset(`uv-${arch}-unknown-linux-musl.tar.gz`, uvTar);
-  addAsset(uvShaName, uvShaFile);
-  addAsset(glAsset, glTar);
-  writeFileSync(join(dir, "release.json"), JSON.stringify({ assets }));
+  });
+  return assets;
+}
 
-  const log = join(dir, "curl.log");
+function fixtureRunner(dir, stubBin, payloads, log) {
   const run = (frag, env = {}) => {
     writeFileSync(log, "");
     const fragPath = join(dir, "step.sh");
@@ -335,6 +326,41 @@ function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = 
       },
     });
   };
+  return { run, runHelper };
+}
+
+function makeFixture(t, { rgSha = "honest", uvSha = "honest", gitleaksVersion = "v8.30.1" } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dockerfetch-"));
+  const stage = join(dir, "stage");
+  const payloads = join(dir, "payloads");
+  const stubBin = join(dir, "stub");
+  mkdirSync(stage, { recursive: true });
+  mkdirSync(payloads, { recursive: true });
+  mkdirSync(stubBin, { recursive: true });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  writeStubs(stubBin);
+  writeStageHelper(stage);
+
+  const arch = hostArch();
+  const fdTar = buildTarball(dir, payloads, `fd-v10.5.0-${arch}-unknown-linux-musl`, "fd", "#!/bin/sh\necho fd-test-binary\n");
+  const rgTar = buildTarball(dir, payloads, `ripgrep-15.2.0-${arch}-unknown-linux-musl`, "rg", "#!/bin/sh\necho rg-test-binary\n");
+  const uvTar = buildTarball(dir, payloads, `uv-${arch}-unknown-linux-musl`, "uv", "#!/bin/sh\necho uv-test-binary\n");
+  const { glAsset, glTar } = buildGitleaksTarball(dir, payloads, arch, gitleaksVersion);
+  const { rgShaFile, uvShaFile } = writeShaFiles(payloads, arch, { rgSha, uvSha, rgTar, uvTar });
+
+  const assets = registerAssets(payloads, [
+    [`fd-v10.5.0-${arch}-unknown-linux-musl.tar.gz`, fdTar],
+    [`ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz`, rgTar],
+    [`ripgrep-15.2.0-${arch}-unknown-linux-musl.tar.gz.sha256`, rgShaFile],
+    [`uv-${arch}-unknown-linux-musl.tar.gz`, uvTar],
+    [`uv-${arch}-unknown-linux-musl.tar.gz.sha256`, uvShaFile],
+    [glAsset, glTar],
+  ]);
+  writeFileSync(join(dir, "release.json"), JSON.stringify({ assets }));
+
+  const log = join(dir, "curl.log");
+  const { run, runHelper } = fixtureRunner(dir, stubBin, payloads, log);
   return { dir, stage, payloads, stubBin, bin: join(stage, "bin"), log, arch, tarballs: { fd: fdTar, rg: rgTar, uv: uvTar, gitleaks: glTar }, run, runHelper };
 }
 

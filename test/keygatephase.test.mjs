@@ -15,6 +15,33 @@ const HOST = {
   },
 };
 
+const SANDBOX_FILES = {
+  env: [".env", (v) => v],
+  example: [".env.example", (v) => v],
+  tuiRef: ["tui.mts", (v) => `const MODEL_REF = "${v}";\n`],
+  baseline: ["models.json", (v) => JSON.stringify(v, null, 2) + "\n"],
+};
+
+function writeSandboxFiles(dir, opts) {
+  Object.entries(SANDBOX_FILES).forEach(([opt, [name, render]]) => {
+    if (opts[opt] !== null) writeFileSync(join(dir, ".sandcastle", name), render(opts[opt]));
+  });
+}
+
+function writeSecretsStore(home, store) {
+  const storeDir = join(home, ".sandcastle-secrets");
+  mkdirSync(storeDir, { recursive: true });
+  writeFileSync(join(storeDir, "providers.json"), JSON.stringify(store.providers ?? { version: 1, providers: { greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY" } } }, null, 2) + "\n");
+  if (store.keys !== null) {
+    writeFileSync(join(storeDir, "provider-keys.env"), store.keys ?? "GREENPT_API_KEY=real-key-material-1\n");
+    chmodSync(join(storeDir, "provider-keys.env"), 0o600);
+  }
+  if (store.forwards !== null) {
+    writeFileSync(join(storeDir, "forwards.env"), store.forwards ?? "GH_TOKEN=real-token-1\n");
+    chmodSync(join(storeDir, "forwards.env"), 0o600);
+  }
+}
+
 function fixtureRepo({ host = HOST, env = null, example = null, tuiRef = null, baseline = null, store = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "keygate-"));
   const home = join(dir, "pihome");
@@ -23,23 +50,8 @@ function fixtureRepo({ host = HOST, env = null, example = null, tuiRef = null, b
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   copyFileSync(resolve(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
   copyFileSync(resolve(ROOT, ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
-  if (env !== null) writeFileSync(join(dir, ".sandcastle", ".env"), env);
-  if (example !== null) writeFileSync(join(dir, ".sandcastle", ".env.example"), example);
-  if (tuiRef !== null) writeFileSync(join(dir, ".sandcastle", "tui.mts"), `const MODEL_REF = "${tuiRef}";\n`);
-  if (baseline !== null) writeFileSync(join(dir, ".sandcastle", "models.json"), JSON.stringify(baseline, null, 2) + "\n");
-  if (store !== null) {
-    const storeDir = join(home, ".sandcastle-secrets");
-    mkdirSync(storeDir, { recursive: true });
-    writeFileSync(join(storeDir, "providers.json"), JSON.stringify(store.providers ?? { version: 1, providers: { greenpt: { upstream: "https://api.greenpt.invalid/v1", port: 8081, apiKeyEnv: "GREENPT_API_KEY" } } }, null, 2) + "\n");
-    if (store.keys !== null) {
-      writeFileSync(join(storeDir, "provider-keys.env"), store.keys ?? "GREENPT_API_KEY=real-key-material-1\n");
-      chmodSync(join(storeDir, "provider-keys.env"), 0o600);
-    }
-    if (store.forwards !== null) {
-      writeFileSync(join(storeDir, "forwards.env"), store.forwards ?? "GH_TOKEN=real-token-1\n");
-      chmodSync(join(storeDir, "forwards.env"), 0o600);
-    }
-  }
+  writeSandboxFiles(dir, { env, example, tuiRef, baseline });
+  if (store !== null) writeSecretsStore(home, store);
   return dir;
 }
 

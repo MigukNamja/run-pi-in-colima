@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,9 +23,9 @@ function writePackage(name, exports) {
 		join(dir, "package.json"),
 		JSON.stringify({ type: "module", exports: Object.fromEntries(Object.keys(exports).map((key) => [key, `./${key === "." ? "index" : key.slice(2)}.mjs`])) }),
 	);
-	for (const [key, source] of Object.entries(exports)) {
+	Object.entries(exports).forEach(([key, source]) => {
 		writeFileSync(join(dir, `${key === "." ? "index" : key.slice(2)}.mjs`), source);
-	}
+	});
 }
 
 writePackage("@earendil-works/pi-coding-agent", { ".": "export const getAgentDir = () => globalThis.__ADVISOR_AGENT_DIR;\n" });
@@ -752,7 +752,7 @@ test("#616 the reported symptom end to end — /new opens on the saved Executor,
 	assert.deepEqual(next.notifications, [], "no error, no noise");
 });
 
-test.after(() => {
+after(() => {
 	rmSync(box, { recursive: true, force: true });
-	for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+	tempDirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }));
 });

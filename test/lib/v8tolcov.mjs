@@ -23,6 +23,7 @@ if (!V8_DIR || !OUT_DIR || !existsSync(V8_DIR)) usage();
 const MEASURED_EXT = ".mjs";
 const EXCLUDED_SEGMENTS = new Set(["node_modules", "test", "fixtures", "dist", "coverage"]);
 const EXCLUDED_PREFIXES = ["vito/front-end/"];
+const MEASURED_SKIP_DIRS = new Set(["node_modules", "test", "front-end", "coverage"]);
 
 function excludedRel(rel) {
   if (EXCLUDED_PREFIXES.some((p) => rel === p || rel.startsWith(p))) return true;
@@ -31,23 +32,24 @@ function excludedRel(rel) {
   return false;
 }
 
+function walkMeasuredFiles(dir, out) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.startsWith(".")) continue;
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (MEASURED_SKIP_DIRS.has(e.name)) continue;
+      walkMeasuredFiles(p, out);
+    } else if (e.isFile() && e.name.endsWith(MEASURED_EXT)) {
+      out.push(p);
+    }
+  }
+}
+
 function remapCandidates() {
   const out = [];
-  const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.name.startsWith(".")) continue;
-      const p = join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === "node_modules" || e.name === "test" || e.name === "front-end" || e.name === "coverage") continue;
-        walk(p);
-      } else if (e.isFile() && e.name.endsWith(MEASURED_EXT)) {
-        out.push(p);
-      }
-    }
-  };
   for (const top of ["afk-run/src", "credential-proxy/src", "herdr/src", "tui-run/src", "vmguard/src", "vito/orchestrator", "comment-gate/src", "bin/lib"]) {
     const abs = resolve(ROOT, top);
-    if (existsSync(abs)) walk(abs);
+    if (existsSync(abs)) walkMeasuredFiles(abs, out);
   }
   return out;
 }
@@ -56,27 +58,28 @@ const candidates = remapCandidates();
 const byHash = new Map();
 const byBasename = new Map();
 const basenameCollisions = new Set();
-for (const p of candidates) {
-  const rel = relative(ROOT, p).split(sep).join("/");
-  if (excludedRel(rel)) continue;
-  const hash = createHash("sha256").update(readFileSync(p)).digest("hex");
-  if (!byHash.has(hash)) byHash.set(hash, rel);
-  const base = basename(p);
-  if (byBasename.has(base)) basenameCollisions.add(base);
-  else byBasename.set(base, rel);
+candidates
+  .map((p) => ({ p, rel: relative(ROOT, p).split(sep).join("/") }))
+  .filter(({ rel }) => !excludedRel(rel))
+  .map(({ p, rel }) => ({ p, rel, hash: createHash("sha256").update(readFileSync(p)).digest("hex") }))
+  .forEach(({ p, rel, hash }) => {
+    if (!byHash.has(hash)) byHash.set(hash, rel);
+    const base = basename(p);
+    if (byBasename.has(base)) basenameCollisions.add(base);
+    else byBasename.set(base, rel);
+  });
+
+function remapTracked(absPath) {
+  const rel = relative(ROOT, absPath).split(sep).join("/");
+  if (excludedRel(rel)) return null;
+  if (!rel.startsWith(".sandcastle/")) return { rel, twin: false };
+  const base = basename(absPath);
+  const twin = byBasename.get(base);
+  if (twin && !basenameCollisions.has(base)) return { rel: twin, twin: true };
+  return null;
 }
 
-function remap(absPath) {
-  if (absPath.startsWith(ROOT + sep)) {
-    const rel = relative(ROOT, absPath).split(sep).join("/");
-    if (excludedRel(rel)) return null;
-    if (rel.startsWith(".sandcastle/")) {
-      const twin = byBasename.get(basename(absPath));
-      if (twin && !basenameCollisions.has(basename(absPath))) return { rel: twin, twin: true };
-      return null;
-    }
-    return { rel, twin: false };
-  }
+function remapExternal(absPath) {
   let hash = null;
   try {
     if (statSync(absPath).isFile()) hash = createHash("sha256").update(readFileSync(absPath)).digest("hex");
@@ -87,6 +90,11 @@ function remap(absPath) {
   const base = basename(absPath);
   if (base.endsWith(MEASURED_EXT) && byBasename.has(base) && !basenameCollisions.has(base)) return { rel: byBasename.get(base), twin: true };
   return null;
+}
+
+function remap(absPath) {
+  if (absPath.startsWith(ROOT + sep)) return remapTracked(absPath);
+  return remapExternal(absPath);
 }
 
 function lineStarts(text) {
@@ -106,13 +114,26 @@ function lineOf(starts, offset) {
   return lo + 1;
 }
 
-function lineHits(text, ranges) {
-  const starts = lineStarts(text);
+function markSegmentLines(starts, hit, found, segStart, segEnd, count) {
+  const l1 = lineOf(starts, segStart);
+  const l2 = lineOf(starts, segEnd - 1);
+  for (let l = l1; l <= l2; l++) {
+    found[l] = true;
+    if (count > 0) hit[l] = true;
+  }
+}
+
+function consumeStack(valid, idx, stack, segStart) {
+  while (idx < valid.length && valid[idx].s <= segStart) {
+    stack.push(valid[idx]);
+    idx++;
+  }
+  while (stack.length && stack[stack.length - 1].e <= segStart) stack.pop();
+  return idx;
+}
+
+function segmentHits(starts, valid) {
   const total = starts.length;
-  const valid = ranges
-    .filter((r) => r.endOffset > r.startOffset)
-    .map((r) => ({ s: r.startOffset, e: r.endOffset, c: r.count }))
-    .sort((a, b) => a.s - b.s || b.e - a.e);
   const hit = new Array(total + 1).fill(false);
   const found = new Array(total + 1).fill(false);
   let idx = 0;
@@ -121,72 +142,100 @@ function lineHits(text, ranges) {
   for (let bi = 0; bi < bounds.length - 1; bi++) {
     const segStart = bounds[bi];
     const segEnd = bounds[bi + 1];
-    while (idx < valid.length && valid[idx].s <= segStart) {
-      stack.push(valid[idx]);
-      idx++;
-    }
-    while (stack.length && stack[stack.length - 1].e <= segStart) stack.pop();
+    idx = consumeStack(valid, idx, stack, segStart);
     if (!stack.length) continue;
     const inner = stack.reduce((a, b) => (b.s >= a.s ? b : a));
     if (inner.e < segEnd) continue;
-    const l1 = lineOf(starts, segStart);
-    const l2 = lineOf(starts, segEnd - 1);
-    for (let l = l1; l <= l2; l++) {
-      found[l] = true;
-      if (inner.c > 0) hit[l] = true;
-    }
+    markSegmentLines(starts, hit, found, segStart, segEnd, inner.c);
   }
-  return { hit, found, total };
+  return { hit, found };
+}
+
+function lineHits(text, ranges) {
+  const starts = lineStarts(text);
+  const valid = ranges
+    .filter((r) => r.endOffset > r.startOffset)
+    .map((r) => ({ s: r.startOffset, e: r.endOffset, c: r.count }))
+    .sort((a, b) => a.s - b.s || b.e - a.e);
+  const { hit, found } = segmentHits(starts, valid);
+  return { hit, found, total: starts.length };
+}
+
+function entryAbs(entry) {
+  if (!entry.url || !entry.url.startsWith("file://")) return null;
+  try {
+    return fileURLToPath(entry.url);
+  } catch {
+    return null;
+  }
+}
+
+function unattributed(abs) {
+  const segs = abs.split(sep);
+  return !segs.some((s) => EXCLUDED_SEGMENTS.has(s)) && !abs.includes(`${sep}node_modules${sep}`);
+}
+
+let dropped = 0;
+
+function entryWork(payload) {
+  return (payload.result || [])
+    .map((entry) => ({ abs: entryAbs(entry), entry }))
+    .filter(({ abs }) => abs !== null && abs.endsWith(MEASURED_EXT))
+    .map(({ abs, entry }) => {
+      const mapped = remap(abs);
+      if (mapped) return { rel: mapped.rel, ranges: entry.functions.flatMap((fn) => fn.ranges || []) };
+      if (unattributed(abs)) dropped++;
+      return null;
+    })
+    .filter(Boolean);
+}
+
+const payloads = readdirSync(V8_DIR)
+  .filter((n) => n.endsWith(".json"))
+  .sort()
+  .map((f) => {
+    try {
+      return JSON.parse(readFileSync(join(V8_DIR, f), "utf8"));
+    } catch {
+      return null;
+    }
+  });
+const pending = payloads.filter(Boolean).flatMap(entryWork);
+
+function sourceText(rel) {
+  try {
+    return readFileSync(resolve(ROOT, rel), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+const texts = new Map([...new Set(pending.map((w) => w.rel))].map((rel) => [rel, sourceText(rel)]));
+
+function mergeHits(rec, hit, found, total) {
+  if (!rec.hit) {
+    rec.hit = hit;
+    rec.found = found;
+    rec.total = total;
+    return;
+  }
+  for (let l = 1; l <= total && l < hit.length; l++) {
+    if (hit[l]) rec.hit[l] = true;
+    if (found[l]) rec.found[l] = true;
+  }
 }
 
 const files = new Map();
-let dropped = 0;
-
-for (const f of readdirSync(V8_DIR).filter((n) => n.endsWith(".json")).sort()) {
-  let payload;
-  try {
-    payload = JSON.parse(readFileSync(join(V8_DIR, f), "utf8"));
-  } catch {
+for (const { rel, ranges } of pending) {
+  const text = texts.get(rel);
+  if (text === null) {
+    dropped++;
     continue;
   }
-  for (const entry of payload.result || []) {
-    if (!entry.url || !entry.url.startsWith("file://")) continue;
-    let abs;
-    try {
-      abs = fileURLToPath(entry.url);
-    } catch {
-      continue;
-    }
-    if (!abs.endsWith(MEASURED_EXT)) continue;
-    const mapped = remap(abs);
-    if (!mapped) {
-      const segs = abs.split(sep);
-      if (!segs.some((s) => EXCLUDED_SEGMENTS.has(s)) && !abs.includes(`${sep}node_modules${sep}`)) dropped++;
-      continue;
-    }
-    const sourcePath = resolve(ROOT, mapped.rel);
-    let text;
-    try {
-      text = readFileSync(sourcePath, "utf8");
-    } catch {
-      dropped++;
-      continue;
-    }
-    const key = mapped.rel;
-    if (!files.has(key)) files.set(key, { text, hit: null, found: null });
-    const rec = files.get(key);
-    const { hit, found, total } = lineHits(text, entry.functions.flatMap((fn) => fn.ranges || []));
-    if (!rec.hit) {
-      rec.hit = hit;
-      rec.found = found;
-      rec.total = total;
-    } else {
-      for (let l = 1; l <= total && l < hit.length; l++) {
-        if (hit[l]) rec.hit[l] = true;
-        if (found[l]) rec.found[l] = true;
-      }
-    }
-  }
+  if (!files.has(rel)) files.set(rel, { text, hit: null, found: null });
+  const rec = files.get(rel);
+  const { hit, found, total } = lineHits(text, ranges);
+  mergeHits(rec, hit, found, total);
 }
 
 const rels = [...files.keys()].sort();

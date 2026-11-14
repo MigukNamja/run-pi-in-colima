@@ -73,7 +73,7 @@ function tree(platforms, { withEsbuild = true, integrity = "sha512-fixture" } = 
       },
     }),
   );
-  for (const p of platforms) withBinary(nm, p);
+  platforms.forEach((p) => withBinary(nm, p));
   return { dir, nm, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -105,7 +105,7 @@ function sandbox({ platforms, withEsbuild = true, dockerArch = "aarch64", curlBo
         "exit 0",
       ].join("\n"),
   );
-  for (const s of ["docker", "curl"]) chmodSync(join(stub, s), 0o755);
+  ["docker", "curl"].forEach((s) => chmodSync(join(stub, s), 0o755));
   return {
     ...t,
     curlLog: join(t.dir, "curl.log"),

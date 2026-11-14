@@ -41,18 +41,19 @@ test("#552: the dropped packages are gone from every copy of the list, not just 
     resolve(ROOT, "README.md"),
     resolve(ROOT, ".sandcastle", ".pi", "agent", "settings.json"),
   ];
-  for (const name of dropped) {
+  const copyTexts = new Map(copies.map((file) => [file, readFileSync(file, "utf8")]));
+  dropped.forEach((name) => {
     assert.ok(!arrayMatch[0].includes(name), `bin/init-repo.sh: the dropped package must not rejoin NPM_EXTENSIONS — re-run the census first (docs/architecture/scaffold-payload.md)`);
-    for (const file of copies) {
+    copies.forEach((file) => {
       if (file.endsWith("README.md")) {
-        const list = /npm pi-packages \(([^)]*)\)/s.exec(readFileSync(file, "utf8"));
+        const list = /npm pi-packages \(([^)]*)\)/s.exec(copyTexts.get(file));
         assert.ok(list, "README.md must carry the npm pi-packages list");
         assert.ok(!list[1].includes(name), `README.md: the dropped package must not rejoin the npm pi-packages list — re-run the census first (docs/architecture/scaffold-payload.md)`);
-        continue;
+        return;
       }
-      assert.ok(!readFileSync(file, "utf8").includes(name), `${file}: the dropped package must not reappear in a list copy — re-run the census first (docs/architecture/scaffold-payload.md)`);
-    }
-  }
+      assert.ok(!copyTexts.get(file).includes(name), `${file}: the dropped package must not reappear in a list copy — re-run the census first (docs/architecture/scaffold-payload.md)`);
+    });
+  });
 });
 
 test("#552: the census keeps its reconciliation anchors — the numbers must move together with the list", () => {

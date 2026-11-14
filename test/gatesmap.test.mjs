@@ -206,10 +206,11 @@ test("every gate row's floor cell uses the floor vocabulary — hook, human act,
 
 test("a hook floor is backed by an invocation a .githooks/ file actually makes — dropping the step from GATE_STEPS fails the row that still claims hook", () => {
   const hookText = hookFileTexts().map(([, text]) => text).join("\n");
-  for (const cells of gateRows()) {
+  const hookSteps = gateStepListFromHooks();
+  gateRows().forEach((cells) => {
     const step = cells[0].replaceAll("`", "");
-    if (!floorTokens(cells).includes("hook")) continue;
-    if (gateStepListFromHooks().has(step)) {
+    if (!floorTokens(cells).includes("hook")) return;
+    if (hookSteps.has(step)) {
       assert.ok(
         cells[3].includes(`verify-local.sh --only ${step}`),
         `the "${step}" row claims a hook floor but its wiring cell never names verify-local.sh --only ${step}`,
@@ -221,7 +222,7 @@ test("a hook floor is backed by an invocation a .githooks/ file actually makes �
         `the "${step}" row claims a hook floor but no .githooks/ file invokes its executor (derived flag arguments: ${flags.join(", ") || "none"}) — the hook no longer runs it, so the floor cell must drop the hook token`,
       );
     }
-  }
+  });
 });
 
 test("a human act floor names npm run verify or verify-local.sh and no hook invokes the step — suite joining GATE_STEPS fails the suite row until its cell says hook", () => {
@@ -241,16 +242,19 @@ test("a human act floor names npm run verify or verify-local.sh and no hook invo
 });
 
 test("a workflow-only floor names at least one tracked workflow", () => {
-  for (const cells of gateRows()) {
-    const step = cells[0].replaceAll("`", "");
-    if (!floorTokens(cells).includes("workflow only")) continue;
+  const workflowRows = gateRows()
+    .map((cells) => [cells[0].replaceAll("`", ""), cells])
+    .filter(([, cells]) => floorTokens(cells).includes("workflow only"));
+  const tracked = trackedCounts(
+    workflowRows.flatMap(([, cells]) => [...cells[3].matchAll(/([a-z0-9-]+\.yml)/g)].map((m) => `.github/workflows/${m[1]}`)),
+  );
+  workflowRows.forEach(([step, cells]) => {
     const workflows = [...new Set([...cells[3].matchAll(/([a-z0-9-]+\.yml)/g)].map((m) => m[1]))];
     assert.ok(workflows.length >= 1, `the "${step}" row claims a workflow-only floor but its wiring cell names no workflow`);
-    const tracked = trackedCounts(workflows.map((w) => `.github/workflows/${w}`));
-    for (const workflow of workflows) {
+    workflows.forEach((workflow) => {
       assert.equal(tracked.get(`.github/workflows/${workflow}`), 1, `the "${step}" row's workflow-only floor names ${workflow}, which is not tracked`);
-    }
-  }
+    });
+  });
 });
 
 function assertHooksAndWorkflowsNamed(text) {

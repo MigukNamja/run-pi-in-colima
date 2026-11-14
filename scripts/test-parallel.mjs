@@ -41,7 +41,7 @@ const A_PREFIXES = ["test/", "credential-proxy/", "comment-gate/"];
 const B_FILES = new Set(["test/afklive.test.mjs", "test/afkrunlog.test.mjs", "test/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];
-for (const g of globs) {
+globs.forEach((g) => {
   const m = g.match(/^(.*)\/\*\.test\.mjs$/);
   if (!m) {
     console.error(`test-parallel: glob ${g} is not a <dir>/*.test.mjs glob`);
@@ -53,12 +53,12 @@ for (const g of globs) {
     console.error(`test-parallel: glob ${g} matches no file under ${dir}`);
     process.exit(1);
   }
-  for (const f of files) {
+  files.forEach((f) => {
     const p = `${dir}${f}`;
     const toA = !B_FILES.has(p) && A_PREFIXES.some((q) => p === q || p.startsWith(q));
     (toA ? shardA : shardB).push(p);
-  }
-}
+  });
+});
 if (shardA.length === 0 || shardB.length === 0) {
   shardA.push(...shardB);
   shardB.length = 0;

@@ -89,16 +89,27 @@ function resolveCmd(name) {
  * Runs a module at an arbitrary path (the shipped copy, not the canonical
  * one) with cwd=dir and a scrubbed tool dir.
  */
+const BORING_TOOLS = ["bash", "sh", "date", "sed", "tail", "head", "cat", "mkdir", "mv", "rm", "find", "mktemp", "sleep", "touch", "uname", "dirname", "grep"];
+
+function linkTool(binDir, t) {
+  const real = resolveCmd(t);
+  if (!real) return;
+  try {
+    symlinkSync(real, join(binDir, t));
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+  }
+}
+
+function linkBoringTools(binDir) {
+  BORING_TOOLS.forEach((t) => linkTool(binDir, t));
+}
+
 function moduleHarnessStandalone(modulePath, dir) {
   const tools = join(dir, "tools-standalone");
   mkdirSync(tools, { recursive: true });
   mkdirSync(join(dir, "home"), { recursive: true });
-  for (const t of ["bash", "sh", "date", "sed", "tail", "head", "cat", "mkdir", "mv", "rm", "find", "mktemp", "sleep", "touch", "uname", "dirname", "grep"]) {
-    const real = resolveCmd(t);
-    if (real) {
-      try { symlinkSync(real, join(tools, t)); } catch (e) { if (e.code !== "EEXIST") throw e; }
-    }
-  }
+  linkBoringTools(tools);
   return {
     run: (script) =>
       spawnSync(BASH, ["-c", `set -euo pipefail\nsource ${JSON.stringify(modulePath)}\n${script}`], {
@@ -143,15 +154,10 @@ function moduleHarness({ stubs = [], env = {} } = {}) {
   mkdirSync(join(dir, "home"), { recursive: true });
   const binDir = join(dir, "tools");
   mkdirSync(binDir, { recursive: true });
-  for (const t of ["bash", "sh", "date", "sed", "tail", "head", "cat", "mkdir", "mv", "rm", "find", "mktemp", "sleep", "touch", "uname", "dirname", "grep"]) {
-    const real = resolveCmd(t);
-    if (real) {
-      try { symlinkSync(real, join(binDir, t)); } catch (e) { if (e.code !== "EEXIST") throw e; }
-    }
-  }
-  for (const [name, body] of stubs) {
+  linkBoringTools(binDir);
+  stubs.forEach(([name, body]) => {
     writeFileSync(join(binDir, name), body, { mode: 0o755 });
-  }
+  });
   copyFileSync(MODULE, join(dir, "bin", "lib", "gitleakspin.sh"));
   const h = {
     dir,
@@ -259,7 +265,7 @@ test("#498 silent-on-failure: offline, HTTP-failure, throttle-body and toolless 
     ["gh authenticated but failing", [["gh", GH_STUB]], { GH_MODE: "fail" }],
     ["gh throttle body", [["gh", GH_STUB]], { GH_MODE: "limited" }],
   ];
-  for (const [label, stubs, env] of modes) {
+  modes.forEach(([label, stubs, env]) => {
     const h = moduleHarness({ stubs, env });
     try {
       const r = h.run("gitleakspin_refresh");
@@ -274,7 +280,7 @@ test("#498 silent-on-failure: offline, HTTP-failure, throttle-body and toolless 
     } finally {
       h.cleanup();
     }
-  }
+  });
 });
 
 test("#498 TTL window: one call on success, one on failure, and no call at all inside the window — GITLEAKS_PIN_TTL_SECONDS honored", () => {
@@ -436,7 +442,7 @@ test("#498 the refresh never changes the caller's exit status, even chained unde
     ["hanging fetch", [["curl", CURL_STUB]], { GL_MODE: "hang", GITLEAKS_PIN_FETCH_TIMEOUT: "1" }],
     ["throttle body", [["curl", CURL_STUB]], { GL_MODE: "limited" }],
   ];
-  for (const [label, stubs, env] of modes) {
+  modes.forEach(([label, stubs, env]) => {
     const h = moduleHarness({ stubs, env });
     try {
       const r = h.run("gitleakspin_refresh && gitleakspin_notice && gitleakspin_report_sync && echo CHAINED-OK");
@@ -445,7 +451,7 @@ test("#498 the refresh never changes the caller's exit status, even chained unde
     } finally {
       h.cleanup();
     }
-  }
+  });
 });
 
 /**
@@ -454,21 +460,23 @@ test("#498 the refresh never changes the caller's exit status, even chained unde
  * this suite's gh/curl stubs on PATH and an npx stub that can dump the child
  * environment and the bytes pushed to the child's stdin.
  */
-function launcherSandbox() {
-  const dir = mkdtempSync(join(tmpdir(), "gitleakspin-launch-"));
-  execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
+const LAUNCHER_MODULES = ["envcheck", "gitleakspin", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"];
+
+function installLauncherModules(dir) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
-  mkdirSync(join(dir, "stub"));
-  for (const m of ["envcheck", "gitleakspin", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"]) {
+  LAUNCHER_MODULES.forEach((m) => {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
-  }
+  });
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkmark.mjs"), join(dir, "bin", "lib", "afkmark.mjs"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
   chmodSync(join(dir, "bin", "afk.sh"), 0o755);
+}
+
+function writeLauncherStubs(dir) {
+  mkdirSync(join(dir, "stub"));
   writeFileSync(join(dir, "stub", "pi"), '#!/usr/bin/env bash\nprintf "%s\\n" "9.9.9"\n', { mode: 0o755 });
   writeFileSync(
     join(dir, "stub", "docker"),
@@ -482,21 +490,26 @@ function launcherSandbox() {
   );
   writeFileSync(join(dir, "stub", "gh"), GH_STUB, { mode: 0o755 });
   writeFileSync(join(dir, "stub", "curl"), CURL_STUB, { mode: 0o755 });
+}
+
+function writeSandboxAssets(dir) {
+  mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
   writeFileSync(join(dir, ".sandcastle", "main.mts"), MAIN_MTS);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile"), DF);
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
-  for (const mod of ["afklock.mjs", "afksync.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
+  ["afklock.mjs", "afksync.mjs", "proxylifecycle.mjs", "forwards.mjs"].forEach((mod) => {
     copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
-  }
+  });
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash-afk"), sha256(DF_AFK + EPI) + "\n");
-  const home = join(dir, "home");
-  mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
+}
+
+function writeSecretsStore(home) {
   const store = join(home, ".sandcastle-secrets");
   mkdirSync(store, { recursive: true });
   writeFileSync(join(store, "providers.json"), JSON.stringify({
@@ -509,6 +522,10 @@ function launcherSandbox() {
   }));
   writeFileSync(join(store, "provider-keys.env"), "GREENPT_API_KEY=sk_valid_key\nKAPITSA_API_KEY=sk_valid_kapitsa_key\nTENSORX_API_KEY=sk_valid_tensorx_key\n", { mode: 0o600 });
   writeFileSync(join(store, "forwards.env"), "GH_TOKEN=ghp_valid_token\nTAILSCALE_AUTHKEY=tskey-auth-sandbox-fixture-value\n", { mode: 0o600 });
+}
+
+function seedPiState(dir, home) {
+  mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access", "package.json"), JSON.stringify({ name: "pi-web-access", version: "9.9.9" }) + "\n");
   const seed = spawnSync(
     "bash",
@@ -522,6 +539,18 @@ function launcherSandbox() {
     { cwd: dir, env: { ...process.env, LIB: resolve(ROOT, "bin", "lib", "imagebuild.sh"), PATH: `${join(dir, "stub")}:${process.env.PATH}`, HOME: home } },
   );
   assert.equal(seed.status, 0, `pi-state seeding failed: ${seed.stderr}`);
+}
+
+function launcherSandbox() {
+  const dir = mkdtempSync(join(tmpdir(), "gitleakspin-launch-"));
+  execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
+  installLauncherModules(dir);
+  writeLauncherStubs(dir);
+  writeSandboxAssets(dir);
+  const home = join(dir, "home");
+  mkdirSync(home, { recursive: true });
+  writeSecretsStore(home);
+  seedPiState(dir, home);
   return dir;
 }
 
@@ -670,6 +699,33 @@ test("#498 stream containment: the notice rides the launcher's stdout only — n
   }
 });
 
+function copyLibTree(tree) {
+  readdirSync(resolve(ROOT, "bin", "lib"), { withFileTypes: true })
+    .filter((f) => !f.isDirectory())
+    .forEach((f) => copyFileSync(resolve(ROOT, "bin", "lib", f.name), join(tree, "lib", f.name)));
+  ["Dockerfile.tpl", "Dockerfile.afk.tpl"].forEach((f) => {
+    copyFileSync(resolve(ROOT, "bin", "lib", "tpl", f), join(tree, "lib", "tpl", f));
+  });
+}
+
+function assertLauncherCallSites(name, src) {
+  assert.ok(src.includes("command -v gitleakspin_notice"), `${name} guards the module's absence`);
+  assert.ok(src.includes("gitleakspin_notice"), `${name} calls the notice`);
+  assert.ok(src.includes("( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &"), `${name} backgrounds the refresh with all fds redirected`);
+  const probeIdx = src.indexOf(name === "bin/afk.sh" ? "AFK preflight: OK" : "TUI preflight: OK");
+  const noticeIdx = src.indexOf("gitleakspin_notice");
+  assert.ok(probeIdx !== -1 && noticeIdx > probeIdx, `${name}: the probe arm must exit before the notice block`);
+}
+
+function assertCacheGitignored(gitignore) {
+  [".gitleaks-release-check", ".gitleaks-release-check.lock", ".gitleaks-release-check.tmp.*"].forEach((line) => {
+    assert.ok(gitignore.split("\n").includes(line), `the tracked .sandcastle/.gitignore ignores ${line}`);
+  });
+  ["bin/lib/afkslice.sh", "bin/lib/interactiveslice.sh"].forEach((gen) => {
+    assert.ok(readFileSync(resolve(ROOT, gen), "utf8").includes("'.gitleaks-release-check'"), `${gen} appends the cache to generated .gitignores`);
+  });
+}
+
 test("#498 the provisioned repo: the module ships byte-identical, the launchers carry the call sites, the installer wires the sync, the cache paths are gitignored", () => {
   const dir = mkdtempSync(join(tmpdir(), "gitleakspin-ship-"));
   try {
@@ -678,13 +734,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
 
     const tree = join(dir, "tree");
     mkdirSync(join(tree, "lib", "tpl"), { recursive: true });
-    for (const f of readdirSync(resolve(ROOT, "bin", "lib"), { withFileTypes: true })) {
-      if (f.isDirectory()) continue;
-      copyFileSync(resolve(ROOT, "bin", "lib", f.name), join(tree, "lib", f.name));
-    }
-    for (const f of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
-      copyFileSync(resolve(ROOT, "bin", "lib", "tpl", f), join(tree, "lib", "tpl", f));
-    }
+    copyLibTree(tree);
 
     const workdir = join(dir, "work");
     mkdirSync(join(workdir, "bin", "lib"), { recursive: true });
@@ -707,14 +757,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
 
     const afkSrc = readFileSync(AFK_SH, "utf8");
     const tuiSrc = readFileSync(TUI_SH, "utf8");
-    for (const [name, src] of [["bin/afk.sh", afkSrc], ["bin/tui.sh", tuiSrc]]) {
-      assert.ok(src.includes("command -v gitleakspin_notice"), `${name} guards the module's absence`);
-      assert.ok(src.includes("gitleakspin_notice"), `${name} calls the notice`);
-      assert.ok(src.includes("( gitleakspin_refresh ) </dev/null >/dev/null 2>&1 &"), `${name} backgrounds the refresh with all fds redirected`);
-      const probeIdx = src.indexOf(name === "bin/afk.sh" ? "AFK preflight: OK" : "TUI preflight: OK");
-      const noticeIdx = src.indexOf("gitleakspin_notice");
-      assert.ok(probeIdx !== -1 && noticeIdx > probeIdx, `${name}: the probe arm must exit before the notice block`);
-    }
+    [["bin/afk.sh", afkSrc], ["bin/tui.sh", tuiSrc]].forEach(([name, src]) => assertLauncherCallSites(name, src));
 
     const instSrc = readFileSync(INSTALLER, "utf8");
     assert.ok(instSrc.includes('source "$SCRIPT_DIR/lib/gitleakspin.sh"'), "the installer sources the module");
@@ -723,12 +766,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     assert.ok(reportIdx !== -1 && dockerIdx !== -1 && reportIdx > dockerIdx, "the installer runs the sync after the docker guards");
 
     const gitignore = readFileSync(resolve(ROOT, ".sandcastle", ".gitignore"), "utf8");
-    for (const line of [".gitleaks-release-check", ".gitleaks-release-check.lock", ".gitleaks-release-check.tmp.*"]) {
-      assert.ok(gitignore.split("\n").includes(line), `the tracked .sandcastle/.gitignore ignores ${line}`);
-    }
-    for (const gen of ["bin/lib/afkslice.sh", "bin/lib/interactiveslice.sh"]) {
-      assert.ok(readFileSync(resolve(ROOT, gen), "utf8").includes("'.gitleaks-release-check'"), `${gen} appends the cache to generated .gitignores`);
-    }
+    assertCacheGitignored(gitignore);
 
     const mapSrc = readFileSync(resolve(ROOT, "test", "libcoveragemap.test.mjs"), "utf8");
     assert.match(mapSrc, /owner: "gitleakspin"/, "the coverage map owns the module");

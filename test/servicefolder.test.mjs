@@ -281,6 +281,48 @@ test("host-only src modules share no module name with a shipped module, and the 
   }
 });
 
+function assertModuleCopy(module, { folderByModule, counts, buffers, renders }) {
+  const folder = folderByModule.get(module);
+  if (folder === ".sandcastle") return;
+  const plain = `${folder}/src/${module}`;
+  const tplSource = `${plain}.tpl`;
+  const isTpl = counts.get(tplSource) === 1;
+  const source = isTpl ? tplSource : plain;
+  assert.equal(
+    counts.get(source), 1,
+    `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028/0030)`,
+  );
+  const rendered = `.sandcastle/${module}`;
+  assert.ok(
+    counts.get(rendered) === 1,
+    `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
+  );
+  if (isTpl) {
+    const srcText = buffers.get(source).toString("utf8");
+    assert.ok(
+      PLACEHOLDER.test(srcText),
+      `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the ADR-0030 branch for placeholder-carrying rendered sources, and this file does not qualify`,
+    );
+    const goldenPath = join(TEMPLATES_FIXTURES, `${module}.golden`);
+    const golden = buffers.get(`test/fixtures/templates/${module}.golden`);
+    const bytes = renders.get(module);
+    assert.ok(
+      bytes.equals(golden),
+      `${source} rendered with the frozen value set drifted from the frozen golden ${goldenPath} — templategolden and this guard share the reference renders, never a second renderer (ADR-0030)`,
+    );
+    assert.ok(
+      buffers.get(rendered).equals(golden),
+      `${rendered} has drifted from the ${source} render — edit the folder source and re-provision (bin/init-repo.sh), never the rendered copy (ADR-0030). Recipe: ${GUIDE}`,
+    );
+  } else {
+    assert.deepEqual(
+      buffers.get(rendered),
+      buffers.get(source),
+      `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
+    );
+  }
+}
+
 test("every module mapped to a service folder is tracked there, and its rendered .sandcastle copy matches its source (byte-identity, or render-equivalence for placeholder-carrying sources)", () => {
   const mods = modules();
   const folderByModule = moduleFolders(mods);
@@ -309,45 +351,7 @@ test("every module mapped to a service folder is tracked there, and its rendered
     [`MODEL_REF=${MODEL_REF}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`, `GUARD_DELETES=${guardDeletes}`, ...seamTuiValues()],
   );
   for (const module of mods) {
-    const folder = folderByModule.get(module);
-    if (folder === ".sandcastle") continue;
-    const plain = `${folder}/src/${module}`;
-    const tplSource = `${plain}.tpl`;
-    const isTpl = counts.get(tplSource) === 1;
-    const source = isTpl ? tplSource : plain;
-    assert.equal(
-      counts.get(source), 1,
-      `${plain}${isTpl ? "" : ` (or ${tplSource})`} is not tracked — the ship mapping promises this module from ${folder}, so the source lives in ${folder}/src/ and the rendered copy is what ships (ADR-0028/0030)`,
-    );
-    const rendered = `.sandcastle/${module}`;
-    assert.ok(
-      counts.get(rendered) === 1,
-      `${rendered} is not tracked — the provisioned copy stays in the tree as a rendered artifact, pinned to ${source}; removing it breaks the provisioning tree while the mapping still names the module`,
-    );
-    if (isTpl) {
-      const srcText = buffers.get(source).toString("utf8");
-      assert.ok(
-        PLACEHOLDER.test(srcText),
-        `${source} carries the .tpl render-input marker but no __NAME__ placeholder — render-equivalence is the ADR-0030 branch for placeholder-carrying rendered sources, and this file does not qualify`,
-      );
-      const goldenPath = join(TEMPLATES_FIXTURES, `${module}.golden`);
-      const golden = buffers.get(`test/fixtures/templates/${module}.golden`);
-      const bytes = renders.get(module);
-      assert.ok(
-        bytes.equals(golden),
-        `${source} rendered with the frozen value set drifted from the frozen golden ${goldenPath} — templategolden and this guard share the reference renders, never a second renderer (ADR-0030)`,
-      );
-      assert.ok(
-        buffers.get(rendered).equals(golden),
-        `${rendered} has drifted from the ${source} render — edit the folder source and re-provision (bin/init-repo.sh), never the rendered copy (ADR-0030). Recipe: ${GUIDE}`,
-      );
-    } else {
-      assert.deepEqual(
-        buffers.get(rendered),
-        buffers.get(source),
-        `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
-      );
-    }
+    assertModuleCopy(module, { folderByModule, counts, buffers, renders });
   }
 });
 

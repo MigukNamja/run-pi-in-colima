@@ -103,13 +103,12 @@ for (const [ignoreFile, entries] of ENTRIES) {
     try {
       const liveTarget = join(tmpdir(), "gitignore-symlink-353-live-target");
       mkdirSync(liveTarget, { recursive: true });
-      const paths = [];
-      for (const entry of entries) {
+      const paths = entries.map((entry) => {
         const path = worktreePath(entry);
         makeParents(dir, path);
         symlinkSync(entry === "node_modules" ? liveTarget : `/nonexistent-target-${path.replace(/\//g, "-")}`, join(dir, path));
-        paths.push(path);
-      }
+        return path;
+      });
       const probe = git(["check-ignore", "-v", ...paths], dir);
       assert.equal(probe.status, 0, `check-ignore must match every symlink: ${probe.stderr}`);
       const patternFor = new Map(
@@ -143,7 +142,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
       const mustIgnore = [];
       const mustPropose = [];
       const probes = [];
-      for (const entry of entries) {
+      entries.forEach((entry) => {
         const path = worktreePath(entry);
         makeParents(dir, path);
         mkdirSync(join(dir, path), { recursive: true });
@@ -155,7 +154,7 @@ for (const [ignoreFile, entries] of ENTRIES) {
         probes.push({ entry, own: `${path}/keep.txt`, nested: nestedPath, anchored: anchored(entry) });
         if (anchored(entry)) mustPropose.push(nestedPath);
         else mustIgnore.push(nestedPath);
-      }
+      });
       const probe = git(["check-ignore", "-v", ...probes.flatMap((p) => [p.own, p.nested])], dir);
       const patternFor = new Map(
         probe.stdout

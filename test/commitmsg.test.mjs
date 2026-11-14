@@ -130,7 +130,7 @@ test("#631 the two layers say one rule: the hook passes a sanctioned list and th
     ["docs: explain the closure rule", []],
     ["3 bugs in the probe loop: fix them", []],
   ];
-  for (const [subject, expected] of corpus) {
+  corpus.forEach(([subject, expected]) => {
     const hooked = run(subject, agentEnv());
     const attributed = stragglerNumbers(subject);
     assert.deepEqual(attributed, expected, `the parser must attribute ${JSON.stringify(expected)} for "${subject}"`);
@@ -139,7 +139,7 @@ test("#631 the two layers say one rule: the hook passes a sanctioned list and th
     } else if (hooked.status === 1) {
       assert.deepEqual(attributed, [], `the gate refuses "${subject}" — the parser must never attribute a refused shape`);
     }
-  }
+  });
 });
 
 test("the hook reads the message file only — no network, no index, no branch — and is executable", () => {

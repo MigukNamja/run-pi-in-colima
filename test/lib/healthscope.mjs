@@ -153,11 +153,9 @@ function commitCount(path) {
 }
 
 const churnPaths = [...new Set(report.findings.filter((f) => f && f.biomarker_type === "churn_risk" && typeof f.file_path === "string").map((f) => f.file_path))];
-const churnNotes = [];
-for (const p of churnPaths) {
-  const n = commitCount(p);
-  if (n !== null && n <= 2) churnNotes.push({ path: p, commits: n });
-}
+const churnNotes = churnPaths
+  .map((p) => ({ path: p, commits: commitCount(p) }))
+  .filter(({ commits }) => commits !== null && commits <= 2);
 if (churnNotes.length > 0) {
   const parts = churnNotes.map((c) => `\`${c.path}\` (${c.commits} commit${c.commits === 1 ? "" : "s"} in 90 days)`);
   out.push(`churn ranking: ${parts.join(", ")} — at these paths the churn marker measures a move or a split, not iterative work; discount it when reading the rankings.`, "");

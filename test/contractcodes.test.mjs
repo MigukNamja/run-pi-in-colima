@@ -30,25 +30,37 @@ function skipStringLiteral(text, i) {
   return text.length;
 }
 
+const OPENERS = new Set(["(", "[", "{"]);
+const CLOSERS = new Set([")", "]", "}"]);
+const QUOTES = new Set(['"', "'", "`"]);
+
+function charClass(ch) {
+  if (QUOTES.has(ch)) return "quote";
+  if (OPENERS.has(ch)) return "open";
+  if (CLOSERS.has(ch)) return "close";
+  return null;
+}
+
 function callArguments(text, openParen) {
   const args = [];
   let depth = 0;
   let argStart = openParen + 1;
   for (let i = openParen; i < text.length; i++) {
     const ch = text[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
+    const kind = charClass(ch);
+    if (kind === "quote") {
       i = skipStringLiteral(text, i) - 1;
       continue;
     }
-    if (ch === "(" || ch === "[" || ch === "{") {
-      depth += 1;
-    } else if (ch === ")" || ch === "]" || ch === "}") {
+    if (kind === "open") depth += 1;
+    if (kind === "close") {
       depth -= 1;
       if (depth === 0) {
         args.push(text.slice(argStart, i));
         return args;
       }
-    } else if (ch === "," && depth === 1) {
+    }
+    if (ch === "," && depth === 1) {
       args.push(text.slice(argStart, i));
       argStart = i + 1;
     }

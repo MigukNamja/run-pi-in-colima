@@ -91,21 +91,21 @@ const splitLink = (target) => {
   return hash > 0 ? [target.slice(0, hash), target.slice(hash + 1)] : [target, null];
 };
 
+const trackablePath = (p) =>
+  !IGNORED_REFERENCES.has(p) && !NOT_A_PATH.has(p) && existsSync(resolve(ROOT, p)) && tracked(p);
+
 const backtickedPathProblems = (text) => {
-  const problems = [];
-  for (const p of backtickedPaths(text)) {
+  const paths = backtickedPaths(text);
+  const ignoredSet = new Set(paths.filter((p) => ignored(p)));
+  const trackedSet = new Set(paths.filter(trackablePath));
+  return paths.flatMap((p) => {
     if (IGNORED_REFERENCES.has(p)) {
-      if (!ignored(p)) problems.push(`"${p}" is described as gitignored but .gitignore no longer matches it`);
-      continue;
+      return ignoredSet.has(p) ? [] : [`"${p}" is described as gitignored but .gitignore no longer matches it`];
     }
-    if (NOT_A_PATH.has(p)) continue;
-    if (!existsSync(resolve(ROOT, p))) {
-      problems.push(`backticked path "${p}" does not exist`);
-      continue;
-    }
-    if (!tracked(p)) problems.push(`backticked path "${p}" exists but is not tracked`);
-  }
-  return problems;
+    if (NOT_A_PATH.has(p)) return [];
+    if (!existsSync(resolve(ROOT, p))) return [`backticked path "${p}" does not exist`];
+    return trackedSet.has(p) ? [] : [`backticked path "${p}" exists but is not tracked`];
+  });
 };
 
 const negativeProblems = () =>
@@ -114,28 +114,29 @@ const negativeProblems = () =>
     : [];
 
 const linkProblems = (text) => {
-  const problems = [];
-  for (const target of markdownLinks(text)) {
-    if (/^[a-z]+:/i.test(target)) continue;
-    const [pathPart, anchor] = splitLink(target);
+  const links = markdownLinks(text)
+    .filter((target) => !/^[a-z]+:/i.test(target))
+    .map((target) => {
+      const [pathPart, anchor] = splitLink(target);
+      return { target, pathPart, anchor };
+    });
+  const targets = [...new Set(links.map((l) => l.pathPart).filter((p) => p.length > 0))];
+  const targetTexts = new Map(
+    targets.filter((p) => existsSync(resolve(ROOT, p))).map((p) => [p, readFileSync(resolve(ROOT, p), "utf8")]),
+  );
+  const trackedTargets = new Set(targets.filter((p) => tracked(p)));
+  const textAnchors = anchorsIn(text);
+  return links.flatMap(({ target, pathPart, anchor }) => {
     if (pathPart.length === 0) {
-      if (!anchorsIn(text).has(target.slice(1))) problems.push(`link anchor "${target}" has no target in ${AGENTS}`);
-      continue;
+      return textAnchors.has(target.slice(1)) ? [] : [`link anchor "${target}" has no target in ${AGENTS}`];
     }
-    const abs = resolve(ROOT, pathPart);
-    if (!existsSync(abs)) {
-      problems.push(`link target "${pathPart}" does not exist`);
-      continue;
+    if (!existsSync(resolve(ROOT, pathPart))) return [`link target "${pathPart}" does not exist`];
+    if (!trackedTargets.has(pathPart)) return [`link target "${pathPart}" is not tracked`];
+    if (anchor && !anchorsIn(targetTexts.get(pathPart)).has(anchor)) {
+      return [`link anchor "#${anchor}" has no target in ${pathPart}`];
     }
-    if (!tracked(pathPart)) {
-      problems.push(`link target "${pathPart}" is not tracked`);
-      continue;
-    }
-    if (anchor && !anchorsIn(readFileSync(abs, "utf8")).has(anchor)) {
-      problems.push(`link anchor "#${anchor}" has no target in ${pathPart}`);
-    }
-  }
-  return problems;
+    return [];
+  });
 };
 
 const pointerProblems = (text) => [...backtickedPathProblems(text), ...negativeProblems(), ...linkProblems(text)];

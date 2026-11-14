@@ -474,6 +474,32 @@ function preflightRun(repoDir) {
   );
 }
 
+const writeMergeHead = (dir, g) => writeFileSync(join(dir, ".git", "MERGE_HEAD"), g(["rev-parse", "HEAD"]).stdout);
+
+const REPO_SETUPS = {
+  dirty: (dir) => writeFileSync(join(dir, "tracked.txt"), "one\ntwo\n"),
+  "mid-merge": writeMergeHead,
+  "auto-merge-live": writeMergeHead,
+  "cherry-pick": (dir, g) => writeFileSync(join(dir, ".git", "CHERRY_PICK_HEAD"), g(["rev-parse", "HEAD"]).stdout),
+  rebase: (dir) => mkdirSync(join(dir, ".git", "rebase-merge"), { recursive: true }),
+  "squash-conflict": (dir, g) => {
+    g(["checkout", "-q", "-b", "side"]);
+    writeFileSync(join(dir, "tracked.txt"), "side\n");
+    g(["add", "tracked.txt"]);
+    g(["commit", "-q", "-m", "side"]);
+    g(["checkout", "-q", "main"]);
+    writeFileSync(join(dir, "tracked.txt"), "main\n");
+    g(["add", "tracked.txt"]);
+    g(["commit", "-q", "-m", "main"]);
+    g(["merge", "--squash", "side"]);
+  },
+  lock: (dir, g) => writeFileSync(join(dir, g(["rev-parse", "--git-path", "index.lock"]).stdout.trim()), ""),
+  detached: (dir, g) => g(["checkout", "-q", "--detach"]),
+  untracked: (dir) => writeFileSync(join(dir, "scratch.txt"), "untracked\n"),
+};
+
+const AUTO_MERGE_STATES = new Set(["auto-merge", "auto-merge-live", "squash-conflict", "cherry-pick", "rebase"]);
+
 function withRepo(state) {
   const dir = mkdtempSync(join(tmpdir(), "afksync-pf-"));
   const g = (args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
@@ -487,27 +513,8 @@ function withRepo(state) {
   writeFileSync(join(dir, "tracked.txt"), "one\n");
   g(["add", "tracked.txt"]);
   g(["commit", "-q", "-m", "seed"]);
-  if (state === "dirty") writeFileSync(join(dir, "tracked.txt"), "one\ntwo\n");
-  if (state === "mid-merge" || state === "auto-merge-live") writeFileSync(join(dir, ".git", "MERGE_HEAD"), g(["rev-parse", "HEAD"]).stdout);
-  if (state === "cherry-pick") writeFileSync(join(dir, ".git", "CHERRY_PICK_HEAD"), g(["rev-parse", "HEAD"]).stdout);
-  if (state === "rebase") mkdirSync(join(dir, ".git", "rebase-merge"), { recursive: true });
-  if (state === "squash-conflict") {
-    g(["checkout", "-q", "-b", "side"]);
-    writeFileSync(join(dir, "tracked.txt"), "side\n");
-    g(["add", "tracked.txt"]);
-    g(["commit", "-q", "-m", "side"]);
-    g(["checkout", "-q", "main"]);
-    writeFileSync(join(dir, "tracked.txt"), "main\n");
-    g(["add", "tracked.txt"]);
-    g(["commit", "-q", "-m", "main"]);
-    g(["merge", "--squash", "side"]);
-  }
-  if (state === "auto-merge" || state === "auto-merge-live" || state === "squash-conflict" || state === "cherry-pick" || state === "rebase") {
-    g(["update-ref", "AUTO_MERGE", "HEAD^{tree}"]);
-  }
-  if (state === "lock") writeFileSync(join(dir, g(["rev-parse", "--git-path", "index.lock"]).stdout.trim()), "");
-  if (state === "detached") g(["checkout", "-q", "--detach"]);
-  if (state === "untracked") writeFileSync(join(dir, "scratch.txt"), "untracked\n");
+  REPO_SETUPS[state]?.(dir, g);
+  if (AUTO_MERGE_STATES.has(state)) g(["update-ref", "AUTO_MERGE", "HEAD^{tree}"]);
   return { dir, rev, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

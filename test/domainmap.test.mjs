@@ -87,12 +87,12 @@ test("every declared path, trigger and exemption is tracked — a stale map row 
     ...(map.exempt || []).map((e) => e.path),
     ...map.contractSuites.map((s) => s.path),
   ];
-  const stale = [];
-  for (const path of new Set(declared)) {
-    if (path.endsWith("node_modules")) continue;
-    const hits = git(["ls-files", "--", path]).split("\n").filter(Boolean);
-    if (hits.length === 0) stale.push(path);
-  }
+  const hitsByPath = new Map(
+    [...new Set(declared)]
+      .filter((path) => !path.endsWith("node_modules"))
+      .map((path) => [path, git(["ls-files", "--", path]).split("\n").filter(Boolean)]),
+  );
+  const stale = [...hitsByPath].filter(([, hits]) => hits.length === 0).map(([path]) => path);
   assert.deepEqual(stale, [], "these domains.json paths match no tracked file");
 });
 
@@ -103,12 +103,14 @@ test("each domain's suite is exactly the globs package.json runs for it, once ea
   const declared = rootGlobs();
   assert.deepEqual([...declared].sort(), [...inRootSuite].sort(), "domains.json's rootGlobs must be package.json's npm test globs, and no more");
   assert.equal(new Set(declared).size, declared.length, "a glob may be owned by one domain only");
+  const allGlobs = map.domains.flatMap((d) => d.suite.flatMap((e) => e.rootGlobs ?? []));
+  const swept = new Set(allGlobs.filter((glob) => git(["ls-files", "--", glob]).split("\n").filter(Boolean).length > 0));
   for (const domain of map.domains) {
     for (const entry of domain.suite) {
       assert.ok(typeof entry.command === "string" && entry.command.length > 0, `${domain.name} carries a suite entry with no command`);
       for (const glob of entry.rootGlobs ?? []) {
         assert.ok(entry.command.includes(glob), `${domain.name}'s command does not run its declared glob ${glob}`);
-        assert.ok(git(["ls-files", "--", glob]).split("\n").filter(Boolean).length > 0, `${glob} matches no tracked test`);
+        assert.ok(swept.has(glob), `${glob} matches no tracked test`);
       }
     }
     const suiteInRoot = domain.suite.some((s) => (s.rootGlobs ?? []).length > 0);
@@ -116,35 +118,54 @@ test("each domain's suite is exactly the globs package.json runs for it, once ea
   }
 });
 
+function pinTexts(domains) {
+  const pins = [...new Set(domains.flatMap((d) => (d.contracts || []).filter((c) => c.pin).map((c) => c.pin)))];
+  return new Map(
+    pins.map((pin) => [
+      pin,
+      git(["ls-files", "--", pin]).trim() ? readFileSync(join(ROOT, pin), "utf8") : null,
+    ]),
+  );
+}
+
+function assertContractPin(domain, contract, pinText) {
+  assert.ok(pinText !== null, `${domain.name}'s contract ${contract.path} names pin ${contract.pin}, which is not tracked`);
+  assert.ok(
+    pinText.includes(contract.path) || pinText.includes(domain.name),
+    `${contract.pin} is declared as the pin for ${contract.path} but names neither the contract nor ${domain.name}`,
+  );
+}
+
+function assertContract(domain, contract, names, pins) {
+  assert.ok(contract.because && contract.because.length > 20, `${domain.name}'s contract ${contract.path} needs a because`);
+  assert.ok(domain.paths.some((p) => matches(p, contract.path)), `${domain.name}'s contract ${contract.path} lies outside its own paths`);
+  for (const consumer of contract.consumers || []) {
+    assert.ok(names.includes(consumer), `${domain.name}'s contract ${contract.path} names consumer ${consumer}, which is no domain`);
+    assert.notEqual(consumer, domain.name, `${domain.name}'s contract ${contract.path} names itself as its consumer`);
+  }
+  if ((contract.consumers || []).length === 0) {
+    assert.ok(contract.unconsumedBecause && contract.unconsumedBecause.length > 20, `${domain.name}'s contract ${contract.path} has no consumer and no unconsumedBecause`);
+  }
+  if (contract.pin) assertContractPin(domain, contract, pins.get(contract.pin));
+}
+
 test("every service folder's README is a declared contract, and every contract has a because, a tracked path and real consumers", () => {
   const map = manifest();
   const names = map.domains.map((d) => d.name);
+  const pins = pinTexts(map.domains);
+  const readmeTracked = new Set(
+    map.domains.map((d) => d.name).filter((name) => git(["ls-files", "--", `${name}/README.md`]).trim()),
+  );
   for (const domain of map.domains) {
     const folded = contractPaths(domain);
-    if (git(["ls-files", "--", `${domain.name}/README.md`]).trim()) {
+    if (readmeTracked.has(domain.name)) {
       assert.ok(
         folded.includes(`${domain.name}/README.md`),
         `${domain.name}/README.md is tracked but is not one of ${domain.name}'s declared contracts — a folder contract that is not declared is not escalated to anyone`,
       );
     }
     for (const contract of domain.contracts || []) {
-      assert.ok(contract.because && contract.because.length > 20, `${domain.name}'s contract ${contract.path} needs a because`);
-      assert.ok(domain.paths.some((p) => matches(p, contract.path)), `${domain.name}'s contract ${contract.path} lies outside its own paths`);
-      for (const consumer of contract.consumers || []) {
-        assert.ok(names.includes(consumer), `${domain.name}'s contract ${contract.path} names consumer ${consumer}, which is no domain`);
-        assert.notEqual(consumer, domain.name, `${domain.name}'s contract ${contract.path} names itself as its consumer`);
-      }
-      if ((contract.consumers || []).length === 0) {
-        assert.ok(contract.unconsumedBecause && contract.unconsumedBecause.length > 20, `${domain.name}'s contract ${contract.path} has no consumer and no unconsumedBecause`);
-      }
-      if (contract.pin) {
-        assert.ok(git(["ls-files", "--", contract.pin]).trim(), `${domain.name}'s contract ${contract.path} names pin ${contract.pin}, which is not tracked`);
-        const pinText = readFileSync(join(ROOT, contract.pin), "utf8");
-        assert.ok(
-          pinText.includes(contract.path) || pinText.includes(domain.name),
-          `${contract.pin} is declared as the pin for ${contract.path} but names neither the contract nor ${domain.name}`,
-        );
-      }
+      assertContract(domain, contract, names, pins);
     }
     if ((domain.contracts || []).length === 0) {
       assert.ok(domain.contractlessBecause && domain.contractlessBecause.length > 20, `${domain.name} publishes no contract and says nothing about why`);
@@ -155,8 +176,11 @@ test("every service folder's README is a declared contract, and every contract h
 test("the always-run contract group is non-empty, tracked, swept and argues for each member", () => {
   const map = manifest();
   assert.ok(map.contractSuites.length > 0, "the contract group is what a domain-only run still verifies — it may not be empty");
+  const trackedSuites = new Set(
+    map.contractSuites.map((entry) => entry.path).filter((p) => git(["ls-files", "--", p]).trim()),
+  );
   for (const entry of map.contractSuites) {
-    assert.ok(git(["ls-files", "--", entry.path]).trim(), `the contract group names ${entry.path}, which is not tracked`);
+    assert.ok(trackedSuites.has(entry.path), `the contract group names ${entry.path}, which is not tracked`);
     assert.ok(sweptByRootSuite(entry.path), `the contract group names ${entry.path}, which no npm-test glob sweeps`);
     assert.ok(entry.because && entry.because.length > 20, `the contract group names ${entry.path} without saying what it pins`);
   }
@@ -186,28 +210,30 @@ function selectionTable() {
   return { section, rows };
 }
 
+function assertDomainRow(domain, byName) {
+  const cells = byName.get(domain.name);
+  assert.ok(cells, `the doc has no row for ${domain.name}`);
+  const docPaths = backtickedIn(cells[1], "[\\.A-Za-z0-9_/-]+");
+  assert.deepEqual([...docPaths].sort(), [...domain.paths].sort(), `the ${domain.name} row's paths cell is not domains.json's paths`);
+  const named = new Set(backtickedIn(cells[2], "[\\.A-Za-z0-9_/-]+"));
+  const allowed = new Set([...contractPaths(domain), ...(domain.contracts || []).flatMap((c) => c.consumers || [])]);
+  for (const token of named) {
+    assert.ok(allowed.has(token), `the ${domain.name} row's contract cell names ${token}, which is neither one of its contract paths nor a declared consumer`);
+  }
+  for (const contract of contractPaths(domain)) {
+    assert.ok(named.has(contract), `the ${domain.name} row never names its contract ${contract}`);
+  }
+  for (const consumer of (domain.contracts || []).flatMap((c) => c.consumers || [])) {
+    assert.ok(named.has(consumer), `the ${domain.name} row never names its consumer ${consumer}`);
+  }
+}
+
 test("the doc's domain table is the map's table — names, paths and contracts in both directions", () => {
   const map = manifest();
   const { section, rows } = selectionTable();
   const byName = new Map(rows.map((cells) => [cells[0].replaceAll("`", ""), cells]));
   assert.deepEqual([...byName.keys()].sort(), map.domains.map((d) => d.name).sort(), "the doc's domain rows and domains.json's domains must be the same set");
-  for (const domain of map.domains) {
-    const cells = byName.get(domain.name);
-    assert.ok(cells, `the doc has no row for ${domain.name}`);
-    const docPaths = backtickedIn(cells[1], "[\\.A-Za-z0-9_/-]+");
-    assert.deepEqual([...docPaths].sort(), [...domain.paths].sort(), `the ${domain.name} row's paths cell is not domains.json's paths`);
-    const named = new Set(backtickedIn(cells[2], "[\\.A-Za-z0-9_/-]+"));
-    const allowed = new Set([...contractPaths(domain), ...(domain.contracts || []).flatMap((c) => c.consumers || [])]);
-    for (const token of named) {
-      assert.ok(allowed.has(token), `the ${domain.name} row's contract cell names ${token}, which is neither one of its contract paths nor a declared consumer`);
-    }
-    for (const contract of contractPaths(domain)) {
-      assert.ok(named.has(contract), `the ${domain.name} row never names its contract ${contract}`);
-    }
-    for (const consumer of (domain.contracts || []).flatMap((c) => c.consumers || [])) {
-      assert.ok(named.has(consumer), `the ${domain.name} row never names its consumer ${consumer}`);
-    }
-  }
+  map.domains.forEach((domain) => assertDomainRow(domain, byName));
   for (const token of ["domains.json", ".github/scripts/domains.mjs", "--all", "--strict"]) {
     assert.ok(section.includes(token), `the change-scoped selection section must name ${token}`);
   }
