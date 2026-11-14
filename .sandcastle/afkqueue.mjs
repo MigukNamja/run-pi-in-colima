@@ -49,6 +49,9 @@ export const P4_WORST_CASE_RUNS = 2;
 const NIGHT_REPORT = "night.md";
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
+const REJECTION_MESSAGE_MAX = 240;
+const REJECTION_CALL_NAME_MAX = 40;
+const REJECTION_CALL_ARGS_MAX = 160;
 
 const sandboxSetupHooks = {
   sandbox: {
@@ -529,7 +532,27 @@ const SESSION_RULES = [
   "- Never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
 ].join("\n");
 
-export function buildTicketPrompt({ issue, recentCommits = [] } = {}) {
+function boundedText(raw, max) {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+const WATCHDOG_KILL = /idle for \d+ seconds|no output received/i;
+
+function previousAttemptLines(note) {
+  if (!note) return [];
+  const call = note.tool ? `The last call it started was \`${note.tool.name}(${note.tool.args})\`.` : "";
+  const named = WATCHDOG_KILL.test(note.message)
+    ? `That rejection is the runner's silence watchdog — 600 s with no line from the session's stream — not a failure of the work the attempt had done. ${call}`
+    : call;
+  return [
+    `**The previous attempt on #${note.ticket} died before it finished (attempt ${note.attempt} of ${note.attempts}, ${note.at}): \`${note.message}\`.**`,
+    named,
+    "Do not re-run that work in the foreground: anything that can run longer than ~5 minutes runs in the background writing to a file and is polled with bounded `tail -n`/`grep` while you do other work, or is narrowed into smaller bounded steps (#670).",
+  ].filter((l) => l !== "");
+}
+
+export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt = null } = {}) {
   const comments = (issue.comments ?? [])
     .map((c) => {
       const who = typeof c.author === "string" ? c.author : (c.author?.login ?? "comment");
@@ -551,6 +574,7 @@ export function buildTicketPrompt({ issue, recentCommits = [] } = {}) {
     "",
     `**Recent afk/staging commits (this invocation's prior sessions):**\n${log}`,
     "",
+    ...previousAttemptLines(previousAttempt?.ticket === issue.number ? previousAttempt : null),
     SESSION_RULES,
   ]
     .filter((l) => l !== "")
@@ -575,7 +599,7 @@ export function buildAbsorbPrompt({ hostBranch = "main", recentCommits = [] } = 
   ].join("\n");
 }
 
-export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBranch = "main", recentCommits = [] } = {}) {
+export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBranch = "main", recentCommits = [], previousAttempt = null } = {}) {
   const aim =
     bugNumber != null
       ? `This session repairs merge-blocked bug #${bugNumber} (#267): its recorded commits are stranded on \`${STAGING_BRANCH}\`, and a previous repair attempt failed. You may READ bug #${bugNumber} for its captured refusal output; the launcher closes it when the strand lands — never comment on or close it yourself.`
@@ -589,6 +613,7 @@ export function buildRepairPrompt({ bugNumber = null, refusalKind = null, hostBr
     "\n\n" +
     [
       aim,
+      ...previousAttemptLines(previousAttempt),
       "You get exactly one repair attempt this invocation — make the staging branch a fast-forward of main with the suite green, then end; the boundary re-verifies and lands.",
     ].join("\n")
   );
@@ -952,6 +977,7 @@ function loopState(startedAt) {
     startupStop: null,
     retryAction: null,
     retryAttempts: 0,
+    lastRejection: null,
     resyncPending: false,
     consecutiveFailures: 0,
     consecutiveRefusals: 0,
@@ -1123,10 +1149,12 @@ async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root,
   return drainedQueueAction({ state, gh, pick, errOut });
 }
 
-function composePrompt({ mode, pick, repairBugNumber, lastRefusal, recent, template }) {
+function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template }) {
   if (mode === "absorb") return buildAbsorbPrompt({ recentCommits: recent }) + "\n\n" + template;
-  if (mode === "repair") return buildRepairPrompt({ bugNumber: repairBugNumber, refusalKind: lastRefusal?.kind ?? null, recentCommits: recent }) + "\n\n" + template;
-  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent }) + "\n\n" + template;
+  if (mode === "repair") {
+    return buildRepairPrompt({ bugNumber: repairBugNumber, refusalKind: lastRefusal?.kind ?? null, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
+  }
+  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
 }
 
 function progressReset(state) {
@@ -1135,6 +1163,21 @@ function progressReset(state) {
   state.refusalStopReason = null;
   state.retryAction = null;
   state.retryAttempts = 0;
+  state.lastRejection = null;
+}
+
+function recordRejection({ state, action, detail, sessionRetries, tool }) {
+  if (action.mode !== "ticket") return;
+  state.lastRejection = {
+    ticket: action.pick.issue.number,
+    attempt: state.retryAttempts + 1,
+    attempts: sessionRetries + 1,
+    at: new Date().toISOString(),
+    message: boundedText(detail, REJECTION_MESSAGE_MAX),
+    tool: tool?.name
+      ? { name: boundedText(tool.name, REJECTION_CALL_NAME_MAX), args: boundedText(tool.args, REJECTION_CALL_ARGS_MAX) }
+      : null,
+  };
 }
 
 function noProgressStop(state, why) {
@@ -1206,6 +1249,7 @@ async function failedSessionOutcome({
     return { next: "continue" };
   }
   state.retryAttempts = 0;
+  state.lastRejection = null;
   summary.failed++;
   if (action.mode === "ticket") {
     errOut.write(`AFK queue: ${stopReason} on #${action.pick.issue.number} — it stays open; the queue moves on.\n`);
@@ -1248,6 +1292,7 @@ function summarySkip(state, summary) {
   state.pendingAbsorb = false;
   state.consecutiveFailures = 0;
   state.retryAttempts = 0;
+  state.lastRejection = null;
 }
 
 function syncedOutcome({ sync, mode, state, summary }) {
@@ -1580,9 +1625,23 @@ function boundaryAfterSession(syncArgs) {
   return endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
 }
 
-async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks }) {
+function sessionLogPath(root) {
+  return join(root, ".sandcastle", "logs", `${STAGING_BRANCH.replace(/[/\\:*?"<>|]/g, "-")}.log`);
+}
+
+async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks, root = null, onToolCall = null }) {
   let runResult = null;
   let rejected = null;
+  const logging =
+    root && onToolCall
+      ? {
+          type: "file",
+          path: sessionLogPath(root),
+          onAgentStreamEvent: (event) => {
+            if (event?.type === "toolCall") onToolCall(event);
+          },
+        }
+      : null;
   try {
     runResult = await run({
       agent,
@@ -1592,6 +1651,7 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
       env,
       prompt,
       hooks,
+      ...(logging ? { logging } : {}),
     });
   } catch (err) {
     rejected = err;
@@ -1611,9 +1671,11 @@ async function runAction({ action, state, summary, turn }) {
     pick: action.pick,
     repairBugNumber: state.repairBugNumber,
     lastRefusal: state.lastRefusal,
+    lastRejection: state.lastRejection,
     recent: strandedCommitsSinceLastBoundary(root),
     template: turn.promptTemplate,
   });
+  const lastCall = { name: null, args: null };
   const { runResult, rejected } = await runSession({
     run: turn.run,
     agent: turn.agent,
@@ -1622,6 +1684,11 @@ async function runAction({ action, state, summary, turn }) {
     env: turn.env,
     prompt,
     hooks: turn.hooks,
+    root,
+    onToolCall: (event) => {
+      lastCall.name = event.name;
+      lastCall.args = event.formattedArgs;
+    },
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
   const guard = await guardRun({
@@ -1636,6 +1703,7 @@ async function runAction({ action, state, summary, turn }) {
     errOut,
   });
   if (guard.next === "failed") {
+    recordRejection({ state, action, detail: guard.detail, sessionRetries: turn.sessionRetries, tool: lastCall });
     return await failedSessionOutcome({
       action,
       state,
