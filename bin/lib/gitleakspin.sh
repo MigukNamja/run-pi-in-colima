@@ -38,8 +38,8 @@ gitleakspin_bounded() {
   return "$rc"
 }
 
-gitleakspin_fetch_tag() {
-  local out body tag tmo
+gitleakspin_fetch_body() {
+  local out tmo
   tmo="${GITLEAKS_PIN_FETCH_TIMEOUT:-8}"
   case "$tmo" in ''|*[!0-9]*) tmo=8 ;; esac
   out="$(mktemp "${TMPDIR:-/tmp}/gitleakspin.XXXXXX")" || return 1
@@ -53,8 +53,13 @@ gitleakspin_fetch_tag() {
     rm -f "$out" 2>/dev/null
     return 1
   fi || { rm -f "$out" 2>/dev/null; return 1; }
-  body="$(cat "$out" 2>/dev/null)"
+  cat "$out" 2>/dev/null
   rm -f "$out" 2>/dev/null
+}
+
+gitleakspin_parse_tag() {
+  local body tag
+  body="$(cat)"
   case "$body" in
     *tag_name*)
       tag="$(printf '%s\n' "$body" | sed -n 's/.*"tag_name"[^"]*"\([^"]*\)".*/\1/p' | tail -n 1)"
@@ -68,6 +73,12 @@ gitleakspin_fetch_tag() {
   esac
   [[ -n "$tag" ]] || return 1
   printf '%s\n' "$tag"
+}
+
+gitleakspin_fetch_tag() {
+  local body
+  body="$(gitleakspin_fetch_body)" || return 1
+  printf '%s\n' "$body" | gitleakspin_parse_tag
 }
 
 gitleakspin_notice() {
