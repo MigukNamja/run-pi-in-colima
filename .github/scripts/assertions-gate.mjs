@@ -78,101 +78,125 @@ const regexAllowedAfter = (prevSig, prevWord, prevSig2) => {
  * regex literals. Masked characters become spaces; newlines survive, so
  * every offset and line number in the masked text is the original's.
  */
+/**
+ * Same-length mask of everything that is not code: line/block comments
+ * (JSDoc included), strings, template literals (with ${} recursion) and
+ * regex literals. Masked characters become spaces; newlines survive, so
+ * every offset and line number in the masked text is the original's.
+ */
+function lineOfIdx(text, idx) {
+  let line = 1;
+  for (let k = 0; k < idx && k < text.length; k++) if (text[k] === "\n") line++;
+  return line;
+}
+
+const failAt = (text, why, idx) => {
+  throw new UnparsableError(why, lineOfIdx(text, idx));
+};
+
+function scanString(text, from, quote, fail) {
+  const n = text.length;
+  let k = from + 1;
+  while (k < n) {
+    if (text[k] === "\\") { k += 2; continue; }
+    if (text[k] === quote) return k + 1;
+    if (text[k] === "\n") fail(`unterminated ${quote === '"' ? "double" : "single"}-quoted string`, k);
+    k++;
+  }
+  fail("unterminated string at end of file", from);
+}
+
+function scanRegexBody(text, from) {
+  const n = text.length;
+  let inClass = false;
+  let k = from + 1;
+  while (k < n && text[k] !== "\n") {
+    if (text[k] === "\\") { k += 2; continue; }
+    if (text[k] === "[") inClass = true;
+    else if (text[k] === "]") inClass = false;
+    else if (text[k] === "/" && !inClass) {
+      let j = k + 1;
+      while (j < n && /[a-z]/.test(text[j])) j++;
+      return j;
+    }
+    k++;
+  }
+  return -1;
+}
+
+function scanTemplate(text, from, fail) {
+  const n = text.length;
+  let k = from + 1;
+  while (k < n) {
+    if (text[k] === "\\") { k += 2; continue; }
+    if (text[k] === "`") return k + 1;
+    if (text[k] === "$" && text[k + 1] === "{") {
+      k = scanBraces(text, k + 2, fail);
+      continue;
+    }
+    k++;
+  }
+  fail("unterminated template literal at end of file", from);
+}
+
+function scanBraces(text, from, fail) {
+  const n = text.length;
+  let depth = 1;
+  let sig = "";
+  let sig2 = "";
+  let word = "";
+  let k = from;
+  while (k < n && depth > 0) {
+    const c = text[k];
+    if (c === "`") { k = scanTemplate(text, k, fail); sig = "`"; sig2 = ""; word = ""; continue; }
+    if (c === '"' || c === "'") { k = scanString(text, k, c, fail); sig = c; sig2 = ""; word = ""; continue; }
+    if (c === "/" && text[k + 1] === "/") { k = text.indexOf("\n", k) < 0 ? n : text.indexOf("\n", k); sig = ""; sig2 = ""; word = ""; continue; }
+    if (c === "/" && text[k + 1] === "*") {
+      const j = text.indexOf("*/", k + 2);
+      if (j < 0) fail("unterminated block comment", k);
+      k = j + 2; sig = ""; sig2 = ""; word = ""; continue;
+    }
+    if (c === "/" && regexAllowedAfter(sig, word, sig2)) {
+      const j = scanRegexBody(text, k);
+      if (j > 0) { k = j; sig = "regex"; sig2 = ""; word = ""; continue; }
+    }
+    if (/[A-Za-z0-9_$]/.test(c)) {
+      let j = k;
+      while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
+      word = text.slice(k, j); sig = "word"; sig2 = ""; k = j; continue;
+    }
+    if (c === "{") { depth++; sig = "{"; sig2 = ""; word = ""; k++; continue; }
+    if (c === "}") { depth--; sig = "}"; sig2 = ""; word = ""; k++; continue; }
+    if (!/\s/.test(c)) { sig2 = sig; sig = c; word = ""; }
+    k++;
+  }
+  if (depth > 0) fail("unterminated ${…} interpolation at end of file", from);
+  return k;
+}
+
+function maskSpan(text, out, from, kind) {
+  const fail = (why, idx) => failAt(text, why, idx);
+  let end;
+  if (kind === '"' || kind === "'") end = scanString(text, from, kind, fail);
+  else if (kind === "`") end = scanTemplate(text, from, fail);
+  else end = scanRegexBody(text, from);
+  if (end < 0) return from + 1;
+  for (let k = from; k < end; k++) if (out[k] !== "\n") out[k] = " ";
+  return end;
+}
+
 export function maskJs(text) {
   const out = text.split("");
-  const blank = (from, to) => {
-    for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
-  };
   const n = text.length;
   let prevSig = "";
   let prevSig2 = "";
   let prevWord = "";
   let i = 0;
-  const lineOfIdx = (idx) => {
-    let line = 1;
-    for (let k = 0; k < idx && k < n; k++) if (text[k] === "\n") line++;
-    return line;
-  };
-  const fail = (why, idx) => {
-    throw new UnparsableError(why, lineOfIdx(idx));
-  };
-  const scanString = (from, quote) => {
-    let k = from + 1;
-    while (k < n) {
-      if (text[k] === "\\") { k += 2; continue; }
-      if (text[k] === quote) return k + 1;
-      if (text[k] === "\n") fail(`unterminated ${quote === '"' ? "double" : "single"}-quoted string`, k);
-      k++;
-    }
-    fail("unterminated string at end of file", from);
-  };
-  const scanRegex = (from) => {
-    let inClass = false;
-    let k = from + 1;
-    while (k < n && text[k] !== "\n") {
-      if (text[k] === "\\") { k += 2; continue; }
-      if (text[k] === "[") inClass = true;
-      else if (text[k] === "]") inClass = false;
-      else if (text[k] === "/" && !inClass) {
-        let j = k + 1;
-        while (j < n && /[a-z]/.test(text[j])) j++;
-        return j;
-      }
-      k++;
-    }
-    return -1;
-  };
-  const scanTemplate = (from) => {
-    let k = from + 1;
-    while (k < n) {
-      if (text[k] === "\\") { k += 2; continue; }
-      if (text[k] === "`") return k + 1;
-      if (text[k] === "$" && text[k + 1] === "{") {
-        k = scanBraces(k + 2, 1);
-        continue;
-      }
-      k++;
-    }
-    fail("unterminated template literal at end of file", from);
-  };
-  const scanBraces = (from, depth) => {
-    let k = from;
-    let sig = "";
-    let sig2 = "";
-    let word = "";
-    while (k < n && depth > 0) {
-      const c = text[k];
-      if (c === "`") { k = scanTemplate(k); sig = "`"; sig2 = ""; word = ""; continue; }
-      if (c === '"' || c === "'") { k = scanString(k, c); sig = c; sig2 = ""; word = ""; continue; }
-      if (c === "/" && text[k + 1] === "/") { const e = text.indexOf("\n", k) < 0 ? n : text.indexOf("\n", k); k = e; sig = ""; sig2 = ""; word = ""; continue; }
-      if (c === "/" && text[k + 1] === "*") {
-        const j = text.indexOf("*/", k + 2);
-        if (j < 0) fail("unterminated block comment", k);
-        k = j + 2; sig = ""; sig2 = ""; word = ""; continue;
-      }
-      if (c === "/" && regexAllowedAfter(sig, word, sig2)) {
-        const j = scanRegex(k);
-        if (j > 0) { k = j; sig = "regex"; sig2 = ""; word = ""; continue; }
-      }
-      if (/[A-Za-z0-9_$]/.test(c)) {
-        let j = k;
-        while (j < n && /[A-Za-z0-9_$]/.test(text[j])) j++;
-        word = text.slice(k, j); sig = "word"; sig2 = ""; k = j; continue;
-      }
-      if (c === "{") { depth++; sig = "{"; sig2 = ""; word = ""; k++; continue; }
-      if (c === "}") { depth--; sig = "}"; sig2 = ""; word = ""; k++; continue; }
-      if (!/\s/.test(c)) { sig2 = sig; sig = c; word = ""; }
-      k++;
-    }
-    if (depth > 0) fail("unterminated ${…} interpolation at end of file", from);
-    return k;
-  };
   while (i < n) {
     const c = text[i];
     if (c === "/" && text[i + 1] === "/") {
-      const j = text.indexOf("\n", i);
-      const end = j < 0 ? n : j;
-      blank(i, end);
+      const end = text.indexOf("\n", i) < 0 ? n : text.indexOf("\n", i);
+      for (let k = i; k < end; k++) if (out[k] !== "\n") out[k] = " ";
       i = end;
       prevSig = "";
       prevSig2 = "";
@@ -181,36 +205,25 @@ export function maskJs(text) {
     }
     if (c === "/" && text[i + 1] === "*") {
       const j = text.indexOf("*/", i + 2);
-      if (j < 0) fail("unterminated block comment", i);
-      blank(i, j + 2);
+      if (j < 0) failAt(text, "unterminated block comment", i);
+      for (let k = i; k < j + 2; k++) if (out[k] !== "\n") out[k] = " ";
       i = j + 2;
       prevSig = "";
       prevSig2 = "";
       prevWord = "";
       continue;
     }
-    if (c === '"' || c === "'") {
-      const j = scanString(i, c);
-      blank(i, j);
-      i = j;
+    if (c === '"' || c === "'" || c === "`") {
+      i = maskSpan(text, out, i, c);
       prevSig = c;
       prevSig2 = "";
       prevWord = "";
       continue;
     }
-    if (c === "`") {
-      const j = scanTemplate(i);
-      blank(i, j);
-      i = j;
-      prevSig = "`";
-      prevSig2 = "";
-      prevWord = "";
-      continue;
-    }
     if (c === "/" && regexAllowedAfter(prevSig, prevWord, prevSig2)) {
-      const j = scanRegex(i);
+      const j = scanRegexBody(text, i);
       if (j > 0) {
-        blank(i, j);
+        for (let k = i; k < j; k++) if (out[k] !== "\n") out[k] = " ";
         i = j;
         prevSig = "regex";
         prevSig2 = "";
