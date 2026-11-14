@@ -325,48 +325,35 @@ function makeHandle({ containerName, worktreePath, spawnImpl, maxOutputTailChars
   };
 }
 
-async function createVitoContainer(ctx, createOptions) {
-  const { containerName, labels, options, deps, userMounts, parentDirsToCreate } = ctx;
-  const runDocker = deps.runDocker;
-  const worktreePath =
-    createOptions.mounts.find((m) => m.hostPath === createOptions.worktreePath)?.sandboxPath ?? SANDBOX_REPO_DIR;
-  const allMounts = [...createOptions.mounts, ...userMounts];
-  const volumeMounts = allMounts.map((m) => ({
-    hostPath: m.hostPath,
-    sandboxPath: m.sandboxPath,
-    readonly: m.readonly,
-  }));
-  const imageName = options.imageName ?? defaultImageName(createOptions.hostRepoPath);
-  const containerUid = options.containerUid ?? process.getuid?.() ?? 1000;
-  const containerGid = options.containerGid ?? process.getgid?.() ?? 1000;
-  await checkImageUid(runDocker, imageName, containerUid);
+function vitoIdentity(options, hostRepoPath) {
+  return {
+    imageName: options.imageName ?? defaultImageName(hostRepoPath),
+    uid: options.containerUid ?? process.getuid?.() ?? 1000,
+    gid: options.containerGid ?? process.getgid?.() ?? 1000,
+  };
+}
 
-  const existing = await runDocker(["ps", "-a", "--filter", `name=^${containerName}$`, "--format", "{{.Names}}"]);
-  if (existing.trim() === containerName) {
-    throw new Error(
-      `Container '${containerName}' already exists — the run id owns this name and a stale container must be ` +
-        `swept first (docker rm -f ${containerName}). The label vito.run-id=${ctx.runId} is the identity of record, not the name.`,
-    );
-  }
-
+async function createVitoContainerRun(runDocker, ctx, opts, createOptions, identity, volumeMounts, worktreePath) {
   await runDocker(
     buildDockerRunArgs({
-      containerName,
-      labels,
+      containerName: ctx.containerName,
+      labels: ctx.labels,
       env: { ...createOptions.env, HOME: SANDBOX_HOMEDIR },
       volumeMounts,
       workdir: worktreePath,
-      user: `${containerUid}:${containerGid}`,
-      network: options.network,
-      groups: options.groups,
-      devices: options.devices,
-      cpus: options.cpus,
-      selinuxLabel: options.selinuxLabel ?? "z",
-      imageName,
+      user: `${identity.uid}:${identity.gid}`,
+      network: opts.network,
+      groups: opts.groups,
+      devices: opts.devices,
+      cpus: opts.cpus,
+      selinuxLabel: opts.selinuxLabel ?? "z",
+      imageName: identity.imageName,
     }),
   );
+}
 
-  for (const dir of parentDirsToCreate) {
+async function createParentDirs(runDocker, containerName, dirs, uid, gid) {
+  for (const dir of dirs) {
     await runDocker([
       "exec",
       "--user",
@@ -377,9 +364,34 @@ async function createVitoContainer(ctx, createOptions) {
       `mkdir -p "$1" && chown "$2" "$1"`,
       "sh",
       dir,
-      `${containerUid}:${containerGid}`,
+      `${uid}:${gid}`,
     ]);
   }
+}
+
+async function createVitoContainer(ctx, createOptions) {
+  const { containerName, options, deps, userMounts } = ctx;
+  const runDocker = deps.runDocker;
+  const identity = vitoIdentity(options, createOptions.hostRepoPath);
+  const worktreePath =
+    createOptions.mounts.find((m) => m.hostPath === createOptions.worktreePath)?.sandboxPath ?? SANDBOX_REPO_DIR;
+  const volumeMounts = [...createOptions.mounts, ...userMounts].map((m) => ({
+    hostPath: m.hostPath,
+    sandboxPath: m.sandboxPath,
+    readonly: m.readonly,
+  }));
+  await checkImageUid(runDocker, identity.imageName, identity.uid);
+
+  const existing = await runDocker(["ps", "-a", "--filter", `name=^${containerName}$`, "--format", "{{.Names}}"]);
+  if (existing.trim() === containerName) {
+    throw new Error(
+      `Container '${containerName}' already exists — the run id owns this name and a stale container must be ` +
+        `swept first (docker rm -f ${containerName}). The label vito.run-id=${ctx.runId} is the identity of record, not the name.`,
+    );
+  }
+
+  await createVitoContainerRun(runDocker, ctx, options, createOptions, identity, volumeMounts, worktreePath);
+  await createParentDirs(runDocker, containerName, ctx.parentDirsToCreate, identity.uid, identity.gid);
 
   const unregisterShutdown = registerShutdown(deps.stopSync, { signals: !options.noSignalHandlers });
   return makeHandle({
