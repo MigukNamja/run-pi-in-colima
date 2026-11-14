@@ -44,7 +44,7 @@
     },
     "A3_depth": {
       "advisorstage": {
-        "loc_per_fn": 35
+        "loc_per_fn": 15
       },
       "afk": {
         "loc_per_fn": 165
