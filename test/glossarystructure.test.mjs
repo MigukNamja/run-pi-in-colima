@@ -112,6 +112,7 @@ const FROZEN_TERMS = [
   "host full system test",
   "host-side minting",
   "host-tree hygiene (#190)",
+  "image ownership (#628)",
   "in-container restore",
   "inbound buffer cap",
   "interactive image",
