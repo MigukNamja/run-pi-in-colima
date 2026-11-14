@@ -6,8 +6,8 @@ source "$MODELSFILE_DIR/providerkeys.sh" || return 1
 source "$MODELSFILE_DIR/secretgate.sh" || return 1
 source "$MODELSFILE_DIR/envcheck.sh" || return 1
 
-modelsfile_phase_finish() {
-  local P_TR P_LL_NAME P_LL_ADDR RR_LINE
+modelsfile_translate_notes() {
+  local P_TR P_LL_NAME P_LL_ADDR
   for P_TR in $PK_TRANSLATED; do
     info "provider '$P_TR': loopback address translated to host.docker.internal — its host service must (1) bind where the container can reach it and (2) accept host.docker.internal (README, Host prerequisites)."
   done
@@ -15,13 +15,26 @@ modelsfile_phase_finish() {
     [[ -n "$P_LL_NAME" ]] || continue
     warn "provider '$P_LL_NAME' uses the link-local address $P_LL_ADDR — it cannot be translated; the sandbox will not reach it unless your network routes it."
   done <<< "$PK_LINKLOCAL"
+}
+
+modelsfile_report_print() {
+  local RR_LINE
   while IFS= read -r RR_LINE; do
     if [[ -n "$RR_LINE" ]]; then info "$RR_LINE"; fi
   done <<< "$PK_REPORT_TEXT"
+}
+
+modelsfile_untrack() {
   if git ls-files --error-unmatch "$MODELS_FILE" >/dev/null 2>&1; then
     git rm --cached --quiet "$MODELS_FILE"
     info "$MODELS_FILE untracked (ADR-0007: it is regenerated from your host config every provision) — commit the untracking."
   fi
+}
+
+modelsfile_phase_finish() {
+  modelsfile_translate_notes
+  modelsfile_report_print
+  modelsfile_untrack
 }
 
 phase_models_file() {
