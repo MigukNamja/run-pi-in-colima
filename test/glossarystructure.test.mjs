@@ -163,6 +163,7 @@ const FROZEN_TERMS = [
   "selection snapshot (#258)",
   "sentinel",
   "service contract",
+  "session silence budget (#670)",
   "single provisioning",
   "single-context vs multi-context repo",
   "stop-path holder (ADR-0013)",

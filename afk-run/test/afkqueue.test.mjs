@@ -623,6 +623,32 @@ test("#603 the generated ticket prompt states the verification ladder and the cu
   assert.match(p, /a session never re-cuts it and never lands it/, "a session never re-cuts the branch and never lands it");
 });
 
+test("#670 both prompt surfaces bound a command by its runtime, not its shape, and carry the 600s arithmetic", () => {
+  const template = readFileSync(join(ROOT, ".sandcastle", "prompt.md"), "utf8");
+  assert.match(template, /600 s with no line from your stream/, "the template states the arithmetic as a budget of silence");
+  assert.match(template, /warnings go to the human console only — you never see them/, "the human-only warning channel is named, so watching for warnings is not a strategy");
+  assert.match(template, /each streamed output line resets the timer/, "the measured mechanism (tool output feeds the stream) is stated as the reason printing works at all");
+  assert.match(template, /longer than ~5 minutes/, "the trigger is the expected runtime");
+  assert.match(template, /in the background with its output going to a file/, "the sanctioned form is background + file");
+  assert.match(template, /bounded polls \(`tail -n 20 tmp\/x\.log`, `grep -c …`, `kill -0 <pid>`\)/, "the polls are bounded and named");
+  assert.match(template, /The polls are what keeps the stream alive; a backgrounded command on its own is silence too/, "backgrounding alone is not a fix either");
+  assert.match(template, /`timeout` around such a command is not a fix either — it converts the kill into a truncated result/, "a timeout around the whole batch truncates data, never bounds silence");
+  assert.match(template, /`tail -f`\/`tail -F`, `watch`, long-running servers or dev daemons/, "the bare follower the old rule forbade stays forbidden");
+
+  const p = buildTicketPrompt({ issue: { number: 670, title: "t", body: "b" }, recentCommits: [] });
+  assert.match(p, /Bound every command by runtime, not shape/, "SESSION_RULES' one-line form triggers on runtime");
+  assert.match(p, /the runner rejects the session after 600s with no line from your stream/, "the session rules carry the same arithmetic in their own spelling");
+  assert.match(p, /its idle warnings are the human console's, never yours/, "the session is told it cannot see the warnings");
+  assert.match(p, /runs in the background writing to a file and is checked with bounded `tail -n`\/`grep` polls/, "the sanctioned background + poll pattern is in the session rules too");
+  assert.match(p, /a `timeout` around the whole batch only truncates the result into data that looks real/, "the timeout-as-fix is refused in both surfaces");
+  assert.match(p, /the bare follower — `tail -f`, `watch`, a never-closing pipe — stays forbidden/, "the session rules keep the follower prohibition");
+
+  assert.ok(
+    readFileSync(join(ROOT, ".sandcastle", "afkqueue.mjs")).equals(readFileSync(join(ROOT, "afk-run", "src", "afkqueue.mjs"))),
+    "the shipped twin stays byte-identical to its source",
+  );
+});
+
 test("#426 chooser: the boundary refusal's one repair session, once it lands, counts as landed and the invocation continues to its natural end", async () => {
   const h = fixture();
   try {
