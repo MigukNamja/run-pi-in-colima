@@ -525,7 +525,8 @@ const SESSION_RULES = [
   "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
   "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
   "- Print `AFK▶ #<n> <title>` (one line, nothing after the title) when you start; print `AFK✔` NEVER — closure is the launcher's, and its boundary banners render the close.",
-  "- Bound every probe (`timeout`/`head`); never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
+  "- Bound every command by runtime, not shape (the bare follower — `tail -f`, `watch`, a never-closing pipe — stays forbidden under `timeout`/`head`): the runner rejects the session after 600s with no line from your stream, and its idle warnings are the human console's, never yours, so anything that may run longer than ~5 minutes runs in the background writing to a file and is checked with bounded `tail -n`/`grep` polls while you do other work — a `timeout` around the whole batch only truncates the result into data that looks real.",
+  "- Never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
 ].join("\n");
 
 export function buildTicketPrompt({ issue, recentCommits = [] } = {}) {
