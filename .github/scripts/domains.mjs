@@ -3,6 +3,9 @@
  * The change-scoped selector #523 gives `npm run verify`: it resolves the
  * domains a diff touches, names every domain it does not run and why, and
  * executes the selected domains' suites plus the always-run contract group.
+ * `plan --fallback-all` answers the push gate's scoped-vs-all question (ADR-0057)
+ * with a one-line stdout protocol — exactly `scoped` or `all`, driven by the same
+ * manifest the general planning path reads; anything else the hook treats as all.
  * Exit vocabulary mirrors verify-local's: 0 ran and passed, 1 refused or could
  * not plan, 3 nothing could run here (a missing dependency the manifest names).
  * A plan that cannot be computed — a missing base, a malformed manifest, a
@@ -34,8 +37,16 @@ function suiteDenyPlan(root) {
 const MANIFEST = "domains.json";
 const HERE = import.meta.dirname;
 const VERDICT = join(HERE, "suite-log-verdict.sh");
+const PUSH_HARNESS_TRIGGERS = [
+  "test/lib/",
+  ".github/scripts/domains.mjs",
+  ".github/scripts/suite-guard.mjs",
+  ".github/scripts/suite-log-verdict.sh",
+  ".github/scripts/suite-heartbeat.mjs",
+];
 const DEFAULT_DOMAIN_TIMEOUT_SECS = 180;
 const DEFAULT_DOMAIN_DRAIN_SECS = 10;
+const BOOL_FLAGS = { "--all": "all", "--strict": "strict", "--json": "json", "--fallback-all": "fallbackAll" };
 const KILL_GRACE_MS = 2000;
 
 function domainTimeoutSecs(env = process.env) {
@@ -53,9 +64,14 @@ function fail(message) {
   process.exit(1);
 }
 
+function rejectIncompatibleFallback(opts) {
+  if (opts.mode !== "plan") fail("--fallback-all answers the push gate's question and only plan mode carries it");
+  if (opts.all || opts.json) fail("--fallback-all takes no --all or --json: its answer is the one-line protocol");
+}
+
 function parseArgs(argv) {
-  const opts = { mode: argv[0], base: "origin/main", all: false, strict: false, json: false, root: process.cwd(), log: null };
-  if (!["plan", "run"].includes(opts.mode)) fail("usage: domains.mjs plan|run [--base REF] [--all] [--strict] [--json] [--root DIR] [--log PATH]");
+  const opts = { mode: argv[0], base: "origin/main", all: false, strict: false, json: false, fallbackAll: false, root: process.cwd(), log: null };
+  if (!["plan", "run"].includes(opts.mode)) fail("usage: domains.mjs plan|run [--base REF] [--all] [--strict] [--json] [--fallback-all] [--root DIR] [--log PATH]");
   for (let i = 1; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {
@@ -65,11 +81,10 @@ function parseArgs(argv) {
     if (arg === "--base") opts.base = value();
     else if (arg === "--root") opts.root = value();
     else if (arg === "--log") opts.log = value();
-    else if (arg === "--all") opts.all = true;
-    else if (arg === "--strict") opts.strict = true;
-    else if (arg === "--json") opts.json = true;
+    else if (BOOL_FLAGS[arg]) opts[BOOL_FLAGS[arg]] = true;
     else fail(`unknown argument ${arg}`);
   }
+  if (opts.fallbackAll) rejectIncompatibleFallback(opts);
   opts.root = resolve(opts.root);
   return opts;
 }
@@ -213,6 +228,21 @@ function select(manifest, paths) {
   domainHitsAdd(selected, classifications);
   consumerClosure(manifest, selected, paths);
   return { selected, exemptHits, globalHits };
+}
+
+function pushGateAnswer(root, opts) {
+  const manifest = readManifest(root);
+  const touched = touchedPaths(root, opts.base);
+  const classifications = touched.paths.map((path) => ({ path, ...classify(manifest, path) }));
+  const unknown = classifications.filter((hit) => hit.kind === "unclassified").map((hit) => hit.path);
+  if (unknown.length > 0) {
+    fail(`no domain owns ${unknown.join(", ")} — the push gate runs the whole tree when the planner cannot answer`);
+  }
+  const global = classifications.find((hit) => hit.kind === "global");
+  if (global) return { answer: "all", because: `a global trigger moved (${global.trigger})` };
+  const harness = touched.paths.find((path) => PUSH_HARNESS_TRIGGERS.some((t) => matches(t, path)));
+  if (harness) return { answer: "all", because: `the suite's own harness moved (${harness})` };
+  return { answer: "scoped", because: "no global trigger and no harness path is touched" };
 }
 
 function contractCommand(manifest) {
@@ -558,6 +588,12 @@ async function execute(root, opts, result, logBase) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.mode === "plan" && opts.fallbackAll) {
+    const answer = pushGateAnswer(opts.root, opts);
+    process.stderr.write(`domains: plan --fallback-all — ${answer.because}\n`);
+    process.stdout.write(`${answer.answer}\n`);
+    process.exit(0);
+  }
   const result = plan(opts.root, opts);
   if (opts.mode === "plan") {
     if (opts.json) process.stdout.write(`${JSON.stringify(jsonPlan(result), null, 2)}\n`);
@@ -573,7 +609,7 @@ async function main() {
   process.exit(await execute(opts.root, opts, result, logBase));
 }
 
-export { runCommand, domainTimeoutSecs, domainDrainSecs };
+export { runCommand, domainTimeoutSecs, domainDrainSecs, PUSH_HARNESS_TRIGGERS };
 
 function isMainModule() {
   if (!process.argv[1]) return false;

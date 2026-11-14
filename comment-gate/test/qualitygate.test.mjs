@@ -81,7 +81,7 @@ test("a skipped local gate is never silent, and a red one blocks", () => {
   );
 });
 
-test("#416: the health ratchet is the advisory step, never the block — the three blocking gates precede it", () => {
+test("#416: the health ratchet is the advisory step, never the block — the four blocking gates precede it", () => {
   const hook = read(HOOK);
   const gate = hook.indexOf("pre-push: gating");
   const ratchet = hook.indexOf("repowise-gate: ratcheting");

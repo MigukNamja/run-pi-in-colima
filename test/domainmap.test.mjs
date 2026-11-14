@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { PUSH_HARNESS_TRIGGERS } from "../.github/scripts/domains.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const RUNNER = join(ROOT, ".github", "scripts", "domains.mjs");
@@ -285,6 +286,11 @@ function plan(dir, args = []) {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.status === 0 ? JSON.parse(r.stdout) : null };
 }
 
+function fallback(dir, args = []) {
+  const r = spawnSync(process.execPath, [RUNNER, "plan", "--fallback-all", "--root", dir, "--base", "HEAD~1", ...args], { cwd: dir, encoding: "utf8" });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
 function names(json) {
   return json.selected.map((entry) => entry.name).sort();
 }
@@ -297,6 +303,7 @@ test("a cockpit-only diff runs the cockpit's suite and names the host it did not
   assert.deepEqual(names(json), ["vito/front-end"]);
   assert.ok(json.skipped.some((s) => s.name === "host" && s.because.includes("untouched")), "the host must be named as skipped, not dropped");
   assert.equal(json.contract.paths[0], "test/contract-pin.test.mjs");
+  assert.equal(fallback(repo.dir).stdout, "scoped\n", "the push gate's fallback scopes the same one-domain diff the general plan scopes");
   rmSync(repo.dir, { recursive: true, force: true });
 });
 
@@ -306,6 +313,7 @@ test("a service contract edit escalates to its consumers, and a rendered source 
   const contractPlan = plan(contract.dir);
   assert.equal(contractPlan.status, 0, contractPlan.stderr);
   assert.deepEqual(names(contractPlan.json), ["vito/back-end", "vito/front-end"]);
+  assert.equal(fallback(contract.dir).stdout, "scoped\n", "a contract edit stays scoped: consumer closure is ordinary planning's job, not --all's");
   rmSync(contract.dir, { recursive: true, force: true });
 
   const rendered = tempRepo();
@@ -313,6 +321,7 @@ test("a service contract edit escalates to its consumers, and a rendered source 
   const renderedPlan = plan(rendered.dir);
   assert.equal(renderedPlan.status, 0, renderedPlan.stderr);
   assert.deepEqual(names(renderedPlan.json), ["herdr", "host"]);
+  assert.equal(fallback(rendered.dir).stdout, "scoped\n", "a rendered source edit stays scoped for the push gate too");
   rmSync(rendered.dir, { recursive: true, force: true });
 });
 
@@ -322,7 +331,16 @@ test("a global trigger selects every domain, and a docs-only diff selects none b
   const globalPlan = plan(global.dir);
   assert.equal(globalPlan.status, 0, globalPlan.stderr);
   assert.deepEqual(names(globalPlan.json), fixtureMap().domains.map((d) => d.name).sort());
+  assert.equal(fallback(global.dir).stdout, "all\n", "the push gate's fallback answers all on the same fixture the general plan selects every domain for");
   rmSync(global.dir, { recursive: true, force: true });
+
+  const mapTouch = tempRepo();
+  mapTouch.commit("domains.json", JSON.stringify({ ...fixtureMap(), note: "touched" }, null, 2));
+  const mapTouchPlan = plan(mapTouch.dir);
+  assert.equal(mapTouchPlan.status, 0, mapTouchPlan.stderr);
+  assert.deepEqual(names(mapTouchPlan.json), fixtureMap().domains.map((d) => d.name).sort(), "the manifest itself is a global trigger — the dependency surface moves with it");
+  assert.equal(fallback(mapTouch.dir).stdout, "all\n");
+  rmSync(mapTouch.dir, { recursive: true, force: true });
 
   const docs = tempRepo();
   docs.commit("docs/notes.md");
@@ -331,6 +349,7 @@ test("a global trigger selects every domain, and a docs-only diff selects none b
   assert.deepEqual(names(docsPlan.json), []);
   assert.ok(docsPlan.json.exempt.some((e) => e.path === "docs/notes.md" && e.because.length > 10), "a docs-only diff must name why it ran nothing");
   assert.deepEqual(docsPlan.json.contract.paths, ["test/contract-pin.test.mjs"]);
+  assert.equal(fallback(docs.dir).stdout, "scoped\n", "a docs-only diff stays scoped: the contract group still runs inside the scoped answer");
   rmSync(docs.dir, { recursive: true, force: true });
 });
 
@@ -340,19 +359,61 @@ test("an unowned path, a malformed map and an unresolvable base each refuse the 
   const unownedPlan = plan(unowned.dir);
   assert.equal(unownedPlan.status, 1, "an unowned path must fail the plan");
   assert.match(unownedPlan.stderr, /no domain owns new-tree\/mystery\.txt/);
+  const unownedFallback = fallback(unowned.dir);
+  assert.equal(unownedFallback.status, 1, "the fallback cannot answer an unowned path either");
+  assert.equal(unownedFallback.stdout, "", "a refused answer prints nothing on stdout — the hook treats that as the whole tree");
   rmSync(unowned.dir, { recursive: true, force: true });
 
   const malformed = tempRepo({ manifestText: "{ not json" });
   const malformedPlan = plan(malformed.dir);
   assert.equal(malformedPlan.status, 1);
   assert.match(malformedPlan.stderr, /does not parse/);
+  assert.equal(fallback(malformed.dir).status, 1, "the fallback refuses a malformed map the same way");
   rmSync(malformed.dir, { recursive: true, force: true });
 
   const moved = tempRepo();
   const r = spawnSync(process.execPath, [RUNNER, "plan", "--root", moved.dir, "--base", "no-such-ref", "--json"], { cwd: moved.dir, encoding: "utf8" });
   assert.equal(r.status, 1, "an unresolvable base must fail the plan");
   assert.match(r.stderr, /cannot read the diff against no-such-ref/);
+  const movedFallback = fallback(moved.dir, ["--base", "no-such-ref"]);
+  assert.equal(movedFallback.status, 1, "the fallback cannot resolve an unresolvable base either");
+  assert.equal(movedFallback.stdout, "");
   rmSync(moved.dir, { recursive: true, force: true });
+});
+
+test("#644 a test-harness touch escalates the push gate's fallback while general planning scopes it to the owning domain", () => {
+  const repo = tempRepo();
+  repo.commit("test/lib/netguard.cjs");
+  const general = plan(repo.dir);
+  assert.equal(general.status, 0, general.stderr);
+  assert.deepEqual(names(general.json), ["host"], "general planning scopes the harness path to its owner");
+  const fb = fallback(repo.dir);
+  assert.equal(fb.status, 0, fb.stderr);
+  assert.equal(fb.stdout, "all\n", "the push gate escalates: the suite's own harness moved");
+  rmSync(repo.dir, { recursive: true, force: true });
+});
+
+test("#644 the fallback's harness list is the suite runner's own machinery, covered by the manifest's triggers except the domain-owned test/lib", () => {
+  assert.deepEqual(
+    [...PUSH_HARNESS_TRIGGERS].sort(),
+    [".github/scripts/domains.mjs", ".github/scripts/suite-guard.mjs", ".github/scripts/suite-heartbeat.mjs", ".github/scripts/suite-log-verdict.sh", "test/lib/"].sort(),
+    "the escalation rule must name the machinery it protects so a reader can judge it",
+  );
+  const map = manifest();
+  for (const entry of PUSH_HARNESS_TRIGGERS) {
+    if (entry === "test/lib/") {
+      assert.ok(
+        map.domains.some((d) => d.paths.some((p) => matches(p, "test/lib/netguard.cjs"))),
+        "test/lib must stay domain-owned: general planning scopes it, and the harness list is what escalates it for the push gate",
+      );
+      continue;
+    }
+    assert.ok(
+      map.globalTriggers.some((t) => matches(t, entry)),
+      `${entry} is in the harness list but no domains.json globalTrigger covers it — the rule and the manifest must agree`,
+    );
+    assert.ok(existsSync(join(ROOT, entry)), `${entry} is named in the harness list but does not exist at that path`);
+  }
 });
 
 test("#560 a failing domain suite publishes its full log under .sandcastle/logs and names that durable path", () => {

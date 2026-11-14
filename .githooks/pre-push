@@ -4,7 +4,7 @@
 # GitHub Actions is usage-blocked on this private repo, so the checks that used
 # to run on a runner run here instead — for every committer, agent or human,
 # over exactly the commits being pushed: the comment gate (ADR-0016), the
-# gitleaks scan, and the complexity baseline. The executor is
+# gitleaks scan, the complexity baseline and the change-scoped suite (ADR-0057). The executor is
 # .github/scripts/verify-local.sh --strict, the same commands the workflows'
 # jobs carried; --strict turns "no tool here" into a failed step, because with
 # no runner there is no second chance at an unrecoverable leak.
@@ -20,7 +20,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets complexity)
+GATE_STEPS=(comments secrets complexity suite)
 
 skip() {
   echo "pre-push: skipped — $1" >&2
@@ -84,21 +84,58 @@ cd "$ROOT" || exit 1
 VERIFY=".github/scripts/verify-local.sh"
 [ -f "$VERIFY" ] || block "$VERIFY is missing, so the push gate cannot run."
 
+MERGE_BASE="$(git merge-base "$BASE" HEAD 2>/dev/null)" || MERGE_BASE=""
+
 ONLY=()
 for step in "${GATE_STEPS[@]}"; do
   ONLY+=(--only "$step")
 done
 
+SUITE_ALL=1
+PLAN_WHY="the planner could not answer"
+if [ -n "$MERGE_BASE" ]; then
+  plan_err="$(mktemp -t pre-push-plan-XXXXXX)"
+  plan_said="$(node .github/scripts/domains.mjs plan --fallback-all --base "$MERGE_BASE" --root "$ROOT" 2>"$plan_err")"
+  plan_rc=$?
+  if [ "$plan_rc" -eq 0 ] && [ "$plan_said" = "scoped" ]; then
+    SUITE_ALL=0
+    PLAN_WHY="the planner scoped the suite to the touched domains"
+  elif [ "$plan_rc" -eq 0 ] && [ "$plan_said" = "all" ]; then
+    PLAN_WHY="the planner escalated to the whole tree"
+  fi
+  sed 's/^/  plan: /' "$plan_err" >&2
+  rm -f "$plan_err"
+else
+  PLAN_WHY="no merge base with $BASE resolves"
+fi
+if [ "$SUITE_ALL" -eq 1 ]; then
+  echo "pre-push: suite --all — $PLAN_WHY — the whole tree runs" >&2
+else
+  echo "pre-push: suite scoped — $PLAN_WHY" >&2
+fi
+
+ALL_FLAG=()
+[ "$SUITE_ALL" -eq 1 ] && ALL_FLAG=(--all)
+
 echo "pre-push: gating $BASE..HEAD ($AHEAD commit(s)) — ${GATE_STEPS[*]}" >&2
-VERIFY_BASE="$BASE" bash "$VERIFY" --strict "${ONLY[@]}" >&2 || {
+VERIFY_BASE="${MERGE_BASE:-$BASE}" bash "$VERIFY" --strict "${ONLY[@]}" ${ALL_FLAG[@]+"${ALL_FLAG[@]}"} >&2 || {
   {
     echo
     echo "pre-push: push blocked — one of: ${GATE_STEPS[*]} refused these commits."
     echo "  Re-run it yourself, same command the hook ran:"
-    echo "    npm run verify -- --strict --only comments --only secrets --only complexity"
+    echo "    npm run verify -- --strict --only comments --only secrets --only complexity --only suite"
     echo "  A banned comment is rewritten out of the change; a secret finding gets a scoped"
     echo "  [[allowlists]] entry in .gitleaks.toml, never a bypass; a complexity regression is"
     echo "  fixed in the change (npm run complexity names the finding; --rebaseline is deliberate)."
+    echo "  A suite failure is a refusal, full stop: the refusing domain, its TAP log path and the"
+    echo "  re-run command above name the repair — fix the change and push again; a planning"
+    echo "  escalation never retries a red run."
+    if [ "$SUITE_ALL" -eq 1 ]; then
+      echo "  The suite ran the whole tree (--all — $PLAN_WHY) and still refused: the failure is real."
+    fi
+    echo "  A declared dependency missing under --strict is provisioned once, by hand:"
+    echo "    bash .github/scripts/verify-local.sh --only deps"
+    echo "  then push again — provisioning is a one-time act on a machine, not a per-push gate."
     echo "  A step that cannot run means its tool is missing — install it, the line above says how."
   } >&2
   exit 1
@@ -108,7 +145,7 @@ RW="$(find_repowise)" || {
   echo "repowise-gate: skipped — repowise is not installed on this machine." >&2
   echo "  local install: python3 -m pip install --user 'repowise==0.60.1'  (the pin ADR-0032 names)" >&2
   echo "  sandbox container: bash .scratch/repowise-mcp/setup.sh" >&2
-  echo "repowise-gate: the three blocking gates above already ran; shape debt stays unratcheted until this tool is installed." >&2
+  echo "repowise-gate: the four blocking gates above already ran; shape debt stays unratcheted until this tool is installed." >&2
   exit 0
 }
 

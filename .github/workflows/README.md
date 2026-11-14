@@ -8,8 +8,8 @@ guarantee that anything ran.
 The executor is [`../../.github/scripts/verify-local.sh`](../scripts/verify-local.sh)
 (`npm run verify`), which runs the same commands on this machine over a commit
 range. The blocking gates are hosted in `.githooks/pre-push`, which runs the
-comment gate, the gitleaks scan and the complexity baseline with `--strict` over
-exactly the commits being pushed, for every committer.
+comment gate, the gitleaks scan, the complexity baseline and the change-scoped
+suite with `--strict` over exactly the commits being pushed, for every committer.
 
 | Workflow | What it checks | Local equivalent |
 |---|---|---|

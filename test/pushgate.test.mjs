@@ -1,23 +1,29 @@
 /**
  * Seam: with GitHub Actions usage-blocked (#413, #416) the push is the repo's
  * enforcement boundary. .githooks/pre-push delegates to
- * .github/scripts/verify-local.sh --strict for the comment gate, the secret scan
- * and the complexity baseline, for every committer, and blocks on any of them
- * refusing — including when a tool is simply missing, since no runner will pick
- * the check up afterwards. These tests drive the hook as git does, through
- * stdin, over a throwaway repo with stub tools, so the assertions are about
- * which steps run, in which order, and what a human is told when one refuses.
- * The fixture's PATH is sanitised to the stub bin plus a fixture dir that
- * symlinks the node running the test (#463): the comment step invokes bare
- * node, so the interpreter under test must be the one the gate finds, without
- * dragging in the node binary's own directory or /usr/local/bin — either would
- * leak a system-installed gitleaks (image-baked since #497) into the
- * missing-tool simulations.
+ * .github/scripts/verify-local.sh --strict for the comment gate, the secret
+ * scan, the complexity baseline and the change-scoped suite, for every
+ * committer, and blocks on any of them refusing — including when a tool is
+ * simply missing, since no runner will pick the check up afterwards. The
+ * suite's scoped-vs-whole-tree choice is the planner's one-line answer
+ * (.github/scripts/domains.mjs plan --fallback-all, ADR-0057): exactly
+ * `scoped` on exit 0 narrows the run to the touched domains, and anything
+ * else — a non-zero exit, a malformed answer, a spawn failure, a merge base
+ * that will not resolve — runs the whole tree, never a skip (ADR-0047).
+ * These tests drive the hook as git does, through stdin, over a throwaway
+ * repo with stub tools and a fixture manifest, so the assertions are about
+ * which steps run, in which order, what the planner selects, and what a
+ * human is told when one refuses. The fixture's PATH is sanitised to the
+ * stub bin plus a fixture dir that symlinks the node running the test
+ * (#463): the comment step invokes bare node, so the interpreter under test
+ * must be the one the gate finds, without dragging in the node binary's own
+ * directory or /usr/local/bin — either would leak a system-installed
+ * gitleaks (image-baked since #497) into the missing-tool simulations.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -36,12 +42,60 @@ function fixtureNodeBin() {
 }
 const STUB_GITLEAKS = `#!/usr/bin/env bash\nprintf 'gitleaks %s\\n' "$*" >> "$FAKE_CALLS"\nexit "\${FAKE_GITLEAKS_RC:-0}"\n`;
 const STUB_NPM = `#!/usr/bin/env bash\nprintf 'npm %s\\n' "$*" >> "$FAKE_CALLS"\nprintf 'stub complexity\\n'\nexit "\${FAKE_NPM_RC:-0}"\n`;
+const STUB_SUITE = [
+  "#!/usr/bin/env bash",
+  'name="$1"',
+  'flagdir="$2"',
+  'printf \'%s\\n\' "$name" >> "$SUITE_CALLS"',
+  'if [ -f "$flagdir/.suite-fail" ]; then',
+  '  printf \'not ok 1 - %s fixture suite refused\\n\' "$name"',
+  '  printf \'# tests 1\\n\'',
+  '  printf \'# fail 1\\n\'',
+  "  exit 1",
+  "fi",
+  'printf \'ok 1 - %s fixture suite ran\\n\' "$name"',
+  "printf '# tests 1\\n'",
+  "printf '# pass 1\\n'",
+  "printf '# fail 0\\n'",
+  "",
+].join("\n");
+const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs"];
+const FIXTURE_MANIFEST = {
+  version: 1,
+  globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
+  exempt: [],
+  contractSuites: [{ path: "test/contract-pin.test.mjs", because: "the fixture's cross-domain pin" }],
+  domains: [
+    {
+      name: "app",
+      purpose: "the fixture's first domain",
+      paths: ["app.mjs", "src/"],
+      suite: [{ command: "bash .github/scripts/suite-stub.sh app src", tap: true, bite: false, rootGlobs: [] }],
+      requires: [],
+    },
+    {
+      name: "tool",
+      purpose: "the fixture's second domain",
+      paths: ["tool/"],
+      suite: [{ command: "bash .github/scripts/suite-stub.sh tool tool", tap: true, bite: false, rootGlobs: [] }],
+      requires: [],
+    },
+    {
+      name: "host",
+      purpose: "the fixture's test-harness domain",
+      paths: ["test/"],
+      suite: [{ command: "bash .github/scripts/suite-stub.sh host test", tap: true, bite: false, rootGlobs: [] }],
+      requires: [],
+    },
+  ],
+};
 
-function withRepo(fn) {
+function withRepo(fn, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pushgate-"));
   const bin = mkdtempSync(join(tmpdir(), "pushgate-bin-"));
   const home = mkdtempSync(join(tmpdir(), "pushgate-home-"));
-  const calls = join(dir, ".fake-calls");
+  const calls = join(home, "fake-calls");
+  const suiteCalls = join(home, "suite-calls");
   const g = (...args) => {
     const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
@@ -64,19 +118,26 @@ function withRepo(fn) {
     chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
     cpSync(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
+    for (const script of DOMAIN_SCRIPTS) cpSync(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script));
+    writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
+    chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
+    mkdirSync(join(dir, "test", "lib"), { recursive: true });
+    cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
+    writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
     mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
     cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));
     cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
+    writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
 
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
     g("add", "-A");
     g("commit", "-q", "-m", "base");
     g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
 
-    return fn({ dir, bin, home, calls, g, commit: (msg, files) => {
+    return fn({ dir, bin, home, calls, suiteCalls, g, commit: (msg, files) => {
       const shq = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
       const writes = Object.entries(files)
-        .map(([path, body]) => `printf '%s' ${shq(body)} > ${shq(join(dir, path))}`)
+        .map(([path, body]) => `mkdir -p ${shq(join(dir, path, ".."))} && printf '%s' ${shq(body)} > ${shq(join(dir, path))}`)
         .join(" && ");
       if (writes) {
         const w = spawnSync("bash", ["-c", writes], { encoding: "utf8" });
@@ -94,12 +155,15 @@ function withRepo(fn) {
 }
 
 function pushEnv(repo, extra = {}) {
+  const { __PATH__, ...rest } = extra;
   return {
     ...process.env,
     HOME: repo.home,
-    PATH: `${repo.bin}:${fixtureNodeBin()}:/usr/bin:/bin`,
+    PATH: __PATH__ ?? `${repo.bin}:${fixtureNodeBin()}:/usr/bin:/bin`,
     FAKE_CALLS: repo.calls,
-    ...extra,
+    SUITE_CALLS: repo.suiteCalls,
+    RPI_TEST_EGRESS: "1",
+    ...rest,
   };
 }
 
@@ -118,22 +182,185 @@ function push(repo, stdin = "", env = {}) {
       return "";
     }
   })();
-  return { status: r.status, out, calls };
+  const suiteCalls = (() => {
+    try {
+      return readFileSync(repo.suiteCalls, "utf8");
+    } catch {
+      return "";
+    }
+  })();
+  return { status: r.status, out, calls, suiteCalls };
 }
 
-test("#416: a clean push runs the comment gate, the secret scan and complexity, then lets the push through", () => {
+function stubPlanner(repo) {
+  const scripts = join(repo.dir, ".github", "scripts");
+  renameSync(join(scripts, "domains.mjs"), join(scripts, "domains.real.mjs"));
+  writeFileSync(
+    join(scripts, "domains.mjs"),
+    [
+      "#!/usr/bin/env node",
+      'import { spawnSync } from "node:child_process";',
+      'import { fileURLToPath } from "node:url";',
+      'if (process.argv[2] === "plan" && process.argv.includes("--fallback-all")) {',
+      '  process.stdout.write(process.env.FAKE_PLAN_OUT ?? "");',
+      '  process.exit(Number(process.env.FAKE_PLAN_RC ?? 0));',
+      "}",
+      'const real = fileURLToPath(new URL("./domains.real.mjs", import.meta.url));',
+      'const r = spawnSync(process.execPath, [real, ...process.argv.slice(2)], { stdio: "inherit" });',
+      "process.exit(r.status ?? 1);",
+      "",
+    ].join("\n"),
+  );
+}
+
+test("#416: a clean push runs the comment gate, the secret scan, complexity and the scoped suite, then lets the push through", () => {
   withRepo((repo) => {
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets complexity/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets complexity suite/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS complexity/);
-    assert.match(r.calls, /gitleaks git --redact --log-opts origin\/main\.\.HEAD \./, "the scan covers exactly the pushed range");
+    assert.match(r.out, /PASS suite/);
+    assert.match(r.calls, /gitleaks git --redact --log-opts [0-9a-f]{40}\.\.HEAD \./, "the scan covers exactly the pushed range");
     assert.match(r.calls, /npm run --silent complexity/, "the baseline gate runs");
     assert.match(r.out, /repowise-gate: skipped/, "the shape ratchet stays advisory about environment");
   });
+});
+
+test("#644: a one-domain diff stays scoped — the real planner answers scoped, the untouched domain's suite never runs", () => {
+  withRepo((repo) => {
+    repo.commit("a tool change", { "tool/x.mjs": "export const T = 1;\n" });
+    const r = push(repo);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
+    assert.match(r.out, /PASS suite/);
+    assert.match(r.out, /plan: domains: plan --fallback-all — no global trigger and no harness path is touched/, "the planner's reason is forwarded");
+    assert.match(r.suiteCalls, /tool/, "the touched domain's suite ran");
+    assert.doesNotMatch(r.suiteCalls, /app|host/, "an untouched domain's suite must not run at push");
+  });
+});
+
+test("#644: a failing domain in a scoped run blocks the push and names the domain, its log and the re-run command", () => {
+  withRepo((repo) => {
+    repo.commit("break the app suite", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n", "src/.suite-fail": "1\n" });
+    const r = push(repo);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
+    assert.match(r.out, /FAIL app — bash \.github\/scripts\/suite-stub\.sh app src exited 1/, "the refusing domain is named");
+    assert.match(r.out, /log {2}\S+/, "the TAP log path is named");
+    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only complexity --only suite/, "the re-run command is the one the hook ran");
+    assert.match(r.out, /A suite failure is a refusal, full stop/, "the refusal separates a red test from a planning escalation");
+    assert.doesNotMatch(r.out, /--no-verify/, "no bypass is suggested");
+  });
+});
+
+test("#644: a plan that cannot answer — an unowned path — runs the whole tree, and a red whole-tree run still blocks", () => {
+  withRepo((repo) => {
+    repo.commit("an unowned file and a broken tool suite", { "mystery.txt": "x\n", "tool/.suite-fail": "1\n" });
+    const r = push(repo);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /plan: domains: no domain owns mystery\.txt/, "the planner's reason is forwarded");
+    assert.match(r.out, /pre-push: suite --all — the planner could not answer/);
+    assert.match(r.suiteCalls, /tool/, "--all runs the untouched domain too");
+    assert.match(r.out, /FAIL tool/, "a red run blocks no matter how it was selected");
+    assert.match(r.out, /The suite ran the whole tree \(--all — the planner could not answer\) and still refused: the failure is real\./);
+  });
+});
+
+test("#644: a zero-exit planner answer that is not exactly the token runs the whole tree — empty, extra line, unknown token", () => {
+  for (const [name, stdout] of [["empty", ""], ["an extra line", "scoped\nextra\n"], ["an unknown token", "maybe\n"]]) {
+    withRepo((repo) => {
+      stubPlanner(repo);
+      repo.commit("a scoped change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+      const r = push(repo, "", { FAKE_PLAN_OUT: stdout, FAKE_PLAN_RC: "0" });
+      assert.equal(r.status, 0, `${name}: ${r.out}`);
+      assert.match(r.out, /pre-push: suite --all/, `${name}: a malformed answer must select the whole tree`);
+      assert.match(r.suiteCalls, /tool/, `${name}: the whole tree ran, untouched domain included`);
+    });
+  }
+});
+
+test("#644: every escalation trigger selects the whole tree — a global trigger, the suite's own harness, a missing merge base", () => {
+  withRepo((repo) => {
+    repo.commit("a global trigger", { "package.json": "{}\n" });
+    const r = push(repo);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /pre-push: suite --all — the planner escalated to the whole tree/);
+    assert.match(r.suiteCalls, /tool/, "the untouched domain ran under --all");
+  });
+  withRepo((repo) => {
+    repo.commit("a harness touch", { "test/lib/probe.cjs": "x\n" });
+    const r = push(repo);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /pre-push: suite --all — the planner escalated to the whole tree/);
+    assert.match(r.suiteCalls, /tool/, "the untouched domain ran under --all");
+  });
+  withRepo((repo) => {
+    repo.commit("a scoped change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const orphan = spawnSync("git", ["commit-tree", repo.g("rev-parse", "HEAD^{tree}").trim(), "-m", "orphan root"], {
+      cwd: repo.dir,
+      encoding: "utf8",
+    });
+    assert.equal(orphan.status, 0, orphan.stderr);
+    repo.g("update-ref", "refs/remotes/origin/main", orphan.stdout.trim());
+    const r = push(repo);
+    assert.match(r.out, /pre-push: suite --all — no merge base with origin\/main resolves — the whole tree runs/);
+    assert.match(r.suiteCalls, /tool/, "the whole tree ran despite the unresolvable base");
+    assert.equal(r.status, 1, r.out, "the comment gate cannot resolve the range either — the push refuses fail-closed");
+  });
+});
+
+test("#644: a missing node blocks as a FAIL naming the install line — a did-not-run gate outcome is a failure (ADR-0047)", () => {
+  withRepo((repo) => {
+    repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const r = push(repo, "", { __PATH__: `${repo.bin}:/usr/bin:/bin` });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /pre-push: suite --all — the planner could not answer/, "a spawn failure selects the whole tree");
+    assert.match(r.out, /FAIL suite — the step cannot run here: install node \(the suite's runtime\) and bash 4\.2\+/);
+    assert.ok(!/SKIP suite/.test(r.out), "the strict run never turns a missing runtime into a skip");
+  });
+});
+
+test("#644: a bash older than 4.2 blocks the suite as a FAIL naming the install line", () => {
+  withRepo((repo) => {
+    repo.commit("a change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
+    const oldbash = join(repo.bin, "bash3");
+    writeFileSync(oldbash, "#!/usr/bin/env bash\nprintf '3.2'\n");
+    chmodSync(oldbash, 0o755);
+    const r = push(repo, "", { VERIFY_SUITE_BASH: oldbash });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /FAIL suite — the step cannot run here: install node \(the suite's runtime\) and bash 4\.2\+/);
+    assert.match(r.out, /install bash 4\.2\+: brew install bash \(macOS ships 3\.2 at \/bin\/bash; the tracer needs BASH_XTRACEFD\)/);
+    assert.ok(!/SKIP suite/.test(r.out));
+  });
+});
+
+test("#644: a missing declared dependency blocks with the hint and the one-time --only deps repair", () => {
+  const manifest = structuredClone(FIXTURE_MANIFEST);
+  manifest.domains.find((d) => d.name === "tool").requires = [{ path: "tool/node_modules", hint: "echo provisioning-hint" }];
+  withRepo((repo) => {
+    repo.commit("touch the tool", { "tool/x.mjs": "export const T = 1;\n" });
+    const r = push(repo);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /FAIL tool — tool\/node_modules is missing \(echo provisioning-hint\)/, "the missing path and its hint are named");
+    assert.match(r.out, /bash \.github\/scripts\/verify-local\.sh --only deps/, "the one-time provisioning command is named");
+    assert.match(r.out, /then push again — provisioning is a one-time act on a machine, not a per-push gate\./);
+  }, { manifest });
+});
+
+test("#644: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the four-step push command", () => {
+  const src = readFileSync(HOOK, "utf8");
+  const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
+  assert.deepEqual(steps, ["comments", "secrets", "complexity", "suite"], "the hook's step list is the four-step push command");
+  assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
+  const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
+  const rerun = src.match(/npm run verify -- --strict([^\n]*)/)[1].replace(/"\s*$/, "").trim();
+  const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
+  assert.deepEqual(flags(gate), ["--only comments", "--only secrets", "--only complexity", "--only suite"], "npm run gate is the push gate's exact command");
+  assert.deepEqual(flags(rerun), ["--only comments", "--only secrets", "--only complexity", "--only suite"], "the refusal's re-run line is the same command the hook ran");
+  assert.match(src, /VERIFY_BASE=/, "the hook pins one merge base for every step that reads a base");
 });
 
 test("#463: the pre-push env resolves node to the same binary the test runs under", () => {
@@ -158,7 +385,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets complexity refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets complexity suite refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });
