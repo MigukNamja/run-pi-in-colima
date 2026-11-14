@@ -1,4 +1,4 @@
-import { describe, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
@@ -76,6 +76,22 @@ function talk(port, frames, { timeoutMs = 1500, expect = 0 } = {}) {
   });
 }
 
+function collectClient(port) {
+  const s = net.createConnection({ host: "127.0.0.1", port });
+  s.lines = [];
+  let buf = "";
+  s.on("data", (d) => {
+    buf += d.toString();
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      s.lines.push(buf.slice(0, nl));
+      buf = buf.slice(nl + 1);
+    }
+  });
+  s.on("error", () => {});
+  return s;
+}
+
 function flood(port, totalBytes, { chunkSize = 16 * 1024, timeoutMs = 3000 } = {}) {
   return new Promise((res) => {
     const sock = net.createConnection({ host: "127.0.0.1", port });
@@ -145,8 +161,6 @@ const awaitUpstream = async (upstream, n) => {
   const deadline = Date.now() + 2000;
   while (upstream.seen.length < n && Date.now() < deadline) await sleep(25);
 };
-
-describe("herdr broker suite", { concurrency: 8 }, () => {
 
 test("shipped module exists live, byte-identical to the herdr folder source", () => {
   assert.equal(readFileSync(LIVE_MODULE, "utf8"), readFileSync(BROKER_SRC, "utf8"), "live .sandcastle/herdr-broker.mjs must stay byte-identical to herdr/src/herdr-broker.mjs");
@@ -541,59 +555,52 @@ test("per-connection frame cap: excess frames get cap_exceeded and the connectio
   }
 });
 
-test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame before the close, the cap frees on close", async () => {
+test("concurrent-connection cap: the overflow socket gets a cap_exceeded frame before the close", async () => {
   const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
   try {
     const mod = await import(BROKER_SRC);
     const { broker, logLines, cleanup } = await startBroker(mod, { maxConnections: 2 });
     const sockets = [];
-    const received = [];
     try {
-      const open = (n) =>
-        new Promise((res) => {
-          const s = net.createConnection({ host: "127.0.0.1", port: broker.port }, () => res(s));
-          s.on("error", () => {});
-        });
-      for (let i = 0; i < 3; i++) {
-        const s = await open(i);
-        const lines = [];
-        let buf = "";
-        s.on("data", (d) => {
-          buf += d.toString();
-          let nl;
-          while ((nl = buf.indexOf("\n")) >= 0) {
-            lines.push(buf.slice(0, nl));
-            buf = buf.slice(nl + 1);
-          }
-        });
-        received.push(lines);
-        sockets.push(s);
-      }
-      await waitFor(() =>
-        received.some((lines) => lines.some((l) => l.includes("cap_exceeded")))
-        && received.some((lines, i) => lines.some((l) => l.includes("cap_exceeded")) && (sockets[i].destroyed || sockets[i].readyState !== "open")),
-      );
-      const refused = received.findIndex((lines) => lines.some((l) => l.includes("cap_exceeded")));
-      assert.ok(refused >= 0, "the overflow connection gets an error frame — never silence (#420)");
-      assert.match(received[refused][0] ?? "", /concurrent-connection cap \(2\)/, "the frame names the enforced cap");
-      assert.ok(
-        sockets[refused].destroyed || sockets[refused].readyState !== "open",
-        "the overflow connection is closed after its refusal",
-      );
+      for (let i = 0; i < 3; i++) sockets.push(collectClient(broker.port));
+      await waitFor(() => {
+        const refused = sockets.find((s) => s.lines.some((l) => l.includes("cap_exceeded")));
+        return refused && (refused.destroyed || refused.readyState !== "open");
+      });
+      const refused = sockets.find((s) => s.lines.some((l) => l.includes("cap_exceeded")));
+      assert.ok(refused, "the overflow connection gets an error frame — never silence (#420)");
+      assert.match(refused.lines[0] ?? "", /concurrent-connection cap \(2\)/, "the frame names the enforced cap");
+      assert.ok(refused.destroyed || refused.readyState !== "open", "the overflow connection is closed after its refusal");
       assert.ok(logLines.some((l) => l.includes("concurrent-connection cap")));
+    } finally {
+      for (const s of sockets) s.destroy();
+      broker.stop();
+      cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+});
+
+test("concurrent-connection cap: closing a client frees its slot for the next connection", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "herdrbroker-"));
+  try {
+    const mod = await import(BROKER_SRC);
+    const { broker, cleanup } = await startBroker(mod, { maxConnections: 2 });
+    const sockets = [];
+    try {
+      for (let i = 0; i < 2; i++) sockets.push(collectClient(broker.port));
       sockets[0].destroy();
       await sleep(80);
-      const freed = await open(9);
+      const freed = collectClient(broker.port);
+      sockets.push(freed);
       await sleep(80);
-      assert.equal(freed.readyState, "open", "closing the overflow frees a slot");
-      freed.destroy();
+      assert.equal(freed.readyState, "open", "closing a client frees its slot for the next connection");
+      assert.ok(!freed.lines.some((l) => l.includes("cap_exceeded")), "the admitted connection is served, never refused");
     } finally {
-      for (const s of sockets) {
-        try {
-          s.destroy();
-        } catch {
-        }
-      }
+      for (const s of sockets) s.destroy();
       broker.stop();
       cleanup();
       rmSync(dir, { recursive: true, force: true });
@@ -1364,40 +1371,56 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
   }
 });
 
+const FORK_GATE_ROWS = [
+  { where: "fork", probe: /HERDR_INTEGRATION_VERSION=9/, why: "the official base version is pinned as the drift marker" },
+  { where: "fork", probe: /REPO-OWNED FORK[\s\S]*review gate/, why: "the review-gate header (the diff inventory) must exist" },
+  { where: "fork", probe: "ENDPOINT SUBSTITUTION", why: "review-gate header documents the ENDPOINT SUBSTITUTION diff item" },
+  { where: "fork", probe: "HELLO AUTH", why: "review-gate header documents the HELLO AUTH diff item" },
+  { where: "fork", probe: "SESSION-REF STRIP", why: "review-gate header documents the SESSION-REF STRIP diff item" },
+  { where: "fork", probe: "CHANNEL MARKER", why: "review-gate header documents the CHANNEL MARKER diff item" },
+  { where: "fork", probe: "DELIVERED MEANS BROKER-ACCEPTED", why: "review-gate header documents the DELIVERED MEANS BROKER-ACCEPTED diff item" },
+  { where: "fork", probe: /HERDR_BROKER_ADDR/, why: "diff item 1: gateway address env" },
+  { where: "fork", probe: /lastIndexOf\(":"\)/, why: "diff item 1: explicit host:port parse (bare string = unix path)" },
+  { where: "fork", probe: /broker\.hello/, why: "diff item 2: hello auth frame" },
+  { where: "fork", probe: /HERDR_BROKER_TOKEN/, why: "diff item 2: per-run token" },
+  { where: "fork", probe: /writeMarker\("dead"\)/, why: "diff item 4: dead marker on the second consecutive failed dial" },
+  { where: "fork", probe: /writeMarker\("ok"\)/, why: "diff item 4: ok marker on the first successful redial" },
+  { where: "fork", probe: /500\)\,?/, why: "two-strike dial preserved (first strike)" },
+  { where: "fork", probe: /1500/, why: "two-strike dial preserved (second strike)" },
+  { where: "fork", probe: /herdr:blocked/, why: "pi event wiring unchanged (blocked consumption)" },
+  { where: "fork", probe: /Date\.now\(\) \* 1000/, why: "fork seq scale unchanged (the broker rewrites at forward time)" },
+  { where: "fork", probe: /FORK DEBUG LOG/, why: "review-gate header documents the FORK DEBUG LOG diff item" },
+  { where: "fork", probe: /process\.env\.HERDR_FORK_DEBUG/, why: "diff item 5: the debug path comes from the opt-in env var" },
+  { where: "body", probe: /if \(!debugPath\) return;/, why: "diff item 5: unset HERDR_FORK_DEBUG means debug() never writes — off by default" },
+  { where: "body", probe: /token=\$\{brokerToken \? "set" : "UNSET"\}/, why: "the DISABLED line may only reveal token presence (set/UNSET), never its value" },
+  { where: "body", probe: /dial\.note = `rejected \(\$\{[^}]*\}\)`/, why: "diff item 6: an error frame fails the dial with the broker's code in the debug line" },
+  { where: "body", probe: /"error" in frame/, why: "diff item 6: frames are classified by their error member, not by byte arrival" },
+  { where: "body", probe: /setImmediate\(\(\) => settle\(true\)\)/, why: "diff item 6: delivered resolution is deferred so a racing error frame wins (and the paused tier still resolves on the hello ack, §5.4)" },
+];
+
+const FORK_GATE_ABSENT_ROWS = [
+  { where: "body", probe: /debug\([^)]*\$\{brokerToken\}/, why: "the channel token's VALUE is never logged" },
+  { where: "body", probe: "agent_session", why: "fork side of the double strip: no agent_session_* on any frame" },
+  { where: "body", probe: "resume_argv", why: "fork side of the double strip: no resume_argv" },
+  { where: "body", probe: "report_agent_session", why: "fork side of the double strip: no pane.report_agent_session" },
+  { where: "body", probe: "HERDR_SOCKET_PATH", why: "endpoint substitution: the unix-socket endpoint is gone" },
+];
+
 test("fork review gate (§8 criterion 4): the diff vs the official extension stays transport-only", () => {
   const fork = readFileSync(FORK, "utf8");
-  assert.match(fork, /HERDR_INTEGRATION_VERSION=9/, "the official base version is pinned as the drift marker");
-  assert.match(fork, /REPO-OWNED FORK[\s\S]*review gate/, "the review-gate header (the diff inventory) must exist");
-  for (const item of ["ENDPOINT SUBSTITUTION", "HELLO AUTH", "SESSION-REF STRIP", "CHANNEL MARKER", "DELIVERED MEANS BROKER-ACCEPTED"]) {
-    assert.ok(fork.includes(item), `review-gate header documents the ${item} diff item`);
-  }
   const body = fork
     .slice(fork.indexOf('\nimport net'))
     .split("\n")
     .filter((l) => !l.trim().startsWith("//"))
     .join("\n");
-  assert.match(fork, /HERDR_BROKER_ADDR/, "diff item 1: gateway address env");
-  assert.match(fork, /lastIndexOf\(":"\)/, "diff item 1: explicit host:port parse (bare string = unix path)");
-  assert.match(fork, /broker\.hello/, "diff item 2: hello auth frame");
-  assert.match(fork, /HERDR_BROKER_TOKEN/, "diff item 2: per-run token");
-  assert.match(fork, /writeMarker\("dead"\)/, "diff item 4: dead marker on the second consecutive failed dial");
-  assert.match(fork, /writeMarker\("ok"\)/, "diff item 4: ok marker on the first successful redial");
-  assert.match(fork, /500\)\,?/, "two-strike dial preserved (first strike)");
-  assert.match(fork, /1500/, "two-strike dial preserved (second strike)");
-  assert.match(fork, /herdr:blocked/, "pi event wiring unchanged (blocked consumption)");
-  assert.match(fork, /Date\.now\(\) \* 1000/, "fork seq scale unchanged (the broker rewrites at forward time)");
-  assert.match(fork, /FORK DEBUG LOG/, "review-gate header documents the FORK DEBUG LOG diff item");
-  assert.match(fork, /process\.env\.HERDR_FORK_DEBUG/, "diff item 5: the debug path comes from the opt-in env var");
-  assert.match(body, /if \(!debugPath\) return;/, "diff item 5: unset HERDR_FORK_DEBUG means debug() never writes — off by default");
-  assert.ok(!/debug\([^)]*\$\{brokerToken\}/.test(body), "the channel token's VALUE is never logged");
-  assert.match(body, /token=\$\{brokerToken \? "set" : "UNSET"\}/, "the DISABLED line may only reveal token presence (set/UNSET), never its value");
-  assert.match(body, /dial\.note = `rejected \(\$\{[^}]*\}\)`/, "diff item 6: an error frame fails the dial with the broker's code in the debug line");
-  assert.match(body, /"error" in frame/, "diff item 6: frames are classified by their error member, not by byte arrival");
-  assert.match(body, /setImmediate\(\(\) => settle\(true\)\)/, "diff item 6: delivered resolution is deferred so a racing error frame wins (and the paused tier still resolves on the hello ack, §5.4)");
-  assert.ok(!body.includes("agent_session"), "fork side of the double strip: no agent_session_* on any frame");
-  assert.ok(!body.includes("resume_argv"), "fork side of the double strip: no resume_argv");
-  assert.ok(!body.includes("report_agent_session"), "fork side of the double strip: no pane.report_agent_session");
-  assert.ok(!body.includes("HERDR_SOCKET_PATH"), "endpoint substitution: the unix-socket endpoint is gone");
+  const scope = (where) => (where === "body" ? body : fork);
+  const probed = (text, probe) => (typeof probe === "string" ? text.includes(probe) : probe.test(text));
+  for (const { where, probe, why } of FORK_GATE_ROWS) {
+    assert.ok(probed(scope(where), probe), why);
+  }
+  for (const { where, probe, why } of FORK_GATE_ABSENT_ROWS) {
+    assert.ok(!probed(scope(where), probe), why);
+  }
 });
 
 
@@ -2079,6 +2102,4 @@ test("#329 watchdog: the poll timer is unref'd — a bare process holding a star
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
 });
