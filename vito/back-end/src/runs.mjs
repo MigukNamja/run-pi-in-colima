@@ -94,39 +94,51 @@ function countBytes(buffer, length) {
   return count;
 }
 
+function countChunkLines(fd, size) {
+  const chunk = Buffer.alloc(STATS_CHUNK);
+  let count = 0;
+  let pos = 0;
+  while (pos < size) {
+    const read = readSync(fd, chunk, 0, Math.min(chunk.length, size - pos), pos);
+    if (read <= 0) break;
+    count += countBytes(chunk, read);
+    pos += read;
+  }
+  return count;
+}
+
+function lastCompleteLine(text) {
+  const complete = text.endsWith("\n") ? text.slice(0, -1) : text.slice(0, text.lastIndexOf("\n") + 1);
+  return [...complete.split("\n")].reverse().find((line) => line !== "") ?? "";
+}
+
+function lastEventSeq(file, text) {
+  const lastLine = lastCompleteLine(text);
+  if (!lastLine) return 0;
+  let frame;
+  try {
+    frame = JSON.parse(lastLine);
+  } catch (e) {
+    throw new RunRecordError(`${file}: corrupt last event line (${e.message})`);
+  }
+  const seq = Number(frame?.seq);
+  if (!Number.isFinite(seq) || seq < 0) {
+    throw new RunRecordError(`${file}: last event line has no usable seq`);
+  }
+  return seq;
+}
+
 export function eventsStats(file) {
   if (!existsSync(file)) return { count: 0, lastSeq: 0 };
   const size = statSync(file).size;
   if (size === 0) return { count: 0, lastSeq: 0 };
   const fd = openSync(file, "r");
   try {
-    const chunk = Buffer.alloc(STATS_CHUNK);
-    let count = 0;
-    let pos = 0;
-    while (pos < size) {
-      const read = readSync(fd, chunk, 0, Math.min(chunk.length, size - pos), pos);
-      if (read <= 0) break;
-      count += countBytes(chunk, read);
-      pos += read;
-    }
+    const count = countChunkLines(fd, size);
     const tailStart = Math.max(0, size - STATS_TAIL);
     const tail = Buffer.alloc(Math.min(STATS_TAIL, size - tailStart));
     readSync(fd, tail, 0, tail.length, tailStart);
-    const text = tail.toString("utf8");
-    const complete = text.endsWith("\n") ? text.slice(0, -1) : text.slice(0, text.lastIndexOf("\n") + 1);
-    const lastLine = [...complete.split("\n")].reverse().find((line) => line !== "") ?? "";
-    if (!lastLine) return { count, lastSeq: 0 };
-    let frame;
-    try {
-      frame = JSON.parse(lastLine);
-    } catch (e) {
-      throw new RunRecordError(`${file}: corrupt last event line (${e.message})`);
-    }
-    const seq = Number(frame?.seq);
-    if (!Number.isFinite(seq) || seq < 0) {
-      throw new RunRecordError(`${file}: last event line has no usable seq`);
-    }
-    return { count, lastSeq: seq };
+    return { count, lastSeq: lastEventSeq(file, tail.toString("utf8")) };
   } finally {
     closeSync(fd);
   }
