@@ -890,14 +890,22 @@ function summaryLine(summary, stopReason, strandedPiece = "", phasesPieceText = 
   return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece}${phasesPieceText} · stop: ${stopReason}`;
 }
 
+function sessionCountText(n, label) {
+  return `${n} ${label}${n === 1 ? "" : "s"}`;
+}
+
+function sessionsPiece(sessions) {
+  return [["ticket", "ticket session"], ["repair", "repair session"], ["absorb", "absorb session"]]
+    .filter(([key]) => sessions[key] > 0)
+    .map(([key, label]) => sessionCountText(sessions[key], label))
+    .join(" + ");
+}
+
 function phasesPiece(night) {
   const bits = [];
   if (night.candidate?.skippedForFloor) bits.push("candidate skipped — the boundary floor reserve");
-  const ran = [];
-  if (night.sessions.ticket > 0) ran.push(`${night.sessions.ticket} ticket session${night.sessions.ticket === 1 ? "" : "s"}`);
-  if (night.sessions.repair > 0) ran.push(`${night.sessions.repair} repair session${night.sessions.repair === 1 ? "" : "s"}`);
-  if (night.sessions.absorb > 0) ran.push(`${night.sessions.absorb} absorb session${night.sessions.absorb === 1 ? "" : "s"}`);
-  if (ran.length > 0) bits.push(ran.join(" + "));
+  const ran = sessionsPiece(night.sessions);
+  if (ran) bits.push(ran);
   if (night.p2Stop) bits.push(`tickets ${night.p2Stop}`);
   return bits.length > 0 ? ` · ${bits.join(" · ")}` : "";
 }
@@ -1401,59 +1409,87 @@ function probeRepairText(night) {
   return ` — after a probe-red repair (first verdict ${r.firstVerdict}: ${r.firstFailure}; repair issue #${r.issueNumber}, the re-probe on the repaired tree is the verdict above${declared})`;
 }
 
+function reportDeadline(night) {
+  return night.deadlineMinutes > 0
+    ? `deadline: ${night.deadlineMinutes} min (AFK_MAX_MINUTES)`
+    : "deadline: none (AFK_MAX_MINUTES=0 — the budget is disabled)";
+}
+
+function reportFloor(night) {
+  if (!night.floor) return ["floor: not computed — the night stopped before the phases that measure it"];
+  return [`floor: ${night.floor.secs}s = ${night.floor.arithmetic}`, `whole-tree measurement: ${night.floor.measurement}`];
+}
+
+function reportPhaseLines(night, strandCount, refusalKind) {
+  return [
+    `- P0 host baseline: ${phaseVerdictText(night.baseline)}`,
+    `- P1 container probe: ${phaseVerdictText(night.probe)}${probeRepairText(night)}`,
+    `- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`,
+    `- P2 sessions: ${p2PhaseText(night)}`,
+    `- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`,
+  ];
+}
+
+function reportLandingRows(landings) {
+  const rows = landedRows(landings);
+  if (rows.length === 0) return ["none"];
+  return rows.map((r) => `- #${r.n} \`${r.short}\` ${r.subject}${r.via && r.via !== "ff" ? ` — landed via ${r.via}` : ""}`);
+}
+
+function reportDifferential(probeRecord) {
+  const diff = probeRecord?.differential ?? null;
+  if (diff === null) return ["not captured — the container probe never ran"];
+  if (diff.length === 0) return ["none — every step the executor ran matched across the two runtimes"];
+  return [
+    "| step | host | container | reading |",
+    "|---|---|---|---|",
+    ...diff.map((d) => `| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`),
+  ];
+}
+
+function reportWaiverLines(probeRecord, candidateRecord) {
+  const waivers = collectWaivers(probeRecord, candidateRecord);
+  if (waivers.length === 0) return ["none"];
+  return waivers.map((w) => `- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+}
+
+function reportStopLines({ summary, strandCount, stopReason }) {
+  const stranded = strandCount > 0 ? ` · ${strandCount} commit(s) stranded on ${STAGING_BRANCH}` : "";
+  return [
+    `${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${stranded}`,
+    `stop: ${stopReason}`,
+  ];
+}
+
 function nightReport({ night, stopReason, summary, strandCount, refusalKind, now }) {
-  const L = [];
-  L.push("# AFK night report");
-  L.push("");
-  L.push(`started: ${night.startedAt} · ended: ${new Date(now()).toISOString()}`);
-  L.push(
-    night.deadlineMinutes > 0
-      ? `deadline: ${night.deadlineMinutes} min (AFK_MAX_MINUTES)`
-      : "deadline: none (AFK_MAX_MINUTES=0 — the budget is disabled)",
-  );
-  if (night.floor) {
-    L.push(`floor: ${night.floor.secs}s = ${night.floor.arithmetic}`);
-    L.push(`whole-tree measurement: ${night.floor.measurement}`);
-  } else {
-    L.push("floor: not computed — the night stopped before the phases that measure it");
-  }
-  L.push("");
-  L.push("## Phases");
-  L.push("");
-  L.push(`- P0 host baseline: ${phaseVerdictText(night.baseline)}`);
-  L.push(`- P1 container probe: ${phaseVerdictText(night.probe)}${probeRepairText(night)}`);
-  L.push(`- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`);
-  L.push(`- P2 sessions: ${p2PhaseText(night)}`);
-  L.push(`- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`);
-  L.push("");
-  L.push("## Tickets landed");
-  L.push("");
-  const rows = landedRows(night.landings);
-  if (rows.length === 0) L.push("none");
-  for (const r of rows) L.push(`- #${r.n} \`${r.short}\` ${r.subject}${r.via && r.via !== "ff" ? ` — landed via ${r.via}` : ""}`);
-  L.push("");
-  L.push("## Differential — host@host-macos vs container@container-linux, per step");
-  L.push("");
-  const diff = night.probeRecord?.differential ?? null;
-  if (diff === null) L.push("not captured — the container probe never ran");
-  else if (diff.length === 0) L.push("none — every step the executor ran matched across the two runtimes");
-  else {
-    L.push("| step | host | container | reading |");
-    L.push("|---|---|---|---|");
-    for (const d of diff) L.push(`| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`);
-  }
-  L.push("");
-  L.push("## Waivers applied");
-  L.push("");
-  const waivers = collectWaivers(night.probeRecord, night.candidateRecord);
-  if (waivers.length === 0) L.push("none");
-  for (const w of waivers) L.push(`- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
-  L.push("");
-  L.push("## Stop");
-  L.push("");
-  L.push(`${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${strandCount > 0 ? ` · ${strandCount} commit(s) stranded on ${STAGING_BRANCH}` : ""}`);
-  L.push(`stop: ${stopReason}`);
-  return `${L.join("\n")}\n`;
+  return [
+    "# AFK night report",
+    "",
+    `started: ${night.startedAt} · ended: ${new Date(now()).toISOString()}`,
+    reportDeadline(night),
+    ...reportFloor(night),
+    "",
+    "## Phases",
+    "",
+    ...reportPhaseLines(night, strandCount, refusalKind),
+    "",
+    "## Tickets landed",
+    "",
+    ...reportLandingRows(night.landings),
+    "",
+    "## Differential — host@host-macos vs container@container-linux, per step",
+    "",
+    ...reportDifferential(night.probeRecord),
+    "",
+    "## Waivers applied",
+    "",
+    ...reportWaiverLines(night.probeRecord, night.candidateRecord),
+    "",
+    "## Stop",
+    "",
+    ...reportStopLines({ summary, strandCount, stopReason }),
+    "",
+  ].join("\n");
 }
 
 function writeNightReport({ root, night, stopReason, summary, strandCount, refusalKind, now, errOut }) {
@@ -1465,35 +1501,41 @@ function writeNightReport({ root, night, stopReason, summary, strandCount, refus
   }
 }
 
-async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now }) {
-  const st = stagingAhead(root);
-  let piece = "";
-  if (st.exists && st.count > 0) {
-    const filed = await fileOrUpdateMergeBlockedBug({
-      gh,
-      root,
-      kind: state.lastRefusal?.kind ?? "unknown",
-      detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
-      rejected: state.lastRefusal?.rejected ?? null,
-      repairFailures: state.repairFailures,
-      errOut,
-    }).catch((e) => {
-      errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
-      return null;
-    });
-    piece = ` · stranded ${st.count} · bug ${filed?.number ? `#${filed.number} ${filed.status}` : "blocked"}`;
-  }
+async function strandedBugPiece({ gh, root, state, errOut, count }) {
+  const filed = await fileOrUpdateMergeBlockedBug({
+    gh,
+    root,
+    kind: state.lastRefusal?.kind ?? "unknown",
+    detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
+    rejected: state.lastRefusal?.rejected ?? null,
+    repairFailures: state.repairFailures,
+    errOut,
+  }).catch((e) => {
+    errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
+    return null;
+  });
+  return ` · stranded ${count} · bug ${filed?.number ? `#${filed.number} ${filed.status}` : "blocked"}`;
+}
+
+async function sweepExitBugs({ gh, root, errOut }) {
   try {
     await sweepMergeBlockedBugs({ gh, root, errOut });
   } catch (e) {
     errOut.write(`AFK queue: the exit merge-blocked sweep failed (${e?.message ?? e}) — it retries at the next startup.\n`);
   }
+}
+
+async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now }) {
+  const st = stagingAhead(root);
+  const stranded = Boolean(st.exists && st.count > 0);
+  const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";
+  await sweepExitBugs({ gh, root, errOut });
   writeNightReport({
     root,
     night,
     stopReason,
     summary,
-    strandCount: st.exists && st.count > 0 ? st.count : 0,
+    strandCount: stranded ? st.count : 0,
     refusalKind: state.lastRefusal?.kind ?? null,
     now,
     errOut,
