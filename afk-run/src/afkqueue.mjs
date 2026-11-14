@@ -2706,23 +2706,20 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
   return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record });
 }
 
-export function selectLandingCandidate(root) {
+function candidateTips(root) {
   const staging = gitOut(["rev-parse", "--verify", "--quiet", "refs/heads/afk/staging"], root) ?? "";
-  if (!staging) return { candidate: null, why: "afk/staging does not exist" };
+  if (!staging) return { why: "afk/staging does not exist" };
   const main = gitOut(["rev-parse", "main"], root) ?? "";
-  if (!main) return { candidate: null, why: "main does not exist" };
+  if (!main) return { why: "main does not exist" };
   const stagingTree = gitOut(["rev-parse", "afk/staging^{tree}"], root) ?? "";
   const mainTree = gitOut(["rev-parse", "main^{tree}"], root) ?? "";
-  if (!stagingTree || !mainTree) return { candidate: null, why: "the tips of afk/staging and main could not be read" };
-  if (stagingTree === mainTree) return { candidate: null, why: "afk/staging and main hold the same tree — nothing to pre-verify" };
-  const mergeBase = gitOut(["merge-base", "main", "afk/staging"], root) ?? "";
-  if (!mergeBase) return { candidate: null, why: "afk/staging and main share no merge base" };
-  if (mergeBase === main) {
-    return { candidate: { sha: staging, tree: stagingTree, stagingTip: staging, mainTip: main, mergeBase, rebased: false }, why: null };
-  }
+  if (!stagingTree || !mainTree) return { why: "the tips of afk/staging and main could not be read" };
+  return { staging, main, stagingTree, mainTree };
+}
+
+function rebasedCandidate({ root, staging, main, mergeBase }) {
   mkdirSync(join(root, "tmp"), { recursive: true });
-  const wtBase = `afk-candidate-freeze-${process.pid}-${Date.now().toString(36)}`;
-  const wt = join(root, "tmp", wtBase);
+  const wt = join(root, "tmp", `afk-candidate-freeze-${process.pid}-${Date.now().toString(36)}`);
   let wtActive = false;
   const cleanup = () => {
     if (!wtActive) return;
@@ -2734,23 +2731,39 @@ export function selectLandingCandidate(root) {
   try {
     gitOut(["worktree", "add", "--detach", wt, staging], root);
     wtActive = existsSync(wt);
-    if (!wtActive) return { candidate: null, why: "the candidate freeze worktree could not be created under tmp/" };
+    if (!wtActive) return { why: "the candidate freeze worktree could not be created under tmp/" };
     const rebased = gitOut(["rebase", "--onto", main, mergeBase], wt);
-    if (rebased === null) {
-      cleanup();
-      return { candidate: null, why: "the candidate rebase onto main's tip conflicts or fails — the phase skips rather than fight a merge" };
-    }
+    if (rebased === null) return { why: "the candidate rebase onto main's tip conflicts or fails — the phase skips rather than fight a merge" };
     const sha = gitOut(["rev-parse", "HEAD"], wt) ?? "";
     const tree = gitOut(["rev-parse", "HEAD^{tree}"], wt) ?? "";
-    if (!sha || !tree) {
-      cleanup();
-      return { candidate: null, why: "the candidate rebase onto main's tip could not be read back" };
-    }
-    cleanup();
-    return { candidate: { sha, tree, stagingTip: staging, mainTip: main, mergeBase, rebased: true }, why: null };
+    if (!sha || !tree) return { why: "the candidate rebase onto main's tip could not be read back" };
+    return { candidate: { sha, tree, stagingTip: staging, mainTip: main, mergeBase, rebased: true } };
   } finally {
     cleanup();
   }
+}
+
+export function selectLandingCandidate(root) {
+  const tips = candidateTips(root);
+  if (tips.why) return { candidate: null, why: tips.why };
+  const { staging, main, stagingTree, mainTree } = tips;
+  if (stagingTree === mainTree) return { candidate: null, why: "afk/staging and main hold the same tree — nothing to pre-verify" };
+  const mergeBase = gitOut(["merge-base", "main", "afk/staging"], root) ?? "";
+  if (!mergeBase) return { candidate: null, why: "afk/staging and main share no merge base" };
+  if (mergeBase === main) return { candidate: { sha: staging, tree: stagingTree, stagingTip: staging, mainTip: main, mergeBase, rebased: false }, why: null };
+  const frozen = rebasedCandidate({ root, staging, main, mergeBase });
+  return frozen.candidate ? { candidate: frozen.candidate, why: null } : { candidate: null, why: frozen.why };
+}
+
+function candidateBucket({ container, host }) {
+  const cf = failingOutcome(container);
+  const hf = failingOutcome(host);
+  if (hf && cf) return "both";
+  if (cf) return "container-only";
+  if (hf) return "host-only";
+  if (host === "not-run") return container === "not-run" ? "neither" : "host-not-run";
+  if (container === "not-run") return "container-not-run";
+  return "pass-both";
 }
 
 export function candidateDifferential(containerCensus, hostCensus) {
@@ -2758,10 +2771,7 @@ export function candidateDifferential(containerCensus, hostCensus) {
   return steps.map((step) => {
     const container = containerCensus?.[step]?.outcome ?? "not-run";
     const host = hostCensus?.[step]?.outcome ?? "not-run";
-    const cf = container === "fail" || container === "capability";
-    const hf = host === "fail" || host === "capability";
-    const bucket = hf && cf ? "both" : cf ? "container-only" : hf ? "host-only" : host === "not-run" ? (container === "not-run" ? "neither" : "host-not-run") : container === "not-run" ? "container-not-run" : "pass-both";
-    return { step, container, host, bucket };
+    return { step, container, host, bucket: candidateBucket({ container, host }) };
   });
 }
 
@@ -2882,15 +2892,40 @@ function candidateWaivers({ root, now, baselineCensus, errOut }) {
   return { waivers, refusals: read.refusals };
 }
 
+async function runCandidateAttempt({ root, cand, sandbox, hooks, gate, createSandbox, stamp, attempt, now }) {
+  const branch = `${CANDIDATE_BRANCH_PREFIX}${stamp}-a${attempt}`;
+  const log = join(".sandcastle", "logs", `candidate-${stamp}-a${attempt}.log`);
+  const logPath = join(root, log);
+  const startedAt = new Date(now()).toISOString();
+  const startedMs = now();
+  let handle = null;
+  let a = null;
+  try {
+    handle = await createSandbox({ branch, baseBranch: cand.sha, cwd: root, sandbox, hooks });
+  } catch (e) {
+    a = { status: -1, timedOut: false, error: `the candidate sandbox could not start: ${e?.message ?? e}`, output: "" };
+  }
+  if (handle) a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
+  a.output = probeLogText(logPath);
+  a.log = log;
+  a.startedAt = startedAt;
+  a.finishedAt = new Date(now()).toISOString();
+  a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
+  const cls = classifyProbeAttempt(a);
+  return {
+    handle,
+    branch,
+    attempt: { verdict: cls.verdict, durationSecs: a.durationSecs, startedAt, finishedAt: a.finishedAt, log },
+    last: { ...cls, durationSecs: a.durationSecs },
+  };
+}
+
 async function runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut }) {
   const attempts = [];
   const misconfigured = misconfiguredProbeVerdict(gate);
   let last = misconfigured;
-  let handle = null;
-  let branch = null;
-  if (misconfigured) {
-    return { attempts, last };
-  }
+  let live = { handle: null, branch: null };
+  if (misconfigured) return { attempts, last };
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (budget.used >= budget.cap) {
@@ -2898,43 +2933,17 @@ async function runCandidateContainer({ root, cand, sandbox, hooks, gate, createS
         break;
       }
       budget.used++;
-      branch = `${CANDIDATE_BRANCH_PREFIX}${stamp}-a${attempt}`;
-      const log = join(".sandcastle", "logs", `candidate-${stamp}-a${attempt}.log`);
-      const logPath = join(root, log);
-      const startedAt = new Date(now()).toISOString();
-      const startedMs = now();
-      let a = null;
-      try {
-        handle = await createSandbox({ branch, baseBranch: cand.sha, cwd: root, sandbox, hooks });
-      } catch (e) {
-        handle = null;
-        a = { status: -1, timedOut: false, error: `the candidate sandbox could not start: ${e?.message ?? e}`, output: "" };
-      }
-      if (handle) {
-        a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
-      }
-      a.output = (() => {
-        try {
-          return readFileSync(logPath, "utf8");
-        } catch {
-          return "";
-        }
-      })();
-      a.log = log;
-      a.startedAt = startedAt;
-      a.finishedAt = new Date(now()).toISOString();
-      a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
-      const cls = classifyProbeAttempt(a);
-      attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log });
-      last = { ...cls, durationSecs: a.durationSecs };
-      if (cls.verdict !== "unknown" || attempt === 2) break;
-      errOut.write(`AFK queue: the candidate's container run could not produce a verdict (unknown: ${cls.note ?? "no cause named"}) — retrying once.\n`);
-      await probeTeardown({ handle, branch, root });
-      handle = null;
-      branch = null;
+      const one = await runCandidateAttempt({ root, cand, sandbox, hooks, gate, createSandbox, stamp, attempt, now });
+      live = { handle: one.handle, branch: one.branch };
+      attempts.push(one.attempt);
+      last = one.last;
+      if (last.verdict !== "unknown" || attempt === 2) break;
+      errOut.write(`AFK queue: the candidate's container run could not produce a verdict (unknown: ${last.note ?? "no cause named"}) — retrying once.\n`);
+      await probeTeardown({ ...live, root });
+      live = { handle: null, branch: null };
     }
   } finally {
-    await probeTeardown({ handle, branch, root });
+    await probeTeardown({ ...live, root });
   }
   return { attempts, last };
 }
@@ -2998,62 +3007,37 @@ function candidateFailures({ differential, launchFailedSteps, hostVerdict }) {
   return { preExisting, failing };
 }
 
-async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
-  const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
-  const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
-  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
-  mkdirSync(outboxDir, { recursive: true });
-  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
-  const budget = { used: 0, cap: CANDIDATE_BUDGET_CAP, skipped: [] };
-  const baselinePtr = baseline?.record ? { verdict: baseline.record.verdict, record: `.sandcastle/${BASELINE_RECORD}` } : null;
-  const probePtr = probe?.record ? { verdict: probe.record.verdict, record: `.sandcastle/${PROBE_RECORD}` } : null;
-  const launchFailedSteps = new Set(
+function launchFailedSteps({ baseline, probe }) {
+  return new Set(
     [...Object.entries(baseline?.record?.census ?? {}), ...Object.entries(probe?.record?.census ?? {})]
-      .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+      .filter(([, v]) => failingOutcome(v.outcome))
       .map(([s]) => s),
   );
+}
 
-  const sel = selectLandingCandidate(root);
-  if (!sel.candidate) {
-    const record = {
-      ranAt: new Date(now()).toISOString(),
-      mode: "diagnostic",
-      skipped: { why: sel.why },
-      candidate: null,
-      repairPending: Boolean(state?.pendingAbsorb),
-      budget,
-      baseline: baselinePtr,
-      probe: probePtr,
-    };
-    writeRecordFile(recordPath, record);
-    writeFileSync(artifactPath, candidateArtifact({ record }));
-    errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
-    return { refusal: null, record };
-  }
-  const cand = sel.candidate;
+function skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now }) {
+  return {
+    ranAt: new Date(now()).toISOString(),
+    mode: "diagnostic",
+    skipped: { why: sel.why },
+    candidate: null,
+    repairPending: Boolean(state?.pendingAbsorb),
+    budget,
+    baseline: baselinePtr,
+    probe: probePtr,
+  };
+}
 
-  const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
-
-  const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
-  const { verdict: containerVerdict, consumed } = probeVerdict({ classification: last, waivers });
-  const containerCensus = last?.parsed?.census ?? {};
-  const containerSecs = last?.durationSecs ?? 0;
-
-  const { host, hostRefusal, hostTranscript } = await runCandidateHostPhase({ root, cand, hostGate, containerVerdict, budget, now, errOut });
-  const hostSecs = host.durationSecs;
-  const hostCensus = candidateHostCensus({ host, containerCensus, hostTranscript });
-  const differential = candidateDifferential(containerCensus, hostCensus);
-  const { preExisting, failing } = candidateFailures({ differential, launchFailedSteps, hostVerdict: host.verdict });
-
-  const record = {
+function candidateRecord({ now, attempts, cand, state, containerVerdict, containerSecs, gate, attemptsLogs, containerCensus, host, hostCensus, differential, preExisting, failing, waivers, consumed, refusals, budget, baselinePtr, probePtr }) {
+  return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
     mode: "diagnostic",
     skipped: null,
     candidate: cand,
     repairPending: Boolean(state?.pendingAbsorb),
-    container: { verdict: containerVerdict, durationSecs: containerSecs, boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS, attempts, census: containerCensus, logs: attempts.map((a) => a.log) },
-    host: { verdict: host.verdict, durationSecs: hostSecs, reused: host.reused, census: hostCensus, refusal: host.refusal, why: host.why },
-    durations: { containerSecs, hostSecs },
+    container: { verdict: containerVerdict, durationSecs: containerSecs, boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS, attempts, census: containerCensus, logs: attemptsLogs },
+    host: { verdict: host.verdict, durationSecs: host.durationSecs, reused: host.reused, census: hostCensus, refusal: host.refusal, why: host.why },
+    durations: { containerSecs, hostSecs: host.durationSecs },
     verdicts: { container: containerVerdict, host: host.verdict },
     differential,
     preExisting,
@@ -3063,10 +3047,62 @@ async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, 
     baseline: baselinePtr,
     probe: probePtr,
   };
+}
+
+async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
+  const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
+  const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(outboxDir, { recursive: true });
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  const budget = { used: 0, cap: CANDIDATE_BUDGET_CAP, skipped: [] };
+  const baselinePtr = baseline?.record ? { verdict: baseline.record.verdict, record: `.sandcastle/${BASELINE_RECORD}` } : null;
+  const probePtr = probe?.record ? { verdict: probe.record.verdict, record: `.sandcastle/${PROBE_RECORD}` } : null;
+  const launchFailed = launchFailedSteps({ baseline, probe });
+  const sel = selectLandingCandidate(root);
+  if (!sel.candidate) {
+    const record = skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now });
+    writeRecordFile(recordPath, record);
+    writeFileSync(artifactPath, candidateArtifact({ record }));
+    errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
+    return { refusal: null, record };
+  }
+  const cand = sel.candidate;
+  const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
+  const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
+  const { verdict: containerVerdict, consumed } = probeVerdict({ classification: last, waivers });
+  const containerCensus = last?.parsed?.census ?? {};
+  const containerSecs = last?.durationSecs ?? 0;
+  const { host, hostRefusal, hostTranscript } = await runCandidateHostPhase({ root, cand, hostGate, containerVerdict, budget, now, errOut });
+  const hostCensus = candidateHostCensus({ host, containerCensus, hostTranscript });
+  const differential = candidateDifferential(containerCensus, hostCensus);
+  const { preExisting, failing } = candidateFailures({ differential, launchFailedSteps: launchFailed, hostVerdict: host.verdict });
+  const record = candidateRecord({
+    now,
+    attempts,
+    cand,
+    state,
+    containerVerdict,
+    containerSecs,
+    gate,
+    attemptsLogs: attempts.map((a) => a.log),
+    containerCensus,
+    host,
+    hostCensus,
+    differential,
+    preExisting,
+    failing,
+    waivers,
+    consumed,
+    refusals,
+    budget,
+    baselinePtr,
+    probePtr,
+  });
   writeRecordFile(recordPath, record);
   writeFileSync(artifactPath, candidateArtifact({ record }));
   errOut.write(
-    `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
+    `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs: host.durationSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
   );
   if (failing.length === 0) return { refusal: null, record };
   return candidateRefusal({ failing, hostRefusal, sha: cand.sha, attempts, record });
