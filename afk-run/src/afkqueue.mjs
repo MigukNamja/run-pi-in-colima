@@ -789,14 +789,38 @@ async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, basel
   return await repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
 }
 
+function candidateRemainingSecs({ minutesValue, startedAt, now }) {
+  return minutesValue > 0 ? Math.max(0, Math.round((minutesValue * MS_PER_MINUTE - (now() - startedAt)) / 1000)) : null;
+}
+
+function candidateFloorSkip({ floor, remainingBeforeCandidate, night, errOut }) {
+  const why = `the boundary floor (${floor.secs}s) reserves the remaining ${remainingBeforeCandidate}s — the candidate is diagnostic and never eats the boundary's reserve`;
+  night.candidate = { skipped: why, skippedForFloor: true };
+  errOut.write(`AFK queue: the landing-candidate phase is skipped — ${why}.\n`);
+  return { floor, stopped: false };
+}
+
+function candidatePhaseFacts(candidate) {
+  if (candidate.record?.skipped) return { skipped: candidate.record.skipped.why };
+  return {
+    verdicts: candidate.record?.verdicts ?? null,
+    durations: candidate.record?.durations ?? null,
+    refusal: candidate.refusal ? candidate.stopReason : null,
+  };
+}
+
+function candidateCrash({ e, state, night, errOut, stop }) {
+  errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
+  state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
+  night.candidate = { crashed: String(e?.message ?? e) };
+  return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
+}
+
 async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
   let floor = initialFloor;
-  const remainingBeforeCandidate = minutesValue > 0 ? Math.max(0, Math.round((minutesValue * MS_PER_MINUTE - (now() - startedAt)) / 1000)) : null;
+  const remainingBeforeCandidate = candidateRemainingSecs({ minutesValue, startedAt, now });
   if (remainingBeforeCandidate !== null && remainingBeforeCandidate < floor.secs) {
-    const why = `the boundary floor (${floor.secs}s) reserves the remaining ${remainingBeforeCandidate}s — the candidate is diagnostic and never eats the boundary's reserve`;
-    night.candidate = { skipped: why, skippedForFloor: true };
-    errOut.write(`AFK queue: the landing-candidate phase is skipped — ${why}.\n`);
-    return { floor, stopped: false };
+    return candidateFloorSkip({ floor, remainingBeforeCandidate, night, errOut });
   }
   try {
     const candidate = await runLandingCandidate({
@@ -814,9 +838,7 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
       outboxDir,
     });
     night.candidateRecord = candidate.record ?? null;
-    night.candidate = candidate.record?.skipped
-      ? { skipped: candidate.record.skipped.why }
-      : { verdicts: candidate.record?.verdicts ?? null, durations: candidate.record?.durations ?? null, refusal: candidate.refusal ? candidate.stopReason : null };
+    night.candidate = candidatePhaseFacts(candidate);
     if (candidate.refusal) {
       state.lastRefusal = candidate.refusal;
       return { stopped: true, exit: stop(candidate.stopReason, 1) };
@@ -824,33 +846,30 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
     floor = computeFloor(candidate);
     night.floor = floor;
   } catch (e) {
-    errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
-    night.candidate = { crashed: String(e?.message ?? e) };
-    return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
+    return candidateCrash({ e, state, night, errOut, stop });
   }
   return { floor, stopped: false };
+}
+
+function floorMeasurements({ baseline, candidate }) {
+  const out = [];
+  const baselineSecs = baseline?.record?.durationSecs;
+  if (Number.isFinite(baselineSecs) && baselineSecs >= 0) out.push({ secs: baselineSecs, source: "the host baseline's system-full run" });
+  const candidateMeasurement = candidateWholeTreeMeasurement(candidate?.record);
+  if (candidateMeasurement) out.push(candidateMeasurement);
+  return out.sort((a, b) => b.secs - a.secs);
 }
 
 function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed }) {
   const suite = suiteGate ?? defaultSuiteGate(process.env);
   const shape = shapeGate ?? defaultShapeGate();
   const deep = deepGate ?? deepDefaults;
-  const measurements = [];
-  const baselineSecs = baseline?.record?.durationSecs;
-  if (Number.isFinite(baselineSecs) && baselineSecs >= 0) {
-    measurements.push({ secs: baselineSecs, source: "the host baseline's system-full run" });
-  }
-  const candidateMeasurement = candidateWholeTreeMeasurement(candidate?.record);
-  if (candidateMeasurement) {
-    measurements.push(candidateMeasurement);
-  }
-  measurements.sort((a, b) => b.secs - a.secs);
-  const measured = measurements[0] ?? null;
+  const measured = floorMeasurements({ baseline, candidate })[0] ?? null;
+  const deepSecs = deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: landed, extraTickets: 1 }) ? deep.timeoutSecs : 0;
   const floor = boundaryFloorSecs({
     wholeTreeSecs: measured?.secs ?? suite.timeoutSecs,
     shapeSecs: shape.timeoutSecs,
-    deepSecs: deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: landed, extraTickets: 1 }) ? deep.timeoutSecs : 0,
+    deepSecs,
   });
   floor.measurement = measured
     ? `${measured.source} — the worst host whole-tree run this invocation`
@@ -3108,6 +3127,122 @@ async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, 
   return candidateRefusal({ failing, hostRefusal, sha: cand.sha, attempts, record });
 }
 
+function queueBudgets({ maxTickets, maxMinutes, errOut }) {
+  const tickets = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
+  const minutes = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
+  for (const warning of [tickets.warning, minutes.warning]) if (warning) errOut.write(`${warning}\n`);
+  return { tickets, minutes };
+}
+
+function nightState({ startedAt, minutesValue }) {
+  return {
+    startedAt: new Date(startedAt).toISOString(),
+    deadlineMinutes: minutesValue,
+    floor: null,
+    baseline: null,
+    probe: null,
+    probeRecord: null,
+    probeRepair: null,
+    candidate: null,
+    candidateRecord: null,
+    sessions: { ticket: 0, absorb: 0, repair: 0 },
+    p2Stop: null,
+    landings: [],
+  };
+}
+
+function landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets }) {
+  return ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
+    night.landings.push({
+      head: head ? String(head).slice(0, 7) : null,
+      via: landedVia(via, state.boundaryVia) ?? "ff",
+      commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
+    });
+    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
+  };
+}
+
+function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate }) {
+  return {
+    repoRoot: root,
+    onLanded,
+    out: errOut,
+    landedTickets: state.landed,
+    ...(suiteGate ? { suiteGate } : {}),
+    ...(shapeGate ? { shapeGate } : {}),
+    ...(deepGate ? { deepGate } : {}),
+  };
+}
+
+function deepMinTicketsOf(deepGate, deepDefaults) {
+  return Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
+}
+
+async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
+  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
+  if (baselineOutcome.stopped) return { stopped: true, exit: baselineOutcome.exit };
+  const baseline = baselineOutcome.baseline;
+  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
+  if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
+  const probe = probeOutcome.probe;
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed });
+  night.floor = floor;
+  const candidateOutcome = await candidatePhase({
+    root,
+    sandbox,
+    hooks,
+    probeGate,
+    probeSandbox,
+    suiteGate,
+    baseline,
+    probe,
+    state,
+    night,
+    now,
+    errOut,
+    out,
+    outboxDir,
+    minutesValue,
+    startedAt: state.startedAt,
+    initialFloor: floor,
+    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed }),
+    stop,
+  });
+  if (candidateOutcome.stopped) return { stopped: true, exit: candidateOutcome.exit };
+  return { stopped: false, floor: candidateOutcome.floor };
+}
+
+function stopPiece(stopKind, floor) {
+  if (stopKind === "floor") return `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
+  if (stopKind === "deadline") return "not started — the AFK_MAX_MINUTES budget expired";
+  return null;
+}
+
+async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir }) {
+  while (true) {
+    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut });
+    if (action.mode === "stop") {
+      night.p2Stop = stopPiece(action.stopKind, floor);
+      return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
+    }
+    clearOutboxFor(action, outboxDir);
+    clearSetupStatus(outboxDir);
+    const outcome = await runAction({ action, state, summary, turn });
+    if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
+  }
+}
+
+async function guardedTicketLoop(args) {
+  try {
+    return await ticketLoop(args);
+  } catch (e) {
+    args.errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
+    args.state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
+    args.summary.failed++;
+    return args.stop("queue loop crashed", 1);
+  }
+}
+
 export async function runQueue({
   repoRoot = resolve(import.meta.dirname, ".."),
   run,
@@ -3139,49 +3274,16 @@ export async function runQueue({
   const root = resolve(repoRoot);
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
-  const ticketsSetting = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
-  const minutesSetting = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
-  for (const warning of [ticketsSetting.warning, minutesSetting.warning]) if (warning) errOut.write(`${warning}\n`);
+  const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
   const state = loopState(now());
   mkdirSync(outboxDir, { recursive: true });
-  const night = {
-    startedAt: new Date(state.startedAt).toISOString(),
-    deadlineMinutes: minutesSetting.value,
-    floor: null,
-    baseline: null,
-    probe: null,
-    probeRecord: null,
-    probeRepair: null,
-    candidate: null,
-    candidateRecord: null,
-    sessions: { ticket: 0, absorb: 0, repair: 0 },
-    p2Stop: null,
-    landings: [],
-  };
-
+  const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value });
   const stop = (stopReason, exitCode, stopKind = null) =>
     exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now });
-
-  const onLanded = ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
-    night.landings.push({
-      head: head ? String(head).slice(0, 7) : null,
-      via: landedVia(via, state.boundaryVia) ?? "ff",
-      commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
-    });
-    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
-  };
-
   const deepDefaults = defaultDeepGate(process.env);
-  const deepMinTickets = Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
-  const syncArgs = {
-    repoRoot: root,
-    onLanded,
-    out: errOut,
-    landedTickets: state.landed,
-    ...(suiteGate ? { suiteGate } : {}),
-    ...(shapeGate ? { shapeGate } : {}),
-    ...(deepGate ? { deepGate } : {}),
-  };
+  const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
+  const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
+  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });
 
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
@@ -3190,58 +3292,28 @@ export async function runQueue({
   const promptTemplate = templateBody(root, promptFileFallback);
   const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
 
-  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn, turn, state, summary, night, now, errOut, out, stop });
-  if (baselineOutcome.stopped) return baselineOutcome.exit;
-  const baseline = baselineOutcome.baseline;
-
-  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: ghFn, turn, stop });
-  if (probeOutcome.stopped) return probeOutcome.exit;
-  const probe = probeOutcome.probe;
-
-  let floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed });
-  night.floor = floor;
-
-  const candidateOutcome = await candidatePhase({
+  const launch = await runLaunchPhases({
     root,
     sandbox,
     hooks,
     probeGate,
     probeSandbox,
     suiteGate,
-    baseline,
-    probe,
+    shapeGate,
+    deepGate,
+    deepDefaults,
+    baselineGate,
+    turn,
     state,
+    summary,
     night,
     now,
     errOut,
     out,
     outboxDir,
-    minutesValue: minutesSetting.value,
-    startedAt: state.startedAt,
-    initialFloor: floor,
-    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed }),
+    minutesValue: minutes.value,
     stop,
   });
-  if (candidateOutcome.stopped) return candidateOutcome.exit;
-  floor = candidateOutcome.floor;
-
-  try {
-    while (true) {
-      const action = await nextAction({ state, maxTickets: ticketsSetting.value, maxMinutes: minutesSetting.value, floor, now, gh: ghFn, root, errOut });
-      if (action.mode === "stop") {
-        if (action.stopKind === "floor") night.p2Stop = `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
-        else if (action.stopKind === "deadline") night.p2Stop = "not started — the AFK_MAX_MINUTES budget expired";
-        return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
-      }
-      clearOutboxFor(action, outboxDir);
-      clearSetupStatus(outboxDir);
-      const outcome = await runAction({ action, state, summary, turn });
-      if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
-    }
-  } catch (e) {
-    errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
-    state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
-    summary.failed++;
-    return stop("queue loop crashed", 1);
-  }
+  if (launch.stopped) return launch.exit;
+  return await guardedTicketLoop({ state, summary, turn, tickets, minutes, floor: launch.floor, night, now, ghFn, root, errOut, stop, outboxDir });
 }

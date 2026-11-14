@@ -789,14 +789,38 @@ async function probePhase({ root, sandbox, hooks, probeGate, probeSandbox, basel
   return await repairRedProbe({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh, turn, probe, runProbe, stop });
 }
 
+function candidateRemainingSecs({ minutesValue, startedAt, now }) {
+  return minutesValue > 0 ? Math.max(0, Math.round((minutesValue * MS_PER_MINUTE - (now() - startedAt)) / 1000)) : null;
+}
+
+function candidateFloorSkip({ floor, remainingBeforeCandidate, night, errOut }) {
+  const why = `the boundary floor (${floor.secs}s) reserves the remaining ${remainingBeforeCandidate}s — the candidate is diagnostic and never eats the boundary's reserve`;
+  night.candidate = { skipped: why, skippedForFloor: true };
+  errOut.write(`AFK queue: the landing-candidate phase is skipped — ${why}.\n`);
+  return { floor, stopped: false };
+}
+
+function candidatePhaseFacts(candidate) {
+  if (candidate.record?.skipped) return { skipped: candidate.record.skipped.why };
+  return {
+    verdicts: candidate.record?.verdicts ?? null,
+    durations: candidate.record?.durations ?? null,
+    refusal: candidate.refusal ? candidate.stopReason : null,
+  };
+}
+
+function candidateCrash({ e, state, night, errOut, stop }) {
+  errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
+  state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
+  night.candidate = { crashed: String(e?.message ?? e) };
+  return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
+}
+
 async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, baseline, probe, state, night, now, errOut, out, outboxDir, minutesValue, startedAt, initialFloor, computeFloor, stop }) {
   let floor = initialFloor;
-  const remainingBeforeCandidate = minutesValue > 0 ? Math.max(0, Math.round((minutesValue * MS_PER_MINUTE - (now() - startedAt)) / 1000)) : null;
+  const remainingBeforeCandidate = candidateRemainingSecs({ minutesValue, startedAt, now });
   if (remainingBeforeCandidate !== null && remainingBeforeCandidate < floor.secs) {
-    const why = `the boundary floor (${floor.secs}s) reserves the remaining ${remainingBeforeCandidate}s — the candidate is diagnostic and never eats the boundary's reserve`;
-    night.candidate = { skipped: why, skippedForFloor: true };
-    errOut.write(`AFK queue: the landing-candidate phase is skipped — ${why}.\n`);
-    return { floor, stopped: false };
+    return candidateFloorSkip({ floor, remainingBeforeCandidate, night, errOut });
   }
   try {
     const candidate = await runLandingCandidate({
@@ -814,9 +838,7 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
       outboxDir,
     });
     night.candidateRecord = candidate.record ?? null;
-    night.candidate = candidate.record?.skipped
-      ? { skipped: candidate.record.skipped.why }
-      : { verdicts: candidate.record?.verdicts ?? null, durations: candidate.record?.durations ?? null, refusal: candidate.refusal ? candidate.stopReason : null };
+    night.candidate = candidatePhaseFacts(candidate);
     if (candidate.refusal) {
       state.lastRefusal = candidate.refusal;
       return { stopped: true, exit: stop(candidate.stopReason, 1) };
@@ -824,33 +846,30 @@ async function candidatePhase({ root, sandbox, hooks, probeGate, probeSandbox, s
     floor = computeFloor(candidate);
     night.floor = floor;
   } catch (e) {
-    errOut.write(`AFK queue: the landing-candidate phase crashed (${e?.message ?? e}) — the candidate tree is unchecked, so the night stops rather than writing on it.\n`);
-    state.lastRefusal = { kind: "unknown", detail: `landing-candidate phase crashed: ${e?.message ?? e}` };
-    night.candidate = { crashed: String(e?.message ?? e) };
-    return { stopped: true, exit: stop("landing candidate crashed — no ticket session starts", 1) };
+    return candidateCrash({ e, state, night, errOut, stop });
   }
   return { floor, stopped: false };
+}
+
+function floorMeasurements({ baseline, candidate }) {
+  const out = [];
+  const baselineSecs = baseline?.record?.durationSecs;
+  if (Number.isFinite(baselineSecs) && baselineSecs >= 0) out.push({ secs: baselineSecs, source: "the host baseline's system-full run" });
+  const candidateMeasurement = candidateWholeTreeMeasurement(candidate?.record);
+  if (candidateMeasurement) out.push(candidateMeasurement);
+  return out.sort((a, b) => b.secs - a.secs);
 }
 
 function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed }) {
   const suite = suiteGate ?? defaultSuiteGate(process.env);
   const shape = shapeGate ?? defaultShapeGate();
   const deep = deepGate ?? deepDefaults;
-  const measurements = [];
-  const baselineSecs = baseline?.record?.durationSecs;
-  if (Number.isFinite(baselineSecs) && baselineSecs >= 0) {
-    measurements.push({ secs: baselineSecs, source: "the host baseline's system-full run" });
-  }
-  const candidateMeasurement = candidateWholeTreeMeasurement(candidate?.record);
-  if (candidateMeasurement) {
-    measurements.push(candidateMeasurement);
-  }
-  measurements.sort((a, b) => b.secs - a.secs);
-  const measured = measurements[0] ?? null;
+  const measured = floorMeasurements({ baseline, candidate })[0] ?? null;
+  const deepSecs = deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: landed, extraTickets: 1 }) ? deep.timeoutSecs : 0;
   const floor = boundaryFloorSecs({
     wholeTreeSecs: measured?.secs ?? suite.timeoutSecs,
     shapeSecs: shape.timeoutSecs,
-    deepSecs: deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: landed, extraTickets: 1 }) ? deep.timeoutSecs : 0,
+    deepSecs,
   });
   floor.measurement = measured
     ? `${measured.source} — the worst host whole-tree run this invocation`
@@ -890,14 +909,22 @@ function summaryLine(summary, stopReason, strandedPiece = "", phasesPieceText = 
   return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece}${phasesPieceText} · stop: ${stopReason}`;
 }
 
+function sessionCountText(n, label) {
+  return `${n} ${label}${n === 1 ? "" : "s"}`;
+}
+
+function sessionsPiece(sessions) {
+  return [["ticket", "ticket session"], ["repair", "repair session"], ["absorb", "absorb session"]]
+    .filter(([key]) => sessions[key] > 0)
+    .map(([key, label]) => sessionCountText(sessions[key], label))
+    .join(" + ");
+}
+
 function phasesPiece(night) {
   const bits = [];
   if (night.candidate?.skippedForFloor) bits.push("candidate skipped — the boundary floor reserve");
-  const ran = [];
-  if (night.sessions.ticket > 0) ran.push(`${night.sessions.ticket} ticket session${night.sessions.ticket === 1 ? "" : "s"}`);
-  if (night.sessions.repair > 0) ran.push(`${night.sessions.repair} repair session${night.sessions.repair === 1 ? "" : "s"}`);
-  if (night.sessions.absorb > 0) ran.push(`${night.sessions.absorb} absorb session${night.sessions.absorb === 1 ? "" : "s"}`);
-  if (ran.length > 0) bits.push(ran.join(" + "));
+  const ran = sessionsPiece(night.sessions);
+  if (ran) bits.push(ran);
   if (night.p2Stop) bits.push(`tickets ${night.p2Stop}`);
   return bits.length > 0 ? ` · ${bits.join(" · ")}` : "";
 }
@@ -1401,59 +1428,87 @@ function probeRepairText(night) {
   return ` — after a probe-red repair (first verdict ${r.firstVerdict}: ${r.firstFailure}; repair issue #${r.issueNumber}, the re-probe on the repaired tree is the verdict above${declared})`;
 }
 
+function reportDeadline(night) {
+  return night.deadlineMinutes > 0
+    ? `deadline: ${night.deadlineMinutes} min (AFK_MAX_MINUTES)`
+    : "deadline: none (AFK_MAX_MINUTES=0 — the budget is disabled)";
+}
+
+function reportFloor(night) {
+  if (!night.floor) return ["floor: not computed — the night stopped before the phases that measure it"];
+  return [`floor: ${night.floor.secs}s = ${night.floor.arithmetic}`, `whole-tree measurement: ${night.floor.measurement}`];
+}
+
+function reportPhaseLines(night, strandCount, refusalKind) {
+  return [
+    `- P0 host baseline: ${phaseVerdictText(night.baseline)}`,
+    `- P1 container probe: ${phaseVerdictText(night.probe)}${probeRepairText(night)}`,
+    `- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`,
+    `- P2 sessions: ${p2PhaseText(night)}`,
+    `- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`,
+  ];
+}
+
+function reportLandingRows(landings) {
+  const rows = landedRows(landings);
+  if (rows.length === 0) return ["none"];
+  return rows.map((r) => `- #${r.n} \`${r.short}\` ${r.subject}${r.via && r.via !== "ff" ? ` — landed via ${r.via}` : ""}`);
+}
+
+function reportDifferential(probeRecord) {
+  const diff = probeRecord?.differential ?? null;
+  if (diff === null) return ["not captured — the container probe never ran"];
+  if (diff.length === 0) return ["none — every step the executor ran matched across the two runtimes"];
+  return [
+    "| step | host | container | reading |",
+    "|---|---|---|---|",
+    ...diff.map((d) => `| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`),
+  ];
+}
+
+function reportWaiverLines(probeRecord, candidateRecord) {
+  const waivers = collectWaivers(probeRecord, candidateRecord);
+  if (waivers.length === 0) return ["none"];
+  return waivers.map((w) => `- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+}
+
+function reportStopLines({ summary, strandCount, stopReason }) {
+  const stranded = strandCount > 0 ? ` · ${strandCount} commit(s) stranded on ${STAGING_BRANCH}` : "";
+  return [
+    `${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${stranded}`,
+    `stop: ${stopReason}`,
+  ];
+}
+
 function nightReport({ night, stopReason, summary, strandCount, refusalKind, now }) {
-  const L = [];
-  L.push("# AFK night report");
-  L.push("");
-  L.push(`started: ${night.startedAt} · ended: ${new Date(now()).toISOString()}`);
-  L.push(
-    night.deadlineMinutes > 0
-      ? `deadline: ${night.deadlineMinutes} min (AFK_MAX_MINUTES)`
-      : "deadline: none (AFK_MAX_MINUTES=0 — the budget is disabled)",
-  );
-  if (night.floor) {
-    L.push(`floor: ${night.floor.secs}s = ${night.floor.arithmetic}`);
-    L.push(`whole-tree measurement: ${night.floor.measurement}`);
-  } else {
-    L.push("floor: not computed — the night stopped before the phases that measure it");
-  }
-  L.push("");
-  L.push("## Phases");
-  L.push("");
-  L.push(`- P0 host baseline: ${phaseVerdictText(night.baseline)}`);
-  L.push(`- P1 container probe: ${phaseVerdictText(night.probe)}${probeRepairText(night)}`);
-  L.push(`- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`);
-  L.push(`- P2 sessions: ${p2PhaseText(night)}`);
-  L.push(`- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`);
-  L.push("");
-  L.push("## Tickets landed");
-  L.push("");
-  const rows = landedRows(night.landings);
-  if (rows.length === 0) L.push("none");
-  for (const r of rows) L.push(`- #${r.n} \`${r.short}\` ${r.subject}${r.via && r.via !== "ff" ? ` — landed via ${r.via}` : ""}`);
-  L.push("");
-  L.push("## Differential — host@host-macos vs container@container-linux, per step");
-  L.push("");
-  const diff = night.probeRecord?.differential ?? null;
-  if (diff === null) L.push("not captured — the container probe never ran");
-  else if (diff.length === 0) L.push("none — every step the executor ran matched across the two runtimes");
-  else {
-    L.push("| step | host | container | reading |");
-    L.push("|---|---|---|---|");
-    for (const d of diff) L.push(`| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`);
-  }
-  L.push("");
-  L.push("## Waivers applied");
-  L.push("");
-  const waivers = collectWaivers(night.probeRecord, night.candidateRecord);
-  if (waivers.length === 0) L.push("none");
-  for (const w of waivers) L.push(`- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
-  L.push("");
-  L.push("## Stop");
-  L.push("");
-  L.push(`${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${strandCount > 0 ? ` · ${strandCount} commit(s) stranded on ${STAGING_BRANCH}` : ""}`);
-  L.push(`stop: ${stopReason}`);
-  return `${L.join("\n")}\n`;
+  return [
+    "# AFK night report",
+    "",
+    `started: ${night.startedAt} · ended: ${new Date(now()).toISOString()}`,
+    reportDeadline(night),
+    ...reportFloor(night),
+    "",
+    "## Phases",
+    "",
+    ...reportPhaseLines(night, strandCount, refusalKind),
+    "",
+    "## Tickets landed",
+    "",
+    ...reportLandingRows(night.landings),
+    "",
+    "## Differential — host@host-macos vs container@container-linux, per step",
+    "",
+    ...reportDifferential(night.probeRecord),
+    "",
+    "## Waivers applied",
+    "",
+    ...reportWaiverLines(night.probeRecord, night.candidateRecord),
+    "",
+    "## Stop",
+    "",
+    ...reportStopLines({ summary, strandCount, stopReason }),
+    "",
+  ].join("\n");
 }
 
 function writeNightReport({ root, night, stopReason, summary, strandCount, refusalKind, now, errOut }) {
@@ -1465,35 +1520,41 @@ function writeNightReport({ root, night, stopReason, summary, strandCount, refus
   }
 }
 
-async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now }) {
-  const st = stagingAhead(root);
-  let piece = "";
-  if (st.exists && st.count > 0) {
-    const filed = await fileOrUpdateMergeBlockedBug({
-      gh,
-      root,
-      kind: state.lastRefusal?.kind ?? "unknown",
-      detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
-      rejected: state.lastRefusal?.rejected ?? null,
-      repairFailures: state.repairFailures,
-      errOut,
-    }).catch((e) => {
-      errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
-      return null;
-    });
-    piece = ` · stranded ${st.count} · bug ${filed?.number ? `#${filed.number} ${filed.status}` : "blocked"}`;
-  }
+async function strandedBugPiece({ gh, root, state, errOut, count }) {
+  const filed = await fileOrUpdateMergeBlockedBug({
+    gh,
+    root,
+    kind: state.lastRefusal?.kind ?? "unknown",
+    detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
+    rejected: state.lastRefusal?.rejected ?? null,
+    repairFailures: state.repairFailures,
+    errOut,
+  }).catch((e) => {
+    errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
+    return null;
+  });
+  return ` · stranded ${count} · bug ${filed?.number ? `#${filed.number} ${filed.status}` : "blocked"}`;
+}
+
+async function sweepExitBugs({ gh, root, errOut }) {
   try {
     await sweepMergeBlockedBugs({ gh, root, errOut });
   } catch (e) {
     errOut.write(`AFK queue: the exit merge-blocked sweep failed (${e?.message ?? e}) — it retries at the next startup.\n`);
   }
+}
+
+async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now }) {
+  const st = stagingAhead(root);
+  const stranded = Boolean(st.exists && st.count > 0);
+  const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";
+  await sweepExitBugs({ gh, root, errOut });
   writeNightReport({
     root,
     night,
     stopReason,
     summary,
-    strandCount: st.exists && st.count > 0 ? st.count : 0,
+    strandCount: stranded ? st.count : 0,
     refusalKind: state.lastRefusal?.kind ?? null,
     now,
     errOut,
@@ -1602,38 +1663,48 @@ export function defaultBaselineGate(env = process.env) {
   };
 }
 
+function baselineLineState() {
+  return { census: {}, headers: new Set(), reds: [], failures: [], current: null, contractFailed: false };
+}
+
+function applyBaselineHeader(st, header) {
+  st.current = header[1];
+  st.headers.add(st.current);
+  if (!st.census[st.current]) st.census[st.current] = { outcome: "not-run", install: null };
+}
+
+function applyBaselineVerdict(st, match) {
+  const mark = match[1].toLowerCase();
+  const name = match[2];
+  const reason = match[3] ?? "";
+  if (st.current !== null && name === st.current) {
+    const gap = CANNOT_RUN_LINE.exec(reason);
+    st.census[name] = gap ? { outcome: "capability", install: gap[1].trim() } : { outcome: mark, install: null };
+    return;
+  }
+  if (mark === "fail" && !CANNOT_RUN_LINE.test(reason)) {
+    st.reds.push(name);
+    st.failures.push({ name, reason: reason.trim() });
+  }
+}
+
 export function parseBaselineOutput(output) {
-  const census = {};
-  const headers = new Set();
-  const reds = [];
-  const failures = [];
-  let current = null;
-  let contractFailed = false;
+  const st = baselineLineState();
   for (const raw of String(output ?? "").split("\n")) {
     const header = BASELINE_STEP_HEADER.exec(raw);
     if (header) {
-      current = header[1];
-      headers.add(current);
-      if (!census[current]) census[current] = { outcome: "not-run", install: null };
+      applyBaselineHeader(st, header);
       continue;
     }
     const verdict = BASELINE_VERDICT_LINE.exec(raw);
     if (verdict) {
-      const mark = verdict[1].toLowerCase();
-      const name = verdict[2];
-      const reason = verdict[3] ?? "";
-      if (current !== null && name === current) {
-        const gap = CANNOT_RUN_LINE.exec(reason);
-        census[name] = gap ? { outcome: "capability", install: gap[1].trim() } : { outcome: mark, install: null };
-      } else if (mark === "fail" && !CANNOT_RUN_LINE.test(reason)) {
-        reds.push(name);
-        failures.push({ name, reason: reason.trim() });
-      }
+      applyBaselineVerdict(st, verdict);
       continue;
     }
     const contract = BASELINE_CONTRACT_LINE.exec(raw);
-    if (contract && contract[1] === "FAIL") contractFailed = true;
+    if (contract && contract[1] === "FAIL") st.contractFailed = true;
   }
+  const { census, headers, reds, failures, contractFailed } = st;
   return { census, failing: reds.find((name) => !headers.has(name)) ?? null, contractFailed, failures };
 }
 
@@ -1641,18 +1712,30 @@ function capabilityActor(step) {
   return step === CONTAINER_CANARY_STEP ? "container" : "host";
 }
 
+function greenClassification(parsed) {
+  return { verdict: "green", kind: null, step: null, domain: null, install: null, actor: "host", note: null, parsed };
+}
+
+function capabilityClassification(parsed, gap) {
+  const step = Object.keys(parsed.census).find((k) => parsed.census[k].outcome === "capability") ?? null;
+  return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, actor: capabilityActor(step), note: null, parsed };
+}
+
+function unknownClassification({ status, timedOut, error, parsed }) {
+  return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, actor: "host", note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
+}
+
+function suiteClassification(parsed) {
+  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
+}
+
 function classifyBaselineAttempt({ status, timedOut, error, output }) {
   const parsed = parseBaselineOutput(output);
-  if (status === 0) return { verdict: "green", kind: null, step: null, domain: null, install: null, actor: "host", note: null, parsed };
   const gap = hostToolGap(output);
-  if (gap) {
-    const step = Object.keys(parsed.census).find((k) => parsed.census[k].outcome === "capability") ?? null;
-    return { verdict: "red-capability", kind: "capability", step, domain: null, install: gap, actor: capabilityActor(step), note: null, parsed };
-  }
-  if (timedOut || error || status === -1) {
-    return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, actor: "host", note: timedOut ? "killed at the bound" : error ?? `exit ${status}`, parsed };
-  }
-  return { verdict: "red-suite", kind: "suite", step: null, domain: parsed.failing ?? (parsed.contractFailed ? "contract group" : null), install: null, actor: "host", note: null, parsed };
+  if (status === 0) return greenClassification(parsed);
+  if (gap) return capabilityClassification(parsed, gap);
+  if (timedOut || error || status === -1) return unknownClassification({ status, timedOut, error, parsed });
+  return suiteClassification(parsed);
 }
 
 function baselineLine({ sha, verdict, durationSecs, failing, note, retried }) {
@@ -1776,12 +1859,26 @@ function baselineRecord({ sha, targetSecs, now, attempts, last, overTarget, fail
   };
 }
 
+function capabilityRefusalDetail(last, failing) {
+  return `${last.actor === "container" ? "container · " : ""}${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`;
+}
+
+function suiteRefusalDetail(last, failing) {
+  return `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`;
+}
+
+function noVerdictRefusalDetail(last, retried) {
+  return `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;
+}
+
+function baselineRefusalDetail(last, failing, retried) {
+  if (last.verdict === "red-capability") return capabilityRefusalDetail(last, failing);
+  if (last.verdict === "red-suite") return suiteRefusalDetail(last, failing);
+  return noVerdictRefusalDetail(last, retried);
+}
+
 function baselineRefusal({ last, failing, sha, attempts, retried }) {
-  const detail = last.verdict === "red-capability"
-    ? `${last.actor === "container" ? "container · " : ""}${failing?.step ?? "a step"} cannot run here: ${last.install ?? "unparsed"}`
-    : last.verdict === "red-suite"
-      ? `failed: ${failing?.domain ?? "suite"}${last.note ? ` (${last.note})` : ""}`
-      : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed or timed out"})`;
+  const detail = baselineRefusalDetail(last, failing, retried);
   return {
     refusal: {
       kind: last.kind,
@@ -1816,27 +1913,33 @@ async function runHostBaseline({ root, gate, gh, now, errOut }) {
   return { ...baselineRefusal({ last, failing, sha, attempts, retried }), record };
 }
 
+function failingStepNames(parsed) {
+  return Object.entries(parsed?.census ?? {})
+    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+    .map(([step]) => step);
+}
+
+function failingTestLines(tests) {
+  return ["- failing tests:", ...tests.map((f) => `    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`)];
+}
+
+function baselineLogParse(root, log) {
+  if (!log) return null;
+  try {
+    return parseBaselineOutput(readFileSync(join(root, log), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 function mainRedEvidence(root, record) {
   const domain = record.failing?.domain ?? null;
   const lines = [`- failing domain: ${domain ?? (record.failing?.step ?? "the suite step")}`];
-  const log = Array.isArray(record.logs) ? record.logs.at(-1) ?? null : null;
-  let parsed = null;
-  if (log) {
-    try {
-      parsed = parseBaselineOutput(readFileSync(join(root, log), "utf8"));
-    } catch {
-      parsed = null;
-    }
-  }
-  const failingSteps = Object.entries(parsed?.census ?? {})
-    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
-    .map(([step]) => step);
+  const parsed = baselineLogParse(root, Array.isArray(record.logs) ? record.logs.at(-1) ?? null : null);
+  const failingSteps = failingStepNames(parsed);
   if (failingSteps.length) lines.push(`- failing steps: ${failingSteps.join(", ")}`);
   const tests = parsed?.failures ?? [];
-  if (tests.length) {
-    lines.push("- failing tests:");
-    for (const f of tests) lines.push(`    - ${f.name}${f.reason ? ` — ${f.reason}` : ""}`);
-  }
+  if (tests.length) lines.push(...failingTestLines(tests));
   if (parsed?.contractFailed) lines.push("- the cross-domain contract group failed");
   lines.push("- install lines are filtered out as capability: a step that cannot run here is a host tool gap, never a suite failure to chase");
   return lines;
@@ -1940,6 +2043,31 @@ async function runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumbe
   return await endOfRunSync({ ...turn.syncArgs, deleteOnSuccess: true });
 }
 
+function landedMainRedRepair({ sync, summary, state, errOut, issueNumber }) {
+  if ((sync.commits ?? 1) > 0) summary.landed++;
+  state.pendingAbsorb = false;
+  state.lastRefusal = null;
+  errOut.write(`AFK queue: the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds (no re-baseline).\n`);
+  return { ok: true, issueNumber };
+}
+
+async function refusedMainRedRepair({ gh, errOut, issueNumber, sync, summary, state, baseline }) {
+  summary.failed++;
+  if (sync.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  try {
+    await gh(["issue", "comment", String(issueNumber), "--body", mainRedRefusalComment({ sync, baseline })]);
+  } catch (e) {
+    errOut.write(`AFK queue: posting the main-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the refusal record and the baseline log remain the evidence.\n`);
+  }
+  return {
+    ok: false,
+    issueNumber,
+    stopReason: sync.outcome === "refused"
+      ? `main-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
+      : "main-red repair produced nothing — the tree is still red; the evidence is on the repair issue",
+  };
+}
+
 async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errOut, out }) {
   const record = baseline.record;
   const evidence = mainRedEvidence(root, record);
@@ -1957,27 +2085,8 @@ async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errO
   state.tried.add(issueNumber);
   const prompt = `${buildMainRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "main-red" });
-  if (sync.outcome === "synced") {
-    if ((sync.commits ?? 1) > 0) summary.landed++;
-    state.pendingAbsorb = false;
-    state.lastRefusal = null;
-    errOut.write(`AFK queue: the main-red repair landed via the boundary — the whole-tree gate's green run is tonight's evidence; the night proceeds (no re-baseline).\n`);
-    return { ok: true, issueNumber };
-  }
-  summary.failed++;
-  if (sync.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
-  try {
-    await gh(["issue", "comment", String(issueNumber), "--body", mainRedRefusalComment({ sync, baseline })]);
-  } catch (e) {
-    errOut.write(`AFK queue: posting the main-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the refusal record and the baseline log remain the evidence.\n`);
-  }
-  return {
-    ok: false,
-    issueNumber,
-    stopReason: sync.outcome === "refused"
-      ? `main-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
-      : "main-red repair produced nothing — the tree is still red; the evidence is on the repair issue",
-  };
+  if (sync.outcome === "synced") return landedMainRedRepair({ sync, summary, state, errOut, issueNumber });
+  return await refusedMainRedRepair({ gh, errOut, issueNumber, sync, summary, state, baseline });
 }
 
 function probeRedFailingSteps(record) {
@@ -2072,6 +2181,29 @@ export function buildProbeRedRepairPrompt({ issueNumber, evidence = [], recentCo
   ].join("\n");
 }
 
+function landedProbeRedRepair({ sync, summary, state, issueNumber }) {
+  if ((sync.commits ?? 1) > 0) summary.landed++;
+  state.pendingAbsorb = false;
+  state.lastRefusal = null;
+  return { ok: true, issueNumber };
+}
+
+async function refusedProbeRedRepair({ gh, errOut, issueNumber, sync, summary, probe }) {
+  summary.failed++;
+  try {
+    await gh(["issue", "comment", String(issueNumber), "--body", probeRedRefusalComment({ sync, probe })]);
+  } catch (e) {
+    errOut.write(`AFK queue: posting the probe-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the probe record and its captured output remain the evidence.\n`);
+  }
+  return {
+    ok: false,
+    issueNumber,
+    stopReason: sync.outcome === "refused"
+      ? `probe-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
+      : `probe-red repair produced nothing — the container is still red; the evidence is on issue #${issueNumber}`,
+  };
+}
+
 async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, probe }) {
   const record = probe.record;
   const evidence = probeRedEvidence(root, record);
@@ -2089,25 +2221,8 @@ async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, 
   if (record?.verdict === "red") state.tried.add(issueNumber);
   const prompt = `${buildProbeRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "probe-red" });
-  if (sync.outcome === "synced") {
-    if ((sync.commits ?? 1) > 0) summary.landed++;
-    state.pendingAbsorb = false;
-    state.lastRefusal = null;
-    return { ok: true, issueNumber };
-  }
-  summary.failed++;
-  try {
-    await gh(["issue", "comment", String(issueNumber), "--body", probeRedRefusalComment({ sync, probe })]);
-  } catch (e) {
-    errOut.write(`AFK queue: posting the probe-red refusal to issue #${issueNumber} failed (${e?.message ?? e}) — the probe record and its captured output remain the evidence.\n`);
-  }
-  return {
-    ok: false,
-    issueNumber,
-    stopReason: sync.outcome === "refused"
-      ? `probe-red repair refused (${sync.kind ?? "unknown"}) — nothing published; the refusal is on issue #${issueNumber}`
-      : `probe-red repair produced nothing — the container is still red; the evidence is on issue #${issueNumber}`,
-  };
+  if (sync.outcome === "synced") return landedProbeRedRepair({ sync, summary, state, issueNumber });
+  return await refusedProbeRedRepair({ gh, errOut, issueNumber, sync, summary, probe });
 }
 
 const DECLARED_RED_FILE = "known-container-red.json";
@@ -2193,38 +2308,47 @@ async function defaultProbeSandbox(opts) {
   return mod.createSandbox(opts);
 }
 
-export function parseWaivers(text, { nowMs } = {}) {
-  const today = new Date(typeof nowMs === "number" ? nowMs : Date.now()).toISOString().slice(0, 10);
+function waiverToday(nowMs) {
+  return new Date(typeof nowMs === "number" ? nowMs : Date.now()).toISOString().slice(0, 10);
+}
+
+function waiverFile(text) {
   let file;
   try {
     file = JSON.parse(String(text));
   } catch {
-    return { waivers: [], refusals: [{ index: 0, step: null, why: "the waiver file is not valid JSON" }] };
+    return { error: "the waiver file is not valid JSON" };
   }
-  const entries = Array.isArray(file?.waivers) ? file.waivers : null;
-  if (!entries) return { waivers: [], refusals: [{ index: 0, step: null, why: "the waiver file has no waivers[] array" }] };
+  return Array.isArray(file?.waivers) ? { entries: file.waivers } : { error: "the waiver file has no waivers[] array" };
+}
+
+function waiverRefusal(index, step, why) {
+  return { index, step: typeof step === "string" && step ? step : null, why };
+}
+
+function waiverEntryEmpty(w, field) {
+  return w?.[field] === undefined || w?.[field] === null || w?.[field] === "";
+}
+
+function waiverFromEntry(w, i, today) {
+  const missing = ["step", "reason", "ticket", "expiry"].filter((f) => waiverEntryEmpty(w, f));
+  if (missing.length > 0) return { refusal: waiverRefusal(i, w?.step, `missing ${missing.join(", ")}`) };
+  if (!Number.isInteger(w.ticket) || w.ticket <= 0) return { refusal: waiverRefusal(i, w.step, `ticket ${JSON.stringify(w.ticket)} is not a positive integer`) };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(w.expiry)) return { refusal: waiverRefusal(i, w.step, `expiry ${JSON.stringify(w.expiry)} is not a YYYY-MM-DD date`) };
+  if (w.expiry < today) return { refusal: waiverRefusal(i, w.step, `expired ${w.expiry} (today ${today})`) };
+  return { waiver: { index: i, step: String(w.step), reason: String(w.reason), ticket: w.ticket, expiry: w.expiry } };
+}
+
+export function parseWaivers(text, { nowMs } = {}) {
+  const today = waiverToday(nowMs);
+  const file = waiverFile(text);
+  if (file.error) return { waivers: [], refusals: [waiverRefusal(0, null, file.error)] };
   const waivers = [];
   const refusals = [];
-  for (let i = 0; i < entries.length; i++) {
-    const w = entries[i];
-    const missing = ["step", "reason", "ticket", "expiry"].filter((f) => w?.[f] === undefined || w?.[f] === null || w?.[f] === "");
-    if (missing.length > 0) {
-      refusals.push({ index: i, step: typeof w?.step === "string" && w.step ? w.step : null, why: `missing ${missing.join(", ")}` });
-      continue;
-    }
-    if (!Number.isInteger(w.ticket) || w.ticket <= 0) {
-      refusals.push({ index: i, step: w.step, why: `ticket ${JSON.stringify(w.ticket)} is not a positive integer` });
-      continue;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(w.expiry)) {
-      refusals.push({ index: i, step: w.step, why: `expiry ${JSON.stringify(w.expiry)} is not a YYYY-MM-DD date` });
-      continue;
-    }
-    if (w.expiry < today) {
-      refusals.push({ index: i, step: w.step, why: `expired ${w.expiry} (today ${today})` });
-      continue;
-    }
-    waivers.push({ index: i, step: String(w.step), reason: String(w.reason), ticket: w.ticket, expiry: w.expiry });
+  for (let i = 0; i < file.entries.length; i++) {
+    const read = waiverFromEntry(file.entries[i], i, today);
+    if (read.waiver) waivers.push(read.waiver);
+    else refusals.push(read.refusal);
   }
   return { waivers, refusals };
 }
@@ -2251,15 +2375,23 @@ export function probeHostWaiverRefusals(waivers, hostCensus) {
   return { waivers: kept, refusals };
 }
 
+function failingOutcome(outcome) {
+  return outcome === "fail" || outcome === "capability";
+}
+
+function probeBucket(hf, cf) {
+  if (hf && cf) return "both";
+  if (cf) return "container-only";
+  if (hf) return "host-only";
+  return "pass-both";
+}
+
 export function probeDifferential(hostCensus, containerCensus) {
   const steps = [...new Set([...Object.keys(hostCensus ?? {}), ...Object.keys(containerCensus ?? {})])].sort();
   return steps.map((step) => {
     const host = hostCensus?.[step]?.outcome ?? "not-run";
     const container = containerCensus?.[step]?.outcome ?? "not-run";
-    const hf = host === "fail" || host === "capability";
-    const cf = container === "fail" || container === "capability";
-    const bucket = hf && cf ? "both" : cf ? "container-only" : hf ? "host-only" : "pass-both";
-    return { step, host, container, bucket };
+    return { step, host, container, bucket: probeBucket(failingOutcome(host), failingOutcome(container)) };
   });
 }
 
@@ -2276,35 +2408,47 @@ function misconfiguredProbeVerdict(gate) {
   return { verdict: "unknown", kind: "unknown", step: null, domain: null, install: null, note: "misconfigured probe gate", parsed: { census: {} } };
 }
 
-export function probeVerdict({ classification, waivers }) {
-  if (classification.verdict === "unknown" || !classification.parsed) {
-    return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
-  }
-  const census = classification.parsed.census ?? {};
-  let failing = Object.entries(census)
-    .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+function probeFailingSteps(census) {
+  return Object.entries(census)
+    .filter(([, v]) => failingOutcome(v.outcome))
     .map(([step, v]) => ({ step, outcome: v.outcome, install: v.install ?? null }));
-  if (classification.verdict !== "green" && failing.length === 0) {
-    failing = [
-      {
-        step: classification.step ?? classification.domain ?? "suite",
-        outcome: classification.kind === "capability" ? "capability" : "fail",
-        install: classification.install ?? null,
-      },
-    ];
-  }
+}
+
+function probeSuiteFailure(classification) {
+  return {
+    step: classification.step ?? classification.domain ?? "suite",
+    outcome: classification.kind === "capability" ? "capability" : "fail",
+    install: classification.install ?? null,
+  };
+}
+
+function probeFailingSet(classification) {
+  if (classification.verdict === "unknown" || !classification.parsed) return null;
+  const failing = probeFailingSteps(classification.parsed.census ?? {});
+  if (classification.verdict === "green" || failing.length > 0) return failing;
+  return [probeSuiteFailure(classification)];
+}
+
+function applyWaivers(failing, waivers) {
   const consumed = [];
   const unwaivered = [];
   const pool = [...(waivers ?? [])];
   for (const f of failing) {
     const idx = pool.findIndex((w) => w.step === f.step);
-    if (idx >= 0) {
-      consumed.push({ ...pool[idx], outcome: f.outcome });
-      pool.splice(idx, 1);
-    } else {
+    if (idx < 0) {
       unwaivered.push(f);
+      continue;
     }
+    consumed.push({ ...pool[idx], outcome: f.outcome });
+    pool.splice(idx, 1);
   }
+  return { consumed, unwaivered };
+}
+
+export function probeVerdict({ classification, waivers }) {
+  const failing = probeFailingSet(classification);
+  if (failing === null) return { verdict: "unknown", consumed: [], unwaivered: [], failing: [] };
+  const { consumed, unwaivered } = applyWaivers(failing, waivers);
   if (unwaivered.length > 0) return { verdict: "red", consumed, unwaivered, failing };
   return { verdict: consumed.length > 0 ? "green-modulo-waivers" : "green", consumed, unwaivered, failing };
 }
@@ -2349,49 +2493,80 @@ function probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, 
   return `${head} · no verdict${retried ? " after one retry" : ""}${note ? ` (${note})` : ""}`;
 }
 
+function attemptCountText(n) {
+  return `${n} attempt${n === 1 ? "" : "s"}`;
+}
+
+function probeArtifactBaselineLine(b) {
+  if (!b) return "host baseline: unavailable";
+  return `host baseline: \`${b.verdict}${PROBE_HOST_QUALIFIER}\` in ${b.durationSecs}s — record \`${b.record}\``;
+}
+
+function probeArtifactDifferentialRows(differential) {
+  return ["| step | host | container | reading |", "|---|---|---|---|", ...differential.map((d) => `| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`)];
+}
+
+function probeArtifactWaiverLines(consumed) {
+  if (consumed.length === 0) return ["none — the probe's green is waiver-free"];
+  return consumed.map((w) => `- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
+}
+
+function probeArtifactRefusalLines(refusals) {
+  if (refusals.length === 0) return ["none"];
+  return refusals.map((r) => `- entry ${r.index}${r.step ? ` (\`${r.step}\`)` : ""}: ${r.why} — refused waivers are not honored; the step's failure counts`);
+}
+
 function probeArtifact({ sha, record }) {
-  const b = record.baseline;
-  const lines = [];
-  lines.push(`# AFK container probe — ${String(sha).slice(0, 12)}`);
-  lines.push("");
-  lines.push(`verdict: \`${record.verdict}${PROBE_CONTAINER_QUALIFIER}\``);
-  lines.push(
-    b
-      ? `host baseline: \`${b.verdict}${PROBE_HOST_QUALIFIER}\` in ${b.durationSecs}s — record \`${b.record}\``
-      : `host baseline: unavailable`,
-  );
-  lines.push(`container probe: ${record.durationSecs}s (bound ${record.boundSecs}s, ${record.attempts.length} attempt${record.attempts.length === 1 ? "" : "s"})`);
-  lines.push("");
-  lines.push(`## Differential — host${PROBE_HOST_QUALIFIER} vs container${PROBE_CONTAINER_QUALIFIER}, per step`);
-  lines.push("");
-  lines.push("| step | host | container | reading |");
-  lines.push("|---|---|---|---|");
-  for (const d of record.differential) lines.push(`| ${d.step} | ${d.host} | ${d.container} | ${d.bucket} |`);
-  lines.push("");
-  lines.push("## Waivers consumed");
-  lines.push("");
-  if (record.waivers.consumed.length === 0) lines.push("none — the probe's green is waiver-free");
-  for (const w of record.waivers.consumed) lines.push(`- \`${w.step}\` (${w.outcome}) — ${w.reason} (#${w.ticket}, expires ${w.expiry})`);
-  lines.push("");
-  lines.push("## Waiver refusals (read-time)");
-  lines.push("");
-  if (record.waivers.refusals.length === 0) lines.push("none");
-  for (const r of record.waivers.refusals) lines.push(`- entry ${r.index}${r.step ? ` (\`${r.step}\`)` : ""}: ${r.why} — refused waivers are not honored; the step's failure counts`);
-  lines.push("");
+  const lines = [
+    `# AFK container probe — ${String(sha).slice(0, 12)}`,
+    "",
+    `verdict: \`${record.verdict}${PROBE_CONTAINER_QUALIFIER}\``,
+    probeArtifactBaselineLine(record.baseline),
+    `container probe: ${record.durationSecs}s (bound ${record.boundSecs}s, ${attemptCountText(record.attempts.length)})`,
+    "",
+    `## Differential — host${PROBE_HOST_QUALIFIER} vs container${PROBE_CONTAINER_QUALIFIER}, per step`,
+    "",
+    ...probeArtifactDifferentialRows(record.differential),
+    "",
+    "## Waivers consumed",
+    "",
+    ...probeArtifactWaiverLines(record.waivers.consumed),
+    "",
+    "## Waiver refusals (read-time)",
+    "",
+    ...probeArtifactRefusalLines(record.waivers.refusals),
+    "",
+  ];
   if (record.failing.length > 0) lines.push(`unwaivered failures: ${record.failing.map((f) => f.step).join(", ")}`);
   lines.push(`raw transcripts: ${record.logs.length > 0 ? record.logs.join(", ") : "(none kept)"}`);
   lines.push("");
   return lines.join("\n");
 }
 
+function probeFailureText(f) {
+  return f.outcome === "capability" ? `${f.step} cannot run here: ${f.install ?? "unparsed"}` : f.step;
+}
+
+function probeContainerOnlySteps(unwaivered, differential) {
+  return unwaivered.filter((f) => differential.find((d) => d.step === f.step)?.bucket === "container-only").map((f) => f.step);
+}
+
+function probeRedDetail(unwaivered, differential) {
+  const containerOnly = probeContainerOnlySteps(unwaivered, differential);
+  const steps = unwaivered.map(probeFailureText).join(", ") || "suite";
+  return `${steps}${containerOnly.length > 0 ? ` (container-only: ${containerOnly.join(", ")})` : ""}`;
+}
+
+function probeNoVerdictDetail(last, retried) {
+  return `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed, crashed or lost"})`;
+}
+
+function probeRefusalDetail({ verdict, unwaivered, differential, last, retried }) {
+  return verdict === "red" ? probeRedDetail(unwaivered, differential) : probeNoVerdictDetail(last, retried);
+}
+
 function probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record = null }) {
-  const containerOnly = unwaivered.filter((f) => differential.find((d) => d.step === f.step)?.bucket === "container-only").map((f) => f.step);
-  const detail =
-    verdict === "red"
-      ? `${unwaivered
-          .map((f) => (f.outcome === "capability" ? `${f.step} cannot run here: ${f.install ?? "unparsed"}` : f.step))
-          .join(", ") || "suite"}${containerOnly.length > 0 ? ` (container-only: ${containerOnly.join(", ")})` : ""}`
-      : `no verdict${retried ? " after one retry" : ""} (${last.note ?? "killed, crashed or lost"})`;
+  const detail = probeRefusalDetail({ verdict, unwaivered, differential, last, retried });
   return {
     refusal: {
       kind: last.kind ?? "unknown",
@@ -2472,41 +2647,28 @@ async function runProbeAttempts({ root, gate, sandbox, hooks, createSandbox, sha
   return { attempts, last };
 }
 
-async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir, baseSha = null, checkOnly = false }) {
-  const recordPath = join(root, ".sandcastle", PROBE_RECORD);
-  const artifactPath = join(outboxDir, PROBE_ARTIFACT);
-  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
-  mkdirSync(outboxDir, { recursive: true });
-  const sha = baseSha ?? gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
-  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
-  const misconfigured = misconfiguredProbeVerdict(gate);
-  const waiverRead = (() => {
-    const text = waiverFileText(root);
-    return text === null ? { waivers: [], refusals: [] } : parseWaivers(text, { nowMs: now() });
-  })();
-  const hostCensus = baseline?.record?.census ?? {};
-  const { waivers, refusals } = probeHostWaiverRefusals(waiverRead.waivers, hostCensus);
-  const allRefusals = [...waiverRead.refusals, ...refusals];
+function probeWaiverReport({ root, now, hostCensus, errOut }) {
+  const text = waiverFileText(root);
+  const read = text === null ? { waivers: [], refusals: [] } : parseWaivers(text, { nowMs: now() });
+  const hostCheck = probeHostWaiverRefusals(read.waivers, hostCensus);
+  const allRefusals = [...read.refusals, ...hostCheck.refusals];
   if (allRefusals.length > 0) {
     errOut.write(`AFK queue: the waiver file refused ${allRefusals.length} entr${allRefusals.length === 1 ? "y" : "ies"}: ${allRefusals.map((r) => `${r.step ?? `#${r.index}`} (${r.why})`).join("; ")} — refused waivers are not honored; the steps' failures count.\n`);
   }
-  const attempts = [];
-  let last = misconfigured;
-  if (!misconfigured) {
-    const ran = await runProbeAttempts({ root, gate, sandbox, hooks, createSandbox, sha, stamp, now, errOut });
-    attempts.push(...ran.attempts);
-    last = ran.last;
-  }
-  const { verdict, consumed, unwaivered } = probeVerdict({ classification: last, waivers });
-  const census = last?.parsed?.census ?? {};
-  const differential = probeDifferential(hostCensus, census);
-  const retried = attempts.length > 1;
-  const durationSecs = last?.durationSecs ?? 0;
-  const record = {
+  return { waivers: hostCheck.waivers, allRefusals };
+}
+
+async function probeAttemptRecords({ misconfigured, ...args }) {
+  if (misconfigured) return { attempts: [], last: misconfigured };
+  return await runProbeAttempts(args);
+}
+
+function probeRecord({ now, sha, gate, attempts, last, verdict, hostCensus, census, differential, waivers, consumed, allRefusals, unwaivered, baseline }) {
+  return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
     sha,
     verdict,
-    durationSecs,
+    durationSecs: last?.durationSecs ?? 0,
     boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS,
     attempts,
     census,
@@ -2519,34 +2681,64 @@ async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, ba
       : null,
     logs: attempts.map((a) => a.log),
   };
-  if (!checkOnly) {
-    writeRecordFile(recordPath, record);
-    writeFileSync(artifactPath, probeArtifact({ sha, record }));
-    errOut.write(
-      `${probeLine({ sha, verdict, durationSecs, consumed, unwaivered, retried, note: last?.note })}\n`,
-    );
-  }
+}
+
+function publishProbeRecord({ recordPath, artifactPath, record, sha, last, retried, errOut }) {
+  writeRecordFile(recordPath, record);
+  writeFileSync(artifactPath, probeArtifact({ sha, record }));
+  errOut.write(`${probeLine({ sha, verdict: record.verdict, durationSecs: record.durationSecs, consumed: record.waivers.consumed, unwaivered: record.failing, retried, note: last?.note })}\n`);
+}
+
+async function runContainerProbe({ root, sandbox, hooks, gate, createSandbox, baseline, now, errOut, outboxDir, baseSha = null, checkOnly = false }) {
+  const recordPath = join(root, ".sandcastle", PROBE_RECORD);
+  const artifactPath = join(outboxDir, PROBE_ARTIFACT);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(outboxDir, { recursive: true });
+  const sha = baseSha ?? gitOut(["rev-parse", "HEAD"], root) ?? "unknown";
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  const misconfigured = misconfiguredProbeVerdict(gate);
+  const hostCensus = baseline?.record?.census ?? {};
+  const { waivers, allRefusals } = probeWaiverReport({ root, now, hostCensus, errOut });
+  const { attempts, last } = await probeAttemptRecords({ misconfigured, root, gate, sandbox, hooks, createSandbox, sha, stamp, now, errOut });
+  const { verdict, consumed, unwaivered } = probeVerdict({ classification: last, waivers });
+  const census = last?.parsed?.census ?? {};
+  const differential = probeDifferential(hostCensus, census);
+  const retried = attempts.length > 1;
+  const record = probeRecord({
+    now,
+    sha,
+    gate,
+    attempts,
+    last,
+    verdict,
+    hostCensus,
+    census,
+    differential,
+    waivers,
+    consumed,
+    allRefusals,
+    unwaivered,
+    baseline,
+  });
+  if (!checkOnly) publishProbeRecord({ recordPath, artifactPath, record, sha, last, retried, errOut });
   if (verdict === "green" || verdict === "green-modulo-waivers") return { refusal: null, record };
   return probeRefusal({ verdict, last, unwaivered, differential, sha, attempts, retried, record });
 }
 
-export function selectLandingCandidate(root) {
+function candidateTips(root) {
   const staging = gitOut(["rev-parse", "--verify", "--quiet", "refs/heads/afk/staging"], root) ?? "";
-  if (!staging) return { candidate: null, why: "afk/staging does not exist" };
+  if (!staging) return { why: "afk/staging does not exist" };
   const main = gitOut(["rev-parse", "main"], root) ?? "";
-  if (!main) return { candidate: null, why: "main does not exist" };
+  if (!main) return { why: "main does not exist" };
   const stagingTree = gitOut(["rev-parse", "afk/staging^{tree}"], root) ?? "";
   const mainTree = gitOut(["rev-parse", "main^{tree}"], root) ?? "";
-  if (!stagingTree || !mainTree) return { candidate: null, why: "the tips of afk/staging and main could not be read" };
-  if (stagingTree === mainTree) return { candidate: null, why: "afk/staging and main hold the same tree — nothing to pre-verify" };
-  const mergeBase = gitOut(["merge-base", "main", "afk/staging"], root) ?? "";
-  if (!mergeBase) return { candidate: null, why: "afk/staging and main share no merge base" };
-  if (mergeBase === main) {
-    return { candidate: { sha: staging, tree: stagingTree, stagingTip: staging, mainTip: main, mergeBase, rebased: false }, why: null };
-  }
+  if (!stagingTree || !mainTree) return { why: "the tips of afk/staging and main could not be read" };
+  return { staging, main, stagingTree, mainTree };
+}
+
+function rebasedCandidate({ root, staging, main, mergeBase }) {
   mkdirSync(join(root, "tmp"), { recursive: true });
-  const wtBase = `afk-candidate-freeze-${process.pid}-${Date.now().toString(36)}`;
-  const wt = join(root, "tmp", wtBase);
+  const wt = join(root, "tmp", `afk-candidate-freeze-${process.pid}-${Date.now().toString(36)}`);
   let wtActive = false;
   const cleanup = () => {
     if (!wtActive) return;
@@ -2558,23 +2750,39 @@ export function selectLandingCandidate(root) {
   try {
     gitOut(["worktree", "add", "--detach", wt, staging], root);
     wtActive = existsSync(wt);
-    if (!wtActive) return { candidate: null, why: "the candidate freeze worktree could not be created under tmp/" };
+    if (!wtActive) return { why: "the candidate freeze worktree could not be created under tmp/" };
     const rebased = gitOut(["rebase", "--onto", main, mergeBase], wt);
-    if (rebased === null) {
-      cleanup();
-      return { candidate: null, why: "the candidate rebase onto main's tip conflicts or fails — the phase skips rather than fight a merge" };
-    }
+    if (rebased === null) return { why: "the candidate rebase onto main's tip conflicts or fails — the phase skips rather than fight a merge" };
     const sha = gitOut(["rev-parse", "HEAD"], wt) ?? "";
     const tree = gitOut(["rev-parse", "HEAD^{tree}"], wt) ?? "";
-    if (!sha || !tree) {
-      cleanup();
-      return { candidate: null, why: "the candidate rebase onto main's tip could not be read back" };
-    }
-    cleanup();
-    return { candidate: { sha, tree, stagingTip: staging, mainTip: main, mergeBase, rebased: true }, why: null };
+    if (!sha || !tree) return { why: "the candidate rebase onto main's tip could not be read back" };
+    return { candidate: { sha, tree, stagingTip: staging, mainTip: main, mergeBase, rebased: true } };
   } finally {
     cleanup();
   }
+}
+
+export function selectLandingCandidate(root) {
+  const tips = candidateTips(root);
+  if (tips.why) return { candidate: null, why: tips.why };
+  const { staging, main, stagingTree, mainTree } = tips;
+  if (stagingTree === mainTree) return { candidate: null, why: "afk/staging and main hold the same tree — nothing to pre-verify" };
+  const mergeBase = gitOut(["merge-base", "main", "afk/staging"], root) ?? "";
+  if (!mergeBase) return { candidate: null, why: "afk/staging and main share no merge base" };
+  if (mergeBase === main) return { candidate: { sha: staging, tree: stagingTree, stagingTip: staging, mainTip: main, mergeBase, rebased: false }, why: null };
+  const frozen = rebasedCandidate({ root, staging, main, mergeBase });
+  return frozen.candidate ? { candidate: frozen.candidate, why: null } : { candidate: null, why: frozen.why };
+}
+
+function candidateBucket({ container, host }) {
+  const cf = failingOutcome(container);
+  const hf = failingOutcome(host);
+  if (hf && cf) return "both";
+  if (cf) return "container-only";
+  if (hf) return "host-only";
+  if (host === "not-run") return container === "not-run" ? "neither" : "host-not-run";
+  if (container === "not-run") return "container-not-run";
+  return "pass-both";
 }
 
 export function candidateDifferential(containerCensus, hostCensus) {
@@ -2582,10 +2790,7 @@ export function candidateDifferential(containerCensus, hostCensus) {
   return steps.map((step) => {
     const container = containerCensus?.[step]?.outcome ?? "not-run";
     const host = hostCensus?.[step]?.outcome ?? "not-run";
-    const cf = container === "fail" || container === "capability";
-    const hf = host === "fail" || host === "capability";
-    const bucket = hf && cf ? "both" : cf ? "container-only" : hf ? "host-only" : host === "not-run" ? (container === "not-run" ? "neither" : "host-not-run") : container === "not-run" ? "container-not-run" : "pass-both";
-    return { step, container, host, bucket };
+    return { step, container, host, bucket: candidateBucket({ container, host }) };
   });
 }
 
@@ -2706,15 +2911,40 @@ function candidateWaivers({ root, now, baselineCensus, errOut }) {
   return { waivers, refusals: read.refusals };
 }
 
+async function runCandidateAttempt({ root, cand, sandbox, hooks, gate, createSandbox, stamp, attempt, now }) {
+  const branch = `${CANDIDATE_BRANCH_PREFIX}${stamp}-a${attempt}`;
+  const log = join(".sandcastle", "logs", `candidate-${stamp}-a${attempt}.log`);
+  const logPath = join(root, log);
+  const startedAt = new Date(now()).toISOString();
+  const startedMs = now();
+  let handle = null;
+  let a = null;
+  try {
+    handle = await createSandbox({ branch, baseBranch: cand.sha, cwd: root, sandbox, hooks });
+  } catch (e) {
+    a = { status: -1, timedOut: false, error: `the candidate sandbox could not start: ${e?.message ?? e}`, output: "" };
+  }
+  if (handle) a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
+  a.output = probeLogText(logPath);
+  a.log = log;
+  a.startedAt = startedAt;
+  a.finishedAt = new Date(now()).toISOString();
+  a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
+  const cls = classifyProbeAttempt(a);
+  return {
+    handle,
+    branch,
+    attempt: { verdict: cls.verdict, durationSecs: a.durationSecs, startedAt, finishedAt: a.finishedAt, log },
+    last: { ...cls, durationSecs: a.durationSecs },
+  };
+}
+
 async function runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut }) {
   const attempts = [];
   const misconfigured = misconfiguredProbeVerdict(gate);
   let last = misconfigured;
-  let handle = null;
-  let branch = null;
-  if (misconfigured) {
-    return { attempts, last };
-  }
+  let live = { handle: null, branch: null };
+  if (misconfigured) return { attempts, last };
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (budget.used >= budget.cap) {
@@ -2722,43 +2952,17 @@ async function runCandidateContainer({ root, cand, sandbox, hooks, gate, createS
         break;
       }
       budget.used++;
-      branch = `${CANDIDATE_BRANCH_PREFIX}${stamp}-a${attempt}`;
-      const log = join(".sandcastle", "logs", `candidate-${stamp}-a${attempt}.log`);
-      const logPath = join(root, log);
-      const startedAt = new Date(now()).toISOString();
-      const startedMs = now();
-      let a = null;
-      try {
-        handle = await createSandbox({ branch, baseBranch: cand.sha, cwd: root, sandbox, hooks });
-      } catch (e) {
-        handle = null;
-        a = { status: -1, timedOut: false, error: `the candidate sandbox could not start: ${e?.message ?? e}`, output: "" };
-      }
-      if (handle) {
-        a = await probeExecBounded({ sandbox: handle, argv: gate.argv, timeoutSecs: gate.timeoutSecs, logPath });
-      }
-      a.output = (() => {
-        try {
-          return readFileSync(logPath, "utf8");
-        } catch {
-          return "";
-        }
-      })();
-      a.log = log;
-      a.startedAt = startedAt;
-      a.finishedAt = new Date(now()).toISOString();
-      a.durationSecs = a.durationSecs ?? Math.round((now() - startedMs) / 1000);
-      const cls = classifyProbeAttempt(a);
-      attempts.push({ verdict: cls.verdict, durationSecs: a.durationSecs, startedAt: a.startedAt, finishedAt: a.finishedAt, log });
-      last = { ...cls, durationSecs: a.durationSecs };
-      if (cls.verdict !== "unknown" || attempt === 2) break;
-      errOut.write(`AFK queue: the candidate's container run could not produce a verdict (unknown: ${cls.note ?? "no cause named"}) — retrying once.\n`);
-      await probeTeardown({ handle, branch, root });
-      handle = null;
-      branch = null;
+      const one = await runCandidateAttempt({ root, cand, sandbox, hooks, gate, createSandbox, stamp, attempt, now });
+      live = { handle: one.handle, branch: one.branch };
+      attempts.push(one.attempt);
+      last = one.last;
+      if (last.verdict !== "unknown" || attempt === 2) break;
+      errOut.write(`AFK queue: the candidate's container run could not produce a verdict (unknown: ${last.note ?? "no cause named"}) — retrying once.\n`);
+      await probeTeardown({ ...live, root });
+      live = { handle: null, branch: null };
     }
   } finally {
-    await probeTeardown({ handle, branch, root });
+    await probeTeardown({ ...live, root });
   }
   return { attempts, last };
 }
@@ -2822,62 +3026,37 @@ function candidateFailures({ differential, launchFailedSteps, hostVerdict }) {
   return { preExisting, failing };
 }
 
-async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
-  const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
-  const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
-  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
-  mkdirSync(outboxDir, { recursive: true });
-  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
-  const budget = { used: 0, cap: CANDIDATE_BUDGET_CAP, skipped: [] };
-  const baselinePtr = baseline?.record ? { verdict: baseline.record.verdict, record: `.sandcastle/${BASELINE_RECORD}` } : null;
-  const probePtr = probe?.record ? { verdict: probe.record.verdict, record: `.sandcastle/${PROBE_RECORD}` } : null;
-  const launchFailedSteps = new Set(
+function launchFailedSteps({ baseline, probe }) {
+  return new Set(
     [...Object.entries(baseline?.record?.census ?? {}), ...Object.entries(probe?.record?.census ?? {})]
-      .filter(([, v]) => v.outcome === "fail" || v.outcome === "capability")
+      .filter(([, v]) => failingOutcome(v.outcome))
       .map(([s]) => s),
   );
+}
 
-  const sel = selectLandingCandidate(root);
-  if (!sel.candidate) {
-    const record = {
-      ranAt: new Date(now()).toISOString(),
-      mode: "diagnostic",
-      skipped: { why: sel.why },
-      candidate: null,
-      repairPending: Boolean(state?.pendingAbsorb),
-      budget,
-      baseline: baselinePtr,
-      probe: probePtr,
-    };
-    writeRecordFile(recordPath, record);
-    writeFileSync(artifactPath, candidateArtifact({ record }));
-    errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
-    return { refusal: null, record };
-  }
-  const cand = sel.candidate;
+function skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now }) {
+  return {
+    ranAt: new Date(now()).toISOString(),
+    mode: "diagnostic",
+    skipped: { why: sel.why },
+    candidate: null,
+    repairPending: Boolean(state?.pendingAbsorb),
+    budget,
+    baseline: baselinePtr,
+    probe: probePtr,
+  };
+}
 
-  const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
-
-  const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
-  const { verdict: containerVerdict, consumed } = probeVerdict({ classification: last, waivers });
-  const containerCensus = last?.parsed?.census ?? {};
-  const containerSecs = last?.durationSecs ?? 0;
-
-  const { host, hostRefusal, hostTranscript } = await runCandidateHostPhase({ root, cand, hostGate, containerVerdict, budget, now, errOut });
-  const hostSecs = host.durationSecs;
-  const hostCensus = candidateHostCensus({ host, containerCensus, hostTranscript });
-  const differential = candidateDifferential(containerCensus, hostCensus);
-  const { preExisting, failing } = candidateFailures({ differential, launchFailedSteps, hostVerdict: host.verdict });
-
-  const record = {
+function candidateRecord({ now, attempts, cand, state, containerVerdict, containerSecs, gate, attemptsLogs, containerCensus, host, hostCensus, differential, preExisting, failing, waivers, consumed, refusals, budget, baselinePtr, probePtr }) {
+  return {
     ranAt: attempts[0]?.startedAt ?? new Date(now()).toISOString(),
     mode: "diagnostic",
     skipped: null,
     candidate: cand,
     repairPending: Boolean(state?.pendingAbsorb),
-    container: { verdict: containerVerdict, durationSecs: containerSecs, boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS, attempts, census: containerCensus, logs: attempts.map((a) => a.log) },
-    host: { verdict: host.verdict, durationSecs: hostSecs, reused: host.reused, census: hostCensus, refusal: host.refusal, why: host.why },
-    durations: { containerSecs, hostSecs },
+    container: { verdict: containerVerdict, durationSecs: containerSecs, boundSecs: gate?.timeoutSecs ?? PROBE_BOUND_FALLBACK_SECS, attempts, census: containerCensus, logs: attemptsLogs },
+    host: { verdict: host.verdict, durationSecs: host.durationSecs, reused: host.reused, census: hostCensus, refusal: host.refusal, why: host.why },
+    durations: { containerSecs, hostSecs: host.durationSecs },
     verdicts: { container: containerVerdict, host: host.verdict },
     differential,
     preExisting,
@@ -2887,13 +3066,181 @@ async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, 
     baseline: baselinePtr,
     probe: probePtr,
   };
+}
+
+async function runLandingCandidate({ root, sandbox, hooks, gate, createSandbox, hostGate, baseline, probe, state, now, errOut, outboxDir }) {
+  const recordPath = join(root, ".sandcastle", CANDIDATE_RECORD);
+  const artifactPath = join(outboxDir, CANDIDATE_ARTIFACT);
+  mkdirSync(join(root, ".sandcastle", "logs"), { recursive: true });
+  mkdirSync(outboxDir, { recursive: true });
+  const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+  const budget = { used: 0, cap: CANDIDATE_BUDGET_CAP, skipped: [] };
+  const baselinePtr = baseline?.record ? { verdict: baseline.record.verdict, record: `.sandcastle/${BASELINE_RECORD}` } : null;
+  const probePtr = probe?.record ? { verdict: probe.record.verdict, record: `.sandcastle/${PROBE_RECORD}` } : null;
+  const launchFailed = launchFailedSteps({ baseline, probe });
+  const sel = selectLandingCandidate(root);
+  if (!sel.candidate) {
+    const record = skippedCandidateRecord({ sel, state, budget, baselinePtr, probePtr, now });
+    writeRecordFile(recordPath, record);
+    writeFileSync(artifactPath, candidateArtifact({ record }));
+    errOut.write(`AFK queue: no landing candidate — ${sel.why}; the launch phases already judged the tree the sessions share.\n`);
+    return { refusal: null, record };
+  }
+  const cand = sel.candidate;
+  const { waivers, refusals } = candidateWaivers({ root, now, baselineCensus: baseline?.record?.census ?? {}, errOut });
+  const { attempts, last } = await runCandidateContainer({ root, cand, sandbox, hooks, gate, createSandbox, stamp, budget, now, errOut });
+  const { verdict: containerVerdict, consumed } = probeVerdict({ classification: last, waivers });
+  const containerCensus = last?.parsed?.census ?? {};
+  const containerSecs = last?.durationSecs ?? 0;
+  const { host, hostRefusal, hostTranscript } = await runCandidateHostPhase({ root, cand, hostGate, containerVerdict, budget, now, errOut });
+  const hostCensus = candidateHostCensus({ host, containerCensus, hostTranscript });
+  const differential = candidateDifferential(containerCensus, hostCensus);
+  const { preExisting, failing } = candidateFailures({ differential, launchFailedSteps: launchFailed, hostVerdict: host.verdict });
+  const record = candidateRecord({
+    now,
+    attempts,
+    cand,
+    state,
+    containerVerdict,
+    containerSecs,
+    gate,
+    attemptsLogs: attempts.map((a) => a.log),
+    containerCensus,
+    host,
+    hostCensus,
+    differential,
+    preExisting,
+    failing,
+    waivers,
+    consumed,
+    refusals,
+    budget,
+    baselinePtr,
+    probePtr,
+  });
   writeRecordFile(recordPath, record);
   writeFileSync(artifactPath, candidateArtifact({ record }));
   errOut.write(
-    `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
+    `${candidateLine({ sha: cand.sha, container: containerVerdict, host: host.verdict, containerSecs, hostSecs: host.durationSecs, failed: failing, unverified: containerVerdict === "unknown", reused: host.reused })}\n`,
   );
   if (failing.length === 0) return { refusal: null, record };
   return candidateRefusal({ failing, hostRefusal, sha: cand.sha, attempts, record });
+}
+
+function queueBudgets({ maxTickets, maxMinutes, errOut }) {
+  const tickets = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
+  const minutes = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
+  for (const warning of [tickets.warning, minutes.warning]) if (warning) errOut.write(`${warning}\n`);
+  return { tickets, minutes };
+}
+
+function nightState({ startedAt, minutesValue }) {
+  return {
+    startedAt: new Date(startedAt).toISOString(),
+    deadlineMinutes: minutesValue,
+    floor: null,
+    baseline: null,
+    probe: null,
+    probeRecord: null,
+    probeRepair: null,
+    candidate: null,
+    candidateRecord: null,
+    sessions: { ticket: 0, absorb: 0, repair: 0 },
+    p2Stop: null,
+    landings: [],
+  };
+}
+
+function landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets }) {
+  return ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
+    night.landings.push({
+      head: head ? String(head).slice(0, 7) : null,
+      via: landedVia(via, state.boundaryVia) ?? "ff",
+      commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
+    });
+    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
+  };
+}
+
+function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate }) {
+  return {
+    repoRoot: root,
+    onLanded,
+    out: errOut,
+    landedTickets: state.landed,
+    ...(suiteGate ? { suiteGate } : {}),
+    ...(shapeGate ? { shapeGate } : {}),
+    ...(deepGate ? { deepGate } : {}),
+  };
+}
+
+function deepMinTicketsOf(deepGate, deepDefaults) {
+  return Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
+}
+
+async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
+  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
+  if (baselineOutcome.stopped) return { stopped: true, exit: baselineOutcome.exit };
+  const baseline = baselineOutcome.baseline;
+  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
+  if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
+  const probe = probeOutcome.probe;
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed });
+  night.floor = floor;
+  const candidateOutcome = await candidatePhase({
+    root,
+    sandbox,
+    hooks,
+    probeGate,
+    probeSandbox,
+    suiteGate,
+    baseline,
+    probe,
+    state,
+    night,
+    now,
+    errOut,
+    out,
+    outboxDir,
+    minutesValue,
+    startedAt: state.startedAt,
+    initialFloor: floor,
+    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed }),
+    stop,
+  });
+  if (candidateOutcome.stopped) return { stopped: true, exit: candidateOutcome.exit };
+  return { stopped: false, floor: candidateOutcome.floor };
+}
+
+function stopPiece(stopKind, floor) {
+  if (stopKind === "floor") return `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
+  if (stopKind === "deadline") return "not started — the AFK_MAX_MINUTES budget expired";
+  return null;
+}
+
+async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir }) {
+  while (true) {
+    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut });
+    if (action.mode === "stop") {
+      night.p2Stop = stopPiece(action.stopKind, floor);
+      return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
+    }
+    clearOutboxFor(action, outboxDir);
+    clearSetupStatus(outboxDir);
+    const outcome = await runAction({ action, state, summary, turn });
+    if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
+  }
+}
+
+async function guardedTicketLoop(args) {
+  try {
+    return await ticketLoop(args);
+  } catch (e) {
+    args.errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
+    args.state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
+    args.summary.failed++;
+    return args.stop("queue loop crashed", 1);
+  }
 }
 
 export async function runQueue({
@@ -2927,49 +3274,16 @@ export async function runQueue({
   const root = resolve(repoRoot);
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
-  const ticketsSetting = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
-  const minutesSetting = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
-  for (const warning of [ticketsSetting.warning, minutesSetting.warning]) if (warning) errOut.write(`${warning}\n`);
+  const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
   const state = loopState(now());
   mkdirSync(outboxDir, { recursive: true });
-  const night = {
-    startedAt: new Date(state.startedAt).toISOString(),
-    deadlineMinutes: minutesSetting.value,
-    floor: null,
-    baseline: null,
-    probe: null,
-    probeRecord: null,
-    probeRepair: null,
-    candidate: null,
-    candidateRecord: null,
-    sessions: { ticket: 0, absorb: 0, repair: 0 },
-    p2Stop: null,
-    landings: [],
-  };
-
+  const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value });
   const stop = (stopReason, exitCode, stopKind = null) =>
     exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now });
-
-  const onLanded = ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
-    night.landings.push({
-      head: head ? String(head).slice(0, 7) : null,
-      via: landedVia(via, state.boundaryVia) ?? "ff",
-      commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
-    });
-    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
-  };
-
   const deepDefaults = defaultDeepGate(process.env);
-  const deepMinTickets = Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
-  const syncArgs = {
-    repoRoot: root,
-    onLanded,
-    out: errOut,
-    landedTickets: state.landed,
-    ...(suiteGate ? { suiteGate } : {}),
-    ...(shapeGate ? { shapeGate } : {}),
-    ...(deepGate ? { deepGate } : {}),
-  };
+  const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
+  const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
+  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });
 
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
@@ -2978,58 +3292,28 @@ export async function runQueue({
   const promptTemplate = templateBody(root, promptFileFallback);
   const turn = { run, agent, sandbox, maxIterations, env, hooks, out, errOut, ghFn, outboxDir, root, promptTemplate, syncArgs, sessionRetries, retryBackoffMs, sleep, night };
 
-  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn, turn, state, summary, night, now, errOut, out, stop });
-  if (baselineOutcome.stopped) return baselineOutcome.exit;
-  const baseline = baselineOutcome.baseline;
-
-  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: ghFn, turn, stop });
-  if (probeOutcome.stopped) return probeOutcome.exit;
-  const probe = probeOutcome.probe;
-
-  let floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed });
-  night.floor = floor;
-
-  const candidateOutcome = await candidatePhase({
+  const launch = await runLaunchPhases({
     root,
     sandbox,
     hooks,
     probeGate,
     probeSandbox,
     suiteGate,
-    baseline,
-    probe,
+    shapeGate,
+    deepGate,
+    deepDefaults,
+    baselineGate,
+    turn,
     state,
+    summary,
     night,
     now,
     errOut,
     out,
     outboxDir,
-    minutesValue: minutesSetting.value,
-    startedAt: state.startedAt,
-    initialFloor: floor,
-    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed }),
+    minutesValue: minutes.value,
     stop,
   });
-  if (candidateOutcome.stopped) return candidateOutcome.exit;
-  floor = candidateOutcome.floor;
-
-  try {
-    while (true) {
-      const action = await nextAction({ state, maxTickets: ticketsSetting.value, maxMinutes: minutesSetting.value, floor, now, gh: ghFn, root, errOut });
-      if (action.mode === "stop") {
-        if (action.stopKind === "floor") night.p2Stop = `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
-        else if (action.stopKind === "deadline") night.p2Stop = "not started — the AFK_MAX_MINUTES budget expired";
-        return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
-      }
-      clearOutboxFor(action, outboxDir);
-      clearSetupStatus(outboxDir);
-      const outcome = await runAction({ action, state, summary, turn });
-      if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
-    }
-  } catch (e) {
-    errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
-    state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
-    summary.failed++;
-    return stop("queue loop crashed", 1);
-  }
+  if (launch.stopped) return launch.exit;
+  return await guardedTicketLoop({ state, summary, turn, tickets, minutes, floor: launch.floor, night, now, ghFn, root, errOut, stop, outboxDir });
 }
