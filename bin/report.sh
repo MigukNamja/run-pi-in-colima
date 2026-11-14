@@ -328,7 +328,7 @@ report_suite_run() {
   if [ "$REPORT_TRACE" -eq 1 ]; then
     cmd=(bash "$1" --out "$OUT/coverage" --)
   fi
-  NODE_V8_COVERAGE="$OUT/coverage/v8" NODE_OPTIONS="$(printf '%s' "${NODE_OPTIONS-}" | sed -E 's/(^|[[:space:]])--test-reporter(-destination)?((=[^[:space:]]*)|([[:space:]]+[^[:space:]]*))?/\1/g') --test-skip-pattern=\\(freshness\\)\$" ${cmd[@]+"${cmd[@]}"} "$2" test -- --test-reporter=tap >"$OUT/tests.log" 2>&1
+  NODE_V8_COVERAGE="$OUT/coverage/v8" NODE_OPTIONS="$(printf '%s' "${NODE_OPTIONS-}" | sed -E 's/(^|[[:space:]])--test-reporter(-destination)?((=[^[:space:]]*)|([[:space:]]+[^[:space:]]*))?/\1/g') --test-skip-pattern=\\(freshness\\)\$" ${cmd[@]+"${cmd[@]}"} "$2" test >"$OUT/tests.log" 2>&1
 }
 
 report_step_tests() {

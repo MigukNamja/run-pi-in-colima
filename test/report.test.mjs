@@ -184,8 +184,8 @@ test("#423 one execution writes both reports and every artifact the summary name
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(
       readFileSync(join(f.dir, "bin", "bashcov-args.txt"), "utf8"),
-      /^--out \S+ -- \S+ test -- --test-reporter=tap$/m,
-      "the traced run wraps the same suite command in the line tracer",
+      /^--out \S+ -- \S+ test$/m,
+      "the traced run wraps the same suite command in the line tracer — the runner hardcodes the TAP reporter, so the report adds no reporter of its own",
     );
     for (const name of ["SUMMARY.md", "code-health.md", "health-gate.md", "complexity.txt", "tests.log", "coverage-summary.txt", "js-coverage-summary.txt"]) {
       assert.ok(existsSync(join(out, name)), `${name} must be written by the single run`);
@@ -937,8 +937,8 @@ test("#505: the (freshness) skip pattern rides the suite invocation's NODE_OPTIO
     assert.match(r.stdout, /PASS tests/, "the suite step stays green with the skip pattern in place");
     assert.equal(
       readFileSync(join(f.dir, "bin", "npm-args.txt"), "utf8"),
-      "test -- --test-reporter=tap\n",
-      "npm's trailing args must carry only the reporter — the pattern rides NODE_OPTIONS, since trailing flags after npm's file globs never reach node's filter",
+      "test\n",
+      "npm's trailing args carry nothing — the runner hardcodes the TAP reporter (a forwarded duplicate made node refuse before any test loaded, #649) and the pattern rides NODE_OPTIONS, since trailing flags after npm's file globs never reach node's filter",
     );
     const nodeOptions = readFileSync(join(f.dir, "bin", "node-options.txt"), "utf8").trimEnd();
     assert.ok(
