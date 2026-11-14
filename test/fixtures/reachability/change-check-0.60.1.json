@@ -1,0 +1,36 @@
+{
+ "revspec": "74e6d64...2dc63c74601b56fa7c4e560543f9fa2ce17a7055",
+ "analyzer_version": 44,
+ "status": "available",
+ "explanation": "Compared 1 changed files on both sides.",
+ "scope": {
+  "changed": 1,
+  "eligible": 1,
+  "analyzed": 1,
+  "skipped": 0,
+  "failed": 0
+ },
+ "findings_basis": "Structure only: findings from the code's shape at both revisions of the changed files. Git history, coverage and file scores never decide this gate.",
+ "findings": [
+  {
+   "source": "health",
+   "rule": "complex_method",
+   "level": "error",
+   "file_path": "afk-run/src/crapfix.mjs",
+   "line_number": 1,
+   "symbol": "tangle",
+   "message": "tangle has cyclomatic complexity 18 (worsened from medium to high)",
+   "fingerprint": "finding_d4458ec1f20afeff6e77",
+   "change_kind": "worsened",
+   "severity": "high",
+   "dimension": "defect",
+   "attribution_basis": "added_lines",
+   "severity_before": "medium"
+  }
+ ],
+ "gate": {
+  "verdict": "fail",
+  "failing_count": 1,
+  "warning_count": 0
+ }
+}

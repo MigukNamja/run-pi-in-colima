@@ -1,0 +1,63 @@
+{
+ "analyzer_version": 44,
+ "scope": "production",
+ "counts": "everything",
+ "metrics": [
+  {
+   "file_path": "vito/back-end/src/cockpit.mjs",
+   "score": 6.77,
+   "max_ccn": 10,
+   "max_nesting": 3,
+   "nloc": 764,
+   "has_test_file": true,
+   "line_coverage_pct": null,
+   "branch_coverage_pct": null,
+   "duplication_pct": 1.31
+  },
+  {
+   "file_path": "bin/afk-doctor.sh",
+   "score": 9.16,
+   "max_ccn": 8,
+   "max_nesting": 3,
+   "nloc": 733,
+   "has_test_file": false,
+   "line_coverage_pct": null,
+   "branch_coverage_pct": null,
+   "duplication_pct": null
+  }
+ ],
+ "findings": [
+  {
+   "biomarker_type": "untested_complexity",
+   "severity": "medium",
+   "file_path": "vito/back-end/src/cockpit.mjs",
+   "function_name": "projectRun",
+   "health_impact": 0.0,
+   "details": {
+    "crap": 31.6,
+    "ccn": 10,
+    "coverage_basis": "estimated",
+    "action": "add_tests",
+    "coverage_tier": "reached",
+    "symbol_line": 448
+   },
+   "reason": "projectRun has CRAP 32 (complexity 10, estimated, tests reach it)"
+  },
+  {
+   "biomarker_type": "untested_complexity",
+   "severity": "medium",
+   "file_path": "bin/afk-doctor.sh",
+   "function_name": "afkdoctor_pin_scan",
+   "health_impact": 0.0,
+   "details": {
+    "crap": 42.0,
+    "ccn": 6,
+    "coverage_basis": "estimated",
+    "action": "add_tests",
+    "coverage_tier": "none",
+    "symbol_line": 97
+   },
+   "reason": "afkdoctor_pin_scan has CRAP 42 (complexity 6, estimated, no test found reaching it)"
+  }
+ ]
+}

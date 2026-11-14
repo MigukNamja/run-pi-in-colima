@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-STEPS=(deps comments secrets assertions workflows health complexity suite)
+STEPS=(deps comments secrets assertions workflows health reachability complexity suite)
 ONLY=()
 LIST=0
 STRICT=0
@@ -27,6 +27,9 @@ steps:
               refused (#648)
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
+  reachability (advisory)           — which complex touched functions no test
+              reaches, and what the tool's claim rests on (measured / estimated
+              pairing / unverified); findings never fail (#646)
   complexity  test.yml             — npm run complexity (the committed graph baseline)
   suite       test.yml + macos.yml — the domains this branch touches, plus the
               always-run cross-domain contract group (domains.json)
@@ -134,6 +137,7 @@ hint_for() {
     assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
     health) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
+    reachability) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
     suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
     *) printf '%s\n' "the step's tool is missing" ;;
   esac
@@ -331,6 +335,13 @@ step_health() {
   "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high
 }
 
+step_reachability() {
+  command -v node >/dev/null 2>&1 || return 3
+  local rw
+  rw="$(find_repowise)" || return 3
+  node .github/scripts/reachability-gate.mjs --base "$BASE" --repowise "$rw"
+}
+
 step_complexity() {
   local out="$LOG.complexity" rc
   npm run --silent complexity > "$out" 2>&1
@@ -363,6 +374,7 @@ dispatch() {
     assertions) step_assertions ;;
     workflows) step_workflows ;;
     health) step_health ;;
+    reachability) step_reachability ;;
     complexity) step_complexity ;;
     suite) step_suite ;;
   esac
