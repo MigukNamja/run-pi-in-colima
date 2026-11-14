@@ -62,16 +62,23 @@ def die(message):
     sys.exit(1)
 
 
+def quote_step(in_single, in_double, ch):
+    """The quote-state machine: returns (in_single, in_double) after ch.
+    A quote inside the other quote type is an ordinary character."""
+    if ch == "'" and not in_double:
+        return (not in_single, in_double)
+    if ch == '"' and not in_single:
+        return (in_single, not in_double)
+    return (in_single, in_double)
+
+
 def strip_comment(line):
     """Line-wise, quote-aware comment strip. Returns the stripped line, or
     None when nothing remains (blank line or full-line comment)."""
     in_single = in_double = False
     for i, ch in enumerate(line):
-        if ch == "'" and not in_double:
-            in_single = not in_single
-        elif ch == '"' and not in_single:
-            in_double = not in_double
-        elif ch == "#" and not in_single and not in_double:
+        in_single, in_double = quote_step(in_single, in_double, ch)
+        if ch == "#" and not in_single and not in_double:
             left = line[:i].rstrip()
             return left if left.strip() else None
     return line.rstrip() if line.strip() else None
@@ -123,12 +130,10 @@ def resolve_source(token, rel_to_module):
     return unique_source_hit(c, rel_to_module)
 
 
-def find_cycles(edges):
-    """Tarjan SCC; only SCCs with more than one node are cycles (self-edges
-    are already excluded at edge construction). Deterministic order."""
-    adj = {}
-    for a, b in edges:
-        adj.setdefault(a, set()).add(b)
+def tarjan_scc(adj):
+    """Tarjan SCC over an adjacency dict; only SCCs with more than one node
+    are cycles (self-edges are already excluded at edge construction).
+    Deterministic order."""
     index, low, onstack, stack, sccs = {}, {}, set(), [], []
     counter = [0]
 
@@ -144,13 +149,7 @@ def find_cycles(edges):
             elif w in onstack:
                 low[v] = min(low[v], index[w])
         if low[v] == index[v]:
-            scc = []
-            while True:
-                w = stack.pop()
-                onstack.discard(w)
-                scc.append(w)
-                if w == v:
-                    break
+            scc = pop_scc(stack, onstack, v)
             if len(scc) > 1:
                 sccs.append(sorted(scc))
 
@@ -159,6 +158,24 @@ def find_cycles(edges):
         if v not in index:
             strongconnect(v)
     return sorted(sccs)
+
+
+def pop_scc(stack, onstack, v):
+    scc = []
+    while True:
+        w = stack.pop()
+        onstack.discard(w)
+        scc.append(w)
+        if w == v:
+            break
+    return scc
+
+
+def find_cycles(edges):
+    adj = {}
+    for a, b in edges:
+        adj.setdefault(a, set()).add(b)
+    return sorted(tarjan_scc(adj))
 
 
 def scan_modules(root):
