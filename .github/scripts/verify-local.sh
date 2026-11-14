@@ -143,25 +143,26 @@ bash_at_least_42() {
   [ "$major" -gt 4 ] || { [ "$major" -eq 4 ] && [ "$minor" -ge 2 ]; }
 }
 
+suite_bash_candidate() {
+  local c="$1" v
+  case "$c" in
+    */*) [ -x "$c" ] || return 1 ;;
+  esac
+  v="$("$c" -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)" || return 1
+  bash_at_least_42 "$v" || return 1
+  printf '%s\n' "$c"
+}
+
 find_suite_bash() {
-  local c v
+  local c
   if [ -n "${VERIFY_SUITE_BASH:-}" ]; then
     [ -x "$VERIFY_SUITE_BASH" ] || return 1
-    v="$("$VERIFY_SUITE_BASH" -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)" || return 1
-    bash_at_least_42 "$v" || return 1
-    printf '%s\n' "$VERIFY_SUITE_BASH"
+    suite_bash_candidate "$VERIFY_SUITE_BASH" || return 1
     return 0
   fi
   for c in "${BASHCOV_BASH:-}" /opt/homebrew/bin/bash /usr/local/bin/bash bash; do
     [ -n "$c" ] || continue
-    case "$c" in
-      */*) [ -x "$c" ] || continue ;;
-    esac
-    v="$("$c" -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)" || continue
-    if bash_at_least_42 "$v"; then
-      printf '%s\n' "$c"
-      return 0
-    fi
+    suite_bash_candidate "$c" && return 0
   done
   return 1
 }
