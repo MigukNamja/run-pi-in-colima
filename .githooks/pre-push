@@ -81,6 +81,8 @@ fi
 
 cd "$ROOT" || exit 1
 
+unset VERIFY_LOG
+
 VERIFY=".github/scripts/verify-local.sh"
 [ -f "$VERIFY" ] || block "$VERIFY is missing, so the push gate cannot run."
 

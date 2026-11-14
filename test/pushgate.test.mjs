@@ -23,7 +23,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -310,6 +310,22 @@ test("#644: every escalation trigger selects the whole tree — a global trigger
     assert.match(r.out, /pre-push: suite --all — no merge base with origin\/main resolves — the whole tree runs/);
     assert.match(r.suiteCalls, /tool/, "the whole tree ran despite the unresolvable base");
     assert.equal(r.status, 1, r.out, "the comment gate cannot resolve the range either — the push refuses fail-closed");
+  });
+});
+
+test("#650: the hook never takes an outer run's VERIFY_LOG as its log base — an inherited path truncated the host domain's live TAP mid-run", () => {
+  withRepo((repo) => {
+    const scratch = mkdtempSync(join(tmpdir(), "pushgate-outer-"));
+    const log = join(scratch, "verify-local.log");
+    const outer = "SENTINEL OUTER TAP BODY\n# tests 1\n# pass 1\n";
+    writeFileSync(`${log}.host-0.log`, outer);
+    repo.commit("a global trigger", { "package.json": "{}\n" });
+    const r = push(repo, "", { VERIFY_LOG: log });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.suiteCalls, /host/, "the whole tree ran, the host fixture suite included");
+    assert.equal(readFileSync(`${log}.host-0.log`, "utf8"), outer, "the outer run's per-domain log survives the hook's run byte for byte");
+    assert.deepEqual(readdirSync(scratch), ["verify-local.log.host-0.log"], "the hook's run writes no log beside the outer run's");
+    rmSync(scratch, { recursive: true, force: true });
   });
 });
 
