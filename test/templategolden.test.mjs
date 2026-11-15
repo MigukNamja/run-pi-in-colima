@@ -150,6 +150,15 @@ test("herdr-working.mjs renders byte-identical to the heredoc generator's output
   }
 });
 
+for (const name of ["herdr-ladder-wire.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-channel.mjs"]) {
+  test(`${name} renders byte-identical to its frozen golden (#662, folder source)`, (t) => {
+    const { bytes, cleanup } = render(join(HERDR_SRC, name));
+    t.after(cleanup);
+    assert.ok(bytes.equals(goldenBytes(`${name}.golden`)), `${name} render drifted`);
+    assert.ok(bytes.equals(readFileSync(join(LIVE, name))), `${name} render diverged from the live provisioned copy`);
+  });
+}
+
 for (const name of BROKER_MODULES) {
   test(`${name} renders byte-identical to its frozen golden (folder source)`, () => {
     const { bytes, cleanup } = render(join(HERDR_SRC, name));
@@ -461,6 +470,7 @@ test("every template file has a frozen golden (and vice versa)", () => {
     [HERDR_SRC, "herdr-working.mjs", "herdr/src"],
     ...BROKER_MODULES.map((name) => [HERDR_SRC, name, "herdr/src"]),
     [HERDR_SRC, "herdr-ladder.mjs", "herdr/src"],
+    ...["herdr-ladder-wire.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-channel.mjs"].map((name) => [HERDR_SRC, name, "herdr/src"]),
     [TUI_RUN_SRC, "tui.mts.tpl", "tui-run/src"],
   ];
   for (const [srcDir, s, rel] of folderSources) {
