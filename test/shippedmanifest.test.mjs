@@ -53,10 +53,10 @@ const BROKER_MODULES = [
   "herdr-broker-wire.mjs",
 ];
 const LADDER_MODULES = ["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-wire.mjs"];
-const RENDERED = [...BROKER_MODULES, ...LADDER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "vmguard.mjs"];
+const RENDERED = [...BROKER_MODULES, ...LADDER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts", "tui-tailscale.mts", "tui-launch.mts", "vmguard.mjs", "vmguard-docker.mjs"];
 
 const PL_SIBLINGS = ["shared", "derive", "store", "config", "validate", "docker", "postmortem", "lifecycle", "migrate", "bootstrap", "smoke", "cli"].map((s) => `proxylifecycle-${s}.mjs`);
-const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", ...PL_SIBLINGS, "forwards.mjs", "vmguard.mjs", "diffcov.mjs"];
+const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", ...PL_SIBLINGS, "forwards.mjs", "vmguard.mjs", "vmguard-docker.mjs", "diffcov.mjs"];
 
 test("#363: the shipped AFK module list has one definition — shipmanifest.sh, not afkslice.sh", () => {
   const src = readFileSync(MODULE, "utf8");
@@ -142,14 +142,12 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
     assert.equal(
       r.stdout,
       [
-        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(14).fill("credential-proxy"), "vmguard", "afk-run"][i]}`),
+        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(14).fill("credential-proxy"), "vmguard", "vmguard", "afk-run"][i]}`),
         ...BROKER_MODULES.map((m) => `${m} herdr`),
         ...LADDER_MODULES.map((m) => `${m} herdr`),
         "herdr-ladder.mjs herdr",
         "herdr-working.mjs herdr",
-        "pipatch.mjs tui-run",
-        "tui.mts tui-run",
-        "vmguard.mjs vmguard",
+        "pipatch.mjs tui-run", "tui.mts tui-run", "tui-setup.mts tui-run", "tui-attachgate.mts tui-run", "tui-herdr.mts tui-run", "tui-tailscale.mts tui-run", "tui-launch.mts tui-run", "vmguard.mjs vmguard", "vmguard-docker.mjs vmguard",
         "main.mts .sandcastle",
       ].join("\n") + "\n",
       "the AFK modules keep their ADR-0024/0027 answers through the general function; the rendered herdr modules answer their folder; the runner answers tui-run (ADR-0030); a plain scaffold module answers .sandcastle",

@@ -63,17 +63,17 @@ const HERDR_SRC_NAMES = [
   "herdr-ladder.mjs",
 ];
 const TUI_RUN_SRC = resolve(ROOT, "tui-run", "src");
+const TUI_SIBLING_NAMES = ["tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts", "tui-tailscale.mts", "tui-launch.mts"];
+const tuiSrcName = (name) => (existsSync(join(TUI_RUN_SRC, `${name}.tpl`)) ? `${name}.tpl` : name);
 
 function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
   const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-"));
   const bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
   cpSync(join(TPL_DIR), join(bin, "lib", "tpl"), { recursive: true });
-  mkdirSync(join(sdir, "herdr", "src"), { recursive: true });
   for (const name of HERDR_SRC_NAMES) cpSync(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
   if (dropSrc) rmSync(join(sdir, "herdr", "src", dropSrc));
-  mkdirSync(join(sdir, "tui-run", "src"), { recursive: true });
-  cpSync(join(TUI_RUN_SRC, "tui.mts.tpl"), join(sdir, "tui-run", "src", "tui.mts.tpl"));
+  for (const name of ["tui.mts.tpl", ...TUI_SIBLING_NAMES]) cpSync(join(TUI_RUN_SRC, tuiSrcName(name)), join(sdir, "tui-run", "src", name));
   if (dropTui) rmSync(join(sdir, "tui-run", "src", dropTui));
   mkdirSync(join(sdir, ".sandcastle", ".pi", "extensions"), { recursive: true });
   cpSync(FORK_SRC, join(sdir, ".sandcastle", ".pi", "extensions", "herdr-agent-state.ts"));
@@ -115,20 +115,19 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
   const { dir, home } = fixtureRepo();
   try {
     const slice = readFileSync(MODULE, "utf8");
-    assert.ok(
-      slice.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'),
-      "the interactive render must read the runner's folder source (ADR-0030) — tui-run/src/tui.mts.tpl is the tracked production source",
-    );
+    const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "tuirender.sh"), "utf8");
+    assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source (ADR-0030) — tui-run/src/tui.mts.tpl is the tracked production source");
+    assert.ok(slice.includes("render_tui_entry"), "interactiveslice.sh drives the render through bin/lib/tuirender.sh");
     assert.ok(!slice.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
-    const tui = readFileSync(join(dir, ".sandcastle", "tui.mts"), "utf8");
+    const tui = readFileSync(join(dir, ".sandcastle", "tui.mts"), "utf8"), launch = readFileSync(join(dir, ".sandcastle", "tui-launch.mts"), "utf8");
     assert.ok(tui.includes(`const MODEL_REF = "${MODEL_REF}";`) && tui.includes(`const THINKING = "${THINKING}";`), "tui.mts must bake the qualified model ref + thinking");
-    assert.ok(tui.includes(`imageName: "${IMAGE}"`), "tui.mts must bake the interactive image name");
+    assert.ok(launch.includes(`imageName: "${IMAGE}"`), "the runner must bake the interactive image name");
     for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
-    assert.ok(tui.includes("env: { ...passthroughEnv, ...proxyPlan.forwarded },"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
+    assert.ok(launch.includes("env: { ...passthroughEnv, ...proxyPlan.forwarded },"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
     const staged = readAllFiles(dir, HERDR_SRC_NAMES.map((n) => join(".sandcastle", n)));
     const sources = readAllFiles(ROOT, HERDR_SRC_NAMES.map((n) => join("herdr", "src", n)));
     for (const name of HERDR_SRC_NAMES) {

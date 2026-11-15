@@ -4,18 +4,25 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { planEnv } from "../src/forwards.mjs";
 
-test("planEnv: static contract — both runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", () => {
-  for (const [file, plan, envLine] of [
-    [".sandcastle/tui.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
-    ["tui-run/src/tui.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
-    [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
+test("planEnv: static contract — the runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", () => {
+  for (const [file, hasDeletes] of [
+    [".sandcastle/tui.mts", "literal"],
+    ["tui-run/src/tui.mts.tpl", "placeholder"],
+    [".sandcastle/main.mts", "literal"],
   ]) {
     const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");
-    if (file.endsWith(".tpl")) {
+    if (hasDeletes === "placeholder") {
       assert.ok(text.includes("GUARD_DELETES"), `${file} lost the GUARD_DELETES placeholder that renders the literal floor deletes`);
     } else {
       assert.ok(/delete process\.env\.GREENPT_API_KEY/.test(text), `${file} lost the literal floor deletes`);
     }
+  }
+  for (const [file, plan, envLine] of [
+    [".sandcastle/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    ["tui-run/src/tui-launch.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
+  ]) {
+    const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");
     const dieAt = text.indexOf("no forwards in the credential-proxy store");
     const forwardsAt = text.indexOf("await loadForwards");
     const planAt = text.indexOf("= planEnv(");
@@ -26,7 +33,7 @@ test("planEnv: static contract — both runners wire planEnv after the proxy lif
     assert.ok(dieAt > forwardsAt && planAt > forwardsAt, `${file}: the plan must be derived from the manifest and the forwards`);
     assert.ok(lifecycleAt > planAt, `${file}: the lifecycle must start after the plan (the advisor's fail-fast ordering)`);
     assert.ok(deleteAt > lifecycleAt, `${file}: the ambient delete must follow the plan and bracket only the sandbox window`);
-    assert.ok(envAt > deleteAt, `${file}: the sandbox env must consume ${plan}.forwarded`);
+    assert.ok(envAt > -1 && envAt > deleteAt, `${file}: the sandbox env must consume ${plan}.forwarded`);
     assert.ok(
       !text.includes("...FORWARDS }") && !text.includes("env: AFK_FORWARDS,"),
       `${file}: the env assembly still injects raw forwards — a planEnv revert would pass every presence guard`,

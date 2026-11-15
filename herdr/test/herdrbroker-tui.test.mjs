@@ -7,32 +7,40 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
+const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
+const TPL_LAUNCH = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-launch.mts.tpl");
 const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
+const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-herdr.mts");
+const LIVE_LAUNCH = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-launch.mts");
 
-const RUN_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
-
-const RENDERED_TUI_MTS = (() => {
-  const guardDeletes = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN", "TAILSCALE_AUTHKEY"].map((k) => `delete process.env.${k};`).join("\n");
+const GUARD_DELETES = ["GREENPT_API_KEY", "KAPITSA_API_KEY", "TENSORX_API_KEY", "GH_TOKEN", "TAILSCALE_AUTHKEY"].map((k) => `delete process.env.${k};`).join("\n");
+const renderTpl = (tpl) => {
   const r = spawnSync(
     "bash",
     [
       "-c",
-      'set -euo pipefail\n' +
+      "set -euo pipefail\n" +
       'cd "$1"\n' +
-      'source bin/lib/render.sh\n' +
-      'source bin/lib/seamcontract.sh\n' +
+      "source bin/lib/render.sh\n" +
+      "source bin/lib/seamcontract.sh\n" +
       'tmp="$(mktemp)"\n' +
       'render_template "$tmp" "$2" "MODEL_REF=greenpt/glm-5.3-flash" "THINKING=medium" "IMAGE=sandcastle:run-pi-in-colima" "GUARD_DELETES=$3" $(seam_tui_render_values)\n' +
       'cat "$tmp"; rm -f "$tmp"\n',
-      "render", resolve(import.meta.dirname, "..", ".."), TPL_TUI_MTS, guardDeletes,
+      "render", resolve(import.meta.dirname, "..", ".."), tpl, GUARD_DELETES,
     ],
     { encoding: "utf8" },
   );
-  if (r.status !== 0) throw new Error(`tui.mts render failed: ${r.stderr}`);
+  if (r.status !== 0) throw new Error(`render of ${tpl} failed: ${r.stderr}`);
   return r.stdout;
-})();
+};
+
+const RUN_SOURCES = [["tui-herdr.mts template", () => readFileSync(TPL_HERDR, "utf8")], ["live tui-herdr.mts", () => readFileSync(LIVE_HERDR, "utf8")]];
+const TUI_SOURCES = [["tui.mts template", () => readFileSync(TPL_TUI_MTS, "utf8")], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
+const RENDERED_TUI_MTS = renderTpl(TPL_TUI_MTS);
+const RENDERED_HERDR = renderTpl(TPL_HERDR);
 
 const RUN_GUARANTEED_SOURCES = [["tui.mts template (rendered)", () => RENDERED_TUI_MTS], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
+const RUN_GUARANTEED_LAUNCH = [["tui-launch.mts template (rendered)", () => renderTpl(TPL_LAUNCH)], ["live tui-launch.mts", () => readFileSync(LIVE_LAUNCH, "utf8")]];
 
 test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
   for (const [name, src] of RUN_GUARANTEED_SOURCES) {
@@ -43,8 +51,10 @@ test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inhe
       `${name}: the ADR-0002 guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution)
 `,
     );
-    assert.match(text, /env: \{ \.\.\.passthroughEnv, \.\.\.proxyPlan\.forwarded \},/, `${name}: the planEnv forwards map merges over the passthrough env (#337, #327)`);
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
+  }
+  for (const [name, src] of RUN_GUARANTEED_LAUNCH) {
+    assert.match(src(), /env: \{ \.\.\.passthroughEnv, \.\.\.proxyPlan\.forwarded \},/, `${name}: the planEnv forwards map merges over the passthrough env (#337, #327)`);
   }
   const tpl = readFileSync(TPL_TUI_MTS, "utf8");
   assert.match(tpl, /^__GUARD_DELETES__$/m, "the template must carry the render-time guard placeholder");
@@ -69,24 +79,29 @@ test("ADR-0002 + §3.3: container env gains ONLY the run-scoped channel triple, 
 });
 
 test("broker tier wiring: in-process start before the container boots, fail-closed scrape gate, shared teardown", () => {
+  for (const [name, src] of TUI_SOURCES) {
+    const text = src();
+    const channelStart = text.indexOf("await startHerdrBrokerChannel(");
+    const interactiveStart = text.indexOf("await runSession(");
+    assert.ok(channelStart >= 0, `${name}: the herdr channel (broker + env delivery) must start in tui.mts`);
+    assert.ok(interactiveStart > channelStart, `${name}: the broker binds BEFORE the container boots (the channel env is baked for a live listener)`);
+    assert.match(text, /startHerdrLadder\(\{\n    broker: herdrBroker,/, `${name}: the ladder owns the tier selection — the fork is the single broker-tier writer, the fallback runs only when the broker failed (spec §5.2/§5.3)`);
+    assert.match(text, /herdrLadder\?\.stop\(\);/, `${name}: the ladder shares the TUI teardown and releases BOTH sources (spec §5.5)`);
+    assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
+  }
   for (const [name, src] of RUN_SOURCES) {
     const text = src();
     const brokerStart = text.indexOf("await startHerdrBroker(");
-    const interactiveStart = text.indexOf("await interactive(");
-    assert.ok(brokerStart >= 0, `${name}: the broker must be started in tui.mts`);
-    assert.ok(interactiveStart > brokerStart, `${name}: the broker binds BEFORE the container boots (the channel env is baked for a live listener)`);
-    assert.match(text, /const herdrBroker = herdrActive && !attachTarget\n  \? await startHerdrBroker\(/, `${name}: the broker is gated byte-for-byte on the Herdr pane — inert outside one, and on an attach (no container boot, #234)`);
-    assert.match(text, /startHerdrLadder\(\{\n    broker: herdrBroker,/, `${name}: the ladder owns the tier selection — the fork is the single broker-tier writer, the fallback runs only when the broker failed (spec §5.2/§5.3)`);
+    assert.ok(brokerStart >= 0, `${name}: the broker must be started in the herdr channel module`);
+    assert.match(text, /const herdrBroker = herdrActive && !attachTarget\n\s+\? await startHerdrBroker\(/, `${name}: the broker is gated byte-for-byte on the Herdr pane — inert outside one, and on an attach (no container boot, #234)`);
     assert.match(text, /onUpstreamFailure: \(\) => herdrLadder\?\.engageFallback\(\),/, `${name}: engage signal #1 is wired broker→ladder (spec §5.2)`);
-    assert.match(text, /herdrLadder\?\.stop\(\);/, `${name}: the ladder shares the TUI teardown and releases BOTH sources (spec §5.5)`);
-    assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
     assert.match(text, /dialHost: "192\.168\.5\.2",/, `${name}: the container dials colima's pinned user-v2 gateway — no LAN bind, ever`);
-    assert.match(text, /herdr-broker\.mjs/, `${name}: tui.mts imports the shipped module`);
+    assert.match(text, /herdr-broker\.mjs/, `${name}: the channel module imports the shipped broker module`);
   }
 });
 
 test("#117: BROKER_LOG resolves module-absolute from a non-root cwd (no stray tree)", () => {
-  for (const [name, text] of [["tui.mts template (rendered)", RENDERED_TUI_MTS], ["live tui.mts", readFileSync(LIVE_TUI, "utf8")]]) {
+  for (const [name, text] of [["tui-herdr.mts template (rendered)", RENDERED_HERDR], ["live tui-herdr.mts", readFileSync(LIVE_HERDR, "utf8")]]) {
     const decl = text.match(/const BROKER_LOG = ([^;]+);/);
     assert.ok(decl, `${name}: BROKER_LOG declaration found`);
     const mkdirArg = text.match(/mkdirSync\(([^,]+), \{ recursive: true \}\);/);

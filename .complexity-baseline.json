@@ -21,7 +21,7 @@
       "imagebuild": 1,
       "init-repo": 17,
       "interactivebuild": 3,
-      "interactiveslice": 5,
+      "interactiveslice": 6,
       "keygate": 2,
       "launcherlib": 5,
       "launchers": 4,
@@ -40,6 +40,7 @@
       "storebootstrap": 1,
       "tsname": 0,
       "tui": 5,
+      "tuirender": 2,
       "vito": 0
     },
     "A3_depth": {
@@ -156,6 +157,9 @@
       },
       "tui": {
         "loc": 70
+      },
+      "tuirender": {
+        "loc_per_fn": 17
       },
       "vito": {
         "loc_per_fn": 18
@@ -343,6 +347,10 @@
         "secretgate"
       ],
       [
+        "interactiveslice",
+        "tuirender"
+      ],
+      [
         "keygate",
         "envcheck"
       ],
@@ -429,6 +437,14 @@
       [
         "tui",
         "pimirror"
+      ],
+      [
+        "tuirender",
+        "render"
+      ],
+      [
+        "tuirender",
+        "seamcontract"
       ]
     ]
   }

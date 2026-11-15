@@ -5,7 +5,6 @@
   ".github/scripts/egress-deny.mjs": 585,
   ".github/scripts/reachability-gate.mjs": 243,
   ".github/scripts/verify-local.sh": 455,
-  ".pi/extensions/gitleaks-gate.ts": 246,
   "afk-run/src/afklock.mjs": 233,
   "afk-run/src/afkqueue.mjs": 3446,
   "afk-run/src/afksync.mjs": 1943,
@@ -115,12 +114,6 @@
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
   "test/verifylocal.test.mjs": 841,
-  "total": 55431,
-  "tui-run/src/pipatch.mjs": 273,
-  "tui-run/src/tui.mts.tpl": 313,
-  "tui-run/test/attachgate.test.mjs": 158,
-  "tui-run/test/pipatch.test.mjs": 242,
-  "tui-run/test/tmuxwrap.test.mjs": 172,
-  "vmguard/src/vmguard.mjs": 188,
-  "vmguard/test/vmguard.test.mjs": 299
+  "total": 53798,
+  "tui-run/src/pipatch.mjs": 273
 }

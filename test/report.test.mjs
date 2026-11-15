@@ -462,7 +462,7 @@ function scopingFixture(opts = {}) {
   copyFileSync(join(ROOT, "bin", "lib", "shipmanifest.sh"), join(f.dir, "bin", "lib", "shipmanifest.sh"));
   if (opts.renderedModule) {
     const manifest = join(f.dir, "bin", "lib", "shipmanifest.sh");
-    writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"vmguard.mjs"\n)', `"vmguard.mjs"\n  "${opts.renderedModule}"\n)`));
+    writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"vmguard-docker.mjs"\n)', `"vmguard-docker.mjs"\n  "${opts.renderedModule}"\n)`));
   }
   if (opts.health) writeFileSync(join(f.dir, "bin", "health.json"), JSON.stringify(opts.health) + "\n");
   return f;

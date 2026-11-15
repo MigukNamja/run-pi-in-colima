@@ -7,6 +7,7 @@ source "$INTERACTIVESLICE_DIR/pimirror.sh" || return 1
 source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1
 source "$INTERACTIVESLICE_DIR/seamcontract.sh" || return 1
 source "$INTERACTIVESLICE_DIR/advisorstage.sh" || return 1
+source "$INTERACTIVESLICE_DIR/tuirender.sh" || return 1
 
 
 provision_herdr_fork() {
@@ -241,7 +242,6 @@ fi
 }
 
 interactiveslice_render_herdr() {
-info "Writing .sandcastle/tui.mts (model=$MODEL_REF, thinking=$THINKING)…"
 render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/../herdr/src/herdr-working.mjs" \
   || die "template render failed: .sandcastle/herdr-working.mjs (herdr/src/herdr-working.mjs missing or corrupt?)"
 render_broker_modules \
@@ -250,11 +250,7 @@ render_ladder_modules \
   || die "template render failed: the herdr ladder package (one of herdr/src/herdr-ladder-*.mjs is missing or corrupt?)"
 render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/../herdr/src/herdr-ladder.mjs" \
   || die "template render failed: .sandcastle/herdr-ladder.mjs (herdr/src/herdr-ladder.mjs missing or corrupt?)"
-TUI_GUARD_DELETES="$(for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do printf 'delete process.env.%s;\n' "$GK"; done)"
-render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl" \
-  "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
-  $(seam_tui_render_values) \
-  || die "template render failed: .sandcastle/tui.mts (tui-run/src/tui.mts.tpl missing or corrupt?)"
+render_tui_entry
 render_vmguard_module
 }
 interactiveslice_render_pipatch() {
@@ -262,6 +258,9 @@ render_template .sandcastle/pipatch.mjs "$SCRIPT_DIR/../tui-run/src/pipatch.mjs"
   || die "template render failed: .sandcastle/pipatch.mjs (tui-run/src/pipatch.mjs missing or corrupt?)"
 }
 render_vmguard_module() {
-render_template .sandcastle/vmguard.mjs "$SCRIPT_DIR/../vmguard/src/vmguard.mjs" \
-  || die "template render failed: .sandcastle/vmguard.mjs (vmguard/src/vmguard.mjs missing or corrupt?)"
+local VMGUARD_MODULE
+for VMGUARD_MODULE in vmguard.mjs vmguard-docker.mjs; do
+render_template ".sandcastle/$VMGUARD_MODULE" "$SCRIPT_DIR/../vmguard/src/$VMGUARD_MODULE" \
+  || die "template render failed: .sandcastle/$VMGUARD_MODULE (vmguard/src/$VMGUARD_MODULE missing or corrupt?)"
+done
 }

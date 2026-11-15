@@ -14,8 +14,8 @@ const TUI = resolve(ROOT, "bin", "tui.sh");
 const AFK = resolve(ROOT, "bin", "afk.sh");
 const TUI_TPL = resolve(ROOT, "bin", "lib", "tpl", "tui.sh.tpl");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
-const TUI_MTS_TPL = resolve(ROOT, "tui-run", "src", "tui.mts.tpl");
-const TUI_MTS = resolve(ROOT, ".sandcastle", "tui.mts");
+const TUI_MTS_TPL = resolve(ROOT, "tui-run", "src", "tui-setup.mts.tpl");
+const TUI_MTS = resolve(ROOT, ".sandcastle", "tui-setup.mts");
 const EPI_TPL = resolve(ROOT, "bin", "lib", "tpl", "entrypoint.sh.tpl");
 const EPI = resolve(ROOT, ".sandcastle", "entrypoint.sh");
 
@@ -231,8 +231,8 @@ test("bin/afk.sh --name: same contract, inert echo, stripped from main.mts argv"
 
 test("seam bytes: the three layers carry the #242 plumbing (templates AND rendered copies)", () => {
   const runnerNeedle = "if (process.env.TUI_NAME) passthroughEnv.TUI_NAME = process.env.TUI_NAME;";
-  assert.ok(readFileSync(TUI_MTS_TPL, "utf8").includes(runnerNeedle), "tui.mts.tpl lost the TUI_NAME mirror");
-  assert.ok(readFileSync(TUI_MTS, "utf8").includes(runnerNeedle), "live tui.mts lost the TUI_NAME mirror");
+  assert.ok(readFileSync(TUI_MTS_TPL, "utf8").includes(runnerNeedle), "tui-setup.mts.tpl lost the TUI_NAME mirror");
+  assert.ok(readFileSync(TUI_MTS, "utf8").includes(runnerNeedle), "live tui-setup.mts lost the TUI_NAME mirror");
 
   const lib = readFileSync(resolve(ROOT, "bin", "lib", "launcherlib.sh"), "utf8");
   for (const needle of ['export TUI_NAME="$TS_LABEL"', "--name=*)", "--name cannot combine with --attach", "inert: the AFK image ships no tailscale binaries"]) {

@@ -1,0 +1,107 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CAP_RETRY_MS, SAMPLE_INTERVAL_MS, STATS_FORMAT, startVmGuard } from "../src/vmguard.mjs";
+import * as entry from "../src/vmguard.mjs";
+import { parseStatsLines } from "../src/vmguard-docker.mjs";
+import { ID, STATS_LINE, fakeDocker, readRecords, startGuard, withLog } from "./lib/vmguard-harness.mjs";
+
+test("parseStatsLines reads docker stats rows and skips malformed output", () => {
+  assert.deepEqual(parseStatsLines(STATS_LINE), [
+    { container: ID, name: "sandcastle-0123456789abcdef", memUsage: "1.2GiB / 4GiB", memPerc: "30.00%", cpuPerc: "12.34%", pids: "42" },
+  ]);
+  assert.deepEqual(parseStatsLines("garbage\n\n|<broken|"), []);
+  assert.deepEqual(parseStatsLines(""), []);
+  assert.equal(entry.parseStatsLines, parseStatsLines, "the entry re-exports the docker module's parser as one binding");
+});
+
+test("the schedule settles on the sample interval once the container is capped", () => {
+  withLog((logPath) => {
+    const delays = [];
+    const docker = fakeDocker({ ids: [] });
+    let discovery = 0;
+    const guard = startGuard(docker, logPath, {
+      run: (args) => {
+        if (args[0] === "ps") {
+          discovery += 1;
+          const ids = discovery === 1 ? [] : [ID];
+          return { status: 0, stdout: ids.map((id) => `${id}\n`).join(""), stderr: "" };
+        }
+        return docker.run(args);
+      },
+      setTimeoutFn: (fn, delay) => {
+        delays.push(delay);
+        if (delays.length <= 3) fn();
+        return delays.length;
+      },
+      clearTimeoutFn: () => {},
+    });
+    assert.deepEqual(delays.slice(0, 3), [0, CAP_RETRY_MS, SAMPLE_INTERVAL_MS]);
+    guard.stop();
+  });
+});
+
+test("discovery, inspect and stats failures never throw and land in the log", () => {
+  withLog((logPath) => {
+    const psDown = fakeDocker({ psError: "daemon down" });
+    const a = startGuard(psDown, logPath, { autoStart: false });
+    assert.equal(a.tick(), false);
+    a.stop();
+
+    const inspectDown = fakeDocker({ inspectError: "no such object" });
+    const b = startGuard(inspectDown, logPath, { autoStart: false });
+    assert.equal(b.tick(), false);
+    b.stop();
+
+    const statsDown = fakeDocker({ statsError: "boom" });
+    const c = startGuard(statsDown, logPath, { autoStart: false });
+    assert.equal(c.tick(), true);
+    c.stop();
+
+    const events = readRecords(logPath).map((r) => r.event);
+    assert.deepEqual(events, ["discover-failed", "stopped", "discover", "cap-failed", "stats", "stopped", "discover", "cap-applied", "stats-failed", "stopped"]);
+  });
+});
+
+test("a tick touches the log once: one mkdir and one append per tick, whatever the event count", () => {
+  const second = "fedcba9876543210";
+  const docker = fakeDocker({ ids: [ID, second] });
+  const mkdirs = [];
+  const appends = [];
+  const guard = startGuard(docker, "/vmguard-counts/logs/vmguard.jsonl", {
+    autoStart: false,
+    mkdirFn: (dir) => mkdirs.push(dir),
+    appendFn: (path, text) => appends.push({ path, text }),
+  });
+  guard.tick();
+  guard.tick();
+  guard.stop();
+  assert.deepEqual(mkdirs, ["/vmguard-counts/logs", "/vmguard-counts/logs", "/vmguard-counts/logs"], "one mkdir per write, never per event");
+  assert.equal(appends.length, 3, "two ticks plus the stop record: three writes, not one per event");
+  assert.deepEqual(
+    appends.map(({ path }) => path),
+    ["/vmguard-counts/logs/vmguard.jsonl", "/vmguard-counts/logs/vmguard.jsonl", "/vmguard-counts/logs/vmguard.jsonl"],
+    "every write lands on the log path",
+  );
+  const events = appends.flatMap(({ text }) => text.split("\n").filter(Boolean).map((line) => JSON.parse(line).event));
+  assert.deepEqual(
+    events,
+    ["discover", "cap-applied", "cap-applied", "stats", "stats", "stopped"],
+    "the batched writes carry the same records in the order the per-event writes produced",
+  );
+  for (const { text } of appends) assert.ok(text.endsWith("\n"), "each write carries whole JSONL lines");
+});
+
+test("an unwritable log path degrades to no logging instead of failing the run", () => {
+  const docker = fakeDocker();
+  const guard = startGuard(docker, "/proc/vmguard-cannot-write.jsonl", { autoStart: false });
+  assert.equal(guard.tick(), true);
+  guard.stop();
+});
+
+test("no logPath records nothing", () => {
+  const docker = fakeDocker();
+  const guard = startGuard(docker, undefined, { autoStart: false });
+  assert.equal(guard.tick(), true);
+  guard.stop();
+  assert.equal(guard.logPath, "");
+});

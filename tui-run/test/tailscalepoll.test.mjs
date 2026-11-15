@@ -8,8 +8,8 @@ import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const tsxSkip = tsxSkipOption();
-const TPL = join(ROOT, "tui-run", "src", "tui.mts.tpl");
-const RENDERED = join(ROOT, ".sandcastle", "tui.mts");
+const TPL = join(ROOT, "tui-run", "src", "tui-tailscale.mts");
+const RENDERED = join(ROOT, ".sandcastle", "tui-tailscale.mts");
 const TSX = join(ROOT, "node_modules", ".bin", "tsx");
 
 const extract = (src) => {
