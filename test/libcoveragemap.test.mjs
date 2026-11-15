@@ -41,6 +41,7 @@ const MAP = {
   "bin/lib/pimirror.sh": { mode: "direct", owner: "pimirror", note: "executes the mirror refresh with a faked docker CLI" },
   "bin/lib/pipatchrender.sh": { mode: "direct", owner: "interactiveslice", note: "#665: the pipatch assembly module — the interactive slice renders .sandcastle/pipatch.mjs by concatenating the split sources; the wiring test reads the sourcing line and the owner suite byte-pins the assembled twin" },
   "bin/lib/providerkeys.sh": { mode: "direct", owner: "providerkeys", note: "executes pk_parse/pk_model_ref over fixture models.json" },
+  "bin/lib/providerkeyslib": { mode: "direct", owner: "providerkeys", note: "#666: the parse owner's topic modules (refuse, parsewire, pkparse, translate, modelindex, modelref, stale, reportstate) — the entry sources them from its own dir; every suite sources the repo files, so the tracer scores them directly" },
   "bin/lib/render.sh": { mode: "direct", owner: "render", note: "executes render_template (placeholder wiring, surviving-placeholder exit 3)" },
   "bin/lib/seamcontract.sh": { mode: "direct", owner: "seamcontract", note: "#364: the container-boundary seam facts declare once (data emitters, per-template render values, AFK wiring values); the negative scan re-flags any converted consumer that re-declares a contract-owned literal" },
   "bin/lib/secretgate.sh": { mode: "direct", owner: "secretgate", note: "executes the key-shape matchers over fixture payloads" },

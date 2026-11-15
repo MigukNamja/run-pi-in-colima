@@ -8,6 +8,8 @@ import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
 const OWNER = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeys.sh");
+const OWNER_PARSE = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeyslib", "pkparse.sh");
+const OWNER_REFUSE = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeyslib", "refuse.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const KEYGATE = resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
@@ -666,7 +668,7 @@ test("GH_TOKEN keeps env_require_key's byte-identical refusal (not the combined 
 
 test("M9→#91: the parse owner renders the canonical-family refusals (#125: module-owned)", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  const owner = readFileSync(OWNER, "utf8");
+  const owner = readFileSync(OWNER_REFUSE, "utf8");
   assert.match(owner, /noncanonical_name/, "the family rule must be owned by the parse module");
   assert.ok(!owner.includes("PK_SUPPORTED_NAME"), "the single-supported-name constant is gone (#91)");
   assert.match(owner, /derived from the provider name/, "the module's render explains the derivation");
@@ -676,7 +678,7 @@ test("M9→#91: the parse owner renders the canonical-family refusals (#125: mod
 test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pair remains", () => {
   const installer = readFileSync(INSTALLER, "utf8");
   const afk = readFileSync(AFK, "utf8");
-  const owner = readFileSync(OWNER, "utf8");
+  const owner = readFileSync(OWNER_PARSE, "utf8");
   assert.match(owner, /env_var_ref_name/, "the parse owner must classify refs via env_var_ref_name");
   assert.ok(!afk.includes("env_var_ref_name"), "afk.sh must not classify refs itself (#126: the module's agreement check owns the shape)");
   for (const [name, src] of [["installer", installer], ["afk.sh", afk]]) {

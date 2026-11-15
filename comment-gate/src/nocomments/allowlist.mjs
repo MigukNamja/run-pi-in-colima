@@ -60,7 +60,6 @@ const ALLOWLIST = [
   { file: "bin/lib/launchers.sh", kind: "text", text: "# committed artifacts. bin/afk.sh was gated at its old render site; the" },
   { file: "bin/lib/launchers.sh", kind: "text", text: "# render moved here, and the gate follows it (bin/tui.sh joins — strict" },
   { file: "bin/lib/launchers.sh", kind: "text", text: "# coverage growth)." },
-  { file: "bin/lib/providerkeys.sh", kind: "text", text: "# shellcheck source=envcheck.sh" },
   { file: "bin/lib/tpl/afk.sh.tpl", kind: "leading-header", lines: 58, sha256: "b51af8c6f6f725d85f97dbfb41f254eee0e96c175ac5185f29b7151b6f18a513" },
   { file: "bin/lib/tpl/afk.sh.tpl", kind: "text", text: "#" },
   { file: "bin/lib/tpl/tui.sh.tpl", kind: "text", text: "# #157: list-MEMBERSHIP drift — the re-pin above re-versions only packages" },

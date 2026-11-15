@@ -27,27 +27,35 @@
       "init-repo": 17,
       "interactivebuild": 3,
       "interactiveslice": 7,
-      "keygate": 2,
+      "keygate": 5,
       "launchd": 0,
       "launcherlib": 5,
       "launchers": 4,
       "migrate-proxy-stage1": 1,
-      "modelsfile": 3,
+      "modelindex": 0,
+      "modelref": 1,
+      "modelsfile": 6,
       "nodedeps": 0,
+      "parsewire": 0,
       "pimirror": 0,
       "pin": 3,
       "pipatchrender": 0,
+      "pkparse": 3,
       "probe": 0,
-      "providerkeys": 1,
+      "providerkeys": 9,
+      "refuse": 0,
       "render": 0,
       "report": 0,
+      "reportstate": 1,
       "resolve": 2,
       "seamcontract": 0,
       "secretgate": 0,
       "sentences": 0,
       "shipmanifest": 0,
+      "stale": 1,
       "statsize": 0,
       "storebootstrap": 1,
+      "translate": 0,
       "tsname": 0,
       "tui": 5,
       "tuirender": 2,
@@ -145,11 +153,20 @@
       "migrate-proxy-stage1": {
         "loc": 56
       },
+      "modelindex": {
+        "loc_per_fn": 11
+      },
+      "modelref": {
+        "loc_per_fn": 13
+      },
       "modelsfile": {
         "loc_per_fn": 13
       },
       "nodedeps": {
         "loc_per_fn": 13
+      },
+      "parsewire": {
+        "loc_per_fn": 45
       },
       "pimirror": {
         "loc_per_fn": 15
@@ -160,17 +177,26 @@
       "pipatchrender": {
         "loc_per_fn": 19
       },
+      "pkparse": {
+        "loc_per_fn": 16
+      },
       "probe": {
         "loc_per_fn": 11
       },
       "providerkeys": {
-        "loc_per_fn": 17
+        "loc": 20
+      },
+      "refuse": {
+        "loc_per_fn": 21
       },
       "render": {
         "loc_per_fn": 16
       },
       "report": {
         "loc_per_fn": 19
+      },
+      "reportstate": {
+        "loc_per_fn": 12
       },
       "resolve": {
         "loc_per_fn": 25
@@ -187,11 +213,17 @@
       "shipmanifest": {
         "loc_per_fn": 12
       },
+      "stale": {
+        "loc_per_fn": 10
+      },
       "statsize": {
         "loc_per_fn": 7
       },
       "storebootstrap": {
         "loc_per_fn": 14
+      },
+      "translate": {
+        "loc_per_fn": 47
       },
       "tsname": {
         "loc_per_fn": 10
@@ -468,7 +500,19 @@
       ],
       [
         "keygate",
+        "modelref"
+      ],
+      [
+        "keygate",
+        "pkparse"
+      ],
+      [
+        "keygate",
         "providerkeys"
+      ],
+      [
+        "keygate",
+        "stale"
       ],
       [
         "launcherlib",
@@ -511,8 +555,16 @@
         "envcheck"
       ],
       [
+        "modelref",
+        "modelindex"
+      ],
+      [
         "modelsfile",
         "envcheck"
+      ],
+      [
+        "modelsfile",
+        "pkparse"
       ],
       [
         "modelsfile",
@@ -520,7 +572,15 @@
       ],
       [
         "modelsfile",
+        "reportstate"
+      ],
+      [
+        "modelsfile",
         "secretgate"
+      ],
+      [
+        "modelsfile",
+        "translate"
       ],
       [
         "pin",
@@ -535,8 +595,56 @@
         "launchd"
       ],
       [
+        "pkparse",
+        "envcheck"
+      ],
+      [
+        "pkparse",
+        "parsewire"
+      ],
+      [
+        "pkparse",
+        "refuse"
+      ],
+      [
         "providerkeys",
         "envcheck"
+      ],
+      [
+        "providerkeys",
+        "modelindex"
+      ],
+      [
+        "providerkeys",
+        "modelref"
+      ],
+      [
+        "providerkeys",
+        "parsewire"
+      ],
+      [
+        "providerkeys",
+        "pkparse"
+      ],
+      [
+        "providerkeys",
+        "refuse"
+      ],
+      [
+        "providerkeys",
+        "reportstate"
+      ],
+      [
+        "providerkeys",
+        "stale"
+      ],
+      [
+        "providerkeys",
+        "translate"
+      ],
+      [
+        "reportstate",
+        "stale"
       ],
       [
         "resolve",
@@ -545,6 +653,10 @@
       [
         "resolve",
         "launchd"
+      ],
+      [
+        "stale",
+        "pkparse"
       ],
       [
         "storebootstrap",

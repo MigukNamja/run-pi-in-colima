@@ -406,7 +406,7 @@ test("no providers object: status 3", () => {
 test("the owner classifies through envcheck.sh and never re-implements the ref shape", () => {
   const src = readFileSync(OWNER, "utf8");
   assert.match(src, /source "\$PROVIDERKEYS_DIR\/envcheck\.sh"/, "must reuse envcheck.sh");
-  assert.match(src, /env_var_ref_name/, "classification must go through env_var_ref_name");
+  assert.match(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "providerkeyslib", "pkparse.sh"), "utf8"), /env_var_ref_name/, "classification must go through env_var_ref_name");
   assert.ok(!src.includes("^\\$\\{?"), "the ref regex must live only in envcheck.sh");
   assert.match(readFileSync(ENVCHECK, "utf8"), /^ENV_KEYLESS_SENTINEL="no key required"$/m, "the sentinel constant lives in the module (#126)");
   assert.match(src, /^PK_KEYLESS_SENTINEL="\$ENV_KEYLESS_SENTINEL"$/m, "the owner sources it under its PK_ alias (#126)");
