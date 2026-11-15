@@ -164,8 +164,8 @@ test("the human table names every over-ceiling function worst-first and closes w
   const r = run([fixture("string-brace")]);
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trimEnd().split("\n");
-  assert.match(lines[0], /^ccnscan — CCN > 10 or > 100 lines/, "the header states the ceilings it applied");
-  assert.match(lines.at(-1), /^files=1 functions=1 over=0$/, "the summary line carries files, functions and over-ceiling counts");
+  assert.match(lines[0], /^ccnscan — CCN > 10 or > 50 lines/, "the header states the ceilings it applied");
+  assert.match(lines.at(-1), /^files=1 functions=1 ccn-over=0 length-over=0$/, "the summary line carries files, functions and both over-ceiling counts");
 
   const ordered = run(["--all", fixture("else-if-chain")]).stdout.trimEnd().split("\n").slice(1, -1).map((l) => l.split(" ")[1]);
   assert.deepEqual(ordered, ["grade"], "a one-function fixture still prints exactly one row");
@@ -177,7 +177,7 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
   assert.ok(scan.counts.functions > 3000, `expected thousands of functions, counted ${scan.counts.functions}`);
 
   const over = new Map(
-    scan.functions.filter((f) => f.ccn > 10 || f.lines > 100).map((f) => [`${f.path}:${f.name}`, f]),
+    scan.functions.filter((f) => f.ccn > 10 || f.lines > 50).map((f) => [`${f.path}:${f.name}`, f]),
   );
   for (const fixed of [
     ".github/scripts/domains.mjs:select",
@@ -216,6 +216,147 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   assert.match(pkg.scripts.gate, /--only ccn/, "npm run gate is the push gate's command");
   const gates = readFileSync(resolve(REPO, "docs", "architecture", "gates.md"), "utf8");
   assert.match(gates, /^\| `ccn` \|/m, "the gates inventory carries the row that names this suite");
+});
+
+const RATCHET = ".functionlength-baseline.json";
+const fnLines = (n) =>
+  `export function long() {\n${Array.from({ length: n - 2 }, (_, i) => `  void ${i};`).join("\n")}\n}\n`;
+const fnTree = (files, total) => {
+  const root = mkdtempSync(join(tmpdir(), "ccnscan-functionlength-"));
+  writeTree(root, files);
+  if (total !== null) writeFileSync(join(root, RATCHET), JSON.stringify({ total }) + "\n");
+  return root;
+};
+const runFn = (args) => spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
+
+test("#658: the function ceiling is 50 lines and the edge is inclusive — a function AT 50 is not over it, 51 is", () => {
+  const root = fnTree({ "edge.mjs": fnLines(50) }, 0);
+  try {
+    const at = runFn([root, "--fail"]);
+    assert.equal(at.status, 0, `stdout: ${at.stdout}\nstderr: ${at.stderr}`);
+    assert.match(at.stdout, /CCN > 10 or > 50 lines/, "the header states the ceiling the gate applied");
+    assert.match(censusLine(at.stdout), /^files=1 functions=1 ccn-over=0 length-over=0 recorded=0$/, "at the edge is not over it");
+    writeFileSync(join(root, "edge.mjs"), fnLines(51));
+    const over = runFn([root, "--fail"]);
+    assert.equal(over.status, 1, `one line past the edge must refuse: ${over.stdout}`);
+    assert.match(over.stdout, /edge\.mjs:1 long ccn=1 lines=51/, "the refusal names the offender and its length");
+    assert.match(censusLine(over.stdout), /ccn-over=0 length-over=1 recorded=0$/, "the census names which ceiling the offender broke, and the count it is held against");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#658: a missing ratchet is no refusal on a clean tree and an exit 2 on an over-ceiling one — never a silent pass", () => {
+  const dirty = fnTree({ "big.mjs": fnLines(80) }, null);
+  const clean = fnTree({ "ok.mjs": fnLines(10) }, null);
+  try {
+    const refused = runFn([dirty, "--fail"]);
+    assert.equal(refused.status, 2, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
+    assert.match(refused.stderr, /the baseline is missing — 1 functions are over the ceiling/);
+    assert.equal(runFn([clean, "--fail"]).status, 0, "a tree with no debt needs no recorded total — a provisioned repo or a fixture passes without one");
+  } finally {
+    rmSync(dirty, { recursive: true, force: true });
+    rmSync(clean, { recursive: true, force: true });
+  }
+});
+
+test("#658: the over-count ratchet holds at the record, refuses a rise, and a rebaseline can only lower it", () => {
+  const root = fnTree({ "a.mjs": fnLines(60), "b.mjs": fnLines(70) }, 2);
+  try {
+    assert.equal(runFn([root, "--fail"]).status, 0, "at the recorded count the gate passes");
+    assert.equal(JSON.parse(runFn([root, "--json", "--all"]).stdout).counts.recorded, 2, "the census reports the record it judged against");
+    writeFileSync(join(root, "c.mjs"), fnLines(55));
+    const risen = runFn([root, "--fail"]);
+    assert.equal(risen.status, 1, "a new over-ceiling function must refuse even though the ceiling is recorded");
+    assert.match(censusLine(risen.stdout), /ccn-over=0 length-over=3 recorded=2$/);
+    const raise = runFn([root, "--rebaseline-functions"]);
+    assert.equal(raise.status, 2, "the ratchet is shrink-only: a rebaseline cannot legalize a rise");
+    assert.match(raise.stderr, /the total would rise from 2 to 3/);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, RATCHET), "utf8")), { total: 2 }, "the refused rebaseline wrote nothing");
+    const unargued = runFn([root, "--rebaseline-functions", "--reset"]);
+    assert.equal(unargued.status, 2);
+    assert.match(unargued.stderr, /--reset needs --grew-because/);
+    const raised = runFn([root, "--rebaseline-functions", "--reset", "--grew-because", "a planted third offender"]);
+    assert.equal(raised.status, 0, `stderr: ${raised.stderr}`);
+    assert.match(raised.stdout, /reset: the total rises from 2 to 3 — reason: a planted third offender/);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, RATCHET), "utf8")), { total: 3 });
+    rmSync(join(root, "c.mjs"));
+    const lowered = runFn([root, "--rebaseline-functions"]);
+    assert.equal(lowered.status, 0, `stderr: ${lowered.stderr}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, RATCHET), "utf8")), { total: 2 }, "a cleave landing lowers the count without ceremony — that is the wave paying the debt");
+    const both = runFn([root, "--rebaseline", "--rebaseline-functions"]);
+    assert.equal(both.status, 2, "the file baseline and the function ratchet are written one at a time");
+    assert.match(both.stderr, /pass one/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  const virgin = fnTree({ "a.mjs": fnLines(60) }, null);
+  try {
+    const fromNothing = runFn([virgin, "--rebaseline-functions"]);
+    assert.equal(fromNothing.status, 2, "a missing ratchet is not a raise from nothing (ADR-0061)");
+    assert.match(fromNothing.stderr, /is missing, so there is no prior total/);
+    const seeded = runFn([virgin, "--rebaseline-functions", "--reset", "--grew-because", "the fixture has no baseline yet"]);
+    assert.equal(seeded.status, 0, `stderr: ${seeded.stderr}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(virgin, RATCHET), "utf8")), { total: 1 });
+  } finally {
+    rmSync(virgin, { recursive: true, force: true });
+  }
+});
+
+test("#658: the shipped tree passes the flip through the ratchet, and the census agrees with the baseline on disk", () => {
+  const r = run([".", "--fail"]);
+  assert.equal(r.status, 0, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
+  const m = censusLine(r.stdout).match(/^files=(\d+) functions=(\d+) ccn-over=(\d+) length-over=(\d+) recorded=(\d+)$/);
+  assert.ok(m, `the census line: ${censusLine(r.stdout)}`);
+  assert.equal(Number(m[3]), 0, "this tree carries no complexity offender — CCN 10 is absolute, so one would refuse regardless of the record");
+  assert.ok(Number(m[4]) <= Number(m[5]), "the length over-count never rises past the record");
+  assert.equal(JSON.parse(readFileSync(join(REPO, RATCHET), "utf8")).total, Number(m[5]), "the recorded total is the baseline on disk");
+  const json = scanJson(REPO).counts;
+  assert.equal(json.length_over, Number(m[4]), "the json census and the table count the same functions");
+  assert.equal(json.ccn_over, Number(m[3]));
+});
+
+test("#658: CCN 10 is absolute — an over-complex function refuses, and no rebaseline can record it away", () => {
+  const root = fnTree({ "deep.mjs": `export function deep(n) {\n${Array.from({ length: 12 }, (_, i) => `  if (n === ${i}) return ${i};`).join("\n")}\n  return -1;\n}\n` }, 0);
+  try {
+    const refused = runFn([root, "--fail"]);
+    assert.equal(refused.status, 1, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
+    assert.match(censusLine(refused.stdout), /ccn-over=1 length-over=0 recorded=0/, "the census names the complexity offender — a shape the record never holds");
+    const reset = runFn([root, "--rebaseline-functions", "--reset", "--grew-because", "planting a complexity offender"]);
+    assert.equal(reset.status, 0, `stderr: ${reset.stderr}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, RATCHET), "utf8")), { total: 0 }, "the ratchet records length debt only, so the offender cannot be written into it");
+    assert.equal(runFn([root, "--fail"]).status, 1, "and it still refuses after the rebaseline — CCN 10 has no record to hide behind");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#658: an offender that disappears never blocks — the gate passes on the shrink and a rebaseline records the fall", () => {
+  const root = fnTree({ "gone.mjs": fnLines(90) }, 1);
+  try {
+    assert.equal(runFn([root, "--fail"]).status, 0);
+    rmSync(join(root, "gone.mjs"));
+    const shrunk = runFn([root, "--fail"]);
+    assert.equal(shrunk.status, 0, "a paid-down function leaves the record ahead of the tree, which is the direction the ratchet wants");
+    assert.match(censusLine(shrunk.stdout), /^files=0 functions=0 ccn-over=0 length-over=0 recorded=1$/, "the stale record is reported, never hidden");
+    assert.equal(runFn([root, "--rebaseline-functions"]).status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, RATCHET), "utf8")), { total: 0 }, "the count follows the tree down to zero");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("#658: a source under a directory named test is judged — decision 4's struck exemption is pinned here", () => {
+  const root = fnTree({ "test/double.mjs": fnLines(122) }, 0);
+  try {
+    const table = runFn([root]);
+    assert.match(table.stdout, /files=1 functions=1 ccn-over=0 length-over=1/, "a test double is in the census, not exempt from it");
+    const refused = runFn([root, "--fail"]);
+    assert.equal(refused.status, 1, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
+    assert.match(refused.stdout, /test\/double\.mjs:1 long ccn=1 lines=122/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 const codeLines = (n) => `${Array.from({ length: n }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;

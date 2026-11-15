@@ -134,6 +134,8 @@ function withRepo(fn, opts = {}) {
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
     const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
     assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
+    const seededFunctions = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline-functions", "--reset", "--grew-because", "the fixture's first function ratchet"], { encoding: "utf8" });
+    assert.equal(seededFunctions.status, 0, `the fixture tree's function ratchet: ${seededFunctions.stderr}`);
     g("add", "-A");
     g("commit", "-q", "-m", "base");
     g("update-ref", "refs/remotes/origin/main", g("rev-parse", "HEAD").trim());
@@ -217,6 +219,8 @@ function stubPlanner(repo) {
   );
   const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), repo.dir, "--rebaseline"], { encoding: "utf8" });
   assert.equal(seeded.status, 0, `the stubbed tree's ratchet baseline: ${seeded.stderr}`);
+  const seededFunctions = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), repo.dir, "--rebaseline-functions", "--reset", "--grew-because", "the stubbed tree's first function ratchet"], { encoding: "utf8" });
+  assert.equal(seededFunctions.status, 0, `the stubbed tree's function ratchet: ${seededFunctions.stderr}`);
 }
 
 test("#416: a clean push runs the comment gate, the secret scan, the assertion floor, complexity and the scoped suite, then lets the push through", () => {
