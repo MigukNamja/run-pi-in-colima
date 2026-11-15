@@ -292,6 +292,63 @@ const gitTopAt = (root) => (cmd) => (cmd === "git" ? { status: 0, stdout: `${roo
 const mountVisible = (cmd, args) => (cmd === "docker" && args[0] === "run" ? { status: 0, stdout: "", stderr: "" } : null);
 const mountEmpty = (cmd, args) => (cmd === "docker" && args[0] === "run" ? { status: 1, stdout: "", stderr: "" } : null);
 
+test("#695: two composed commands from one plan never share a container name", () => {
+  const plan = {
+    mode: "docker",
+    mechanism: "docker",
+    image: "sandcastle:run-pi-in-colima-afk",
+    root: "/Users/host/repo",
+    cwd: "/Users/host/repo",
+    aliasMount: true,
+    workdir: "/home/agent/workspace",
+    extraMount: null,
+    shadows: [],
+    containerName: "sandcastle-egress-9-ab",
+    probe: {},
+  };
+  const names = Array.from({ length: 8 }, (_, i) => {
+    const composed = wrapCommandString(`node -e ${i}`, plan, {});
+    const hit = composed.match(/'--name' '([^']+)'/);
+    assert.ok(hit, `the composed command carries --name: ${composed.slice(0, 120)}`);
+    return hit[1];
+  });
+  assert.equal(
+    new Set(names).size,
+    names.length,
+    `every composed command mints its own container name, or two live at once collide on --name (the daemon refuses the second): ${names.join(", ")}`,
+  );
+  for (const name of names) {
+    assert.match(name, /^sandcastle-egress-\d+-[0-9a-f]{4}$/, `each composed name keeps the reaper's ownership shape: ${name}`);
+    assert.equal(containerOwnerPid(name), process.pid, `the reaper must read this process as the owner of ${name}`);
+  }
+  assert.ok(
+    !names.includes("sandcastle-egress-9-ab"),
+    "the plan's own name stays with the exec path's cleanup — a composed command never borrows it",
+  );
+  assert.equal(plan.containerName, "sandcastle-egress-9-ab", "composing a command never rewrites the plan");
+});
+
+test("#695 a canary and two composed commands minted from one live plan never share a name, and the plan keeps its own", () => {
+  const deps = fakeDeps([unshareEperm, dockerOk, imageOk, gitTopAt("/Users/host/repo"), mountVisible]);
+  const plan = planForTree("/Users/host/repo", {}, deps);
+  assert.equal(plan.mode, "docker");
+  const canary = canaryArgv(plan, {}, "node");
+  const canaryName = canary[canary.indexOf("--name") + 1];
+  assert.equal(canaryName, `${plan.containerName}-canary`, "the canary still pages through the plan's own name, so its cleanup removes exactly what it started");
+  const composed = ["node one", "node two"].map((c) => {
+    const hit = wrapCommandString(c, plan, {}).match(/'--name' '([^']+)'/);
+    assert.ok(hit, "the composed command carries --name");
+    return hit[1];
+  });
+  const names = [plan.containerName, canaryName, ...composed];
+  assert.equal(new Set(names).size, names.length, `three live containers from one plan must hold three names: ${names.join(", ")}`);
+  for (const name of composed) {
+    assert.match(name, /^sandcastle-egress-\d+-[0-9a-f]{4}$/, `a composed name keeps the reaper's shape: ${name}`);
+    assert.equal(containerOwnerPid(name), process.pid, "the reaper reads this process as the owner");
+    assert.ok(!canaryName.startsWith(name) && !name.startsWith(canaryName), "the canary's cleanup name can never match a composed container");
+  }
+});
+
 test("#593: the plan roots at the tree the executor is running, never at the PWD it inherited", () => {
   const deps = fakeDeps([unshareEperm, dockerOk, imageOk, gitTopAt("/Users/host/run-tree"), mountVisible]);
   const plan = planForTree("/Users/host/run-tree", { PWD: "/Users/host/repo" }, deps);

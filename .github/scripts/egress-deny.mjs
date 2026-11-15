@@ -21,7 +21,6 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,6 +30,7 @@ export const AFK_IMAGE = "sandcastle:run-pi-in-colima-afk";
 export const INT_IMAGE = "sandcastle:run-pi-in-colima";
 export const CONTAINER_ALIAS = "/home/agent/workspace";
 export const CONTAINER_NAME_PREFIX = "sandcastle-egress-";
+let containerSeq = 0;
 const DOCKER_TMPFS_OPTS = "rw,noexec,nosuid,size=1073741824,mode=1777";
 const PROBE_TIMEOUT_MS = 10000;
 const MANIFEST = "domains.json";
@@ -105,7 +105,7 @@ export function servedShadows(root, readManifest) {
 }
 
 function freshContainerName() {
-  return `${CONTAINER_NAME_PREFIX}${process.pid}-${randomBytes(2).toString("hex")}`;
+  return `${CONTAINER_NAME_PREFIX}${process.pid}-${(++containerSeq & 0xffff).toString(16).padStart(4, "0")}`;
 }
 
 function mountVisibilityErr(deps, image, root) {
@@ -401,7 +401,7 @@ export function wrapCommandString(command, plan, env = process.env) {
     return `unshare -n sh -c ${q(`ip link set lo up 2>/dev/null || true; exec "$@"`)} sh ${q(command)}`;
   }
   if (plan.mode === "docker") {
-    return dockerArgv(plan, ["bash", "-c", command], env).map(q).join(" ");
+    return dockerArgv(plan, ["bash", "-c", command], env, freshContainerName()).map(q).join(" ");
   }
   return command;
 }
