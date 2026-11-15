@@ -224,7 +224,7 @@ const SUBAGENT_MODULES = [
 const JS_MAP = {
   "afk-run/src/afklock.mjs": { mode: "direct", owner: "afk-run/test/afklock", note: "imports the lock module; advisory-lock contention and staleness paths run in-process" },
   "afk-run/src/afkqueue.mjs": { mode: "direct", owner: "afk-run/test/afksyncrunner", note: "imports pickNext/staging helpers in-process (#476: also spawned as a child in the sync path — V8 coverage follows both)" },
-  "afk-run/src/afksync.mjs": { mode: "direct", owner: "afk-run/test/afksyncrunner", note: "imports endOfRunSync/classifyMergeFailure in-process; afkqueue.test pins the STAGING_BRANCH constant against it" },
+  "afk-run/src/afksync.mjs": { mode: "direct", owner: "afk-run/test/afksyncrunner", note: "imports endOfRunSync/classifyMergeFailure in-process; the afkqueue suite's fixture module pins the STAGING_BRANCH constant against it" },
   "afk-run/src/diffcov.mjs": { mode: "direct", owner: "afk-run/test/diffcov", note: "imports the changed-line scorer in-process over fixture git repos with real V8 captures and hand-written lcov — the four pinned verdicts (#654) plus scope/remap pins" },
   "afk-run/src/scopenotice.mjs": { mode: "direct", owner: "afk-run/test/scopenotice", note: "#676: imports the declared-scope parser and classifier in-process over fixture bodies and a stubbed spawn; the CLI arm is spawned by bin/lib/afksync.sh --preflight, which V8 coverage follows into the same file" },
   "credential-proxy/src/forwards.mjs": { mode: "direct", owner: "credential-proxy/test/forwards", note: "imports the forwardable-names allowlist; every refusal shape is in-process" },
