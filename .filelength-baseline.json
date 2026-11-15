@@ -1,5 +1,5 @@
 {
-  "total": 50863,
+  "total": 50389,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   ".github/scripts/verify-local.sh": 455,
@@ -18,7 +18,6 @@
   "bin/lib/clean.sh": 164,
   "bin/lib/envcheck.sh": 472,
   "bin/lib/gitleakspin.sh": 155,
-  "bin/lib/graphscan.py": 474,
   "bin/lib/imagebuild.sh": 281,
   "bin/lib/interactivebuild.sh": 213,
   "bin/lib/interactiveslice.sh": 267,

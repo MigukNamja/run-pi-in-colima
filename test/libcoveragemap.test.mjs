@@ -23,7 +23,7 @@ const MAP = {
   "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
   "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },
   "bin/lib/errtrap.sh": { mode: "direct", owner: "errtrap", note: "executes the ERR banner against failing commands" },
-  "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" },
+  "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" }, "bin/lib/graphscanlib": { mode: "direct", owner: "complexity", note: "#666: the scanner's topic modules (lex, resolve, scc, edges, scan, churn, report) behind the 86-line entry — the owner suite spawns the entry, so the package is covered through it byte-stably" },
   "bin/lib/ccnscan.py": { mode: "direct", owner: "ccnscan", note: "#622: executes the per-function census over a fixture corpus pinning each construct (regex, template, heredoc, substitution, case, [[ ]]) plus the whole tree; an uncloseable body refuses with exit 2" },
   "bin/lib/ccnscanlib": { mode: "direct", owner: "ccnscan", note: "the census's measurement modules (lexers, counters, ratchets) — the entry bin/lib/ccnscan.py resolves them from its own directory, and the owner suite exercises them through that entry" },
   "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdr/test/herdrrelease", note: "executes the release-payload writers on fixture repos" },

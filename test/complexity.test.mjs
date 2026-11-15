@@ -1,18 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const REPO = resolve(import.meta.dirname, "..");
-const SCANNER = resolve(REPO, "bin", "lib", "graphscan.py");
+const SCANNER = resolve(REPO, "bin", "lib", "graphscan.py"), SCANNER_LIB = resolve(REPO, "bin", "lib", "graphscanlib");
 const BASELINE = resolve(REPO, ".complexity-baseline.json");
 const FIXTURES = resolve(import.meta.dirname, "fixtures", "graphscan");
 
 function runScanner(args) {
+  if (!existsSync(SCANNER_LIB)) throw new Error("bin/lib/graphscanlib is gone — the entry's topic modules must stay importable (libcoveragemap row pins this path)");
   return spawnSync("python3", [SCANNER, ...args], { cwd: REPO, encoding: "utf8" });
 }
-
 function scanJson(root) {
   const r = runScanner(["--json", root]);
   assert.equal(r.status, 0, `graphscan --json ${root} failed: ${r.stderr}`);
