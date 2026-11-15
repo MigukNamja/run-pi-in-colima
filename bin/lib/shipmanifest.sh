@@ -7,6 +7,12 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/secretgate.sh"
   "bin/lib/seamcontract.sh"
   "bin/lib/envcheck.sh"
+  "bin/lib/envchecklib/die.sh"
+  "bin/lib/envchecklib/value.sh"
+  "bin/lib/envchecklib/store.sh"
+  "bin/lib/envchecklib/forward.sh"
+  "bin/lib/envchecklib/proxygate.sh"
+  "bin/lib/envchecklib/agreement.sh"
   "bin/lib/herdrrelease.sh"
   "bin/lib/imagebuild.sh"
   "bin/lib/pimirror.sh"
@@ -101,12 +107,12 @@ shipmanifest_entries() {
 
 shipmanifest_ship() {
   local SRC_DIR="$1" f
-  mkdir -p bin/lib
   for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
     case "$f" in
       bin/lib/*) : ;;
       *) continue ;;
     esac
+    mkdir -p "${f%/*}"
     [[ "$SRC_DIR/${f#bin/}" -ef "$f" ]] || cp "$SRC_DIR/${f#bin/}" "$f"
   done
 }
@@ -139,6 +145,11 @@ shipmanifest_remove() {
   local f
   for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
     shipmanifest_remove_entry "$f" || true
+  done
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
+    case "$f" in
+      bin/lib/*/*) rmdir "${f%/*}" 2>/dev/null || true ;;
+    esac
   done
   rmdir bin/lib 2>/dev/null || true
 }

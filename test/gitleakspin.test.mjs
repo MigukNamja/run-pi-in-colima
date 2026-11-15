@@ -6,6 +6,7 @@ import { copyProxyFamily } from "./lib/proxymodules.mjs";
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -468,6 +469,7 @@ function installLauncherModules(dir) {
   LAUNCHER_MODULES.forEach((m) => {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   });
+  cpSync(resolve(ROOT, "bin", "lib", "envchecklib"), join(dir, "bin", "lib", "envchecklib"), { recursive: true });
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkmark.mjs"), join(dir, "bin", "lib", "afkmark.mjs"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
@@ -703,6 +705,7 @@ function copyLibTree(tree) {
   readdirSync(resolve(ROOT, "bin", "lib"), { withFileTypes: true })
     .filter((f) => !f.isDirectory())
     .forEach((f) => copyFileSync(resolve(ROOT, "bin", "lib", f.name), join(tree, "lib", f.name)));
+  cpSync(resolve(ROOT, "bin", "lib", "envchecklib"), join(tree, "lib", "envchecklib"), { recursive: true });
   ["Dockerfile.tpl", "Dockerfile.afk.tpl"].forEach((f) => {
     copyFileSync(resolve(ROOT, "bin", "lib", "tpl", f), join(tree, "lib", "tpl", f));
   });

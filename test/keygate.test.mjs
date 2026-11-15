@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
@@ -22,6 +22,7 @@ function rmFixtureSync(p) {
 const AFK_SH = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_TUI_SH = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "tui.sh.tpl");
 const ENVCHECK = resolve(import.meta.dirname, "..", "bin", "lib", "envcheck.sh");
+const ENVLIB = resolve(import.meta.dirname, "..", "bin", "lib", "envchecklib");
 const LAUNCHERLIB = resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh");
 const HERDRRELEASE = resolve(import.meta.dirname, "..", "bin", "lib", "herdrrelease.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
@@ -75,6 +76,7 @@ function sandbox(envContent, storeOpts = {}) {
   chmodSync(join(dir, "bin", "tui.sh"), 0o755);
   chmodSync(join(dir, "bin", "afk.sh"), 0o755);
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
+  cpSync(ENVLIB, join(dir, "bin", "lib", "envchecklib"), { recursive: true });
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
   copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh"));

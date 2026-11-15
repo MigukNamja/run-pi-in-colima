@@ -22,6 +22,7 @@ const MAP = {
   "bin/lib/clean.sh": { mode: "direct", owner: "clean", note: "executes phase_clean against fixture repos; removal order pinned" },
   "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },
   "bin/lib/envcheck.sh": { mode: "direct", owner: "envcheck", note: "executes the validation matrix over fixture .env files" },
+  "bin/lib/envchecklib": { mode: "direct", owner: "envcheck", note: "#666: the env-validation owner's topic modules (die, value, store, forward, proxygate, agreement) — the entry sources them from its own dir; every suite sources the repo files, so the tracer scores them directly" },
   "bin/lib/errtrap.sh": { mode: "direct", owner: "errtrap", note: "executes the ERR banner against failing commands" },
   "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" }, "bin/lib/graphscanlib": { mode: "direct", owner: "complexity", note: "#666: the scanner's topic modules (lex, resolve, scc, edges, scan, churn, report) behind the 86-line entry — the owner suite spawns the entry, so the package is covered through it byte-stably" },
   "bin/lib/ccnscan.py": { mode: "direct", owner: "ccnscan", note: "#622: executes the per-function census over a fixture corpus pinning each construct (regex, template, heredoc, substitution, case, [[ ]]) plus the whole tree; an uncloseable body refuses with exit 2" },

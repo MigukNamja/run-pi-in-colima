@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily } from "./lib/proxymodules.mjs";
@@ -72,6 +72,7 @@ function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchctl", "c
     for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
       copyFileSync(join(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
     }
+    cpSync(join(ROOT, "bin", "lib", "envchecklib"), join(dir, "bin", "lib", "envchecklib"), { recursive: true });
     copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
     copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
     chmodSync(join(dir, "bin", "afk.sh"), 0o755);

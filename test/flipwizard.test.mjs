@@ -189,6 +189,7 @@ test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
     mkdirSync(join(home, ".pi", "agent"), { recursive: true });
     cpSync(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
     cpSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
+    cpSync(join(ROOT, "bin", "lib", "envchecklib"), join(fix, "bin", "lib", "envchecklib"), { recursive: true });
     copyProxyFamily(join(fix, ".sandcastle"));
     const models = JSON.stringify({
       providers: {

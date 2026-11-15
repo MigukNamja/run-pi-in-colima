@@ -16,6 +16,8 @@ const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const LAUNCHERLIB = resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh");
+const LIB_VALUE = resolve(import.meta.dirname, "..", "bin", "lib", "envchecklib", "value.sh");
+const LIB_AGREE = resolve(import.meta.dirname, "..", "bin", "lib", "envchecklib", "agreement.sh");
 
 function runLib(snippet) {
   return spawnSync("bash", ["-c", `source "$LIB" || exit 9\n${snippet}`, "run"], {
@@ -685,7 +687,7 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
     assert.ok(!src.includes("sed -E 's/^\\$"), `${name} must not carry the hand-copied sed extraction`);
     assert.ok(!src.includes("\\{?[A-Za-z_][A-Za-z0-9_]*\\}?"), `${name} must not carry the hand-copied ref regex`);
   }
-  const lib = readFileSync(LIB, "utf8");
+  const lib = readFileSync(LIB_VALUE, "utf8");
   assert.match(lib, /env_var_ref_name\(\)/, "the module must define env_var_ref_name");
 });
 
@@ -721,7 +723,7 @@ test("AFK launcher preflight gates via the module — the store-owned checks, no
   assert.ok(!lib.includes('cmp -s - "$MODELS"'), "no baked-config byte-compare may remain (config is mounted, not baked)");
   assert.ok(!lib.includes("neither an env-var reference nor the keyless sentinel"), "the shape refusal must not be restated preflight-side (#126)");
   assert.ok(!lib.includes("providers.greenpt"), "no provider-name probe may remain in the shared preflight");
-  assert.match(readFileSync(LIB, "utf8"), /neither an env-var reference nor the keyless sentinel/, "the shape refusal's wording lives ONLY in the module (#126)");
+  assert.match(readFileSync(LIB_AGREE, "utf8"), /neither an env-var reference nor the keyless sentinel/, "the shape refusal's wording lives ONLY in the module (#126)");
 });
 
 test("live bin/afk.sh stays byte-identical to the rendered template (lockstep)", () => {

@@ -11,14 +11,17 @@
       "afkslice": 7,
       "afksync": 0,
       "age": 0,
+      "agreement": 3,
       "bootstrap-store": 1,
       "check": 5,
       "clean": 2,
       "common": 0,
       "cron": 0,
+      "die": 0,
       "dockerignore": 0,
-      "envcheck": 0,
+      "envcheck": 6,
       "errtrap": 0,
+      "forward": 2,
       "gitleakspin": 0,
       "herdrrelease": 0,
       "hook": 1,
@@ -27,14 +30,14 @@
       "init-repo": 17,
       "interactivebuild": 3,
       "interactiveslice": 7,
-      "keygate": 5,
+      "keygate": 9,
       "launchd": 0,
-      "launcherlib": 5,
+      "launcherlib": 9,
       "launchers": 4,
-      "migrate-proxy-stage1": 1,
+      "migrate-proxy-stage1": 2,
       "modelindex": 0,
       "modelref": 1,
-      "modelsfile": 6,
+      "modelsfile": 7,
       "nodedeps": 0,
       "parsewire": 0,
       "pimirror": 0,
@@ -42,7 +45,8 @@
       "pipatchrender": 0,
       "pkparse": 3,
       "probe": 0,
-      "providerkeys": 9,
+      "providerkeys": 10,
+      "proxygate": 3,
       "refuse": 0,
       "render": 0,
       "report": 0,
@@ -54,11 +58,13 @@
       "shipmanifest": 0,
       "stale": 1,
       "statsize": 0,
-      "storebootstrap": 1,
+      "store": 2,
+      "storebootstrap": 3,
       "translate": 0,
       "tsname": 0,
       "tui": 5,
       "tuirender": 2,
+      "value": 0,
       "vito": 0,
       "wire": 5
     },
@@ -90,6 +96,9 @@
       "age": {
         "loc_per_fn": 9
       },
+      "agreement": {
+        "loc_per_fn": 11
+      },
       "bootstrap-store": {
         "loc": 6
       },
@@ -105,14 +114,20 @@
       "cron": {
         "loc_per_fn": 9
       },
+      "die": {
+        "loc_per_fn": 1
+      },
       "dockerignore": {
         "loc_per_fn": 14
       },
       "envcheck": {
-        "loc_per_fn": 13
+        "loc": 14
       },
       "errtrap": {
         "loc_per_fn": 10
+      },
+      "forward": {
+        "loc_per_fn": 15
       },
       "gitleakspin": {
         "loc_per_fn": 12
@@ -186,6 +201,9 @@
       "providerkeys": {
         "loc": 20
       },
+      "proxygate": {
+        "loc_per_fn": 14
+      },
       "refuse": {
         "loc_per_fn": 21
       },
@@ -211,13 +229,16 @@
         "loc": 8
       },
       "shipmanifest": {
-        "loc_per_fn": 12
+        "loc_per_fn": 13
       },
       "stale": {
         "loc_per_fn": 10
       },
       "statsize": {
         "loc_per_fn": 7
+      },
+      "store": {
+        "loc_per_fn": 10
       },
       "storebootstrap": {
         "loc_per_fn": 14
@@ -233,6 +254,9 @@
       },
       "tuirender": {
         "loc_per_fn": 17
+      },
+      "value": {
+        "loc_per_fn": 14
       },
       "vito": {
         "loc_per_fn": 18
@@ -347,6 +371,18 @@
         "shipmanifest"
       ],
       [
+        "agreement",
+        "die"
+      ],
+      [
+        "agreement",
+        "store"
+      ],
+      [
+        "agreement",
+        "value"
+      ],
+      [
         "bootstrap-store",
         "storebootstrap"
       ],
@@ -377,6 +413,38 @@
       [
         "clean",
         "shipmanifest"
+      ],
+      [
+        "envcheck",
+        "agreement"
+      ],
+      [
+        "envcheck",
+        "die"
+      ],
+      [
+        "envcheck",
+        "forward"
+      ],
+      [
+        "envcheck",
+        "proxygate"
+      ],
+      [
+        "envcheck",
+        "store"
+      ],
+      [
+        "envcheck",
+        "value"
+      ],
+      [
+        "forward",
+        "die"
+      ],
+      [
+        "forward",
+        "value"
       ],
       [
         "hook",
@@ -500,6 +568,10 @@
       ],
       [
         "keygate",
+        "forward"
+      ],
+      [
+        "keygate",
         "modelref"
       ],
       [
@@ -512,11 +584,31 @@
       ],
       [
         "keygate",
+        "proxygate"
+      ],
+      [
+        "keygate",
         "stale"
+      ],
+      [
+        "keygate",
+        "store"
+      ],
+      [
+        "keygate",
+        "value"
+      ],
+      [
+        "launcherlib",
+        "agreement"
       ],
       [
         "launcherlib",
         "envcheck"
+      ],
+      [
+        "launcherlib",
+        "forward"
       ],
       [
         "launcherlib",
@@ -529,6 +621,14 @@
       [
         "launcherlib",
         "pimirror"
+      ],
+      [
+        "launcherlib",
+        "proxygate"
+      ],
+      [
+        "launcherlib",
+        "store"
       ],
       [
         "launcherlib",
@@ -553,6 +653,10 @@
       [
         "migrate-proxy-stage1",
         "envcheck"
+      ],
+      [
+        "migrate-proxy-stage1",
+        "store"
       ],
       [
         "modelref",
@@ -580,6 +684,10 @@
       ],
       [
         "modelsfile",
+        "store"
+      ],
+      [
+        "modelsfile",
         "translate"
       ],
       [
@@ -596,15 +704,15 @@
       ],
       [
         "pkparse",
-        "envcheck"
-      ],
-      [
-        "pkparse",
         "parsewire"
       ],
       [
         "pkparse",
         "refuse"
+      ],
+      [
+        "pkparse",
+        "value"
       ],
       [
         "providerkeys",
@@ -640,7 +748,23 @@
       ],
       [
         "providerkeys",
+        "store"
+      ],
+      [
+        "providerkeys",
         "translate"
+      ],
+      [
+        "proxygate",
+        "die"
+      ],
+      [
+        "proxygate",
+        "forward"
+      ],
+      [
+        "proxygate",
+        "value"
       ],
       [
         "reportstate",
@@ -659,8 +783,24 @@
         "pkparse"
       ],
       [
+        "store",
+        "die"
+      ],
+      [
+        "store",
+        "value"
+      ],
+      [
         "storebootstrap",
         "envcheck"
+      ],
+      [
+        "storebootstrap",
+        "forward"
+      ],
+      [
+        "storebootstrap",
+        "store"
       ],
       [
         "tui",

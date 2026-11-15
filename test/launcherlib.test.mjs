@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -25,6 +25,7 @@ const copyModules = (dir) => {
   for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "imagebuild", "pimirror"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
   }
+  cpSync(resolve(ROOT, "bin", "lib", "envchecklib"), join(libdir, "envchecklib"), { recursive: true });
 };
 
 test("launcher_die: exit 1, ERROR-prefixed line on stderr", () => {
