@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -28,7 +28,7 @@ function fixtureRepo(models = MODELS) {
   const root = mkdtempSync(join(tmpdir(), "sb-repo-"));
   mkdirSync(join(root, ".sandcastle"), { recursive: true });
   mkdirSync(join(root, "bin", "lib"), { recursive: true });
-  for (const f of ["proxylifecycle.mjs", "forwards.mjs"]) copyFileSync(join(ROOT, ".sandcastle", f), join(root, ".sandcastle", f));
+  for (const f of readdirSync(join(ROOT, ".sandcastle")).filter((n) => n === "forwards.mjs" || n === "proxylifecycle.mjs" || n.startsWith("proxylifecycle-"))) copyFileSync(join(ROOT, ".sandcastle", f), join(root, ".sandcastle", f));
   copyFileSync(join(ROOT, "bin", "bootstrap-store.sh"), join(root, "bin", "bootstrap-store.sh"));
   copyFileSync(LIB, join(root, "bin", "lib", "storebootstrap.sh"));
   copyFileSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(root, "bin", "lib", "envcheck.sh"));

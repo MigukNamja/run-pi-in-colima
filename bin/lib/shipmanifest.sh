@@ -22,13 +22,10 @@ SHIPMANIFEST_ENTRIES=(
 )
 
 AFK_MODULES_SHIPPED=(
-  "afklock.mjs"
-  "afksync.mjs"
-  "afkqueue.mjs"
-  "proxylifecycle.mjs"
-  "forwards.mjs"
-  "vmguard.mjs"
-  "diffcov.mjs"
+  "afklock.mjs" "afksync.mjs" "afkqueue.mjs" "proxylifecycle.mjs" "proxylifecycle-shared.mjs" "proxylifecycle-derive.mjs"
+  "proxylifecycle-store.mjs" "proxylifecycle-config.mjs" "proxylifecycle-validate.mjs" "proxylifecycle-docker.mjs" "proxylifecycle-postmortem.mjs"
+  "proxylifecycle-lifecycle.mjs" "proxylifecycle-migrate.mjs" "proxylifecycle-bootstrap.mjs" "proxylifecycle-smoke.mjs" "proxylifecycle-cli.mjs"
+  "forwards.mjs" "vmguard.mjs" "diffcov.mjs"
 )
 
 HOST_ONLY_FOLDERS=(
@@ -50,6 +47,9 @@ RENDERED_SERVICE_MODULES=(
   "herdr-broker-upstream.mjs"
   "herdr-broker-watchdog.mjs"
   "herdr-broker-wire.mjs"
+  "herdr-ladder-channel.mjs"
+  "herdr-ladder-tier.mjs"
+  "herdr-ladder-wire.mjs"
   "herdr-ladder.mjs"
   "herdr-working.mjs"
   "pipatch.mjs"
@@ -76,7 +76,7 @@ shipmanifest_host_only_folders() {
 
 shipmanifest_service_source() {
   case "$1" in
-    proxylifecycle.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
+    proxylifecycle.mjs|proxylifecycle-shared.mjs|proxylifecycle-derive.mjs|proxylifecycle-store.mjs|proxylifecycle-config.mjs|proxylifecycle-validate.mjs|proxylifecycle-docker.mjs|proxylifecycle-postmortem.mjs|proxylifecycle-lifecycle.mjs|proxylifecycle-migrate.mjs|proxylifecycle-bootstrap.mjs|proxylifecycle-smoke.mjs|proxylifecycle-cli.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
     afkqueue.mjs|afksync.mjs|afklock.mjs|diffcov.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
     tui.mts|pipatch.mjs) printf 'tui-run\n' ;;

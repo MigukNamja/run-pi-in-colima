@@ -75,9 +75,7 @@ function withProxyFixture(fn, { staged = PROXY_MODELS, env = "GH_TOKEN=github_pa
       chmodSync(join(home, ".sandcastle-secrets", "forwards.env"), 0o600);
     }
   }
-  const proxylifecycle = resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs");
-  copyFileSync(proxylifecycle, join(repo, ".sandcastle", "proxylifecycle.mjs"));
-  copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs"), join(repo, ".sandcastle", "forwards.mjs"));
+  copyProxyFamily(join(repo, ".sandcastle"));
   try {
     return fn({ root, home, repo, envf: join(repo, ".sandcastle", ".env"), staged: join(repo, ".sandcastle", "models.json") });
   } finally {
@@ -804,8 +802,7 @@ test("#219/#357: launcher-scoped by construction — tui requires TAILSCALE_AUTH
 test("#337: env_check_forward_names passes when every empty .env name is supplied by the store", () => {
   withEnvFile("GREENPT_API_KEY=legacy-valued-line-unchanged\nGH_TOKEN=\n", (f) => {
     chmodSync(f, 0o600);
-    copyFileSync(FORWARDS_MJS, join(f, "..", "forwards.mjs"));
-    copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs"), join(f, "..", "proxylifecycle.mjs"));
+    copyProxyFamily(join(f, ".."));
     const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
     const fwd = join(dir, "forwards.env");
     writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
@@ -869,8 +866,7 @@ test("#337: env_check_forward_names refuses when no forward list exists at all",
 test("#337: env_check_forward_names skips excluded names (afk never carries TAILSCALE, #219 D5)", () => {
   withEnvFile("GH_TOKEN=\nTAILSCALE_AUTHKEY=\n", (f) => {
     chmodSync(f, 0o600);
-    copyFileSync(FORWARDS_MJS, join(f, "..", "forwards.mjs"));
-    copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs"), join(f, "..", "proxylifecycle.mjs"));
+    copyProxyFamily(join(f, ".."));
     const dir = mkdtempSync(join(tmpdir(), "envcheck-fwd-"));
     const fwd = join(dir, "forwards.env");
     writeFileSync(fwd, "GH_TOKEN=gho_test_value\n");
@@ -1544,6 +1540,7 @@ test("#337/#357: the scope advisory follows custody — the account-wide warn re
 });
 
 const FORWARDS_MJS = resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs");
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 
 function withForwardsFixture(fn, opts = {}) {
   withProxyFixture(({ repo, home, envf }) => {
