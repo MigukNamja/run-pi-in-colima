@@ -13,8 +13,11 @@
  * (test/, node_modules/, fixtures/, dist/, coverage/) and outside
  * vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the
  * same set test/lib/v8tolcov.mjs emits). Hand-written shell outside bin/ has
- * no measured basis at the boundary (the bash tracer's +44%, ADR-0040's macOS
- * band) and refuses unmeasured instead of passing silently.
+ * no measured basis at the boundary — the boundary's capture is node-V8 (no
+ * .sh rows possible) and the repo's shell tracer normalizes bin/ alone
+ * (test/lib/bashcov.sh:100) — so it refuses as kind "untraceable", a human's
+ * repair, except for the SHELL_EXEMPT wiring paths (ADR-0061), which are
+ * judged by their owning suite at whole-file scope.
  *
  * Measured-only: the scorer refuses whenever the capture has no basis for a
  * judged candidate — a missing or stale lcov, an in-scope file absent from the
@@ -38,8 +41,27 @@ const MJS_RE = /\.mjs$/;
 const SHELL_RE = /\.sh$/;
 const OUT_OF_SCOPE_PREFIXES = ["bin/"];
 
+const SHELL_EXEMPT = new Map([
+  [
+    ".github/scripts/verify-local.sh",
+    "the local mirror's own step list — every gate step is wired here, so refusing it would refuse the act of adding a gate; executed by test/verifylocal.test.mjs at 33 invocation sites",
+  ],
+  [
+    ".github/scripts/suite-log-verdict.sh",
+    "the suite log verdict the mirror and the CI job both read; executed by test/suitelogverdict paths across citestjob, citripwire, domainmap, pushgate and verifylocal",
+  ],
+  [
+    ".github/scripts/main-red-tripwire.sh",
+    "the main-red tripwire the mirror runs; executed by test/citripwire.test.mjs",
+  ],
+  [
+    ".github/scripts/straggler-close.sh",
+    "the straggler closer the boundary's close path runs; executed by test/straggler.test.mjs, citripwire and commitmsg",
+  ],
+]);
+
 function usage() {
-  return "usage: node diffcov.mjs --root <repo> --base <ref> [--head <treeish|worktree>] --lcov <js-lcov.info> [--json <out>]";
+  return `usage: node diffcov.mjs --root <repo> --base <ref> [--head <treeish|worktree>] --lcov <js-lcov.info> [--json <out>]\n       node diffcov.mjs --scope-check --root <repo> --base <ref> [--head <treeish|worktree>] [--json <out>]`;
 }
 
 function fail(msg, code = 2) {
@@ -124,7 +146,8 @@ function classifyPath(rel) {
     return { kind: excludedRel(norm) ? "excluded" : "mjs" };
   }
   if (SHELL_RE.test(norm)) {
-    return { kind: OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p)) ? "excluded" : "shell" };
+    if (OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p))) return { kind: "excluded" };
+    return { kind: SHELL_EXEMPT.has(norm) ? "exempt-shell" : "shell" };
   }
   return { kind: "out" };
 }
@@ -217,17 +240,25 @@ function lineTexts(root, rel, head) {
 
 /**
  * The score: verdict +, on refusal, the exact `path:line` list (kind
- * "coverage"), the unmeasured files and touched shell (kind "unmeasured"),
+ * "coverage"), the unmeasured `.mjs` files (kind "unmeasured"), the touched
+ * shell outside bin/ that has no tracer at all (kind "untraceable", ADR-0061),
  * and a repair sentence naming the re-run command.
  */
 function judgeDiffPaths(diffLines, twins, skipped) {
   const judged = new Map();
   const shellFiles = [];
+  const exemptShell = [];
+  const skippedKinds = new Set(["out", "excluded"]);
   for (const [path, added] of diffLines) {
     const norm = path.replace(/\\/g, "/");
     const cls = classifyPath(norm);
-    if (cls.kind === "out" || cls.kind === "excluded") {
+    if (skippedKinds.has(cls.kind)) {
       skipped.outOfScope += added.size;
+      continue;
+    }
+    if (cls.kind === "exempt-shell") {
+      exemptShell.push(norm);
+      skipped.exemptShell += added.size;
       continue;
     }
     if (cls.kind === "shell") {
@@ -249,7 +280,7 @@ function judgeDiffPaths(diffLines, twins, skipped) {
     if (target !== norm) entry.twinPaths.push(norm);
     for (const line of added) entry.diffLines.add(line);
   }
-  return { judged, shellFiles };
+  return { judged, shellFiles, exemptShell };
 }
 
 function candidateAndUncovered({ root, head, judged, da, skipped }) {
@@ -274,7 +305,9 @@ function candidateAndUncovered({ root, head, judged, da, skipped }) {
   return { uncovered, unmeasuredFiles, judgedCandidates };
 }
 
-function emptyDiffVerdict(skipped, lcovReadable, lcovPath) {
+function emptyDiffVerdict(skipped, lcovReadable, lcovPath, exemptShell = []) {
+  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring (ADR-0061)` : "";
+  const outside = skipped.outOfScope + (skipped.exemptShell ?? 0);
   return {
     verdict: "pass",
     kind: null,
@@ -282,10 +315,11 @@ function emptyDiffVerdict(skipped, lcovReadable, lcovPath) {
     lines: [],
     unmeasuredFiles: [],
     shellFiles: [],
+    exemptShell,
     judged: { files: 0, lines: 0 },
     skipped,
     repair: null,
-    detail: `the diff adds no in-scope file — ${skipped.outOfScope} added line${skipped.outOfScope === 1 ? "" : "s"} outside the judged set (${lcovReadable ? "capture present" : "no capture"})`,
+    detail: `the diff adds no in-scope file — ${outside} added line${outside === 1 ? "" : "s"} outside the judged set or exempt wiring (${lcovReadable ? "capture present" : "no capture"})${exempt}`,
   };
 }
 
@@ -297,32 +331,42 @@ function noCaptureVerdict(lcovPath) {
     lines: [],
     unmeasuredFiles: [],
     shellFiles: [],
+    exemptShell: [],
     repair: "the changed-line coverage gate is measured-only (ADR-0060): the capture it scores is missing or unreadable, so it refuses, never passes. Re-run bin/afk.sh's end-of-run sync so the whole-tree gate produces a fresh capture for the judged tree.",
     detail: `no readable capture at ${lcovPath}`,
   };
 }
 
-function unmeasuredVerdict(shellFiles, unmeasuredFiles) {
-  const why = [];
-  if (shellFiles.length > 0) {
-    why.push(
-      `hand-written shell outside bin/ has no measured basis at the boundary (${shellFiles.join(", ")}) — the bash tracer's +44% (ADR-0040's macOS band) does not fit the whole-tree bound, so the scope decision refuses rather than passes silently (ADR-0060)`,
-    );
-  }
-  if (unmeasuredFiles.length > 0) {
-    why.push(
-      `the capture has no measured basis for ${unmeasuredFiles.join(", ")} — the file is absent from the lcov or its record has no DA rows, so the gate refuses instead of guessing`,
-    );
-  }
+function untraceableVerdict(shellFiles) {
+  return {
+    verdict: "refuse",
+    kind: "untraceable",
+    missingCapture: false,
+    lines: [],
+    unmeasuredFiles: [],
+    shellFiles,
+    exemptShell: [],
+    repair:
+      `the landing touches hand-written shell outside bin/ that no boundary capture can measure (${shellFiles.join(", ")}): the whole-tree capture is node-V8, which cannot emit a .sh record, and the repo's shell tracer normalizes bin/ alone (test/lib/bashcov.sh:100). A test cannot repair this — the line has no measured basis at the boundary at all (ADR-0061). ` +
+      `A human lands it: run \`bash bin/lib/afksync.sh --preflight\`, then merge \`afk/staging\` yourself (a human's merge never meets this launcher-only gate, ADR-0060 decision 5). If the file is gate wiring instead, widen SHELL_EXEMPT in afk-run/src/diffcov.mjs with its reason — a deliberate edit, never a bypass.`,
+    detail: `untraceable: ${shellFiles.join(", ")} — no tracer for shell outside bin/ at the boundary (needs a human landing)`,
+  };
+}
+
+function unmeasuredVerdict(unmeasuredFiles) {
+  const why = [
+    `the capture has no measured basis for ${unmeasuredFiles.join(", ")} — the file is absent from the lcov or its record has no DA rows, so the gate refuses instead of guessing`,
+  ];
   return {
     verdict: "refuse",
     kind: "unmeasured",
     missingCapture: false,
     lines: [],
     unmeasuredFiles,
-    shellFiles,
+    shellFiles: [],
+    exemptShell: [],
     repair: `${why.join("; ")} — a did-not-run outcome is a failure at a gate, never a pass (ADR-0047). The repair is a test whose run executes the file (it must appear in the capture with DA rows), committed to afk/staging.`,
-    detail: `unmeasured: ${[...shellFiles, ...unmeasuredFiles].join(", ")}`,
+    detail: `unmeasured: ${unmeasuredFiles.join(", ")}`,
   };
 }
 
@@ -335,12 +379,14 @@ function uncoveredVerdict(uncovered) {
     lines: uncovered,
     unmeasuredFiles: [],
     shellFiles: [],
+    exemptShell: [],
     repair: `the changed-line coverage gate refuses (the rule is #640's, ADR-0060): ${n} added candidate line${n === 1 ? "" : "s"} in the landing's diff never executed under the suite's capture: ${uncovered.join(", ")}. The repair is a test that executes the named lines, committed to afk/staging — the next boundary re-runs the gate and lands.`,
     detail: `${n} uncovered changed line${n === 1 ? "" : "s"}`,
   };
 }
 
-function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath }) {
+function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath, exemptShell }) {
+  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring (ADR-0061)` : "";
   return {
     verdict: "pass",
     kind: null,
@@ -348,10 +394,29 @@ function passVerdict({ judgedSize, judgedCandidates, skipped, lcovPath }) {
     lines: [],
     unmeasuredFiles: [],
     shellFiles: [],
+    exemptShell,
     judged: { files: judgedSize, lines: judgedCandidates },
     skipped,
     repair: null,
-    detail: `${judgedCandidates} candidate line${judgedCandidates === 1 ? "" : "s"} across ${judgedSize} in-scope .mjs file${judgedSize === 1 ? "" : "s"} — every added line measured covered by ${lcovPath}`,
+    detail: `${judgedCandidates} candidate line${judgedCandidates === 1 ? "" : "s"} across ${judgedSize} in-scope .mjs file${judgedSize === 1 ? "" : "s"} — every added line measured covered by ${lcovPath}${exempt}`,
+  };
+}
+
+function scopeCheckVerdict({ shellFiles, exemptShell, judged }) {
+  if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
+  const exempt = exemptShell.length > 0 ? `; ${exemptShell.join(", ")} is exempt wiring (ADR-0061)` : "";
+  return {
+    verdict: "pass",
+    kind: null,
+    missingCapture: false,
+    lines: [],
+    unmeasuredFiles: [],
+    shellFiles: [],
+    exemptShell,
+    judged,
+    skipped: { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 },
+    repair: null,
+    detail: `scope check only (no capture scored): ${judged.files} in-scope .mjs file${judged.files === 1 ? "" : "s"} need a measured capture, no untraceable shell${exempt}`,
   };
 }
 
@@ -366,14 +431,28 @@ function readLcovBasis(lcovPath) {
 export function scoreDiffCoverage({ root, base, head = null, lcovPath }) {
   const basis = readLcovBasis(lcovPath);
   const diffLines = addedLinesByFile({ root, base, head });
-  const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0 };
-  const { judged, shellFiles } = judgeDiffPaths(diffLines, twinMapFromTreeish(root, head), skipped);
-  if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, lcovPath);
+  const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 };
+  const { judged, shellFiles, exemptShell } = judgeDiffPaths(diffLines, twinMapFromTreeish(root, head), skipped);
+  if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, lcovPath, exemptShell);
+  if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
   if (!basis.readable) return noCaptureVerdict(lcovPath);
   const { uncovered, unmeasuredFiles, judgedCandidates } = candidateAndUncovered({ root, head, judged, da: basis.da, skipped });
-  if (shellFiles.length > 0 || unmeasuredFiles.length > 0) return unmeasuredVerdict(shellFiles, unmeasuredFiles);
+  if (unmeasuredFiles.length > 0) return unmeasuredVerdict(unmeasuredFiles);
   if (uncovered.length > 0) return uncoveredVerdict(uncovered);
-  return passVerdict({ judgedSize: judged.size, judgedCandidates, skipped, lcovPath });
+  return passVerdict({ judgedSize: judged.size, judgedCandidates, skipped, lcovPath, exemptShell });
+}
+
+/**
+ * The advisory pre-flight (ADR-0061): classify the diff's paths and answer
+ * "would this landing refuse for want of a tracer?" without a capture, so the
+ * human can route the work before a night is spent on it. It is advisory —
+ * it cannot see files the session has not written yet.
+ */
+export function scopeCheck({ root, base, head = null }) {
+  const diffLines = addedLinesByFile({ root, base, head });
+  const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 };
+  const { judged, shellFiles, exemptShell } = judgeDiffPaths(diffLines, twinMapFromTreeish(root, head), skipped);
+  return scopeCheckVerdict({ shellFiles, exemptShell, judged: { files: judged.size, lines: 0 } });
 }
 
 function cliFlags(argv) {
@@ -381,7 +460,14 @@ function cliFlags(argv) {
     const i = argv.indexOf(flag);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  return { root: get("--root"), base: get("--base"), head: get("--head") ?? null, lcov: get("--lcov"), json: get("--json") };
+  return {
+    root: get("--root"),
+    base: get("--base"),
+    head: get("--head") ?? null,
+    lcov: get("--lcov"),
+    json: get("--json"),
+    scopeCheck: argv.includes("--scope-check"),
+  };
 }
 
 function writeVerdictFile(jsonPath, verdict) {
@@ -393,14 +479,19 @@ function writeVerdictFile(jsonPath, verdict) {
   }
 }
 
+function cliVerdict({ root, base, head, lcovArg, scopeOnly }) {
+  if (scopeOnly) return scopeCheck({ root, base, head });
+  return scoreDiffCoverage({ root, base, head, lcovPath: isAbsolute(lcovArg) ? lcovArg : resolve(root, lcovArg) });
+}
+
 export function runCli(argv) {
-  const { root: rootArg, base, head, lcov: lcovArg, json: jsonPath } = cliFlags(argv);
-  if (!rootArg || !base || !lcovArg) {
+  const { root: rootArg, base, head, lcov: lcovArg, json: jsonPath, scopeCheck: scopeOnly } = cliFlags(argv);
+  if (!rootArg || !base || (!scopeOnly && !lcovArg)) {
     console.error(usage());
     process.exit(2);
   }
   const root = resolve(rootArg);
-  const verdict = scoreDiffCoverage({ root, base, head, lcovPath: isAbsolute(lcovArg) ? lcovArg : resolve(root, lcovArg) });
+  const verdict = cliVerdict({ root, base, head, lcovArg, scopeOnly });
   if (jsonPath) writeVerdictFile(jsonPath, verdict);
   console.log(JSON.stringify(verdict, null, 2));
   if (verdict.verdict === "pass") {
@@ -409,7 +500,9 @@ export function runCli(argv) {
   }
   console.error(`diffcov: refuse (${verdict.kind}) — ${verdict.detail}`);
   console.error(`diffcov: repair — ${verdict.repair}`);
-  console.error(`diffcov: re-run — node ${fileURLToPath(import.meta.url)} --root <repo> --base <base> --head <tree> --lcov <js-lcov.info> --json <out>`);
+  console.error(
+    `diffcov: re-run — node ${fileURLToPath(import.meta.url)} ${scopeOnly ? "--scope-check " : ""}--root <repo> --base <base> [--head <tree>]${scopeOnly ? "" : " --lcov <js-lcov.info>"} [--json <out>]`,
+  );
   process.exit(1);
 }
 

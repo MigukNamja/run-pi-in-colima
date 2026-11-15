@@ -258,6 +258,11 @@ function bugForStrand(bugs, tip, root) {
 }
 
 function mergeBlockedRepairStep(kind) {
+  if (kind === "untraceable") {
+    return (
+      `2. A human lands this strand — the landing touches shell no boundary capture can measure (ADR-0061), so no repair session can clear it: run \`bash bin/lib/afksync.sh --preflight\`, then merge \`${STAGING_BRANCH}\` into main yourself (a human's merge never meets the coverage gate, ADR-0060 decision 5), push, and delete \`${STAGING_BRANCH}\`.`
+    );
+  }
   if (kind === "shape") {
     return (
       `2. Fix the finding and commit to \`${STAGING_BRANCH}\`: the shape gate refuses an unchanged re-run, so \`bin/afk.sh\` alone would re-refuse — ` +

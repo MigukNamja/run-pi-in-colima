@@ -173,7 +173,7 @@ test("#654 an empty or DA-less lcov record is no measured basis: the in-scope fi
   }
 });
 
-test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-written shell outside bin/ refuses unmeasured", () => {
+test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-written shell outside bin/ refuses untraceable", () => {
   const h = fixture();
   try {
     const lcovPath = join(h.dir, "capture.info");
@@ -182,9 +182,10 @@ test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-wri
     h.git(["checkout", "-q", "main"]);
     let v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree1, lcovPath });
     assert.equal(v.verdict, "refuse");
-    assert.equal(v.kind, "unmeasured");
-    assert.deepEqual(v.shellFiles, ["scripts/run.sh"], "shell outside bin/ has no measured basis at the boundary");
-    assert.match(v.repair, /\+44%/);
+    assert.equal(v.kind, "untraceable", "shell outside bin/ has no tracer at the boundary — a human's repair, not a test's (#674/ADR-0061)");
+    assert.deepEqual(v.shellFiles, ["scripts/run.sh"], "the refusal names the file");
+    assert.match(v.repair, /human lands it/);
+    assert.match(v.repair, /bashcov\.sh:100/, "the repair states the actual cause: the shell tracer normalizes bin/ alone");
     const tree2 = commitBranch(h, "bin/lib/tool.sh", "#!/usr/bin/env bash\n:\n");
     v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree2, lcovPath });
     assert.equal(v.verdict, "pass", "bin/ is out of scope — nothing to judge");
@@ -192,6 +193,48 @@ test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-wri
     const tree3 = commitBranch(h, "test/new.test.mjs", "import test from 'node:test';\ntest('x', () => {});\n");
     v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree3, lcovPath: join(h.dir, "absent.info") });
     assert.equal(v.verdict, "pass", "a test-only diff has no in-scope files — nothing is judged, the missing capture is never consulted");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#674 the exempt wiring paths are judged by name: .github/scripts/verify-local.sh passes and is named in the verdict, an unlisted script next to it still refuses", () => {
+  const h = fixture();
+  try {
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([]));
+    const exempt = commitBranch(h, ".github/scripts/verify-local.sh", "#!/usr/bin/env bash\necho verify\n");
+    h.git(["checkout", "-q", "main"]);
+    let v = scoreDiffCoverage({ root: h.dir, base: "main", head: exempt, lcovPath });
+    assert.equal(v.verdict, "pass", "the mirror's wiring is exempt by name, not refused by prefix");
+    assert.deepEqual(v.exemptShell, [".github/scripts/verify-local.sh"], "the exemption is visible in the verdict, never silent");
+    assert.match(v.detail, /is exempt wiring \(ADR-0061\)/);
+    const unlisted = commitBranch(h, ".github/scripts/sneak.sh", "#!/usr/bin/env bash\n:\n");
+    v = scoreDiffCoverage({ root: h.dir, base: "main", head: unlisted, lcovPath });
+    assert.equal(v.kind, "untraceable", "a new script in the same directory is not exempt — the list is enumerated, not a prefix");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#674 --scope-check answers before the night, with no capture at all: exit 0 for an exempt/`.mjs` diff, exit 1 naming the untraceable file", () => {
+  const h = fixture();
+  try {
+    const cli = join(SRC, "diffcov.mjs");
+    const run = (head) => spawnSync(process.execPath, [cli, "--scope-check", "--root", h.dir, "--base", "main", "--head", head], { encoding: "utf8" });
+    const clean = commitBranch(h, "mod.mjs", "export const x = 1;\n");
+    h.git(["checkout", "-q", "main"]);
+    let r = run(clean);
+    assert.equal(r.status, 0, "a .mjs-only diff passes the scope check without a capture: " + r.stderr);
+    assert.match(r.stderr, /scope check only/);
+    const wiring = commitBranch(h, ".github/scripts/verify-local.sh", "#!/usr/bin/env bash\n:\n");
+    r = run(wiring);
+    assert.equal(r.status, 0, "the exempt wiring path is not an untraceable refusal: " + r.stderr);
+    const bad = commitBranch(h, "scripts/run.sh", "#!/usr/bin/env bash\n:\n");
+    r = run(bad);
+    assert.equal(r.status, 1, "the scope check refuses the untraceable file before any night is spent");
+    assert.match(r.stderr, /refuse \(untraceable\)/);
+    assert.match(r.stderr, /scripts\/run\.sh/);
   } finally {
     h.cleanup();
   }

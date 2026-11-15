@@ -18,6 +18,20 @@ afksync_clear_stale_auto_merge() {
   return 0
 }
 
+afksync_scope_note() {
+  local branch="afk/staging" base out
+  git rev-parse -q --verify "refs/heads/${branch}" >/dev/null 2>&1 || return 0
+  command -v node >/dev/null 2>&1 || return 0
+  [[ -f "afk-run/src/diffcov.mjs" ]] || return 0
+  base="$(git merge-base main "${branch}" 2>/dev/null)" || return 0
+  [[ -n "$base" ]] || return 0
+  out="$(node afk-run/src/diffcov.mjs --scope-check --root . --base "$base" --head "${branch}" 2>&1 >/dev/null)" || true
+  [[ "$out" == *"untraceable"* ]] || return 0
+  printf '%s\n' "note: advisory scope check — the pending ${branch} strand touches shell no boundary capture can measure, so its landing will refuse (kind untraceable) and need a human merge (ADR-0061):" >&2
+  printf '%s\n' "$out" >&2
+  return 0
+}
+
 afksync_preflight() {
   local head lock
   head="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" \
@@ -36,6 +50,7 @@ afksync_preflight() {
     die "uncommitted changes in this clone — commit or stash them first: the end-of-run sync merge refuses a dirty clone, and its real error is swallowed upstream (the #158 crash)."
   fi
   afksync_clear_stale_auto_merge
+  afksync_scope_note
   return 0
 }
 

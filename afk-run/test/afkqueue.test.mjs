@@ -25,7 +25,7 @@ import {
   selectLandingCandidate,
   stagingStranded,
 } from "../src/afkqueue.mjs";
-import { deepGateRequired, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from "../src/afksync.mjs";
+import { coverageVerdictRefusal, deepGateRequired, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const BRANCH = STAGING_BRANCH;
@@ -600,6 +600,22 @@ test("#525 the merge-blocked label vocabulary is unchanged for the existing kind
   assert.equal(mergeBlockedLabel("hook"), "ready-for-agent");
   assert.equal(mergeBlockedLabel("merge"), "ready-for-human");
   assert.equal(mergeBlockedLabel("unknown"), "ready-for-human");
+});
+
+test("#674 an untraceable landing routes to a human, not a repair session — the night's waste becomes a one-command morning", () => {
+  assert.equal(mergeBlockedLabel("untraceable"), "ready-for-human", "no repair session can clear a missing tracer, so the label is the human's");
+  assert.equal(mergeBlockedLabel("coverage"), "ready-for-agent", "a coverage refusal stays the agent's: a test can execute the line");
+  const ref = coverageVerdictRefusal({
+    verdict: { kind: "untraceable", detail: "untraceable: .github/scripts/verify-local.sh", shellFiles: [".github/scripts/verify-local.sh"], unmeasuredFiles: [], repair: "a human lands it" },
+    tail: "t",
+  });
+  assert.equal(ref.kind, "untraceable", "the scorer's kind survives the afksync wrapper — the label is decided from it");
+  assert.match(ref.detail, /refuse \(untraceable\)/);
+  const unmeasured = coverageVerdictRefusal({
+    verdict: { kind: "unmeasured", detail: "unmeasured: x.mjs", shellFiles: [], unmeasuredFiles: ["x.mjs"], repair: "r" },
+    tail: "t",
+  });
+  assert.equal(unmeasured.kind, "coverage", "unmeasured .mjs is still the agent's to fix");
 });
 
 test("#525 the generated ticket prompt carries the boundary's shape-gate command and the verdict-line duty", () => {

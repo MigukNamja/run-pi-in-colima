@@ -72,6 +72,8 @@ export function mergeBlockedLabel(kind) {
     case "container":
     case "coverage":
       return "ready-for-agent";
+    case "untraceable":
+      return "ready-for-human";
     default:
       return "ready-for-human";
   }
@@ -1005,10 +1007,11 @@ function coverageBasisRefusal({ why, tree, lcovPath }) {
   };
 }
 
-function coverageVerdictRefusal({ verdict, tail }) {
+export function coverageVerdictRefusal({ verdict, tail }) {
   const count = verdict.kind === "coverage" ? (verdict.lines?.length ?? 0) : (verdict.unmeasuredFiles?.length ?? 0) + (verdict.shellFiles?.length ?? 0);
+  const kind = verdict.kind === "untraceable" ? "untraceable" : "coverage";
   return {
-    kind: "coverage",
+    kind,
     repair: verdict.repair,
     mergeErr: tail,
     detail: `diffcov verdict: refuse (${verdict.kind}) — ${verdict.detail} (${count} named location${count === 1 ? "" : "s"})`,
