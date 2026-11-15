@@ -97,6 +97,30 @@ test("dumps written inside the rung attribute to the tree through the alias pref
   }
 });
 
+test("a near-copy one newline longer contributes no line past the tracked file", () => {
+  const { root, v8 } = fixtureTree();
+  const copyDir = mkdtempSync(join(tmpdir(), "v8copy-"));
+  const tracked = readFileSync(join(root, "herdr", "src", "tiny.mjs"), "utf8");
+  writeFileSync(join(copyDir, "tiny.mjs"), `${tracked}\n`);
+  const out = join(root, "coverage", "out");
+  mkdirSync(out, { recursive: true });
+  writeFileSync(
+    join(v8, "dump.json"),
+    JSON.stringify({ result: [{ url: `file://${join(copyDir, "tiny.mjs")}`, functions: [{ functionName: "", ranges: [{ startOffset: 0, endOffset: tracked.length + 1, count: 1 }], isBlockCoverage: false }] }] }),
+  );
+  const r = spawnSync(process.execPath, [join(ROOT, "test", "lib", "v8tolcov.mjs"), "--v8", v8, "--out", out, "--root", root], { encoding: "utf8", cwd: ROOT });
+  try {
+    assert.equal(r.status, 0, `converter failed: ${r.stderr}`);
+    const lcov = readFileSync(join(out, "js-lcov.info"), "utf8");
+    assert.match(lcov, /SF:herdr\/src\/tiny\.mjs/, "the near-copy attributes to its tracked twin by basename");
+    assert.match(lcov, /DA:3,1/, "the tracked file's own last line stays measured");
+    assert.doesNotMatch(lcov, /DA:4,/, "no line past the tracked file may be recorded — a copy's extra newline is not a line of this tree (it is what #663's key-verify refused)");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(copyDir, { recursive: true, force: true });
+  }
+});
+
 test("a capture under the floor refuses at the converter and records nothing", () => {
   const { root, v8 } = fixtureTree();
   const out = join(root, "coverage", "out");
