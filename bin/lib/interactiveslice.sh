@@ -134,6 +134,19 @@ render_broker_modules() {
   done
 }
 
+render_ladder_modules() {
+  local HERDR_LADDER_MODULE
+  local -a HERDR_LADDER_MODULES=(
+    herdr-ladder-channel.mjs
+    herdr-ladder-tier.mjs
+    herdr-ladder-wire.mjs
+  )
+  for HERDR_LADDER_MODULE in "${HERDR_LADDER_MODULES[@]}"; do
+    render_template ".sandcastle/$HERDR_LADDER_MODULE" "$SCRIPT_DIR/../herdr/src/$HERDR_LADDER_MODULE" \
+      || return 1
+  done
+}
+
 phase_interactive_scaffold() {
 interactiveslice_install_loose
 provision_herdr_fork
@@ -233,6 +246,8 @@ render_template .sandcastle/herdr-working.mjs "$SCRIPT_DIR/../herdr/src/herdr-wo
   || die "template render failed: .sandcastle/herdr-working.mjs (herdr/src/herdr-working.mjs missing or corrupt?)"
 render_broker_modules \
   || die "template render failed: the herdr broker package (one of herdr/src/herdr-broker*.mjs is missing or corrupt?)"
+render_ladder_modules \
+  || die "template render failed: the herdr ladder package (one of herdr/src/herdr-ladder-*.mjs is missing or corrupt?)"
 render_template .sandcastle/herdr-ladder.mjs "$SCRIPT_DIR/../herdr/src/herdr-ladder.mjs" \
   || die "template render failed: .sandcastle/herdr-ladder.mjs (herdr/src/herdr-ladder.mjs missing or corrupt?)"
 TUI_GUARD_DELETES="$(for GK in $PK_REQUIRED_LIST GH_TOKEN TAILSCALE_AUTHKEY; do printf 'delete process.env.%s;\n' "$GK"; done)"

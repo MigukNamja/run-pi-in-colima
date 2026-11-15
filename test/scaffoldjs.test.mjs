@@ -58,6 +58,7 @@ const BROKER_MODULES = [
 
 const PAYLOADS = [
   ...BROKER_MODULES.map((name) => ({ path: `herdr/src/${name}`, out: name, ext: "mjs", values: [] })),
+  ...["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-wire.mjs"].map((name) => ({ path: `herdr/src/${name}`, out: name, ext: "mjs", values: [] })),
   { path: "herdr/src/herdr-ladder.mjs", out: "herdr-ladder.mjs", ext: "mjs", values: [] },
   { path: "herdr/src/herdr-working.mjs", out: "herdr-working.mjs", ext: "mjs", values: [] },
   {

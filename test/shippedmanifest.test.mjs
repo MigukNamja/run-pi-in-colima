@@ -52,7 +52,8 @@ const BROKER_MODULES = [
   "herdr-broker-watchdog.mjs",
   "herdr-broker-wire.mjs",
 ];
-const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "vmguard.mjs"];
+const LADDER_MODULES = ["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-wire.mjs"];
+const RENDERED = [...BROKER_MODULES, ...LADDER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "vmguard.mjs"];
 
 const PL_SIBLINGS = ["shared", "derive", "store", "config", "validate", "docker", "postmortem", "lifecycle", "migrate", "bootstrap", "smoke", "cli"].map((s) => `proxylifecycle-${s}.mjs`);
 const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", ...PL_SIBLINGS, "forwards.mjs", "vmguard.mjs", "diffcov.mjs"];
@@ -143,6 +144,7 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
       [
         ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(14).fill("credential-proxy"), "vmguard", "afk-run"][i]}`),
         ...BROKER_MODULES.map((m) => `${m} herdr`),
+        ...LADDER_MODULES.map((m) => `${m} herdr`),
         "herdr-ladder.mjs herdr",
         "herdr-working.mjs herdr",
         "pipatch.mjs tui-run",

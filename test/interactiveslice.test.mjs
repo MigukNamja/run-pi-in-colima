@@ -57,6 +57,9 @@ const HERDR_SRC_NAMES = [
   "herdr-broker-upstream.mjs",
   "herdr-broker-watchdog.mjs",
   "herdr-broker-wire.mjs",
+  "herdr-ladder-channel.mjs",
+  "herdr-ladder-tier.mjs",
+  "herdr-ladder-wire.mjs",
   "herdr-ladder.mjs",
 ];
 const TUI_RUN_SRC = resolve(ROOT, "tui-run", "src");

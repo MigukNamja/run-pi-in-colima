@@ -191,6 +191,7 @@ const BROKER_SPLIT = [
   "herdr-broker-watchdog.mjs",
   "herdr-broker-wire.mjs",
 ];
+const LADDER_SPLIT = ["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "herdr-ladder-wire.mjs"];
 
 const ADVISOR_MODULES = ["commands.ts", "context.ts", "index.ts", "model.ts", "outcomes.ts", "session.ts"];
 
@@ -238,7 +239,13 @@ const JS_MAP = {
       { mode: "direct", owner: "herdr/test/herdrbroker", via: "herdr-broker.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr-broker.mjs directly, so a sibling rename fails the suite's own import; the runner's coverage report keys the execution at herdr/src (#590) and shippedmanifest pins the shipped set" },
     ]),
   ),
-  "herdr/src/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table" },
+  "herdr/src/herdr-ladder.mjs": { mode: "direct", owner: "herdr/test/herdrladder", note: "imports the ladder in-process; callerhandles re-pins the handle table; #662's cleave keeps the export surface on the entry and the suite pins the entry + siblings byte-identical to their .sandcastle twins" },
+  ...Object.fromEntries(
+    LADDER_SPLIT.map((m) => [
+      `herdr/src/${m}`,
+      { mode: "direct", owner: "herdr/test/herdrladder", via: "herdr-ladder.mjs", note: "reached through the entry's relative imports — the suite imports herdr/src/herdr-ladder.mjs directly, so a sibling rename fails the suite's own import; templategolden freezes the rendered bytes and shippedmanifest pins the shipped set" },
+    ]),
+  ),
   "herdr/src/herdr-working.mjs": { mode: "direct", owner: "herdr/test/herdrworking", note: "imported in-process (#590); the M12 child-process fixture still executes a byte-identical tmpdir copy — the module must resolve its own dir — which v8tolcov attributes back by content hash or unique basename (#476)" },
   "tui-run/src/pipatch.mjs": { mode: "direct", owner: "tui-run/test/pipatch", note: "spawns node on the source per case, exercises the exported verify/VERIFY_CHECKS in-process (the assertion path #487 added), and byte-pins the rendered twin — all three sides visible (#476)" },
   "tui-run/src/tui.mts.tpl": { mode: "direct", owner: "templategolden", note: "golden byte-compares the rendered output; herdrbroker and herdrrestore carry the twin-side pins" },
@@ -272,7 +279,13 @@ const JS_MAP = {
       { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of herdr/src/${m} (container-side execution; manifest pins the set)` },
     ]),
   ),
-  ".sandcastle/herdr-ladder.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr-ladder.mjs (container-side execution)" },
+  ".sandcastle/herdr-ladder.mjs": { mode: "indirect", owner: "herdr/test/herdrladder", note: "byte-identity twin of herdr/src/herdr-ladder.mjs — the ladder suite convicts any drift, and templategolden freezes the render" },
+  ...Object.fromEntries(
+    LADDER_SPLIT.map((m) => [
+      `.sandcastle/${m}`,
+      { mode: "indirect", owner: "shippedmanifest", note: `rendered twin of herdr/src/${m} (container-side execution; manifest pins the set)` },
+    ]),
+  ),
   ".sandcastle/herdr-working.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of herdr/src/herdr-working.mjs (container-side execution)" },
   ".sandcastle/pipatch.mjs": { mode: "indirect", owner: "tui-run/test/pipatch", note: "byte-identity render of tui-run/src/pipatch.mjs — the owner suite pins twin against source" },
   ".sandcastle/main.mts": { mode: "indirect", owner: "regenerationparity", note: "#270 guard: byte-identical to its regeneration by the stock CLI" },
