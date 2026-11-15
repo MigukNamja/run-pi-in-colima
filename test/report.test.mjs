@@ -176,6 +176,15 @@ test("#423 bin/report.sh is an executable entrypoint that refuses outside a work
   }
 });
 
+test("#666 the entry sources its reportlib topic modules from its own dir", () => {
+  const src = readFileSync(SCRIPT, "utf8");
+  assert.ok(src.includes('REPORTLIB_DIR="$(cd "${BASH_SOURCE[0]%/*}/lib/reportlib" && pwd)"'), "the module dir resolves beside the entry with pure bash (no external dirname — the PATH-stripped probes must still source)");
+  for (const m of ["markers", "repowise", "health", "coverage", "hostrender", "summary"]) {
+    assert.match(src, new RegExp(`source "\\$REPORTLIB_DIR/${m}\\.sh"`), `report.sh must source reportlib/${m}.sh`);
+  }
+  assert.ok(existsSync(join(ROOT, "bin", "lib", "reportlib")), "the reportlib module dir must exist beside the entry's lib path");
+});
+
 test("#423 one execution writes both reports and every artifact the summary names", () => {
   const f = fixture();
   try {

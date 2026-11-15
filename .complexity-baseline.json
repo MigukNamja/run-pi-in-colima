@@ -16,6 +16,7 @@
       "check": 5,
       "clean": 2,
       "common": 0,
+      "coverage": 2,
       "cron": 0,
       "die": 0,
       "dockerignore": 0,
@@ -23,8 +24,10 @@
       "errtrap": 0,
       "forward": 2,
       "gitleakspin": 0,
+      "health": 3,
       "herdrrelease": 0,
       "hook": 1,
+      "hostrender": 1,
       "humantmp": 0,
       "imagebuild": 1,
       "init-repo": 17,
@@ -34,6 +37,7 @@
       "launchd": 0,
       "launcherlib": 9,
       "launchers": 4,
+      "markers": 0,
       "migrate-proxy-stage1": 2,
       "modelindex": 0,
       "modelref": 1,
@@ -49,8 +53,9 @@
       "proxygate": 3,
       "refuse": 0,
       "render": 0,
-      "report": 0,
+      "report": 6,
       "reportstate": 1,
+      "repowise": 0,
       "resolve": 2,
       "seamcontract": 0,
       "secretgate": 0,
@@ -60,6 +65,7 @@
       "statsize": 0,
       "store": 2,
       "storebootstrap": 3,
+      "summary": 0,
       "translate": 0,
       "tsname": 0,
       "tui": 5,
@@ -111,6 +117,9 @@
       "common": {
         "loc_per_fn": 6
       },
+      "coverage": {
+        "loc_per_fn": 16
+      },
       "cron": {
         "loc_per_fn": 9
       },
@@ -132,11 +141,17 @@
       "gitleakspin": {
         "loc_per_fn": 12
       },
+      "health": {
+        "loc_per_fn": 15
+      },
       "herdrrelease": {
         "loc_per_fn": 12
       },
       "hook": {
         "loc_per_fn": 14
+      },
+      "hostrender": {
+        "loc_per_fn": 16
       },
       "humantmp": {
         "loc_per_fn": 9
@@ -164,6 +179,9 @@
       },
       "launchers": {
         "loc_per_fn": 40
+      },
+      "markers": {
+        "loc_per_fn": 5
       },
       "migrate-proxy-stage1": {
         "loc": 56
@@ -211,10 +229,13 @@
         "loc_per_fn": 16
       },
       "report": {
-        "loc_per_fn": 19
+        "loc_per_fn": 38
       },
       "reportstate": {
         "loc_per_fn": 12
+      },
+      "repowise": {
+        "loc_per_fn": 15
       },
       "resolve": {
         "loc_per_fn": 25
@@ -242,6 +263,9 @@
       },
       "storebootstrap": {
         "loc_per_fn": 14
+      },
+      "summary": {
+        "loc_per_fn": 18
       },
       "translate": {
         "loc_per_fn": 47
@@ -415,6 +439,14 @@
         "shipmanifest"
       ],
       [
+        "coverage",
+        "markers"
+      ],
+      [
+        "coverage",
+        "repowise"
+      ],
+      [
         "envcheck",
         "agreement"
       ],
@@ -447,8 +479,24 @@
         "value"
       ],
       [
+        "health",
+        "coverage"
+      ],
+      [
+        "health",
+        "markers"
+      ],
+      [
+        "health",
+        "repowise"
+      ],
+      [
         "hook",
         "common"
+      ],
+      [
+        "hostrender",
+        "markers"
       ],
       [
         "imagebuild",
@@ -765,6 +813,30 @@
       [
         "proxygate",
         "value"
+      ],
+      [
+        "report",
+        "coverage"
+      ],
+      [
+        "report",
+        "health"
+      ],
+      [
+        "report",
+        "hostrender"
+      ],
+      [
+        "report",
+        "markers"
+      ],
+      [
+        "report",
+        "repowise"
+      ],
+      [
+        "report",
+        "summary"
       ],
       [
         "reportstate",

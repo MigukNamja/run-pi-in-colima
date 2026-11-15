@@ -1,0 +1,50 @@
+usage: bin/report.sh [--trace] [--only health|tests]... [--out DIR] [-h|--help]
+
+One execution writes both of this repo's reports into .scratch/reports/<UTC stamp>/:
+
+  tests    tests.log         the suite as TAP, under NODE_V8_COVERAGE (V8 follows
+                             spawned children); the bash line tracer runs only
+                             with --trace
+           coverage/         js-lcov.info + js-coverage-summary.txt are the measured
+                             .mjs lines; --trace adds coverage/summary.txt (the bash
+                             line-coverage table) and bashcov-lcov.info (the same
+                             lines as lcov, ingested beside js-lcov.info)
+  health   code-health.md    repowise scores recomputed over the working tree
+                             (health --recompute --format json), rendered by the
+                             scoping layer: the whole-tree headline plus authored,
+                             vendored (vito/front-end/) and rendered-mirror scopes;
+                             repowise init (no editor setup) runs first when
+                             .repowise/config.yaml is absent, then every capture
+                             found is ingested; a refused ingest re-inits the
+                             index once and retries before the basis falls back
+                             to estimated
+           health-gate.md    this change's findings against REPORT_BASE
+           complexity.txt    npm run complexity (the A1-A4 graph baseline)
+
+--trace adds the bash line tracer (and coverage/summary.txt, the bash table);
+the default gives that table up and takes about one suite-length instead of
+the traced run's minutes. --trace with --only health is accepted and does
+nothing: no tests run, so there is nothing to trace.
+
+Without an ingested capture the health report's "no test found reaching it"
+column is pairing-based reach — a property of how the suites run modules —
+not a coverage measurement; the basis line in the summary and the code-health
+header says which one a reader is looking at.
+
+env:
+  REPORT_BASE      base ref for the health gate (default origin/main)
+  REPORT_OUT       output directory (default .scratch/reports/<UTC stamp>)
+  REPORT_STAMP     timestamp that names the default output directory
+  REPORT_NPM       the npm program the steps shell out to (default npm)
+  REPORT_BASHCOV   the line tracer (default test/lib/bashcov.sh; used only with --trace)
+  REPORT_V8TOLCOV  the V8-to-lcov converter (default test/lib/v8tolcov.mjs)
+  REPORT_HEALTHSCOPE
+                   the scoping renderer (default test/lib/healthscope.mjs)
+  REPORT_HEALTHPAIRS
+                   the rendered-pair deriver (default test/lib/healthpairs.sh)
+  REPORT_REPOWISE  the repowise program; a value that is not executable skips
+                   the health steps, PATH and the pinned venv are the fallback
+
+Exit 0 when every step that ran passed. A missing tool SKIPS loudly, naming
+its install line, rather than failing — the local CI mirror's rule.
+USAGE
