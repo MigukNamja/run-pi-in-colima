@@ -9,11 +9,10 @@ import {
   dropSignalHandlersAddedSince,
   installCancelHandlers,
   makeAbort,
-  parseSpawnArgs,
   requestAbort,
-  runSpawn,
   signalListenerSnapshot,
-} from "../spawn-one.mjs";
+} from "../src/spawn-cancel.mjs";
+import { parseSpawnArgs, runSpawn } from "../spawn-one.mjs";
 import { cancelIfLive, createRunRecord, readRunRecord, runRecordPath } from "../src/run-record.mjs";
 import { readEvents } from "../src/events.mjs";
 
