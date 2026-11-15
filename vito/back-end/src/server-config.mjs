@@ -1,0 +1,19 @@
+import { join, resolve } from "node:path";
+
+export function stewardConfig(options = {}) {
+  const repoRoot = options.repoRoot ?? resolve(import.meta.dirname, "..", "..", "..");
+  const fallback = (key, value) => options[key] ?? value;
+  return {
+    repoRoot,
+    runsDir: fallback("runsDir", join(repoRoot, "vito", "orchestrator", ".runs")),
+    spawnOnePath: fallback("spawnOnePath", join(repoRoot, "vito", "orchestrator", "spawn-one.mjs")),
+    modelsStorePath: fallback("modelsStorePath", join(repoRoot, ".sandcastle", "models.json")),
+    fixturesDir: fallback("fixturesDir", join(repoRoot, "vito", "front-end", "server", "fixtures")),
+    unmatchedLog: fallback("unmatchedLog", process.env.VITO_STEWARD_UNMATCHED_LOG ?? null),
+    host: fallback("host", "127.0.0.1"),
+    port: fallback("port", Number(process.env.VITO_STEWARD_PORT ?? 4400)),
+    ssePollMs: fallback("ssePollMs", 400),
+    sseHeartbeatMs: fallback("sseHeartbeatMs", 15000),
+    bodyLimitChars: fallback("bodyLimitChars", 64 * 1024),
+  };
+}
