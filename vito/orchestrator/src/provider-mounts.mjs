@@ -19,9 +19,6 @@ function resolveHostPath(hostPath) {
 
 function resolveSandboxPath(sandboxPath, sandboxHomedir) {
   const hasTilde = sandboxPath === "~" || sandboxPath.startsWith("~/") || sandboxPath.startsWith("~\\");
-  if (hasTilde && sandboxHomedir === undefined) {
-    throw new Error(`sandboxPath "${sandboxPath}" contains a tilde but the provider has no sandboxHomedir set`);
-  }
   const expanded = hasTilde ? expandTilde(sandboxPath, sandboxHomedir) : sandboxPath;
   return isAbsolute(expanded) ? expanded : resolve(SANDBOX_REPO_DIR, expanded);
 }

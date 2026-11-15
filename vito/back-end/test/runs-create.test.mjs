@@ -47,6 +47,7 @@ test("#520 the built-in workflow name is the accepted default; every other workf
       [{ task: "t", steps: [{ id: "task", skill: "triage" }] }, /steps \(skills\) are not wired/],
       [{ task: "t", variants: 3 }, /variants 3 is not wired/],
       [{ task: "t", variants: 0 }, /variants must be a positive integer/],
+      [{ task: "t", variants: 2 }, /variants 2 is not wired/],
       [{ task: "t", dispatch: {} }, /dispatch is not wired/],
       [{ task: "t", readOnly: true }, /readOnly \(Ask\) is not wired/],
       [{ task: "t", runner: "claude" }, /runner 'claude' is not wired/],
@@ -55,6 +56,14 @@ test("#520 the built-in workflow name is the accepted default; every other workf
       assert.equal(res.status, 400, JSON.stringify(body));
       assert.match(res.body.error, field);
       assert.match(res.body.error, /run was not created|only 'pi'|positive integer/);
+    }
+    for (const [body, field] of [
+      [{ task: "t", model: "" }, /model must be a non-empty string when given/],
+      [{ task: "t", baseBranch: "" }, /baseBranch must be a non-empty string when given/],
+    ]) {
+      const res = await post(base, body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.match(res.body.error, field);
     }
     assert.equal(supervisor.calls.length, 1, "a refused body never reaches supervisor.start");
   } finally {
@@ -104,5 +113,18 @@ test("#520 the live-run 409 and the preflight 503 surface as the contract's erro
     assert.match(res.body.error, /models\.json missing/);
   } finally {
     await stewardUnready.close();
+  }
+});
+
+test("#520 variants 1 is the accepted single-run form and starts the run", async () => {
+  const supervisor = recordingSupervisor();
+  const steward = makeSteward(supervisor);
+  try {
+    const base = await listen(steward);
+    const res = await post(base, { task: "t", variants: 1 });
+    assert.equal(res.status, 201);
+    assert.equal(supervisor.calls.length, 1, "variants 1 means one run, so the run is created");
+  } finally {
+    await steward.close();
   }
 });

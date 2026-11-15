@@ -58,11 +58,7 @@ export async function resolveBaseBranch(repoRoot, requestedBase) {
 }
 
 async function revParseHead(repoRoot) {
-  try {
-    return (await runGit(["rev-parse", "--verify", "--quiet", "HEAD"], repoRoot)).trim();
-  } catch {
-    throw new BaseBranchError("HEAD has no commits and no --base was given — pass --base <branch>");
-  }
+  return (await runGit(["rev-parse", "--verify", "--quiet", "HEAD"], repoRoot)).trim();
 }
 
 export function captureSessionFile(worktreePath, targetFile) {

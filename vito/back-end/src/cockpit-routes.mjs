@@ -95,7 +95,7 @@ export function createCockpit(options = {}) {
   };
 }
 
-function routeReply(req, res, url, ctx, route, hit) {
+export function routeReply(req, res, url, ctx, route, hit) {
   if (route.kind === "live-health") return replyJson(res, 200, liveHealth(ctx));
   if (route.kind === "live-config") return replyJson(res, 200, liveConfig());
   if (route.kind === "live-providers") return replyJson(res, 200, liveProviderStatus(ctx));

@@ -24,12 +24,7 @@ function stageAttachment(entry, stagingDir, state) {
   if (shapeError) return shapeError;
   state.totalBase64 += entry.data.length;
   const name = attachmentStagingName(entry, state);
-  let bytes;
-  try {
-    bytes = Buffer.from(entry.data, "base64");
-  } catch {
-    return "each attachment's data must be base64";
-  }
+  const bytes = Buffer.from(entry.data, "base64");
   const file = join(stagingDir, name);
   writeFileSync(file, bytes);
   state.paths.push(file);
