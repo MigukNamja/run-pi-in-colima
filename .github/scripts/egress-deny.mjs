@@ -78,19 +78,14 @@ function imageProbeErr(deps, image) {
 }
 
 function pickImage(deps) {
-  for (const image of [AFK_IMAGE, INT_IMAGE]) {
-    if (imageProbeErr(deps, image) === null) return image;
-  }
-  return null;
+  return [AFK_IMAGE, INT_IMAGE].find((image) => imageProbeErr(deps, image) === null) ?? null;
 }
 
 function containerPlatform(deps) {
   const r = boundedSpawnSync(deps, ["docker", "version", "--format", "{{.Server.Arch}}"]);
   if (r.status !== 0) return null;
   const arch = String(r.stdout).trim();
-  if (arch === "arm64" || arch === "aarch64") return "linux-arm64";
-  if (arch === "amd64" || arch === "x86_64") return "linux-x64";
-  return null;
+  return arch === "arm64" || arch === "aarch64" ? "linux-arm64" : arch === "amd64" || arch === "x86_64" ? "linux-x64" : null;
 }
 
 export function servedShadows(root, readManifest) {
@@ -290,6 +285,10 @@ export const FORWARDED_ENV = [
     key: "ESBUILD_BINARY_PATH",
     because: "rewritten to the container platform's sibling and forwarded only when that sibling exists in the mounted tree, dropped otherwise",
     rewrite: (value, plan) => containerBinaryPath(value, plan.containerPlatform),
+  },
+  {
+    key: "NODE_V8_COVERAGE",
+    because: "the whole-tree gate's capture runs the suite with a workdir-relative dump path; the container workdir is the mounted tree, so the dumps land in it for the host-side converter",
   },
 ];
 

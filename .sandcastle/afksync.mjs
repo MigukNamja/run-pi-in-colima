@@ -136,7 +136,7 @@ export function defaultSuiteGate(env = process.env) {
     installArgv: ["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
-    convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage"],
+    convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40"],
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 600,
   };
 }
@@ -900,8 +900,9 @@ export function pruneCoverageCapturesBestEffort(dir, keepTree) {
 
 /**
  * The capture half of the whole-tree gate (#654): re-runs the suite in the
- * same throwaway worktree under NODE_V8_COVERAGE — via suite-guard, which
- * drives the nine suite globs' node --test children — then converts the V8
+ * same throwaway worktree under a workdir-relative NODE_V8_COVERAGE (the
+ * value crosses the egress rung's env allowlist unchanged) — via suite-guard,
+ * which drives the nine suite globs' node --test children — then converts the V8
  * dumps to lcov with test/lib/v8tolcov.mjs (whose twin remap already
  * attributes .sandcastle/ twins to their source twins), and records both
  * keyed by the judged tree for the coverage gate to score against. Runs only
@@ -963,9 +964,8 @@ async function runCapturePhases({ wt, gate, logPath, deny, env }) {
 }
 
 async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
-  const v8Dir = join(wt, "coverage", "v8");
   const suiteEnvCapture = suiteEnv({ verifyLog: null });
-  suiteEnvCapture.NODE_V8_COVERAGE = v8Dir;
+  suiteEnvCapture.NODE_V8_COVERAGE = "coverage/v8";
   const { refusal, cap } = await runCapturePhases({ wt, gate, logPath, deny, env: suiteEnvCapture });
   if (refusal) return refusal;
   const produced = join(wt, "coverage", "js-lcov.info");

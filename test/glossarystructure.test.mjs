@@ -12,11 +12,7 @@ const TERM = /^\*\*(.+?)\*\* — /;
 const ANCHOR = /^<a name="([^"]+)"><\/a>$/;
 const NINTH_SECTION = "Repo process and governance";
 
-const ci = (a, b) => {
-  const x = a.toLowerCase();
-  const y = b.toLowerCase();
-  return x < y ? -1 : x > y ? 1 : 0;
-};
+const ci = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0);
 
 const slugify = (lead) => lead.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -84,6 +80,7 @@ const FROZEN_TERMS = [
   "context-scoped ADR",
   "copied provider set",
   "coverage basis",
+  "coverage capture (boundary, #654)",
   "credential proxy (network-boundary credential injection)",
   "credential-proxy store (stage 1)",
   "declared scope (#676)",

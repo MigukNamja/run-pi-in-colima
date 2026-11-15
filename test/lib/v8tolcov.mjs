@@ -4,10 +4,7 @@ import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-function usage() {
-  process.stderr.write("usage: node v8tolcov.mjs --v8 DIR --out DIR [--root DIR]\n");
-  process.exit(2);
-}
+const DUMP_ALIAS = "/home/agent/workspace";
 
 function argValue(args, flag) {
   const i = args.indexOf(flag);
@@ -15,10 +12,13 @@ function argValue(args, flag) {
   return args[i + 1];
 }
 
-const V8_DIR = argValue(process.argv.slice(2), "--v8");
-const OUT_DIR = argValue(process.argv.slice(2), "--out");
+const V8_DIR = argValue(process.argv.slice(2), "--v8"), OUT_DIR = argValue(process.argv.slice(2), "--out");
 const ROOT = resolve(argValue(process.argv.slice(2), "--root") || resolve(import.meta.dirname, "..", ".."));
-if (!V8_DIR || !OUT_DIR || !existsSync(V8_DIR)) usage();
+const MIN_FILES = Number.parseInt(argValue(process.argv.slice(2), "--min-files") ?? "0", 10);
+if (!V8_DIR || !OUT_DIR || !existsSync(V8_DIR) || !Number.isInteger(MIN_FILES) || MIN_FILES < 0) {
+  process.stderr.write("usage: node v8tolcov.mjs --v8 DIR --out DIR [--root DIR] [--min-files N]\n");
+  process.exit(2);
+}
 
 const MEASURED_EXT = ".mjs";
 const EXCLUDED_SEGMENTS = new Set(["node_modules", "test", "fixtures", "dist", "coverage"]);
@@ -55,9 +55,7 @@ function remapCandidates() {
 }
 
 const candidates = remapCandidates();
-const byHash = new Map();
-const byBasename = new Map();
-const basenameCollisions = new Set();
+const byHash = new Map(), byBasename = new Map(), basenameCollisions = new Set();
 candidates
   .map((p) => ({ p, rel: relative(ROOT, p).split(sep).join("/") }))
   .filter(({ rel }) => !excludedRel(rel))
@@ -93,6 +91,7 @@ function remapExternal(absPath) {
 }
 
 function remap(absPath) {
+  if (!absPath.startsWith(ROOT + sep) && absPath.startsWith(DUMP_ALIAS + sep)) absPath = join(ROOT, absPath.slice(DUMP_ALIAS.length));
   if (absPath.startsWith(ROOT + sep)) return remapTracked(absPath);
   return remapExternal(absPath);
 }
@@ -163,11 +162,7 @@ function lineHits(text, ranges) {
 
 function entryAbs(entry) {
   if (!entry.url || !entry.url.startsWith("file://")) return null;
-  try {
-    return fileURLToPath(entry.url);
-  } catch {
-    return null;
-  }
+  try { return fileURLToPath(entry.url); } catch { return null; }
 }
 
 function unattributed(abs) {
@@ -262,6 +257,11 @@ for (const rel of rels) {
   lcov += `TN:js\nSF:${rel}\n${da.join("\n")}\nLF:${lf}\nLH:${lh}\nend_of_record\n`;
 }
 lcov += `LF:${grandFound}\nLH:${grandHit}\nend_of_record\n`;
+
+if (rels.length < MIN_FILES) {
+  process.stderr.write(`degenerate capture: ${rels.length} measured file(s) < floor ${MIN_FILES} — the suite run cannot have been captured (the dump path never reached the suite); refusing, nothing recorded\n`);
+  process.exit(3);
+}
 
 writeFileSync(join(OUT_DIR, "js-lcov.info"), lcov);
 

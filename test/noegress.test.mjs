@@ -484,7 +484,7 @@ test("#615: the dropped line is one bounded line — beyond the named cap the re
 });
 
 test("#615: the forwarded set is named data — exactly the keys the rungs need, each with its one-line reason; no wrap, no dropped line", () => {
-  assert.deepEqual(FORWARDED_ENV.map((e) => e.key), ["NODE_OPTIONS", "VERIFY_LOG", "ESBUILD_BINARY_PATH"]);
+  assert.deepEqual(FORWARDED_ENV.map((e) => e.key), ["NODE_OPTIONS", "VERIFY_LOG", "ESBUILD_BINARY_PATH", "NODE_V8_COVERAGE"]);
   for (const entry of FORWARDED_ENV) {
     assert.match(entry.because, /\S/, `${entry.key} carries its reason as data, not as a comment`);
     assert.ok(!entry.because.includes("\n"), `${entry.key}'s reason is one line`);
