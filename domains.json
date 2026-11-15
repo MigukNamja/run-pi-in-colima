@@ -32,7 +32,7 @@
       "because": "the AFK slice ships service sources \u2014 a ship-manifest or service-source move must fail on any change"
     },
     {
-      "path": "test/contractcodes.test.mjs",
+      "path": "herdr/test/contractcodes.test.mjs",
       "because": "herdr's error-frame codes and afk-run's refusal kinds are derived into their published README contracts"
     },
     {
