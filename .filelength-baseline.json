@@ -1,7 +1,6 @@
 {
-  "total": 51959,
+  "total": 51378,
   ".githooks/pre-push": 169,
-  ".github/scripts/egress-deny.mjs": 584,
   ".github/scripts/reachability-gate.mjs": 243,
   ".github/scripts/verify-local.sh": 455,
   "afk-run/src/afklock.mjs": 233,
@@ -88,12 +87,12 @@
   "test/libcoveragemap.test.mjs": 465,
   "test/modelsfile.test.mjs": 154,
   "test/nodedeps.test.mjs": 497,
-  "test/noegress.test.mjs": 816,
+  "test/noegress.test.mjs": 817,
   "test/pimirror.test.mjs": 643,
   "test/portability.test.mjs": 240,
   "test/promptbudget.test.mjs": 219,
   "test/providerkeys.test.mjs": 683,
-  "test/pushgate.test.mjs": 480,
+  "test/pushgate.test.mjs": 481,
   "test/reachability.test.mjs": 330,
   "test/reconcilelisting.test.mjs": 319,
   "test/refusalshape.test.mjs": 288,
@@ -111,6 +110,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "test/verifylocal.test.mjs": 843,
+  "test/verifylocal.test.mjs": 844,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }

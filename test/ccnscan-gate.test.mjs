@@ -51,8 +51,8 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
     scan.functions.filter((f) => f.ccn > 10 || f.lines > 50).map((f) => [`${f.path}:${f.name}`, f]),
   );
   for (const fixed of [
-    ".github/scripts/domains.mjs:select",
-    ".github/scripts/egress-deny.mjs:denyPlan",
+    ".github/scripts/domainslib/select.mjs:select",
+    ".github/scripts/egresslib/denyplan.mjs:denyPlan",
     "afk-run/test/afkqueue-fakes.mjs:fakeGh",
     "afk-run/test/afkqueue-fakes.mjs:gh",
     "afk-run/test/afkqueue-runq.mjs:runQ",

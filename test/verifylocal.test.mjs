@@ -52,6 +52,7 @@ function withTempRepo(fn) {
   }
   cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
+  cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
   mkdirSync(join(dir, "test", "lib"), { recursive: true });
   cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");

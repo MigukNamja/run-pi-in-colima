@@ -551,7 +551,7 @@ test("#615: the forwarded set is named data — exactly the keys the rungs need,
 });
 
 test("#615: every wrapping driver announces what it dropped once — the exec path between the banner and the canary stop, the two suite drivers with the deny state", () => {
-  const src = readFileSync(".github/scripts/egress-deny.mjs", "utf8");
+  const src = readFileSync(".github/scripts/egresslib/exec.mjs", "utf8");
   const body = src.slice(src.indexOf("function execMain"), src.indexOf("function planMain"));
   const bannerAt = body.indexOf("bannerLine(plan)");
   const droppedAt = body.indexOf("droppedKeysLine(plan)");
@@ -783,7 +783,7 @@ test("#620: the exec start reaps only the stale — a live sibling's container s
 });
 
 test("#620: the exec CLI re-stamps a handed plan's container name with its own pid — the plan it was handed was built by another process", () => {
-  const src = readFileSync(".github/scripts/egress-deny.mjs", "utf8");
+  const src = readFileSync(".github/scripts/egresslib/exec.mjs", "utf8");
   const body = src.slice(src.indexOf("function execMain"), src.indexOf("function planMain"));
   const stampAt = body.indexOf("plan.containerName = freshContainerName()");
   const reapAt = body.indexOf("reaperOk(deps)");
@@ -797,7 +797,7 @@ test("#620: the exec CLI re-stamps a handed plan's container name with its own p
 });
 
 test("#614 the exec path runs the canary before wrapping the gate — a broken container refuses the whole-tree run with the cannot-run-here vocabulary", () => {
-  const src = readFileSync(".github/scripts/egress-deny.mjs", "utf8");
+  const src = readFileSync(".github/scripts/egresslib/exec.mjs", "utf8");
   const start = src.indexOf("function execMain");
   const end = src.indexOf("function planMain");
   assert.ok(start !== -1 && end > start, "execMain is where the pin looks");
@@ -811,6 +811,7 @@ test("#614 the exec path runs the canary before wrapping the gate — a broken c
   assert.ok(stopBody.indexOf("runCanary(plan") !== -1, "the stop helper runs the canary");
   assert.match(stopBody, /process\.exit\(3\)/, "a canary refusal exits cannot-run-here, not as a gate failure");
   assert.match(stopBody, /canaryCleanup\(plan, deps\)/, "a refused run still reaps its canary container");
-  const cleanupBody = src.slice(src.indexOf("function canaryCleanup"), src.indexOf("export function planJson"));
+  const cleanupSrc = readFileSync(".github/scripts/egresslib/canary.mjs", "utf8");
+  const cleanupBody = cleanupSrc.slice(cleanupSrc.indexOf("export function canaryCleanup"));
   assert.match(cleanupBody, /"docker", "rm", "-f"/, "the cleanup reaps the canary container by name");
 });
