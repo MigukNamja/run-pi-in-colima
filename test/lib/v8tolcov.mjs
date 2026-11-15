@@ -157,7 +157,8 @@ function lineHits(text, ranges) {
     .map((r) => ({ s: r.startOffset, e: r.endOffset, c: r.count }))
     .sort((a, b) => a.s - b.s || b.e - a.e);
   const { hit, found } = segmentHits(starts, valid);
-  return { hit, found, total: starts.length };
+  const total = text.length > 0 && text.endsWith("\n") ? starts.length - 1 : starts.length;
+  return { hit, found, total };
 }
 
 function entryAbs(entry) {
@@ -208,12 +209,8 @@ function sourceText(rel) {
 const texts = new Map([...new Set(pending.map((w) => w.rel))].map((rel) => [rel, sourceText(rel)]));
 
 function mergeHits(rec, hit, found, total) {
-  if (!rec.hit) {
-    rec.hit = hit;
-    rec.found = found;
-    rec.total = total;
-    return;
-  }
+  if (!rec.hit) { rec.hit = hit; rec.found = found; rec.total = total; return; }
+  rec.total = Math.min(rec.total, total);
   for (let l = 1; l <= total && l < hit.length; l++) {
     if (hit[l]) rec.hit[l] = true;
     if (found[l]) rec.found[l] = true;
@@ -243,7 +240,7 @@ for (const rel of rels) {
   const da = [];
   let lf = 0;
   let lh = 0;
-  for (let l = 1; l < rec.found.length; l++) {
+  for (let l = 1; l <= rec.total; l++) {
     if (!rec.found[l]) continue;
     lf++;
     const h = rec.hit[l] ? 1 : 0;

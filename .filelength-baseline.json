@@ -1,5 +1,5 @@
 {
-  "total": 53844,
+  "total": 53841,
   ".githooks/pre-push": 169,
   ".github/scripts/assertions-gate.mjs": 691,
   ".github/scripts/domains.mjs": 625,
@@ -87,7 +87,7 @@
   "test/lib/doctrace.mjs": 311,
   "test/lib/healthscope.mjs": 188,
   "test/lib/netguard.cjs": 189,
-  "test/lib/v8tolcov.mjs": 284,
+  "test/lib/v8tolcov.mjs": 281,
   "test/libcoveragemap.test.mjs": 464,
   "test/modelsfile.test.mjs": 154,
   "test/nodedeps.test.mjs": 497,
