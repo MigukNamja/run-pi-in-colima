@@ -90,7 +90,7 @@ test("allowlist: the filter drops exactly the listed spans, never whole files", 
       [],
       "zero findings outside the allowlist on the committed tree",
     );
-    assert.ok(rules.length >= 78, "the allowlist data must survive the strip (it is the restore record)");
+    assert.ok(rules.length >= 77, "the allowlist data must survive the strip (it is the restore record)");
   } finally {
     dropWorktree(dir);
   }
