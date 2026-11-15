@@ -2,7 +2,8 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { captureGaps, entryAbs, sourceText, unattributed } from "./capturedefect.mjs";
 
 const DUMP_ALIAS = "/home/agent/workspace";
 
@@ -161,16 +162,8 @@ function lineHits(text, ranges) {
   return { hit, found, total };
 }
 
-function entryAbs(entry) {
-  if (!entry.url || !entry.url.startsWith("file://")) return null;
-  try { return fileURLToPath(entry.url); } catch { return null; }
-}
-
-function unattributed(abs) {
-  const segs = abs.split(sep);
-  return !segs.some((s) => EXCLUDED_SEGMENTS.has(s)) && !abs.includes(`${sep}node_modules${sep}`);
-}
-
+const noSource = [];
+const zeroRows = [];
 let dropped = 0;
 
 function entryWork(payload) {
@@ -180,7 +173,7 @@ function entryWork(payload) {
     .map(({ abs, entry }) => {
       const mapped = remap(abs);
       if (mapped) return { rel: mapped.rel, ranges: entry.functions.flatMap((fn) => fn.ranges || []) };
-      if (unattributed(abs)) dropped++;
+      if (unattributed(abs, EXCLUDED_SEGMENTS)) dropped++;
       return null;
     })
     .filter(Boolean);
@@ -198,15 +191,7 @@ const payloads = readdirSync(V8_DIR)
   });
 const pending = payloads.filter(Boolean).flatMap(entryWork);
 
-function sourceText(rel) {
-  try {
-    return readFileSync(resolve(ROOT, rel), "utf8");
-  } catch {
-    return null;
-  }
-}
-
-const texts = new Map([...new Set(pending.map((w) => w.rel))].map((rel) => [rel, sourceText(rel)]));
+const texts = new Map([...new Set(pending.map((w) => w.rel))].map((rel) => [rel, sourceText(ROOT, rel)]));
 
 function mergeHits(rec, hit, found, total) {
   if (!rec.hit) { rec.hit = hit; rec.found = found; rec.total = total; return; }
@@ -221,6 +206,7 @@ const files = new Map();
 for (const { rel, ranges } of pending) {
   const text = texts.get(rel);
   if (text === null) {
+    noSource.push(rel);
     dropped++;
     continue;
   }
@@ -247,13 +233,15 @@ for (const rel of rels) {
     if (h) lh++;
     da.push(`DA:${l},${h}`);
   }
-  if (lf === 0) continue;
+  if (lf === 0) { zeroRows.push(rel); continue; }
   grandHit += lh;
   grandFound += lf;
   rows.push({ rel, lh, lf, pct: (100 * lh) / lf });
   lcov += `TN:js\nSF:${rel}\n${da.join("\n")}\nLF:${lf}\nLH:${lh}\nend_of_record\n`;
 }
 lcov += `LF:${grandFound}\nLH:${grandHit}\nend_of_record\n`;
+const defect = captureGaps({ root: ROOT, files, rows: rows.map((r) => r.rel), noSource, zeroRows, excluded: excludedRel, ext: MEASURED_EXT });
+if (defect) process.exit(defect);
 
 if (rels.length < MIN_FILES) {
   process.stderr.write(`degenerate capture: ${rels.length} measured file(s) < floor ${MIN_FILES} — the suite run cannot have been captured (the dump path never reached the suite); refusing, nothing recorded\n`);

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   coverageVerdictRefusal, mergeBlockedLabel, BRANCH, fixture,
-  fakeGh, fakeRun, runQ, redGate,
+  fakeGh, fakeRun, runQ, redGate, greenGate,
   redShapeGate,
 } from "./afkqueue-helpers.mjs";
 
@@ -100,4 +100,26 @@ test("#674 an untraceable landing routes to a human, not a repair session — th
     tail: "t",
   });
   assert.equal(unmeasured.kind, "coverage", "unmeasured .mjs is still the agent's to fix");
+});
+
+test("#696 a defective capture at startup is host-only: no session is spent on a hole no commit can fill", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#260: the stranded work");
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    let ran = false;
+    const { r, out } = await runQ(h, {
+      gh,
+      suiteGate: { ...greenGate, convertArgv: ["sh", "-c", "printf 'capture-defective: x\\n' >&2; exit 4"] },
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(ran, false, "a capture defect is not session-repairable — spending a session on it burns the night");
+    assert.match(out, /stop: sync refused \(capture\)/, out);
+  } finally {
+    h.cleanup();
+  }
 });

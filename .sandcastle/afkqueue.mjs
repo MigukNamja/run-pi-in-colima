@@ -964,7 +964,7 @@ function phasesPiece(night) {
 }
 
 export function hostOnlyRefusal(kind) {
-  return (kind ?? "unknown") === "capability";
+  return ["capability", "capture"].includes(kind ?? "unknown");
 }
 
 function loopState(startedAt) {

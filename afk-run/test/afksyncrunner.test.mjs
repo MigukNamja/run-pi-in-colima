@@ -573,6 +573,26 @@ test("#654 an lcov conversion that fails is a refusal — the capture never beco
   }
 });
 
+test("#696 a converter that refuses the record (exit 4) is a capture refusal, not a suite one — the hole is in the capture, not the code", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const mainBefore = h.rev("main");
+    const { r, stderr } = await runSync(h, {
+      suiteGate: { ...greenGate, convertArgv: ["sh", "-c", "printf 'capture-defective: x\\n' >&2; exit 4"] },
+    });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capture", "the refusal is classified capture, so the queue never spends a session repairing it");
+    assert.match(r.detail, /the lcov conversion refused the record as defective/);
+    assert.match(stderr, /defective rather than merely failed/);
+    assert.match(stderr, /a module that ran cannot be uncovered/);
+    assert.equal(existsSync(join(h.dir, ".sandcastle", "last-suite-pass.json")), false, "a defective capture records no pass");
+    assert.equal(h.rev("main"), mainBefore);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("#654 a capture that exits 0 but writes no lcov is a refusal, never a silent pass", async () => {
   const h = fixture();
   try {

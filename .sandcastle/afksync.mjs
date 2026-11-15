@@ -136,7 +136,7 @@ export function defaultSuiteGate(env = process.env) {
     installArgv: ["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
-    convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40"],
+    convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40", "--strict"],
     timeoutSecs: Number.isFinite(n) && n > 0 ? n : 600,
   };
 }
@@ -863,11 +863,12 @@ export function coverageCapturePaths(root, tree) {
   };
 }
 
-function coverageCaptureFailRefusal({ gate, phase, tail, why = null }) {
+function coverageCaptureFailRefusal({ gate, phase, tail, why = null, kind = "suite" }) {
   return {
-    kind: "suite",
+    kind,
     repair:
       `the whole-tree gate's coverage capture (${phase}) did not produce a usable basis for the #654 changed-line gate — ` +
+      (kind === "capture" ? `the converter refused the record itself (exit 4): the capture is defective rather than merely failed, because a module that ran cannot be uncovered. ` : "") +
       `a did-not-run outcome is a failure at a gate, never a skip (ADR-0047): no capture, no landing, so the whole-tree pass is not recorded and the next boundary re-runs both. ` +
       `The captured output is below. Raise AFK_TEST_TIMEOUT_SECS only if the run is legitimately slow, never to wave the gate.`,
     mergeErr: tail,
@@ -958,7 +959,9 @@ async function runCapturePhases({ wt, gate, logPath, deny, env }) {
   if (Array.isArray(gate.convertArgv) && gate.convertArgv.length > 0) {
     const conv = await runCaptureStep({ cwd: wt, argv: gate.convertArgv, gate, logPath });
     if (conv.r.status !== 0) {
-      return { refusal: coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: conv.tail, why: "the lcov conversion failed" }), cap };
+      const refused = conv.r.status === 4;
+      const why = refused ? "the lcov conversion refused the record as defective" : "the lcov conversion failed";
+      return { refusal: coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: conv.tail, why, kind: refused ? "capture" : "suite" }), cap };
     }
   }
   return { refusal: null, cap };
