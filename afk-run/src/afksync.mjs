@@ -914,7 +914,7 @@ async function runCaptureStep({ cwd, argv, gate, logPath, env = undefined }) {
   return runGateCommand({ cwd, argv, timeoutSecs: gate.timeoutSecs, logPath, env });
 }
 
-async function recordCapture({ root, keys, produced }) {
+async function recordCapture({ root, keys, produced, wt }) {
   const { dir, lcov, record } = coverageCapturePaths(root, keys.tree);
   mkdirSync(dir, { recursive: true });
   copyFileSync(produced, lcov);
@@ -927,6 +927,7 @@ async function recordCapture({ root, keys, produced }) {
         head: keys.head,
         testedAt: new Date().toISOString(),
         producedBy: "the whole-tree gate's V8 capture: node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE, converted by node test/lib/v8tolcov.mjs",
+        capturedIn: wt,
       },
       null,
       2,
@@ -973,7 +974,7 @@ async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
     return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: cap.tail, why: "the capture step exited 0 but wrote no coverage/js-lcov.info" });
   }
   try {
-    await recordCapture({ root, keys, produced });
+    await recordCapture({ root, keys, produced, wt });
   } catch (e) {
     return coverageCaptureFailRefusal({ gate, phase: "recording the capture", tail: cap.tail, why: e?.message ?? String(e) });
   }
@@ -1000,7 +1001,7 @@ function coverageBasisRefusal({ why, tree, lcovPath }) {
     kind: "coverage",
     repair:
       `${why} — the changed-line gate is measured-only (ADR-0060): with no basis for the judged tree it refuses, never passes. ` +
-      `If the whole-tree gate reused a recorded pass predating the capture step, remove .sandcastle/last-suite-pass.json and re-run the landing; otherwise re-run the boundary. ` +
+      `The reuse path produces the judged tree's capture itself (the #663 decoupling), so reaching this refusal means the gate declares no capture step or the produced basis was removed after the fact; re-run the landing and read the capture steps' output. ` +
       `Judged tree ${tree}; capture ${lcovPath}.`,
     mergeErr: null,
     detail: "coverage gate unmeasured",
@@ -1008,7 +1009,10 @@ function coverageBasisRefusal({ why, tree, lcovPath }) {
 }
 
 export function coverageVerdictRefusal({ verdict, tail }) {
-  const count = verdict.kind === "coverage" ? (verdict.lines?.length ?? 0) : (verdict.unmeasuredFiles?.length ?? 0) + (verdict.shellFiles?.length ?? 0);
+  const count =
+    verdict.kind === "coverage"
+      ? verdict.lines?.length ?? 0
+      : (verdict.unmeasuredFiles?.length ?? 0) + (verdict.shellFiles?.length ?? 0) + (verdict.foreignPaths?.length ?? 0) + (verdict.foreignContent?.length ?? 0);
   const kind = verdict.kind === "untraceable" ? "untraceable" : "coverage";
   return {
     kind,
@@ -1046,24 +1050,31 @@ function coverageCliPath() {
  * diffcov.mjs, measured-only (a missing or stale capture refuses, never
  * passes) and fail-closed (a scorer that cannot run refuses too).
  */
+/**
+ * The judged tree's capture-record state (#663): fresh only when the record
+ * names exactly this tree and its lcov sits beside it — the same test the
+ * coverage gate applies before scoring, so the reuse path can check the basis
+ * with one predicate and never hand the gate a capture it would refuse.
+ */
+function captureRecordState({ root, tree }) {
+  const { lcov, record } = coverageCapturePaths(root, tree);
+  const rec = tryReadJsonFile(record);
+  if (!rec || rec.tree !== tree) {
+    return { fresh: false, why: existsSync(record) ? "the capture record names a different tree (a stale capture)" : "no capture record exists for the judged tree" };
+  }
+  if (!existsSync(lcov)) return { fresh: false, why: "the capture record exists but its lcov is missing" };
+  return { fresh: true, why: null };
+}
+
 function coverageBasisRefusalFor({ root, tree, gateKeys }) {
   const base = (gateKeys?.head || revOf(root, "HEAD") || "").trim();
   if (!base) {
     return coverageBasisRefusal({ why: "the base to diff the landing against does not resolve", tree, lcovPath: "n/a" });
   }
-  const { lcov, record } = coverageCapturePaths(root, tree);
-  let rec = null;
-  try {
-    rec = JSON.parse(readFileSync(record, "utf8"));
-  } catch {
-    rec = null;
-  }
-  if (!rec || rec.tree !== tree || !existsSync(lcov)) {
-    return coverageBasisRefusal({
-      why: existsSync(record) ? "the capture record names a different tree (a stale capture)" : "no capture record exists for the judged tree",
-      tree,
-      lcovPath: lcov,
-    });
+  const { lcov } = coverageCapturePaths(root, tree);
+  const state = captureRecordState({ root, tree });
+  if (!state.fresh) {
+    return coverageBasisRefusal({ why: state.why, tree, lcovPath: lcov });
   }
   return { base, lcov };
 }
@@ -1360,7 +1371,7 @@ export const LANDING_GATES = [
     id: "coverage",
     option: "coverageGate",
     phase: "publish",
-    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured (ADR-0060's scope decision)",
+    judges: "the landing's own changed lines — git diff -U0 --no-renames of the same publishable tree the whole-tree gate just tested against the base the publish diffs (the host branch's tip; the frozen main tip on the rebase path) — against #640's rule: every added candidate line must carry a DA count >= 1 in the capture, where a candidate line is an added line that is neither blank nor brace-only, and the judged set is `\".mjs\" only` — tracked .mjs outside test/, node_modules/, fixtures/, dist/ and coverage/ segments and outside vito/front-end/, with a .sandcastle/ twin remapped to its source twin (the same set test/lib/v8tolcov.mjs emits); the capture is first key-verified against the judged tree itself (#663, ADR-0065) — every SF path must resolve inside the judged tree and every judged file's measured span must fit the tree's own file, so a record grown over a different tree or worktree refuses unmeasured, never scored; hand-written shell outside bin/ has no measured basis at the boundary and refuses unmeasured (ADR-0060's scope decision)",
     executor: "node afk-run/src/diffcov.mjs --root <repo> --base <base> --head <tree> --lcov <capture> --json <verdict>, scored against .sandcastle/logs/coverage-capture/<tree>.info — the js-lcov.info the whole-tree gate's capture (node .github/scripts/suite-guard.mjs over the nine suite globs under NODE_V8_COVERAGE in the same throwaway worktree, converted by node test/lib/v8tolcov.mjs) wrote for exactly this tree; a missing or stale capture refuses, never passes (measured-only, ADR-0047)",
     boundSecs: 30,
     refusalKind: "coverage",
@@ -1478,13 +1489,57 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
   return { refusal: null };
 }
 
+/**
+ * The reuse-path capture top-up (#663, ADR-0065): a fresh recorded pass may
+ * skip the suite's verify run, never the capture — when the judged tree's own
+ * capture record is missing, stale, or foreign, the reuse runs the capture
+ * steps (dependency install, then the suite re-run under NODE_V8_COVERAGE,
+ * then the lcov conversion) in a throwaway worktree of its own, so the
+ * coverage gate always scores this tree's own basis. A capture that fails
+ * refuses (kind "suite") — never a pass, never a silent skip. A gate that
+ * declares no capture step has nothing to top up: the capture-less reuse
+ * stands and the coverage gate refuses it measured-only.
+ */
+async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit = null }) {
+  if (!Array.isArray(gate.captureArgv) || gate.captureArgv.length === 0) return null;
+  const state = captureRecordState({ root, tree });
+  if (state.fresh) return null;
+  out.write(
+    `==> The AFK run's sync reuses the recorded whole-tree pass for ${branch} but must produce the judged tree's coverage capture first — ` +
+      `${state.why}, so the capture steps (dependency install, the suite re-run under NODE_V8_COVERAGE, the lcov conversion) run in a throwaway worktree, ` +
+      `up to ${gate.timeoutSecs}s per step; the verify run is not re-run — the recorded pass stands (the #663 reuse-path decoupling).\n`,
+  );
+  mkdirSync(join(root, "tmp"), { recursive: true });
+  const { wt, logPath } = gateTempPaths(root, "afk-recapture");
+  try {
+    const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the reuse path's capture" });
+    if (added.refusal) return added.refusal;
+    const installed = await installMergedDeps({ wt, gate, logPath });
+    if (installed) return keepGateLog({ root, wt, logPath, refusal: installed });
+    const deny = readEgressDenyPlan(wt);
+    if (!deny.absent) {
+      const probe = egressProbeRefusal({ deny, logPath });
+      if (probe) return keepGateLog({ root, wt, logPath, refusal: probe });
+    }
+    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny });
+    if (capture) return keepGateLog({ root, wt, logPath, refusal: capture });
+    return null;
+  } finally {
+    removeGateWorktree({ root, wt, logPath });
+  }
+}
+
 async function gateWholeTree({ root, tree, branch, hostBranch, gate, out, commit = null, gateKeys = null, treeKeyed = false, rebase = false }) {
   const misconfig = suiteGateMisconfigRefusal(gate);
   if (misconfig) return misconfig;
   const bash = suiteBashRefusal(gate);
   if (bash) return bash;
   const keys = gateKeysFor({ root, tree, branch, gateKeys });
-  if (suiteFreshPass({ root, keys, branch, out, treeKeyed })) return null;
+  if (suiteFreshPass({ root, keys, branch, out, treeKeyed })) {
+    const refusal = await reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit });
+    if (refusal) return refusal;
+    return null;
+  }
   mkdirSync(join(root, "tmp"), { recursive: true });
   const { wt, logPath, verifyLog, wtBase } = gateTempPaths(root, "afk-reconcile");
   try {
@@ -1510,6 +1565,8 @@ export async function runCandidateHostGate({ root, tree, tip, head, gate, out, c
   if (pre.refusal) return { refusal: pre.refusal };
   if (pre.reused) {
     out.write(suiteReuseLine({ branch: "afk/staging", pass: readSuitePass(root) }));
+    const refusal = await reuseCaptureTopUp({ root, tree, branch: "afk/staging", hostBranch: "main", gate, keys: { tip, head, tree }, out, commit });
+    if (refusal) return { refusal };
     return { reused: true };
   }
   mkdirSync(join(root, "tmp"), { recursive: true });

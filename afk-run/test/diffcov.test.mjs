@@ -380,3 +380,57 @@ test("#654 the lcov parser keeps the last DA count per line and drops records wi
   const empty = parseLcovDA("TN:js\nSF:b.mjs\nLF:0\nLH:0\nend_of_record\n");
   assert.equal(empty.size, 0, "an SF block with no DA rows yields no entry — no measured basis");
 });
+
+test("#663 a capture whose SF set does not resolve within the judged tree refuses unmeasured with a foreign-basis detail, never scored", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod5.mjs", "export const c = 3;\n");
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["mod5.mjs", [[1, 1]]], ["elsewhere/ghost.mjs", [[1, 1], [2, 1]]]]));
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "unmeasured");
+    assert.deepEqual(v.foreignPaths, ["elsewhere/ghost.mjs"], "the SF path the judged tree does not carry is named");
+    assert.deepEqual(v.unmeasuredFiles, []);
+    assert.match(v.detail, /foreign capture basis/);
+    assert.match(v.repair, /not the judged tree's own/);
+    assert.match(v.repair, /throwaway worktree with a scratch key, never at the host-tree root/, "the repair carries the #663 session guidance");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#663 a capture whose measured span exceeds the judged tree's own file refuses — the record measured different content", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod6.mjs", "export const d = 4;\n");
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["mod6.mjs", [[1, 1], [2, 1], [3, 1]]]]));
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "refuse");
+    assert.equal(v.kind, "unmeasured");
+    assert.deepEqual(v.foreignPaths, [], "the path exists in the tree — only the span is foreign");
+    assert.deepEqual(v.foreignContent, ["mod6.mjs (measured to line 3, the judged tree's file has 1)"]);
+    assert.match(v.detail, /foreign capture basis/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#663 a capture whose span fits the judged tree's file still scores — the key-verify never refuses a healthy record", () => {
+  const h = fixture();
+  try {
+    const tree = commitBranch(h, "mod7.mjs", "export const e = 5;\nexport const f = 6;\n");
+    h.git(["checkout", "-q", "main"]);
+    const lcovPath = join(h.dir, "capture.info");
+    writeFileSync(lcovPath, lcov([["mod7.mjs", [[1, 1], [2, 2]]]]));
+    const v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree, lcovPath });
+    assert.equal(v.verdict, "pass", JSON.stringify(v));
+    assert.equal(v.unmeasuredFiles.length, 0);
+    assert.equal(v.lines.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});

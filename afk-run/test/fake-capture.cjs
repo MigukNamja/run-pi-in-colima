@@ -13,6 +13,7 @@ const walk = (d) => {
       walk(f);
     } else if (e.name.endsWith(".mjs")) {
       const lines = fs.readFileSync(f, "utf8").split("\n");
+      if (lines[lines.length - 1] === "") lines.pop();
       const rel = path.relative(process.cwd(), f).replace(/\\/g, "/");
       records.push(
         ["SF:" + rel, ...lines.map((_, i) => `DA:${i + 1},${DARK ? 0 : 1}`), `LF:${lines.length}`, `LH:${lines.length}`, "end_of_record"].join("\n"),
