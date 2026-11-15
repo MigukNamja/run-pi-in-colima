@@ -4,35 +4,44 @@
     "A2_fanout": {
       "advisorstage": 2,
       "afk": 7,
-      "afk-doctor": 0,
+      "afk-doctor": 10,
       "afklogrotate": 0,
       "afkreport": 0,
       "afkrunlog": 0,
       "afkslice": 7,
       "afksync": 0,
+      "age": 0,
       "bootstrap-store": 1,
+      "check": 5,
       "clean": 2,
+      "common": 0,
+      "cron": 0,
       "dockerignore": 0,
       "envcheck": 0,
       "errtrap": 0,
       "gitleakspin": 0,
       "herdrrelease": 0,
+      "hook": 1,
       "humantmp": 0,
       "imagebuild": 1,
       "init-repo": 17,
       "interactivebuild": 3,
       "interactiveslice": 7,
       "keygate": 2,
+      "launchd": 0,
       "launcherlib": 5,
       "launchers": 4,
       "migrate-proxy-stage1": 1,
       "modelsfile": 3,
       "nodedeps": 0,
       "pimirror": 0,
+      "pin": 3,
       "pipatchrender": 0,
+      "probe": 0,
       "providerkeys": 1,
       "render": 0,
       "report": 0,
+      "resolve": 2,
       "seamcontract": 0,
       "secretgate": 0,
       "sentences": 0,
@@ -42,7 +51,8 @@
       "tsname": 0,
       "tui": 5,
       "tuirender": 2,
-      "vito": 0
+      "vito": 0,
+      "wire": 5
     },
     "A3_depth": {
       "advisorstage": {
@@ -52,7 +62,7 @@
         "loc_per_fn": 165
       },
       "afk-doctor": {
-        "loc_per_fn": 13
+        "loc_per_fn": 85
       },
       "afklogrotate": {
         "loc_per_fn": 15
@@ -69,11 +79,23 @@
       "afksync": {
         "loc_per_fn": 15
       },
+      "age": {
+        "loc_per_fn": 9
+      },
       "bootstrap-store": {
         "loc": 6
       },
+      "check": {
+        "loc_per_fn": 11
+      },
       "clean": {
         "loc_per_fn": 13
+      },
+      "common": {
+        "loc_per_fn": 6
+      },
+      "cron": {
+        "loc_per_fn": 9
       },
       "dockerignore": {
         "loc_per_fn": 14
@@ -89,6 +111,9 @@
       },
       "herdrrelease": {
         "loc_per_fn": 12
+      },
+      "hook": {
+        "loc_per_fn": 14
       },
       "humantmp": {
         "loc_per_fn": 9
@@ -108,6 +133,9 @@
       "keygate": {
         "loc_per_fn": 14
       },
+      "launchd": {
+        "loc_per_fn": 9
+      },
       "launcherlib": {
         "loc_per_fn": 13
       },
@@ -126,8 +154,14 @@
       "pimirror": {
         "loc_per_fn": 15
       },
+      "pin": {
+        "loc_per_fn": 12
+      },
       "pipatchrender": {
         "loc_per_fn": 19
+      },
+      "probe": {
+        "loc_per_fn": 11
       },
       "providerkeys": {
         "loc_per_fn": 17
@@ -137,6 +171,9 @@
       },
       "report": {
         "loc_per_fn": 19
+      },
+      "resolve": {
+        "loc_per_fn": 25
       },
       "seamcontract": {
         "loc_per_fn": 3
@@ -167,6 +204,9 @@
       },
       "vito": {
         "loc_per_fn": 18
+      },
+      "wire": {
+        "loc_per_fn": 16
       }
     },
     "A4_edges": [
@@ -207,6 +247,46 @@
         "launcherlib"
       ],
       [
+        "afk-doctor",
+        "age"
+      ],
+      [
+        "afk-doctor",
+        "check"
+      ],
+      [
+        "afk-doctor",
+        "common"
+      ],
+      [
+        "afk-doctor",
+        "cron"
+      ],
+      [
+        "afk-doctor",
+        "hook"
+      ],
+      [
+        "afk-doctor",
+        "launchd"
+      ],
+      [
+        "afk-doctor",
+        "pin"
+      ],
+      [
+        "afk-doctor",
+        "probe"
+      ],
+      [
+        "afk-doctor",
+        "resolve"
+      ],
+      [
+        "afk-doctor",
+        "wire"
+      ],
+      [
         "afkslice",
         "dockerignore"
       ],
@@ -239,12 +319,36 @@
         "storebootstrap"
       ],
       [
+        "check",
+        "age"
+      ],
+      [
+        "check",
+        "common"
+      ],
+      [
+        "check",
+        "pin"
+      ],
+      [
+        "check",
+        "probe"
+      ],
+      [
+        "check",
+        "resolve"
+      ],
+      [
         "clean",
         "dockerignore"
       ],
       [
         "clean",
         "shipmanifest"
+      ],
+      [
+        "hook",
+        "common"
       ],
       [
         "imagebuild",
@@ -419,8 +523,28 @@
         "secretgate"
       ],
       [
+        "pin",
+        "common"
+      ],
+      [
+        "pin",
+        "cron"
+      ],
+      [
+        "pin",
+        "launchd"
+      ],
+      [
         "providerkeys",
         "envcheck"
+      ],
+      [
+        "resolve",
+        "cron"
+      ],
+      [
+        "resolve",
+        "launchd"
       ],
       [
         "storebootstrap",
@@ -453,6 +577,26 @@
       [
         "tuirender",
         "seamcontract"
+      ],
+      [
+        "wire",
+        "common"
+      ],
+      [
+        "wire",
+        "cron"
+      ],
+      [
+        "wire",
+        "hook"
+      ],
+      [
+        "wire",
+        "launchd"
+      ],
+      [
+        "wire",
+        "pin"
       ]
     ]
   }

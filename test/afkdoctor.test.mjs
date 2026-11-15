@@ -63,6 +63,10 @@ function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchctl", "c
   stubScript(dir, "docker", DOCKER_STUB);
   copyFileSync(DOCTOR_SRC, join(dir, "bin", "afk-doctor.sh"));
   chmodSync(join(dir, "bin", "afk-doctor.sh"), 0o755);
+  mkdirSync(join(dir, "bin", "lib", "afkdoctorlib"), { recursive: true });
+  for (const part of ["common", "pin", "launchd", "cron", "age", "resolve", "probe", "check", "hook", "wire"]) {
+    copyFileSync(join(ROOT, "bin", "lib", "afkdoctorlib", `${part}.sh`), join(dir, "bin", "lib", "afkdoctorlib", `${part}.sh`));
+  }
   if (real) {
     mkdirSync(join(dir, "bin", "lib"), { recursive: true });
     for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
