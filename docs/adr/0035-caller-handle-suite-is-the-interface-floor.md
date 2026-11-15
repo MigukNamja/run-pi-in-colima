@@ -1,6 +1,6 @@
 # ADR-0035: the entry points a caller destructures carry a behavioural suite, not only a name pin
 
-**Status:** Accepted · 2026-11-08 · #421, follow-up to the #393 re-validation of the service folders · amends ADR-0031's "review catches the rest" ceiling for seven caller handles · the suite is [`test/callerhandles.test.mjs`](../../test/callerhandles.test.mjs), swept by the root `test/*.test.mjs` glob · relates ADR-0031 (the `Interface` section), ADR-0034 (the enforcement inventory — this is an npm-test suite, not a gate)
+**Status:** Accepted · 2026-11-08 · #421, follow-up to the #393 re-validation of the service folders · amends ADR-0031's "review catches the rest" ceiling for seven caller handles · the suite is [`herdr/test/callerhandles.test.mjs`](../../herdr/test/callerhandles.test.mjs), swept by the `herdr/test/*.test.mjs` glob (#681 moved it beside the sources it pins) · relates ADR-0031 (the `Interface` section), ADR-0034 (the enforcement inventory — this is an npm-test suite, not a gate)
 
 ## Context
 
@@ -15,7 +15,7 @@ The sharpest evidence: two CLIs answered — healthy, migrated — and both were
 
 ## Decision
 
-**One behavioural suite, [`test/callerhandles.test.mjs`](../../test/callerhandles.test.mjs), over the public entry points a caller actually destructures — and the seven are the entire scope.** The suite imports each folder's source and calls the handle, pinning the shape and semantics its consumers depend on, success and refusal alike:
+**One behavioural suite, [`herdr/test/callerhandles.test.mjs`](../../herdr/test/callerhandles.test.mjs), over the public entry points a caller actually destructures — and the seven are the entire scope.** The suite imports each folder's source and calls the handle, pinning the shape and semantics its consumers depend on, success and refusal alike:
 
 | Handle | Folder | Pinned |
 | --- | --- | --- |

@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readAllFiles } from "./lib/readall.mjs";
+import { readAllFiles } from "../../test/lib/readall.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 const INTERFACE_SECTION = "## Interface";
 const REPLY_HELPER_CALL = /(^|[^\w$])((?:reject|refuse|errorFrame)[A-Za-z0-9_$]*)\s*\(/g;
 const REPLY_HELPER_CODE_ARG = { errorFrameLine: 1, rejectWith: 2, rejectAndClose: 2, refuseHeld: 1 };

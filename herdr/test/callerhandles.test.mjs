@@ -4,14 +4,14 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { startHerdrBroker, buildResumeArgv, sessionPaths, resumeArgvRejection, RESUME_HINT } from "../herdr/src/herdr-broker.mjs";
-import { startHerdrLadder, BROKER_SOURCE, FALLBACK_SOURCE } from "../herdr/src/herdr-ladder.mjs";
-import { runQueue } from "../afk-run/src/afkqueue.mjs";
-import { endOfRunSync } from "../afk-run/src/afksync.mjs";
-import { planEnv } from "../credential-proxy/src/forwards.mjs";
-import { ProxyConfigError } from "../credential-proxy/src/proxylifecycle.mjs";
+import { startHerdrBroker, buildResumeArgv, sessionPaths, resumeArgvRejection, RESUME_HINT } from "../src/herdr-broker.mjs";
+import { startHerdrLadder, BROKER_SOURCE, FALLBACK_SOURCE } from "../src/herdr-ladder.mjs";
+import { runQueue } from "../../afk-run/src/afkqueue.mjs";
+import { endOfRunSync } from "../../afk-run/src/afksync.mjs";
+import { planEnv } from "../../credential-proxy/src/forwards.mjs";
+import { ProxyConfigError } from "../../credential-proxy/src/proxylifecycle.mjs";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(import.meta.dirname, "..", "..");
 
 const keysOf = (value) => Object.keys(value).sort();
 
