@@ -18,9 +18,15 @@
  *   io.mjs            exit-code contract, stdout writes, usage/failure text
  *   spans.mjs         text measurement, span emitters shared by the lexers
  *   lang.mjs          the single-owner language map, exclusions, resolveLang
- *   git.mjs           git plumbing (name-status, -U0 ranges, index content)
- *   scan-js.mjs       the js/ts lexer
- *   scan-sh.mjs       the shell lexer (context stack + heredoc queue)
+ *   git.mjs           git plumbing (process runner, root, name-status, unquote)
+ *   git-diff.mjs      the -U0 added-range collection + index content reads
+ *   scan-js.mjs       the js/ts lexer's token walk
+ *   scan-js-token.mjs  the js token leaf: regex data, regex body, word end
+ *   scan-js-body.mjs  the js literal bodies: strings, templates, ${} braces
+ *   scan-sh.mjs       the shell lexer's code context + main loop
+ *   scan-sh-contexts.mjs  the shell pushed-frame contexts and their openers
+ *   scan-sh-heredoc.mjs   the shell heredoc queue
+ *   scan-sh-chars.mjs the shell character classes
  *   scan-awk.mjs      the awk lexer
  *   scan-yaml.mjs     the yaml line scanner
  *   scan-dockerfile.mjs  the Dockerfile line scanner
@@ -28,8 +34,8 @@
  *   scan.mjs          the language-to-lexer registry, bannedSpans
  *   allowlist.mjs     the load-bearing-comment allowlist and its matchers
  *   findings.mjs      findings construction + the tracked-path inventory
- *   fix.mjs           removal construction + parser-verified write gating
- *   commands.mjs      the check/fix/scope mode implementations
+ *   fix.mjs           removal construction (+ fix-verify.mjs: parser verdicts)
+ *   commands.mjs      the mode dispatch surface (commands-check/entries/fix.mjs)
  *
  * Policy: code files carry no comments. Kept forms: JSDoc `/** ... *​/`
  * blocks (API docs, including the test files' Seam/Catches/Misses headers),

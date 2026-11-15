@@ -102,7 +102,7 @@
     },
     {
       "name": "comment-gate",
-      "purpose": "the no-comments gate: entry point, sixteen modules, three owning suites",
+      "purpose": "the no-comments gate: entry point, twenty-six modules, three owning suite families",
       "paths": [
         "comment-gate/"
       ],

@@ -54,8 +54,8 @@ test("the probe actually exercises tsx on a real TS file, not just node", () => 
 });
 
 
-test("all five tsx-spawning suites consult the shared probe", () => {
-  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "comment-gate", "test"], ["copycode", "test"], ["herdrbroker-fork", "herdr", "test"], ["skilltool", "test"]]) {
+test("all six tsx-spawning suites consult the shared probe", () => {
+  for (const [f, ...dir] of [["attachgate", "tui-run", "test"], ["commitgate", "comment-gate", "test"], ["commitgate-failures", "comment-gate", "test"], ["copycode", "test"], ["herdrbroker-fork", "herdr", "test"], ["skilltool", "test"]]) {
     const src = readFileSync(resolve(ROOT, ...dir, `${f}.test.mjs`), "utf8");
     assert.match(src, /tsx-runtime\.mjs/, `${f}.test.mjs must import the shared probe`);
     assert.match(src, /tsxSkipOption\(\)/, `${f}.test.mjs must compute the skip option through the probe`);
@@ -64,9 +64,13 @@ test("all five tsx-spawning suites consult the shared probe", () => {
 
 test("commitgate: all thirteen classification tests are tagged — every one spawns a tsx child", () => {
   const src = readFileSync(resolve(ROOT, "comment-gate", "test", "commitgate.test.mjs"), "utf8");
-  const tests = src.match(/^test\(/gm)?.length ?? 0;
-  assert.equal(tests, 13, "the file's whole surface is tsx-classification tests");
-  assert.equal((src.match(/\{ skip: tsxSkip \}/g) ?? []).length, 13, "all thirteen tagged");
+  const fail = readFileSync(resolve(ROOT, "comment-gate", "test", "commitgate-failures.test.mjs"), "utf8");
+  const tests = (src.match(/^test\(/gm)?.length ?? 0) + (fail.match(/^test\(/gm)?.length ?? 0);
+  assert.equal(tests, 13, "the split's whole surface is tsx-classification tests (6 bypass + 7 failure)");
+  assert.equal(src.match(/^test\(/gm)?.length, 6, "the bypass file holds the six classification tests");
+  assert.equal(fail.match(/^test\(/gm)?.length, 7, "the failures file holds the seven #299 tests");
+  assert.equal((src.match(/\{ skip: tsxSkip \}/g) ?? []).length, 6, "all six bypass tests tagged");
+  assert.equal((fail.match(/\{ skip: tsxSkip \}/g) ?? []).length, 7, "all seven failure tests tagged");
 });
 
 test("skilltool: exactly the six execute-matrix tests are tagged — the grep-level tests run regardless", () => {

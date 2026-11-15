@@ -81,8 +81,13 @@ in `src/nocomments/allowlist.mjs`.
 - Entrypoint: [`src/nocomments.mjs`](src/nocomments.mjs) (thin CLI; modules in
   [`src/nocomments/`](src/nocomments/) — language map, per-language lexers,
   git plumbing, allowlist, findings, fix, commands).
-- Suites: [`test/nocomments.test.mjs`](test/nocomments.test.mjs) (differential
-  fixtures — the spec), [`test/commitgate.test.mjs`](test/commitgate.test.mjs)
+- Suites: [`test/nocomments.test.mjs`](test/nocomments.test.mjs) (bash/awk
+  differential fixtures — the spec; the `nocomments-*.test.mjs` siblings
+  carry js/py/yaml/Dockerfile fixtures, scoping, cli, fix, allowlist and
+  hook e2e, with the shared factory in
+  [`test/lib/gate-harness.mjs`](test/lib/gate-harness.mjs)),
+  [`test/commitgate.test.mjs`](test/commitgate.test.mjs) +
+  [`test/commitgate-failures.test.mjs`](test/commitgate-failures.test.mjs)
   (hook failure classification), [`test/qualitygate.test.mjs`](test/qualitygate.test.mjs)
   (comment-gate slice of the quality gate).
 - Policy: [`docs/adr/0016-no-comments-in-code.md`](../docs/adr/0016-no-comments-in-code.md)
