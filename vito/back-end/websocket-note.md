@@ -82,7 +82,8 @@ translator line was not crossed:
 
 ## Where the evidence lives
 
-- Encoder contract (RFC 6455 lengths, accept key, close): `vito/back-end/test/wsframes.test.mjs`
+- Encoder contract (RFC 6455 lengths, accept key, close): `vito/back-end/test/wsframes.test.mjs` (the codec itself lives in `vito/back-end/src/wsframes-codec.mjs`, `#663`)
+- Run-frame vocabulary (topics, run-status projection, event/error frames): `vito/back-end/test/wsframes-runvocab.test.mjs` (`#663`)
 - Record-transition → frame behaviour, tails, refusals: `vito/back-end/test/ws-tail.test.mjs`
 - Frame fold on the page + poll fallback: `vito/front-end/test/run-live.test.tsx`, `test/task-facts.test.tsx`
 - Upgrade through the real vite proxy: `vito/front-end/test/proxy.test.ts`

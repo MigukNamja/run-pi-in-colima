@@ -1,5 +1,5 @@
 {
-  "total": 58374,
+  "total": 57676,
   ".githooks/pre-push": 169,
   ".github/scripts/assertions-gate.mjs": 691,
   ".github/scripts/domains.mjs": 625,
@@ -96,7 +96,7 @@
   "test/lib/healthscope.mjs": 188,
   "test/lib/netguard.cjs": 189,
   "test/lib/v8tolcov.mjs": 284,
-  "test/libcoveragemap.test.mjs": 469,
+  "test/libcoveragemap.test.mjs": 472,
   "test/modelsfile.test.mjs": 154,
   "test/nodedeps.test.mjs": 497,
   "test/noegress.test.mjs": 759,
@@ -128,10 +128,6 @@
   "tui-run/test/attachgate.test.mjs": 158,
   "tui-run/test/pipatch.test.mjs": 242,
   "tui-run/test/tmuxwrap.test.mjs": 172,
-  "vito/back-end/src/supervisor.mjs": 192,
-  "vito/back-end/src/wsframes.mjs": 152,
-  "vito/back-end/test/routes.test.mjs": 182,
-  "vito/back-end/test/wsframes.test.mjs": 175,
   "vmguard/src/vmguard.mjs": 188,
   "vmguard/test/vmguard.test.mjs": 299
 }
