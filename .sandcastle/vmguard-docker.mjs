@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 
-export const CONTAINER_MEMORY = "4g";
-export const CONTAINER_MEMORY_BYTES = 4 * 1024 ** 3;
+export const CONTAINER_MEMORY = "6g";
+export const CONTAINER_MEMORY_BYTES = 6 * 1024 ** 3;
 export const CONTAINER_NAME_FILTER = "sandcastle-";
 export const SAMPLE_INTERVAL_MS = 10_000;
 export const CAP_RETRY_MS = 2_000;

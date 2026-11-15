@@ -238,7 +238,7 @@ spawner for *panes*, and the two meet in one report schema (P4).
   away. **Open: does Vito delegate completion to the AFK loop, or own the boundary behind the
   existing single-flight lock (`afklock.mjs`)?**
 - **Cost of parallelism.** Every run today starts its own proxy network + sidecar
-  (`startProxyLifecycle`) and a 4 GiB container cap (`vmguard`). Ten parallel tasks = ten sidecars
+  (`startProxyLifecycle`) and a 6 GiB container cap (`vmguard`). Ten parallel tasks = ten sidecars
   and ten networks on a laptop VM. **Open: bounded concurrency first; shared network only after
   measurement** (the cap and the isolation are per-run today, and both would change meaning).
 
@@ -332,7 +332,7 @@ Nothing here is decided. Each row is contingent on the named evidence.
 | **C1** | an owned container identity: a task↔sandbox↔container↔worktree↔session registry, written by whoever creates the container (a labeller or our own provider wrapper) | the SDK's handle carries no container id, and `sandcastle-<uuid>` is undiscoverable by design | R4 |
 | **C2** | event source: the bind-mounted pi session JSONL as the primary stream, stdout JSONL as a cross-check | the session dir is already mounted and already read (freshness), so a second transport may be unnecessary | P3a |
 | **C3** | attach via the broker's `buildResumeArgv` + `docker exec -it` + `tmux -L pi-work` | it is contracted and already exercised by restore and `--attach` | P3b, R5 |
-| **C4** | keep one proxy lifecycle per run, bounded concurrency; no batch-shared network | `vmguard`'s 4 GiB cap and the network are per run; sharing changes isolation, quota attribution and cleanup | R2, R4 measurements |
+| **C4** | keep one proxy lifecycle per run, bounded concurrency; no batch-shared network | `vmguard`'s 6 GiB cap and the network are per run; sharing changes isolation, quota attribution and cleanup | R2, R4 measurements |
 | **C5** | cockpit on host loopback, reached over the host's tailnet; no per-container tailscale node for Vito | per-container ephemeral nodes are right for interactive sessions, wrong for one long-lived service | R5 |
 | **C6** | landing authority: Vito delegates completion to the AFK boundary, or owns it behind the existing single-flight lock — never both, never a second reconciler | two writers to `afk/staging` is the incident class ADR-0014 exists to prevent | R6, P5 |
 | **C7** | one report schema shared by the broker and Vito; herdr keeps pane truth, Vito reports runs | avoids two truths about the same agent | P4 |

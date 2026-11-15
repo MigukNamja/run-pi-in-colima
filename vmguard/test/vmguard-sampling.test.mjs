@@ -7,7 +7,7 @@ import { ID, STATS_LINE, fakeDocker, readRecords, startGuard, withLog } from "./
 
 test("parseStatsLines reads docker stats rows and skips malformed output", () => {
   assert.deepEqual(parseStatsLines(STATS_LINE), [
-    { container: ID, name: "sandcastle-0123456789abcdef", memUsage: "1.2GiB / 4GiB", memPerc: "30.00%", cpuPerc: "12.34%", pids: "42" },
+    { container: ID, name: "sandcastle-0123456789abcdef", memUsage: "1.2GiB / 6GiB", memPerc: "30.00%", cpuPerc: "12.34%", pids: "42" },
   ]);
   assert.deepEqual(parseStatsLines("garbage\n\n|<broken|"), []);
   assert.deepEqual(parseStatsLines(""), []);

@@ -25,6 +25,16 @@
  * uncovered measured lines), and printing the re-run command. A did-not-run
  * outcome is a failure at a gate, never a pass (ADR-0047).
  *
+ * Key-verify (#663, ADR-0065): before any line is scored, the capture is
+ * checked against the judged tree itself — every SF path must resolve inside
+ * the judged tree, and every judged file's measured span must fit the file
+ * the tree actually carries. A record grown over a different tree or a
+ * different worktree (a session's host-root capture repro planted into the
+ * boundary's basis) names paths or spans the judged tree cannot own and
+ * refuses as kind "unmeasured" with a foreign-basis detail — it is never
+ * scored, because scoring someone else's run is how a landing inherits
+ * coverage it never earned.
+ *
  * Exit codes: 0 = verdict pass; 1 = verdict refuse (always with a JSON
  * verdict under --json); 2 = the scorer could not run at all.
  */
@@ -428,6 +438,62 @@ function readLcovBasis(lcovPath) {
   }
 }
 
+function foreignBasisInTree({ root, head, da, judged }) {
+  const listed = gitOut(root, head === null ? ["ls-files", "-c"] : ["ls-tree", "-r", "--name-only", head]);
+  const tracked = new Set(listed.split("\n").map((p) => p.replace(/\\/g, "/")));
+  const foreignPaths = [...da.keys()].filter((path) => !tracked.has(path));
+  const foreignContent = [...judged].map(([path, entry]) => foreignContentOf({ root, head, path, entry, counts: da.get(path) })).filter(Boolean);
+  return { foreignPaths, foreignContent };
+}
+
+function allowedSpanOf({ root, head, path, twins = [] }) {
+  let allowed = worktreeOrTreeLineCount(root, path, head);
+  for (const twin of twins) {
+    allowed = Math.max(allowed, worktreeOrTreeLineCount(root, twin, head));
+  }
+  return allowed;
+}
+
+function foreignContentOf({ root, head, path, entry, counts }) {
+  if (!counts || counts.size === 0) return null;
+  const allowed = allowedSpanOf({ root, head, path, twins: entry.twinPaths ?? [] });
+  if (allowed === 0) return null;
+  const maxDa = Math.max(...counts.keys());
+  if (maxDa <= allowed) return null;
+  return `${path} (measured to line ${maxDa}, the judged tree's file has ${allowed})`;
+}
+
+function worktreeOrTreeLineCount(root, rel, head) {
+  const texts = lineTexts(root, rel, head);
+  if (texts.length === 0) return 0;
+  return texts[texts.length - 1] === "" ? texts.length - 1 : texts.length;
+}
+
+function foreignBasisVerdict({ foreignPaths, foreignContent, treeish }) {
+  const named = [
+    foreignPaths.length > 0 ? `SF path${foreignPaths.length === 1 ? "" : "s"} absent from the judged tree: ${foreignPaths.join(", ")}` : null,
+    foreignContent.length > 0 ? `measured span${foreignContent.length === 1 ? "" : "s"} beyond the judged tree's own file: ${foreignContent.join("; ")}` : null,
+  ]
+    .filter(Boolean)
+    .join("; ");
+  return {
+    verdict: "refuse",
+    kind: "unmeasured",
+    missingCapture: false,
+    lines: [],
+    unmeasuredFiles: [],
+    foreignPaths,
+    foreignContent,
+    shellFiles: [],
+    exemptShell: [],
+    repair:
+      `the capture record is not the judged tree's own (${named}) — the #663 key-verify refuses to score a basis grown over a different tree or worktree. ` +
+      `Re-run bin/afk.sh's end-of-run sync so the whole-tree gate produces a fresh capture for the judged tree in its own throwaway worktree; ` +
+      `capture repros must run in a throwaway worktree with a scratch key, never at the host-tree root.`,
+    detail: `foreign capture basis against ${treeish}`,
+  };
+}
+
 export function scoreDiffCoverage({ root, base, head = null, lcovPath }) {
   const basis = readLcovBasis(lcovPath);
   const diffLines = addedLinesByFile({ root, base, head });
@@ -436,6 +502,10 @@ export function scoreDiffCoverage({ root, base, head = null, lcovPath }) {
   if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, lcovPath, exemptShell);
   if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
   if (!basis.readable) return noCaptureVerdict(lcovPath);
+  const foreign = foreignBasisInTree({ root, head, da: basis.da, judged });
+  if (foreign.foreignPaths.length > 0 || foreign.foreignContent.length > 0) {
+    return foreignBasisVerdict({ foreignPaths: foreign.foreignPaths, foreignContent: foreign.foreignContent, treeish: head ?? "the working tree" });
+  }
   const { uncovered, unmeasuredFiles, judgedCandidates } = candidateAndUncovered({ root, head, judged, da: basis.da, skipped });
   if (unmeasuredFiles.length > 0) return unmeasuredVerdict(unmeasuredFiles);
   if (uncovered.length > 0) return uncoveredVerdict(uncovered);

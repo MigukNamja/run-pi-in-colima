@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { CONTAINER_MEMORY, CONTAINER_MEMORY_BYTES, STATS_FORMAT, startVmGuard } from "../../src/vmguard.mjs";
 
 export const ID = "0123456789abcdef";
-export const STATS_LINE = `${ID}|sandcastle-0123456789abcdef|1.2GiB / 4GiB|30.00%|12.34%|42`;
+export const STATS_LINE = `${ID}|sandcastle-0123456789abcdef|1.2GiB / 6GiB|30.00%|12.34%|42`;
 
 const baselineMemory = (state, id) => (typeof state.memory === "function" ? state.memory(id) : state.memory);
 
