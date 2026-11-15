@@ -28,7 +28,9 @@ steps:
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
   ccn         test.yml             — the per-function census over the whole tree:
-              every function at most CCN 10 and 100 lines (ADR-0055)
+              every function at most CCN 10 and 50 lines, the over-count held
+              to the shrink-only ratchet in .functionlength-baseline.json
+              (ADR-0055)
   filelength  test.yml             — every judged file at most 150 code lines,
               JSON at 400; new files absolutely, baselined ones against the
               shrink-only ratchet in .filelength-baseline.json (ADR-0059)

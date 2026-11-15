@@ -29,6 +29,24 @@ brace inside either cannot close a body. Both are corpus cases, because both
 are exactly what a brace-counting probe gets wrong (and did: a three-line
 logging function read CCN 66 in the throwaway probe #622 was filed from).
 
+FUNCTION LENGTH (#658, ADR-0055's second amendment). The ceiling is 50 lines,
+and while the cleave wave is in flight it is enforced through a shrink-only
+ratchet: `.functionlength-baseline.json` records how many functions the
+landing tree carried over the length ceiling (`{"total": N}`), a scan refuses
+only when that count rises past the record, and `--rebaseline-functions`
+lowers it as the wave pays the debt down — a raise needs the explicit
+`--rebaseline-functions --reset --grew-because "<why>"` pair, exactly as the
+file baseline does (ADR-0059 decision 4, ADR-0061). The count, not a
+per-function list: a function's identity is not stable across the split that
+pays it down, so an entry keyed on a name or a line would go stale on the very
+landing it exists to record. CCN 10 is never ratcheted: a function over it is
+refused whatever the record says, so the interim count can only ever hold
+length debt. A baseline that is missing is not a refusal while
+the tree is clean — there is no debt for it to hold — and it is a refusal of
+the scan (exit 2), never a pass, when functions are over the ceiling and no
+total records them. The baseline is temporary by ruling: it is deleted, and
+the ceiling goes absolute, before #641 closes.
+
 FILE LENGTH (--files, issue #657, ADR-0059). The same walk also judges whole
 files: `.mjs .cjs .js .ts .mts .sh .py .awk .tpl` at a 150-line ceiling, JSON
 data at 400 (package-lock.json and the complexity baseline are excluded by
@@ -55,9 +73,14 @@ EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
   test/servicefolder.test.mjs; editing one is never the fix, so counting one
   would double-count the tree).
 
-OUTPUT. `path:line function ccn=N lines=M`, worst first, plus --json. Exit 0 in
+OUTPUT. `path:line function ccn=N lines=M`, worst first, plus --json — and a
+census line whose two counts are never merged, because they mean different
+things: `files=… functions=… ccn-over=K length-over=L recorded=M`. K is judged
+absolutely and M never covers it; L is judged against M. Exit 0 in
 report-only mode whatever it finds; `--fail` exits 1 when any function is over
-the ceiling (the flag #626 will wire); 2 when the scanner cannot do its job.
+either ceiling or the length over-count rises past the recorded total, naming
+every offender; 2 when the scanner cannot do its job, or when functions are
+over the length ceiling and no baseline records them.
 
 NEVER GUESS. A body whose extent cannot be found fails loudly with the path and
 line that defeated the scanner. An unreported function would read as a small
@@ -72,7 +95,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 CCN_CEILING = 10
-LINES_CEILING = 100
+LINES_CEILING = 50
 
 JS_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts")
 SKIP_DIR_NAMES = frozenset(
@@ -1033,14 +1056,16 @@ def census(root):
     return functions, files
 
 
-def print_table(functions, over, files, args):
+def print_table(functions, totals, files, args, recorded=None):
+    over, length_over, ccn_over = totals
     print(f"ccnscan — CCN > {args.ccn} or > {args.lines} lines; {len(files)} files scanned (--all prints every function)")
     shown = functions if args.all else over
     for entry in shown:
         print(f"{entry['path']}:{entry['line']} {entry['name']} ccn={entry['ccn']} lines={entry['lines']}")
     if not shown:
         print("(nothing over the ceiling)")
-    print(f"files={len(files)} functions={len(functions)} over={len(over)}")
+    census = f"files={len(files)} functions={len(functions)} ccn-over={len(ccn_over)} length-over={len(length_over)}"
+    print(census if recorded is None else f"{census} recorded={recorded}")
 
 
 FILE_LINES_CEILING = 150
@@ -1048,6 +1073,7 @@ DATA_LINES_CEILING = 400
 FILE_CODE_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts", ".sh", ".py", ".awk", ".tpl")
 EXCLUDED_DATA_NAMES = frozenset({"package-lock.json", ".complexity-baseline.json"})
 BASELINE_NAME = ".filelength-baseline.json"
+FUNCTION_BASELINE_NAME = ".functionlength-baseline.json"
 
 
 def file_kind(rel, file_ceiling, data_ceiling):
@@ -1268,26 +1294,88 @@ def file_pass(root, args):
 def file_args_given(args):
     return args.baseline is not None or args.max_file_lines is not None or args.max_data_lines is not None
 
+def function_baseline_path(args, root):
+    return Path(args.function_baseline) if args.function_baseline else root / FUNCTION_BASELINE_NAME
 
-def function_pass(args, root):
-    functions, files = census(root)
-    over = [f for f in functions if f["ccn"] > args.ccn or f["lines"] > args.lines]
+
+def function_recorded(baseline_path):
+    data = load_baseline(baseline_path)
+    return None if data is None else data["total"]
+
+
+def function_missing_refusal(baseline_path, over_total):
+    die(
+        f"{baseline_path}: the baseline is missing — {over_total} functions are over the ceiling and no recorded total holds them, "
+        "so the shrink-only ratchet has nothing to judge against (ADR-0055's third amendment). "
+        "Recording the debt takes --rebaseline-functions --reset --grew-because \"<why>\""
+    )
+
+
+def function_report(args, files, functions, totals, recorded):
     if args.json:
         print(
             json.dumps(
                 {
                     "root": args.root,
                     "thresholds": {"ccn": args.ccn, "lines": args.lines},
-                    "counts": {"files": len(files), "functions": len(functions), "over": len(over)},
+                    "counts": {
+                        "files": len(files),
+                        "functions": len(functions),
+                        "ccn_over": len(totals[2]),
+                        "length_over": len(totals[1]),
+                        "recorded": recorded,
+                    },
                     "functions": functions,
                 },
                 indent=2,
             )
         )
-    else:
-        print_table(functions, over, files, args)
-    if args.fail and over:
-        sys.exit(1)
+        return
+    print_table(functions, totals, files, args, recorded)
+
+
+def function_totals(args, functions):
+    length_over = [f for f in functions if f["lines"] > args.lines]
+    ccn_over = [f for f in functions if f["ccn"] > args.ccn]
+    over = [f for f in functions if f["lines"] > args.lines or f["ccn"] > args.ccn]
+    return over, length_over, ccn_over
+
+
+def function_verdict(args, baseline_path, length_over, ccn_over):
+    recorded = function_recorded(baseline_path)
+    if recorded is None and length_over and args.fail:
+        function_missing_refusal(baseline_path, len(length_over))
+    allowed = 0 if recorded is None else recorded
+    if args.fail and (ccn_over or len(length_over) > allowed):
+        return recorded, 1
+    return recorded, 0
+
+
+def function_pass(args, root):
+    functions, files = census(root)
+    totals = function_totals(args, functions)
+    baseline_path = function_baseline_path(args, root)
+    recorded, code = function_verdict(args, baseline_path, totals[1], totals[2])
+    function_report(args, files, functions, totals, recorded)
+    if code:
+        sys.exit(code)
+
+
+def function_rebaseline(baseline_path, args, root):
+    functions, files = census(root)
+    length_over = [f for f in functions if f["lines"] > args.lines]
+    total = len(length_over)
+    previous = load_baseline(baseline_path)
+    if previous is None or total > previous["total"]:
+        accept_raise(baseline_path, previous, {}, total, args)
+    write_baseline(baseline_path, total, {})
+    print(f"baseline written: {baseline_path} (total={total} functions over {args.lines} lines)")
+    for entry in length_over[:10]:
+        print(f"  {entry['path']}:{entry['line']} {entry['name']} lines={entry['lines']}")
+    if len(length_over) > 10:
+        print(f"  (+{len(length_over) - 10} more)")
+    print(f"files={len(files)} functions={len(functions)} length-over={total} recorded={total}")
+    return 0
 
 
 def main():
@@ -1302,6 +1390,8 @@ def main():
     parser.add_argument("--max-file-lines", type=int, default=None, metavar="N", help=f"code file ceiling (default {FILE_LINES_CEILING})")
     parser.add_argument("--max-data-lines", type=int, default=None, metavar="N", help=f"JSON data ceiling (default {DATA_LINES_CEILING})")
     parser.add_argument("--baseline", metavar="PATH", default=None, help=f"the shrink-only ratchet baseline (default {BASELINE_NAME} at the root)")
+    parser.add_argument("--function-baseline", metavar="PATH", default=None, help=f"the function over-count ratchet (default {FUNCTION_BASELINE_NAME} at the root)")
+    parser.add_argument("--rebaseline-functions", action="store_true", help="rewrite the function ratchet from the current scan; refuses to raise the total")
     parser.add_argument("--rebaseline", action="store_true", help="rewrite the baseline from the current scan; refuses to raise the total")
     parser.add_argument("--reset", action="store_true", help="with --rebaseline: accept a raise, which requires --grew-because (ADR-0059 decision 4)")
     parser.add_argument("--grew-because", metavar="WHY", default=None, help="with --rebaseline --reset: the reason the total rises; printed with the accepted growth")
@@ -1311,6 +1401,10 @@ def main():
     if not root.is_dir():
         die(f"{root} is not a directory")
 
+    if args.rebaseline and args.rebaseline_functions:
+        die("--rebaseline writes the file baseline and --rebaseline-functions the function ratchet; pass one")
+    if args.rebaseline_functions:
+        sys.exit(function_rebaseline(function_baseline_path(args, root), args, root))
     if args.files or args.rebaseline:
         sys.exit(file_pass(root, args))
     if file_args_given(args):

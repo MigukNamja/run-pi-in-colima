@@ -22,6 +22,7 @@
     ".gitleaks.toml",
     ".complexity-baseline.json",
     ".filelength-baseline.json",
+    ".functionlength-baseline.json",
     ".githooks/",
     ".github/"
   ],
