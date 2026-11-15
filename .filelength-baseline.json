@@ -1,5 +1,5 @@
 {
-  "total": 76819,
+  "total": 74790,
   ".githooks/pre-push": 169,
   ".github/scripts/assertions-gate.mjs": 691,
   ".github/scripts/domains.mjs": 625,
@@ -21,7 +21,6 @@
   "bin/lib/afkreport.sh": 294,
   "bin/lib/afkrunlog.sh": 231,
   "bin/lib/afkslice.sh": 358,
-  "bin/lib/ccnscan.py": 1416,
   "bin/lib/clean.sh": 164,
   "bin/lib/envcheck.sh": 472,
   "bin/lib/gitleakspin.sh": 155,
@@ -68,7 +67,6 @@
   "test/assertions.test.mjs": 399,
   "test/bashcov.test.mjs": 327,
   "test/callerhandles.test.mjs": 333,
-  "test/ccnscan.test.mjs": 613,
   "test/citestjob.test.mjs": 370,
   "test/citripwire.test.mjs": 265,
   "test/clean.test.mjs": 549,

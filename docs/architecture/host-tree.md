@@ -96,7 +96,7 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
 | `bin/lib/graphscan.py` | The shell module-graph scanner: LOC, fan-in/out, instability, cycles — the complexity gate's engine. | executed by `test/complexity.test.mjs` and `npm run complexity:rebaseline` | [`test/complexity.test.mjs`](../../test/complexity.test.mjs) |
-| `bin/lib/ccnscan.py` | The per-function complexity census (#622): CCN (decision points) and extent (signature to closing brace) for every function in the tracked first-party tree, JS/TS, bash and Python, with strings, templates, substitutions, heredocs and comments opaque rather than guessed. Report-only until #626 wires it. | executed by `test/ccnscan.test.mjs`; the report is `python3 bin/lib/ccnscan.py` | [`test/ccnscan.test.mjs`](../../test/ccnscan.test.mjs) |
+| `bin/lib/ccnscan.py` | The per-function complexity census (#622): CCN (decision points) and extent (signature to closing brace) for every function in the tracked first-party tree, JS/TS, bash and Python, with strings, templates, substitutions, heredocs and comments opaque rather than guessed. Report-only until #626 wires it. The entry resolves its `bin/lib/ccnscanlib` measurement modules from its own directory. | executed by `test/ccnscan.test.mjs`; the report is `python3 bin/lib/ccnscan.py` | [`test/ccnscan.test.mjs`](../../test/ccnscan.test.mjs) |
 | `bin/lib/statsize.sh` | GNU/BSD-portable file-size collection for the build-time size checks. | sourced by `bin/init-repo.sh` and `bin/lib/interactivebuild.sh` | [`test/statsize.test.mjs`](../../test/statsize.test.mjs) |
 
 ## Shared contracts & manifests

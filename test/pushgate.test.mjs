@@ -113,7 +113,6 @@ function withRepo(fn, opts = {}) {
     g("config", "commit.gpgsign", "false");
     g("config", "core.hooksPath", ".githooks");
 
-    mkdirSync(join(dir, ".githooks"), { recursive: true });
     cpSync(HOOK, join(dir, ".githooks", "pre-push"));
     chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
@@ -123,8 +122,9 @@ function withRepo(fn, opts = {}) {
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
     mkdirSync(join(dir, "test", "lib"), { recursive: true });
     cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
-    mkdirSync(join(dir, "bin", "lib"), { recursive: true });
     cpSync(join(ROOT, "bin", "lib", "ccnscan.py"), join(dir, "bin", "lib", "ccnscan.py"));
+    for (const name of readdirSync(join(ROOT, "bin", "lib", "ccnscanlib")).filter((n) => n.endsWith(".py")))
+      cpSync(join(ROOT, "bin", "lib", "ccnscanlib", name), join(dir, "bin", "lib", "ccnscanlib", name));
     writeFileSync(join(dir, "test", "contract-pin.test.mjs"), 'import { test } from "node:test";\ntest("contract pin", () => {});\n');
     mkdirSync(join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
     cpSync(join(ROOT, "comment-gate", "src", "nocomments.mjs"), join(dir, "comment-gate", "src", "nocomments.mjs"));

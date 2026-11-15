@@ -1,4 +1,3 @@
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -26,6 +25,7 @@ const MAP = {
   "bin/lib/errtrap.sh": { mode: "direct", owner: "errtrap", note: "executes the ERR banner against failing commands" },
   "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" },
   "bin/lib/ccnscan.py": { mode: "direct", owner: "ccnscan", note: "#622: executes the per-function census over a fixture corpus pinning each construct (regex, template, heredoc, substitution, case, [[ ]]) plus the whole tree; an uncloseable body refuses with exit 2" },
+  "bin/lib/ccnscanlib": { mode: "direct", owner: "ccnscan", note: "the census's measurement modules (lexers, counters, ratchets) — the entry bin/lib/ccnscan.py resolves them from its own directory, and the owner suite exercises them through that entry" },
   "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdr/test/herdrrelease", note: "executes the release-payload writers on fixture repos" },
   "bin/lib/humantmp.sh": { mode: "direct", owner: "humantmp", note: "executes ensure_human_tmp create/append/no-op states" },
   "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", note: "executes build-if-needed policy with a faked docker CLI" },

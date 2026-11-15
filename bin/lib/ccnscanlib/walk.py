@@ -1,0 +1,75 @@
+"""The census walk and its exclusions.
+
+EXCLUSIONS, pinned in test/ccnscan.test.mjs:
+  node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
+  .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
+  .sandcastle/ (provisioned output, ADR-0003 — it carries rendered copies of
+  afk-run/src, herdr/src, credential-proxy/src, vmguard/src and tui-run/src,
+  byte-identical to their sources and refused on drift by
+  test/servicefolder.test.mjs; editing one is never the fix, so counting one
+  would double-count the tree).
+"""
+
+import os
+from pathlib import Path
+
+from ccnscanlib.jsfun import js_functions
+from ccnscanlib.bashdef import bash_functions
+from ccnscanlib.pyscan import python_functions
+
+CCN_CEILING = 10
+LINES_CEILING = 50
+JS_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts")
+SKIP_DIR_NAMES = frozenset(
+    {
+        ".git",
+        "node_modules",
+        "tmp",
+        "coverage",
+        ".scratch",
+        ".sandcastle",
+        "dist",
+        ".venv",
+        "__pycache__",
+        ".repowise",
+        ".repowise-workspace",
+    }
+)
+SKIP_PREFIXES = ("vito/front-end", "test/fixtures")
+
+
+def skip_entry(rel_dir, name):
+    if name in SKIP_DIR_NAMES:
+        return True
+    rel = name if rel_dir in ("", ".") else f"{rel_dir}/{name}"
+    return any(rel == prefix or rel.startswith(prefix + "/") for prefix in SKIP_PREFIXES)
+
+
+def source_files(root):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(dirpath).relative_to(root).as_posix()
+        dirnames[:] = sorted(name for name in dirnames if not skip_entry(rel_dir, name))
+        for name in sorted(filenames):
+            if Path(name).suffix in JS_SUFFIXES or name.endswith((".sh", ".py")):
+                out.append(name if rel_dir == "." else f"{rel_dir}/{name}")
+    return out
+
+
+def scan_file(root, rel):
+    text = (root / rel).read_text(errors="strict")
+    suffix = Path(rel).suffix
+    if suffix in JS_SUFFIXES:
+        return js_functions(rel, text)
+    if suffix == ".sh":
+        return bash_functions(rel, text)
+    return python_functions(rel, text)
+
+
+def census(root):
+    files = source_files(root)
+    functions = []
+    for rel in files:
+        functions.extend(scan_file(root, rel))
+    functions.sort(key=lambda f: (-f["ccn"], -f["lines"], f["path"], f["line"]))
+    return functions, files
