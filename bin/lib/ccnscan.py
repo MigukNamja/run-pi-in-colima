@@ -38,8 +38,10 @@ name — generated, never edited), plus the extensionless scripts under
 over its kind's ceiling with no baseline entry is refused absolutely; a file
 recorded in `.filelength-baseline.json` is refused only for growing past its
 recorded length (the shrink-only ratchet of ADR-0059 decision 4: entries are
-written by `--rebaseline`, a rebaseline refuses to raise the recorded total,
-and an entry is dropped when its file reaches the ceiling or is deleted).
+written by `--rebaseline`, a rebaseline refuses to raise the recorded total
+without the explicit `--reset --grew-because "<why>"` pair, which prints every
+entry it raises, and an entry is dropped when its file reaches the ceiling or
+is deleted).
 `--fail` exits 1 naming an offender `path lines=N ceiling=150` (or
 `ceiling=400`, or `recorded=N`); exit 2 is reserved for a missing, unparsable
 or stale baseline and an unreadable file.
@@ -1150,13 +1152,47 @@ def dropped_entries(previous, entries):
     return [name for name in old if name not in entries]
 
 
+def rebaseline_refusal(baseline_path, previous, total):
+    if previous is None:
+        return (
+            f"--rebaseline refuses: {baseline_path} is missing, so there is no prior total to hold this scan against — writing {total} "
+            "would establish the ratchet from nothing, and deleting the baseline is not a way to raise it (ADR-0059 decision 4). "
+            'If the baseline is genuinely new, or was lost and is being re-established deliberately: --rebaseline --reset --grew-because "<why>"'
+        )
+    return (
+        f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it (ADR-0059 decision 4). "
+        "A deliberate raise is explicit and explained: --rebaseline --reset "
+        '--grew-because "<what grew and why>" — it prints the growth it accepts'
+    )
+
+
+def rebaseline_reset_note(previous, entries, total, reason):
+    before = "(no baseline)" if previous is None else previous["total"]
+    print(f"reset: the total rises from {before} to {total} — reason: {reason}")
+    old = previous["entries"] if previous else {}
+    grown = sorted(((entries[p] - old.get(p, 0), p) for p in entries if entries[p] > old.get(p, 0)), reverse=True)
+    for delta, path in grown[:10]:
+        print(f"  {path}: {old.get(path, 0)} → {entries[path]} (+{delta})")
+    if len(grown) > 10:
+        print(f"  (+{len(grown) - 10} more raised entries)")
+
+
+def accept_raise(baseline_path, previous, entries, total, args):
+    if not args.reset:
+        die(rebaseline_refusal(baseline_path, previous, total))
+    reason = (args.grew_because or "").strip()
+    if not reason:
+        die('--reset needs --grew-because "<what grew and why>" — an unexplained raise is the reset hole this pair closes (ADR-0059 decision 4)')
+    rebaseline_reset_note(previous, entries, total, reason)
+
+
 def file_rebaseline(baseline_path, records, args):
     previous = load_baseline(baseline_path)
     over = [record for record in records if record["lines"] > record["ceiling"]]
     total = sum(record["lines"] for record in over)
-    if previous is not None and total > previous["total"]:
-        die(f"--rebaseline refuses: the total would rise from {previous['total']} to {total} — the ratchet is shrink-only, and a rebaseline can only lower it (ADR-0059 decision 4)")
     entries = {record["path"]: record["lines"] for record in sorted(over, key=lambda record: record["path"])}
+    if previous is None or total > previous["total"]:
+        accept_raise(baseline_path, previous, entries, total, args)
     write_baseline(baseline_path, total, entries)
     dropped = dropped_entries(previous, entries)
     print(f"baseline written: {baseline_path} ({len(entries)} entries, total={total})")
@@ -1267,6 +1303,8 @@ def main():
     parser.add_argument("--max-data-lines", type=int, default=None, metavar="N", help=f"JSON data ceiling (default {DATA_LINES_CEILING})")
     parser.add_argument("--baseline", metavar="PATH", default=None, help=f"the shrink-only ratchet baseline (default {BASELINE_NAME} at the root)")
     parser.add_argument("--rebaseline", action="store_true", help="rewrite the baseline from the current scan; refuses to raise the total")
+    parser.add_argument("--reset", action="store_true", help="with --rebaseline: accept a raise, which requires --grew-because (ADR-0059 decision 4)")
+    parser.add_argument("--grew-because", metavar="WHY", default=None, help="with --rebaseline --reset: the reason the total rises; printed with the accepted growth")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()

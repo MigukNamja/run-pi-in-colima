@@ -132,7 +132,7 @@ function withRepo(fn, opts = {}) {
     writeFileSync(join(dir, "domains.json"), `${JSON.stringify(opts.manifest ?? FIXTURE_MANIFEST, null, 2)}\n`);
 
     writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
-    const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline"], { encoding: "utf8" });
+    const seeded = spawnSync("python3", [join(ROOT, "bin", "lib", "ccnscan.py"), dir, "--rebaseline", "--reset", "--grew-because", "the fixture's first baseline"], { encoding: "utf8" });
     assert.equal(seeded.status, 0, `the fixture tree's ratchet baseline: ${seeded.stderr}`);
     g("add", "-A");
     g("commit", "-q", "-m", "base");

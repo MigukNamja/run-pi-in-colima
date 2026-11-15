@@ -326,8 +326,15 @@ test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file 
   const fresh = mkdtempSync(join(tmpdir(), "ccnscan-filelength-"));
   try {
     writeTree(fresh, { "big.mjs": codeLines(200), "medium.mjs": codeLines(100) });
-    const wrote = runFiles([fresh, "--rebaseline"]);
+    const virgin = runFiles([fresh, "--rebaseline"]);
+    assert.equal(virgin.status, 2, "a missing baseline is not a baseline: writing 200 from nothing is the reset hole #657's landing fell through");
+    assert.match(virgin.stderr, /the baseline is missing|is missing, so there is no prior total/, "the refusal names the missing state");
+    const unargued = runFiles([fresh, "--rebaseline", "--reset"]);
+    assert.equal(unargued.status, 2, "--reset without a reason is refused");
+    assert.match(unargued.stderr, /--reset needs --grew-because/);
+    const wrote = runFiles([fresh, "--rebaseline", "--reset", "--grew-because", "the fixture has no baseline yet"]);
     assert.equal(wrote.status, 0, `stderr: ${wrote.stderr}`);
+    assert.match(wrote.stdout, /reset: the total rises from \(no baseline\) to 200 — reason: the fixture has no baseline yet/, "the accepted raise states what it accepted");
     assert.deepEqual(JSON.parse(readFileSync(join(fresh, ".filelength-baseline.json"), "utf8")), { total: 200, "big.mjs": 200 }, "the baseline records the over-ceiling set, not the whole judged set");
   } finally {
     rmSync(fresh, { recursive: true, force: true });
@@ -347,6 +354,11 @@ test("#657: --rebaseline writes the over-ceiling set, drops an entry whose file 
     assert.equal(refused.status, 2, `stdout: ${refused.stdout}\nstderr: ${refused.stderr}`);
     assert.match(refused.stderr, /the total would rise from 1 to 360/, "the ratchet is shrink-only: a rebaseline can only lower the recorded total");
     assert.deepEqual(JSON.parse(readFileSync(join(raise, ".filelength-baseline.json"), "utf8")), { total: 1, "big.mjs": 200 }, "the refused rebaseline wrote nothing");
+    const raised = runFiles([raise, "--rebaseline", "--reset", "--grew-because", "a new over-ceiling file"]);
+    assert.equal(raised.status, 0, `stderr: ${raised.stderr}`);
+    assert.match(raised.stdout, /reset: the total rises from 1 to 360 — reason: a new over-ceiling file/, "the deliberate raise prints the totals it accepts");
+    assert.match(raised.stdout, /new\.mjs: 0 → 160 \(\+160\)/, "and every entry it raises");
+    assert.deepEqual(JSON.parse(readFileSync(join(raise, ".filelength-baseline.json"), "utf8")), { total: 360, "big.mjs": 200, "new.mjs": 160 }, "the raise is recorded, reviewable in the baseline diff");
   } finally {
     rmSync(raise, { recursive: true, force: true });
   }
@@ -390,7 +402,7 @@ function tempMirror(files, opts = {}) {
     mkdirSync(join(dir, name, ".."), { recursive: true });
     writeFileSync(join(dir, name), readFileSync(join(REPO, name), "utf8"));
   }
-  const seeded = spawnSync("python3", [SCANNER, dir, "--rebaseline"], { encoding: "utf8" });
+  const seeded = spawnSync("python3", [SCANNER, dir, "--rebaseline", "--reset", "--grew-because", "the temp mirror's first baseline"], { encoding: "utf8" });
   assert.equal(seeded.status, 0, `the temp mirror's ratchet baseline: ${seeded.stderr}`);
   spawnSync("git", ["init", "-q"], { cwd: dir });
   spawnSync("git", ["add", "-A"], { cwd: dir });
