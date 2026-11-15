@@ -54,15 +54,8 @@ const BROKER_MODULES = [
 ];
 const RENDERED = [...BROKER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "vmguard.mjs"];
 
-const EXPECTED_AFK_MODULES = [
-  "afklock.mjs",
-  "afksync.mjs",
-  "afkqueue.mjs",
-  "proxylifecycle.mjs",
-  "forwards.mjs",
-  "vmguard.mjs",
-  "diffcov.mjs",
-];
+const PL_SIBLINGS = ["shared", "derive", "store", "config", "validate", "docker", "postmortem", "lifecycle", "migrate", "bootstrap", "smoke", "cli"].map((s) => `proxylifecycle-${s}.mjs`);
+const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", ...PL_SIBLINGS, "forwards.mjs", "vmguard.mjs", "diffcov.mjs"];
 
 test("#363: the shipped AFK module list has one definition — shipmanifest.sh, not afkslice.sh", () => {
   const src = readFileSync(MODULE, "utf8");
@@ -142,13 +135,13 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
   try {
     const r = runModule({
       cwd: dir,
-      call: `for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs vmguard.mjs diffcov.mjs ${RENDERED.join(" ")} main.mts; do printf '%s %s\\n' "$m" "$(shipmanifest_service_source "$m")"; done`,
+      call: `for m in ${EXPECTED_AFK_MODULES.join(" ")} ${RENDERED.join(" ")} main.mts; do printf '%s %s\\n' "$m" "$(shipmanifest_service_source "$m")"; done`,
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       r.stdout,
       [
-        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", "credential-proxy", "credential-proxy", "vmguard", "afk-run"][i]}`),
+        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(14).fill("credential-proxy"), "vmguard", "afk-run"][i]}`),
         ...BROKER_MODULES.map((m) => `${m} herdr`),
         "herdr-ladder.mjs herdr",
         "herdr-working.mjs herdr",
@@ -191,13 +184,13 @@ test("#363/ADR-0024: the ship mapping names each module's source root — servic
   try {
     const r = runModule({
       cwd: dir,
-      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs forwards.mjs vmguard.mjs diffcov.mjs; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_afk_source \"$m\")\"; done",
+      call: "for m in afklock.mjs afksync.mjs afkqueue.mjs proxylifecycle.mjs proxylifecycle-shared.mjs proxylifecycle-cli.mjs forwards.mjs vmguard.mjs diffcov.mjs; do printf '%s %s\\n' \"$m\" \"$(shipmanifest_afk_source \"$m\")\"; done",
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(
       r.stdout,
-      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nforwards.mjs credential-proxy\nvmguard.mjs vmguard\ndiffcov.mjs afk-run\n",
-      "the two proxy modules ship from credential-proxy, the three runner modules from afk-run and the guard from vmguard (ADR-0024); the remaining modules keep the .sandcastle source root",
+      "afklock.mjs afk-run\nafksync.mjs afk-run\nafkqueue.mjs afk-run\nproxylifecycle.mjs credential-proxy\nproxylifecycle-shared.mjs credential-proxy\nproxylifecycle-cli.mjs credential-proxy\nforwards.mjs credential-proxy\nvmguard.mjs vmguard\ndiffcov.mjs afk-run\n",
+      "the proxy family ships from credential-proxy, the three runner modules from afk-run and the guard from vmguard (ADR-0024); the remaining modules keep the .sandcastle source root",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

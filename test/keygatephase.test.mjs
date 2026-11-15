@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "keygate.sh");
@@ -48,8 +49,7 @@ function fixtureRepo({ host = HOST, env = null, example = null, tuiRef = null, b
   mkdirSync(join(home, ".pi", "agent"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify(host, null, 2) + "\n");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
-  copyFileSync(resolve(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
-  copyFileSync(resolve(ROOT, ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
+  copyProxyFamily(join(dir, ".sandcastle"));
   writeSandboxFiles(dir, { env, example, tuiRef, baseline });
   if (store !== null) writeSecretsStore(home, store);
   return dir;

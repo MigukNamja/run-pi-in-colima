@@ -175,6 +175,7 @@ test("#480 envcheck pairing: the owner suite drives the module — it sources th
   }
 });
 
+const PROXY_SPLIT = ["proxylifecycle-shared.mjs", "proxylifecycle-derive.mjs", "proxylifecycle-store.mjs", "proxylifecycle-config.mjs", "proxylifecycle-validate.mjs", "proxylifecycle-docker.mjs", "proxylifecycle-postmortem.mjs", "proxylifecycle-lifecycle.mjs", "proxylifecycle-migrate.mjs", "proxylifecycle-bootstrap.mjs", "proxylifecycle-smoke.mjs", "proxylifecycle-cli.mjs"];
 const BROKER_SPLIT = [
   "herdr-broker-auth.mjs",
   "herdr-broker-connection.mjs",
@@ -228,7 +229,8 @@ const JS_MAP = {
   "afk-run/src/diffcov.mjs": { mode: "direct", owner: "afk-run/test/diffcov", note: "imports the changed-line scorer in-process over fixture git repos with real V8 captures and hand-written lcov — the four pinned verdicts (#654) plus scope/remap pins" },
   "afk-run/src/scopenotice.mjs": { mode: "direct", owner: "afk-run/test/scopenotice", note: "#676: imports the declared-scope parser and classifier in-process over fixture bodies and a stubbed spawn; the CLI arm is spawned by bin/lib/afksync.sh --preflight, which V8 coverage follows into the same file" },
   "credential-proxy/src/forwards.mjs": { mode: "direct", owner: "credential-proxy/test/forwards", note: "imports the forwardable-names allowlist; every refusal shape is in-process" },
-  "credential-proxy/src/proxylifecycle.mjs": { mode: "direct", owner: "credential-proxy/test/proxylifecycle", note: "spawns node src/proxylifecycle.mjs per case — import-graph pairing cannot see it; V8 coverage attributes the child to the source (#476)" },
+  "credential-proxy/src/proxylifecycle.mjs": { mode: "direct", owner: "credential-proxy/test/proxylifecycle", note: "the entry re-exports the split siblings; the entry suite byte-pins the .sandcastle twin and the stage-1 wiring (ADR-0059's cleave of #661)" },
+  ...Object.fromEntries(PROXY_SPLIT.map((m) => [`credential-proxy/src/${m}`, { mode: "direct", owner: "credential-proxy/test/proxylifecycle", via: "proxylifecycle.mjs", note: "each topic suite imports its sibling directly, so a rename fails the suite's own import; the shared fixture kit (test/proxylifecycle-fixture.mjs) carries the docker/config fakes — ADR-0059's cleave of #661" }])),
   "herdr/src/herdr-broker.mjs": { mode: "direct", owner: "herdr/test/herdrbroker", note: "imported by path — the entry resolves its siblings from its own directory, the same file set src/ ships, so a broken sibling fails the suite's own import; herdrrestore byte-pins the live twin (#590: the tmpdir copies are gone, so the runner's coverage report keys the execution here)" },
   ...Object.fromEntries(
     BROKER_SPLIT.map((m) => [
@@ -261,6 +263,7 @@ const JS_MAP = {
   ".sandcastle/diffcov.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of afk-run/src/diffcov.mjs (container-side execution; the coverage gate inside the image scores through it)" },
   ".sandcastle/forwards.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of credential-proxy/src/forwards.mjs (container-side execution)" },
   ".sandcastle/proxylifecycle.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of credential-proxy/src/proxylifecycle.mjs (container-side execution)" },
+  ...Object.fromEntries(PROXY_SPLIT.map((m) => [`.sandcastle/${m}`, { mode: "indirect", owner: "shippedmanifest", via: "proxylifecycle.mjs", note: `rendered twin of credential-proxy/src/${m} (container-side execution; manifest pins the set)` }])),
   ".sandcastle/vmguard.mjs": { mode: "indirect", owner: "shippedmanifest", note: "rendered twin of vmguard/src/vmguard.mjs (container-side execution)" },
   ".sandcastle/herdr-broker.mjs": { mode: "indirect", owner: "herdr/test/herdrrestore", note: "byte-identity twin of herdr/src/herdr-broker.mjs — the restore suite convicts any drift" },
   ...Object.fromEntries(

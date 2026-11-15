@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 
 /**
  * Seam: #373 — phase_key_gate (bin/lib/keygate.sh) appends its entries to
@@ -35,8 +36,7 @@ function fixtureRepo(gitignore) {
   writeFileSync(join(home, ".pi", "agent", "models.json"), JSON.stringify(HOST, null, 2) + "\n");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   writeFileSync(join(dir, ".sandcastle", ".gitignore"), gitignore);
-  copyFileSync(resolve(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
-  copyFileSync(resolve(ROOT, ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
+  copyProxyFamily(join(dir, ".sandcastle"));
   return dir;
 }
 

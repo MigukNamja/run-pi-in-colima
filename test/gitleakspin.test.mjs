@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 import {
   chmodSync,
   copyFileSync,
@@ -500,9 +501,8 @@ function writeSandboxAssets(dir) {
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
-  ["afklock.mjs", "afksync.mjs", "proxylifecycle.mjs", "forwards.mjs"].forEach((mod) => {
-    copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
-  });
+  for (const mod of ["afklock.mjs", "afksync.mjs"]) copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
+  copyProxyFamily(join(dir, ".sandcastle"));
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");

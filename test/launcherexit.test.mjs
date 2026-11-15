@@ -22,6 +22,7 @@ const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive({ docker: { imageName: "sandcastle:launcherexit" } });\n';
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:launcherexit-afk" } });\n';
 import { tplSha } from "./lib/tplsha.mjs";
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 const stamp = (tpl) => `# ADR-0010 render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
@@ -84,9 +85,8 @@ function sandbox() {
   writeFileSync(join(dir, ".sandcastle", "Dockerfile.afk"), DF_AFK);
   writeFileSync(join(dir, ".sandcastle", "entrypoint.sh"), EPI);
   chmodSync(join(dir, ".sandcastle", "entrypoint.sh"), 0o755);
-  for (const mod of ["afklock.mjs", "afksync.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
-    copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
-  }
+  for (const mod of ["afklock.mjs", "afksync.mjs"]) copyFileSync(resolve(ROOT, ".sandcastle", mod), join(dir, ".sandcastle", mod));
+  copyProxyFamily(join(dir, ".sandcastle"));
   writeFileSync(join(dir, ".sandcastle", "models.json"), MODELS);
   writeFileSync(join(dir, ".sandcastle", "prompt.md"), "gh issue list\n");
   writeFileSync(join(dir, ".sandcastle", ".image-build-hash"), sha256(DF + EPI) + "\n");

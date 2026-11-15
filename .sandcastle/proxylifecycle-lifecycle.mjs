@@ -1,0 +1,136 @@
+import { mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  HAPROXY_IMAGE,
+  NETWORK_ALIAS,
+  PROXY_LABEL,
+  PROXY_LABEL_STAGE,
+  PROXY_LABEL_START,
+  STATE_PROBE_FMT,
+  ProxyConfigError,
+  resolveStoreDir,
+} from "./proxylifecycle-shared.mjs";
+import { dockerCli, dockerOut, sleep } from "./proxylifecycle-docker.mjs";
+import { loadStoreWithKeys } from "./proxylifecycle-store.mjs";
+import { haproxyConfig } from "./proxylifecycle-config.mjs";
+import { describeFailedStart, verifyCopiedConfig } from "./proxylifecycle-postmortem.mjs";
+
+function createRunIdentity() {
+  const runId = randomUUID().slice(0, 8);
+  const networkName = `rpi-proxy-${runId}`;
+  const started = String(Math.floor(Date.now() / 1000));
+  return { runId, networkName, containerName: networkName, started };
+}
+
+function writeGeneratedConfig(store, keys) {
+  const configDir = mkdtempSync(join(tmpdir(), "rpi-proxy-"));
+  chmodSync(configDir, 0o700);
+  const cfgPath = join(configDir, "haproxy.cfg");
+  const cfgText = haproxyConfig(store, keys);
+  writeFileSync(cfgPath, cfgText, { mode: 0o644 });
+  chmodSync(cfgPath, 0o644);
+  return { configDir, cfgPath, cfgText };
+}
+
+function removeConfigDir(configDir) {
+  try {
+    rmSync(configDir, { recursive: true, force: true });
+  } catch {
+  }
+}
+
+function makeTeardown(runDocker, { containerName, networkName, configDir }) {
+  let tornDown = false;
+  return async () => {
+    if (tornDown) return;
+    tornDown = true;
+    try {
+      runDocker(["rm", "-f", containerName]);
+    } catch (e) {
+      process.stderr.write(`credproxy: sidecar removal failed (${e.message}) — the reaper collects it\n`);
+    }
+    try {
+      runDocker(["network", "rm", networkName]);
+    } catch (e) {
+      process.stderr.write(`credproxy: network removal failed (${e.message}) — the reaper collects it\n`);
+    }
+    removeConfigDir(configDir);
+  };
+}
+
+async function startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir }) {
+  runDocker([
+    "create",
+    "--name", containerName,
+    "--network", networkName,
+    "--network-alias", NETWORK_ALIAS,
+    "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`,
+    "--label", `${PROXY_LABEL_START}=${started}`,
+    "--add-host", "host.docker.internal:host-gateway",
+    "--env-file", join(storeDir, "provider-keys.env"),
+    "--entrypoint", "haproxy",
+    store.image ?? HAPROXY_IMAGE,
+    "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-db",
+  ]);
+  runDocker(["cp", cfgPath, `${containerName}:/usr/local/etc/haproxy/haproxy.cfg`]);
+  verifyCopiedConfig(runDocker, containerName, cfgText);
+  runDocker(["start", containerName]);
+  const verdict = await waitUntilRunning(runDocker, containerName);
+  if (verdict) throw new ProxyConfigError(await describeFailedStart(runDocker, containerName, configDir, verdict, store.image ?? HAPROXY_IMAGE));
+}
+
+function installSignalTeardown(teardown, opts) {
+  if (opts.noSignalHandlers || process.env.RPI_PROXY_NO_SIGNAL_TEARDOWN) return;
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    process.on(sig, () => {
+      void teardown();
+    });
+  }
+}
+
+function proxyHandle({ store, runId, networkName, containerName, configDir, teardown }) {
+  return {
+    runId,
+    network: networkName,
+    container: containerName,
+    configDir,
+    ports: Object.fromEntries(Object.entries(store.providers).map(([name, entry]) => [name, entry.port])),
+    baseUrlFor: (name) => {
+      const entry = store.providers[name];
+      if (!entry) throw new ProxyConfigError(`no proxy route for provider '${name}'`);
+      return `http://${NETWORK_ALIAS}:${entry.port}/v1`;
+    },
+    teardown,
+  };
+}
+
+export async function startProxyLifecycle(opts = {}) {
+  const storeDir = resolveStoreDir(opts.storeDir);
+  const runDocker = opts.docker ?? dockerCli;
+  const { store, keys } = loadStoreWithKeys(storeDir);
+  const { runId, networkName, containerName, started } = createRunIdentity();
+  const { configDir, cfgPath, cfgText } = writeGeneratedConfig(store, keys);
+  const teardown = makeTeardown(runDocker, { containerName, networkName, configDir });
+  runDocker(["network", "create", "--label", `${PROXY_LABEL}=${PROXY_LABEL_STAGE}`, "--label", `${PROXY_LABEL_START}=${started}`, networkName]);
+  try {
+    await startSidecar(runDocker, { storeDir, store, containerName, networkName, started, cfgPath, cfgText, configDir });
+  } catch (e) {
+    removeConfigDir(configDir);
+    throw e;
+  }
+  installSignalTeardown(teardown, opts);
+  return proxyHandle({ store, runId, networkName, containerName, configDir, teardown });
+}
+
+async function waitUntilRunning(runDocker, containerName, attempts = 6) {
+  for (let i = 0; i < attempts; i++) {
+    const state = dockerOut(runDocker, ["inspect", "-f", "{{.State.Running}}", containerName]).trim();
+    if (state === "true") return;
+    await sleep(500);
+  }
+  const state = dockerOut(runDocker, ["inspect", "-f", STATE_PROBE_FMT, containerName]).trim();
+  const logs = dockerOut(runDocker, ["logs", containerName]);
+  return { state, logs };
+}

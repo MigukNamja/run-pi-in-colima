@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { copyProxyFamily, PROXY_FAMILY } from "./lib/proxymodules.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FLIP = join(ROOT, "test", "e2e", "flip-wizard.sh");
@@ -188,8 +189,7 @@ test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
     mkdirSync(join(home, ".pi", "agent"), { recursive: true });
     cpSync(join(ROOT, "bin", "migrate-proxy-stage1.sh"), join(fix, "bin", "migrate-proxy-stage1.sh"));
     cpSync(join(ROOT, "bin", "lib", "envcheck.sh"), join(fix, "bin", "lib", "envcheck.sh"));
-    cpSync(join(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(fix, ".sandcastle", "proxylifecycle.mjs"));
-    cpSync(join(ROOT, ".sandcastle", "forwards.mjs"), join(fix, ".sandcastle", "forwards.mjs"));
+    copyProxyFamily(join(fix, ".sandcastle"));
     const models = JSON.stringify({
       providers: {
         fixtureprov: { baseUrl: "https://api.fixture.example/v1", apiKey: "${FIXTURE_PROVIDER_API_KEY}", model: "fixture-model" },
@@ -206,7 +206,7 @@ test("a successful run reaches the summary with BACKUP_DIR non-empty", () => {
       return r.stdout.trim();
     };
     git("init");
-    git("add", "bin", join(".sandcastle", "proxylifecycle.mjs"), join(".sandcastle", "forwards.mjs"));
+    git("add", "bin", ...PROXY_FAMILY.map((f) => join(".sandcastle", f)));
     git("commit", "-m", "fixture");
     const head = git("rev-parse", "HEAD");
     const r = spawnSync("bash", [FLIP], {

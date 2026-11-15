@@ -4,6 +4,7 @@ import { spawnSync, execSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCTOR_SRC = join(ROOT, "bin", "afk-doctor.sh");
@@ -71,8 +72,7 @@ function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchctl", "c
     copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
     chmodSync(join(dir, "bin", "afk.sh"), 0o755);
     chmodSync(join(dir, "bin", "tui.sh"), 0o755);
-    copyFileSync(join(ROOT, ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
-    copyFileSync(join(ROOT, ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
+    copyProxyFamily(join(dir, ".sandcastle"));
     writeFileSync(join(dir, ".sandcastle", "models.json"), PROXY_MODELS);
     writeFileSync(join(dir, ".sandcastle", ".env"), "GH_TOKEN=\n");
     chmodSync(join(dir, ".sandcastle", ".env"), 0o600);

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 import { tplSha } from "./lib/tplsha.mjs";
+import { copyProxyFamily } from "./lib/proxymodules.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -108,8 +109,7 @@ function sandbox(envContent, storeOpts = {}) {
   for (const mod of ["afklock.mjs", "afksync.mjs"]) {
     copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", mod), join(dir, ".sandcastle", mod));
   }
-  copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "proxylifecycle.mjs"), join(dir, ".sandcastle", "proxylifecycle.mjs"));
-  copyFileSync(resolve(import.meta.dirname, "..", ".sandcastle", "forwards.mjs"), join(dir, ".sandcastle", "forwards.mjs"));
+  copyProxyFamily(join(dir, ".sandcastle"));
   const home = join(dir, "home");
   mkdirSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "npm", "node_modules", "pi-web-access", "package.json"), JSON.stringify({ name: "pi-web-access", version: "9.9.9" }) + "\n");
