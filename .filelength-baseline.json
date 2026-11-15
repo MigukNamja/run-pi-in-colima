@@ -1,5 +1,5 @@
 {
-  "total": 53841,
+  "total": 54007,
   ".githooks/pre-push": 169,
   ".github/scripts/assertions-gate.mjs": 691,
   ".github/scripts/domains.mjs": 625,
@@ -103,7 +103,7 @@
   "test/report.test.mjs": 1032,
   "test/reprovision.test.mjs": 457,
   "test/secretgate.test.mjs": 304,
-  "test/servicefolder.test.mjs": 749,
+  "test/servicefolder.test.mjs": 756,
   "test/shippedmanifest.test.mjs": 470,
   "test/skilltool.test.mjs": 230,
   "test/storebootstrap.test.mjs": 313,
@@ -114,5 +114,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "test/verifylocal.test.mjs": 841
+  "test/verifylocal.test.mjs": 841,
+  "tui-run/test/pipatch-verify.test.mjs": 159
 }

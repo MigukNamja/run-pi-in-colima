@@ -283,10 +283,12 @@ test("host-only src modules share no module name with a shipped module, and the 
   }
 });
 
+const ASSEMBLED_SOURCE = { "pipatch.mjs": "tui-run/src/pipatch-cli.mjs" };
+
 function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pipatchRender }) {
   const folder = folderByModule.get(module);
   if (folder === ".sandcastle") return;
-  const plain = `${folder}/src/${module}`;
+  const plain = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
   const tplSource = `${plain}.tpl`;
   const isTpl = counts.get(tplSource) === 1;
   const source = isTpl ? tplSource : plain;
@@ -321,7 +323,7 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pi
       buffers.get(rendered),
       module === "pipatch.mjs" ? pipatchRender : buffers.get(source),
       module === "pipatch.mjs"
-        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch.mjs and its split siblings (bin/lib/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665, ADR-0030). Recipe: ${GUIDE}`
+        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch-cli.mjs and its split siblings (bin/lib/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665, ADR-0030). Recipe: ${GUIDE}`
         : `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
     );
   }
@@ -333,17 +335,22 @@ test("every module mapped to a service folder is tracked there, and its rendered
   const counts = trackedCounts(
     mods.flatMap((module) => {
       const folder = folderByModule.get(module);
-      return folder === ".sandcastle" ? [] : [`${folder}/src/${module}`, `${folder}/src/${module}.tpl`, `.sandcastle/${module}`];
+      if (folder === ".sandcastle") return [];
+      const src = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
+      return [src, `${src}.tpl`, `.sandcastle/${module}`];
     }),
   );
   const isTplModule = (module) => {
     const folder = folderByModule.get(module);
-    return folder !== ".sandcastle" && counts.get(`${folder}/src/${module}.tpl`) === 1;
+    if (folder === ".sandcastle") return false;
+    const src = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
+    return counts.get(`${src}.tpl`) === 1;
   };
   const readPaths = mods.flatMap((module) => {
     const folder = folderByModule.get(module);
     if (folder === ".sandcastle") return [];
-    const source = counts.get(`${folder}/src/${module}.tpl`) === 1 ? `${folder}/src/${module}.tpl` : `${folder}/src/${module}`;
+    const src = ASSEMBLED_SOURCE[module] ?? `${folder}/src/${module}`;
+    const source = counts.get(`${src}.tpl`) === 1 ? `${src}.tpl` : src;
     return isTplModule(module) ? [source, `.sandcastle/${module}`, `test/fixtures/templates/${module}.golden`] : [source, `.sandcastle/${module}`];
   });
   const buffers = readAllFiles(ROOT, readPaths);

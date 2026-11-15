@@ -7,7 +7,7 @@ const CHUNK_HINT = "this.theme.codeBlock(";
 const SNAP = "__sandcastleClipboardSnapshot";
 const COPY_CALL = "await copyToClipboard(text);";
 const REMEDY =
-	"pi's renderer changed shape — re-derive the anchors in tui-run/src/pipatch.mjs against the installed pi and update the payload in the same commit (ADR-0036)";
+	"pi's renderer changed shape — re-derive the anchors in tui-run/src/pipatch-cli.mjs against the installed pi and update the payload in the same commit (ADR-0036)";
 
 function die(message) {
 	process.stderr.write(`pipatch: ${message}\n`);

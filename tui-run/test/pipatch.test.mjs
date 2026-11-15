@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run, runFile, patched, renderAssembled, RENDERED, SOURCE, SHARED, PIPATCHRENDER, TEMPLATE, VERIFY, tree } from "./lib/pipatch-harness.mjs";
-import { verify, VERIFY_CHECKS } from "../src/pipatch.mjs";
+import { verify, VERIFY_CHECKS } from "../src/pipatch-cli.mjs";
 
 test("apply patches the installed pi tree and verify proves the render", (t) => {
 	const dir = tree(t);
@@ -81,7 +81,7 @@ test("a --root that is not an installed pi package is refused", (t) => {
 test("a missing --root is a usage error", () => {
 	const r = run(["apply"]);
 	assert.equal(r.status, 1);
-	assert.match(r.stderr, /usage: pipatch\.mjs <apply\|verify> --root/);
+	assert.match(r.stderr, /usage: pipatch <apply\|verify> --root/);
 });
 
 test("the Dockerfile bakes the payload and fails the image build closed", () => {
@@ -97,11 +97,35 @@ test("the Dockerfile bakes the payload and fails the image build closed", () => 
 	assert.match(tpl, /node \/tmp\/pipatch\.mjs verify --root "\$ROOT" \\\n && rm -f \/tmp\/pipatch\.mjs/, "the payload leaves no trace in the image");
 });
 
+test("an unreadable renderer file fails closed before anything is written", (t) => {
+	const dir = tree(t);
+	rmSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"));
+	mkdirSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"));
+	const chunk = join(dir, "dist", "bundle", "chunks", "chunk-fixture.js");
+	const before = readFileSync(chunk, "utf8");
+	const r = run(["apply", "--root", dir]);
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /cannot read .*tui-renderer\.js/);
+	assert.equal(readFileSync(chunk, "utf8"), before, "the renderer is gathered before the first write — no half-patched tree");
+});
+
+test("an unwritable renderer file is a fail-closed cannot-write", (t) => {
+	const dir = tree(t);
+	chmodSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"), 0o444);
+	try {
+		const r = run(["apply", "--root", dir]);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /cannot write .*tui-renderer\.js/);
+	} finally {
+		chmodSync(join(dir, "dist", "modes", "interactive", "tui-renderer.js"), 0o644);
+	}
+});
+
 test("the rendered payload is the assembled render of the split sources and patches a tree on its own", (t) => {
 	const r = renderAssembled();
 	assert.equal(r.status, 0, r.stderr);
 	assert.match(readFileSync(PIPATCHRENDER, "utf8"), /pipatch\.mjs/, "pipatchrender.sh assembles the split sources into .sandcastle/pipatch.mjs");
-	assert.equal(r.text, readFileSync(RENDERED, "utf8"), ".sandcastle/pipatch.mjs must be the assembled render of pipatch-shared.mjs + pipatch-verify.mjs + pipatch.mjs");
+	assert.equal(r.text, readFileSync(RENDERED, "utf8"), ".sandcastle/pipatch.mjs must be the assembled render of pipatch-shared.mjs + pipatch-verify.mjs + pipatch-cli.mjs");
 	const dir = tree(t);
 	const applied = runFile(RENDERED, ["apply", "--root", dir]);
 	assert.equal(applied.status, 0, applied.stderr);

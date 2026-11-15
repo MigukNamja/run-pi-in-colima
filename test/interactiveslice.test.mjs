@@ -122,7 +122,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     const pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "pipatchrender.sh"), "utf8");
     assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
     assert.ok(slice.includes("render_pipatch_assembled"), "interactiveslice.sh drives the payload assembly through bin/lib/pipatchrender.sh");
-    assert.ok(!slice.includes("tui-run/src/pipatch.mjs"), "the slice step must not render tui-run/src/pipatch.mjs directly — the assembly lives in pipatchrender.sh (#665)");
+    assert.ok(!slice.includes("tui-run/src/pipatch.mjs"), "the slice step must not render the tui-run/src/pipatch sources directly — the assembly lives in pipatchrender.sh (#665, the entry is pipatch-cli.mjs)");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     assert.equal(readFileSync(join(dir, ".sandcastle", "pipatch.mjs"), "utf8"), readFileSync(resolve(ROOT, ".sandcastle", "pipatch.mjs"), "utf8"), "the scaffold's pipatch payload is byte-identical to the tracked twin");

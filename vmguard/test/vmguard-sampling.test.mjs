@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CAP_RETRY_MS, SAMPLE_INTERVAL_MS, STATS_FORMAT, startVmGuard } from "../src/vmguard.mjs";
 import * as entry from "../src/vmguard.mjs";
-import { parseStatsLines } from "../src/vmguard-docker.mjs";
+import { defaultRun, parseStatsLines } from "../src/vmguard-docker.mjs";
 import { ID, STATS_LINE, fakeDocker, readRecords, startGuard, withLog } from "./lib/vmguard-harness.mjs";
 
 test("parseStatsLines reads docker stats rows and skips malformed output", () => {
@@ -12,6 +12,17 @@ test("parseStatsLines reads docker stats rows and skips malformed output", () =>
   assert.deepEqual(parseStatsLines("garbage\n\n|<broken|"), []);
   assert.deepEqual(parseStatsLines(""), []);
   assert.equal(entry.parseStatsLines, parseStatsLines, "the entry re-exports the docker module's parser as one binding");
+});
+
+test("defaultRun is the real spawn seam: the result shape holds whether or not a docker CLI answers", () => {
+  const r = defaultRun(["--version"]);
+  assert.ok(Number.isInteger(r.status) && r.status >= 0, `status is the docker exit or the spawn-failure 1 (got ${r.status})`);
+  assert.equal(typeof r.stdout, "string");
+  assert.equal(typeof r.stderr, "string");
+  assert.ok(
+    r.status === 0 ? r.stderr === "" || r.stdout.length > 0 : r.stderr.length > 0 || r.stdout.length > 0,
+    "a failing spawn carries its reason (the ENOENT message lands in stderr) — the guard never logs an empty failure",
+  );
 });
 
 test("the schedule settles on the sample interval once the container is capped", () => {

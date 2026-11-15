@@ -32,6 +32,7 @@ const BASH_FIXTURES = [
   { name: "comment after a $() inside double quotes", code: 'x="$(f "$n")" # trailing\necho ok\n', comment: true },
   { name: "hash inside dq wrapping a $() stays data", code: 'x="$(f "$n") done #tag"\n', comment: false },
   { name: "here-string does not arm a heredoc", code: 'while read -r n; do echo "$n"; done <<<"$nums"\n# real comment\n', comment: true },
+  { name: "dollar double-quote locale string, comment after it", code: 'echo $"localized text" # trailing\necho ok\n', comment: true },
   { name: "comment after space", code: 'echo x # trailing\n', comment: true },
   { name: "comment at word start", code: '# leading\necho x\n', comment: true },
   { name: "comment after case paren", code: 'case $1 in\n  a) echo one ;; # c\nesac\n', comment: true },

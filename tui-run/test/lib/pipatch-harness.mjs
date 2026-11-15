@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
-export const SOURCE = join(ROOT, "tui-run", "src", "pipatch.mjs");
+export const SOURCE = join(ROOT, "tui-run", "src", "pipatch-cli.mjs");
 export const SHARED = join(ROOT, "tui-run", "src", "pipatch-shared.mjs");
 export const VERIFY = join(ROOT, "tui-run", "src", "pipatch-verify.mjs");
 export const RENDERED = join(ROOT, ".sandcastle", "pipatch.mjs");

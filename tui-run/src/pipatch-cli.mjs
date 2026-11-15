@@ -98,13 +98,13 @@ function apply(root) {
 
 function rootFrom(argv) {
 	const i = argv.indexOf("--root");
-	if (i === -1 || !argv[i + 1]) die("usage: pipatch.mjs <apply|verify> --root <installed pi package directory>");
+	if (i === -1 || !argv[i + 1]) die("usage: pipatch <apply|verify> --root <installed pi package directory>");
 	return argv[i + 1];
 }
 
 export { verify, VERIFY_CHECKS };
 
-if (process.argv[1] && process.argv[1].endsWith("pipatch.mjs")) {
+if (process.argv[1] && /pipatch(-cli)?\.mjs$/.test(process.argv[1])) {
 	const [, , command, ...rest] = process.argv;
 	const root = rootFrom(rest);
 	if (!existsSync(join(root, "package.json"))) die(`${root}/package.json is missing — ${root} is not an installed pi package`);

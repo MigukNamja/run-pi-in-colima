@@ -56,6 +56,7 @@ const BRACE_BANNED = [
   { name: "division-by-regex inside interpolation", code: "const q = `${s / /re/.test(x)} u`;\n// nope\n", lines: [2] },
   { name: "regex with raw quotes inside interpolation", code: "const q = `render ${out.replace(/" + DQ + "/g, '" + BS + BS + BS + DQ + "')} done`;\n// nope\n", lines: [2] },
   { name: "slashes inside an interpolation regex stay literal", code: "const q = `${p.replace(/\\/\\//g, '-')}`;\n// nope\n", lines: [2] },
+  { name: "a postfix-increment division is not a regex", code: "const t = `x ${a++ / 2} y`;\n// nope\n", lines: [2] },
   { name: "nested template inside interpolation", code: "const t = `a ${`inner ${x}`} b`;\n// nope\n", lines: [2] },
 ];
 

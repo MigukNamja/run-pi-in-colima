@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { verify, VERIFY_CHECKS } from "../src/pipatch.mjs";
+import { verify, VERIFY_CHECKS } from "../src/pipatch-cli.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { run, tree } from "./lib/pipatch-harness.mjs";
@@ -120,4 +120,40 @@ test("the first failing check is reported even when a later check would fail too
 	assert.equal(result.ok, false);
 	assert.match(result.detail, /does not carry the selection copy hook/, "the copy hook is the first check in the fixed order");
 	assert.doesNotMatch(result.detail, /cannot import/, "the later import failure is not the reported one");
+});
+
+test("a patched tree whose chunk throws in initTheme refuses through the real gatherer catch, not a canned error", async (t) => {
+	const dir = tree(t);
+	assert.equal(run(["apply", "--root", dir]).status, 0);
+	writeFileSync(
+		join(dir, "dist", "bundle", "chunks", "chunk-fixture.js"),
+		[
+			"export function anchorProbe() { return this.theme.codeBlock(x); }",
+			"export function getMarkdownTheme() { return {}; }",
+			"export function initTheme() { throw new Error('theme init boom'); }",
+			"export class Markdown { render() { return []; } }",
+			"",
+		].join("\n"),
+	);
+	const result = await verify(dir);
+	assert.equal(result.ok, false);
+	assert.match(result.detail, /cannot initialize the markdown theme to render a sample block: theme init boom/);
+});
+
+test("a patched tree whose renderer throws at render time refuses through the real gatherer catch", async (t) => {
+	const dir = tree(t);
+	assert.equal(run(["apply", "--root", dir]).status, 0);
+	writeFileSync(
+		join(dir, "dist", "bundle", "chunks", "chunk-fixture.js"),
+		[
+			"export function anchorProbe() { return this.theme.codeBlock(x); }",
+			"export function getMarkdownTheme() { return {}; }",
+			"export function initTheme() {}",
+			"export class Markdown { render() { throw new Error('render boom'); } }",
+			"",
+		].join("\n"),
+	);
+	const result = await verify(dir);
+	assert.equal(result.ok, false);
+	assert.match(result.detail, /rendering at width 80 threw: Error: render boom/, "the catch reports the error's stack (renderSample's err.stack || err.message)");
 });

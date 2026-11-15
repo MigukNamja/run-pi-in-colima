@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fix, scratch, TOOL, ROOT } from "./lib/gate-harness.mjs";
@@ -91,6 +91,28 @@ test("fix: --dry-run changes nothing", () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /would remove/);
   assert.equal(r.text, code);
+});
+
+test("fix: --dry-run reports a would-skip span instead of throwing the build away", () => {
+  const code = "// @ts-expect-error - suppressed diagnostic\nconst x = bad();\n";
+  const r = fix("probe.ts", code, ["--dry-run"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /would skip .*probe\.ts:1: refusing to strip a @ts- directive/);
+  assert.equal(r.text, code, "dry-run never writes");
+});
+
+test("fix: a failed debug dump is a stderr note, never a failed strip", () => {
+  const blocker = scratch("debug-blocker", "x");
+  writeFileSync(blocker, "not a directory\n");
+  const file = scratch("probe.mjs", "// banned\nconst x = 1;\n");
+  const r = spawnSync(process.execPath, [TOOL, "fix", file], {
+    encoding: "utf8",
+    cwd: ROOT,
+    env: { ...process.env, NOCOMMENTS_DEBUG_FIXED: blocker },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /debug dump failed for .*probe\.mjs/);
+  assert.equal(readFileSync(file, "utf8"), "const x = 1;\n", "the strip still landed");
 });
 
 test("fix: mid-line block comment with code on both sides splices correctly", () => {
