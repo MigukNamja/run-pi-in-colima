@@ -559,7 +559,7 @@ test("#615: every wrapping driver announces what it dropped once — the exec pa
   assert.ok(droppedAt !== -1, "the exec path computes the dropped line");
   assert.ok(bannerAt !== -1 && droppedAt > bannerAt && stopAt !== -1 && droppedAt < stopAt, "the dropped line rides the banner, before a canary refusal can end the run");
   assert.match(readFileSync("scripts/test-parallel.mjs", "utf8"), /droppedKeysLine\(denyMemo\)/, "the test phase announces what its docker wrap dropped");
-  assert.match(readFileSync(".github/scripts/domains.mjs", "utf8"), /droppedKeysLine\(denyMemo\)/, "the verify suite step announces what its docker wrap dropped");
+  assert.match(readFileSync(".github/scripts/domainslib/child.mjs", "utf8"), /droppedKeysLine\(denyMemo\)/, "the verify suite step announces what its docker wrap dropped");
 });
 
 test("#621: the rung line states which rung a run built — the marker's line says it builds none", () => {
@@ -594,15 +594,15 @@ test("#621: the rung line states which rung a run built — the marker's line sa
 });
 
 test("#621: the domains runner announces the built rung once per process — every mode, never only the refused case", () => {
-  const src = readFileSync(".github/scripts/domains.mjs", "utf8");
+  const src = readFileSync(".github/scripts/domainslib/child.mjs", "utf8");
   const start = src.indexOf("function suiteDenyPlan");
-  const end = src.indexOf("const MANIFEST");
+  const end = src.indexOf("export function childEnv");
   assert.ok(start !== -1 && end > start, "suiteDenyPlan is where the pin looks");
   const body = src.slice(start, end);
   assert.ok(body.indexOf("rungLine(denyMemo)") !== -1, "the announce prints the seam's rung line");
   assert.equal(body.indexOf('denyMemo.mode === "none"'), -1, "the announce is not gated on the refused case — a marker run must state it builds no rung");
   assert.match(body, /if \(!denyAnnounced\)/, "the once memo survives — one line per process, never one per domain");
-  const importLine = src.match(/import \{[^}]*\} from "\.\/egress-deny\.mjs";/);
+  const importLine = src.match(/import \{[^}]*\} from "\.\.\/egress-deny\.mjs";/);
   assert.ok(importLine && importLine[0].includes("rungLine"), "the rung line is composed by the egress-deny seam, never re-implemented in the runner");
 });
 

@@ -1,7 +1,6 @@
 {
-  "total": 52582,
+  "total": 51959,
   ".githooks/pre-push": 169,
-  ".github/scripts/domains.mjs": 625,
   ".github/scripts/egress-deny.mjs": 584,
   ".github/scripts/reachability-gate.mjs": 243,
   ".github/scripts/verify-local.sh": 455,
@@ -94,7 +93,7 @@
   "test/portability.test.mjs": 240,
   "test/promptbudget.test.mjs": 219,
   "test/providerkeys.test.mjs": 683,
-  "test/pushgate.test.mjs": 479,
+  "test/pushgate.test.mjs": 480,
   "test/reachability.test.mjs": 330,
   "test/reconcilelisting.test.mjs": 319,
   "test/refusalshape.test.mjs": 288,
@@ -112,6 +111,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "test/verifylocal.test.mjs": 842,
+  "test/verifylocal.test.mjs": 843,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }

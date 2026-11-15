@@ -119,6 +119,7 @@ function withRepo(fn, opts = {}) {
     cpSync(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
     for (const script of DOMAIN_SCRIPTS) cpSync(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script));
     cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
+    cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
     writeFileSync(join(dir, ".github", "scripts", "suite-stub.sh"), STUB_SUITE);
     chmodSync(join(dir, ".github", "scripts", "suite-stub.sh"), 0o755);
     mkdirSync(join(dir, "test", "lib"), { recursive: true });

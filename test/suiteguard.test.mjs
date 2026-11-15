@@ -109,7 +109,7 @@ test("the two builders compose the seam, not a private copy", () => {
   assert.match(parallel, /deadlineFlag\(\)/);
   assert.match(parallel, /guardNodeOptions\(/);
   assert.doesNotMatch(parallel, /--test-timeout=\$\{/);
-  const domains = readFileSync(join(ROOT, ".github", "scripts", "domains.mjs"), "utf8");
+  const domains = readFileSync(join(ROOT, ".github", "scripts", "domainslib", "child.mjs"), "utf8") + readFileSync(join(ROOT, ".github", "scripts", "domainslib", "runone.mjs"), "utf8");
   assert.match(domains, /suite-guard\.mjs/);
   assert.match(domains, /renderSuiteCommand\(/);
   assert.match(domains, /guardNodeOptions\(/);
