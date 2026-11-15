@@ -140,13 +140,13 @@ function excludedRel(rel) {
   return false;
 }
 
-function classifyPath(rel) {
+export function classifyPath(rel) {
   const norm = rel.replace(/\\/g, "/");
   if (MJS_RE.test(norm)) {
     return { kind: excludedRel(norm) ? "excluded" : "mjs" };
   }
   if (SHELL_RE.test(norm)) {
-    if (OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p))) return { kind: "excluded" };
+    if (excludedRel(norm) || OUT_OF_SCOPE_PREFIXES.some((p) => norm.startsWith(p))) return { kind: "excluded" };
     return { kind: SHELL_EXEMPT.has(norm) ? "exempt-shell" : "shell" };
   }
   return { kind: "out" };

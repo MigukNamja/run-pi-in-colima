@@ -181,6 +181,22 @@ test("module's own actions: never merges, stashes, resets or deletes — the one
   assert.match(refWrites[0], /^\s*git update-ref -d AUTO_MERGE(\s|$)/, "that one write must be the stale AUTO_MERGE deletion");
 });
 
+test("#676 the pre-night landing notice is advisory on the launch path: guarded, fail-soft, and never a refusal", () => {
+  const src = readFileSync(LIB, "utf8");
+  const start = src.indexOf("afksync_queue_scope_note() {");
+  assert.ok(start > 0, "the notice has its own function");
+  const fn = src.slice(start, src.indexOf("afksync_preflight() {", start));
+  assert.match(fn, /\[\[ -f afk-run\/src\/scopenotice\.mjs \]\] \|\| return 0/, "no module, no notice — a scaffolded repo without afk-run/ stays silent");
+  assert.match(fn, /scopenotice\.mjs --root \. 2>\/dev\/null\)" \|\| return 0/, "the notice's own failure is never the launch's");
+  assert.doesNotMatch(fn, /\bdie\b/, "it never refuses: AFK mode has nobody at the terminal to answer");
+  assert.match(fn, />&2/, "stderr is the console surface the filter admits");
+  assert.match(
+    src.slice(src.indexOf("afksync_preflight() {")),
+    /afksync_scope_note\n  afksync_queue_scope_note\n/,
+    "the preflight runs it after the branch scope note, so both advisories precede the night"
+  );
+});
+
 test("#255: the launch-time title fetch requests the same superset the pick query sees (--limit 100; gh's silent default is 30)", () => {
   for (const [name, path] of [["the committed launcher", COMMITTED_LAUNCHER], ["the launcher template", TPL]]) {
     const src = readFileSync(path, "utf8");

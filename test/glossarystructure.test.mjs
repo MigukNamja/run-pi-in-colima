@@ -86,6 +86,7 @@ const FROZEN_TERMS = [
   "coverage basis",
   "credential proxy (network-boundary credential injection)",
   "credential-proxy store (stage 1)",
+  "declared scope (#676)",
   "declared-name forward (#337)",
   "declared-red launch (#627)",
   "decorated AFK log",

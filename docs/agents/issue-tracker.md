@@ -20,6 +20,23 @@ Example: "If the herdr command hangs, the whole interactive session freezes with
 
 This section outranks other guidance: where a skill, template, or hunt output suggests title phrasing that conflicts with it, this section wins.
 
+### Declared scope (what the pre-night landing notice reads)
+
+A ticket body may carry a fenced `paths` block under a `## Scope` heading:
+
+    ## Scope
+
+    ```paths
+    .github/scripts/verify-local.sh
+    afk-run/src/diffcov.mjs
+    ```
+
+One **literal** repo-relative path per line; a line starting with `#` is a comment, blank lines are ignored, and nothing else is stripped. `bin/afk.sh`'s launch runs `afk-run/src/scopenotice.mjs` over the open `ready-for-agent` queue and prints one advisory `==> AFK landings:` line naming the tickets whose declared scope needs a human landing (an unexempt `.sh` outside `bin/` — ADR-0061/ADR-0062), because that refusal is decidable from the path alone and the morning is then expected instead of a surprise.
+
+- **Optional, and never a refusal.** A ticket without a block is an ordinary ticket; a block that is wrong costs nothing worse than today — the landing gate judges the real diff, not the declaration.
+- **Literal paths only.** A glob (`tools/*.sh`) cannot be classified by name and is reported as unclassifiable rather than guessed at.
+- **It does not choose the label.** The routing stays the pick filter: `ready-for-agent` is what the night picks. A ticket whose *work* is agent-doable but whose *landing* is a human's keeps `ready-for-agent` and declares the scope; a ticket worth no night at all is `ready-for-human` and is never picked.
+
 ### Close-implies-merged (trunk-based dev, #260)
 
 An issue is closed only when its work is reachable from `main`. The AFK launcher owns closure: at each ticket's landed boundary it parses the `#<n>:` commit subjects that reached the host branch and closes those issues with the merge evidence; the agent never closes (`gh issue close` is forbidden in session prompts — `gh` is for reading and commenting only). A closure that fails (tracker unavailable, gh error) is fail-soft: the issue stays open, and the **push-straggler check** (`.github/workflows/straggler-close.yml`, on every push to `main`) closes landed-but-open issues by rescanning the landed range — one push later at worst. Two consequences for humans and agents:

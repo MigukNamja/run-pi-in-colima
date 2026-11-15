@@ -193,6 +193,10 @@ test("#654 scope: added test lines and bin/ shell are skipped entirely; hand-wri
     const tree3 = commitBranch(h, "test/new.test.mjs", "import test from 'node:test';\ntest('x', () => {});\n");
     v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree3, lcovPath: join(h.dir, "absent.info") });
     assert.equal(v.verdict, "pass", "a test-only diff has no in-scope files — nothing is judged, the missing capture is never consulted");
+    const tree4 = commitBranch(h, "test/helpers/thing.sh", "#!/usr/bin/env bash\n:\n");
+    v = scoreDiffCoverage({ root: h.dir, base: "main", head: tree4, lcovPath: join(h.dir, "absent.info") });
+    assert.equal(v.verdict, "pass", "test/ shell is out of scope on the same segment rule as a test .mjs — a fixture helper is never a human landing");
+    assert.equal(v.judged.files, 0);
   } finally {
     h.cleanup();
   }

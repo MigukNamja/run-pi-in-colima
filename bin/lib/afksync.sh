@@ -32,6 +32,16 @@ afksync_scope_note() {
   return 0
 }
 
+afksync_queue_scope_note() {
+  local out
+  command -v node >/dev/null 2>&1 || return 0
+  [[ -f afk-run/src/scopenotice.mjs ]] || return 0
+  out="$(node afk-run/src/scopenotice.mjs --root . 2>/dev/null)" || return 0
+  [[ -n "$out" ]] || return 0
+  printf '%s\n' "$out" >&2
+  return 0
+}
+
 afksync_preflight() {
   local head lock
   head="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" \
@@ -51,6 +61,7 @@ afksync_preflight() {
   fi
   afksync_clear_stale_auto_merge
   afksync_scope_note
+  afksync_queue_scope_note
   return 0
 }
 

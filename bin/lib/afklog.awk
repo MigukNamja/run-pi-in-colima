@@ -34,6 +34,7 @@ mode == "console" {
       index($0, "✔ ISSUE ") == 1 || index($0, "⏸ ISSUE ") == 1 || \
       index($0, "✘ ISSUE ") == 1 || index($0, "■ RUN END ") == 1 || \
       index($0, "==> The AFK run") == 1 || index($0, "==> AFK baseline: ") == 1 || index($0, "==> AFK probe: ") == 1 || index($0, "==> AFK candidate: ") == 1 || \
+      index($0, "==> AFK landings: ") == 1 || \
       index($0, "AFK guard: ") == 1 || \
       index($0, "AFK run rejected: ") == 1) { print; fflush() }
   next
