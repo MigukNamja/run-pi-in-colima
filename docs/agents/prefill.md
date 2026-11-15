@@ -155,13 +155,21 @@ The record card the section above demands, filled in for this checkout:
   `project_context` of 8,229 and a standing prefix of 14,953 chars ≈ 3,360
   tokens; the first-request `input=` moves down by the trim's 1,263 chars plus
   whatever the new session's launcher context weighs
+- **drift from #677**: `AGENTS.md` is trimmed again, **8,194 → 6,773 chars**
+  (8,134 → 6,773 code points) — the restatement-and-duplicate pass recorded
+  in the 2026-11-15 content-budget note (`docs/research/`, gitignored), §6.3,
+  landed whole rather than to the ticket's 500-char floor. A later measurement
+  reads a `project_context` of 6,943 and a standing prefix of 13,667 chars ≈
+  3,071 tokens (−286 against the #551 row); the first-request `input=` moves
+  down by the trim's 1,421 chars plus whatever the new session's launcher
+  context weighs
 
 Re-derivation: the headline number from steps 1–2 on any fresh session's
 transcript; the section counts from step 3 on the same transcript;
 `AGENTS.md`'s char count from the tracked file itself
 (`python3 -c "print(len(open('AGENTS.md').read()))"` — 9,107 at the baseline,
 9,322 once #553's pointer block is in, 8,059 once #551's trim and budget
-land).
+land, 6,773 once #677's restatement trim lands).
 
 ## The lever table
 
@@ -171,7 +179,7 @@ on it:
 
 | Lever | Measured cost | Owner | Ticket |
 |---|---|---|---|
-| `project_context` — `AGENTS.md` | 9,277 chars ≈ 2,085 tokens ≈ 58% of the standing prefix | **this repo** — budget-capped at 8,200 chars by [ADR-0048](../adr/0048-the-agents-file-has-a-character-budget.md) | #550 landed the first trim (duplicated prose → pointers block); #551 trimmed further and pinned the budget |
+| `project_context` — `AGENTS.md` | 9,277 chars ≈ 2,085 tokens ≈ 58% of the standing prefix | **this repo** — budget-capped at 8,200 chars by [ADR-0048](../adr/0048-the-agents-file-has-a-character-budget.md) | #550 landed the first trim (duplicated prose → pointers block); #551 trimmed further and pinned the budget; #677 trimmed the restatements and added the command block (6,773 chars, ≈1,522 tokens ≈2,000 chars under the cap) |
 | `docs` — pi's documentation pointer block | 1,230 chars ≈ 276 tokens | pi harness — out of scope for this repo | — |
 | tool schemas — built-in `read`/`bash`/`edit`/`write` | 4,461 chars ≈ 1,003 tokens | pi harness — out of scope for this repo | — |
 | `rules` — per-tool guidelines | 589 chars ≈ 132 tokens | pi harness (extensions can append) — out of scope for this repo | — |
