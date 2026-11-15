@@ -38,6 +38,13 @@ export function assertWired(ctx) {
 }
 
 export function createContext(options) {
+  const ctx = contextOptions(options);
+  Object.assign(ctx, brokerState());
+  wireCounters(ctx);
+  return ctx;
+}
+
+function contextOptions(options) {
   const {
     socketPath,
     paneId,
@@ -59,7 +66,7 @@ export function createContext(options) {
     onUpstreamFailure,
     log = () => {},
   } = options || {};
-  const ctx = {
+  return {
     socketPath,
     paneId,
     source,
@@ -79,6 +86,11 @@ export function createContext(options) {
     onUpstreamFailure,
     log,
     inspectProbe: inspectContainer ?? inspectContainerOnce,
+  };
+}
+
+function brokerState() {
+  return {
     token: generateToken(),
     lastSeq: 0,
     connections: new Set(),
@@ -103,6 +115,9 @@ export function createContext(options) {
     listening: false,
     boundPort: 0,
   };
+}
+
+function wireCounters(ctx) {
   ctx.nextSeq = () => {
     ctx.lastSeq = Math.max(ctx.lastSeq + 1, Date.now());
     return ctx.lastSeq;
@@ -112,5 +127,4 @@ export function createContext(options) {
     ctx.degradedOnce.add(tag);
     ctx.log(line);
   };
-  return ctx;
 }
