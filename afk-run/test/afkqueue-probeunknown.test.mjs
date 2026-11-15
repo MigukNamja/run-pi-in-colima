@@ -1,0 +1,80 @@
+/**
+ * unknown probes: one retry, a second unknown treated as red, the retry's green standing so the night proceeds
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  fixture, fakeGh, runQ, redGate,
+  localExecProbeSandbox, probeRecordOf, probeLines,
+} from "./afkqueue-helpers.mjs";
+
+test("#602 an unknown probe retries once and a second unknown is treated as red", async () => {
+  const h = fixture();
+  try {
+    h.commitStaging("#7: stranded work");
+    const gh = fakeGh();
+    let ran = false;
+    const branches = [];
+    const probeSandbox = async (opts) => {
+      branches.push(opts.branch);
+      return {
+        exec: async () => {
+          throw new Error("docker: the exec died");
+        },
+        close: async () => ({}),
+      };
+    };
+    const { r, err } = await runQ(h, {
+      gh,
+      suiteGate: redGate,
+      probeSandbox,
+      run: async () => {
+        ran = true;
+        return { iterations: [] };
+      },
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.stopReason, "container probe unknown — treated as red — no ticket session starts until the repair path has run");
+    assert.equal(ran, false);
+    assert.match(err, /could not produce a verdict \(unknown: docker: the exec died\) — retrying once/);
+    assert.equal(probeLines(err).length, 1, "the retry logs progress, the launch still prints exactly one probe line");
+    assert.match(err, /^==> AFK probe: [0-9a-f]{12} · unknown · \d+s · no verdict after one retry( \(.*\))?$/m);
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "unknown");
+    assert.equal(rec.attempts.length, 2, "unknown retries exactly once");
+    assert.notEqual(branches[0], branches[1], "the retry starts a fresh sandbox on a fresh branch");
+    const create = gh.creates[0];
+    assert.ok(create);
+    assert.deepEqual(create.labels, ["ready-for-human"], "an unknown verdict is not session-repairable");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#602 an unknown probe whose retry lands green stands, and the night proceeds", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 186, title: "the work" }] });
+    const prompts = [];
+    const { r, err } = await runQ(h, {
+      gh,
+      probeGate: {
+        argv: ["sh", "-c", "if [ -f .sandcastle/logs/probe-flag ]; then printf '== deps\\n   PASS deps\\n== suite\\n   PASS suite\\ncontract group: PASS — 2 cross-domain pins\\n'; exit 0; else mkdir -p .sandcastle/logs && touch .sandcastle/logs/probe-flag && sleep 3; fi"],
+        timeoutSecs: 1,
+      },
+      probeSandbox: localExecProbeSandbox(h.dir),
+      run: async (args) => {
+        prompts.push(args.prompt);
+        return { iterations: [{ sessionId: "s1" }] };
+      },
+    });
+    assert.equal(r.exitCode, 0, "an unknown whose retry lands green lets the night proceed");
+    assert.equal(prompts.length, 1);
+    assert.match(err, /· green · \d+s$/m);
+    const rec = probeRecordOf(h);
+    assert.equal(rec.verdict, "green");
+    assert.equal(rec.attempts.length, 2, "the record keeps both attempts");
+  } finally {
+    h.cleanup();
+  }
+});

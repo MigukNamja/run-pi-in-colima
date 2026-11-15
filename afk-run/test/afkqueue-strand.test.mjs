@@ -1,0 +1,103 @@
+/**
+ * whole-tree and shape-gate refusals route to one repair session, a human handoff, and the merge-blocked bug's label vocabulary
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  coverageVerdictRefusal, mergeBlockedLabel, BRANCH, fixture,
+  fakeGh, fakeRun, runQ, redGate,
+  redShapeGate,
+} from "./afkqueue-helpers.mjs";
+
+test("#541 a red whole-tree gate on the fast-forward path strands the ticket the same way: exactly one repair session, then the merge-blocked bug", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const mainBefore = h.rev("main");
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, suiteGate: redGate });
+    assert.equal(r.exitCode, 1, err);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session");
+    assert.match(prompts[1], /repair session/);
+    assert.match(prompts[1], /one repair attempt this invocation/);
+    assert.match(out, /stop: sync refused \(suite\)/);
+    assert.match(out, /stranded 1 · bug #400 filed/);
+    assert.equal(gh.creates.length, 1);
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a red whole-tree gate is agent-actionable, whatever the merge mechanics were");
+    assert.match(gh.creates[0].body, /classified reason: suite/);
+    assert.match(gh.creates[0].body, /repair attempts failed: 1/);
+    assert.equal(h.rev("main"), mainBefore, "nothing published — the fast-forward never happened under a red gate");
+    assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#525 a shape-gate refusal is agent-actionable: exactly one repair session, then the sync refuses", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    const { r, out, err } = await runQ(h, { gh, run, shapeGate: redShapeGate });
+    assert.equal(r.exitCode, 1, err);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(out, /stop: sync refused \(shape\)/);
+    assert.match(out, /stranded 1 · bug #400 filed/);
+    assert.equal(prompts.length, 2, "the refusal is repaired by exactly one extra session, same budget as a suite red");
+    assert.match(err, /CRITICAL src\/hotspot\.mjs:12/, "repowise's finding lines reach the run log");
+    assert.match(err, /commits are safe on the staging branch/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#525 the shape-gate merge-blocked bug carries the fix-the-finding repair and ready-for-agent", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 260, title: "the work" }] });
+    const prompts = [];
+    const mainBefore = h.rev("main");
+    const run = fakeRun(h, [() => h.commitStaging("#260: the ticket work"), () => {}], prompts);
+    await runQ(h, { gh, run, shapeGate: redShapeGate });
+    assert.equal(gh.creates.length, 1);
+    assert.equal(mergeBlockedLabel("shape"), "ready-for-agent");
+    assert.ok(gh.creates[0].labels.includes("ready-for-agent"), "a shape red is agent-actionable — the agent can fix its own finding");
+    assert.match(gh.creates[0].title, /— shape/);
+    assert.match(gh.creates[0].body, /classified reason: shape/);
+    assert.match(gh.creates[0].body, /Fix the finding and commit to `afk\/staging`/, "the repair names the finding fix, never a bare re-run — re-running bin\/afk.sh would re-refuse");
+    assert.match(gh.creates[0].body, /VERIFY_HEAD=afk\/staging bash \.github\/scripts\/verify-local\.sh --only health --strict/, "the re-run command is in the bug body for the next repair session — the strict form the boundary runs");
+    assert.match(gh.creates[0].body, /CRITICAL src\/hotspot\.mjs:12/, "the captured gate output rides the bug body");
+    assert.equal(gh.closes.length, 0, "nothing reached main → nothing is closed");
+    assert.notEqual(h.rev(BRANCH), null, "the staging branch survives for the next invocation");
+    assert.equal(h.rev("main"), mainBefore, "host HEAD unchanged");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#525 the merge-blocked label vocabulary is unchanged for the existing kinds", () => {
+  assert.equal(mergeBlockedLabel("non-ff"), "ready-for-agent");
+  assert.equal(mergeBlockedLabel("suite"), "ready-for-agent");
+  assert.equal(mergeBlockedLabel("hook"), "ready-for-agent");
+  assert.equal(mergeBlockedLabel("merge"), "ready-for-human");
+  assert.equal(mergeBlockedLabel("unknown"), "ready-for-human");
+});
+
+test("#674 an untraceable landing routes to a human, not a repair session — the night's waste becomes a one-command morning", () => {
+  assert.equal(mergeBlockedLabel("untraceable"), "ready-for-human", "no repair session can clear a missing tracer, so the label is the human's");
+  assert.equal(mergeBlockedLabel("coverage"), "ready-for-agent", "a coverage refusal stays the agent's: a test can execute the line");
+  const ref = coverageVerdictRefusal({
+    verdict: { kind: "untraceable", detail: "untraceable: .github/scripts/verify-local.sh", shellFiles: [".github/scripts/verify-local.sh"], unmeasuredFiles: [], repair: "a human lands it" },
+    tail: "t",
+  });
+  assert.equal(ref.kind, "untraceable", "the scorer's kind survives the afksync wrapper — the label is decided from it");
+  assert.match(ref.detail, /refuse \(untraceable\)/);
+  const unmeasured = coverageVerdictRefusal({
+    verdict: { kind: "unmeasured", detail: "unmeasured: x.mjs", shellFiles: [], unmeasuredFiles: ["x.mjs"], repair: "r" },
+    tail: "t",
+  });
+  assert.equal(unmeasured.kind, "coverage", "unmeasured .mjs is still the agent's to fix");
+});

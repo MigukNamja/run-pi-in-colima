@@ -1,0 +1,99 @@
+/**
+ * Seam: the fake gh the queue loop runs against — every subcommand the queue
+ * can spawn answers from one in-memory tracker (issues, blockers, states,
+ * failures), and fakeRun/agentSession stand in for the agent session.
+ */
+const ghFlag = (args, name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : null;
+};
+
+const issueNumber = (s) => Number(String(s).match(/(\d+)$/)?.[1]);
+
+function applyIssueEdit(issue, { body, addLabel, removeLabel }) {
+  if (body !== null) issue.body = body;
+  if (addLabel !== null) issue.labels = [...(issue.labels ?? []), addLabel];
+  if (removeLabel !== null) issue.labels = (issue.labels ?? []).filter((l) => l !== removeLabel);
+}
+
+const GH_HANDLERS = {
+  "issue list": (args, t) => JSON.stringify(
+    t.issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
+  ),
+  api: (args, t) => {
+    const n = issueNumber(args[1]);
+    return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: t.blocked[n] ?? 0 } });
+  },
+  "issue view": (args, t) => {
+    const n = issueNumber(args[2]);
+    if (t.failView.includes(n)) throw new Error("gh: simulated view failure");
+    return JSON.stringify({ state: t.states[n] ?? "OPEN" });
+  },
+  "issue create": (args, t) => {
+    if (t.failCreate) throw new Error("gh: simulated create failure");
+    const label = ghFlag(args, "--label");
+    const issue = {
+      number: 400 + t.creates.length,
+      title: args[args.indexOf("--title") + 1],
+      body: args[args.indexOf("--body") + 1],
+      labels: label === null ? [] : [label],
+    };
+    t.creates.push(issue);
+    t.issues.push(issue);
+    return `https://github.com/t/t/issues/${issue.number}`;
+  },
+  "issue comment": (args, t) => {
+    const n = issueNumber(args[2]);
+    if (t.failComment.includes(n)) throw new Error("gh: simulated comment failure");
+    t.comments.push({ number: n, body: args[args.indexOf("--body") + 1] });
+    return "";
+  },
+  "issue edit": (args, t) => {
+    const n = issueNumber(args[2]);
+    if (t.failEdit.includes(n)) throw new Error("gh: simulated edit failure");
+    const edit = { number: n, body: ghFlag(args, "--body"), addLabel: ghFlag(args, "--add-label"), removeLabel: ghFlag(args, "--remove-label") };
+    t.edits.push(edit);
+    const issue = t.issues.find((i) => i.number === n);
+    if (issue) applyIssueEdit(issue, edit);
+    return "";
+  },
+  "issue close": (args, t) => {
+    const n = issueNumber(args[2]);
+    t.closes.push({ number: n, comment: ghFlag(args, "--comment") ?? "" });
+    if (t.failClose.includes(n)) throw new Error("gh: simulated close failure");
+    t.states[n] = "CLOSED";
+    return "";
+  },
+};
+
+function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [] } = {}) {
+  const t = { issues, blocked, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [], edits: [] };
+  const gh = async (args) => {
+    t.calls.push(args);
+    const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];
+    if (!handle) throw new Error(`fake gh: unexpected call ${args.join(" ")}`);
+    return handle(args, t);
+  };
+  gh.calls = t.calls;
+  gh.closes = t.closes;
+  gh.creates = t.creates;
+  gh.comments = t.comments;
+  gh.edits = t.edits;
+  return gh;
+}
+
+function fakeRun(h, handlers = [], prompts = [], result = null) {
+  let i = 0;
+  return async ({ prompt }) => {
+    prompts.push(prompt);
+    const handler = handlers[Math.min(i, handlers.length - 1)];
+    i++;
+    if (handler) handler(prompt);
+    return result ?? { iterations: [{ sessionId: "s1" }] };
+  };
+}
+
+const agentSession = (jsonl) => ({ sessionStorage: { readHostSession: async () => jsonl } });
+const HEALTHY_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stopTool" } })}\n`;
+const ERRORED_SESSION = `${JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "error", errorMessage: "model exploded" } })}\n`;
+export { ghFlag, issueNumber, applyIssueEdit, GH_HANDLERS, fakeGh, fakeRun, agentSession, HEALTHY_SESSION, ERRORED_SESSION };

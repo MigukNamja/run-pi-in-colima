@@ -1,5 +1,5 @@
 {
-  "total": 74790,
+  "total": 70829,
   ".githooks/pre-push": 169,
   ".github/scripts/assertions-gate.mjs": 691,
   ".github/scripts/domains.mjs": 625,
@@ -12,7 +12,6 @@
   "afk-run/src/afksync.mjs": 1943,
   "afk-run/src/diffcov.mjs": 511,
   "afk-run/test/afklock.test.mjs": 513,
-  "afk-run/test/afkqueue.test.mjs": 3961,
   "afk-run/test/afksyncrunner.test.mjs": 2782,
   "afk-run/test/diffcov.test.mjs": 382,
   "bin/afk-doctor.sh": 809,
