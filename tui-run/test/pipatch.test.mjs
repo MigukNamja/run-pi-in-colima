@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, patched, RENDERED, SOURCE, TEMPLATE, tree } from "./lib/pipatch-harness.mjs";
+import { run, runFile, patched, renderAssembled, RENDERED, SOURCE, SHARED, PIPATCHRENDER, TEMPLATE, VERIFY, tree } from "./lib/pipatch-harness.mjs";
+import { verify, VERIFY_CHECKS } from "../src/pipatch.mjs";
 
 test("apply patches the installed pi tree and verify proves the render", (t) => {
 	const dir = tree(t);
@@ -96,6 +97,22 @@ test("the Dockerfile bakes the payload and fails the image build closed", () => 
 	assert.match(tpl, /node \/tmp\/pipatch\.mjs verify --root "\$ROOT" \\\n && rm -f \/tmp\/pipatch\.mjs/, "the payload leaves no trace in the image");
 });
 
-test("the rendered payload is byte-identical to its source", () => {
-	assert.equal(readFileSync(RENDERED, "utf8"), readFileSync(SOURCE, "utf8"), ".sandcastle/pipatch.mjs must be a render of tui-run/src/pipatch.mjs");
+test("the rendered payload is the assembled render of the split sources and patches a tree on its own", (t) => {
+	const r = renderAssembled();
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(readFileSync(PIPATCHRENDER, "utf8"), /pipatch\.mjs/, "pipatchrender.sh assembles the split sources into .sandcastle/pipatch.mjs");
+	assert.equal(r.text, readFileSync(RENDERED, "utf8"), ".sandcastle/pipatch.mjs must be the assembled render of pipatch-shared.mjs + pipatch-verify.mjs + pipatch.mjs");
+	const dir = tree(t);
+	const applied = runFile(RENDERED, ["apply", "--root", dir]);
+	assert.equal(applied.status, 0, applied.stderr);
+	assert.equal((applied.stdout.match(/: patched$/gm) ?? []).length, 4, "the standalone payload patches all four anchors");
+	assert.equal(runFile(RENDERED, ["verify", "--root", dir]).status, 0, "the standalone payload verifies the patched tree");
+});
+
+test("the entry keeps its export surface: verify and VERIFY_CHECKS re-exported, siblings beside it", () => {
+	for (const file of [SOURCE, SHARED, VERIFY, RENDERED]) {
+		assert.ok(readFileSync(file, "utf8").length > 0, `${file} exists`);
+	}
+	assert.ok(typeof VERIFY_CHECKS === "object" && VERIFY_CHECKS.length === 6, "VERIFY_CHECKS re-exported from the entry carries the six checks");
+	assert.equal(typeof verify, "function", "verify re-exported from the entry");
 });

@@ -7,44 +7,10 @@ import { pathToFileURL } from "node:url";
 const CHUNKS = ["dist", "bundle", "chunks"];
 const TUI = ["dist", "modes", "interactive", "tui-renderer.js"];
 const CHUNK_HINT = "this.theme.codeBlock(";
-const OPEN_FENCE = 'if(lines.push(this.theme.codeBlockBorder(`\\`\\`\\`${token.lang||""}`)),this.theme.highlightCode){';
-const OPEN_FENCE_PATCH = "if(this.theme.highlightCode){";
-const CLOSE_FENCE = 'lines.push(this.theme.codeBlockBorder("```")),';
-const INDENT = 'let indent=this.theme.codeBlockIndent??"  ";';
-const INDENT_PATCH = 'let indent=this.theme.codeBlockIndent??"";';
-const COPY_CALL = "await copyToClipboard(text);";
 const SNAP = "__sandcastleClipboardSnapshot";
-const COPY_CALL_PATCH = `const snap = globalThis.${SNAP};\n                    await copyToClipboard(typeof snap === "function" ? (snap(text) ?? text) : text);`;
+const COPY_CALL = "await copyToClipboard(text);";
 const REMEDY =
 	"pi's renderer changed shape — re-derive the anchors in tui-run/src/pipatch.mjs against the installed pi and update the payload in the same commit (ADR-0036)";
-
-const PATCHES = [
-	{
-		label: "code block open fence",
-		from: OPEN_FENCE,
-		to: OPEN_FENCE_PATCH,
-		applied: (text) => !text.includes(OPEN_FENCE) && text.includes(OPEN_FENCE_PATCH),
-	},
-	{
-		label: "code block close fence",
-		from: CLOSE_FENCE,
-		to: "",
-		applied: (text) => !text.includes(CLOSE_FENCE) && text.includes(OPEN_FENCE_PATCH),
-	},
-	{
-		label: "code block indent default",
-		from: INDENT,
-		to: INDENT_PATCH,
-		applied: (text) => !text.includes(INDENT) && text.includes(INDENT_PATCH),
-	},
-];
-
-const COPY_PATCH = {
-	label: "selection copy hook",
-	from: COPY_CALL,
-	to: COPY_CALL_PATCH,
-	applied: (text) => !text.includes(COPY_CALL) && text.includes(SNAP),
-};
 
 function die(message) {
 	process.stderr.write(`pipatch: ${message}\n`);
@@ -64,37 +30,6 @@ function readText(file) {
 	}
 }
 
-function writeText(file, text) {
-	try {
-		writeFileSync(file, text);
-	} catch (err) {
-		die(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`);
-	}
-}
-
-function checkSyntax(file) {
-	const r = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
-	if (r.status !== 0) die(`${file} no longer parses after patching:\n${r.stderr || r.stdout}`);
-}
-
-function patchText(text, file, patches) {
-	const report = [];
-	let out = text;
-	for (const { label, from, to, applied } of patches) {
-		const found = occurrences(out, from);
-		if (found === 0 && applied(text)) {
-			report.push([label, "already"]);
-			continue;
-		}
-		if (found !== 1) {
-			die(`${label}: expected exactly 1 occurrence in ${file}, found ${found} — ${REMEDY}`);
-		}
-		out = out.replace(from, () => to);
-		report.push([label, "patched"]);
-	}
-	return { out, report };
-}
-
 function chunkFile(root) {
 	const dir = join(root, ...CHUNKS);
 	if (!existsSync(dir)) die(`${dir} is missing — the --root does not look like an installed pi package`);
@@ -106,30 +41,6 @@ function chunkFile(root) {
 	return join(dir, hits[0]);
 }
 
-function patchPlanEntry(file, patches) {
-	const { out, report } = patchText(readText(file), file, patches);
-	return { file, out, report, patched: report.some(([, state]) => state === "patched") };
-}
-
-function writePatchedEntry({ file, out }) {
-	writeText(file, out);
-	checkSyntax(file);
-}
-
-function reportPatchPlan(results) {
-	for (const [label, state] of results.flatMap(({ report }) => report)) {
-		process.stdout.write(`pipatch: ${label}: ${state}\n`);
-	}
-}
-
-function apply(root) {
-	const chunk = patchPlanEntry(chunkFile(root), PATCHES);
-	const tui = patchPlanEntry(join(root, ...TUI), [COPY_PATCH]);
-	if (chunk.patched) writePatchedEntry(chunk);
-	if (tui.patched) writePatchedEntry(tui);
-	reportPatchPlan([chunk, tui]);
-	return 0;
-}
 
 function stripAnsi(text) {
 	return text.replace(/\u001b\[[0-9;]*m/g, "");
@@ -250,13 +161,104 @@ async function verify(root) {
 	return VERIFY_OK;
 }
 
+
+const OPEN_FENCE = 'if(lines.push(this.theme.codeBlockBorder(`\\`\\`\\`${token.lang||""}`)),this.theme.highlightCode){';
+const OPEN_FENCE_PATCH = "if(this.theme.highlightCode){";
+const CLOSE_FENCE = 'lines.push(this.theme.codeBlockBorder("```")),';
+const INDENT = 'let indent=this.theme.codeBlockIndent??"  ";';
+const INDENT_PATCH = 'let indent=this.theme.codeBlockIndent??"";';
+const COPY_CALL_PATCH = `const snap = globalThis.${SNAP};\n                    await copyToClipboard(typeof snap === "function" ? (snap(text) ?? text) : text);`;
+
+const PATCHES = [
+	{
+		label: "code block open fence",
+		from: OPEN_FENCE,
+		to: OPEN_FENCE_PATCH,
+		applied: (text) => !text.includes(OPEN_FENCE) && text.includes(OPEN_FENCE_PATCH),
+	},
+	{
+		label: "code block close fence",
+		from: CLOSE_FENCE,
+		to: "",
+		applied: (text) => !text.includes(CLOSE_FENCE) && text.includes(OPEN_FENCE_PATCH),
+	},
+	{
+		label: "code block indent default",
+		from: INDENT,
+		to: INDENT_PATCH,
+		applied: (text) => !text.includes(INDENT) && text.includes(INDENT_PATCH),
+	},
+];
+
+const COPY_PATCH = {
+	label: "selection copy hook",
+	from: COPY_CALL,
+	to: COPY_CALL_PATCH,
+	applied: (text) => !text.includes(COPY_CALL) && text.includes(SNAP),
+};
+
+function writeText(file, text) {
+	try {
+		writeFileSync(file, text);
+	} catch (err) {
+		die(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`);
+	}
+}
+
+function checkSyntax(file) {
+	const r = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+	if (r.status !== 0) die(`${file} no longer parses after patching:\n${r.stderr || r.stdout}`);
+}
+
+function patchText(text, file, patches) {
+	const report = [];
+	let out = text;
+	for (const { label, from, to, applied } of patches) {
+		const found = occurrences(out, from);
+		if (found === 0 && applied(text)) {
+			report.push([label, "already"]);
+			continue;
+		}
+		if (found !== 1) {
+			die(`${label}: expected exactly 1 occurrence in ${file}, found ${found} — ${REMEDY}`);
+		}
+		out = out.replace(from, () => to);
+		report.push([label, "patched"]);
+	}
+	return { out, report };
+}
+
+function patchPlanEntry(file, patches) {
+	const { out, report } = patchText(readText(file), file, patches);
+	return { file, out, report, patched: report.some(([, state]) => state === "patched") };
+}
+
+function writePatchedEntry({ file, out }) {
+	writeText(file, out);
+	checkSyntax(file);
+}
+
+function reportPatchPlan(results) {
+	for (const [label, state] of results.flatMap(({ report }) => report)) {
+		process.stdout.write(`pipatch: ${label}: ${state}\n`);
+	}
+}
+
+function apply(root) {
+	const chunk = patchPlanEntry(chunkFile(root), PATCHES);
+	const tui = patchPlanEntry(join(root, ...TUI), [COPY_PATCH]);
+	if (chunk.patched) writePatchedEntry(chunk);
+	if (tui.patched) writePatchedEntry(tui);
+	reportPatchPlan([chunk, tui]);
+	return 0;
+}
+
 function rootFrom(argv) {
 	const i = argv.indexOf("--root");
 	if (i === -1 || !argv[i + 1]) die("usage: pipatch.mjs <apply|verify> --root <installed pi package directory>");
 	return argv[i + 1];
 }
 
-export { verify, VERIFY_CHECKS };
 
 if (process.argv[1] && process.argv[1].endsWith("pipatch.mjs")) {
 	const [, , command, ...rest] = process.argv;

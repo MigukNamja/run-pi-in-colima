@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readAllFiles } from "./lib/readall.mjs";
 import { repoFiles } from "./lib/repofiles.mjs";
+import { renderPipatchAssembly } from "./lib/pipatchrender.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
@@ -282,7 +283,7 @@ test("host-only src modules share no module name with a shipped module, and the 
   }
 });
 
-function assertModuleCopy(module, { folderByModule, counts, buffers, renders }) {
+function assertModuleCopy(module, { folderByModule, counts, buffers, renders, pipatchRender }) {
   const folder = folderByModule.get(module);
   if (folder === ".sandcastle") return;
   const plain = `${folder}/src/${module}`;
@@ -318,8 +319,10 @@ function assertModuleCopy(module, { folderByModule, counts, buffers, renders }) 
   } else {
     assert.deepEqual(
       buffers.get(rendered),
-      buffers.get(source),
-      `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
+      module === "pipatch.mjs" ? pipatchRender : buffers.get(source),
+      module === "pipatch.mjs"
+        ? `${rendered} has drifted from the assembled render of tui-run/src/pipatch.mjs and its split siblings (bin/lib/pipatchrender.sh) — edit the folder sources and re-provision (bin/init-repo.sh), never the rendered copy (#665, ADR-0030). Recipe: ${GUIDE}`
+        : `${rendered} has drifted from ${source} — edit the service folder and re-provision (bin/init-repo.sh), never the rendered copy. Recipe: ${GUIDE}`,
     );
   }
 }
@@ -351,8 +354,11 @@ test("every module mapped to a service folder is tracked there, and its rendered
     mods.filter(isTplModule).map((module) => ({ source: `${folderByModule.get(module)}/src/${module}.tpl`, tag: module })),
     [`MODEL_REF=${MODEL_REF}`, `THINKING=${THINKING}`, `IMAGE=${IMAGE}`, `GUARD_DELETES=${guardDeletes}`, ...seamTuiValues()],
   );
+  const pipatchAssembly = renderPipatchAssembly();
+  assert.equal(pipatchAssembly.status, 0, `render_pipatch_assembled must build the assembled payload: ${pipatchAssembly.stderr}`);
+  const pipatchRender = pipatchAssembly.bytes;
   for (const module of mods) {
-    assertModuleCopy(module, { folderByModule, counts, buffers, renders });
+    assertModuleCopy(module, { folderByModule, counts, buffers, renders, pipatchRender });
   }
 });
 

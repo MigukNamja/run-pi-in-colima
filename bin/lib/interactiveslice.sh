@@ -8,6 +8,7 @@ source "$INTERACTIVESLICE_DIR/secretgate.sh" || return 1
 source "$INTERACTIVESLICE_DIR/seamcontract.sh" || return 1
 source "$INTERACTIVESLICE_DIR/advisorstage.sh" || return 1
 source "$INTERACTIVESLICE_DIR/tuirender.sh" || return 1
+source "$INTERACTIVESLICE_DIR/pipatchrender.sh" || return 1
 
 
 provision_herdr_fork() {
@@ -254,8 +255,8 @@ render_tui_entry
 render_vmguard_module
 }
 interactiveslice_render_pipatch() {
-render_template .sandcastle/pipatch.mjs "$SCRIPT_DIR/../tui-run/src/pipatch.mjs" \
-  || die "template render failed: .sandcastle/pipatch.mjs (tui-run/src/pipatch.mjs missing or corrupt?)"
+render_pipatch_assembled \
+  || die "template render failed: .sandcastle/pipatch.mjs (tui-run/src/pipatch*.mjs missing or corrupt?)"
 }
 render_vmguard_module() {
 local VMGUARD_MODULE

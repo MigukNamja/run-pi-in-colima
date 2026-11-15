@@ -1,3 +1,4 @@
+import { renderPipatchAssembly } from "../../../test/lib/pipatchrender.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,13 +6,26 @@ import { join, resolve } from "node:path";
 
 export const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 export const SOURCE = join(ROOT, "tui-run", "src", "pipatch.mjs");
+export const SHARED = join(ROOT, "tui-run", "src", "pipatch-shared.mjs");
+export const VERIFY = join(ROOT, "tui-run", "src", "pipatch-verify.mjs");
 export const RENDERED = join(ROOT, ".sandcastle", "pipatch.mjs");
 export const FIXTURE = join(ROOT, "test", "fixtures", "pipatch-tree");
 export const TEMPLATE = join(ROOT, "bin", "lib", "tpl", "Dockerfile.tpl");
+export const PIPATCHRENDER = join(ROOT, "bin", "lib", "pipatchrender.sh");
 
 export function run(args, cwd) {
 	const r = spawnSync(process.execPath, [SOURCE, ...args], { encoding: "utf8", cwd });
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+export function runFile(file, args) {
+	const r = spawnSync(process.execPath, [file, ...args], { encoding: "utf8" });
+	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+export function renderAssembled() {
+	const r = renderPipatchAssembly();
+	return { status: r.status, stderr: r.stderr, text: r.bytes?.toString("utf8") ?? "" };
 }
 
 export function tree(t) {

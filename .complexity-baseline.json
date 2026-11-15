@@ -21,7 +21,7 @@
       "imagebuild": 1,
       "init-repo": 17,
       "interactivebuild": 3,
-      "interactiveslice": 6,
+      "interactiveslice": 7,
       "keygate": 2,
       "launcherlib": 5,
       "launchers": 4,
@@ -29,6 +29,7 @@
       "modelsfile": 3,
       "nodedeps": 0,
       "pimirror": 0,
+      "pipatchrender": 0,
       "providerkeys": 1,
       "render": 0,
       "report": 0,
@@ -124,6 +125,9 @@
       },
       "pimirror": {
         "loc_per_fn": 15
+      },
+      "pipatchrender": {
+        "loc_per_fn": 19
       },
       "providerkeys": {
         "loc_per_fn": 17
@@ -333,6 +337,10 @@
       [
         "interactiveslice",
         "pimirror"
+      ],
+      [
+        "interactiveslice",
+        "pipatchrender"
       ],
       [
         "interactiveslice",

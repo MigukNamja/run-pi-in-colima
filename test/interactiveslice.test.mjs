@@ -119,8 +119,13 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source (ADR-0030) — tui-run/src/tui.mts.tpl is the tracked production source");
     assert.ok(slice.includes("render_tui_entry"), "interactiveslice.sh drives the render through bin/lib/tuirender.sh");
     assert.ok(!slice.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
+    const pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "pipatchrender.sh"), "utf8");
+    assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
+    assert.ok(slice.includes("render_pipatch_assembled"), "interactiveslice.sh drives the payload assembly through bin/lib/pipatchrender.sh");
+    assert.ok(!slice.includes("tui-run/src/pipatch.mjs"), "the slice step must not render tui-run/src/pipatch.mjs directly — the assembly lives in pipatchrender.sh (#665)");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
+    assert.equal(readFileSync(join(dir, ".sandcastle", "pipatch.mjs"), "utf8"), readFileSync(resolve(ROOT, ".sandcastle", "pipatch.mjs"), "utf8"), "the scaffold's pipatch payload is byte-identical to the tracked twin");
     const tui = readFileSync(join(dir, ".sandcastle", "tui.mts"), "utf8"), launch = readFileSync(join(dir, ".sandcastle", "tui-launch.mts"), "utf8");
     assert.ok(tui.includes(`const MODEL_REF = "${MODEL_REF}";`) && tui.includes(`const THINKING = "${THINKING}";`), "tui.mts must bake the qualified model ref + thinking");
     assert.ok(launch.includes(`imageName: "${IMAGE}"`), "the runner must bake the interactive image name");
