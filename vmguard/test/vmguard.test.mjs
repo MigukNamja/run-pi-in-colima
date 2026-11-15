@@ -14,7 +14,7 @@ import {
 } from "../src/vmguard.mjs";
 
 const ID = "0123456789abcdef";
-const STATS_LINE = `${ID}|sandcastle-0123456789abcdef|1.2GiB / 4GiB|30.00%|12.34%|42`;
+const STATS_LINE = `${ID}|sandcastle-0123456789abcdef|1.2GiB / 6GiB|30.00%|12.34%|42`;
 
 const baselineMemory = (state, id) => (typeof state.memory === "function" ? state.memory(id) : state.memory);
 
@@ -78,7 +78,7 @@ function readRecords(logPath) {
 
 test("parseStatsLines reads docker stats rows and skips malformed output", () => {
   assert.deepEqual(parseStatsLines(STATS_LINE), [
-    { container: ID, name: "sandcastle-0123456789abcdef", memUsage: "1.2GiB / 4GiB", memPerc: "30.00%", cpuPerc: "12.34%", pids: "42" },
+    { container: ID, name: "sandcastle-0123456789abcdef", memUsage: "1.2GiB / 6GiB", memPerc: "30.00%", cpuPerc: "12.34%", pids: "42" },
   ]);
   assert.deepEqual(parseStatsLines("garbage\n\n|<broken|"), []);
   assert.deepEqual(parseStatsLines(""), []);
