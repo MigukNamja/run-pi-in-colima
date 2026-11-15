@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readAllFiles } from "./lib/readall.mjs";
+import { repoFiles } from "./lib/repofiles.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIPMANIFEST = join(ROOT, "bin", "lib", "shipmanifest.sh");
@@ -571,9 +572,7 @@ function deriveFolderSurfaces(tree, folderDefs, renderedNames) {
 }
 
 function realTree() {
-  const r = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT });
-  assert.equal(r.status, 0, `git ls-files -z failed: ${r.stderr}`);
-  const paths = r.stdout.toString("utf8").split("\0").filter(Boolean);
+  const paths = repoFiles([], ROOT);
   const cache = new Map();
   return {
     paths,

@@ -31,7 +31,7 @@ Three things stay where they are, and this page defers to them rather than copyi
 
 Layer 1 is feedback, not enforcement: it scans the index at tool-call time, so a command that stages its own content (`git commit -am`, `git add -A && git commit`) is caught by layer 2 instead. Layers 1, 2 and 3 are the three an agent experiences, in that order; the AFK boundary's landing gates are the ones an unattended run's work must clear to reach the host branch at all (ADR-0044); layer 4 is the one that is load-bearing.
 
-`npm run gate` runs layer 4's exact command by hand — over the **committed** tree: the tracked-surface pins (`test/libcoveragemap.test.mjs`'s `git ls-files` census, `servicefolder`, `shippedmanifest`) cannot see an added file until it is committed, so a green run before `git commit` says nothing about them (fully stage, never `git add -N`, or commit and amend). `npm run verify` runs the whole mirror — all eleven steps, no `--strict` — and is a deliberate human act for the multi-minute suite, not a hook (ADR-0033).
+`npm run gate` runs layer 4's exact command by hand, and it judges **content**: a completeness census enumerates `git ls-files --cached --others --exclude-standard` through one helper (`test/lib/repofiles.mjs`), so a new module is judged identically before and after the commit, and `.gitignore` — never a hand-kept denylist — is the exclusion boundary (ADR-0063). A *tracked-ness* pin ("is this path in the repo?") stays index-only on purpose: the union would weaken it. `npm run verify` runs the whole mirror — all eleven steps, no `--strict` — and is a deliberate human act for the multi-minute suite, not a hook (ADR-0033).
 
 ## The gates
 

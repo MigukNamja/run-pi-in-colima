@@ -2,10 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { execSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { readAllFiles } from "./lib/readall.mjs";
+import { repoFiles, unaccounted } from "./lib/repofiles.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
@@ -292,12 +293,9 @@ const JS_MAP = {
   ),
 };
 
-test("#476 the JS map covers exactly the tracked JS surface — service sources, rendered twins, extension payload; a tracked module with no owner fails here", () => {
-  const tracked = execSync(
+test("#476 the JS map covers exactly the JS surface — service sources, rendered twins, extension payload; a module with no owner fails here, staged or not (#679)", () => {
+  const surface = repoFiles(
     [
-      "git",
-      "ls-files",
-      "--",
       "afk-run/src/*.mjs",
       "credential-proxy/src/*.mjs",
       "herdr/src/*.mjs",
@@ -313,16 +311,13 @@ test("#476 the JS map covers exactly the tracked JS surface — service sources,
       ".sandcastle/.pi/extensions/*.ts",
       ".sandcastle/.pi/extensions/subagent/*.ts",
       ".sandcastle/.pi/extensions/advisor/*.ts",
-    ].join(" "),
-    { cwd: ROOT, encoding: "utf8" },
-  )
-    .split("\n")
-    .filter(Boolean)
-    .sort();
+    ],
+    ROOT,
+  );
   assert.deepEqual(
     Object.keys(JS_MAP).sort(),
-    tracked,
-    "every tracked .mjs/.mts/.ts production file needs a JS_MAP row — add the row (with its owner and how it is exercised) in the same change that adds the module; vito/front-end/** is vendored and excluded by design",
+    surface,
+    `every .mjs/.mts/.ts production file needs a JS_MAP row — add the row (with its owner and how it is exercised) in the same change that adds the module; vito/front-end/** is vendored and excluded by design${unaccounted(surface.filter((p) => !(p in JS_MAP)))}`,
   );
 });
 
@@ -412,10 +407,7 @@ const COCKPIT_SEAM_TESTS = [
 ];
 
 test("#591 the cockpit's seam tests are a census group — the file set is exact, none of it is gone, none of it skips itself silent", () => {
-  const tracked = execSync("git ls-files -- 'vito/front-end/test/*.test.ts' 'vito/front-end/test/*.test.tsx'", { cwd: ROOT, encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean)
-    .sort();
+  const tracked = repoFiles(["vito/front-end/test/*.test.ts", "vito/front-end/test/*.test.tsx"], ROOT);
   assert.deepEqual(
     tracked,
     [...COCKPIT_SEAM_TESTS].sort(),

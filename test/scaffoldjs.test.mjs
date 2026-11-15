@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { repoFiles, unaccounted } from "./lib/repofiles.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const RENDER = resolve(ROOT, "bin", "lib", "render.sh");
@@ -97,16 +98,14 @@ test("#132: a broken payload is caught by the gate (fail loud, not silent)", () 
   }
 });
 
-test("#400: the payload's navigator doc names exactly the tracked extension set — no undocumented joins, no stale rows", () => {
+test("#400: the payload's navigator doc names exactly the extension set — no undocumented joins, no stale rows, staged or not (#679)", () => {
   const doc = readFileSync(resolve(ROOT, "docs", "architecture", "scaffold-payload.md"), "utf8");
-  const ls = spawnSync("git", ["ls-files", ".sandcastle/.pi/extensions"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(ls.status, 0, `git ls-files failed: ${ls.stderr}`);
-  const tracked = ls.stdout.split("\n").filter(Boolean);
-  assert.ok(tracked.length > 0, "the extension scan must find tracked files — the payload set may not be empty");
+  const tracked = repoFiles([".sandcastle/.pi/extensions"], ROOT);
+  assert.ok(tracked.length > 0, "the extension scan must find files — the payload set may not be empty");
   for (const f of tracked) {
     assert.ok(
       doc.includes(f),
-      `${f}: a new extension cannot join the payload undocumented — name it in docs/architecture/scaffold-payload.md`,
+      `${f}: a new extension cannot join the payload undocumented — name it in docs/architecture/scaffold-payload.md${unaccounted([f])}`,
     );
   }
   const named = [
