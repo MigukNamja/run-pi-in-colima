@@ -1,0 +1,54 @@
+bash_at_least_42() {
+  local v="$1" major minor
+  major="${v%%.*}"
+  minor="${v#*.}"
+  case "$major" in ''|*[!0-9]*) return 1 ;; esac
+  case "$minor" in ''|*[!0-9]*) minor=0 ;; esac
+  [ "$major" -gt 4 ] || { [ "$major" -eq 4 ] && [ "$minor" -ge 2 ]; }
+}
+
+suite_bash_candidate() {
+  local c="$1" v
+  case "$c" in
+    */*) [ -x "$c" ] || return 1 ;;
+  esac
+  v="$("$c" -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)" || return 1
+  bash_at_least_42 "$v" || return 1
+  printf '%s\n' "$c"
+}
+
+find_suite_bash() {
+  local c
+  if [ -n "${VERIFY_SUITE_BASH:-}" ]; then
+    [ -x "$VERIFY_SUITE_BASH" ] || return 1
+    suite_bash_candidate "$VERIFY_SUITE_BASH" || return 1
+    return 0
+  fi
+  for c in "${BASHCOV_BASH:-}" /opt/homebrew/bin/bash /usr/local/bin/bash bash; do
+    [ -n "$c" ] || continue
+    suite_bash_candidate "$c" && return 0
+  done
+  return 1
+}
+
+find_gitleaks() {
+  if command -v gitleaks >/dev/null 2>&1; then command -v gitleaks; return 0; fi
+  if [ -x "$HOME/.local/bin/gitleaks" ]; then printf '%s\n' "$HOME/.local/bin/gitleaks"; return 0; fi
+  return 1
+}
+
+find_actionlint() {
+  if command -v actionlint >/dev/null 2>&1; then command -v actionlint; return 0; fi
+  if [ -x "$HOME/.local/bin/actionlint" ]; then printf '%s\n' "$HOME/.local/bin/actionlint"; return 0; fi
+  return 1
+}
+
+find_repowise() {
+  if [ -n "${REPOWISE_BIN:-}" ]; then
+    if [ -x "$REPOWISE_BIN" ]; then printf '%s\n' "$REPOWISE_BIN"; return 0; fi
+    return 1
+  fi
+  if command -v repowise >/dev/null 2>&1; then command -v repowise; return 0; fi
+  if [ -x "$HOME/.local/repowise-venv/bin/repowise" ]; then printf '%s\n' "$HOME/.local/repowise-venv/bin/repowise"; return 0; fi
+  return 1
+}

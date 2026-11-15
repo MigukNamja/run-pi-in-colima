@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
@@ -2624,11 +2624,12 @@ function requiresFixture(requiresByDomain) {
   const h = fixture();
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
   copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
+  cpSync(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
   writeFileSync(
     join(h.dir, "domains.json"),
     JSON.stringify({ version: 1, domains: requiresByDomain.map((requires, i) => ({ name: `d${i}`, requires })) }),
   );
-  h.git(["add", "domains.json", ".github/scripts/verify-local.sh"]);
+  h.git(["add", "domains.json", ".github/scripts/verify-local.sh", ".github/scripts/verifylocallib"]);
   h.git(["commit", "-q", "-m", "declare dependencies"]);
   return h;
 }
@@ -2730,7 +2731,8 @@ test("#586 a held index.lock refuses the reconcile merge, git's real output nami
   const h = fixture();
   mkdirSync(join(h.dir, ".github", "scripts"), { recursive: true });
   copyFileSync(resolve(ROOT, ".github", "scripts", "verify-local.sh"), join(h.dir, ".github", "scripts", "verify-local.sh"));
-  h.git(["add", ".github/scripts/verify-local.sh"]);
+  cpSync(resolve(ROOT, ".github", "scripts", "verifylocallib"), join(h.dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  h.git(["add", ".github/scripts/verify-local.sh", ".github/scripts/verifylocallib"]);
   h.git(["commit", "-q", "-m", "ship the mirror"]);
   try {
     const tip = h.commitOn();

@@ -67,6 +67,8 @@ test("the shipped tree parses: every tracked first-party source is scanned and #
 
 test("#653: the wiring — the mirror's step, the hook's step list, test.yml, npm run gate and the gates row all carry the census", () => {
   const verify = readFileSync(resolve(REPO, ".github", "scripts", "verify-local.sh"), "utf8");
+  const step = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
+  const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
   assert.match(
     verify,
     /STEPS=\(deps comments secrets assertions workflows health ccn filelength reachability complexity suite\)/,
@@ -74,11 +76,11 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   );
   assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
   assert.match(
-    verify,
+    step,
     /python3 bin\/lib\/ccnscan\.py \. --fail/,
     "the step scans the whole tree and refuses with --fail — no diff scope, and no npm wrapper to swallow the flag",
   );
-  assert.match(verify, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
+  assert.match(hints, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
   assert.match(hook, /GATE_STEPS=\(comments secrets assertions ccn filelength complexity suite\)/, "the push gate runs the census for every committer");
   const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");

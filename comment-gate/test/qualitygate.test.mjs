@@ -18,6 +18,8 @@ const WORKFLOW = join(ROOT, ".github", "workflows", "quality-gate.yml");
 const HOOK = join(ROOT, ".githooks", "pre-push");
 const PACKAGE = join(ROOT, "package.json");
 const MIRROR = join(ROOT, ".github", "scripts", "verify-local.sh");
+const MIRROR_STEPS = join(ROOT, ".github", "scripts", "verifylocallib", "steps.sh");
+const MIRROR_HINTS = join(ROOT, ".github", "scripts", "verifylocallib", "hints.sh");
 const BOUNDARY = join(ROOT, "afk-run", "src", "afksync.mjs");
 
 const read = (path) => readFileSync(path, "utf8");
@@ -90,14 +92,15 @@ test("#416: the health ratchet is the advisory step, never the block — the fou
 });
 
 test("#525: the local mirror's health step carries the ADR-0032 flags and the pinned version in its skip hint, and the AFK boundary routes through it", () => {
-  const mirror = read(MIRROR);
+  const mirror = read(MIRROR_STEPS);
+  const hints = read(MIRROR_HINTS);
   const workflow = read(WORKFLOW);
   const pin = workflow.match(/REPOWISE_VERSION:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/)[1];
   for (const flag of FLAGS) {
-    assert.ok(mirror.includes(flag), `verify-local.sh's health step must carry ${flag} — it is the AFK boundary's executor, and a weaker threshold there would be a bypass`);
+    assert.ok(mirror.includes(flag), `verify-local's health step must carry ${flag} — it is the AFK boundary's executor, and a weaker threshold there would be a bypass`);
   }
   assert.ok(
-    mirror.includes(`repowise==${pin}`),
+    hints.includes(`repowise==${pin}`),
     `the mirror's skip hint must name the CI pin (${pin}) — a skip that installs a different repowise would ratchet against a different policy`,
   );
   const boundary = read(BOUNDARY);

@@ -241,13 +241,14 @@ test("the doc's domain table is the map's table — names, paths and contracts i
 });
 
 test("verify-local delegates its suite step to the scoped runner and forwards the flags it promises", () => {
-  const text = readFileSync(VERIFY, "utf8");
+  const text = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "steps.sh"), "utf8");
   const suiteCall = text.match(/step_suite\(\) \{[\s\S]*?\n\}/);
-  assert.ok(suiteCall, "verify-local.sh must define step_suite");
+  assert.ok(suiteCall, "verify-local's suite module must define step_suite");
   for (const token of ["domains.mjs", "--base", "--log"]) {
     assert.ok(suiteCall[0].includes(token), `step_suite no longer forwards ${token} to the scoped runner`);
   }
-  assert.ok(/usage[\s\S]*--all/.test(text), "verify-local's usage must document --all, the whole-tree form");
+  const help = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "usage.txt"), "utf8");
+  assert.ok(help.includes("--all"), "verify-local's usage must document --all, the whole-tree form");
 });
 
 function fixtureMap() {

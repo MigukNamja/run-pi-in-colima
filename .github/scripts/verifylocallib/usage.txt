@@ -1,0 +1,63 @@
+usage: bash .github/scripts/verify-local.sh [--only <step>]... [--list] [--strict] [--all]
+
+Runs, locally, the checks the .github/workflows/ definitions carry. Exit 0 only when every
+step that ran passed; a missing tool skips loudly with its install line.
+
+steps:
+  deps        test.yml + macos.yml — probe every requires[].path domains.json declares;
+              run the absent ones' hints (npm ci per prefix), re-probe, and exit 3
+              with `install <hint>` when a path is still missing
+  comments    comment-gate.yml     — banned comments on the lines this branch adds
+  secrets     secret-scan.yml      — gitleaks over the commits this branch adds
+  assertions  pre-push (hook floor) — a test()/it() block this branch's diff touches
+              whose body carries no assertion — direct, through a same-file
+              helper that asserts, a vetted helper or an allowlist entry — is
+              refused (#648)
+  workflows   workflow-lint.yml    — actionlint over .github/workflows
+  health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
+  ccn         test.yml             — the per-function census over the whole tree:
+              every function at most CCN 10 and 50 lines, the over-count held
+              to the shrink-only ratchet in .functionlength-baseline.json
+              (ADR-0055)
+  filelength  test.yml             — every judged file at most 150 code lines,
+              JSON at 400; new files absolutely, baselined ones against the
+              shrink-only ratchet in .filelength-baseline.json (ADR-0059)
+  reachability (advisory)           — which complex touched functions no test
+              reaches, and what the tool's claim rests on (measured / estimated
+              pairing / unverified); findings never fail (#646)
+  complexity  test.yml             — npm run complexity (the committed graph baseline)
+  suite       test.yml + macos.yml — the domains this branch touches, plus the
+              always-run cross-domain contract group (domains.json)
+
+flags:
+  --strict    a missing tool FAILS the step instead of skipping it — the
+              pre-push gate runs this, so a push is never unverified
+  --all       run every domain's suite, not only the touched ones — the whole
+              tree in one run (a landing's final check, or a base ref you do
+              not trust)
+
+env:
+  VERIFY_BASE   base ref to compare against (default origin/main)
+  VERIFY_DEPS_TIMEOUT_SECS   each declared hint's deadline during the deps step
+                (default 600s); a hint killed at the bound is a provisioning failure
+  VERIFY_HEAD   head ref the health step judges (default HEAD) — the AFK boundary
+                pins it to afk/staging over the merge-base, so only the branch's own
+                changes are judged (ADR-0042)
+  VERIFY_LOG    where the suite's TAP log lands (default a temp file)
+  VERIFY_DOMAIN_TIMEOUT_SECS  each domain suite entry's deadline (default 180s);
+                the deadline kills the domain's whole process group and records
+                FAIL <name> — exceeded <n>s with the partial TAP it produced
+  VERIFY_DOMAIN_DRAIN_SECS    how long an exited suite waits for close before
+                proceeding without it (default 10s) — a descendant holding the
+                pipes no longer holds the run
+  REPOWISE_BIN  the repowise binary the health step runs — an executable value
+                replaces the whole search (PATH and the pinned venv are not
+                consulted); a set but missing value skips the step; unset means
+                the default search: PATH, then ~/.local/repowise-venv/bin
+  VERIFY_SUITE_BASH  a bash path to require for the suite's tracer — unset
+                means probe BASHCOV_BASH, /opt/homebrew/bin/bash,
+                /usr/local/bin/bash, then bash; the step refuses without 4.2+
+
+This is not independent verification: it is the same commands the workflows define, on your
+machine. The macOS job's purpose — catching GNU-vs-BSD divergence — is only
+served by running it on a Mac.

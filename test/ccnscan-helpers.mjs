@@ -82,6 +82,9 @@ export function tempMirror(files, opts = {}) {
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   writeTree(dir, files);
   writeFileSync(join(dir, ".github", "scripts", "verify-local.sh"), readFileSync(join(REPO, ".github", "scripts", "verify-local.sh"), "utf8"));
+  mkdirSync(join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  for (const name of readdirSync(join(REPO, ".github", "scripts", "verifylocallib")))
+    writeFileSync(join(dir, ".github", "scripts", "verifylocallib", name), readFileSync(join(REPO, ".github", "scripts", "verifylocallib", name), "utf8"));
   if (opts.scanner !== false) copyScanner(dir);
   const seeded = spawnSync("python3", [SCANNER, dir, "--rebaseline", "--reset", "--grew-because", "the temp mirror's first baseline"], { encoding: "utf8" });
   assert.equal(seeded.status, 0, `the temp mirror's ratchet baseline: ${seeded.stderr}`);

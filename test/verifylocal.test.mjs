@@ -53,6 +53,7 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
+  cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
   mkdirSync(join(dir, "test", "lib"), { recursive: true });
   cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
@@ -435,7 +436,8 @@ test("#594: a VERIFY_LOG whose directory does not exist is created — a step's 
 
 test("#413: the script states its own limit — local commands are not independent verification", () => {
   const src = readFileSync(SCRIPT, "utf8");
-  assert.match(src, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
+  const help = readFileSync(join(ROOT, ".github", "scripts", "verifylocallib", "usage.txt"), "utf8");
+  assert.match(help, /not independent verification/, "the help must say what this is, so it cannot be mistaken for CI");
   assert.match(src, /macOS divergences need a Mac|macOS divergences/, "the macOS job's purpose must be named where a reader looks");
   for (const step of STEPS) assert.match(src, new RegExp(`${step}\\)`), `step ${step} must have a dispatch arm`);
 });

@@ -1,0 +1,21 @@
+deps_hint() {
+  if [ -n "$DEPS_HINT" ]; then
+    printf 'install %s\n' "$DEPS_HINT"
+  else
+    printf '%s\n' "install node (the deps step reads domains.json and runs the manifest's declared installs with it)"
+  fi
+}
+
+hint_for() {
+  case "$1" in
+    deps) deps_hint ;;
+    secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
+    assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
+    workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
+    health|reachability) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
+    ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
+    filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;
+    suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
+    *) printf '%s\n' "the step's tool is missing" ;;
+  esac
+}

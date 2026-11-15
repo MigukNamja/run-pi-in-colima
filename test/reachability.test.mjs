@@ -115,6 +115,7 @@ function runGate(dir, base, stubPath, stubEnv = {}) {
 function runMirror(dir, args, env = {}) {
   const scriptCopy = join(dir, "mirror-verify-local.sh");
   cpSync(SCRIPT, scriptCopy);
+  cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, "verifylocallib"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(GATE, join(dir, ".github", "scripts", "reachability-gate.mjs"));
   const r = spawnSync(BASH, [scriptCopy, ...args], {
