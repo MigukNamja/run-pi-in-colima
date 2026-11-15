@@ -50,6 +50,7 @@ function withTempRepo(fn) {
   for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
     cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
+  cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   mkdirSync(join(dir, "test", "lib"), { recursive: true });
   cpSync(join(ROOT, "test", "lib", "netguard.cjs"), join(dir, "test", "lib", "netguard.cjs"));
   writeFileSync(join(dir, "app.mjs"), "export const BASE = 1;\n");
