@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { STAGING_BRANCH } from "../src/afksync.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
@@ -32,6 +32,7 @@ function checkoutOrCreate(git, dir, ref) {
 
 function commitOnRef(git, dir, ref, file, content, subject) {
   checkoutOrCreate(git, dir, ref);
+  mkdirSync(dirname(join(dir, file)), { recursive: true });
   writeFileSync(join(dir, file), content);
   git(["add", "-A"]);
   git(["commit", "-q", "-m", subject]);
@@ -76,6 +77,7 @@ function fixture() {
       return r.status === 0 ? r.stdout.trim() : null;
     },
     commitStaging: (subject) => commitOnRef(git, dir, BRANCH, `f-${++n}.txt`, "work\n", subject),
+    commitStagingAt: (file, subject, content = "work\n") => commitOnRef(git, dir, BRANCH, file, content, subject),
     commitMain: (subject) => commitOnRef(git, dir, "main", `f-${++n}.txt`, "work\n", subject),
     commitFixed: (ref, subject, content) => commitOnRef(git, dir, ref, "shared.txt", content, subject),
     absorbResolved: () => absorbResolvedIn(git, dir, BRANCH),
