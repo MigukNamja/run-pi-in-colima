@@ -15,6 +15,7 @@
       "attribution": 2,
       "banner": 0,
       "bootstrap-store": 1,
+      "build": 0,
       "check": 5,
       "clean": 2,
       "common": 0,
@@ -28,19 +29,20 @@
       "envcheck": 6,
       "errtrap": 0,
       "forward": 2,
+      "frontend": 2,
       "gitleakspin": 0,
       "health": 3,
       "herdrrelease": 0,
       "hook": 1,
       "hostrender": 1,
       "humantmp": 0,
-      "imagebuild": 2,
+      "imagebuild": 5,
       "init-repo": 22,
       "interactivebuild": 3,
       "interactiveslice": 11,
       "keygate": 9,
       "launchd": 0,
-      "launcherlib": 10,
+      "launcherlib": 12,
       "launchers": 4,
       "markers": 0,
       "migrate-proxy-stage1": 2,
@@ -53,6 +55,7 @@
       "pimirror": 3,
       "pin": 3,
       "pipatchrender": 0,
+      "pistate": 1,
       "pkg": 0,
       "pkparse": 3,
       "preflight": 0,
@@ -64,7 +67,7 @@
       "refresh": 1,
       "refuse": 0,
       "render": 0,
-      "renderbuild": 7,
+      "renderbuild": 9,
       "renderdocker": 5,
       "renderherdr": 2,
       "repodeps": 2,
@@ -77,6 +80,7 @@
       "sentences": 0,
       "shipgate": 3,
       "shipmanifest": 0,
+      "smoke": 0,
       "stage": 1,
       "staged": 4,
       "stageextras": 1,
@@ -135,6 +139,9 @@
       "bootstrap-store": {
         "loc": 6
       },
+      "build": {
+        "loc_per_fn": 8
+      },
       "check": {
         "loc_per_fn": 11
       },
@@ -174,6 +181,9 @@
       "forward": {
         "loc_per_fn": 15
       },
+      "frontend": {
+        "loc_per_fn": 14
+      },
       "gitleakspin": {
         "loc_per_fn": 12
       },
@@ -193,7 +203,7 @@
         "loc_per_fn": 9
       },
       "imagebuild": {
-        "loc_per_fn": 12
+        "loc_per_fn": 22
       },
       "init-repo": {
         "loc_per_fn": 149
@@ -248,6 +258,9 @@
       },
       "pipatchrender": {
         "loc_per_fn": 19
+      },
+      "pistate": {
+        "loc_per_fn": 10
       },
       "pkg": {
         "loc_per_fn": 12
@@ -320,6 +333,9 @@
       },
       "shipmanifest": {
         "loc_per_fn": 13
+      },
+      "smoke": {
+        "loc_per_fn": 8
       },
       "stage": {
         "loc_per_fn": 21
@@ -631,6 +647,14 @@
         "value"
       ],
       [
+        "frontend",
+        "build"
+      ],
+      [
+        "frontend",
+        "smoke"
+      ],
+      [
         "health",
         "coverage"
       ],
@@ -652,11 +676,23 @@
       ],
       [
         "imagebuild",
+        "build"
+      ],
+      [
+        "imagebuild",
+        "frontend"
+      ],
+      [
+        "imagebuild",
         "pimirror"
       ],
       [
         "imagebuild",
-        "pkg"
+        "pistate"
+      ],
+      [
+        "imagebuild",
+        "smoke"
       ],
       [
         "init-repo",
@@ -844,11 +880,19 @@
       ],
       [
         "launcherlib",
+        "build"
+      ],
+      [
+        "launcherlib",
         "envcheck"
       ],
       [
         "launcherlib",
         "forward"
+      ],
+      [
+        "launcherlib",
+        "frontend"
       ],
       [
         "launcherlib",
@@ -959,6 +1003,10 @@
         "launchd"
       ],
       [
+        "pistate",
+        "pkg"
+      ],
+      [
         "pkparse",
         "parsewire"
       ],
@@ -1029,6 +1077,14 @@
       [
         "refresh",
         "pkg"
+      ],
+      [
+        "renderbuild",
+        "build"
+      ],
+      [
+        "renderbuild",
+        "frontend"
       ],
       [
         "renderbuild",

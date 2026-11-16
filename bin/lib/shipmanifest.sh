@@ -14,7 +14,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/envchecklib/proxygate.sh"
   "bin/lib/envchecklib/agreement.sh"
   "bin/lib/herdrrelease.sh"
-  "bin/lib/imagebuild.sh"
+  "bin/lib/imagebuild.sh" "bin/lib/imagebuildlib/build.sh" "bin/lib/imagebuildlib/smoke.sh" "bin/lib/imagebuildlib/pistate.sh" "bin/lib/imagebuildlib/frontend.sh"
   "bin/lib/pimirror.sh" "bin/lib/pimirrorlib/pkg.sh" "bin/lib/pimirrorlib/drift.sh" "bin/lib/pimirrorlib/refresh.sh"
   "bin/lib/nodedeps.sh"
   "bin/lib/tsname.sh"

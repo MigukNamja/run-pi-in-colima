@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
+const MODULES = ["build.sh", "smoke.sh", "pistate.sh", "frontend.sh"].map((f) => resolve(import.meta.dirname, "..", "bin", "lib", "imagebuildlib", f));
 
 
 function stubs(dir, { withShasum = true } = {}) {
@@ -93,12 +94,14 @@ function seedHash(dir) {
 
 test("module exists with the policy functions", () => {
   assert.ok(existsSync(LIB), "bin/lib/imagebuild.sh must exist");
-  const src = readFileSync(LIB, "utf8");
+  const srcs = [LIB, ...MODULES].map((p) => readFileSync(p, "utf8"));
   for (const fn of ["image_tag_from_runner()", "image_hash_compute()", "image_up_to_date()", "image_build()", "image_cache_defeat()", "image_build_forced()", "image_build_maybe_forced()", "image_ensure()", "image_smoke_afk()", "image_hash_write()", "pi_state_packages()", "pi_state_manifest()", "pi_state_fresh()", "pi_state_write()", "pi_state_diff()", "frontend_baked_read()", "frontend_label_read()", "frontend_label_stamp()", "frontend_tree_ensure()"]) {
-    assert.ok(src.includes(fn), `the module must define ${fn}`);
+    const hits = srcs.filter((s) => s.includes(fn)).length;
+    assert.equal(hits, 1, `the policy must define ${fn} exactly once across the entry and its topic modules, found ${hits}`);
   }
-  assert.match(src, /shasum -a 256/, "hash path must use shasum -a 256");
-  assert.match(src, /sha256sum/, "hash fallback must use sha256sum");
+  const buildSrc = readFileSync(MODULES[0], "utf8");
+  assert.match(buildSrc, /shasum -a 256/, "hash path must use shasum -a 256");
+  assert.match(buildSrc, /sha256sum/, "hash fallback must use sha256sum");
 });
 
 
@@ -588,8 +591,8 @@ test("pi_state_diff renders the drift and never fails (diff's differences-exit i
 test("#283: image_ensure owns the build-if-needed decision — hash gate, pi drift, build, smoke, then state writes", () => {
   const lib = readFileSync(LIB, "utf8");
   assert.ok(/image_hash_compute "\$df".*\n.*cannot decide rebuild freshness/.test(lib), "a hash-compute failure must die loudly");
-  const body = lib.slice(lib.indexOf("image_ensure() {"), lib.indexOf("pi_state_packages() {", lib.indexOf("image_ensure() {")));
-  assert.ok(body.includes('image_up_to_date "$img" "$hashf" "$h"'), "the hash gate must compare against the caller's hash file");
+  const body = lib.slice(lib.indexOf("image_ensure() {"), lib.indexOf("image_ensure_skip_build() {", lib.indexOf("image_ensure() {")));
+  assert.ok(lib.includes('image_up_to_date "$img" "$hashf" "$h"'), "the hash gate must compare against the caller's hash file");
   assert.ok(/pi_state_fresh "\$pistate" "\$manifest" \|\| drifted=1/.test(body), "pi drift must be detected beside the hash gate (ADR-0011), never folded into it");
   assert.ok(body.includes('local builddf="${7-$2}"'), "the build dockerfile defaults to the hashed one, and the no-colon expansion keeps an explicitly EMPTY 7th arg empty (the interactive slice's default-context sentinel)");
   assert.ok(body.includes('image_build_maybe_forced "$img" "$force" "$builddf"'), "the build must go through the forced/plain dispatcher with the build dockerfile passed through");
@@ -598,7 +601,8 @@ test("#283: image_ensure owns the build-if-needed decision — hash gate, pi dri
   const stateWriteAt = body.indexOf('pi_state_write "$pistate"');
   assert.ok(buildAt < hashWriteAt && hashWriteAt < stateWriteAt,
     "ADR-0007: the hash must be written after a verified build, and the pi-state manifest written last");
-  assert.ok(body.includes('declare -F "$IMAGE_SMOKE"'), "an unknown IMAGE_SMOKE battery must be refused, not silently skipped");
+  const smokeSrc = readFileSync(MODULES[1], "utf8");
+  assert.ok(smokeSrc.includes('declare -F "$IMAGE_SMOKE"'), "an unknown IMAGE_SMOKE battery must be refused, not silently skipped");
   assert.ok(/force=1/.test(body), "pi-state drift must force the cache-defeating path (a cached replay would keep the frozen install layer)");
 });
 
@@ -810,8 +814,8 @@ test("#283 image_ensure: a hash-compute failure dies loudly before touching dock
 });
 
 test("#153: the pi-state files are launch-side state — never a hash input, never an image input (ADR-0007 preserved)", () => {
-  const lib = readFileSync("bin/lib/imagebuild.sh", "utf8");
-  const computeBody = lib.slice(lib.indexOf("image_hash_compute()"), lib.indexOf("image_up_to_date()"));
+  const buildSrc = readFileSync(MODULES[0], "utf8");
+  const computeBody = buildSrc.slice(buildSrc.indexOf("image_hash_compute()"), buildSrc.indexOf("image_up_to_date()"));
   assert.ok(!computeBody.includes("pi-state"), "the hash formula must not cover the pi-state files (the hash keeps matching what older provisions hashed)");
   for (const [f, lines] of [
     [".dockerignore", [".sandcastle/.pi-state", ".sandcastle/.pi-state-afk"]],

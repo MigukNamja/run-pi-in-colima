@@ -25,7 +25,7 @@ const copyModules = (dir) => {
   for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "imagebuild", "pimirror"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
   }
-  for (const lib of ["envchecklib", "pimirrorlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
+  for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });
 };
 
 test("launcher_die: exit 1, ERROR-prefixed line on stderr", () => {

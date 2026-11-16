@@ -43,12 +43,12 @@ test("#599 the AFK image bakes the composite action's actionlint pin, and the sm
   assert.match(tpl, /actionlint version mismatch/, "the build must refuse an installed actionlint that drifts from the pin");
   assert.match(tpl, /\*\) echo "unsupported architecture for the actionlint install: \$\(uname -m\)" >&2; exit 1/, "Dockerfile.afk.tpl must refuse an unknown arch loudly, never install an unpinned binary");
   assert.match(tpl, /command -v gitleaks actionlint repowise/, "the build must assert the whole tool census resolves on PATH — a build that loses a tool fails its own build");
-  const lib = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
-  const pinFn = lib.slice(lib.indexOf("actionlint_ci_pin() {"), lib.indexOf("image_smoke_afk() {"));
+  const smokeLib = readFileSync(join(ROOT, "bin", "lib", "imagebuildlib", "smoke.sh"), "utf8");
+  const pinFn = smokeLib.slice(smokeLib.indexOf("actionlint_ci_pin() {"), smokeLib.indexOf("smoke_actionlint() {"));
   assert.match(pinFn, /^actionlint_ci_pin\(\) \{\n  sed -nE/, "the pin helper must read the composite action with sed -nE");
   assert.match(pinFn, /install-actionlint\/action\.yml/, "the pin helper must read the composite action");
   assert.doesNotMatch(pinFn, /\d+\.\d+\.\d+/, "actionlint_ci_pin must not carry a second version literal — the composite action is the pin");
-  const smoke = lib.slice(lib.indexOf("image_smoke_afk() {"), lib.indexOf("image_ensure() {"));
+  const smoke = smokeLib.slice(smokeLib.indexOf("smoke_actionlint() {"), smokeLib.indexOf("image_ensure_smoke() {"));
   assert.match(smoke, /-e ACTIONLINT_EXPECT="\$al_pin"/, "the smoke must pass the composite action's pin into the container");
   assert.match(smoke, /\[\[ -n "\$al_pin" \]\]/, "the smoke must refuse to build when the composite action loses its pin (empty expectation)");
   assert.match(smoke, /case "\$\(actionlint --version 2>&1\)" in "\$ACTIONLINT_EXPECT"\*\)/, "the smoke must refuse an actionlint whose version drifts from the CI pin");

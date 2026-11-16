@@ -72,7 +72,7 @@ function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchctl", "c
     for (const m of ["envcheck", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync"]) {
       copyFileSync(join(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
     }
-    for (const lib of ["envchecklib", "pimirrorlib"]) cpSync(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+    for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
     copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
     copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
     chmodSync(join(dir, "bin", "afk.sh"), 0o755);

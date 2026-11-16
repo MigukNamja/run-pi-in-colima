@@ -30,7 +30,7 @@ const MAP = {
   "bin/lib/ccnscanlib": { mode: "direct", owner: "ccnscan", note: "the census's measurement modules (lexers, counters, ratchets) — the entry bin/lib/ccnscan.py resolves them from its own directory, and the owner suite exercises them through that entry" },
   "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdr/test/herdrrelease", note: "executes the release-payload writers on fixture repos" },
   "bin/lib/humantmp.sh": { mode: "direct", owner: "humantmp", note: "executes ensure_human_tmp create/append/no-op states" },
-  "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", note: "executes build-if-needed policy with a faked docker CLI" },
+  "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", note: "executes build-if-needed policy with a faked docker CLI" }, "bin/lib/imagebuildlib": { mode: "direct", owner: "imagebuild", note: "#666: the build-if-needed owner's topic modules (build, smoke, pistate, frontend) — the entry sources them from its own dir; every suite sources the repo entry, so the tracer scores them directly" },
   "bin/lib/interactivebuild.sh": { mode: "direct", owner: "interactivebuild", note: "executes the build+smoke battery with faked docker" },
   "bin/lib/interactiveslice.sh": { mode: "direct", owner: "interactiveslice", note: "executes phase_interactive_scaffold with fixture host config" },
   "bin/lib/keygate.sh": { mode: "direct", owner: "keygatephase", note: "executes phase_key_gate with a fake HOME (keygatescope pins scoping)" },
