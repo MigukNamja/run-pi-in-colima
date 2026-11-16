@@ -6,10 +6,11 @@
       "afk": 10,
       "afk-doctor": 10,
       "afklogrotate": 0,
+      "afkrenderparity": 4,
       "afkreport": 5,
       "afkrunlog": 0,
       "afkslice": 10,
-      "afksync": 0,
+      "afksync": 1,
       "age": 0,
       "agreement": 3,
       "attribution": 2,
@@ -116,6 +117,9 @@
       },
       "afklogrotate": {
         "loc_per_fn": 15
+      },
+      "afkrenderparity": {
+        "loc_per_fn": 11
       },
       "afkreport": {
         "loc_per_fn": 21
@@ -499,6 +503,22 @@
         "wire"
       ],
       [
+        "afkrenderparity",
+        "afkslice"
+      ],
+      [
+        "afkrenderparity",
+        "pkparse"
+      ],
+      [
+        "afkrenderparity",
+        "renderbuild"
+      ],
+      [
+        "afkrenderparity",
+        "tuirender"
+      ],
+      [
         "afkreport",
         "attribution"
       ],
@@ -557,6 +577,10 @@
       [
         "afkslice",
         "wiring"
+      ],
+      [
+        "afksync",
+        "afkrenderparity"
       ],
       [
         "agreement",

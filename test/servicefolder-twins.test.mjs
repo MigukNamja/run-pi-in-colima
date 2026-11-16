@@ -10,6 +10,8 @@
 
 import { test } from "node:test";
 
+import { committedBytes } from "./lib/committedbytes.mjs";
+
 import assert from "node:assert/strict";
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -129,6 +131,7 @@ test("every module mapped to a service folder is tracked there, and its rendered
     return isTplModule(module) ? [source, `.sandcastle/${module}`, `test/fixtures/templates/${module}.golden`] : [source, `.sandcastle/${module}`];
   });
   const buffers = readAllFiles(ROOT, readPaths);
+  buffers.set(".sandcastle/tui.mts", committedBytes(ROOT, ".sandcastle/tui.mts"));
   const guardDeletes = [...PROVIDER_KEY_NAMES.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]
     .map((k) => `delete process.env.${k};`)
     .join("\n");

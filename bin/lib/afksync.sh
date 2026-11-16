@@ -1,4 +1,7 @@
 
+AFKSYNC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ -f "$AFKSYNC_DIR/afkrenderparity.sh" ]] && source "$AFKSYNC_DIR/afkrenderparity.sh"
+
 afksync_in_progress() {
   local p
   git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && return 0
@@ -16,6 +19,14 @@ afksync_clear_stale_auto_merge() {
     || die "a stale AUTO_MERGE ref is set and could not be cleared — remove it by hand (git update-ref -d AUTO_MERGE), then relaunch."
   printf '%s\n' "note: cleared a stale AUTO_MERGE ref — no merge, cherry-pick, revert or rebase was in progress (its writer left it behind after finishing)." >&2
   return 0
+}
+
+afksync_dirty_tree() {
+  if declare -F afkrender_is_own_render >/dev/null 2>&1 && afkrender_is_own_render; then
+    printf '%s\n' "note: .sandcastle/main.mts and tui.mts differ from HEAD only by this host's provider-set render (byte-identical to a regeneration by HEAD's renderer) — the preflight passes; the live render keeps its key guards." >&2
+    return 0
+  fi
+  die "uncommitted changes in this clone — commit or stash them first: the end-of-run sync merge refuses a dirty clone, and its real error is swallowed upstream (the #158 crash)."
 }
 
 afksync_scope_note() {
@@ -56,9 +67,7 @@ afksync_preflight() {
   if [[ -n "$lock" && -e "$lock" ]]; then
     die "$lock exists — make sure no git process is running, then remove it and relaunch."
   fi
-  if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
-    die "uncommitted changes in this clone — commit or stash them first: the end-of-run sync merge refuses a dirty clone, and its real error is swallowed upstream (the #158 crash)."
-  fi
+  if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then afksync_dirty_tree; fi
   afksync_clear_stale_auto_merge
   afksync_scope_note
   afksync_queue_scope_note

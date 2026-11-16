@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { committedBytes } from "./lib/committedbytes.mjs";
 import { buildFixture, deriveOwner, runAfkSlicePhase, stockInit } from "./lib/regenfixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -72,7 +73,7 @@ function regenerateMain() {
 }
 
 test("#270: the guard — the tracked .sandcastle/main.mts is byte-identical to its regeneration (#260/#269)", () => {
-  const tracked = readFileSync(TRACKED_MAIN);
+  const tracked = committedBytes(ROOT, ".sandcastle/main.mts");
   const regenerated = regenerateMain();
   assert.ok(regenerated.equals(tracked), [
     "the tracked .sandcastle/main.mts diverged from its regeneration output —",
@@ -84,7 +85,7 @@ test("#270: the guard — the tracked .sandcastle/main.mts is byte-identical to 
 });
 
 test("#270: the comparison bites — a #260-class one-line insert into the tracked bytes fails it", () => {
-  const trackedLines = readFileSync(TRACKED_MAIN, "utf8").split("\n");
+  const trackedLines = committedBytes(ROOT, ".sandcastle/main.mts").toString("utf8").split("\n");
   assert.match(trackedLines[0], /^import /,
     "the tracked main.mts lost its import block — the perturbation below no longer models the a2dd00c shape");
   const perturbed = Buffer.from([

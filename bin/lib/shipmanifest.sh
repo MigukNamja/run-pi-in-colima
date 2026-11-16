@@ -19,7 +19,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/nodedeps.sh"
   "bin/lib/tsname.sh"
   "bin/lib/gitleakspin.sh"
-  "bin/lib/afksync.sh"
+  "bin/lib/afksync.sh" "bin/lib/afkrenderparity.sh"
   "bin/lib/afklog.awk"
   "bin/lib/afkmark.mjs"
   "bin/lib/afkreport.sh" "bin/lib/afkreportlib/banner.sh" "bin/lib/afkreportlib/tracker.sh" "bin/lib/afkreportlib/attribution.sh" "bin/lib/afkreportlib/reconcile.sh" "bin/lib/afkreportlib/staged.sh"
