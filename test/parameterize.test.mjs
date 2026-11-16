@@ -69,7 +69,7 @@ const configMounts = [
 
 export const template = true;
 
-const AFK_AGENT = pi("${MODEL_REF}:${THINKING}");
+const AFK_AGENT = pi(process.env.AFK_MODEL || "${MODEL_REF}:${THINKING}");
 
 const runResult = await run({
   agent: AFK_AGENT,

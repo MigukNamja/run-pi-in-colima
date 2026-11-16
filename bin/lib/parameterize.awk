@@ -33,7 +33,7 @@
   guard_done=1
 }
 $0 == "await run({" && !run_done {
-  print "const AFK_AGENT = pi(\"" model_ref ":" thinking "\");"
+  print "const AFK_AGENT = pi(process.env.AFK_MODEL || \"" model_ref ":" thinking "\");"
   print ""
   print "const runResult = await run({"
   run_done=1; next

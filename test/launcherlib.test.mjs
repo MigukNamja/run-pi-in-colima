@@ -72,7 +72,7 @@ test("launcher_parse_args: --name value contract (missing value, flag-looking va
 test("launcher_parse_args: unknown SPEC token refuses launcher-side (authoring bug, never user-facing)", () => {
   const r = bashProbe('source bin/lib/launcherlib.sh; launcher_parse_args "attach bogus" -c');
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /unknown SPEC token 'bogus' — fix the launcher \(bin\/lib\/launcherlib\.sh knows attach, sep, help, probe\)\./);
+  assert.match(r.stderr, /unknown SPEC token 'bogus' — fix the launcher \(bin\/lib\/launcherlib\.sh knows attach, sep, help, probe, model\)\./);
 });
 
 test("launcher_parse_args: the probe arm is spec-gated — PROBE only with the probe token, else the flag rides as a positional (#355)", () => {

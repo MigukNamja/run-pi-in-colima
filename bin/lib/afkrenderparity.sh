@@ -37,7 +37,7 @@ afkrender_pinned_cli() {
 afkrender_head_inputs() {
   local main agent
   main="$(git show "HEAD:$AFKRENDER_PAIR_MAIN" 2>/dev/null)" || return 1
-  agent="$(printf '%s\n' "$main" | sed -nE 's/^const AFK_AGENT = pi\("([^"]+)"\);$/\1/p' | head -1)"
+  agent="$(printf '%s\n' "$main" | sed -nE 's/^const AFK_AGENT = pi\((process\.env\.AFK_MODEL \|\| )?"([^"]+)"\);$/\2/p' | head -1)"
   AFKRENDER_IMAGE_AFK="$(printf '%s\n' "$main" | sed -nE 's/.*imageName: "([^"]+)".*/\1/p' | head -1)"
   [[ "$agent" == *:* && -n "$AFKRENDER_IMAGE_AFK" && "$AFKRENDER_IMAGE_AFK" == *-afk ]] || return 1
   AFKRENDER_MODEL_REF="${agent%:*}"

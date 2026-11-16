@@ -16,15 +16,13 @@ launcher_spec_verify() {
   local tok
   for tok in $1; do
     case "$tok" in
-      attach|sep|help|probe) ;;
-      *) launcher_die "launcher_parse_args: unknown SPEC token '$tok' — fix the launcher (bin/lib/launcherlib.sh knows attach, sep, help, probe)." ;;
+      attach|sep|help|probe|model) ;;
+      *) launcher_die "launcher_parse_args: unknown SPEC token '$tok' — fix the launcher (bin/lib/launcherlib.sh knows attach, sep, help, probe, model)." ;;
     esac
   done
 }
 
-launcher_arg_preflight() {
-  if [[ " $1 " == *" probe "* ]]; then PROBE=1; else ARGS+=("$2"); fi
-}
+launcher_arg_preflight() { if [[ " $1 " == *" probe "* ]]; then PROBE=1; else ARGS+=("$2"); fi; }
 
 launcher_arg_attach() {
   if [[ " $1 " == *" attach "* ]]; then ATTACH=1; else ARGS+=("$2"); fi
@@ -72,10 +70,11 @@ launcher_parse_args() {
       --name=*) NAME_GIVEN=1; NAME_RAW="${1#--name=}" ;;
       --) launcher_arg_separator "$spec" "$@" ;;
       -h|--help) launcher_arg_help "$spec" "$1" ;;
-      *) ARGS+=("$1") ;;
+      *) tsname_arg_model "$spec" "$@" ;;
     esac
     shift "$ARG_CONSUMED"
   done
+  tsname_model_verify "$spec" launcher_die "the AFK model must be <provider>/<model-id>:<thinking> — pass --model or set AFK_MODEL, then re-run (e.g. anthropic/claude-sonnet-5-5:medium; thinking: off, minimal, low, medium, high, xhigh or max)."
 }
 
 launcher_stage_name() {

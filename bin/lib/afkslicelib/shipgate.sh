@@ -65,7 +65,7 @@ afkslice_verify_main_pins() {
              "logPath: VMGUARD_LOG," \
              "process.exit(queueResult.exitCode);" \
              "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" \
-             "sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname," "pi(\"$MODEL_REF:$THINKING\")" \
+             "sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname," "pi(process.env.AFK_MODEL || \"$MODEL_REF:$THINKING\")" \
              'if (!existsSync("'"$(seam_models_host_rel)"'"))' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -qF "$PAT" "$main" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }

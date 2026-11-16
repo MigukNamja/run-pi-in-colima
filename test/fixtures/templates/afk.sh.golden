@@ -68,7 +68,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source bin/lib/launcherlib.sh 2>/dev/null \
   || die "bin/lib/launcherlib.sh missing — re-run bin/init-repo.sh (the installer ships it next to the launchers)."
 
-launcher_parse_args "help probe" "$@"
+launcher_parse_args "help probe model" "$@"
 
 if [[ $PROBE -eq 1 ]]; then
   if [[ ${#ARGS[@]} -eq 0 && $NAME_GIVEN -eq 0 && $REBUILD -eq 0 ]]; then
