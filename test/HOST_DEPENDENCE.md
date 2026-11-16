@@ -48,7 +48,7 @@ Seed-list checks that produced **no row** (classes closed):
 
 - **#348 regeneration parity** — `test/regenerationparity.test.mjs:22-25` pins `MODELS_SRC` to the tracked fixture `test/fixtures/models.json` and asserts it stays hermetic; probe D planted a rendered `.sandcastle/models.json` in a tree copy and nothing outside the two freshness pins moved (0 extra fails). The class is really gone.
 - **#479 `/etc/hostname` mount fixture** — no test reads `/etc/hostname` today; the tsname assertions (test/tsname.test.mjs:247-250) match template text, not host facts.
-- **#355 afkdoctor opt-in stanza** — test/afkdoctor.test.mjs:884, skip reasons :865 (opt-in) and :879 (docker/gh missing on a scheduler host); both tolerated by the verdict, which matches the *title*. Disposition **exclude from report runs by design** — the one skip the verdict permits.
+- **#355 afkdoctor opt-in stanza** — test/afkdoctor.test.mjs:47, skip reasons :28 (opt-in) and :41 (docker/launchctl missing on a scheduler host); both tolerated by the verdict, which matches the *title*. Disposition **exclude from report runs by design** — the one skip the verdict permits.
 
 ## Silent passes (first-class findings)
 

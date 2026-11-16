@@ -22,7 +22,6 @@
   "herdr/test/callerhandles.test.mjs": 333,
   "herdr/test/contractcodes.test.mjs": 257,
   "test/advisortool.test.mjs": 758,
-  "test/afkdoctor.test.mjs": 900,
   "test/afklive.test.mjs": 552,
   "test/afklog.test.mjs": 457,
   "test/afklogrotate.test.mjs": 299,
@@ -95,6 +94,6 @@
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
   "test/verifylocal.test.mjs": 846,
-  "total": 43199,
+  "total": 42299,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }
