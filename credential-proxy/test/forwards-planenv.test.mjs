@@ -19,7 +19,7 @@ test("planEnv: static contract — the runners wire planEnv after the proxy life
   }
   for (const [file, plan, envLine] of [
     [".sandcastle/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
-    ["tui-run/src/tui-launch.mts.tpl", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
+    ["tui-run/src/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
     [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
   ]) {
     const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");

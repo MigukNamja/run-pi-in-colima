@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
-const TPL_LAUNCH = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-launch.mts.tpl");
+const TPL_LAUNCH = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-launch.mts");
 const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
 const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-herdr.mts");
 const LIVE_LAUNCH = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-launch.mts");
@@ -40,7 +40,7 @@ const RENDERED_TUI_MTS = renderTpl(TPL_TUI_MTS);
 const RENDERED_HERDR = renderTpl(TPL_HERDR);
 
 const RUN_GUARANTEED_SOURCES = [["tui.mts template (rendered)", () => RENDERED_TUI_MTS], ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")]];
-const RUN_GUARANTEED_LAUNCH = [["tui-launch.mts template (rendered)", () => renderTpl(TPL_LAUNCH)], ["live tui-launch.mts", () => readFileSync(LIVE_LAUNCH, "utf8")]];
+const RUN_GUARANTEED_LAUNCH = [["tui-launch.mts source (rendered)", () => renderTpl(TPL_LAUNCH)], ["live tui-launch.mts", () => readFileSync(LIVE_LAUNCH, "utf8")]];
 
 test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
   for (const [name, src] of RUN_GUARANTEED_SOURCES) {

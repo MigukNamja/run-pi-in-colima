@@ -8,12 +8,14 @@ import { startVmGuard } from "./vmguard.mjs";
 
 export async function runSession({
   agent,
+  imageName,
   mounts,
   passthroughEnv,
   hooks,
   initialPrompt,
 }: {
   agent: unknown;
+  imageName: string;
   mounts: unknown[];
   passthroughEnv: Record<string, string>;
   hooks: unknown;
@@ -40,7 +42,7 @@ export async function runSession({
       name: "pi-tui",
       agent,
       branchStrategy: { type: "head" },
-      sandbox: docker({ imageName: "sandcastle:run-pi-in-colima", mounts, network: proxyLifecycle.network }),
+      sandbox: docker({ imageName, mounts, network: proxyLifecycle.network }),
       hooks,
       env: { ...passthroughEnv, ...proxyPlan.forwarded },
       ...(initialPrompt ? { prompt: initialPrompt } : {}),

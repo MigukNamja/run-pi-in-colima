@@ -122,7 +122,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
     assert.equal(readFileSync(join(dir, ".sandcastle", "pipatch.mjs"), "utf8"), readFileSync(resolve(ROOT, ".sandcastle", "pipatch.mjs"), "utf8"), "the scaffold's pipatch payload is byte-identical to the tracked twin");
     const tui = readFileSync(join(dir, ".sandcastle", "tui.mts"), "utf8"), launch = readFileSync(join(dir, ".sandcastle", "tui-launch.mts"), "utf8");
     assert.ok(tui.includes(`const MODEL_REF = "${MODEL_REF}";`) && tui.includes(`const THINKING = "${THINKING}";`), "tui.mts must bake the qualified model ref + thinking");
-    assert.ok(launch.includes(`imageName: "${IMAGE}"`), "the runner must bake the interactive image name");
+    assert.ok(tui.includes(`imageName: "${IMAGE}"`) && launch.includes("imageName,") && !launch.includes(`imageName: "${IMAGE}"`), "tui.mts bakes the interactive image tag (bin/tui.sh parses it there, ADR-0001); tui-launch.mts consumes it and must never re-pin");
     for (const k of [...KEYS.split(" "), "GH_TOKEN", "TAILSCALE_AUTHKEY"]) {
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }

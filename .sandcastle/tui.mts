@@ -141,6 +141,7 @@ if (attachTarget) await attachAndExit(attachTarget, herdrLadder, TMUX_SOCKET_ARG
 try {
   await runSession({
     agent,
+    imageName: "sandcastle:run-pi-in-colima",
     mounts: [...configMounts, ...skillsMounts, ...agentsMounts],
     passthroughEnv,
     hooks: piSyncHooks(),

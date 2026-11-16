@@ -12,6 +12,6 @@ render_tui_entry() {
     render_template ".sandcastle/$TUI_SIBLING" "$TUI_SRC" \
       "MODEL_REF=$MODEL_REF" "THINKING=$THINKING" "IMAGE=$IMAGE" "GUARD_DELETES=$TUI_GUARD_DELETES" \
       $(seam_tui_render_values) \
-      || die "template render failed: .sandcastle/$TUI_SIBLING (tui-run/src/$TUI_SIBLING.tpl missing or corrupt?)"
+      || die "template render failed: .sandcastle/$TUI_SIBLING (tui-run/src/$TUI_SIBLING or its .tpl missing or corrupt?)"
   done
 }
