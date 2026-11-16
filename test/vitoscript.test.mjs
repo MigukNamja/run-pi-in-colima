@@ -60,6 +60,30 @@ test("a host without node is refused with the preflight exit code", () => {
   assert.match(r.stderr, /node is not on PATH/);
 });
 
+test("#666 the entry sources the topic modules from its own dir; every vito function is defined exactly once across the set", () => {
+  const entry = readFileSync(SCRIPT, "utf8");
+  const modules = ["fail.sh", "net.sh", "proc.sh", "servers.sh", "ui.sh"];
+  const defs = new Map();
+  const track = (name, where) => defs.set(name, [...(defs.get(name) ?? []), where]);
+  for (const m of entry.matchAll(/^([a-z][a-z0-9]*_[a-z0-9_]+)\(\)/gm)) track(m[1], "vito.sh");
+  for (const f of modules) {
+    const src = readFileSync(join(ROOT, "bin", "lib", "vitolib", f), "utf8");
+    assert.equal(
+      [...entry.matchAll(new RegExp(`^source "\\$vito_lib/${f}"$`, "gm"))].length,
+      1,
+      `${f} must be sourced exactly once from the entry's own dir`,
+    );
+    for (const m of src.matchAll(/^([a-z][a-z0-9]*_[a-z0-9_]+)\(\)/gm)) track(m[1], f);
+  }
+  assert.deepEqual(
+    [...defs.entries()].filter(([, sites]) => sites.length > 1),
+    [],
+    "one definition site per vito function across entry + modules",
+  );
+  assert.match(entry, /vito_lib="\$here\/lib\/vitolib"/, "the lib dir anchors to the entry's own dir");
+  assert.ok(!/^die\(\)/m.test(entry), "the unprefixed die is gone — refusals go through vito_die in fail.sh");
+});
+
 test("the script resolves the repo root from its own path, not the cwd", () => {
   const fromElsewhere = spawnSync("/bin/bash", [SCRIPT, "--help"], { cwd: "/", encoding: "utf8", timeout: 20_000 });
   assert.equal(fromElsewhere.status, 0);
