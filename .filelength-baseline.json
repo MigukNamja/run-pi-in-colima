@@ -21,7 +21,6 @@
   "domains.json": 434,
   "herdr/test/callerhandles.test.mjs": 333,
   "herdr/test/contractcodes.test.mjs": 257,
-  "test/advisortool.test.mjs": 758,
   "test/afklive.test.mjs": 552,
   "test/afklog.test.mjs": 457,
   "test/afklogrotate.test.mjs": 299,
@@ -91,6 +90,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "total": 39857,
+  "total": 39099,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }
