@@ -159,6 +159,8 @@ test("the gate still scans both generated-file sets (AFK + interactive call site
   const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
   const call = phase.split("\n").find((l) => l.includes("secret_literal_gate "));
   assert.ok(call, "AFK slice gate call site must remain");
+  assert.match(call, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" "\$\{gate_paths\[@\]\}"/, "the call keeps the generated paths first and derives the rest");
+  assert.doesNotMatch(call, /\.sandcastle\/\S+\.mjs/, "no shipped module literal in the call");
   assert.match(launchers, /secret_literal_gate bin\/afk\.sh bin\/tui\.sh/, "the launchers phase must gate both generated launchers");
   assert.match(ibuild, /secret_literal_gate "\$DF" \.sandcastle\/tui\.mts/, "interactive slice gate call site must remain (now in the interactive build phase module)");
 });
