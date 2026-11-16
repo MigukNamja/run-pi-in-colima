@@ -72,3 +72,58 @@ export function refusalAttributionText(kind, blame) {
 export function forbiddenWorkWarning(ownPaths) {
   return `AFK queue: this session's own commits touch the refused path(s): ${ownPaths.join(", ")} — evidence, not blame.\n`;
 }
+
+export const ENV_BREAKER_STREAK = 3;
+export const ENV_BREAKER_MIN_TICKETS = 2;
+
+export function rejectionSignature(detail) {
+  return String(detail ?? "")
+    .split("\n")[0]
+    .replace(/#?\d+/g, "N")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
+export function noteRejectionSignature(state, action, detail) {
+  if (action.mode !== "ticket") return null;
+  const ticket = action.pick.issue.number;
+  const signature = rejectionSignature(detail);
+  const run = state.envStreak;
+  if (run && run.signature === signature) {
+    run.count++;
+    run.tickets.add(ticket);
+  } else {
+    state.envStreak = { signature, count: 1, tickets: new Set([ticket]) };
+  }
+  const { count, tickets } = state.envStreak;
+  if (count < ENV_BREAKER_STREAK || tickets.size < ENV_BREAKER_MIN_TICKETS) return null;
+  return {
+    next: "stop",
+    stopReason: `${count} sessions in a row across ${tickets.size} tickets failed the same way with no landing — the environment is rejecting every session: ${signature}`,
+    exitCode: 1,
+  };
+}
+
+const REJECTION_MESSAGE_MAX = 240;
+const REJECTION_CALL_NAME_MAX = 40;
+const REJECTION_CALL_ARGS_MAX = 160;
+
+function boundedText(raw, max) {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+export function recordRejection({ state, action, detail, sessionRetries, tool }) {
+  if (action.mode !== "ticket") return;
+  state.lastRejection = {
+    ticket: action.pick.issue.number,
+    attempt: state.retryAttempts + 1,
+    attempts: sessionRetries + 1,
+    at: new Date().toISOString(),
+    message: boundedText(detail, REJECTION_MESSAGE_MAX),
+    tool: tool?.name
+      ? { name: boundedText(tool.name, REJECTION_CALL_NAME_MAX), args: boundedText(tool.args, REJECTION_CALL_ARGS_MAX) }
+      : null,
+  };
+}

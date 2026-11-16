@@ -3,7 +3,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
-import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
+import { forbiddenWorkWarning, noteRejectionSignature, recordRejection, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { unlandedParked } from "./afkparked.mjs";
 import { earlyRefusalOutcome, landParkedReporting, noteStrand, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
 import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnreviewed, recordStreamEvent, reviewInvoked, streamObserved, unreviewedOutcome } from "./sessionrecord.mjs";
@@ -54,9 +54,6 @@ export const P4_WORST_CASE_RUNS = 2;
 const NIGHT_REPORT = "night.md";
 const SETUP_STATUS_FILE = "setup-status.txt";
 const SETUP_TIMEOUT_MS = 300_000;
-const REJECTION_MESSAGE_MAX = 240;
-const REJECTION_CALL_NAME_MAX = 40;
-const REJECTION_CALL_ARGS_MAX = 160;
 
 const sandboxSetupHooks = {
   sandbox: {
@@ -568,11 +565,6 @@ const SESSION_RULES = [
   "- Never leave TODOs or commented-out code; do not push, merge to main, or rebase — the boundary sync lands your work.",
 ].join("\n");
 
-function boundedText(raw, max) {
-  const s = String(raw ?? "").replace(/\s+/g, " ").trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
-}
-
 function previousAttemptLines(note) {
   if (!note) return [];
   const call = note.tool ? `The last call it started was \`${note.tool.name}(${note.tool.args})\`.` : "";
@@ -1018,6 +1010,7 @@ function loopState(startedAt) {
     retryAction: null,
     retryAttempts: 0,
     lastRejection: null,
+    envStreak: null,
     lastWatchdog: null,
     resyncPending: false,
     consecutiveFailures: 0,
@@ -1210,21 +1203,8 @@ function progressReset(state) {
   state.retryAction = null;
   state.retryAttempts = 0;
   state.lastRejection = null;
+  state.envStreak = null;
   state.lastWatchdog = null;
-}
-
-function recordRejection({ state, action, detail, sessionRetries, tool }) {
-  if (action.mode !== "ticket") return;
-  state.lastRejection = {
-    ticket: action.pick.issue.number,
-    attempt: state.retryAttempts + 1,
-    attempts: sessionRetries + 1,
-    at: new Date().toISOString(),
-    message: boundedText(detail, REJECTION_MESSAGE_MAX),
-    tool: tool?.name
-      ? { name: boundedText(tool.name, REJECTION_CALL_NAME_MAX), args: boundedText(tool.args, REJECTION_CALL_ARGS_MAX) }
-      : null,
-  };
 }
 
 function noProgressStop(state, why) {
@@ -1287,6 +1267,12 @@ async function landFailedSessionWork({ action, mode, state, summary, syncArgs, e
   return { next: "unlanded" };
 }
 
+async function landedOrEnvStop({ action, state, kind, detail, ...rest }) {
+  const landed = kind === "unreviewed" ? { next: "unlanded" } : await landFailedSessionWork({ action, mode: action.mode, state, detail, ...rest });
+  if (landed.next !== "unlanded") return landed;
+  return noteRejectionSignature(state, action, detail) ?? landed;
+}
+
 async function failedSessionOutcome({
   action,
   state,
@@ -1301,7 +1287,7 @@ async function failedSessionOutcome({
   sleep,
   watchdog = null, turn, kind = null,
 }) {
-  const landed = kind === "unreviewed" ? { next: "unlanded" } : await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn });
+  const landed = await landedOrEnvStop({ action, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn, kind });
   if (landed.next !== "unlanded") return landed;
   if (action.mode === "ticket" && state.retryAttempts < sessionRetries) {
     state.retryAttempts++;

@@ -14,9 +14,8 @@ test("#483 #715 three tickets in a row that exhaust their attempts trip the no-p
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 483, title: "a" }, { number: 484, title: "b" }, { number: 485, title: "c" }] });
-    const run = async () => {
-      throw new Error("session exploded");
-    };
+    let calls = 0;
+    const run = async () => { throw new Error(["session exploded", "session crashed", "session died"][Math.floor(calls++ / 3)]); };
     const { r, out, err } = await runQ(h, { gh, run });
     assert.equal(r.exitCode, 1);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 3 }, "each exhausted ticket counts as failed");
