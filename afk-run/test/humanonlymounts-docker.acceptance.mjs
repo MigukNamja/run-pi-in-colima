@@ -26,7 +26,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { assertClassifies } from "./humanonlyclassify.mjs";
 import { assertNothingLanded, refusalsOf } from "./humanonlydocker-helpers.mjs";
@@ -95,6 +95,17 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   t.diagnostic(`image user: ${spawnSync("docker", ["image", "inspect", "--format", "{{.Config.User}}", IMAGE], { encoding: "utf8" }).stdout.trim() || "(unset — the image's own USER)"}`);
   rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/tpl/Dockerfile.tpl"), t });
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
+  const owner = (path) => {
+    try {
+      const s = statSync(path);
+      return `${s.uid}:${s.gid} ${path}`;
+    } catch (err) {
+      return `(${err.code}) ${path}`;
+    }
+  };
+  for (const path of [sandbox.worktreePath, `${repo.dir}/.sandcastle/worktrees/humanonly-acceptance`, `${repo.dir}/.git`]) {
+    if (path) t.diagnostic(`host ownership: ${owner(path)}`);
+  }
   try {
     const mounts = await sandbox.exec("cat /proc/self/mountinfo");
     try {
