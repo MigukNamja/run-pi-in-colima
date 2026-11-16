@@ -45,11 +45,11 @@ const RUN_GUARANTEED_LAUNCH = [["tui-launch.mts source (rendered)", () => render
 test("ADR-0002: the delete-guard survives in generated tui.mts (no host-env inheritance)", () => {
   for (const [name, src] of RUN_GUARANTEED_SOURCES) {
     const text = src();
-    assert.match(
-      text,
-      /delete process\.env\.GREENPT_API_KEY;\ndelete process\.env\.KAPITSA_API_KEY;\ndelete process\.env\.TENSORX_API_KEY;\ndelete process\.env\.GH_TOKEN;\ndelete process\.env\.TAILSCALE_AUTHKEY;/,
-      `${name}: the ADR-0002 guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution)
-`,
+    const missing = GUARD_DELETES.split("\n").filter((line) => !text.includes(line));
+    assert.deepEqual(
+      missing,
+      [],
+      `${name}: the ADR-0002 guard must stay (provider keys are the interim muzzle until #334; GH_TOKEN/TAILSCALE_AUTHKEY deletes keep the dist resolveEnv fallback from re-importing ambient host values for declared-empty names — the forwards map supplies the container copy at the options.env layer, which is applied after resolution) — missing: ${missing.join(" | ")}`,
     );
     assert.ok(!text.includes("__GUARD_DELETES__"), `${name}: no surviving placeholder may remain`);
   }
