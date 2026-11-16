@@ -62,7 +62,6 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
-| `bin/lib/afkrenderparity.sh` | The preflight's render recognition (#711): passes a dirty tree only when `.sandcastle/main.mts` + `tui.mts` are byte-identical to a regeneration by HEAD's renderer from the host provider set. | sourced by `bin/lib/afksync.sh` | [`test/afkrenderparity.test.mjs`](../../test/afkrenderparity.test.mjs) |
 | `bin/lib/afksync.sh` | The sync engine: the shared launch preflight (dirty tracked tree, branch, in-progress-merge refusals) and the sync-failure recovery guide. | sourced by `bin/afk.sh`; the preflight is also invoked standalone (`--preflight`) | [`test/afksync.test.mjs`](../../test/afksync.test.mjs) |
 
 ## The credential store

@@ -10,8 +10,6 @@
 
 import { test } from "node:test";
 
-import { committedBytes } from "./lib/committedbytes.mjs";
-
 import assert from "node:assert/strict";
 
 import { mkdtempSync, rmSync } from "node:fs";
