@@ -76,17 +76,23 @@ function recoverLiveValue(live, label, shape) {
   return hits[0][1];
 }
 
-function ghfetchValues() {
+
+function bakedValues() {
   const r = spawnSync(
     "bash",
     ["-c", [
       "set -euo pipefail",
       `source ${JSON.stringify(RENDER)}`,
-      `printf '%s\\0' "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args ${JSON.stringify(join(TPL_DIR, "ghfetch.sh.tpl"))})"`,
+      `printf '%s\\0' "GITLEAKS_RUN=$(cat ${JSON.stringify(join(TPL_DIR, "gitleaks.tpl"))})"`,
+      `printf '%s\\0' "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "ghfetch.sh.tpl"))})"`,
+      `printf '%s\\0' "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "gitcred.sh.tpl"))})"`,
+      `printf '%s\\0' "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "tstrial.sh.tpl"))})"`,
+      `printf '%s\\0' "HOLD_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "hold.sh.tpl"))})"`,
+      `printf '%s\\0' "PIWORK_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "piwork.sh.tpl"))})"`,
     ].join("\n")],
     { encoding: "utf8" },
   );
-  assert.equal(r.status, 0, `ghfetch render-value probe failed: ${r.stderr}`);
+  assert.equal(r.status, 0, `baked-script render-value probe failed: ${r.stderr}`);
   return r.stdout.split("\0").filter(Boolean);
 }
 
@@ -219,7 +225,7 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
 });
 
 test("Dockerfile.afk renders byte-identical to the frozen golden (#127, synthetic pin — determinism)", () => {
-  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...seamValues("seam_dockerfile_render_values"), ...ghfetchValues(), ...bakeValues()]);
+  const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [`PI_CLI_PKG=${PINNED_CLI}`, ...bakedValues(), ...seamValues("seam_dockerfile_render_values"), ...bakeValues()]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.afk.tpl"))]).equals(goldenBytes("Dockerfile.afk.golden")), "Dockerfile.afk render drifted from the frozen golden");
   } finally {
@@ -232,8 +238,8 @@ test("Dockerfile.afk tracks the live provisioned copy with the pin recovered fro
   if (!existsSync(live)) return;
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.afk.tpl"), [
     `PI_CLI_PKG=${recoverLiveValue(live, "pi CLI install", LIVE_CLI)}`,
+    ...bakedValues(),
     ...seamValues("seam_dockerfile_render_values"),
-    ...ghfetchValues(),
     ...bakeValues(),
   ]);
   try {
@@ -248,11 +254,11 @@ test("Dockerfile.afk tracks the live provisioned copy with the pin recovered fro
 
 test("Dockerfile renders byte-identical to the frozen golden (synthetic pins — determinism)", () => {
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
+    ...bakedValues(),
     `NPM_EXTENSIONS=${PINNED_NPM_LIST}`,
     `PI_CLI_PKG=${PINNED_CLI}`,
     `PROVIDER_KEY_NAMES=${PROVIDER_KEY_NAMES}`,
     ...seamValues("seam_dockerfile_render_values"),
-    ...ghfetchValues(),
   ]);
   try {
     assert.ok(Buffer.concat([bytes, Buffer.from(pimirrorStamp("Dockerfile.tpl"))]).equals(goldenBytes("Dockerfile.golden")), "Dockerfile render drifted from the frozen golden");
@@ -265,11 +271,11 @@ test("Dockerfile tracks the live provisioned copy with the pins recovered from i
   const live = join(LIVE, "Dockerfile");
   if (!existsSync(live)) return;
   const { bytes, cleanup } = render(join(TPL_DIR, "Dockerfile.tpl"), [
+    ...bakedValues(),
     `NPM_EXTENSIONS=${recoverLiveValue(live, "extension install list", LIVE_EXTENSIONS)}`,
     `PI_CLI_PKG=${recoverLiveValue(live, "pi CLI install", LIVE_CLI)}`,
     `PROVIDER_KEY_NAMES=${recoverLiveValue(live, "provider-key unset", LIVE_PROVIDER_KEYS)}`,
     ...seamValues("seam_dockerfile_render_values"),
-    ...ghfetchValues(),
   ]);
   try {
     assert.ok(
@@ -302,10 +308,10 @@ test("#244: every tmux client path grants the utf8 terminal feature (glyph corru
     tui.includes("tmux -L pi-work -u attach") && tui.includes("tmux -L pi-work -u new-session"),
     "tui-run/src/tui.mts.tpl wrap lost the client-side -u flag on a tmux invocation — #244 glyph corruption returns",
   );
-  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
+  const piWork = readFileSync(join(TPL_DIR, "piwork.sh.tpl"), "utf8");
   assert.ok(
-    dockerfile.includes("exec tmux -L pi-work -u new-session -A -s pi-work pi"),
-    "Dockerfile.tpl pi-work spawner lost the client-side -u flag — #244 glyph corruption returns",
+    piWork.includes("exec tmux -L pi-work -u new-session -A -s pi-work pi"),
+    "piwork.sh.tpl pi-work spawner lost the client-side -u flag — #244 glyph corruption returns",
   );
 });
 
@@ -323,8 +329,7 @@ test("#332: every herdr CLI invocation in tui.mts carries a timeout (wedged-CLI 
 });
 
 test("#337/#357: pi-work never sources .sandcastle/.env — every container-env value arrives via the launcher's forwards", () => {
-  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
-  const piWork = dockerfile.slice(dockerfile.indexOf("# pi-work - SSH-shell entry"), dockerfile.indexOf("> /usr/local/bin/pi-work"));
+  const piWork = readFileSync(join(TPL_DIR, "piwork.sh.tpl"), "utf8");
   assert.ok(!piWork.includes(".sandcastle/.env"), "pi-work must not reference .sandcastle/.env at all (#357: the credential-proxy store's forwards.env is the one value source — a sourced .env could clobber the forwarded GH_TOKEN/TAILSCALE_AUTHKEY)");
   assert.ok(!piWork.includes('set -a'), "no set -a source block may remain — the filtered-.env copy is gone");
   const golden = readFileSync(join(FIXTURES, "Dockerfile.golden"), "utf8");
@@ -332,12 +337,7 @@ test("#337/#357: pi-work never sources .sandcastle/.env — every container-env 
 });
 
 function piWorkBodies() {
-  const dockerfile = readFileSync(join(TPL_DIR, "Dockerfile.tpl"), "utf8");
-  const piWork = dockerfile.slice(dockerfile.indexOf("# pi-work - SSH-shell entry"), dockerfile.indexOf("> /usr/local/bin/pi-work"))
-  return piWork.split("\n").map((line) => {
-    const m = line.match(/^ +'(.*)' \\?$/);
-    return m ? m[1] : null;
-  }).filter((body) => body !== null);
+  return readFileSync(join(TPL_DIR, "piwork.sh.tpl"), "utf8").split("\n").filter((line) => line !== "");
 }
 
 function piWorkBlock() {

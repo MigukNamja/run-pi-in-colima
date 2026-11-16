@@ -75,6 +75,7 @@ test("#364: no converted consumer re-declares a contract-owned literal (negative
     "bin/lib/tpl/entrypoint.sh.tpl",
     "bin/lib/tpl/Dockerfile.tpl",
     "bin/lib/tpl/Dockerfile.afk.tpl",
+    "bin/lib/tpl/gitcred.sh.tpl", "bin/lib/tpl/tstrial.sh.tpl", "bin/lib/tpl/hold.sh.tpl", "bin/lib/tpl/piwork.sh.tpl", "bin/lib/tpl/gitleaks.tpl",
     "bin/lib/parameterize.awk",
     "bin/lib/interactiveslice.sh", "bin/lib/interactiveslicelib/renderdocker.sh",
     "bin/lib/afkslicelib/wiring.sh",

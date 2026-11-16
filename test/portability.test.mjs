@@ -76,7 +76,7 @@ const DENYLIST = [
 
 const ALLOWANCES = [
   {
-    file: "bin/lib/tpl/Dockerfile.tpl",
+    file: "bin/lib/tpl/hold.sh.tpl",
     match: "timeout 6 ts-trial teardown",
     why: "container-side image build: the Dockerfile RUN executes inside the Linux image, where GNU timeout exists by construction — never on the macOS host",
   },

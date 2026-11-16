@@ -12,12 +12,17 @@ function libVar(name) {
 }
 
 function payloadsFor(tpl) {
-	const gitleaks = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS");
+	const pipatch = libVar("PIMIRROR_DOCKERFILE_PAYLOAD");
+	const ghfetch = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS");
+	const gitcred = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITCRED");
 	if (tpl === "Dockerfile.tpl") {
-		const pipatch = libVar("PIMIRROR_DOCKERFILE_PAYLOAD");
-		return [pipatch, gitleaks].filter(Boolean);
+		const tstrial = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_TS_TRIAL");
+		const hold = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_HOLD");
+		const piwork = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_PIWORK");
+		const gitleaksRun = libVar("PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS_RUN");
+		return [pipatch, ghfetch, gitcred, tstrial, hold, piwork, gitleaksRun].filter(Boolean);
 	}
-	if (tpl === "Dockerfile.afk.tpl") return [gitleaks].filter(Boolean);
+	if (tpl === "Dockerfile.afk.tpl") return [ghfetch, gitcred].filter(Boolean);
 	return [];
 }
 

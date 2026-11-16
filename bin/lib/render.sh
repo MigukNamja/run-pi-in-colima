@@ -28,7 +28,7 @@ render_template() {
   printf '%s' "$out" > "$dst"
 }
 
-render_ghfetch_args() {
+render_printf_args() {
   local src="$1" line out=""
   [[ -f "$src" ]] || { printf 'ERROR: ghfetch source not found: %s\n' "$src" >&2; return 1; }
   while IFS= read -r line || [[ -n "$line" ]]; do

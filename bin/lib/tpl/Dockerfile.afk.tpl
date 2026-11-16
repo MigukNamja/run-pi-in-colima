@@ -7,22 +7,7 @@ RUN apt-get update && apt-get install -y \
   && rm -rf /var/lib/apt/lists/*
 
 RUN printf '%s\n' \
-      '#!/bin/sh' \
-      '# git-credential-sandcastle — the sandbox git credential (ADR-0012).' \
-      '# Answers `git credential fill` ONLY for github.com, ONLY when' \
-      '# GH_TOKEN is set: the fine-grained PAT is a github.com credential,' \
-      '# and a helper that answers every host would hand it to any remote' \
-      '# a run points at. Empty output = git fails the request' \
-      '# (GIT_TERMINAL_PROMPT=0 below keeps that a fast failure, never an' \
-      '# interactive hang inside a non-interactive container).' \
-      'case "$1" in' \
-      '  get|fill|"") ;;' \
-      '  *) exit 0 ;;' \
-      'esac' \
-      '[ -n "$GH_TOKEN" ] || exit 0' \
-      'host="$(sed -n "s/^host=//p" | head -n 1)"' \
-      '[ "$host" = github.com ] || exit 0' \
-      'printf "username=x-access-token\npassword=%s\n" "$GH_TOKEN"' \
+__GITCRED_PRINTF_ARGS__
       > /usr/local/bin/git-credential-sandcastle \
     && chmod 0755 /usr/local/bin/git-credential-sandcastle \
     && git config --system credential.helper sandcastle \

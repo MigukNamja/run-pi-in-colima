@@ -1,5 +1,5 @@
 {
-  "total": 47557,
+  "total": 47235,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -19,7 +19,6 @@
   "bin/lib/launcherlib.sh": 175,
   "bin/lib/nodedeps.sh": 242,
   "bin/lib/shipmanifest.sh": 155,
-  "bin/lib/tpl/Dockerfile.tpl": 322,
   "bin/lib/tpl/afk.sh.tpl": 165,
   "bin/vito.sh": 245,
   "domains.json": 434,

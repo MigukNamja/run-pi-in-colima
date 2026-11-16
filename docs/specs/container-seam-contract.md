@@ -21,10 +21,10 @@ Facts that cross a container boundary and where they are currently declared:
 | Staging dir `/home/agent/.sandcastle-config` | `tui.mts.tpl` (8×) + `Dockerfile.tpl` (mkdir/chown) | `Dockerfile.afk.tpl` (mkdir/chown) + `parameterize.awk` comment text |
 | Entrypoint bake (cp staged config → `$HOME/.pi/agent`) | `bin/lib/tpl/entrypoint.sh.tpl` (stage paths ×8, no render values — render_entrypoint passes none) | same template |
 | Outbox mount | — | `bin/lib/afkslice.sh` wiring heredoc (literal `-v` line) |
-| Workspace mount point `/home/agent/workspace` | `tui.mts.tpl` (session dir, channel marker, fork debug) | `Dockerfile.tpl` pi-work block (composed path literals) |
+| Workspace mount point `/home/agent/workspace` | `tui.mts.tpl` (session dir, channel marker, fork debug) | `piwork.sh.tpl` (composed path literals, rendered into `Dockerfile.tpl`) |
 | Excluded forward (`TAILSCALE_AUTHKEY`) | (required, opposite) | `afkslice.sh` wiring (delete line + two loadForwards/planEnv excludes) + `AFK_GUARD_PATS` re-declarations |
 | Required forwards | `bin/tui.sh` (`TAILSCALE_AUTHKEY`), `bin/lib/launcherlib.sh` (`GH_TOKEN`) | `launcherlib.sh` (`GH_TOKEN`) |
-| pi-work unset set | baked by `Dockerfile.tpl` render (store-derived), held to the store by the `templategolden` cross-pin (#334) | same, via `Dockerfile.afk.tpl` |
+| pi-work unset set | baked by the `Dockerfile.tpl` render of `piwork.sh.tpl` (store-derived), held to the store by the `templategolden` cross-pin (#334) | same, via `Dockerfile.afk.tpl` |
 
 Declaration idioms in play: rendered-JS literals (`tui.mts.tpl`), awk `print` literals
 (`parameterize.awk`), a bash heredoc injected verbatim (`afkslice.sh`), a render-value-less template
@@ -190,7 +190,8 @@ repo-relative locations but are not seam consumers and are outside the scan.
 **Enforcement artifact (the plant).** `test/seamcontract.test.mjs`. It sources
 `bin/lib/seamcontract.sh` for the expected values, then: (1) *negative scan* — the converted
 consumers (`tui-run/src/tui.mts.tpl`, `bin/lib/tpl/entrypoint.sh.tpl`, `bin/lib/tpl/Dockerfile.tpl`,
-`bin/lib/tpl/Dockerfile.afk.tpl`, `bin/lib/parameterize.awk`, `bin/lib/afkslice.sh`)
+`bin/lib/tpl/Dockerfile.afk.tpl`, the baked-script part templates `gitcred.sh.tpl`/`tstrial.sh.tpl`/`hold.sh.tpl`/`piwork.sh.tpl`/`gitleaks.tpl`,
+`bin/lib/parameterize.awk`, `bin/lib/afkslice.sh`)
 must carry no contract-owned literal outside a placeholder/reference — a re-declared mount path,
 staging dir, outbox path, or workspace prefix fails with a message naming
 `bin/lib/seamcontract.sh` as the only declaration site; (2) *positive pins* — the rendered

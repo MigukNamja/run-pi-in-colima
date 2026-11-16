@@ -10,26 +10,9 @@ import { fileURLToPath } from "node:url";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function extractHoldScript() {
-  const all = readFileSync(join(repoRoot, "bin/lib/tpl/Dockerfile.tpl"), "utf8").split("\n");
-  const end = all.findIndex((l) => l.includes("> /usr/local/bin/sandcastle-hold.sh; \\"));
-  assert.ok(end !== -1, "sandcastle-hold.sh printf block not found in Dockerfile.tpl");
-  let start = -1;
-  for (let i = end; i >= 0; i--) {
-    if (all[i].startsWith("RUN printf '%s")) { start = i; break; }
-  }
-  assert.ok(start !== -1 && start < end, "printf RUN line not found above the hold redirect");
-  const args = [];
-  for (const raw of all.slice(start + 1, end)) {
-    const s = raw.trim();
-    assert.ok(s.endsWith(" \\"), `printf arg line lacks continuation: ${raw}`);
-    const tok = s.slice(0, -1).trim();
-    assert.ok(
-      (tok.startsWith("'") && tok.endsWith("'")) || (tok.startsWith('"') && tok.endsWith('"')),
-      `printf arg is not a quoted token: ${raw}`,
-    );
-    args.push(tok.slice(1, -1));
-  }
-  return args.join("\n") + "\n";
+  const script = readFileSync(join(repoRoot, "bin/lib/tpl/hold.sh.tpl"), "utf8");
+  assert.ok(script.includes("ts-trial teardown"), "hold.sh.tpl must invoke the ts-trial teardown");
+  return script;
 }
 
 test("the baked CMD holder parses and pins its trap contract", () => {

@@ -2,7 +2,8 @@ afkslice_render_dockerfile() {
   AFK_DF=".sandcastle/Dockerfile.afk"
   render_template "$AFK_DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.afk.tpl" \
     "PI_CLI_PKG=$(pimirror_cli_pkg)" \
-    "GHFETCH_PRINTF_ARGS=$(render_ghfetch_args "$SCRIPT_DIR/lib/tpl/ghfetch.sh.tpl")" \
+    "GHFETCH_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/ghfetch.sh.tpl")" \
+    "GITCRED_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/gitcred.sh.tpl")" \
     "FRONTEND_BAKE=$(frontend_bake_stage)" $(seam_dockerfile_render_values) \
     || die "template render failed: $AFK_DF (bin/lib/tpl/Dockerfile.afk.tpl missing or corrupt?)"
   pimirror_stamp_append "$AFK_DF" Dockerfile.afk.tpl "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"

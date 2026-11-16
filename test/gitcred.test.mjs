@@ -29,12 +29,15 @@ const HELPER_LINES = [
 
 const REWRITE_VALUES = ["git@github.com:", "git@github.com/", "ssh://git@github.com/", "ssh://git@github.com:22/"];
 
+test("gitcred.sh.tpl carries exactly the ADR-0012 helper lines", () => {
+  const part = readFileSync(join(TPL_DIR, "gitcred.sh.tpl"), "utf8").replace(/\n$/, "").split("\n");
+  assert.deepEqual(part, HELPER_LINES, "gitcred.sh.tpl drifted from HELPER_LINES — update both together");
+});
+
 for (const tpl of ["Dockerfile.tpl", "Dockerfile.afk.tpl"]) {
   test(`${tpl} bakes the ADR-0012 git credential (helper + rewrites + no-prompt)`, () => {
     const src = readFileSync(join(TPL_DIR, tpl), "utf8");
-    for (const line of HELPER_LINES) {
-      assert.ok(src.includes(`'${line}'`), `${tpl} must write the helper line verbatim: ${line}`);
-    }
+    assert.ok(src.includes("GITCRED_PRINTF_ARGS"), `${tpl} must render the helper from gitcred.sh.tpl, not inline its lines`);
     assert.ok(src.includes("> /usr/local/bin/git-credential-sandcastle \\"), `${tpl} must install the helper at /usr/local/bin/git-credential-sandcastle`);
     assert.ok(src.includes("git config --system credential.helper sandcastle"), `${tpl} must register the helper system-wide (PATH name lookup)`);
     for (const v of REWRITE_VALUES) {

@@ -179,4 +179,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:834be6f1368875da5f772a0748dc8df664565026f546e8d6be013c3caeb0d79e — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:3959fc636968fd6a1bdbe17d142599585245b8d1ed460f964de26bd5b93bc7ae — template changed? run bin/init-repo.sh

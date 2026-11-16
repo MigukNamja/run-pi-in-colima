@@ -79,6 +79,19 @@ const ALLOWLIST = [
   { file: "bin/tui.sh", kind: "text", text: "# ADR-0010's hash gate stays the single freshness decider. The AFK launcher" },
   { file: "bin/tui.sh", kind: "text", text: "# skips this by design (ADR-0003: the AFK image bakes no extensions — no list" },
   { file: "bin/tui.sh", kind: "text", text: "# to drift)." },
+  { file: "bin/lib/tpl/gitcred.sh.tpl", kind: "leading-header", lines: 8, sha256: "bdd424e02a9ccad584db765297deb0de3a612b80ad34a3ddf263224330b55f81" },
+  { file: "bin/lib/tpl/hold.sh.tpl", kind: "leading-header", lines: 10, sha256: "2da1f323beee914fef2133bd5d256c9f7cf55beb25fc377d3156de481587bed4" },
+  { file: "bin/lib/tpl/hold.sh.tpl", kind: "text", text: "# The hold must be interruptible: wait returns the moment a trapped" },
+  { file: "bin/lib/tpl/hold.sh.tpl", kind: "text", text: "# signal arrives, while a foreground sleep would defer the trap until" },
+  { file: "bin/lib/tpl/hold.sh.tpl", kind: "text", text: "# it exits. As PID 1 this shell also reaps adopted orphans (e.g. a" },
+  { file: "bin/lib/tpl/hold.sh.tpl", kind: "text", text: "# killed tailscaled), keeping the ts-trial pidfile guard honest (#225)." },
+  { file: "bin/lib/tpl/piwork.sh.tpl", kind: "leading-header", lines: 7, sha256: "5b1b8a1d354d9491ade81f58adc92f9b257f465294dc3dde9f36741f54011a1d" },
+  { file: "bin/lib/tpl/tstrial.sh.tpl", kind: "leading-header", lines: 11, sha256: "5701f0f9e675026812e05fb6835b959a9d992016aec6a4e0a9bafe1db87134e4" },
+  { file: "bin/lib/tpl/tstrial.sh.tpl", kind: "text", text: "# A zombie is DEAD (#225): on a PID 1 that never reaps (the pre-#225 CMD" },
+  { file: "bin/lib/tpl/tstrial.sh.tpl", kind: "text", text: "# was sleep) a killed daemon lingers as a Z entry that kill -0 accepts -" },
+  { file: "bin/lib/tpl/tstrial.sh.tpl", kind: "text", text: "# every graceful wait burned its full loop (measured 5.2s vs 0.2s live)" },
+  { file: "bin/lib/tpl/tstrial.sh.tpl", kind: "text", text: "# and a start after a daemon crash false-positived \"already running\"." },
+  { file: "bin/lib/tpl/tstrial.sh.tpl", kind: "text", text: "# Cutting at the first \")\" is safe: the comm check above pinned the name." },
   { file: "test/e2e/smoke.sh", kind: "leading-header", lines: 30, sha256: "8f3c64c2adeece21808fd938c8a872de061e4463c945005defd0d67afd4e9ad3" },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# tag from a crashed run would be silently REUSED by docker, not rebuilt —" },
   { file: "test/e2e/smoke.sh", kind: "text", text: "# the freshness check keys on the hash file inside the fixture, which dies" },
@@ -101,47 +114,29 @@ for (const r of ALLOWLIST) {
   ALLOWLIST_BY_FILE.get(r.file).push(r);
 }
 
-function sha256Hex(s) {
-  return createHash("sha256").update(s, "utf8").digest("hex");
-}
-
-function expectedFindingText(rule) {
-  return rule.text.length <= 80 ? rule.text : `${rule.text.slice(0, 79)}…`;
-}
-
-function pinnedHeaderMatch(content, r) {
-  return hashLinesOf(content, r.lines) === r.sha256;
-}
-
 function hashLinesOf(content, lines) {
-  return sha256Hex(content.split("\n").slice(0, lines).join("\n"));
+  return createHash("sha256").update(content.split("\n").slice(0, lines).join("\n"), "utf8").digest("hex");
 }
 
 export function spanAllowlisted(file, content, span) {
   const rules = ALLOWLIST_BY_FILE.get(file);
   if (!rules) return false;
   const full = normText(content.slice(span.start, span.end));
-  return rules.some((r) => spanRuleMatches(r, content, span, full));
-}
-
-function spanRuleMatches(r, content, span, full) {
-  if (r.kind === "text") return full === r.text;
-  return span.line <= r.lines && pinnedHeaderMatch(content, r);
+  return rules.some((r) => {
+    if (r.kind === "text") return full === r.text;
+    return span.line <= r.lines && hashLinesOf(content, r.lines) === r.sha256;
+  });
 }
 
 export function allowlistFilter(findings, contentByFile) {
-  return findings.filter((f) => !findingAllowlisted(f, contentByFile));
-}
-
-function findingAllowlisted(f, contentByFile) {
-  const rules = ALLOWLIST_BY_FILE.get(f.file);
-  if (!rules) return false;
-  const content = contentByFile.get(f.file);
-  if (content === undefined) return false;
-  return rules.some((r) => findingRuleMatches(r, f, content));
-}
-
-function findingRuleMatches(r, f, content) {
-  if (r.kind === "text") return f.normLen === r.text.length && f.text === expectedFindingText(r);
-  return f.line <= r.lines && pinnedHeaderMatch(content, r);
+  return findings.filter((f) => {
+    const rules = ALLOWLIST_BY_FILE.get(f.file);
+    if (!rules) return true;
+    const content = contentByFile.get(f.file);
+    if (content === undefined) return true;
+    return !rules.some((r) => {
+      if (r.kind === "text") return f.normLen === r.text.length && f.text === (r.text.length <= 80 ? r.text : `${r.text.slice(0, 79)}…`);
+      return f.line <= r.lines && hashLinesOf(content, r.lines) === r.sha256;
+    });
+  });
 }
