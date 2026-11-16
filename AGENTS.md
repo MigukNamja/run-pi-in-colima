@@ -34,6 +34,8 @@ When work requires steps only the human can run, hand over a **script**: **consu
 
 Lead with a **plain-language framing** before any options: name the situation in domain terms, show the collision concretely, state what the decision changes, and word each option as the change the user will observe. Compose it before the options, never as a recovery after the user replies. Round format: the `grilling` skill.
 
+- **Diagnostic output floors at `tail -n 40`**; a tail inside `$( )` keeps its own N.
+
 ## Gates and comments — the pointers
 
 [`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — one row per gate: what it judges, its executor command, every wiring site, the floor layer, its exit codes; ADR-0016 + ADR-0033 in `docs/adr/` are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
