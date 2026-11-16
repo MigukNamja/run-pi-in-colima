@@ -16,10 +16,12 @@
       "check": 5,
       "clean": 2,
       "common": 0,
+      "context": 2,
       "coverage": 2,
       "cron": 0,
       "die": 0,
       "dockerignore": 0,
+      "donesummary": 1,
       "envcheck": 6,
       "errtrap": 0,
       "forward": 2,
@@ -30,7 +32,7 @@
       "hostrender": 1,
       "humantmp": 0,
       "imagebuild": 1,
-      "init-repo": 17,
+      "init-repo": 22,
       "interactivebuild": 3,
       "interactiveslice": 7,
       "keygate": 9,
@@ -44,15 +46,18 @@
       "modelsfile": 7,
       "nodedeps": 0,
       "parsewire": 0,
+      "payload": 0,
       "pimirror": 0,
       "pin": 3,
       "pipatchrender": 0,
       "pkparse": 3,
+      "preflight": 0,
       "probe": 0,
       "providerkeys": 10,
       "proxygate": 3,
       "refuse": 0,
       "render": 0,
+      "repodeps": 2,
       "report": 6,
       "reportstate": 1,
       "repowise": 0,
@@ -117,6 +122,9 @@
       "common": {
         "loc_per_fn": 6
       },
+      "context": {
+        "loc_per_fn": 18
+      },
       "coverage": {
         "loc_per_fn": 16
       },
@@ -128,6 +136,9 @@
       },
       "dockerignore": {
         "loc_per_fn": 14
+      },
+      "donesummary": {
+        "loc_per_fn": 9
       },
       "envcheck": {
         "loc": 14
@@ -160,7 +171,7 @@
         "loc_per_fn": 12
       },
       "init-repo": {
-        "loc_per_fn": 218
+        "loc_per_fn": 149
       },
       "interactivebuild": {
         "loc_per_fn": 17
@@ -201,6 +212,9 @@
       "parsewire": {
         "loc_per_fn": 45
       },
+      "payload": {
+        "loc": 14
+      },
       "pimirror": {
         "loc_per_fn": 15
       },
@@ -212,6 +226,9 @@
       },
       "pkparse": {
         "loc_per_fn": 16
+      },
+      "preflight": {
+        "loc_per_fn": 13
       },
       "probe": {
         "loc_per_fn": 11
@@ -227,6 +244,9 @@
       },
       "render": {
         "loc_per_fn": 16
+      },
+      "repodeps": {
+        "loc_per_fn": 17
       },
       "report": {
         "loc_per_fn": 38
@@ -439,12 +459,24 @@
         "shipmanifest"
       ],
       [
+        "context",
+        "dockerignore"
+      ],
+      [
+        "context",
+        "render"
+      ],
+      [
         "coverage",
         "markers"
       ],
       [
         "coverage",
         "repowise"
+      ],
+      [
+        "donesummary",
+        "render"
       ],
       [
         "envcheck",
@@ -512,7 +544,15 @@
       ],
       [
         "init-repo",
+        "context"
+      ],
+      [
+        "init-repo",
         "dockerignore"
+      ],
+      [
+        "init-repo",
+        "donesummary"
       ],
       [
         "init-repo",
@@ -556,7 +596,19 @@
       ],
       [
         "init-repo",
+        "payload"
+      ],
+      [
+        "init-repo",
+        "preflight"
+      ],
+      [
+        "init-repo",
         "render"
+      ],
+      [
+        "init-repo",
+        "repodeps"
       ],
       [
         "init-repo",
@@ -813,6 +865,14 @@
       [
         "proxygate",
         "value"
+      ],
+      [
+        "repodeps",
+        "errtrap"
+      ],
+      [
+        "repodeps",
+        "nodedeps"
       ],
       [
         "report",

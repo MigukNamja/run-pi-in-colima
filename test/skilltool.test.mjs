@@ -12,15 +12,16 @@ const tsxSkip = tsxSkipOption();
 const ROOT = resolve(import.meta.dirname, "..");
 const SHIM = resolve(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
+const PAYLOAD = resolve(ROOT, "bin", "lib", "initrepolib", "payload.sh");
 const SLICE = resolve(ROOT, "bin", "lib", "interactiveslice.sh");
 
 
 test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the exclusion explained in the list", () => {
-  const installer = readFileSync(INSTALLER, "utf8");
-  const start = installer.indexOf("LOOSE_EXTENSIONS=(");
-  const loose = installer.slice(start, installer.indexOf("\n)", start));
+  const payload = readFileSync(PAYLOAD, "utf8");
+  const start = payload.indexOf("LOOSE_EXTENSIONS=(");
+  const loose = payload.slice(start, payload.indexOf("\n)", start));
   assert.match(
-    installer.slice(installer.indexOf("\n)", start) + 1),
+    payload.slice(payload.indexOf("\n)", start) + 1),
     /^\)\n/,
     "sanity: the slice ends at the array's own closing paren (the \\n) boundary), not at a paren inside the comment block",
   );
@@ -38,9 +39,9 @@ test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the excl
 });
 
 test("LOOSE_EXTENSIONS lists no git-tracked repo extension — #374: a host mirror would overwrite the ADR-0016-stripped source on every provisioning run", () => {
-  const installer = readFileSync(INSTALLER, "utf8");
-  const start = installer.indexOf("LOOSE_EXTENSIONS=(");
-  const loose = installer.slice(start, installer.indexOf("\n)", start));
+  const payload = readFileSync(PAYLOAD, "utf8");
+  const start = payload.indexOf("LOOSE_EXTENSIONS=(");
+  const loose = payload.slice(start, payload.indexOf("\n)", start));
   const entries = [...loose.replace(/#.*$/gm, "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const tracked = spawnSync("git", ["-C", ROOT, "ls-files", "--", ".sandcastle/.pi/extensions"], { encoding: "utf8" });
   assert.equal(tracked.status, 0, `git ls-files failed: ${tracked.stderr}`);

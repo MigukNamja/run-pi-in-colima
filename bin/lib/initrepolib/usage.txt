@@ -1,0 +1,131 @@
+
+init-repo.sh — wire up pi + GreenPT + Sandcastle in ONE git repo, in ONE
+installer run (docs/specs/install-refactor.md; single provisioning, #24):
+one run provisions BOTH slices — the interactive scaffold AND the AFK
+scaffold — writes both launchers, and builds both images. The interactive/
+AFK differentiation does not exist at install time; it is a pure run-time
+choice between the two launchers this script writes:
+
+  bin/tui.sh   interactive slice  pi agent TUI inside the container,
+                                  attached to your real working tree (full
+                                  QoL image: gh, extensions, context files,
+                                  fd/rg/uv)
+  bin/afk.sh   AFK slice          unattended Sandcastle runner (stock
+                                  main.mts loop, minimal image, stock
+                                  github-issues tracker)
+
+Usage:
+  init-repo.sh /path/to/repo [options]
+
+Options:
+  --model <ref>           provider/id (or a bare id unique to one copied
+                          provider) — resolved and validated against the
+                          copied set at install time (#92)
+                          (default: glm-5.3-flash — refused if the set lacks it)
+  --thinking <level>      thinking level                  (default: medium;
+                          off|minimal|low|medium|high|xhigh|max)
+  --issue-tracker <name>  AFK slice tracker passed to stock init
+                          custom|github-issues|beads      (default: github-issues)
+  --template <name>       AFK slice only — sandcastle template passed to
+                          `sandcastle init` (default: blank)
+  --afk                   REMOVED (#24): one run provisions both slices —
+                          re-run without it (the mode choice is bin/tui.sh
+                          vs bin/afk.sh at run time)
+  --clean                 uninstall: remove .sandcastle/ and the devDependencies
+                          this script added (@ai-hero/sandcastle, tsx, zod),
+                          then exit. Also removes the bin/afk.sh + bin/tui.sh
+                          launchers (bin/init-repo.sh itself is kept). Asks for
+                          confirmation (skipped with --yes; non-TTY without
+                          --yes aborts).
+  --yes                   auto-confirm the --clean prompt (does NOT bypass
+                          key validation)
+  --skip-build            scaffold only; skip BOTH image builds (bin/afk.sh
+                          still build-if-needed on first launch)
+
+AFK slice (spec §4, provisioned by EVERY run): stock `sandcastle init`
+output + exactly one 6-item parameterization pass on main.mts
+(thinking-as-model-suffix, maxIterations 20, merge-to-head,
+docker({imageName}), host-env deletion guard, config staging) followed by
+the #198 post-render wiring pass — the #189 launch guard, the #188
+afk/staging branch strategy + repo-owned end-of-run sync, and the #18
+errored-turn exit deferred until after that sync (#198: without it, every
+regeneration stripped the wiring — 6d55f9e turned main red). No other
+machinery (ADR-0003). Init runs in a scratch dir and its own
+files are copied in: the §6 key gate creates .sandcastle/ before
+provisioning and stock scaffold refuses when that directory exists, so
+in-repo init is impossible by design (the §4 fallback, made deterministic).
+The AFK image (sandcastle:<repo>-afk) is built from Dockerfile.afk = init's
+Dockerfile + the pi package rename + a models.json COPY. The runner is
+`npm run sandcastle` (npx tsx .sandcastle/main.mts); run() never builds
+(spec §4). Day-2 entry: bin/afk.sh — the launcher this installer
+writes — is ONE command: build-if-needed (hash-gated via
+.image-build-hash-afk) then the headless queue run. The installer owns the
+install-time build (both images); the launcher owns the run-time rebuild.
+
+Keys (docs/specs/install-refactor.md §6): the credential-proxy store
+(~/.sandcastle-secrets, ADR-0020) is the ONLY source. The store is written
+once by bin/bootstrap-store.sh (0600, outside the repo) and the key gate
+validates it before provisioning when it is live: every provider key the
+copied providers declare (derived from models.json by the parse owner)
+plus GH_TOKEN — every provisioning ships the AFK slice
+(github-issues tracker + bin/afk.sh). Host env values are NEVER inherited
+— both runner boundaries delete these vars from the process environment.
+
+What it does (one run, both slices):
+  1. npm-install Sandcastle + tsx + zod as repo devDependencies
+  2. Provision the AFK slice via stock `sandcastle init` (scratch dir):
+       - Dockerfile.afk: init's Dockerfile + the pi package rename + a models.json COPY
+       - main.mts: init output + the 6-item parameterization pass + the
+         #198 post-render wiring (§4)
+       - prompt.md (only if absent — it is your task description),
+         SETUP_ISSUE_TRACKER.md (only if init emits one), .gitignore lines,
+         npm scripts (afk / sandcastle), .dockerignore (required
+         context-exclusions MERGED in — user entries preserved, #35)
+       - bin/afk.sh: the launcher (regenerated every run)
+  3. Provision the interactive slice DIRECTLY (stock `init` is NEVER run for
+     it — spec §3, so AFK-owned files are never emitted here):
+       - Dockerfile: gh baked via the exact stock githubcli apt recipe,
+         models.json COPY (generated from YOUR host ~/.pi/agent/models.json,
+         minus secrets, dir pre-created agent-owned — root-owned breaks pi at
+         startup), advisor.json COPY (secret-free), fd/ripgrep/uv baked as
+         static musl binaries so containers never do runtime downloads
+       - .pi/ extensions (loose + baked npm list), .pi/agent context files,
+         SETUP_ISSUE_TRACKER.md (custom variant, only if absent)
+       - .sandcastle/.dockerignore (merged — keeps keys/session data out of
+         the .sandcastle/ build context, #35)
+       - .sandcastle/tui.mts (sandcastle interactive() entry: runs the pi TUI
+         inside the container; head strategy bind-mounts THIS working tree,
+         and ~/.agents/skills + ~/.pi/agent/agents are mounted read-only so
+         all your pi skills and agent definitions work (ADR-0009)) and
+         bin/tui.sh (launcher). Re-running with new
+         --model/--thinking rewrites both — no image rebuild needed.
+  4. Key gate: validates the credential-proxy store when it is live
+     (bin/bootstrap-store.sh writes it, 0600, outside the repo); absent,
+     provisioning continues and bin/tui.sh / bin/afk.sh refuse to launch
+     until the store exists.
+  5. Build BOTH images (sandcastle docker build-image) + smoke-test pi inside
+     each — skipped automatically when an image's inputs (its Dockerfile and
+     the entrypoint script) did not change since the last successful build
+     (tracked via .image-build-hash / .image-build-hash-afk). Config files
+     are NOT build inputs (ADR-0007): a provider/advisor edit takes effect
+     on the next container launch, with no rebuild.
+
+  --clean runs none of the above: it uninstalls instead — removes .sandcastle/
+  (after a confirmation prompt, unless --yes) and the devDependencies this
+  script adds (@ai-hero/sandcastle, tsx, zod), then exits. The built docker
+  image is left in place (a `docker rmi` hint is printed). tmp/ + its root-
+  .gitignore line are deliberately left: a human channel, not machinery (#154).
+
+Re-running is idempotent: existing .sandcastle files are kept, tui.mts +
+bin/tui.sh and main.mts + bin/afk.sh are regenerated (so new script features
+and --model/--thinking changes apply without a rebuild), Dockerfile blocks
+are upgraded in place, and the re-provisioning report says what happened to
+the provider set (first copy-all run / collapsed / delta + rebuild
+consequence, #93).
+
+Launch afterwards (from the repo):
+  bin/tui.sh               # TUI bound to your working tree
+  bin/tui.sh "some prompt" # start with an initial prompt
+  bin/tui.sh -c            # continue the most recent sandbox session
+  bin/afk.sh               # build-if-needed + headless ticket-queue run
+

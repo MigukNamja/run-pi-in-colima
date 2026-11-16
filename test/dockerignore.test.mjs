@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "dockerignore.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const CONTEXT = resolve(import.meta.dirname, "..", "bin", "lib", "initrepolib", "context.sh");
 const DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".dockerignore");
 const SANDCASTLE_DOCKERIGNORE_FILE = resolve(import.meta.dirname, "..", ".sandcastle", ".dockerignore");
 
@@ -216,9 +217,10 @@ test("missing parent directory is created, not a silent partial append", () => {
 test("installer sources the lib and wires BOTH contexts (root merge, not skip-if-absent)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(PHASE, "utf8");
+  const context = readFileSync(CONTEXT, "utf8");
   assert.match(src, /^source "\$SCRIPT_DIR\/lib\/dockerignore\.sh"$/m, "installer must source bin/lib/dockerignore.sh");
   assert.match(phase, /ensure_dockerignore \.dockerignore\b/m, "root-context wiring missing from the AFK phase module");
-  assert.match(src, /ensure_dockerignore \.sandcastle\/\.dockerignore\b/m, "interactive-context wiring missing");
+  assert.match(context, /ensure_dockerignore \.sandcastle\/\.dockerignore\b/m, "interactive-context wiring missing from the installer's context module");
   assert.ok(
     !src.includes("if [[ ! -f .dockerignore ]]") && !phase.includes("if [[ ! -f .dockerignore ]]"),
     "old create-only-if-absent root guard must be gone (it skipped user files)",
@@ -228,8 +230,10 @@ test("installer sources the lib and wires BOTH contexts (root merge, not skip-if
 test("the installer wires BOTH contexts through dockerignore_entries — no local copies of the lists (#141)", () => {
   const src = readFileSync(INSTALLER, "utf8");
   const phase = readFileSync(PHASE, "utf8");
-  assert.match(src, /ensure_dockerignore \.sandcastle\/\.dockerignore \$\(dockerignore_entries interactive\)/);
+  const context = readFileSync(CONTEXT, "utf8");
+  assert.match(context, /ensure_dockerignore \.sandcastle\/\.dockerignore \$\(dockerignore_entries interactive\)/);
   assert.match(phase, /ensure_dockerignore \.dockerignore \$\(dockerignore_entries root\)/);
   assert.ok(!src.includes("DOCKERIGNORE_"), "installer must not carry its own copy of the entry lists");
   assert.ok(!phase.includes("DOCKERIGNORE_"), "the AFK phase must not carry its own copy of the entry lists");
+  assert.ok(!context.includes("DOCKERIGNORE_"), "the context module must not carry its own copy of the entry lists");
 });

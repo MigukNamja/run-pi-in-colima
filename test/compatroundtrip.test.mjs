@@ -327,6 +327,11 @@ test("the current installer re-provisions the pinned old scaffold offline and th
       `the installer must upgrade the pinned scaffold offline\n--- stderr tail ---\n${run.stderr.slice(-2000)}`,
     );
     assert.ok(!/^ERROR:/m.test(run.stderr), `an offline upgrade must not die: ${run.stderr.slice(-2000)}`);
+    assert.match(
+      run.stdout,
+      /Sandbox ready — ONE provisioning, TWO launchers \(the mode choice is run-time only\)\./,
+      "the run must end in the rendered done summary (bin/lib/initrepolib/donesummary.sh over bin/lib/tpl/done-summary.tpl) — a silent tail would hide every later phase's outcome",
+    );
 
     const tuiSh = readFileSync(join(m.repo, "bin", "tui.sh"), "utf8");
     assert.ok(tuiSh.includes("launcher_preflight"), "the upgraded interactive launcher must carry the launcherlib preflight");

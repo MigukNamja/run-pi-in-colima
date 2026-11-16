@@ -131,7 +131,7 @@ function fixtureRepo({ frontEnd = true } = {}) {
   chmodSync(join(dir, "stub", "pi"), 0o755);
   const gi = spawnSync("git", ["init", "-q"], { cwd: dir });
   assert.equal(gi.status, 0,
-    "the fixture must be a git repo — init-repo.sh refuses a non-git directory (line 204) and the #279 comment-strip post-pass rides repoRoot(), so a non-git fixture no longer models the phase's contract");
+    "the fixture must be a git repo — init-repo.sh refuses a non-git directory and the #279 comment-strip post-pass rides repoRoot(), so a non-git fixture no longer models the phase's contract");
   return dir;
 }
 

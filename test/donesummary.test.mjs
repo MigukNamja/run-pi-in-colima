@@ -6,12 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const R = (p) => resolve(import.meta.dirname, "..", p);
+const BIN_DIR = R("bin");
 
-const INSTALLER = readFileSync(R("bin/init-repo.sh"), "utf8");
-const LINES = INSTALLER.split("\n");
-const startIdx = LINES.findIndex((l) => l.trimEnd() === "cat <<NEXT_EOF");
-const endIdx = startIdx >= 0 ? LINES.findIndex((l, i) => i > startIdx && l === "NEXT_EOF") : -1;
-const BANNER_BODY = startIdx >= 0 && endIdx > startIdx ? LINES.slice(startIdx + 1, endIdx).join("\n") : "";
+const MODULE = readFileSync(R("bin/lib/initrepolib/donesummary.sh"), "utf8");
+const TPL = readFileSync(R("bin/lib/tpl/done-summary.tpl"), "utf8");
 
 const FIXTURE = {
   REPO: "/tmp/donesummary-fixture-repo",
@@ -21,10 +19,7 @@ const FIXTURE = {
   NPM_EXTENSIONS: ["fixture-ext-one", "fixture-ext-two"],
 };
 
-function renderBanner() {
-  if (!BANNER_BODY) {
-    throw new Error("donesummary: extracted banner body is empty — extraction assumes `cat <<NEXT_EOF` … NEXT_EOF delimiters in bin/init-repo.sh");
-  }
+function renderBanner(scriptDir) {
   const dir = mkdtempSync(join(tmpdir(), "donesummary-"));
   const binDir = join(dir, "bin");
   mkdirSync(binDir, { recursive: true });
@@ -38,14 +33,16 @@ function renderBanner() {
   const script = [
     `export CANARY=${shq(canary)}`,
     `PATH=${shq(binDir)}:"$PATH"`,
+    `SCRIPT_DIR=${shq(scriptDir)}`,
     `REPO=${shq(FIXTURE.REPO)}`,
     `MODEL_REF=${shq(FIXTURE.MODEL_REF)}`,
     `THINKING=${shq(FIXTURE.THINKING)}`,
     `IMAGE_AFK=${shq(FIXTURE.IMAGE_AFK)}`,
     `NPM_EXTENSIONS=(${FIXTURE.NPM_EXTENSIONS.map(shq).join(" ")})`,
-    "cat <<NEXT_EOF",
-    BANNER_BODY,
-    "NEXT_EOF",
+    `die() { printf '%s\\n' "ERROR: $*" >&2; exit 1; }`,
+    `source ${shq(R("bin/lib/render.sh"))}`,
+    `source ${shq(R("bin/lib/initrepolib/donesummary.sh"))}`,
+    "print_done_banner",
     "",
   ].join("\n");
   const scriptPath = join(dir, "render.sh");
@@ -55,21 +52,30 @@ function renderBanner() {
     ? readFileSync(canary, "utf8").split("\n").filter(Boolean)
     : [];
   rmSync(dir, { recursive: true, force: true });
-  if (r.status !== 0) {
+  if (scriptDir === BIN_DIR && r.status !== 0) {
     throw new Error(`donesummary: banner render exited ${r.status}:\n${r.stderr}`);
   }
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", canaryLines };
 }
 
-test("#169 extraction guard: exactly one NEXT_EOF heredoc in the installer, body non-empty", () => {
-  assert.equal((INSTALLER.match(/<<NEXT_EOF/g) ?? []).length, 1, "exactly one NEXT_EOF heredoc expected — extraction is delimiter-based and assumes it");
-  assert.ok(startIdx >= 0, "opening `cat <<NEXT_EOF` delimiter line not found");
-  assert.ok(endIdx > startIdx, "closing NEXT_EOF delimiter line not found");
-  assert.ok(BANNER_BODY.length > 0, "extracted banner body is empty — extraction grabbed the wrong block");
+test("#169/#666: the module renders bin/lib/tpl/done-summary.tpl through render_template with the five placeholders", () => {
+  assert.match(MODULE, /render_template "\$banner" "\$SCRIPT_DIR\/lib\/tpl\/done-summary\.tpl"/,
+    "the banner must render through the repo renderer (bin/lib/render.sh), not a second heredoc");
+  assert.match(MODULE, /mktemp "\$\{TMPDIR:-\/tmp\}\/done-summary\.XXXXXX"/,
+    "the render target must be a mktemp file (the #150 convention: TMPDIR fallback, no PID-guessable path)");
+  assert.match(MODULE, /cat "\$banner"/, "the rendered summary must reach stdout");
+  assert.equal((MODULE.match(/render_template/g) ?? []).length, 1, "exactly one render call expected");
+  for (const p of ["REPO", "MODEL_REF", "THINKING", "IMAGE_AFK", "NPM_COUNT"]) {
+    assert.ok(MODULE.includes(`"${p}=`), `render pair "${p}" missing from the module`);
+  }
+  const names = [...TPL.matchAll(/__([A-Z_][A-Z0-9_]*)__/g)].map((m) => m[1]);
+  assert.ok(names.length > 0, "template carries no placeholders — the render would emit raw text");
+  assert.deepEqual([...new Set(names)].sort(), ["IMAGE_AFK", "MODEL_REF", "NPM_COUNT", "REPO", "THINKING"],
+    "template placeholder set diverged from the module's render pairs");
 });
 
 test("#169 render purity: the banner render executes nothing (stubbed-pi canary stays absent)", () => {
-  const { canaryLines } = renderBanner();
+  const { canaryLines } = renderBanner(BIN_DIR);
   assert.deepEqual(
     canaryLines,
     [],
@@ -77,16 +83,25 @@ test("#169 render purity: the banner render executes nothing (stubbed-pi canary 
   );
 });
 
+test("#169 failure shape: a missing template dies with the re-pull remedy naming the tpl", () => {
+  const dir = mkdtempSync(join(tmpdir(), "donesummary-missing-"));
+  const { stderr, stdout } = renderBanner(dir);
+  assert.match(stderr, /done-summary render failed/, "the render-failure refusal must name itself");
+  assert.match(stderr, /bin\/lib\/tpl\/done-summary\.tpl/, "the refusal must point at the missing tpl");
+  assert.match(stderr, /re-pull \(git pull\) and re-run bin\/init-repo\.sh/, "the refusal must carry the remedy");
+  assert.equal(stdout, "", "a failed render must print no partial banner");
+});
+
 test("#169 display intent survives: the backticked `pi update --extensions` phrase renders literally", () => {
-  const { stdout } = renderBanner();
+  const { stdout } = renderBanner(BIN_DIR);
   assert.ok(
     stdout.includes("`pi update --extensions`"),
-    `the literal backticked phrase is missing from the rendered banner — unescaped backticks let command substitution eat it. The extensions bullet rendered as:\n${stdout.split("\n").filter((l) => /update|extensions/.test(l)).join("\n")}`,
+    `the literal backticked phrase is missing from the rendered banner — the template lost the backticks. The extensions bullet rendered as:\n${stdout.split("\n").filter((l) => /update|extensions/.test(l)).join("\n")}`,
   );
 });
 
 test("#169 contract 1: the verdict line", () => {
-  const { stdout } = renderBanner();
+  const { stdout } = renderBanner(BIN_DIR);
   assert.ok(
     stdout.includes("Sandbox ready — ONE provisioning, TWO launchers (the mode choice is run-time only)."),
     `verdict line missing from the rendered banner:\n${stdout.slice(0, 400)}`,
@@ -94,14 +109,14 @@ test("#169 contract 1: the verdict line", () => {
 });
 
 test("#169 contract 2: the launcher block renders with the fixture repo path and both launcher commands", () => {
-  const { stdout } = renderBanner();
+  const { stdout } = renderBanner(BIN_DIR);
   assert.ok(stdout.includes(`cd ${FIXTURE.REPO}`), `rendered banner must cd into $REPO — expected '${FIXTURE.REPO}' (proves the fixture's $REPO expansion is exercised, not skipped)`);
   assert.ok(stdout.includes("bin/tui.sh"), "launcher command bin/tui.sh missing from the rendered banner");
   assert.ok(stdout.includes("bin/afk.sh"), "launcher command bin/afk.sh missing from the rendered banner");
 });
 
 test("#169 contract 3: the bind-mount sentence survives re-wrapping (whitespace-normalized)", () => {
-  const { stdout } = renderBanner();
+  const { stdout } = renderBanner(BIN_DIR);
   const norm = stdout.replace(/\s+/g, " ");
   assert.ok(
     norm.includes(

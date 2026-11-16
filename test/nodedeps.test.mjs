@@ -472,9 +472,9 @@ test("the shared preflight runs the guard before any launcher execs a runner", (
     const exec = src.indexOf("npx @ai-hero/sandcastle");
     if (exec > 0) assert.ok(pre < exec, `${tpl}: preflight must precede the runner exec`);
   }
-  const installer = readFileSync(resolve(ROOT, "bin", "init-repo.sh"), "utf8");
-  assert.match(installer, /nd_require_host_platform node_modules/);
-  assert.doesNotMatch(installer, /nd_repair/);
+  const repodeps = readFileSync(resolve(ROOT, "bin", "lib", "initrepolib", "repodeps.sh"), "utf8");
+  assert.match(repodeps, /nd_require_host_platform node_modules/);
+  assert.doesNotMatch(repodeps, /nd_repair/);
   assert.match(
     readFileSync(resolve(ROOT, "bin", "lib", "shipmanifest.sh"), "utf8"),
     /"bin\/lib\/nodedeps\.sh"/,
