@@ -76,7 +76,7 @@ test("#364: no converted consumer re-declares a contract-owned literal (negative
     "bin/lib/tpl/Dockerfile.tpl",
     "bin/lib/tpl/Dockerfile.afk.tpl",
     "bin/lib/parameterize.awk",
-    "bin/lib/interactiveslice.sh",
+    "bin/lib/interactiveslice.sh", "bin/lib/interactiveslicelib/renderdocker.sh",
     "bin/lib/afkslicelib/wiring.sh",
   ];
   const owned = [

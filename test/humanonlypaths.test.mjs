@@ -79,7 +79,7 @@ test("every declared path exists in the tree — a path that stops existing fail
 test("the set names every bin/lib/tpl template the image renderer consumes — an image template outside the set is an unenforced rewrite", () => {
   const set = JSON.parse(readFileSync(SET, "utf8"));
   const declared = new Set(set.paths.map((e) => e.path));
-  const consumers = ["bin/lib/afkslice.sh", "bin/lib/afkslicelib/renderbuild.sh", "bin/lib/interactiveslice.sh", "bin/lib/render.sh"];
+  const consumers = ["bin/lib/afkslice.sh", "bin/lib/afkslicelib/renderbuild.sh", "bin/lib/interactiveslice.sh", "bin/lib/render.sh", "bin/lib/interactiveslicelib/renderdocker.sh"];
   const have = tracked(consumers);
   for (const c of consumers) {
     assert.ok(have.has(c), `${c} is not tracked — the renderer derivation reads the live files`);

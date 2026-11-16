@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const MODULE = resolve(ROOT, "bin", "lib", "interactiveslice.sh");
+const MODULE = resolve(ROOT, "bin", "lib", "interactiveslice.sh"), ISL_LIB = resolve(ROOT, "bin", "lib", "interactiveslicelib");
 const TPL_DIR = resolve(ROOT, "bin", "lib", "tpl");
 
 const MODEL_REF = "greenpt/glm-5.3-flash";
@@ -17,8 +17,7 @@ const IMAGE = "sandcastle:fixture";
 const KEYS = "GREENPT_API_KEY TENSORX_API_KEY";
 
 function fixtureRepo({ advisor = "clean", loose = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "intslice-"));
-  const home = join(dir, "home");
+  const dir = mkdtempSync(join(tmpdir(), "intslice-")), home = join(dir, "home");
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(home, ".pi", "agent", "extensions", "loose-one"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "extensions", "loose-one", "ext.ts"), "// loose extension\n");
@@ -34,9 +33,7 @@ function fixtureRepo({ advisor = "clean", loose = true } = {}) {
   writeFileSync(join(dir, "stub", "docker"), "#!/bin/sh\nexit 1\n");
   writeFileSync(join(dir, "stub", "gh"), "#!/bin/sh\nexit 1\n");
   writeFileSync(join(dir, "stub", "pi"), "#!/bin/sh\necho 9.9.9\n");
-  chmodSync(join(dir, "stub", "docker"), 0o755);
-  chmodSync(join(dir, "stub", "gh"), 0o755);
-  chmodSync(join(dir, "stub", "pi"), 0o755);
+  chmodSync(join(dir, "stub", "docker"), 0o755), chmodSync(join(dir, "stub", "gh"), 0o755), chmodSync(join(dir, "stub", "pi"), 0o755);
   return { dir, home };
 }
 
@@ -67,8 +64,7 @@ const TUI_SIBLING_NAMES = ["tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts
 const tuiSrcName = (name) => (existsSync(join(TUI_RUN_SRC, `${name}.tpl`)) ? `${name}.tpl` : name);
 
 function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
-  const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-"));
-  const bin = join(sdir, "bin");
+  const sdir = mkdtempSync(join(tmpdir(), "intslice-inst-")), bin = join(sdir, "bin");
   mkdirSync(join(bin, "lib"), { recursive: true });
   cpSync(join(TPL_DIR), join(bin, "lib", "tpl"), { recursive: true });
   for (const name of HERDR_SRC_NAMES) cpSync(join(ROOT, "herdr", "src", name), join(sdir, "herdr", "src", name));
@@ -81,8 +77,7 @@ function fixtureInstallerSkeleton({ dropSrc, dropTui } = {}) {
 }
 
 function runPhase(repo, home) {
-  const buckets = join(repo, "buckets.txt");
-  const script = [
+  const buckets = join(repo, "buckets.txt"), script = [
     "set -euo pipefail",
     `cd ${JSON.stringify(repo)}`,
     'die() { printf \'%s\\n\' "ERROR: $*" >&2; exit 9; }',
@@ -114,15 +109,14 @@ const readBucket = (txt, key) => {
 test("#128: tui.mts renders with the derived model/thinking/image and the no-inheritance guards", () => {
   const { dir, home } = fixtureRepo();
   try {
-    const slice = readFileSync(MODULE, "utf8");
-    const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "tuirender.sh"), "utf8");
+    const renderherdr = readFileSync(resolve(ISL_LIB, "renderherdr.sh"), "utf8"), renderdocker = readFileSync(resolve(ISL_LIB, "renderdocker.sh"), "utf8");
+    const tuirender = readFileSync(resolve(ROOT, "bin", "lib", "tuirender.sh"), "utf8"), pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "pipatchrender.sh"), "utf8");
     assert.ok(tuirender.includes('render_template .sandcastle/tui.mts "$SCRIPT_DIR/../tui-run/src/tui.mts.tpl"'), "the interactive render must read the runner's folder source (ADR-0030) — tui-run/src/tui.mts.tpl is the tracked production source");
-    assert.ok(slice.includes("render_tui_entry"), "interactiveslice.sh drives the render through bin/lib/tuirender.sh");
-    assert.ok(!slice.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
-    const pipatchrender = readFileSync(resolve(ROOT, "bin", "lib", "pipatchrender.sh"), "utf8");
+    assert.ok(renderherdr.includes("render_tui_entry"), "the herdr render module drives the render through bin/lib/tuirender.sh");
+    assert.ok(!renderherdr.includes("lib/tpl/tui.mts.tpl"), "the stale template path bin/lib/tpl/tui.mts.tpl must be gone from the render step");
     assert.ok(pipatchrender.includes(".sandcastle/pipatch.mjs"), "pipatchrender.sh assembles .sandcastle/pipatch.mjs from the split sources");
-    assert.ok(slice.includes("render_pipatch_assembled"), "interactiveslice.sh drives the payload assembly through bin/lib/pipatchrender.sh");
-    assert.ok(!slice.includes("tui-run/src/pipatch.mjs"), "the slice step must not render the tui-run/src/pipatch sources directly — the assembly lives in pipatchrender.sh (#665, the entry is pipatch-cli.mjs)");
+    assert.ok(renderdocker.includes("render_pipatch_assembled"), "the dockerfile render module drives the payload assembly through bin/lib/pipatchrender.sh");
+    assert.ok(!renderdocker.includes("tui-run/src/pipatch.mjs"), "the slice step must not render the tui-run/src/pipatch sources directly — the assembly lives in pipatchrender.sh (#665, the entry is pipatch-cli.mjs)");
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     assert.equal(readFileSync(join(dir, ".sandcastle", "pipatch.mjs"), "utf8"), readFileSync(resolve(ROOT, ".sandcastle", "pipatch.mjs"), "utf8"), "the scaffold's pipatch payload is byte-identical to the tracked twin");
@@ -133,8 +127,7 @@ test("#128: tui.mts renders with the derived model/thinking/image and the no-inh
       assert.ok(tui.includes(`delete process.env.${k}`), `tui.mts must carry the ${k} no-inheritance guard (#91/#219; with #337 the forwards map supplies the container copy and the delete keeps the dist fallback from re-importing the ambient value)`);
     }
     assert.ok(launch.includes("env: { ...passthroughEnv, ...proxyPlan.forwarded },"), "the planEnv forwards map merges over the passthrough env (#337, #327)");
-    const staged = readAllFiles(dir, HERDR_SRC_NAMES.map((n) => join(".sandcastle", n)));
-    const sources = readAllFiles(ROOT, HERDR_SRC_NAMES.map((n) => join("herdr", "src", n)));
+    const staged = readAllFiles(dir, HERDR_SRC_NAMES.map((n) => join(".sandcastle", n))), sources = readAllFiles(ROOT, HERDR_SRC_NAMES.map((n) => join("herdr", "src", n)));
     for (const name of HERDR_SRC_NAMES) {
       assert.ok(
         staged.get(join(".sandcastle", name)).equals(sources.get(join("herdr", "src", name))),
@@ -151,12 +144,11 @@ test("#128: Dockerfile renders with the npm list and NO baked advisor block (ADR
   try {
     const { r } = runPhase(dir, home);
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
-    const df = readFileSync(join(dir, ".sandcastle", "Dockerfile"), "utf8");
+    const df = readFileSync(join(dir, ".sandcastle", "Dockerfile"), "utf8"), adv = readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8");
     assert.ok(df.includes('"pi-advisor-flow"'), "the Dockerfile must bake the npm extension list");
     assert.ok(!/^COPY[^\n]*advisor\.json/m.test(df), "no advisor COPY block may remain (config is mounted, not baked)");
     assert.ok(!/^COPY[^\n]*models\.json/m.test(df), "no models.json COPY block may remain (config is mounted, not baked)");
     assert.ok(df.includes("COPY entrypoint.sh /usr/local/bin/sandcastle-entrypoint.sh"), "the entrypoint wrapper must be baked");
-    const adv = readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8");
     assert.ok(adv.includes("glm-5.3-flash"), "the host advisor.json must be staged at .sandcastle/ for the mount");
     assert.ok(existsSync(join(dir, ".sandcastle", "entrypoint.sh")), "the phase must render .sandcastle/entrypoint.sh (a build hash input)");
   } finally {
@@ -201,15 +193,12 @@ test("#128: the advisor gate refuses a literal-key advisor.json — NOT baked, r
 
 test("#128: a broken template render dies (fail-closed refusal)", () => {
   const drops = [...HERDR_SRC_NAMES.map((name) => ({ dropSrc: name, what: `the herdr module ${name}` })), { dropTui: "tui.mts.tpl", what: "the runner folder source" }];
-  const base = fixtureRepo();
-  const baseSkeleton = fixtureInstallerSkeleton();
-  const shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
+  const base = fixtureRepo(), baseSkeleton = fixtureInstallerSkeleton(), shquote = (s) => `'${s.replaceAll("'", `'\\''`)}'`;
   let cases;
   try {
     cases = drops.map((drop) => {
       const tag = (drop.dropSrc ?? drop.dropTui).replace(/[^A-Za-z0-9]+/g, "-");
-      const dir = join(tmpdir(), `intslice-die-${tag}`);
-      const sdir = join(tmpdir(), `intslice-die-inst-${tag}`);
+      const dir = join(tmpdir(), `intslice-die-${tag}`), sdir = join(tmpdir(), `intslice-die-inst-${tag}`);
       rmSync(dir, { recursive: true, force: true });
       rmSync(sdir, { recursive: true, force: true });
       cpSync(base.dir, dir, { recursive: true });
@@ -275,7 +264,7 @@ test("#128: a broken template render dies (fail-closed refusal)", () => {
 });
 
 test("loose extensions are copied by value: host symlinks never become dangling image links", () => {
-  const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslicelib", "stage.sh"), "utf8");
   assert.match(slice, /cp -RL "\$src" "\$EXT_DIR\/\$item"/, "the copy must dereference symlinks");
   assert.ok(!/cp -R "\$src"/.test(slice), "a bare cp -R would preserve host links");
   assert.match(slice, /find "\$EXT_DIR" -type l/, "and the phase refuses any link that survived");
@@ -367,8 +356,7 @@ test("#374: a fresh repo gets prompt-history.ts, ask-user-question.ts and subage
     assert.equal(r.status, 0, `phase must succeed offline: ${r.stderr}`);
     const pairRel = (rel) => join(".sandcastle", ".pi", "extensions", ...rel.split("/"));
     const rels = ["prompt-history.ts", "ask-user-question.ts", "subagent/index.ts", "subagent/agents.ts"];
-    const staged = readAllFiles(dir, rels.map(pairRel));
-    const sources = readAllFiles(ROOT, rels.map(pairRel));
+    const staged = readAllFiles(dir, rels.map(pairRel)), sources = readAllFiles(ROOT, rels.map(pairRel));
     for (const rel of rels) {
       assert.ok(existsSync(stagedPairPath(dir, rel)), `the repo-owned extension must exist after a fresh provision: ${rel}`);
       assert.ok(
@@ -543,4 +531,16 @@ test("#595: a dirty advisor pick is refused — the host config is untouched and
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("#666 the entry sources the topic modules from its own dir; every interactiveslice-set function is defined exactly once across the set", () => {
+  const entry = readFileSync(MODULE, "utf8");
+  const files = ["interactiveslicelib/stage.sh", "interactiveslicelib/provision.sh", "interactiveslicelib/renderdocker.sh", "interactiveslicelib/renderherdr.sh"], defs = new Map();
+  for (const f of files) {
+    const src = readFileSync(resolve(ROOT, "bin", "lib", f), "utf8");
+    assert.equal([...entry.matchAll(new RegExp(`^source "\\$INTERACTIVESLICE_DIR/${f}" \\|\\| return 1$`, "gm"))].length, 1, `${f} sourced exactly once from its own dir`);
+    for (const m of src.matchAll(/^(\w+)\(\) \{/gm)) defs.set(m[1], [...(defs.get(m[1]) ?? []), f]);
+  }
+  assert.deepEqual([...defs.entries()].filter(([, s]) => s.length > 1), [], "one definition site per function in the interactiveslice set");
+  assert.match(entry, /^phase_interactive_scaffold\(\) \{/m, "the orchestrator stays in the entry with the ladder");
 });

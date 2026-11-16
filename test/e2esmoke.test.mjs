@@ -352,7 +352,7 @@ render_template ${JSON.stringify(dst)} ${JSON.stringify(join(ROOT, "bin", "lib",
 });
 
 test("the shipped interactive-slice render derives PROVIDER_KEY_NAMES from PK_REQUIRED_LIST — the invocation the cross-pin must mirror (#340)", () => {
-  const s = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
+  const s = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslicelib", "renderdocker.sh"), "utf8");
   const callAt = s.indexOf('render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl"');
   assert.ok(callAt > -1, "the interactive slice renders .sandcastle/Dockerfile from Dockerfile.tpl");
   const block = s.slice(callAt, s.indexOf("|| die", callAt));

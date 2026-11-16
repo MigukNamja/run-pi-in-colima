@@ -37,7 +37,7 @@
       "imagebuild": 2,
       "init-repo": 22,
       "interactivebuild": 3,
-      "interactiveslice": 8,
+      "interactiveslice": 11,
       "keygate": 9,
       "launchd": 0,
       "launcherlib": 10,
@@ -58,12 +58,15 @@
       "preflight": 0,
       "probe": 0,
       "providerkeys": 10,
+      "provision": 0,
       "proxygate": 3,
       "reconcile": 1,
       "refresh": 1,
       "refuse": 0,
       "render": 0,
       "renderbuild": 7,
+      "renderdocker": 5,
+      "renderherdr": 2,
       "repodeps": 2,
       "report": 6,
       "reportstate": 1,
@@ -74,6 +77,7 @@
       "sentences": 0,
       "shipgate": 3,
       "shipmanifest": 0,
+      "stage": 1,
       "staged": 4,
       "stageextras": 1,
       "stale": 1,
@@ -198,7 +202,7 @@
         "loc_per_fn": 17
       },
       "interactiveslice": {
-        "loc_per_fn": 18
+        "loc_per_fn": 27
       },
       "keygate": {
         "loc_per_fn": 14
@@ -260,6 +264,9 @@
       "providerkeys": {
         "loc": 20
       },
+      "provision": {
+        "loc_per_fn": 20
+      },
       "proxygate": {
         "loc_per_fn": 14
       },
@@ -277,6 +284,12 @@
       },
       "renderbuild": {
         "loc_per_fn": 16
+      },
+      "renderdocker": {
+        "loc_per_fn": 15
+      },
+      "renderherdr": {
+        "loc_per_fn": 15
       },
       "repodeps": {
         "loc_per_fn": 17
@@ -307,6 +320,9 @@
       },
       "shipmanifest": {
         "loc_per_fn": 13
+      },
+      "stage": {
+        "loc_per_fn": 21
       },
       "staged": {
         "loc_per_fn": 13
@@ -756,11 +772,19 @@
       ],
       [
         "interactiveslice",
-        "pkg"
+        "provision"
       ],
       [
         "interactiveslice",
         "render"
+      ],
+      [
+        "interactiveslice",
+        "renderdocker"
+      ],
+      [
+        "interactiveslice",
+        "renderherdr"
       ],
       [
         "interactiveslice",
@@ -769,6 +793,10 @@
       [
         "interactiveslice",
         "secretgate"
+      ],
+      [
+        "interactiveslice",
+        "stage"
       ],
       [
         "interactiveslice",
@@ -1031,6 +1059,34 @@
         "wiring"
       ],
       [
+        "renderdocker",
+        "pimirror"
+      ],
+      [
+        "renderdocker",
+        "pipatchrender"
+      ],
+      [
+        "renderdocker",
+        "pkg"
+      ],
+      [
+        "renderdocker",
+        "render"
+      ],
+      [
+        "renderdocker",
+        "seamcontract"
+      ],
+      [
+        "renderherdr",
+        "render"
+      ],
+      [
+        "renderherdr",
+        "tuirender"
+      ],
+      [
         "repodeps",
         "errtrap"
       ],
@@ -1085,6 +1141,10 @@
       [
         "shipgate",
         "shipmanifest"
+      ],
+      [
+        "stage",
+        "secretgate"
       ],
       [
         "staged",

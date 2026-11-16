@@ -13,7 +13,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SHIM = resolve(ROOT, ".sandcastle", ".pi", "extensions", "skill-tool.ts");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PAYLOAD = resolve(ROOT, "bin", "lib", "initrepolib", "payload.sh");
-const SLICE = resolve(ROOT, "bin", "lib", "interactiveslice.sh");
+const SLICE = resolve(ROOT, "bin", "lib", "interactiveslice.sh"), PROVISION = resolve(ROOT, "bin", "lib", "interactiveslicelib", "provision.sh");
 
 
 test("the shim is never host-mirrored — absent from LOOSE_EXTENSIONS, the exclusion explained in the list", () => {
@@ -58,8 +58,9 @@ test("LOOSE_EXTENSIONS lists no git-tracked repo extension — #374: a host mirr
 
 test("provision_repo_extensions contract: absent → provisioned, never clobbered, drift warned — file and directory", () => {
   const slice = readFileSync(SLICE, "utf8");
-  assert.match(slice, /provision_repo_extensions\(\)/, "the pair helper exists (§2c-quater, the skill-tool shape)");
-  const block = slice.slice(slice.indexOf("2c-quater)"), slice.indexOf("phase_interactive_scaffold() {", slice.indexOf("2c-quater)")));
+  const prov = readFileSync(PROVISION, "utf8");
+  assert.match(prov, /provision_repo_extensions\(\)/, "the pair helper exists (§2c-quater, the skill-tool shape)");
+  const block = prov.slice(prov.indexOf("2c-quater)"));
   assert.ok(block.includes("prompt-history.ts") && block.includes("subagent"), "the pair helper names both extensions");
   assert.match(block, /cp -RL "\$src" "\$rel"/, "an absent item is provisioned from the installer checkout (cp -RL, symlink-dereferencing like the mirror loop)");
   assert.match(block, /cmp -s "\$src" "\$rel"/, "file drift is detected byte-wise against the installer copy");
@@ -71,19 +72,18 @@ test("provision_repo_extensions contract: absent → provisioned, never clobbere
 });
 
 test("the installer provisions the shim when absent, never clobbers, warns on drift (#185)", () => {
-  const slice = readFileSync(SLICE, "utf8");
-  assert.match(slice, /cp -f "\$SKILLTOOL_SRC" "\$SKILLTOOL_REL"/, "an absent shim is provisioned from the installer checkout");
-  assert.match(slice, /SKILLTOOL_SRC="\$SCRIPT_DIR\/\.\.\/\.sandcastle\/\.pi\/extensions\/skill-tool\.ts"/, "the source is the installer's own checkout, not a template");
-  const guard = slice.indexOf('if [[ ! -f "$SKILLTOOL_REL" ]]; then');
-  const copy = slice.indexOf('cp -f "$SKILLTOOL_SRC" "$SKILLTOOL_REL"');
+  const prov = readFileSync(PROVISION, "utf8");
+  assert.match(prov, /cp -f "\$SKILLTOOL_SRC" "\$SKILLTOOL_REL"/, "an absent shim is provisioned from the installer checkout");
+  assert.match(prov, /SKILLTOOL_SRC="\$SCRIPT_DIR\/\.\.\/\.sandcastle\/\.pi\/extensions\/skill-tool\.ts"/, "the source is the installer's own checkout, not a template");
+  const guard = prov.indexOf('if [[ ! -f "$SKILLTOOL_REL" ]]; then'), copy = prov.indexOf('cp -f "$SKILLTOOL_SRC" "$SKILLTOOL_REL"');
   assert.ok(guard >= 0 && copy > guard, "the provision cp must sit inside the absence guard (an existing shim is never clobbered)");
-  assert.match(slice, /cmp -s "\$SKILLTOOL_SRC" "\$SKILLTOOL_REL"/, "drift is detected byte-wise against the installer copy");
-  assert.match(slice, /differs from the installer's skill-tool copy/, "the drift warn names the comparison");
+  assert.match(prov, /cmp -s "\$SKILLTOOL_SRC" "\$SKILLTOOL_REL"/, "drift is detected byte-wise against the installer copy");
+  assert.match(prov, /differs from the installer's skill-tool copy/, "the drift warn names the comparison");
 });
 
 test("severity is WARN, not the fork's die: a missing shim only degrades gracefully (#185)", () => {
-  const slice = readFileSync(SLICE, "utf8");
-  const block = slice.slice(slice.indexOf("2c-ter)"), slice.indexOf("phase_interactive_scaffold() {", slice.indexOf("2c-ter)")));
+  const prov = readFileSync(PROVISION, "utf8");
+  const block = prov.slice(prov.indexOf("2c-ter)"));
   assert.ok(block.includes("provision_skill_tool()"), "the skill-tool helper was found (marker → phase entry)");
   assert.ok(
     !/\bdie\b/.test(block),
