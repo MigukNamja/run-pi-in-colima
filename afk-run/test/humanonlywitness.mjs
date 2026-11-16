@@ -68,3 +68,9 @@ export function diagnoseLiveSandbox({ t }) {
     t.diagnostic(`container ${name}: ${(r.stdout ?? "").trim().slice(0, 1500)}`);
   }
 }
+
+export function sandboxIdentity({ sandbox, root }) {
+  return sandbox.exec(
+    `sh -c 'id; stat -c "%u:%g %n" ${root} ${root}/.git; cat ${root}/.git; git -c safe.directory=${root} -C ${root} rev-parse --absolute-git-dir 2>&1'`,
+  );
+}

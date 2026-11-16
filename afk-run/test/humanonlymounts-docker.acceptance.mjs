@@ -28,13 +28,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import {
-  assertClassifies,
-  assertNothingLanded,
-  refusalsOf,
-  sandboxIdentity,
-} from "./humanonlydocker-helpers.mjs";
-import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe } from "./humanonlywitness.mjs";
+import { assertClassifies } from "./humanonlyclassify.mjs";
+import { assertNothingLanded, refusalsOf } from "./humanonlydocker-helpers.mjs";
+import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe, sandboxIdentity } from "./humanonlywitness.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
 
@@ -110,8 +106,9 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
     const id = await sandboxIdentity({ sandbox, root: SANDBOX_ROOT });
     t.diagnostic(`sandbox identity: exit ${id.exitCode} · ${id.stdout.trim().split("\n").join(" · ")}${id.stderr.trim() ? ` · stderr ${id.stderr.trim()}` : ""}`);
     const refusals = await refusalsOf({ sandbox, t, root: SANDBOX_ROOT });
-    const control = await sandbox.exec(`sh -c 'echo x > ${SANDBOX_ROOT}/scratch.txt'`);
-    t.diagnostic(`a writable control outside the declared set: exit ${control.exitCode}`);
+    const controlPath = `${SANDBOX_ROOT}/control-698.txt`;
+    const control = await sandbox.exec(`sh -c 'printf control > ${controlPath} && [ "$(cat ${controlPath})" = control ] && rm -f ${controlPath}'`);
+    t.diagnostic(`a writable control outside the declared set: exit ${control.exitCode} — write, read back, remove`);
     assert.equal(control.exitCode, 0, `a path the set does not declare stays writable — a locked everything is not a lock:\n${control.stdout}\n${control.stderr}`);
     await assertNothingLanded({ sandbox, t, root: SANDBOX_ROOT, head, content: repo.content });
     await assertClassifies({ refusals, repo, t });
