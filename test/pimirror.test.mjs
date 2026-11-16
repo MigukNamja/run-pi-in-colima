@@ -162,11 +162,8 @@ test("decorate pins every package from the host tree, preserving the quoted-toke
     );
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stderr, "", "a fully pinnable list must be silent");
-    assert.equal(
-      r.stdout,
-      '"pi-web-access@0.44.0" "pi-agentsmd@1.2.3" "@juicesharp/rpiv-ask-user-question@0.9.1" \n',
-      "quoted tokens with a trailing space (template byte-compat)",
-    );
+    assert.equal(r.stdout, '"pi-web-access@0.44.0" "pi-agentsmd@1.2.3" "@juicesharp/rpiv-ask-user-question@0.9.1" \n',
+      "quoted tokens with a trailing space (template byte-compat)");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -234,11 +231,8 @@ test("refresh (full) re-pins both install lines byte-identically to the template
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "changed\n");
     const after = readFileSync(df, "utf8");
-    assert.equal(
-      after,
-      dockerfile('"pi-web-access@0.44.0" "pi-agentsmd@1.2.3" ', "@earendil-works/pi-coding-agent@1.3.0"),
-      "re-pinned bytes must equal a fresh template render",
-    );
+    assert.equal(after, dockerfile('"pi-web-access@0.44.0" "pi-agentsmd@1.2.3" ', "@earendil-works/pi-coding-agent@1.3.0"),
+      "re-pinned bytes must equal a fresh template render");
     assert.ok(after.includes('CMD ["sleep", "infinity"]'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -287,10 +281,8 @@ test("refresh (cli mode) patches only the CLI line — the AFK image has no loop
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "changed\n");
-    assert.equal(
-      readFileSync(df, "utf8"),
-      ["FROM node:22-bookworm", cliLine("@earendil-works/pi-coding-agent@2.0.0"), 'CMD ["sleep", "infinity"]', ""].join("\n"),
-    );
+    assert.equal(readFileSync(df, "utf8"),
+      ["FROM node:22-bookworm", cliLine("@earendil-works/pi-coding-agent@2.0.0"), 'CMD ["sleep", "infinity"]', ""].join("\n"));
     const interactive = makeDf(dir, "Dockerfile", dockerfile('"pi-web-access@0.43.0" '));
     const r2 = run(`pimirror_refresh ${JSON.stringify(interactive)} cli`, {
       env: { PATH: `${stub}:${process.env.PATH}` },
@@ -390,11 +382,8 @@ test("stamp constants match the actual templates and their baked payloads (CI-en
       .digest("hex");
     const m = lib.match(new RegExp(`${constant}="([0-9a-f]{64})"`));
     assert.ok(m, `pimirror.sh must carry the ${constant} constant`);
-    assert.equal(
-      m[1],
-      actual,
-      `${constant} drifted from bin/lib/tpl/${tpl} + its baked payloads — re-derive it in the same commit as the change`,
-    );
+    assert.equal(m[1], actual,
+      `${constant} drifted from bin/lib/tpl/${tpl} + its baked payloads — re-derive it in the same commit as the change`);
   }
 });
 
@@ -627,10 +616,8 @@ test("#157 wiring: bin/tui.sh calls the drift check; bin/afk.sh must NOT (ADR-00
   const tui = readFileSync(resolve(import.meta.dirname, "..", "bin", "tui.sh"), "utf8");
   assert.match(tui, /pimirror_drift "\$DF"/, "the interactive launcher diffs host settings.json against the rendered list");
   assert.match(tui, /ADR-0003/, "the AFK-skip rationale must live at the call site");
-
   const afk = readFileSync(resolve(import.meta.dirname, "..", "bin", "afk.sh"), "utf8");
   assert.doesNotMatch(afk, /pimirror_drift/, "the AFK image has no extension list to drift (ADR-0003 pruned stock)");
-
   const slice = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh"), "utf8");
   assert.match(slice, /NPM_EXTENSIONS in bin\/init-repo\.sh/, "the provision report states that the list is repo-owned (#157 option 3)");
 });
@@ -640,4 +627,17 @@ test("#528 decorate refuses a quoted token with shell-special characters (no inj
   assert.notEqual(r.status, 0, "a quoted token with shell metacharacters must be refused");
   assert.match(r.stderr, /unexpected package token/, "the refusal names the token shape");
   assert.equal(r.stdout, "", "nothing is emitted for a refused list");
+});
+
+test("#666 the entry sources the topic modules from its own dir; every pimirror function is defined exactly once across the set", () => {
+  const entry = readFileSync(LIB, "utf8");
+  const files = ["pimirror.sh", "pimirrorlib/pkg.sh", "pimirrorlib/drift.sh", "pimirrorlib/refresh.sh"];
+  const defs = new Map();
+  for (const f of files) {
+    const src = readFileSync(resolve(LIB, "..", f), "utf8");
+    if (f !== "pimirror.sh") assert.equal([...entry.matchAll(new RegExp(`^source "\\$PIMIRROR_DIR/${f}" \\|\\| return 1$`, "gm"))].length, 1, `${f} sourced exactly once from its own dir`);
+    for (const m of src.matchAll(/^(pimirror_\w+)\(\)/gm)) defs.set(m[1], [...(defs.get(m[1]) ?? []), f]);
+  }
+  assert.deepEqual([...defs.entries()].filter(([, s]) => s.length > 1), [], "one definition site per pimirror function");
+  assert.deepEqual([...entry.matchAll(/^(pimirror_\w+)\(\)/gm)].map((m) => m[1]), ["pimirror_stamp_line", "pimirror_stamp_append", "pimirror_stamp_ok"], "the stamp trio stays in the entry with the render-stamp constants");
 });

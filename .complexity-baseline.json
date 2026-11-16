@@ -22,6 +22,7 @@
       "die": 0,
       "dockerignore": 0,
       "donesummary": 1,
+      "drift": 1,
       "envcheck": 6,
       "errtrap": 0,
       "forward": 2,
@@ -31,13 +32,13 @@
       "hook": 1,
       "hostrender": 1,
       "humantmp": 0,
-      "imagebuild": 1,
+      "imagebuild": 2,
       "init-repo": 22,
       "interactivebuild": 3,
-      "interactiveslice": 7,
+      "interactiveslice": 8,
       "keygate": 9,
       "launchd": 0,
-      "launcherlib": 9,
+      "launcherlib": 10,
       "launchers": 4,
       "markers": 0,
       "migrate-proxy-stage1": 2,
@@ -47,17 +48,19 @@
       "nodedeps": 0,
       "parsewire": 0,
       "payload": 0,
-      "pimirror": 0,
+      "pimirror": 3,
       "pin": 3,
       "pipatchrender": 0,
+      "pkg": 0,
       "pkparse": 3,
       "preflight": 0,
       "probe": 0,
       "providerkeys": 10,
       "proxygate": 3,
+      "refresh": 1,
       "refuse": 0,
       "render": 0,
-      "renderbuild": 6,
+      "renderbuild": 7,
       "repodeps": 2,
       "report": 6,
       "reportstate": 1,
@@ -144,6 +147,9 @@
       "donesummary": {
         "loc_per_fn": 9
       },
+      "drift": {
+        "loc_per_fn": 19
+      },
       "envcheck": {
         "loc": 14
       },
@@ -220,13 +226,16 @@
         "loc": 14
       },
       "pimirror": {
-        "loc_per_fn": 15
+        "loc_per_fn": 12
       },
       "pin": {
         "loc_per_fn": 12
       },
       "pipatchrender": {
         "loc_per_fn": 19
+      },
+      "pkg": {
+        "loc_per_fn": 12
       },
       "pkparse": {
         "loc_per_fn": 16
@@ -242,6 +251,9 @@
       },
       "proxygate": {
         "loc_per_fn": 14
+      },
+      "refresh": {
+        "loc_per_fn": 16
       },
       "refuse": {
         "loc_per_fn": 21
@@ -507,6 +519,10 @@
         "render"
       ],
       [
+        "drift",
+        "pkg"
+      ],
+      [
         "envcheck",
         "agreement"
       ],
@@ -561,6 +577,10 @@
       [
         "imagebuild",
         "pimirror"
+      ],
+      [
+        "imagebuild",
+        "pkg"
       ],
       [
         "init-repo",
@@ -676,6 +696,10 @@
       ],
       [
         "interactiveslice",
+        "pkg"
+      ],
+      [
+        "interactiveslice",
         "render"
       ],
       [
@@ -756,6 +780,10 @@
       ],
       [
         "launcherlib",
+        "refresh"
+      ],
+      [
+        "launcherlib",
         "store"
       ],
       [
@@ -817,6 +845,18 @@
       [
         "modelsfile",
         "translate"
+      ],
+      [
+        "pimirror",
+        "drift"
+      ],
+      [
+        "pimirror",
+        "pkg"
+      ],
+      [
+        "pimirror",
+        "refresh"
       ],
       [
         "pin",
@@ -895,12 +935,20 @@
         "value"
       ],
       [
+        "refresh",
+        "pkg"
+      ],
+      [
         "renderbuild",
         "imagebuild"
       ],
       [
         "renderbuild",
         "pimirror"
+      ],
+      [
+        "renderbuild",
+        "pkg"
       ],
       [
         "renderbuild",
@@ -1008,6 +1056,10 @@
       ],
       [
         "tui",
+        "drift"
+      ],
+      [
+        "tui",
         "gitleakspin"
       ],
       [
@@ -1017,10 +1069,6 @@
       [
         "tui",
         "launcherlib"
-      ],
-      [
-        "tui",
-        "pimirror"
       ],
       [
         "tuirender",

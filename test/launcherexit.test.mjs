@@ -53,7 +53,7 @@ function sandbox() {
   for (const m of ["envcheck", "gitleakspin", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   }
-  cpSync(resolve(ROOT, "bin", "lib", "envchecklib"), join(dir, "bin", "lib", "envchecklib"), { recursive: true });
+  for (const lib of ["envchecklib", "pimirrorlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
   copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));

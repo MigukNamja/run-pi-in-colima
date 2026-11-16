@@ -15,7 +15,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/envchecklib/agreement.sh"
   "bin/lib/herdrrelease.sh"
   "bin/lib/imagebuild.sh"
-  "bin/lib/pimirror.sh"
+  "bin/lib/pimirror.sh" "bin/lib/pimirrorlib/pkg.sh" "bin/lib/pimirrorlib/drift.sh" "bin/lib/pimirrorlib/refresh.sh"
   "bin/lib/nodedeps.sh"
   "bin/lib/tsname.sh"
   "bin/lib/gitleakspin.sh"
