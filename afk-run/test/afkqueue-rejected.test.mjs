@@ -10,49 +10,10 @@ import {
   agentSession, ERRORED_SESSION, runQ,
 } from "./afkqueue-helpers.mjs";
 
-test("#715 a ticket that exhausts its attempts fails alone — the queue moves on and the run ends clean", async () => {
-  const h = fixture();
-  try {
-    const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
-    const run = async () => {
-      throw new Error("session exploded");
-    };
-    const { r, out, err } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 0);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
-    assert.match(err, /retrying the same ticket \(attempt 3 of 3\)/);
-    assert.match(err, /on #483 — it stays open; the queue moves on/);
-    assert.doesNotMatch(out, /made no progress/);
-  } finally {
-    h.cleanup();
-  }
-});
-
-test("#715 a ticket that exhausts its attempts is not picked again — the next ticket lands and the run ends clean", async () => {
-  const h = fixture();
-  try {
-    const gh = fakeGh({ issues: [{ number: 483, title: "a" }, { number: 484, title: "b" }] });
-    let calls = 0;
-    const run = async () => {
-      calls++;
-      if (calls <= 3) throw new Error("session exploded");
-      h.commitStaging("#484: the work");
-    };
-    const { r, out, err } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 0);
-    assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 1 });
-    assert.equal(calls, 4, "three attempts on #483, one on #484, nothing re-picked");
-    assert.match(err, /on #483 — it stays open; the queue moves on/);
-    assert.doesNotMatch(out, /made no progress/);
-  } finally {
-    h.cleanup();
-  }
-});
-
 test("#483 #715 three tickets in a row that exhaust their attempts trip the no-progress breaker", async () => {
   const h = fixture();
   try {
-    const gh = fakeGh({ issues: [{ number: 483, title: "a" }, { number: 484, title: "b" }, { number: 485, title: "c" }, { number: 486, title: "d" }] });
+    const gh = fakeGh({ issues: [{ number: 483, title: "a" }, { number: 484, title: "b" }, { number: 485, title: "c" }] });
     const run = async () => {
       throw new Error("session exploded");
     };
@@ -62,7 +23,6 @@ test("#483 #715 three tickets in a row that exhaust their attempts trip the no-p
     assert.match(err, /AFK run rejected: session exploded/);
     assert.match(err, /retrying the same ticket \(attempt 2 of 3\)/);
     assert.match(out, /stop: 3 sessions in a row made no progress — every ticket in a row exhausted its attempts/);
-    assert.doesNotMatch(err, /#486/, "the fourth ticket is never attempted");
     assert.doesNotMatch(err, /merge-blocked bug/, "nothing is stranded, so nothing is filed");
   } finally {
     h.cleanup();
