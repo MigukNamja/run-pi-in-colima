@@ -8,6 +8,10 @@
 - `npm run gate` — the push layer's exact command, by hand.
 - Portable fixtures: `test/portability.test.mjs` forbids host-specific binaries in tests, scripts and `.github/scripts/`; a finding names the line, the portable replacement and the allowance path — never a bypass.
 
+## Shell command prefixes
+
+- Prefix all but `git`, `gh`, `npm` or `node` commands with `bash`.
+
 ## Handing steps to a human
 
 When work requires steps only the human can run, hand over a **script**: **consult the advisor first**, and if there is another way, take it rather than waiting.
