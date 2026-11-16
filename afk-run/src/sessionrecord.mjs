@@ -91,9 +91,13 @@ export function unobservedDetail(ticket) {
   return `unobserved: the session for #${ticket} committed but the runner's tool stream carried no raw events at all — the review gate cannot judge a stream it never received (runner logging misconfigured, or the pi event shape changed), so the night stops instead of parking every ticket as unreviewed`;
 }
 
-export function unreviewedOutcome({ mode, reviewed, observed = true, ticket }) {
+export function unreviewedOutcome({ mode, reviewed, observed = true, ticket, root, state, summary, errOut }) {
   if (mode !== "ticket" || reviewed) return null;
-  if (!observed) return { next: "stop", kind: "unobserved", stopReason: `review gate blind on #${ticket} — the runner's tool stream carried no events (unobserved)`, exitCode: 1, detail: unobservedDetail(ticket) };
+  if (!observed) {
+    parkUnobserved({ root, ticket, startTip: state.ticketStartTip, errOut });
+    summary.failed++;
+    return { next: "stop", kind: "unobserved", stopReason: `review gate blind on #${ticket} — the runner's tool stream carried no events (unobserved)`, exitCode: 1, detail: unobservedDetail(ticket) };
+  }
   return { next: "failed", kind: "unreviewed", stopReason: "review skipped", detail: reviewRefusalDetail(ticket) };
 }
 
