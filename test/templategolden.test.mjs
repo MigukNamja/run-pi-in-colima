@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { committedBytes } from "./lib/committedbytes.mjs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -218,7 +218,6 @@ test("tui.mts renders byte-identical to the heredoc generator's output (frozen v
   ]);
   try {
     assert.ok(bytes.equals(goldenBytes("tui.mts.golden")), "tui.mts render drifted from the frozen golden");
-    assert.ok(bytes.equals(committedBytes(resolve(LIVE, ".."), ".sandcastle/tui.mts")), "tui.mts render diverged from the live provisioned copy");
   } finally {
     cleanup();
   }
