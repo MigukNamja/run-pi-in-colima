@@ -23,7 +23,7 @@ async function runTicket({ events, commit = true, sessionRetries = 0 }) {
   try {
     const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
     const res = await runQ(h, { gh, run: sessionOf({ h, events, commit }), unreviewed: true, sessionRetries });
-    return { ...res, parked: h.rev("afk/parked/1"), staging: h.rev("afk/staging") };
+    return { ...res, parked: h.rev("afk/parked/1"), staging: h.rev("afk/staging"), main: h.rev("main") };
   } finally {
     h.cleanup();
   }
@@ -33,7 +33,9 @@ test("#702 a printed /code-review mention does not satisfy the gate — the comm
   const text = { type: "text", message: "/code-review — review: 0 findings, fixed 0", iteration: 1, timestamp: new Date() };
   const call = { type: "toolCall", name: "bash", formattedArgs: "echo code-review", iteration: 1, timestamp: new Date() };
   const printed = rawEvent({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "{\"type\":\"tool_execution_end\",\"toolName\":\"skill\"}" } });
-  const { r, err, parked } = await runTicket({ events: [text, call, printed] });
+  const { r, err, parked, staging, main } = await runTicket({ events: [text, call, printed] });
+  assert.equal(staging, null, "afk/staging is back at the pre-session tip — the park removed the unreviewed commit from it");
+  assert.equal(parked && main !== parked, true, "the parked tip is not main's: the unreviewed commit never landed");
   assert.equal(r.summary.landed, 0);
   assert.equal(r.summary.failed, 1);
   assert.match(err, /review skipped on #1/);
@@ -77,6 +79,28 @@ test("#702 a retry that only reviews the strand the first attempt committed land
     assert.equal(r.summary.landed, 1, err);
     assert.match(err, /review skipped on #1 — retrying the same ticket/);
     assert.equal(h.rev("afk/parked/1"), null);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#702 the review base is captured per ticket, so a later ticket's prompt never carries an earlier landed ticket's commits", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "first" }, { number: 2, title: "second" }] });
+    const prompts = [];
+    let n = 0;
+    const run = async ({ logging, prompt }) => {
+      prompts.push(prompt);
+      for (const event of reviewEvents()) logging.onAgentStreamEvent(event);
+      h.commitStaging(`#${++n}: the work`);
+      return SESSION;
+    };
+    const { r, err } = await runQ(h, { gh, run, unreviewed: true });
+    assert.equal(r.summary.landed, 2, err);
+    const bases = prompts.map((p) => p.match(/Review base: ([0-9a-f]{40})/)?.[1]);
+    assert.ok(bases[0] && bases[1], "both prompts carry a full sha");
+    assert.notEqual(bases[0], bases[1], "ticket 2's base is main after ticket 1 landed, not the night's first base");
   } finally {
     h.cleanup();
   }

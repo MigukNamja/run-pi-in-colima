@@ -37,8 +37,9 @@ function gitLine(root, args) {
 
 export function captureTicketBases(state, mode, root) {
   if (mode !== "ticket") return;
-  if (state.retryAttempts === 0) state.ticketStartTip = gitLine(root, ["rev-parse", "--verify", "--quiet", STAGING_BRANCH]);
-  state.reviewBase ??= gitLine(root, ["merge-base", "main", STAGING_BRANCH]) ?? "unavailable";
+  if (state.retryAttempts !== 0) return;
+  state.ticketStartTip = gitLine(root, ["rev-parse", "--verify", "--quiet", STAGING_BRANCH]);
+  state.reviewBase = gitLine(root, ["merge-base", "main", STAGING_BRANCH]) ?? gitLine(root, ["rev-parse", "main"]) ?? "unavailable";
 }
 
 export const REVIEW_SKILL = "code-review";
