@@ -46,6 +46,7 @@ afkdoctor_check_report() {
 }
 
 afkdoctor_cmd_check() {
+  [[ "${1:-}" != worktrees ]] || { afkdoctor_cmd_worktrees; exit $?; }
   afkdoctor_host_guard
   afkdoctor_check_args "$@"
   if afkdoctor_cache_read; then
@@ -61,4 +62,13 @@ afkdoctor_cmd_check() {
   fi
   afkdoctor_probe_run
   afkdoctor_check_report
+}
+afkdoctor_cmd_worktrees() {
+  local line path rc=0
+  while IFS= read -r line; do
+    path="${line#worktree }"
+    [[ "$line" != "worktree "* ]] || stat "$path" >/dev/null 2>&1 || { rc=1; printf '%s\n' "AFK doctor: REPAIR — worktree $path is registered but cannot be statted; run: git worktree repair $path (or restore the directory). Never prune the worktree list: pruning deletes the registration and the strand it carried."; }
+  done < <(git worktree list --porcelain 2>/dev/null)
+  [[ $rc -ne 0 ]] || printf '%s\n' "AFK doctor: OK — every registered worktree resolves."
+  return "$rc"
 }

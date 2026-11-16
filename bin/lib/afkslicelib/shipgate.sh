@@ -78,5 +78,5 @@ afkslice_ship_and_gate() {
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/diffcov.mjs .sandcastle/prompt.md .sandcastle/humanonlymounts.mjs .sandcastle/humanonlydenial.mjs .sandcastle/sessionrecord.mjs .sandcastle/watchdogcapture.mjs .sandcastle/watchdog-sample.mjs .sandcastle/watchdogproc.mjs .sandcastle/watchdogtree.mjs .sandcastle/watchdogevidence.mjs .sandcastle/watchdogreport.mjs .sandcastle/afkblame.mjs .sandcastle/afkparked.mjs .sandcastle/afkparkflow.mjs
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/diffcov.mjs .sandcastle/prompt.md .sandcastle/humanonlymounts.mjs .sandcastle/humanonlydenial.mjs .sandcastle/sessionrecord.mjs .sandcastle/watchdogcapture.mjs .sandcastle/watchdog-sample.mjs .sandcastle/watchdogproc.mjs .sandcastle/watchdogtree.mjs .sandcastle/watchdogevidence.mjs .sandcastle/watchdogreport.mjs .sandcastle/afkblame.mjs .sandcastle/afkparked.mjs .sandcastle/afkparkflow.mjs .sandcastle/afkepilogue.mjs
 }

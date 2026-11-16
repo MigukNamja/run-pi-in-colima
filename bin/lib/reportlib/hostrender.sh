@@ -10,6 +10,7 @@ report_host_render_stamp() {
   else
     printf 'stale\n'
   fi
+  report_landing_notes
   return 0
 }
 
@@ -27,5 +28,14 @@ report_host_render_notes() {
       *) report_note 'host render' ".sandcastle/$df host render stale — ./bin/init-repo.sh . --skip-build" ;;
     esac
   done
+  report_landing_notes
+  return 0
+}
+report_landing_notes() {
+  local marker="$ROOT/.sandcastle/landing-refused.json" kind tickets
+  [ -r "$marker" ] || return 0
+  kind="$(sed -nE 's/.*"kind":"([^"]*)".*/\1/p' "$marker" | head -n 1)"
+  tickets="$(sed -nE 's/.*"tickets":\[([^]]*)\].*/\1/p' "$marker" | head -n 1)"
+  report_mark REFUSED 'landing' "the run's landing was refused (kind ${kind:-unknown}, tickets ${tickets:-none}) — ready-for-human: the run exited 3; follow the handoff comment on each ticket, then merge afk/staging yourself"
   return 0
 }

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 import { forbiddenWorkWarning, noteRejectionSignature, recordRejection, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { unlandedParked } from "./afkparked.mjs";
+import { runEpilogue } from "./afkepilogue.mjs";
 import { earlyRefusalOutcome, landParkedReporting, noteStrand, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
 import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnreviewed, recordStreamEvent, reviewInvoked, streamObserved, unreviewedOutcome } from "./sessionrecord.mjs";
 import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
@@ -1680,18 +1681,9 @@ async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, sta
   const stranded = Boolean(st.exists && st.count > 0);
   const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";
   await sweepExitBugs({ gh, root, errOut });
-  writeNightReport({
-    root,
-    night,
-    stopReason,
-    summary,
-    strandCount: stranded ? st.count : 0,
-    refusalKind: state.lastRefusal?.kind ?? null,
-    now,
-    errOut,
-  });
+  writeNightReport({ root, night, stopReason, summary, strandCount: stranded ? st.count : 0, refusalKind: state.lastRefusal?.kind ?? null, now, errOut });
   out.write(summaryLine(summary, stopReason, piece, stopKind ? phasesPiece(night) : "") + "\n");
-  return { exitCode, summary, stopReason };
+  return { exitCode: await runEpilogue({ gh, root, refusal: stranded ? state.lastRefusal : null, exitCode, out, errOut }), summary, stopReason };
 }
 
 function clearOutboxFor(action, outboxDir) {
