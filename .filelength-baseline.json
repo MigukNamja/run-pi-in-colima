@@ -1,5 +1,4 @@
 {
-  "total": 44041,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -58,7 +57,6 @@
   "test/glossarystructure.test.mjs": 246,
   "test/humanonlypaths.test.mjs": 263,
   "test/humantmp.test.mjs": 226,
-  "test/imagebuild.test.mjs": 842,
   "test/init-repo-behavior.test.mjs": 210,
   "test/interactivebuild.test.mjs": 433,
   "test/interactiveslice.test.mjs": 546,
@@ -97,5 +95,6 @@
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
   "test/verifylocal.test.mjs": 846,
+  "total": 43199,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }
