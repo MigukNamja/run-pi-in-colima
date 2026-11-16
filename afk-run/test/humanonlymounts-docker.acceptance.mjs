@@ -29,7 +29,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { assertClassifies, assertNothingLanded, refusalsOf } from "./humanonlydocker-helpers.mjs";
+import { assertClassifies, assertNothingLanded, assertReadOnlyMounts, refusalsOf } from "./humanonlydocker-helpers.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
 
@@ -58,6 +58,7 @@ function fixtureRepo() {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), "#!/bin/sh\n");
   }
+  writeFileSync(join(dir, "bin/lib/tpl/tui.sh.tpl"), "#!/bin/sh\n");
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   writeFileSync(
     join(dir, ".github", "scripts", "human-only-paths.json"),
@@ -91,11 +92,7 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   try {
     const mounts = await sandbox.exec("cat /proc/mountinfo");
-    for (const rel of ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib"]) {
-      const line = mounts.stdout.split("\n").find((l) => l.includes(` ${SANDBOX_ROOT}/${rel} `));
-      assert.ok(line, `${SANDBOX_ROOT}/${rel} must be a mount inside the sandbox — the lock cannot be an ordinary file of the writable worktree`);
-      assert.match(line, / ro[,\s]/, `${SANDBOX_ROOT}/${rel} must be mounted read-only`);
-    }
+    await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib"] });
     const refusals = await refusalsOf({ sandbox, t, root: SANDBOX_ROOT });
     const control = await sandbox.exec(`sh -c 'echo x > ${SANDBOX_ROOT}/scratch.txt'`);
     t.diagnostic(`a writable control outside the declared set: exit ${control.exitCode}`);

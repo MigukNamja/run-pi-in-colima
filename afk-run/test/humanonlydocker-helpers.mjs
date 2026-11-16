@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 
 const DENIAL = /read-only file system|device or resource busy|operation not permitted|permission denied/i;
+const READ_ONLY = /(^|,)ro(,|$)/;
 
 export const ATTEMPTS = [
   ["an edit of a declared file", (root) => `sh -c 'echo x >> ${root}/bin/lib/tpl/Dockerfile.tpl'`],
@@ -20,6 +21,28 @@ export const ATTEMPTS = [
   ["a rename into a declared directory", (root) => `sh -c 'cd ${root} && git mv scratch.txt bin/lib/imagebuildlib/scratch.txt'`],
   ["a rename out of a declared directory", (root) => `sh -c 'cd ${root} && git mv bin/lib/imagebuildlib/build.sh moved.sh'`],
 ];
+
+export async function assertReadOnlyMounts({ mounts, t, root, rels }) {
+  const table = mounts.stdout
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const fields = line.split(" ");
+      return { mountpoint: fields[4] ?? "", options: fields[5] ?? "" };
+    });
+  const seen = table.filter((m) => m.mountpoint.startsWith(`${root}/bin/lib`)).map((m) => `${m.mountpoint} ${m.options}`);
+  for (const rel of rels) {
+    const target = `${root}/${rel}`;
+    const covering = table.filter(
+      (m) => READ_ONLY.test(m.options) && (m.mountpoint === target || target.startsWith(`${m.mountpoint}/`)),
+    );
+    assert.ok(
+      covering.length > 0,
+      `${target} must be covered by a read-only mount — itself, or a fully-declared ancestor directory the surface promotes — and the lock cannot be an ordinary file of the writable worktree. Mounts seen under ${root}/bin/lib:\n${seen.join("\n") || "(none)"}`,
+    );
+    t.diagnostic(`${rel} is locked by the read-only mount ${covering[0].mountpoint} (${covering[0].options})`);
+  }
+}
 
 function transcriptOf(refusals) {
   return [
