@@ -104,7 +104,7 @@ Seventeen modules in `src/` — `afkblame.mjs`, `afkparked.mjs`, `afkparkflow.mj
 | Exit | Meaning |
 |---|---|
 | `0` | natural end — queue drained, `AFK_MAX_TICKETS` reached, the `AFK_MAX_MINUTES` budget reached, or the boundary floor left too little budget to start another ticket session (#607; an empty or all-skipped queue is a natural end, never a spin) |
-| `1` | fatal — preflight refusal, lock refusal, pick failure, the no-progress breaker (3 sessions in a row with nothing landed), the refusal breaker (3 consecutive refused boundaries), a failed session whose own cleanup sync refused, a refused or empty main-red repair (#606), loop crash. A single failed session, a single refused boundary or a failed ticket is NOT fatal: the queue keeps working (#579) |
+| `1` | fatal — preflight refusal, lock refusal, pick failure, the no-progress breaker (3 tickets in a row that each exhausted their attempts with nothing landed — #715), the refusal breaker (3 consecutive refused boundaries), a failed session whose own cleanup sync refused, a refused or empty main-red repair (#606), loop crash. A single failed session, a single refused boundary or a failed ticket is NOT fatal: the queue keeps working (#579) |
 | `130` / `143` | SIGINT/SIGTERM — the trap releases the lock, then exits with the signal's code (a SIGKILL is the one uncovered path, recovered by lock staleness) |
 
 The closing summary line — `AFK queue summary — landed N · skipped N · absorbed N · failed N[ · stranded N · bug #N <status>][ · <phases piece>] · stop: <reason>`, the bracketed strand piece present only when commits stayed stranded and always before `stop:`; the phases piece (#607) appears on deadline and floor stops and names the phases — a skipped candidate, the sessions that ran, which tickets were not started and why. The tokens its `stop:` position carries:
@@ -116,7 +116,7 @@ The closing summary line — `AFK queue summary — landed N · skipped N · abs
 | `AFK_MAX_MINUTES budget reached (N min this invocation)` | 0 |
 | `the boundary floor reserves Ns of the AFK_MAX_MINUTES budget (M min — Ks left): no further ticket session starts` (#607) | 0 |
 | `queue query failed` | 1 |
-| `3 sessions in a row made no progress — the environment cannot run a session` | 1 |
+| `3 sessions in a row made no progress — every ticket in a row exhausted its attempts` | 1 |
 | `3 sessions in a row made no progress — the boundary cannot land the work` | 1 |
 | `absorb failed — the staging branch still refuses to fast-forward; the repair guide is above` | 1 |
 | `sync refused (<kind>) — this session's commits are safe on afk/staging; the repair guide is above` | 1 |

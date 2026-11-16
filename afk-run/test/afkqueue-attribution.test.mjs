@@ -31,15 +31,15 @@ async function strandThen(nextRun) {
   }
 }
 
-test("#699 a dead session over an inherited strand is not the culprit — the ticket is retried, then the breaker stops with the truthful message", async () => {
+test("#699 a dead session over an inherited strand is not the culprit — the ticket is retried, then fails alone with the truthful message", async () => {
   const { h, r, out, err } = await strandThen(() => () => idle());
   try {
     assert.equal(r.exitCode, 1);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 2 }, "the strand's author fails, and the breaker's tab is the retried attempt");
-    assert.equal((err.match(/the branch could not land before this session; it is not this session's refusal/g) ?? []).length, 2, "both silent attempts report the inherited strand, never the dead session's doing");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 2 }, "the strand's author fails, and the exhausted ticket is the other");
+    assert.equal((err.match(/the branch could not land before this session; it is not this session's refusal/g) ?? []).length, 3, "all three silent attempts report the inherited strand, never the dead session's doing");
     assert.doesNotMatch(out, /this session's commits cannot land/);
     assert.match(err, /retrying the same ticket \(attempt 2 of 3\)/, "the ordinary retry ladder still runs");
-    assert.match(out, /stop: 3 sessions in a row made no progress — the environment cannot run a session/);
+    assert.doesNotMatch(out, /the environment cannot run a session/, "#715: one ticket's exhausted attempts never read as an environment fault");
     assert.match(err, /stranded commits on afk\/staging \(tip [0-9a-f]{7}, 1 commit\) — merge-blocked bug #400 filed \(label ready-for-human\)/, "the strand is preserved and filed, untouched");
     assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "1", "the dead session added nothing to the strand");
     assert.match(h.git(["diff", "--name-only", `main..${BRANCH}`]), /^test\/templategolden\.test\.mjs$/m);

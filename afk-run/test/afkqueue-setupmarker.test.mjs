@@ -48,7 +48,7 @@ test("#508 setup: a rejected run() still surfaces the marker, and the marker is 
       rejected: new Error("sandbox exploded"),
     });
     const { r, out } = await runQ(h, { gh, run });
-    assert.equal(r.exitCode, 1, "a rejected run still fails the invocation");
+    assert.equal(r.exitCode, 0, "a rejected run fails its ticket; the queue moves on (#715)");
     assert.match(out, /AFK setup: failed after 41s: npm error network\n/, "a run() rejection must not swallow the marker");
 
     const run2 = capturingRun({ handler: () => {

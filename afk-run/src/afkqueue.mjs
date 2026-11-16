@@ -1303,11 +1303,6 @@ async function failedSessionOutcome({
 }) {
   const landed = kind === "unreviewed" ? { next: "unlanded" } : await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn });
   if (landed.next !== "unlanded") return landed;
-  state.consecutiveFailures++;
-  if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    summary.failed++;
-    return noProgressStop(state, "the environment cannot run a session");
-  }
   if (action.mode === "ticket" && state.retryAttempts < sessionRetries) {
     state.retryAttempts++;
     state.retryAction = action;
@@ -1320,6 +1315,10 @@ async function failedSessionOutcome({
   state.retryAttempts = 0;
   state.lastRejection = null;
   summary.failed++;
+  state.consecutiveFailures++;
+  if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+    return noProgressStop(state, action.mode === "ticket" ? "every ticket in a row exhausted its attempts" : "the boundary cannot land the work");
+  }
   if (kind === "unreviewed") parkUnreviewed({ root: syncArgs.repoRoot, ticket: action.pick.issue.number, startTip: state.ticketStartTip, errOut });
   if (action.mode === "ticket") {
     errOut.write(`AFK queue: ${stopReason} on #${action.pick.issue.number} — it stays open; the queue moves on.\n`);

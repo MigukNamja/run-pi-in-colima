@@ -10,7 +10,7 @@ import {
   agentSession, ERRORED_SESSION, runQ,
 } from "./afkqueue-helpers.mjs";
 
-test("#483 a rejected session with nothing on staging retries the ticket, then trips the no-progress breaker", async () => {
+test("#715 a ticket that exhausts its attempts fails alone — the queue moves on and the run ends clean", async () => {
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
@@ -18,11 +18,30 @@ test("#483 a rejected session with nothing on staging retries the ticket, then t
       throw new Error("session exploded");
     };
     const { r, out, err } = await runQ(h, { gh, run });
+    assert.equal(r.exitCode, 0);
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
+    assert.match(err, /retrying the same ticket \(attempt 3 of 3\)/);
+    assert.match(err, /on #483 — it stays open; the queue moves on/);
+    assert.doesNotMatch(out, /made no progress/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#483 #715 three tickets in a row that exhaust their attempts trip the no-progress breaker", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 483, title: "a" }, { number: 484, title: "b" }, { number: 485, title: "c" }, { number: 486, title: "d" }] });
+    const run = async () => {
+      throw new Error("session exploded");
+    };
+    const { r, out, err } = await runQ(h, { gh, run });
     assert.equal(r.exitCode, 1);
-    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 }, "the cleanup path counts the rejection as failed");
+    assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 3 }, "each exhausted ticket counts as failed");
     assert.match(err, /AFK run rejected: session exploded/);
     assert.match(err, /retrying the same ticket \(attempt 2 of 3\)/);
-    assert.match(out, /stop: 3 sessions in a row made no progress/);
+    assert.match(out, /stop: 3 sessions in a row made no progress — every ticket in a row exhausted its attempts/);
+    assert.doesNotMatch(err, /#486/, "the fourth ticket is never attempted");
     assert.doesNotMatch(err, /merge-blocked bug/, "nothing is stranded, so nothing is filed");
   } finally {
     h.cleanup();
@@ -62,7 +81,7 @@ test("#483 an errored final turn over an empty staging branch fails through the 
     const gh = fakeGh({ issues: [{ number: 483, title: "a" }] });
     const run = fakeRun(h, [() => {}], [], { iterations: [{ sessionId: "s1" }] });
     const { r, err } = await runQ(h, { gh, run, agent: agentSession(ERRORED_SESSION) });
-    assert.equal(r.exitCode, 1);
+    assert.equal(r.exitCode, 0);
     assert.deepEqual(r.summary, { landed: 0, skipped: 0, absorbed: 0, failed: 1 });
     assert.match(err, /final model turn errored \(model exploded\)/);
     assert.doesNotMatch(err, /refused/, "an empty boundary is nothing-to-sync, never a refusal");

@@ -97,7 +97,7 @@ test("#698: an unrelated rejection still fails — the denial evidence is the wr
       throw new Error("Agent idle for 600 seconds — no output received");
     };
     const { r, err } = await runQ(h, { gh, run, agent: agentSession(HEALTHY_SESSION) });
-    assert.equal(r.exitCode, 1);
+    assert.equal(r.exitCode, 0, "one exhausted ticket is not a run-level fault (#715)");
     assert.equal(r.summary.failed, 1, "reading a declared path is not a denial; the rejection keeps its classification");
     assert.match(err, /AFK run rejected: Agent idle for 600 seconds/);
     assert.doesNotMatch(err, /#8 blocked/);
@@ -132,7 +132,7 @@ test("#698: a rejection that is not the session going silent keeps its failure �
       throw new Error("provider authentication failed");
     };
     const { r, err } = await runQ(h, { gh, run, agent: agentSession(HEALTHY_SESSION) });
-    assert.equal(r.exitCode, 1);
+    assert.equal(r.exitCode, 0, "one exhausted ticket is not a run-level fault (#715)");
     assert.equal(r.summary.failed, 1, "an auth/transport rejection is an infrastructure failure, never a blocked ticket");
     assert.match(err, /AFK run rejected: provider authentication failed/);
     assert.doesNotMatch(err, /#10 blocked/);
