@@ -12,6 +12,7 @@ import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, sy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { copyProxyFamily } from "./lib/proxymodules.mjs";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCTOR_SRC = join(ROOT, "bin", "afk-doctor.sh");
@@ -80,6 +81,7 @@ export function fixtureRepo({ probe = "ok", real = false, mechanisms = ["launchc
       copyFileSync(join(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
     }
     for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(join(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+    writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
     copyFileSync(AFK_SH, join(dir, "bin", "afk.sh"));
     copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));
     chmodSync(join(dir, "bin", "afk.sh"), 0o755);

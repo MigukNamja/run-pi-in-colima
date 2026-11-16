@@ -32,7 +32,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/envchecklib/agreement.sh",
   "bin/lib/herdrrelease.sh", "bin/lib/repowisepin.sh",
   "bin/lib/imagebuild.sh", "bin/lib/imagebuildlib/build.sh", "bin/lib/imagebuildlib/smoke.sh", "bin/lib/imagebuildlib/pistate.sh", "bin/lib/imagebuildlib/frontend.sh",
-  "bin/lib/pimirror.sh", "bin/lib/pimirrorlib/pkg.sh", "bin/lib/pimirrorlib/drift.sh", "bin/lib/pimirrorlib/refresh.sh",
+  "bin/lib/pimirror.sh", "bin/lib/pimirrorlib/stamp.sh", "bin/lib/pimirrorlib/pkg.sh", "bin/lib/pimirrorlib/drift.sh", "bin/lib/pimirrorlib/refresh.sh",
   "bin/lib/nodedeps.sh",
   "bin/lib/tsname.sh",
   "bin/lib/gitleakspin.sh",
@@ -335,6 +335,7 @@ test("shipmanifest_verify: silent on complete, pinned wording on any missing ent
     mkdirSync(join(dir, "bin", "lib"), { recursive: true });
     for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
     for (const f of EXPECTED_SHIPPED) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
+    writeFileSync(join(dir, "bin", "lib", "pimirrorlib", "stampvalues.sh"), "\n");
     const ok = runModule({ cwd: dir, call: "shipmanifest_verify" });
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(ok.stdout, "", "verify must be silent on success — the run continues to the done banner");

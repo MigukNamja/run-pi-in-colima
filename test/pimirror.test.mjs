@@ -4,7 +4,6 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createHash } from "node:crypto";
 
 const LIB = resolve(import.meta.dirname, "..", "bin", "lib", "pimirror.sh");
 const IMAGEBUILD = resolve(import.meta.dirname, "..", "bin", "lib", "imagebuild.sh");
@@ -359,28 +358,6 @@ test("host version bump changes the hash-gate input bytes; unchanged host does n
     assert.notEqual(h3.stdout, h1.stdout, "host drift → hash changes → the gate rebuilds");
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-
-test("stamp constants match the actual templates and their baked payloads (CI-enforced freshness)", () => {
-  const lib = readFileSync(LIB, "utf8");
-  const root = resolve(import.meta.dirname, "..");
-  const payloadVars = Object.fromEntries([...lib.matchAll(/(PIMIRROR_DOCKERFILE_PAYLOAD[A-Z_]*)="([^"]+)"/g)].map(([, k, v]) => [k, v]));
-  const pb = (k) => readFileSync(resolve(root, payloadVars[k] || assert.fail(`pimirror.sh must name the baked payload ${k}`)));
-  const baked = [
-    ["Dockerfile.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE", Buffer.concat(["PIMIRROR_DOCKERFILE_PAYLOAD", "PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS", "PIMIRROR_DOCKERFILE_PAYLOAD_GITCRED", "PIMIRROR_DOCKERFILE_PAYLOAD_TS_TRIAL", "PIMIRROR_DOCKERFILE_PAYLOAD_HOLD", "PIMIRROR_DOCKERFILE_PAYLOAD_PIWORK", "PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS_RUN"].map(pb))],
-    ["Dockerfile.afk.tpl", "PIMIRROR_TPL_SHA_DOCKERFILE_AFK", Buffer.concat(["PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS", "PIMIRROR_DOCKERFILE_PAYLOAD_GITCRED"].map(pb))],
-  ];
-  const tplBytes = Object.fromEntries(baked.map(([tpl]) => [tpl, readFileSync(resolve(root, "bin", "lib", "tpl", tpl))]));
-  for (const [tpl, constant, extra] of baked) {
-    const actual = createHash("sha256")
-      .update(Buffer.concat([tplBytes[tpl], extra]))
-      .digest("hex");
-    const m = lib.match(new RegExp(`${constant}="([0-9a-f]{64})"`));
-    assert.ok(m, `pimirror.sh must carry the ${constant} constant`);
-    assert.equal(m[1], actual,
-      `${constant} drifted from bin/lib/tpl/${tpl} + its baked payloads — re-derive it in the same commit as the change`);
   }
 });
 

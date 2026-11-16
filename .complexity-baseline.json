@@ -54,7 +54,7 @@
       "nodedeps": 0,
       "parsewire": 0,
       "payload": 0,
-      "pimirror": 3,
+      "pimirror": 4,
       "pin": 3,
       "pipatchrender": 0,
       "pistate": 1,
@@ -84,12 +84,13 @@
       "sentences": 0,
       "servers": 2,
       "shipgate": 3,
-      "shipmanifest": 0,
+      "shipmanifest": 1,
       "smoke": 0,
       "stage": 1,
       "staged": 4,
       "stageextras": 1,
       "stale": 2,
+      "stamp": 0,
       "statsize": 0,
       "store": 2,
       "storebootstrap": 3,
@@ -369,6 +370,9 @@
       },
       "stale": {
         "loc_per_fn": 11
+      },
+      "stamp": {
+        "loc_per_fn": 15
       },
       "statsize": {
         "loc_per_fn": 7
@@ -1023,6 +1027,10 @@
         "refresh"
       ],
       [
+        "pimirror",
+        "stamp"
+      ],
+      [
         "pin",
         "common"
       ],
@@ -1241,6 +1249,10 @@
       [
         "shipgate",
         "shipmanifest"
+      ],
+      [
+        "shipmanifest",
+        "stamp"
       ],
       [
         "stage",

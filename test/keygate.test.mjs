@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "./lib/modelsmodes.mjs";
 import { tplSha } from "./lib/tplsha.mjs";
 import { copyProxyFamily } from "./lib/proxymodules.mjs";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -79,7 +80,7 @@ function sandbox(envContent, storeOpts = {}) {
   cpSync(ENVLIB, join(dir, "bin", "lib", "envchecklib"), { recursive: true });
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
   copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh")); copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
-  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh")); cpSync(join(import.meta.dirname, "..", "bin", "lib", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true }); cpSync(join(import.meta.dirname, "..", "bin", "lib", "imagebuildlib"), join(dir, "bin", "lib", "imagebuildlib"), { recursive: true });
+  copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh")); cpSync(join(import.meta.dirname, "..", "bin", "lib", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true }); writeStampValues(join(dir, "bin", "lib", "pimirrorlib")); cpSync(join(import.meta.dirname, "..", "bin", "lib", "imagebuildlib"), join(dir, "bin", "lib", "imagebuildlib"), { recursive: true });
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
   copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));

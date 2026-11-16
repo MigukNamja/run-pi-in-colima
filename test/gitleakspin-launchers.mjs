@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { copyProxyFamily } from "./lib/proxymodules.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { CURL_STUB, GH_STUB, sha256, TUI_MTS, MAIN_MTS, stamp, DF, DF_AFK, EPI, MODELS } from "./gitleakspin-stubs.mjs";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
@@ -31,6 +32,7 @@ function installLauncherModules(dir) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(dir, "bin", "lib", `${m}.sh`));
   });
   for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(dir, "bin", "lib", lib), { recursive: true });
+  writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afklog.awk"), join(dir, "bin", "lib", "afklog.awk"));
   copyFileSync(resolve(ROOT, "bin", "lib", "afkmark.mjs"), join(dir, "bin", "lib", "afkmark.mjs"));
   copyFileSync(TUI_SH, join(dir, "bin", "tui.sh"));

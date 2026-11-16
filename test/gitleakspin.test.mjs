@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BASH, CACHE_REL, MODULE, NOTICE_LINE, NOW, ROOT, moduleHarnessStandalone } from "./gitleakspin-helpers.mjs";
 import { AFK_SH, TUI_SH } from "./gitleakspin-launchers.mjs";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 
@@ -34,6 +35,7 @@ function copyLibTree(tree) {
     .filter((f) => !f.isDirectory())
     .forEach((f) => copyFileSync(resolve(ROOT, "bin", "lib", f.name), join(tree, "lib", f.name)));
   for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(tree, "lib", lib), { recursive: true });
+  writeStampValues(join(tree, "lib", "pimirrorlib"));
   ["Dockerfile.tpl", "Dockerfile.afk.tpl"].forEach((f) => {
     copyFileSync(resolve(ROOT, "bin", "lib", "tpl", f), join(tree, "lib", "tpl", f));
   });

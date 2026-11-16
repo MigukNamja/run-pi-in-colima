@@ -7,9 +7,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, fixture, green, run } from "./report-helpers.mjs";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const HOST_STAMP = (sha) => `FROM scratch\n# ADR-0010 render stamp: tpl Dockerfile.tpl sha256:${sha} — template changed? run bin/init-repo.sh\n`;
 const HOST_NOTE = (f) => `- **NOTE** \`host render\` — .sandcastle/${f} host render stale — ./bin/init-repo.sh . --skip-build`;
@@ -38,6 +39,8 @@ function hostState(opts = {}) {
   mkdirSync(join(repo, "bin", "lib"), { recursive: true });
   mkdirSync(join(repo, ".sandcastle"), { recursive: true });
   copyFileSync(join(ROOT, "bin", "lib", "pimirror.sh"), join(repo, "bin", "lib", "pimirror.sh"));
+  cpSync(join(ROOT, "bin", "lib", "pimirrorlib"), join(repo, "bin", "lib", "pimirrorlib"), { recursive: true });
+  writeStampValues(join(repo, "bin", "lib", "pimirrorlib"));
   Object.entries(opts.host ?? {}).forEach(([name, content]) => {
     writeFileSync(join(repo, ".sandcastle", name), content);
   });

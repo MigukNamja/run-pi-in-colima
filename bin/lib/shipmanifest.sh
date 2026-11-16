@@ -15,7 +15,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/envchecklib/agreement.sh"
   "bin/lib/herdrrelease.sh" "bin/lib/repowisepin.sh"
   "bin/lib/imagebuild.sh" "bin/lib/imagebuildlib/build.sh" "bin/lib/imagebuildlib/smoke.sh" "bin/lib/imagebuildlib/pistate.sh" "bin/lib/imagebuildlib/frontend.sh"
-  "bin/lib/pimirror.sh" "bin/lib/pimirrorlib/pkg.sh" "bin/lib/pimirrorlib/drift.sh" "bin/lib/pimirrorlib/refresh.sh"
+  "bin/lib/pimirror.sh" "bin/lib/pimirrorlib/stamp.sh" "bin/lib/pimirrorlib/pkg.sh" "bin/lib/pimirrorlib/drift.sh" "bin/lib/pimirrorlib/refresh.sh"
   "bin/lib/nodedeps.sh"
   "bin/lib/tsname.sh"
   "bin/lib/gitleakspin.sh"
@@ -25,6 +25,10 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/afkreport.sh" "bin/lib/afkreportlib/banner.sh" "bin/lib/afkreportlib/tracker.sh" "bin/lib/afkreportlib/attribution.sh" "bin/lib/afkreportlib/reconcile.sh" "bin/lib/afkreportlib/staged.sh"
   "bin/lib/afklogrotate.sh"
   "bin/lib/afkrunlog.sh"
+)
+
+SHIPMANIFEST_GENERATED=(
+  "bin/lib/pimirrorlib/stampvalues.sh"
 )
 
 AFK_MODULES_SHIPPED=(
@@ -116,11 +120,20 @@ shipmanifest_ship() {
     mkdir -p "${f%/*}"
     [[ "$SRC_DIR/${f#bin/}" -ef "$f" ]] || cp "$SRC_DIR/${f#bin/}" "$f"
   done
+  shipmanifest_ship_generated "$SRC_DIR"
+}
+
+shipmanifest_ship_generated() {
+  local SRC_DIR="$1" dest="bin/lib/pimirrorlib/stampvalues.sh" values
+  [[ "$SRC_DIR/lib/pimirrorlib/stampvalues.sh" -ef "$dest" ]] && return 0
+  values="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "$SRC_DIR")" \
+    || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$SRC_DIR" >&2; return 1; }
+  printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest"
 }
 
 shipmanifest_present() {
   local f
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
     if [[ -f $f ]]; then return 0; fi
   done
   return 1
@@ -128,7 +141,7 @@ shipmanifest_present() {
 
 shipmanifest_verify() {
   local f
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
     [[ -f $f ]] || die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
   done
 }
@@ -144,10 +157,10 @@ shipmanifest_remove_entry() {
 
 shipmanifest_remove() {
   local f
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
     shipmanifest_remove_entry "$f" || true
   done
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"}; do
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
     case "$f" in
       bin/lib/*/*) rmdir "${f%/*}" 2>/dev/null || true ;;
     esac

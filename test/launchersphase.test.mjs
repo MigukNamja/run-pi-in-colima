@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MODULE = resolve(ROOT, "bin", "lib", "launchers.sh");
@@ -25,6 +26,7 @@ function fixtureRepo({ missing = null, legacy = false } = {}) {
   for (const f of SHIPPED_LIBS) {
     copyFileSync(join(ROOT, f), join(dir, f));
   }
+  writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
   if (missing) rmSync(join(dir, missing), { force: true });
   if (legacy) {
     writeFileSync(join(dir, ".sandcastle", "pi-tui.sh"), "#!/bin/sh\n# legacy\n");

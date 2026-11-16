@@ -1,12 +1,13 @@
 PIMIRROR_DOCKERFILE_PAYLOAD="tui-run/src/pipatch-cli.mjs" PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS="bin/lib/tpl/ghfetch.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_GITCRED="bin/lib/tpl/gitcred.sh.tpl"
 PIMIRROR_DOCKERFILE_PAYLOAD_TS_TRIAL="bin/lib/tpl/tstrial.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_HOLD="bin/lib/tpl/hold.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_PIWORK="bin/lib/tpl/piwork.sh.tpl" PIMIRROR_DOCKERFILE_PAYLOAD_GITLEAKS_RUN="bin/lib/tpl/gitleaks.tpl"
-PIMIRROR_TPL_SHA_DOCKERFILE="eec775849189f09f298ace5fdda6ac811938c1f4358b7216294c40f6e3497f74"
-PIMIRROR_TPL_SHA_DOCKERFILE_AFK="ed00f396fb16113c87e0d86bd4c7728d231ddfbf6f81f9d6ee19c82f1a8b66f9"
 
 PIMIRROR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$PIMIRROR_DIR/pimirrorlib/stamp.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/pkg.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/drift.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/refresh.sh" || return 1
+
+pimirror_stamp_derive "$(cd "$PIMIRROR_DIR/../.." && pwd)" "$PIMIRROR_DIR/pimirrorlib/stampvalues.sh"
 
 pimirror_stamp_line() {
   printf '# ADR-0010 render stamp: tpl %s sha256:%s — template changed? run bin/init-repo.sh\n' "$1" "$2"
