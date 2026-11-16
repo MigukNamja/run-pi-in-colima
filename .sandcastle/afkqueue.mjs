@@ -3,6 +3,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "./sessionrecord.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
@@ -523,6 +524,7 @@ const SESSION_RULES = [
   "Session contract:",
   "- The ticket body and its comments are already embedded above; `gh` has no credential inside this sandbox, so never run it. Read the source files and the repo conventions in `AGENTS.md`, `GLOSSARY.md` and `docs/agents/` instead.",
   "- Work EXACTLY the ticket in this context block. If it is unlandable (needs decisions or work only a human can make), commit nothing, write the explanation to the outbox note, print `AFK⏸ #<n> blocked` — the issue stays open and the launcher moves on.",
+  "- The human-only image path set (`.github/scripts/human-only-paths.json`) is mounted read-only here: an edit, a new file inside a declared directory, a delete, or a rename into, out of or between declared paths fails with a read-only/busy error. That wall IS the ticket being blocked — write the explanation to the outbox note and print `AFK⏸ #<n> blocked`. It is never a wall to work around: no `--no-verify`, no git-index surgery, no rename around it.",
   "- Implement small, then verify on the ladder — in order, every rung green before the next:",
   "  - rung 1 — the ticket's own tests: a change to a surface adds or updates its test, so run the tests of every surface you touched before you commit. Stated, not enforced: there is no test-file→surface map, so no gate or report line claims it as verified — the prompt states it, the session honours it, and the outbox note never grades it.",
   "  - rung 2 — `npm run verify` — the change-scoped mirror: the map in `domains.json` picks the touched domains from your diff (a path no domain owns fails the run — never scope by hand) and it runs their suites plus the always-run cross-domain contract group (~37 s measured for three domains plus the contract group).",
@@ -1268,11 +1270,35 @@ async function failedSessionOutcome({
   return { next: "continue" };
 }
 
-async function guardRun({ rejected, runResult, mode, postNote, agent, root, state, summary, errOut }) {
-  if (rejected) {
-    errOut.write(`AFK run rejected: ${rejected?.message ?? rejected}\n`);
-    return { next: "failed", stopReason: "run rejected", detail: `run rejected: ${rejected?.message ?? rejected}` };
+async function blockedSkip({ ticket, denial, postNote, state, summary, errOut }) {
+  errOut.write(blockedLine({ ticket, denial }));
+  if (postNote) await postNote();
+  summarySkip(state, summary);
+  return { next: "continue" };
+}
+
+async function rejectedOutcome({ rejected, blocked, errOut }) {
+  if (blocked) return blockedSkip(blocked);
+  const why = rejected?.message ?? rejected;
+  errOut.write(`AFK run rejected: ${why}\n`);
+  return { next: "failed", stopReason: "run rejected", detail: `run rejected: ${why}` };
+}
+
+async function noCommits({ blocked, mode, state, summary, errOut }) {
+  if (blocked) return blockedSkip(blocked);
+  if (mode === "ticket") {
+    summarySkip(state, summary);
+    return { next: "continue" };
   }
+  state.repairFailures++;
+  state.resyncPending = true;
+  errOut.write(`AFK queue: the ${mode} session produced no commits — the landing is retried without a session before the queue moves on.\n`);
+  return { next: "continue" };
+}
+
+async function guardRun({ rejected, runResult, mode, ticket, denial, postNote, agent, root, state, summary, errOut }) {
+  const blocked = denial && mode === "ticket" ? { ticket, denial, postNote, state, summary, errOut } : null;
+  if (rejected) return rejectedOutcome({ rejected, blocked, errOut });
   if (postNote) await postNote();
   const turnError = await finalTurnError(agent, root, runResult);
   if (turnError) {
@@ -1280,18 +1306,7 @@ async function guardRun({ rejected, runResult, mode, postNote, agent, root, stat
     return { next: "failed", stopReason: "errored final turn", detail: `final model turn errored: ${turnError}` };
   }
   const aheadCount = stagingCommitsAfterSession(root);
-  if (aheadCount === null || aheadCount === "0") {
-    if (mode !== "ticket") {
-      state.repairFailures++;
-      state.resyncPending = true;
-      errOut.write(
-        `AFK queue: the ${mode} session produced no commits — the landing is retried without a session before the queue moves on.\n`,
-      );
-      return { next: "continue" };
-    }
-    summarySkip(state, summary);
-    return { next: "continue" };
-  }
+  if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut });
   return { next: "sync" };
 }
 
@@ -1692,6 +1707,7 @@ async function runAction({ action, state, summary, turn }) {
     template: turn.promptTemplate,
   });
   const lastCall = { name: null, args: null };
+  const attempts = [];
   const { runResult, rejected } = await runSession({
     run: turn.run,
     agent: turn.agent,
@@ -1701,16 +1717,17 @@ async function runAction({ action, state, summary, turn }) {
     prompt,
     hooks: turn.hooks,
     root,
-    onToolCall: (event) => {
-      lastCall.name = event.name;
-      lastCall.args = event.formattedArgs;
-    },
+    onToolCall: (event) => rememberedCall({ lastCall, attempts, event }),
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
+  const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;
+  const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const guard = await guardRun({
     rejected,
     runResult,
     mode: action.mode,
+    ticket,
+    denial,
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
     agent: turn.agent,
     root,

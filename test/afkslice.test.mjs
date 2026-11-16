@@ -40,6 +40,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
+import { humanOnlySandbox } from "./humanonlymounts.mjs";
 import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 import { startVmGuard } from "./vmguard.mjs";
@@ -94,7 +95,7 @@ try {
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
-  sandbox: docker({ imageName: "sandcastle:fixture-afk", mounts: [...configMounts, { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" }], network: PROXY.network }),
+  sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname, ".."), imageName: "sandcastle:fixture-afk", mounts: [...configMounts, { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" }], network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
   env: AFK_PLAN.forwarded,
@@ -304,7 +305,7 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
     assert.equal(r.status, 0, `fresh-tree phase must succeed offline: ${r.stderr}`);
     const main = readFileSync(join(repo, ".sandcastle", "main.mts"), "utf8");
     const mkdirAt = main.indexOf('mkdirSync(resolve(import.meta.dirname, "..", ".sandcastle", "outbox"), { recursive: true });');
-    const dockerAt = main.indexOf("sandbox: docker({");
+    const dockerAt = main.indexOf("sandbox: humanOnlySandbox({ docker,");
     assert.ok(mkdirAt > -1, "the rendered runner must create .sandcastle/outbox (the path runQueue derives) — nothing else creates it before the mount");
     assert.ok(dockerAt > -1, "the rendered runner must still construct the docker sandbox carrying the outbox mount");
     assert.ok(mkdirAt < dockerAt,
@@ -477,7 +478,7 @@ test("#218 T1: destination closure — the ship step lands the shipped modules f
     mkdirSync(join(repo, ".sandcastle"), { recursive: true });
     const r = moduleShipHarness(repo, "afkslice_ship_modules", "afkslice_verify_main_imports");
     assert.equal(r.status, 0, `ship + verify must pass on a fresh-provision shape: ${r.stderr}`);
-    const SOURCE_ROOT = { "afklock.mjs": "afk-run/src", "afksync.mjs": "afk-run/src", "afkqueue.mjs": "afk-run/src", "proxylifecycle.mjs": "credential-proxy/src", "forwards.mjs": "credential-proxy/src" };
+    const SOURCE_ROOT = { "afklock.mjs": "afk-run/src", "afksync.mjs": "afk-run/src", "afkqueue.mjs": "afk-run/src", "humanonlymounts.mjs": "afk-run/src", "humanonlydenial.mjs": "afk-run/src", "sessionrecord.mjs": "afk-run/src", "proxylifecycle.mjs": "credential-proxy/src", "forwards.mjs": "credential-proxy/src" };
     for (const mod of ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", "forwards.mjs"]) {
       assert.ok(
         readFileSync(join(repo, ".sandcastle", mod)).equals(readFileSync(resolve(ROOT, SOURCE_ROOT[mod] ?? ".sandcastle", mod))),
@@ -515,6 +516,9 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
   const cases = [
     { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
     { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },
+    { mod: "humanonlymounts.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "humanonlymounts.mjs"), "utf8"), symbols: ["humanOnlySandbox"] },
+    { mod: "sessionrecord.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "sessionrecord.mjs"), "utf8"), symbols: ["humanOnlyDenialFor", "blockedLine"], wiredThrough: "afkqueue.mjs" },
+    { mod: "humanonlydenial.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "humanonlydenial.mjs"), "utf8"), symbols: ["humanOnlyDenial"], wiredThrough: "afkqueue.mjs" },
     { mod: "afksync.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afksync.mjs"), "utf8"), symbols: ["endOfRunSync", "STAGING_BRANCH"], wiredThrough: "afkqueue.mjs" },
     { mod: "vmguard.mjs", src: readFileSync(resolve(ROOT, "vmguard", "src", "vmguard.mjs"), "utf8"), symbols: ["startVmGuard"] },
   ];

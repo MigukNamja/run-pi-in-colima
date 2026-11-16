@@ -13,6 +13,7 @@ afkslice_write_wiring_awk_prologue() {
   print "import { join, resolve } from \"node:path\";"
   print "import { startupGuard } from \"./afklock.mjs\";"
   print "import { runQueue } from \"./afkqueue.mjs\";"
+  print "import { humanOnlySandbox } from \"./humanonlymounts.mjs\";"
   print "import { DEFAULT_STORE_DIR, startProxyLifecycle } from \"./proxylifecycle.mjs\";"
   print "import { loadForwards, planEnv } from \"./forwards.mjs\";"
   print "import { startVmGuard } from \"./vmguard.mjs\";"
@@ -83,7 +84,7 @@ inrun && /^  sandbox: docker\(\{ imageName: "[^"]+", mounts: configMounts \}\),$
   img=$0
   sub(/^  sandbox: docker\(\{ imageName: "/, "", img)
   sub(/"[,] mounts: configMounts \}\),$/, "", img)
-  print "  sandbox: docker({ imageName: \"" img "\", mounts: [...configMounts, { hostPath: \"" outbox_rel "\", sandboxPath: \"" outbox_target "\" }], network: PROXY.network }),"
+  print "  sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname, \"..\"), imageName: \"" img "\", mounts: [...configMounts, { hostPath: \"" outbox_rel "\", sandboxPath: \"" outbox_target "\" }], network: PROXY.network }),"
   net_done=1
   next
 }

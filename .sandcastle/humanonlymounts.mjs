@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/**
+ * Seam: `.github/scripts/human-only-paths.json` -> the AFK sandbox (#698).
+ *
+ * The human-only image path set is the lock's only source: the declared paths
+ * are read from that file, and the host tree's copies are bind-mounted
+ * read-only over the paths the session sees. Nothing is hard-coded,
+ * so a widened list locks a new path with no second edit.
+ *
+ * The mount set covers the whole declared surface, not just file bytes: a
+ * directory whose entire tracked content is declared is locked as a directory,
+ * so a NEW file inside it is unwritable too. An undeclared tracked file in
+ * that directory decomposes it back to per-file mounts — the lock never widens
+ * on its own. A declared path missing from the host tree refuses the sandbox
+ * rather than mounting nothing (fail closed, ADR-0047).
+ *
+ * The lock is a static mount list built from the host tree, not from the
+ * session worktree: sandcastle resolves user mounts once at `docker()`
+ * construction and only mounts the worktree, so the worktree path does not
+ * exist yet and cannot be named. The declared paths are human-only — no
+ * session may change them — so the host copy is the authoritative content and
+ * the read-only bind shadows the worktree's writable copy at the same sandbox
+ * path. The dependency's provider keeps its `create` closed over its own mount
+ * list, so a wrapper cannot add mounts per create; extending the options the
+ * provider is built from is the one extension point it offers.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+
+export const SET_REL = ".github/scripts/human-only-paths.json";
+export const SANDBOX_ROOT = "/home/agent/workspace";
+
+export function declaredHumanOnlyPaths(tree) {
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(join(tree, SET_REL), "utf8"));
+  } catch (err) {
+    throw new Error(`${SET_REL} is unreadable or not JSON (${err?.message ?? err}) — the declared set is the sandbox lock's only source`);
+  }
+  const entries = parsed?.paths;
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${SET_REL} declares no paths — an empty set would lock nothing`);
+  const paths = entries.map((entry) => {
+    const raw = typeof entry === "string" ? entry : entry?.path;
+    if (typeof raw !== "string" || raw.trim() === "") throw new Error(`${SET_REL} carries an entry with no path`);
+    return raw.trim().replace(/^\.\//, "").replace(/\/+$/, "");
+  });
+  return [...new Set(paths)];
+}
+
+function trackedUnder(tree, dir) {
+  const r = spawnSync("git", ["ls-files", "-z", "--", dir], { cwd: tree, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ls-files failed in ${tree} (${(r.stderr ?? "").trim() || r.status}) — the declared surface cannot be verified`);
+  return r.stdout.split("\0").filter(Boolean);
+}
+
+export function humanOnlySurface(tree) {
+  const declared = declaredHumanOnlyPaths(tree);
+  const isDeclared = new Set(declared);
+  const byDir = new Map();
+  for (const p of declared) {
+    const d = dirname(p);
+    if (d === ".") continue;
+    if (!byDir.has(d)) byDir.set(d, []);
+    byDir.get(d).push(p);
+  }
+  const dirs = [];
+  const owned = new Set();
+  for (const d of [...byDir.keys()].sort()) {
+    const tracked = trackedUnder(tree, d);
+    if (tracked.length === 0) continue;
+    if (!tracked.every((t) => isDeclared.has(t))) continue;
+    dirs.push(d);
+    for (const t of tracked) owned.add(t);
+  }
+  return { files: declared.filter((p) => !owned.has(p)).sort(), dirs };
+}
+
+export function humanOnlyMounts({ tree, surface = humanOnlySurface(tree) }) {
+  if (typeof tree !== "string" || tree === "") throw new Error("humanOnlyMounts needs the host tree the declared set is relative to");
+  return [...surface.files, ...surface.dirs].map((rel) => {
+    const hostPath = join(tree, rel);
+    if (!existsSync(hostPath)) {
+      throw new Error(`human-only path ${rel} is missing from the host tree (${tree}) — refusing a sandbox whose read-only lock would silently drop it`);
+    }
+    return { hostPath, sandboxPath: `${SANDBOX_ROOT}/${rel}`, readonly: true };
+  });
+}
+
+export function humanOnlySandbox({ docker, tree, ...options }) {
+  if (typeof docker !== "function") throw new Error("humanOnlySandbox needs the docker provider factory");
+  const root = tree ?? process.cwd();
+  return docker({ ...options, mounts: [...(options.mounts ?? []), ...humanOnlyMounts({ tree: root })] });
+}

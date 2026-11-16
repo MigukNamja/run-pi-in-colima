@@ -43,6 +43,7 @@ afkslice_verify_main_pins() {
              "env: AFK_PLAN.forwarded," \
              'const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";' \
              'import { runQueue } from "./afkqueue.mjs";' \
+             'import { humanOnlySandbox } from "./humanonlymounts.mjs";' \
              'import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";' \
              'import { loadForwards, planEnv } from "./forwards.mjs";' \
              'const AFK_FORWARDS = await loadForwards({ exclude: '"$AFK_EXCL_JS"' });' \
@@ -63,7 +64,8 @@ afkslice_verify_main_pins() {
              "const vmGuard = startVmGuard({" \
              "logPath: VMGUARD_LOG," \
              "process.exit(queueResult.exitCode);" \
-             "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" "pi(\"$MODEL_REF:$THINKING\")" \
+             "imageName: \"$IMAGE_AFK\", mounts: [...configMounts" \
+             "sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname," "pi(\"$MODEL_REF:$THINKING\")" \
              'if (!existsSync("'"$(seam_models_host_rel)"'"))' \
              ${AFK_GUARD_PATS[@]+"${AFK_GUARD_PATS[@]}"}; do
     grep -qF "$PAT" "$main" || { rm -rf "$AFK_TMP"; die "pass verification failed: missing '$PAT' in main.mts"; }
@@ -76,5 +78,5 @@ afkslice_ship_and_gate() {
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/diffcov.mjs .sandcastle/prompt.md
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/diffcov.mjs .sandcastle/prompt.md .sandcastle/humanonlymounts.mjs .sandcastle/humanonlydenial.mjs .sandcastle/sessionrecord.mjs
 }

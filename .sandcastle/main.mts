@@ -4,6 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { startupGuard } from "./afklock.mjs";
 import { runQueue } from "./afkqueue.mjs";
+import { humanOnlySandbox } from "./humanonlymounts.mjs";
 import { DEFAULT_STORE_DIR, startProxyLifecycle } from "./proxylifecycle.mjs";
 import { loadForwards, planEnv } from "./forwards.mjs";
 import { startVmGuard } from "./vmguard.mjs";
@@ -57,7 +58,7 @@ try {
   repoRoot: resolve(import.meta.dirname, ".."),
   run,
   agent: AFK_AGENT,
-  sandbox: docker({ imageName: "sandcastle:run-pi-in-colima-afk", mounts: [...configMounts, { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" }], network: PROXY.network }),
+  sandbox: humanOnlySandbox({ docker, tree: resolve(import.meta.dirname, ".."), imageName: "sandcastle:run-pi-in-colima-afk", mounts: [...configMounts, { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" }], network: PROXY.network }),
   maxIterations: 20,
   ghToken: AFK_GH_TOKEN,
   env: AFK_PLAN.forwarded,
