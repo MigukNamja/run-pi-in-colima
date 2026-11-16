@@ -236,6 +236,10 @@ labelled `diagnostic`: the candidate run predicts, never authorizes — the boun
 the authority — and a `container unverified` verdict (the P1 `unknown` shape at the candidate) is
 recorded, never read as green.
 
+## Parking an unlandable strand at the boundary (#710)
+
+The landing unit is the strand, so one commit the launcher may not land blocks every ticket above it. After a refused boundary the queue judges the refusal with `refusalBlame` against the session's recorded start tip; an `own` verdict with kind `untraceable` or `capability` parks the session's commits on `afk/parked/<ticket>` and resets `afk/staging` to the start tip (or deletes it when none existed). Every other kind and verdict keeps today's path: coverage stays repairable in place, an `inherited` or `unattributed` verdict moves nothing. The ref move is journaled first and reconciled at startup. A parked branch re-enters the P3/P4 boundary against current main when landed, so its whole-tree, shape and coverage verdicts are never inherited from the session that produced it. Parking runs on the normal session boundary only; the failed-session cleanup path (`landFailedSessionWork`) still keeps the strand on staging.
+
 ## What lands with the wiring, and what cites this
 
 This file and [ADR-0052](../adr/0052-the-launchers-verification-shape.md) land the design only: no

@@ -1,0 +1,123 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { STAGING_BRANCH, endOfRunSync } from "./afksync.mjs";
+
+export const PARKED_PREFIX = "afk/parked/";
+export const parkedRef = (ticket) => `${PARKED_PREFIX}${ticket}`;
+const PARKABLE_KINDS = new Set(["untraceable", "capability"]);
+const ABSENT = "0".repeat(40);
+
+export const parkable = ({ verdict, kind }) => verdict === "own" && PARKABLE_KINDS.has(kind);
+
+function git(root, args) {
+  try {
+    return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+const rev = (root, ref) => git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${ref}`]);
+const isAncestor = (root, a, b) => git(root, ["merge-base", "--is-ancestor", a, b]) !== null;
+const journalPath = (root) => join(resolve(root), ".sandcastle", "afk.parked.json");
+
+function readJournal(root) {
+  try {
+    return JSON.parse(readFileSync(journalPath(root), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeJournal(root, rec) {
+  const path = journalPath(root);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(rec, null, 2)}\n`);
+  renameSync(`${path}.tmp`, path);
+}
+
+const clearJournal = (root) => rmSync(journalPath(root), { force: true });
+
+function moveStaging(root, { startTip, expectedTip }) {
+  const ref = `refs/heads/${STAGING_BRANCH}`;
+  if (git(root, startTip ? ["update-ref", ref, startTip, expectedTip] : ["update-ref", "-d", ref, expectedTip]) === null) {
+    throw new Error(`${STAGING_BRANCH} no longer at ${expectedTip.slice(0, 7)} — a concurrent move refused the park`);
+  }
+}
+
+export function parkedBranches(root) {
+  const out = git(root, ["for-each-ref", "--format=%(refname:short) %(objectname)", `refs/heads/${PARKED_PREFIX}`]) ?? "";
+  return out
+    .split("\n")
+    .map((line) => line.match(/^afk\/parked\/(\d+) ([0-9a-f]{40})$/))
+    .filter(Boolean)
+    .map((m) => ({ ticket: Number(m[1]), ref: `${PARKED_PREFIX}${m[1]}`, tip: m[2] }));
+}
+
+export const unlandedParked = (root) => parkedBranches(root).filter((p) => !isAncestor(root, p.tip, "HEAD"));
+
+function planRefusal({ root, ticket, startTip, tip }) {
+  if (!Number.isInteger(ticket) || ticket <= 0) return "no ticket owns the strand";
+  if (!tip || isAncestor(root, tip, "HEAD")) return "nothing is stranded";
+  if (startTip && (startTip === tip || !isAncestor(root, startTip, tip))) return "the start tip is not behind the tip";
+  if (readJournal(root) || rev(root, parkedRef(ticket))) return "a parking for this ticket is already recorded";
+  return null;
+}
+
+function parkPlan({ root, ticket, kind, startTip, detail }) {
+  const tip = rev(root, STAGING_BRANCH);
+  const why = planRefusal({ root, ticket, startTip, tip });
+  if (why) return { why };
+  return { rec: { ticket, kind, startTip: startTip ?? null, parkedTip: tip, expectedTip: tip, detail: String(detail).slice(-2000) } };
+}
+
+export function parkStrand({ root, ticket, kind, startTip = null, detail = "", between = () => {} }) {
+  const { rec, why } = parkPlan({ root, ticket, kind, startTip, detail });
+  if (!rec) return { parked: false, why };
+  writeJournal(root, rec);
+  const rollBack = (why) => ({ parked: false, why, undone: reconcileParking(root) });
+  if (git(root, ["update-ref", `refs/heads/${parkedRef(ticket)}`, rec.parkedTip, ABSENT]) === null) return rollBack("the parked ref could not be created");
+  between();
+  try {
+    moveStaging(root, rec);
+  } catch (e) {
+    return rollBack(String(e?.message ?? e));
+  }
+  clearJournal(root);
+  return { parked: true, ...rec, ref: parkedRef(ticket) };
+}
+
+export function reconcileParking(root) {
+  const rec = readJournal(root);
+  if (!rec) return null;
+  const ref = parkedRef(rec.ticket);
+  const parkedAt = rev(root, ref);
+  const staging = rev(root, STAGING_BRANCH);
+  let outcome = "rolled-back";
+  if (parkedAt === rec.parkedTip && staging === rec.expectedTip) {
+    moveStaging(root, rec);
+    outcome = "completed";
+  } else if (parkedAt === rec.parkedTip && staging === rec.startTip) {
+    outcome = "completed";
+  } else if (parkedAt === rec.parkedTip) {
+    git(root, ["update-ref", "-d", `refs/heads/${ref}`, parkedAt]);
+  }
+  clearJournal(root);
+  return { outcome, ...rec, ref };
+}
+
+export async function landParked({ root, ticket, syncArgs = {} }) {
+  const ref = parkedRef(ticket);
+  if (!rev(root, ref)) return { outcome: "absent", ref };
+  return { ...(await endOfRunSync({ ...syncArgs, repoRoot: root, branch: ref, deleteOnSuccess: true })), ref };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === "land") {
+  import("./afkqueue.mjs")
+    .then(({ landParkedBranch }) => landParkedBranch({ repoRoot: process.cwd(), ticket: Number(process.argv[3]) }))
+    .then((res) => {
+      process.exitCode = res.outcome === "synced" ? 0 : 1;
+    });
+}

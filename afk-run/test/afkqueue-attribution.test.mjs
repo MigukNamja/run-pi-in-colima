@@ -6,6 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { refusalNamedPaths } from "../src/afkblame.mjs";
 import { BRANCH, fixture, fakeGh, fakeRun, runQ, redGate } from "./afkqueue-helpers.mjs";
 
 const IMAGE_PIN = "test/templategolden.test.mjs";
@@ -14,9 +15,12 @@ const idle = () => {
   throw new Error("Agent idle for 600 seconds — no output received");
 };
 
+const blockParking = (h, n) => h.git(["branch", `afk/parked/${n}`, "main"]);
+
 async function strandThen(nextRun) {
   const h = fixture();
   try {
+    blockParking(h, 260);
     const gh = fakeGh({ issues: [{ number: 260, title: "the pin" }, { number: 261, title: "goes silent" }] });
     const run = fakeRun(h, [() => h.commitStagingAt(IMAGE_PIN, "#260: an image pin"), nextRun(h), () => idle()]);
     const { r, out, err } = await runQ(h, { gh, run });
@@ -84,6 +88,7 @@ test("#699 a refusal naming no path cannot be attributed — the night stops hon
 test("#699 a named path both inherited and touched by the session stays unattributed — the honest stop, never a guess", async () => {
   const h = fixture();
   try {
+    blockParking(h, 260);
     const gh = fakeGh({ issues: [{ number: 260, title: "the pin" }, { number: 261, title: "edits the pin too" }] });
     const run = fakeRun(h, [
       () => h.commitStagingAt(IMAGE_PIN, "#260: an image pin"),
@@ -101,4 +106,11 @@ test("#699 a named path both inherited and touched by the session stays unattrib
   } finally {
     h.cleanup();
   }
+});
+
+test("#710 an untraceable refusal names its shell paths as the boundary prints them (#710)", () => {
+  const real = "diffcov: refuse (untraceable) — untraceable: .github/scripts/foo.sh — no tracer for shell outside bin/ (needs a human landing)";
+  assert.deepEqual(refusalNamedPaths(real), [".github/scripts/foo.sh"]);
+  assert.deepEqual(refusalNamedPaths("    untraceable: a.sh, dir/b.sh"), ["a.sh", "dir/b.sh"]);
+  assert.deepEqual(refusalNamedPaths(null), []);
 });

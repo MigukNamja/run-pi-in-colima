@@ -128,7 +128,7 @@ const FROZEN_TERMS = [
   "model reference",
   "model-traffic plane separation",
   "narrow broker",
-  "parameterization pass",
+  "parameterization pass", "parked strand (#710)",
   "peerapi listener",
   "per-pane agent slot",
   "pi-state freshness gate (#153, ADR-0011)",

@@ -3,6 +3,9 @@ import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { refusalBlame } from "./afkblame.mjs";
+import { unlandedParked } from "./afkparked.mjs";
+import { landParkedReporting, parkOwnStrand, reconcileParkedStartup } from "./afkparkflow.mjs";
 import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "./sessionrecord.mjs";
 import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
 
@@ -222,61 +225,8 @@ function stagingCommitsAfterSession(root) {
   return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
 }
 
-const REFUSAL_PATH_LINE = /^\s*path:\s*(\S+)\s*$/gm;
-const REFUSAL_PATH_LIST = /^\s*(?:unmeasured|untraceable):\s*(.+)$/gm;
-const REFUSAL_FILE_LINE = /\b([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+):\d+\b/g;
-
-function refusalNamedPaths(detail) {
-  const text = String(detail ?? "");
-  const paths = new Set();
-  for (const m of text.matchAll(REFUSAL_PATH_LINE)) paths.add(m[1]);
-  for (const m of text.matchAll(REFUSAL_PATH_LIST)) {
-    for (const raw of m[1].split(",")) {
-      const p = raw.trim();
-      if (p) paths.add(p);
-    }
-  }
-  for (const m of text.matchAll(REFUSAL_FILE_LINE)) paths.add(m[1]);
-  return [...paths];
-}
-
-function changedNames(root, base, head) {
-  if (!base || !head) return null;
-  const out = gitOut(["diff", "--name-only", `${base}..${head}`], root);
-  if (out === null) return null;
-  return out.split("\n").map((line) => line.trim()).filter(Boolean);
-}
-
-function nameSet(root, base, head) {
-  const files = changedNames(root, base, head);
-  return files === null ? null : new Set(files);
-}
-
 function stagingTip(root) {
   return gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
-}
-
-function sessionNameSet(root, startTip, tip) {
-  const base = startTip ?? (tip ? gitOut(["merge-base", "HEAD", tip], root) : null);
-  return nameSet(root, base, tip);
-}
-
-function inheritNameSet(root, startTip) {
-  const base = gitOut(["merge-base", "HEAD", startTip], root);
-  return nameSet(root, base, startTip);
-}
-
-function refusalBlame({ root, startTip, refusal }) {
-  const named = refusalNamedPaths(refusal?.detail);
-  const tip = stagingTip(root);
-  const session = sessionNameSet(root, startTip, tip);
-  const inherited = startTip ? inheritNameSet(root, startTip) : new Set();
-  if (session === null || inherited === null) return { verdict: "unattributed", named, own: [], ambiguous: [] };
-  const own = named.filter((p) => session.has(p) && !inherited.has(p));
-  const ambiguous = named.filter((p) => session.has(p) && inherited.has(p));
-  const unattributed = named.length === 0 || ambiguous.length > 0;
-  const verdict = unattributed ? "unattributed" : own.length > 0 ? "own" : "inherited";
-  return { verdict, named, own, ambiguous };
 }
 
 function refusalAttributionText(kind, blame) {
@@ -320,10 +270,13 @@ async function findOpenMergeBlockedBugs(gh) {
 
 const isAgentActionable = (bug) => (bug?.labels ?? []).some((l) => l?.name === "ready-for-agent");
 
-function bugForStrand(bugs, tip, root) {
+const PARKED_TAG = "afk:parked";
+const isParkedBug = (bug) => String(bug?.body ?? "").includes(PARKED_TAG);
+
+function bugForStrand(bugs, tip, root, parked = false) {
   const landed = (t) => gitStatus(["merge-base", "--is-ancestor", t, "HEAD"], root) === 0;
   const inStrand = (t) => !landed(t) && gitStatus(["merge-base", "--is-ancestor", t, tip], root) === 0;
-  return bugs.find((bug) => mergeBlockedTips(bug.body).some(inStrand)) ?? bugs[0] ?? null;
+  return bugs.find((bug) => mergeBlockedTips(bug.body).some(inStrand)) ?? (parked ? null : bugs.find((bug) => !isParkedBug(bug))) ?? null;
 }
 
 function mergeBlockedRepairStep(kind) {
@@ -345,10 +298,21 @@ function mergeBlockedRepairStep(kind) {
   );
 }
 
-function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, watchdog, repairFailures, update }) {
+function parkedLines(parked) {
+  if (!parked) return [];
+  return [
+    `<!-- ${PARKED_TAG} ref=${parked.ref} ticket=${parked.ticket} kind=${parked.kind} start=${parked.startTip ?? "none"} tip=${parked.parkedTip} -->`,
+    `PARKED (#710): ticket #${parked.ticket}'s own commits were unlandable (${parked.kind}); they moved off \`${STAGING_BRANCH}\` to \`${parked.ref}\` (start tip ${parked.startTip ?? "none"}, parked tip ${parked.parkedTip}) so every later ticket lands. Land them with \`node afk-run/src/afkparked.mjs land ${parked.ticket}\` — the boundary re-runs the merge-tree pre-check, whole-tree gate, shape and coverage against current main; never a bare \`git merge\`.`,
+  ];
+}
+
+const parkedRepairStep = (parked) => `2. A dependent ticket editing a file this branch changed surfaces as a conflict at the landing and is reported here — resolve it on \`${parked.ref}\`, never auto-resolved.`;
+
+function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, watchdog, repairFailures, update, parked = null }) {
   const tail = String(detail ?? "").trim();
   return [
     `<!-- ${MERGE_BLOCKED_TAG} tip=${tip} -->`,
+    ...parkedLines(parked),
     "The end-of-run sync could not land the run's commits — they are stranded on `afk/staging` and nothing reached main (the landing rule: work that never reached main has not happened). This bug is the tracked, queued artifact of that refusal (#267 directive 3): the next invocation picks the repair up from here.",
     "",
     `- stranded tip: ${tip.slice(0, 7)} (${count} commit${count === 1 ? "" : "s"})`,
@@ -366,7 +330,7 @@ function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, watchdog, 
     "",
     "Repair (the launcher's own path only):",
     "1. `bash bin/lib/afksync.sh --preflight` — fix only what it names; its refusal is the floor.",
-    mergeBlockedRepairStep(kind),
+    parked ? parkedRepairStep(parked) : mergeBlockedRepairStep(kind),
     `Never: hand-merge \`${STAGING_BRANCH}\` host-side without the preflight, reset or stash the host tree, bypass hooks (\`--no-verify\`), force-push, or rewrite main's landed history.`,
     "Acceptance: staging merged or repaired-and-landed — every recorded tip an ancestor of the host branch (or patch-equivalent after a rebase repair), staging deleted, this bug closed with the landing sha.",
   ]
@@ -394,29 +358,34 @@ const REPAIR_RUNBOOK = [
   "Never: reset/stash the host tree, `--no-verify`, force-push, rewriting main's landed history.",
 ].join("\n");
 
-async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures }) {
+async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures, parked = null }) {
   const prevFailures = mergeBlockedFailures(bug.body);
   const failures = prevFailures + repairFailures;
   const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
   await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
   if (!haveTip || failures !== prevFailures) {
-    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures: failures, update: true });
+    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures: failures, update: true, parked });
     await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
   }
   return { status: "updated", number: bug.number };
 }
 
-async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut }) {
-  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
+async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut, parked = null }) {
+  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures, update: true, parked }), "--label", mergeBlockedLabel(kind)]);
   const number = Number(String(raw).match(/issues\/(\d+)/)?.[1]);
-  errOut.write(`AFK queue: stranded commits on ${STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
+  errOut.write(`AFK queue: stranded commits on ${parked ? parked.ref : STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
   return { status: "filed", number: Number.isFinite(number) ? number : null };
 }
 
-async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, watchdog = null, repairFailures, errOut }) {
-  const st = stagingAhead(root);
+function strandAhead(root, parked) {
+  if (!parked) return stagingAhead(root);
+  return { exists: true, tip: parked.parkedTip, count: Number(gitOut(["rev-list", "--count", `HEAD..${parked.parkedTip}`], root)) || 0 };
+}
+
+async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, watchdog = null, repairFailures, errOut, parked = null }) {
+  const st = strandAhead(root, parked);
   if (!st.exists || st.count === 0) return null;
-  const commits = revListWithSubjects(root, "HEAD", STAGING_BRANCH);
+  const commits = revListWithSubjects(root, "HEAD", parked ? parked.parkedTip : STAGING_BRANCH);
   const refs = orderedIssueNumbers(commits);
   let bugs = [];
   try {
@@ -425,10 +394,10 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, w
     errOut.write(`AFK queue: the merge-blocked bug could not be filed — gh failed (${e?.message ?? e}); the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
     return { status: "blocked", number: null };
   }
-  const bug = bugForStrand(bugs, st.tip, root);
+  const bug = bugForStrand(bugs, st.tip, root, Boolean(parked));
   try {
-    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures });
-    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut });
+    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures, parked });
+    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut, parked });
   } catch (e) {
     errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
     return { status: "blocked", number: bug?.number ?? null };
@@ -1780,6 +1749,15 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   return { runResult, rejected, watch };
 }
 
+async function parkedOutcome({ sync, ticket, turn, startTip, state, summary }) {
+  if (sync.outcome !== "refused" || ticket === null) return null;
+  const args = { gh: turn.ghFn, root: turn.root, ticket, sync, startTip, file: fileOrUpdateMergeBlockedBug, errOut: turn.errOut };
+  if (!(await parkOwnStrand(args))) return null;
+  state.lastRefusal = null;
+  summary.skipped++;
+  return { next: "continue" };
+}
+
 async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
   if (action.mode === "resync") {
@@ -1848,6 +1826,8 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
   if (guard.next === "continue") return guard;
   state.boundaryVia = boundaryViaFor(action.mode);
   const sync = await boundaryAfterSession(syncArgs);
+  const parked = await parkedOutcome({ sync, ticket, turn, startTip, state, summary });
+  if (parked) return parked;
   return await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut });
 }
 
@@ -3526,6 +3506,8 @@ export async function runQueue({
   const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });
 
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
+  await reconcileParkedStartup({ gh: ghFn, root, file: fileOrUpdateMergeBlockedBug, errOut });
+  for (const p of unlandedParked(root)) state.tried.add(p.ticket);
   await startupReconcile({ gh: ghFn, root, syncArgs, state, summary, errOut });
   if (state.startupStop) return stop(state.startupStop.stopReason, state.startupStop.exitCode);
 
@@ -3556,4 +3538,15 @@ export async function runQueue({
   });
   if (launch.stopped) return launch.exit;
   return await guardedTicketLoop({ state, summary, turn, tickets, minutes, floor: launch.floor, night, now, ghFn, root, errOut, stop, outboxDir });
+}
+
+export async function landParkedBranch({ repoRoot, ticket, gh = null, out = process.stdout, errOut = process.stderr, suiteGate = null, shapeGate = null, deepGate = null }) {
+  const root = resolve(repoRoot);
+  const ghFn = gh ?? makeGh({ repoRoot: root });
+  const state = loopState(Date.now());
+  const night = nightState({ startedAt: state.startedAt, minutesValue: 0 });
+  const deepMinTickets = deepMinTicketsOf(deepGate, defaultDeepGate(process.env));
+  const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
+  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });
+  return await landParkedReporting({ gh: ghFn, root, ticket, syncArgs, findBugs: findOpenMergeBlockedBugs, bugFor: bugForStrand });
 }
