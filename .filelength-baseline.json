@@ -52,7 +52,6 @@
   "test/frontendtree.test.mjs": 239,
   "test/gatesmap.test.mjs": 391,
   "test/gitignore-symlink.test.mjs": 191,
-  "test/gitleakspin.test.mjs": 779,
   "test/glossarystructure.test.mjs": 246,
   "test/humanonlypaths.test.mjs": 263,
   "test/humantmp.test.mjs": 226,
@@ -92,6 +91,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "total": 40636,
+  "total": 39857,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }
