@@ -14,7 +14,9 @@ steps:
               helper that asserts, a vetted helper or an allowlist entry — is
               refused (#648)
   workflows   workflow-lint.yml    — actionlint over .github/workflows
-  health      quality-gate.yml     — repowise ratchet, origin/main...HEAD
+  health      quality-gate.yml     — repowise ratchet, origin/main...HEAD, then the
+              touched-file floor (ADR-0056): every file the range touches must
+              carry no introduced finding at medium severity or above
   ccn         test.yml             — the per-function census over the whole tree:
               every function at most CCN 10 and 50 lines, the over-count held
               to the shrink-only ratchet in .functionlength-baseline.json

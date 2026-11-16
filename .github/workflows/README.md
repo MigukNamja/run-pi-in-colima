@@ -19,7 +19,7 @@ for every committer.
 | `secret-scan.yml` | gitleaks over the branch's commits | `npm run verify -- --only secrets`, and the push gate |
 | `test.yml` | the deps step's provisioning, the ccn census (ADR-0055), the file-length ceiling (ADR-0059), `npm run complexity`, then `npm test` | `npm run verify -- --only deps` / `--only ccn` / `--only filelength` / `--only complexity` / `--only suite` |
 | `macos.yml` | the deps step's provisioning, then the suite on macOS — GNU-vs-BSD divergence | the deps step; the suite: **none on Linux**, needs a Mac |
-| `quality-gate.yml` | repowise health ratchet (ADR-0032) | `npm run verify -- --only health`, and the push gate (advisory when the tool is absent) |
+| `quality-gate.yml` | the repowise health ratchet plus the touched-file floor, through the mirror's health step (ADR-0032, ADR-0056) | `npm run verify -- --only health`, and the push gate (advisory when the tool is absent) |
 | `workflow-lint.yml` | actionlint over this directory | `npm run verify -- --only workflows` |
 | `e2e-smoke.yml` | a live end-to-end launch | `npm run verify -- --only suite` covers its offline part |
 

@@ -88,7 +88,7 @@
       "stage": 1,
       "staged": 4,
       "stageextras": 1,
-      "stale": 1,
+      "stale": 2,
       "statsize": 0,
       "store": 2,
       "storebootstrap": 3,
@@ -364,7 +364,7 @@
         "loc_per_fn": 14
       },
       "stale": {
-        "loc_per_fn": 10
+        "loc_per_fn": 11
       },
       "statsize": {
         "loc_per_fn": 7
@@ -1257,6 +1257,10 @@
       [
         "stale",
         "pkparse"
+      ],
+      [
+        "stale",
+        "value"
       ],
       [
         "store",

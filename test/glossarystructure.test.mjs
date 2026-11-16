@@ -13,7 +13,6 @@ const ANCHOR = /^<a name="([^"]+)"><\/a>$/;
 const NINTH_SECTION = "Repo process and governance";
 
 const ci = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0);
-
 const slugify = (lead) => lead.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 const mapServiceNames = (() => {
@@ -176,6 +175,7 @@ const FROZEN_TERMS = [
   "tailscaled userspace networking",
   "template",
   "token scope class",
+  "touched-file floor (#682)",
   "triage role",
   "vault-style issuance",
   "vendored patch (#258, ADR-0036)",

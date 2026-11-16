@@ -1,12 +1,14 @@
 /**
- * Seam: the repowise health ratchet is one policy expressed in four files —
- * the CI workflow definition (inert: Actions is usage-blocked, see ADR-0033),
- * the pre-push hook (the executor, advisory about environment only),
- * package.json's `quality` script (the human's one-liner) and the local
- * mirror's health step (the AFK boundary's executor via `--only health`,
- * ADR-0042). This suite holds
- * them to the same flags and the same pinned version so they cannot drift
- * apart, and pins the properties the hook's skip path promises.
+ * Seam: the repowise health ratchet is one policy with one executor — the local
+ * mirror's health step (the AFK boundary routes through it via `--only health`,
+ * ADR-0042; since #682 it also carries the touched-file floor, ADR-0056). The
+ * threshold flags live in the mirror's step and in the pre-push hook, which runs
+ * the ratchet directly (advisory about environment only, advisory that the floor
+ * does not ride it); package.json's `quality` script is the human's one-liner and
+ * the CI workflow definition (inert: Actions is usage-blocked, see ADR-0033)
+ * delegates to the mirror instead of restating the argv. This suite holds them to
+ * the pinned version and the delegation shape so they cannot drift apart, and
+ * pins the properties the hook's skip path promises.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,13 +27,12 @@ const BOUNDARY = join(ROOT, "afk-run", "src", "afksync.mjs");
 const read = (path) => readFileSync(path, "utf8");
 const FLAGS = ["--fail-on worsened", "--fail-at high"];
 
-test("all three invocations carry the same threshold", () => {
+test("#682: the invocations carry the same threshold, and CI delegates to the mirror instead of restating it", () => {
   const workflow = read(WORKFLOW);
   const hook = read(HOOK);
   const script = JSON.parse(read(PACKAGE)).scripts.quality;
   assert.ok(script, "package.json must carry a `quality` script");
   for (const [where, text] of [
-    ["quality-gate.yml", workflow],
     [".githooks/pre-push", hook],
     ["package.json quality", script],
   ]) {
@@ -39,6 +40,10 @@ test("all three invocations carry the same threshold", () => {
       assert.ok(text.includes(flag.split(" ")[1]) && text.includes(flag.split(" ")[0]), `${where} must carry ${flag}`);
     }
   }
+  assert.ok(!/--fail-on/.test(workflow), "quality-gate.yml must not restate the threshold — the flags live in the mirror's health step, so CI and the local gate cannot drift");
+  assert.match(workflow, /bash \.github\/scripts\/verify-local\.sh --only health --strict/, "CI runs the mirror's health step strict — one executor for the ratchet and the touched-file floor");
+  assert.match(workflow, /VERIFY_BASE:\s*\$\{\{ steps\.range\.outputs\.base \}\}/, "CI hands the resolved range's base to the mirror");
+  assert.match(workflow, /VERIFY_HEAD: HEAD/, "and its head is the checked-out push");
 });
 
 test("the repowise version is pinned once in CI and once in the hook's install hint, and they agree", () => {
@@ -63,7 +68,7 @@ test("CI installs the pinned tool and gates pull requests and pushes", () => {
   assert.match(workflow, /^on:\n  pull_request:/m, "pull requests are the primary gate");
   assert.match(workflow, /python -m pip install[^\n]*"repowise==\$REPOWISE_VERSION"/, "the pinned install must be the only way repowise enters CI");
   assert.ok(workflow.includes("fetch-depth: 0"), "the base revision must be fetchable for the range comparison");
-  assert.ok(workflow.includes("--format github"), "CI must emit annotations, not just a table");
+  assert.match(workflow, /verify-local\.sh --only health --strict/, "CI's verdict is the mirror's verdict — the GitHub-annotation format was dropped with the delegation (#682), the findings land in the run log");
 });
 
 test("a skipped local gate is never silent, and a red one blocks", () => {

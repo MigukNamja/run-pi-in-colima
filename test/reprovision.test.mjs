@@ -136,50 +136,42 @@ test("pk_stale_env flags a removed provider's key present in .env — and never 
     const base = fixture(dir, "base.json", OLD_SET);
     const envf = fixture(dir, ".env", "GREENPT_API_KEY=sk_live_x\nGONE_API_KEY=sk_live_y\nGH_TOKEN=gh_tok\nISSUE_TRACKER_TOKEN=zzz\n");
     const before = readFileSync(envf);
-    const r = spawnSync(
-      "bash",
-      [
-        "-c",
-        'set -euo pipefail\n' +
-        'source "$LIB"\n' +
-        'pk_stale_env "$1" "GREENPT_API_KEY" "$2"\n' +
-        'printf "stale=%s\\n" "$(printf "%s" "$PK_STALE_KEYS" | tr "\\n" ",")"\n',
-        "x", envf, base,
-      ],
-      { encoding: "utf8", env: { ...process.env, LIB: OWNER } },
+    const { out } = runModule(
+      'pk_stale_env "$1" "GREENPT_API_KEY" "$2"\n' +
+      'printf "stale=%s\\n" "$(printf "%s" "$PK_STALE_KEYS" | tr "\\n" ",")"\n',
+      envf, base,
     );
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /stale=GONE_API_KEY,$/m);
+    assert.match(out, /stale=GONE_API_KEY,$/m);
     assert.ok(readFileSync(envf).equals(before), ".env must be byte-identical — reported and left, never written to");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("pk_stale_env: still-required keys are not stale; a missing key is the gate's business; unreadable inputs stay quiet", () => {
+test("pk_stale_env / pk_stale_store_report: still-required keys are not stale; unreadable and missing inputs stay quiet; the store is left byte-identical", () => {
   const dir = mkdtempSync(join(tmpdir(), "reprov-"));
   try {
     const base = fixture(dir, "base.json", OLD_SET);
     const envf = fixture(dir, ".env", "GREENPT_API_KEY=sk_live_x\n");
-    const missingBase = join(dir, "missing-base.json");
-    const missingEnv = join(dir, "missing.env");
-    const r = spawnSync(
-      "bash",
-      [
-        "-c",
-        'set -euo pipefail\n' +
-        'source "$LIB"\n' +
-        'pk_stale_env "$1" "GREENPT_API_KEY" "$2"; printf "kept=%s\\n" "$PK_STALE_KEYS"\n' +
-        'pk_stale_env "$1" "GREENPT_API_KEY" "$3"; printf "nobaseline=%s\\n" "$PK_STALE_KEYS"\n' +
-        'pk_stale_env "$4" "GREENPT_API_KEY" "$2"; printf "noenv=%s\\n" "$PK_STALE_KEYS"\n',
-        "x", envf, base, missingBase, missingEnv,
-      ],
-      { encoding: "utf8", env: { ...process.env, LIB: OWNER } },
+    const storef = fixture(dir, "provider-keys.env", "GREENPT_API_KEY=skv\nOLD_API_KEY=skv-old\n# a comment line is not a name\n\nnot a name either\n");
+    const missing = join(dir, "missing");
+    const beforeStore = readFileSync(storef);
+    const { out } = runModule(
+      'pk_stale_env "$1" "GREENPT_API_KEY" "$2"; printf "kept=%s\\n" "$PK_STALE_KEYS"\n' +
+      'pk_stale_env "$1" "GREENPT_API_KEY" "$3"; printf "nobaseline=%s\\n" "$PK_STALE_KEYS"\n' +
+      'pk_stale_env "$3" "GREENPT_API_KEY" "$2"; printf "noenv=%s\\n" "$PK_STALE_KEYS"\n' +
+      'stub() { printf "E:%s\\n" "$*"; }\n' +
+      'pk_stale_store_report "$4" "GREENPT_API_KEY" stub\n' +
+      'pk_stale_store_report "$3" "GREENPT_API_KEY" stub; printf "missing=%s\\n" "quiet"\n',
+      envf, base, missing, storef,
     );
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /kept=$/m, "a still-required key is not stale (the gate reports it if missing)");
-    assert.match(r.stdout, /nobaseline=$/m, "a missing baseline reports nothing — no previous count is invented");
-    assert.match(r.stdout, /noenv=$/m);
+    assert.match(out, /kept=$/m, "a still-required key is not stale (the gate reports it if missing)");
+    assert.match(out, /nobaseline=$/m, "a missing baseline reports nothing — no previous count is invented");
+    assert.match(out, /noenv=$/m);
+    assert.match(out, /E:OLD_API_KEY is in .*provider-keys\.env but no copied provider declares it — left as-is; remove the line if the provider is gone for good\.$/m, "a live key no copied provider declares is named (#683)");
+    assert.ok(!out.includes("GREENPT_API_KEY is in"), "a declared key is never reported");
+    assert.equal((out.match(/^E:/gm) ?? []).length, 1, "a missing store file stays silent");
+    assert.ok(readFileSync(storef).equals(beforeStore), "the store is byte-identical — reported and left, never written to");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -365,11 +357,14 @@ test("installer wiring: stale keys are warned and left; the env file is never wr
   const phase = readFileSync(KEYGATE, "utf8");
   assert.match(phase, /pk_stale_env "\$ENV_FILE" "\$PK_REQUIRED_LIST" "\$REPO\/.sandcastle\/models\.json"/);
   assert.match(phase, /is still in \$ENV_FILE but no copied provider declares it \(the previous models\.json required it\) \u2014 left as-is/);
+  assert.match(phase, /pk_stale_store_report "\$\(env_proxy_store_dir\)\/provider-keys\.env" "\$PK_REQUIRED_LIST" warn/, "#683: the store-side report resolves the store through env_proxy_store_dir — never a hardcoded home path");
   const block = phase.slice(phase.indexOf("pk_stale_env"), phase.indexOf("if env_proxy_store_live"));
   assert.ok(!/\$\{?ENV_FILE\}?\s*(>|>>)/.test(block), "the stale-report block must never write $ENV_FILE");
   const staleAt = phase.indexOf("pk_stale_env");
+  const storeAt = phase.indexOf("pk_stale_store_report");
   const gateAt = phase.indexOf("kg_proxy_gate_checks", phase.indexOf("if env_proxy_store_live"));
   assert.ok(staleAt > -1 && gateAt > staleAt, "the stale report must precede the store gate (#357: the store's provider-keys.env, not .env, is the key source)");
+  assert.ok(storeAt > staleAt && gateAt > storeAt, "#683: the store-side report sits after the .env report, still before the store gate");
 });
 test("installer wiring: phase_models_file reports via pk_report and honors its verdict", () => {
   const src = readFileSync(PHASE, "utf8");

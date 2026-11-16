@@ -68,6 +68,16 @@ paths = ['''^test/keygatephase\.test\.mjs$''']
 regexes = ['''KAPITSA_API_KEY=other''']
 condition = "AND"
 
+# The reprovision store-report fixture's dummy provider-keys.env line (#683):
+# the values are inert dummies — the test reads only the KEY names — but the
+# generic-api-key rule misreads the assignment shape on the added line. Same
+# scoping discipline as the keygatephase entry above.
+[[allowlists]]
+description = "reprovision store-report dummy store lines (#683)"
+paths = ['''^test/reprovision\.test\.mjs$''']
+regexes = ['''GREENPT_API_KEY=skv''', '''OLD_API_KEY=skv-old''']
+condition = "AND"
+
 [[allowlists]]
 description = "vendor manifest — 40-hex git blob shas, misread as API keys"
 paths = ['''^vito/front-end/vendor-manifest\.json$''']

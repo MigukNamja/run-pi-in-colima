@@ -5,7 +5,19 @@ import { resolve } from "node:path";
 import { readAllFiles } from "./lib/readall.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const TREES = ["test", "bin", ".github/scripts"];
+const TREES = [
+  "test",
+  "bin",
+  ".github/scripts",
+  "afk-run/test",
+  "herdr/test",
+  "tui-run/test",
+  "credential-proxy/test",
+  "vmguard/test",
+  "comment-gate/test",
+  "vito/orchestrator/test",
+  "vito/back-end/test",
+];
 const SELF = "test/portability.test.mjs";
 
 const ls = spawnSync("git", ["ls-files", "--", ...TREES], { cwd: ROOT, encoding: "utf8" });
@@ -145,6 +157,11 @@ const ALLOWANCES = [
     match: 'spawnSync("ps", ["axo", "args"]',
     why: "orphan-follower guard: same trade as test/afklive.test.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
   },
+  {
+    file: "afk-run/test/humanonlywitness.mjs",
+    match: 'stat -c "%u:%g %n" ${root}',
+    why: "container-side identity probe: the sh -c string runs through sandbox.exec inside the sandcastle container (AFK_ACCEPTANCE_IMAGE), where GNU stat exists by construction — never on the macOS host",
+  },
 ];
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -176,11 +193,21 @@ for (const rel of scanned) {
   findings.push(...scanSource(rel, text));
 }
 
-test("tracked test/, bin/ and .github/scripts/ never invoke host-specific binaries (#575)", () => {
+test("the tracked scan trees never invoke host-specific binaries (#575)", () => {
   assert.deepEqual(
     findings,
     [],
-    `host-specific invocations found. The divergence surfaces only on the platform lacking the binary — for this repo a macOS handoff hours later (#571 cost 27 red tests and four handoffs). Replace with the portable form, or pin a reasoned allowance entry in test/portability.test.mjs (content-pinned, staleness-checked — never a bypass). Prose (.md) never executes and is not judged; the guard's own source is likewise out — it carries the denylisted spellings as data (labels, remedies, the canonical corpus) and is judged by the non-vacuity test instead:\n${findings.join("\n")}`,
+    `host-specific invocations found. The divergence surfaces only on the platform lacking the binary — for this repo a macOS handoff hours later (#571 cost 27 red tests and four handoffs). Replace with the portable form, or pin a reasoned allowance entry in test/portability.test.mjs (content-pinned, staleness-checked — never a bypass). Scan set (${scanned.length} tracked files): ${TREES.join(", ")}. Prose (.md) never executes and is not judged; the guard's own source is likewise out — it carries the denylisted spellings as data (labels, remedies, the canonical corpus) and is judged by the non-vacuity test instead:\n${findings.join("\n")}`,
+  );
+});
+
+test("every tree in the guard's scan set contributes tracked files — a removed or renamed tree is visible, never silent", () => {
+  const byTree = TREES.map((t) => [t, scanned.filter((f) => f === t || f.startsWith(`${t}/`)).length]);
+  const empty = byTree.filter(([, n]) => n === 0).map(([t]) => t);
+  assert.deepEqual(
+    empty,
+    [],
+    `scan set shrank — no tracked files under: ${empty.join(", ")}. A tree in TREES was removed or renamed; re-point the guard at the live tree (never drop a tree silently — #684). Scanned ${scanned.length} files: ${byTree.map(([t, n]) => `${t}=${n}`).join(", ")}`,
   );
 });
 

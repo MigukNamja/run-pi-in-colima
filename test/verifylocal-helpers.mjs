@@ -20,11 +20,10 @@ const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).
 function run(args, opts = {}) {
   const env = { ...process.env, ...(opts.env || {}) };
   for (const key of opts.dropEnv || []) delete env[key];
-  const r = spawnSync(BASH, [opts.script || SCRIPT, ...args], {
-    encoding: "utf8",
-    cwd: opts.cwd || ROOT,
-    env,
-  });
+  return capture(spawnSync(BASH, [opts.script || SCRIPT, ...args], { encoding: "utf8", cwd: opts.cwd || ROOT, env }));
+}
+
+function capture(r) {
   return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "", out: `${r.stdout || ""}${r.stderr || ""}` };
 }
 
@@ -65,14 +64,14 @@ function withTempRepo(fn) {
 
 const PIN = "import { test } from 'node:test';\ntest('the fixture pin', () => {});\n";
 
-function withFakeRepowise(fn, status = 0) {
+function withFakeRepowise(fn, status = 0, fakeBody = "") {
   const dir = mkdtempSync(join(tmpdir(), "verifylocal-rw-"));
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
   const fake = join(bin, "repowise");
   writeFileSync(
     fake,
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit ${status}\n`,
+    `#!/usr/bin/env bash\n${fakeBody || `printf '%s\\n' "$@" >> "$FAKE_RW_LOG"\nexit ${status}`}\n`,
   );
   chmodSync(fake, 0o755);
   const g = (...args) => {

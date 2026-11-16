@@ -19,10 +19,64 @@ step_workflows() {
   "$a" -color=false
 }
 
+VERIFY_TOUCHED_CEILING=300
+
 step_health() {
   local rw
   rw="$(find_repowise)" || return 3
-  "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high
+  "$rw" health check "$BASE...$HEAD_REF" --fail-on worsened --fail-at high || return
+  health_floor "$rw"
+}
+
+gate_commit_tree() {
+  GIT_AUTHOR_NAME=gate GIT_AUTHOR_EMAIL=gate@invalid \
+  GIT_COMMITTER_NAME=gate GIT_COMMITTER_EMAIL=gate@invalid \
+  git commit-tree "$@"
+}
+
+health_touched_list() {
+  local f count=0
+  git diff --name-only -z "$BASE...$HEAD_REF" > "$1.raw" || return 1
+  : > "$1"
+  while IFS= read -r -d '' f; do
+    git rev-parse -q --verify "$HEAD_REF:$f" >/dev/null 2>&1 || continue
+    printf '%s\0' "$f" >> "$1"
+    count=$((count + 1))
+  done < "$1.raw"
+  printf '%s\n' "$count"
+}
+
+health_floor_commit() {
+  local idx="$1/index" tree empty commit f count="$3"
+  GIT_INDEX_FILE="$idx" git read-tree --empty || return 1
+  while IFS= read -r -d '' f; do
+    GIT_INDEX_FILE="$idx" git update-index --add --cacheinfo 100644 "$(git rev-parse "$HEAD_REF:$f")" "$f" || return 1
+  done < "$1/list"
+  tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || return 1
+  empty="$(gate_commit_tree "$(git hash-object -t tree /dev/null)" -m gate-empty)" || return 1
+  commit="$(gate_commit_tree "$tree" -p "$empty" -m touched-set)" || return 1
+  printf '   health floor: %s touched file(s) materialized at %s, judged as %s..%s\n' "$count" "$HEAD_REF" "$empty" "$commit"
+  "$2" health check "$empty..$commit" --fail-on introduced --fail-at medium
+}
+
+health_floor() {
+  local rw="$1" tmpd count rc
+  tmpd="$(mktemp -d)" || { printf 'verify-local: health floor cannot create its temp dir: mktemp -d failed\n' >&2; return 1; }
+  count="$(health_touched_list "$tmpd/list")" || { rm -rf "$tmpd"; return 1; }
+  if [ "$count" -gt "$VERIFY_TOUCHED_CEILING" ]; then
+    rm -rf "$tmpd"
+    printf 'verify-local: health touched-file floor refused — the touched set is %d files, over the %d-file ceiling; the floor refuses here rather than handing repowise a range it errors on\n' "$count" "$VERIFY_TOUCHED_CEILING" >&2
+    return 1
+  fi
+  if [ "$count" -eq 0 ]; then
+    rm -rf "$tmpd"
+    printf '   health floor: no touched file survives at %s — nothing for the floor to judge\n' "$HEAD_REF"
+    return 0
+  fi
+  health_floor_commit "$tmpd" "$rw" "$count"
+  rc=$?
+  rm -rf "$tmpd"
+  return "$rc"
 }
 
 step_ccn() {

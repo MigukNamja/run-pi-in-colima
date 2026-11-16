@@ -6,7 +6,8 @@
  * -helpers (the run/withTempRepo/fake-tool fixtures), -orchestration (the orchestrator's
  * green/red/skip/strict semantics), -steps (one contract per step), -deps + -depsguards
  * (the requires provisioning), -suite (the change-scoped suite cell), -health +
- * -healthbin (the repowise boundary), -suitehost (the bash gate and the egress-deny line).
+ * -healthbin (the repowise boundary), -healthfloor (the touched-file floor, #682),
+ * -suitehost (the bash gate and the egress-deny line).
  */
 
 import { test } from "node:test";

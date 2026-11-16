@@ -38,3 +38,16 @@ pk_stale_env() {
   done
   return 0
 }
+
+pk_stale_store_report() {
+  local storef="$1" req="$2" emit="$3" name
+  [[ -f "$storef" ]] || return 0
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    case " $req " in
+      *" $name "*) ;;
+      *) "$emit" "$name is in $storef but no copied provider declares it — left as-is; remove the line if the provider is gone for good." ;;
+    esac
+  done < <(env_declared_names "$storef")
+  return 0
+}

@@ -122,3 +122,25 @@ test("#337/#357: the scope advisory follows custody — the account-wide warn re
     assert.ok(!r.stderr.includes("ACCOUNT-WIDE"), "the account-wide advisory never fires without custody to read");
   }, { store: null, env: `GREENPT_API_KEY=skv\nGH_TOKEN=\n` });
 });
+
+test("#683: the store's stale keys are reported and left — a live key no copied provider declares is named, the store stays byte-identical", () => {
+  withProxyFixture(({ repo, home }) => {
+    const storef = join(home, ".sandcastle-secrets", "provider-keys.env");
+    const before = readFileSync(storef);
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `the store-side report must not refuse: ${r.stderr}`);
+    assert.match(r.stderr, /WARNING: OLD_API_KEY is in .*provider-keys\.env but no copied provider declares it — left as-is; remove the line if the provider is gone for good\./);
+    assert.ok(!r.stderr.includes("GREENPT_API_KEY is in"), "a declared key is never reported");
+    assert.ok(readFileSync(storef).equals(before), "the store is byte-identical — reported and left, never written to");
+  }, { store: { "GREENPT_API_KEY": "sk-store-e2e", "OLD_API_KEY": "sk-old-live" } });
+  withProxyFixture(({ repo, home }) => {
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `a declared-only store stays green: ${r.stderr}`);
+    assert.ok(!`${r.stdout}${r.stderr}`.includes("no copied provider declares it"), "a store holding only declared keys stays silent");
+  });
+  withProxyFixture(({ repo, home }) => {
+    const r = runKeyGatePhase(repo, home);
+    assert.equal(r.status, 0, `a store-absent host stays green: ${r.stderr}`);
+    assert.ok(!`${r.stdout}${r.stderr}`.includes("no copied provider declares it"), "a missing store file stays silent");
+  }, { store: null });
+});

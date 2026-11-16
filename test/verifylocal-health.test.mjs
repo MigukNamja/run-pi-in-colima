@@ -2,7 +2,8 @@
  * Seam: test/verifylocal-health.test.mjs — the health step's repowise boundary: VERIFY_HEAD
  * selects the rev the step judges over the merge-base, a red verdict refuses the run, a
  * missing repowise skips loudly on any host, and a set-but-missing REPOWISE_BIN is
- * authoritative (#525, #536).
+ * authoritative (#525, #536). Since #682 the step is two invocations: the ratchet
+ * (worsened at high) first, then the touched-file floor (introduced at medium).
  */
 
 import { test } from "node:test";
@@ -12,20 +13,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run, withTempRepo, withFakeRepowise, minimalPathDir } from "./verifylocal-helpers.mjs";
 
-test("#525: VERIFY_HEAD selects the head rev the health step judges — the AFK boundary pins the staging branch over the merge-base", () => {
+test("#525, #682: VERIFY_HEAD selects the head rev the health step judges — the AFK boundary pins the staging branch over the merge-base", () => {
   withFakeRepowise((dir, args, runHealth) => {
     const r = runHealth({ VERIFY_HEAD: "feature" });
     assert.equal(r.status, 0, `a green fake repowise must pass the health step, got:\n${r.out}`);
     assert.match(r.stdout, /PASS health/);
-    assert.deepEqual(args(), ["health", "check", "main...feature", "--fail-on", "worsened", "--fail-at", "high"]);
+    const argv = args();
+    assert.equal(argv.length, 14, `one step, two invocations in order — ratchet first, floor second (#682), got:\n${argv.join(" ")}`);
+    assert.deepEqual(argv.slice(0, 7), ["health", "check", "main...feature", "--fail-on", "worsened", "--fail-at", "high"]);
+    assert.match(argv.slice(7).join(" "), /^health check [0-9a-f]{40}\.\.[0-9a-f]{40} --fail-on introduced --fail-at medium$/, "the floor judges the materialized touched set as a commit range over an empty commit");
   });
 });
 
-test("#525: without VERIFY_HEAD the health step judges the working HEAD — the workflow and pre-existing behavior are unchanged", () => {
+test("#525, #682: without VERIFY_HEAD the health step judges the working HEAD — the workflow and pre-existing behavior are unchanged", () => {
   withFakeRepowise((dir, args, runHealth) => {
     const r = runHealth();
     assert.equal(r.status, 0, `got:\n${r.out}`);
-    assert.deepEqual(args(), ["health", "check", "main...HEAD", "--fail-on", "worsened", "--fail-at", "high"]);
+    const argv = args();
+    assert.equal(argv.length, 14, `got:\n${argv.join(" ")}`);
+    assert.deepEqual(argv.slice(0, 7), ["health", "check", "main...HEAD", "--fail-on", "worsened", "--fail-at", "high"]);
+    assert.match(argv.slice(7).join(" "), /^health check [0-9a-f]{40}\.\.[0-9a-f]{40} --fail-on introduced --fail-at medium$/);
   });
 });
 
