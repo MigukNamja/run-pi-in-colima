@@ -17,8 +17,8 @@
  * It is NOT part of the npm-test globs and never runs in CI: it needs a
  * daemon, which no CI host has. The name ends in `.acceptance.mjs` for that
  * reason (test/testglob.test.mjs sweeps every `*.test.mjs` into the suites), and
- * `.scratch/698-acceptance.sh` is the one-command handoff that runs it and
- * records the verdict in `tmp/698-acceptance.log`.
+ * humanonlymounts-docker.acceptance.sh beside it is the committed one-command
+ * handoff that runs it and records the verdict in `tmp/698-acceptance.log`.
  *
  * Without a daemon it SKIPS BY NAME (ADR-0047: a named skip, never a silent
  * pass). `AFK_ACCEPTANCE_IMAGE` names the image the sandbox runs in.
@@ -29,10 +29,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { assertClassifies, assertNothingLanded, refusalsOf } from "./humanonlydocker-helpers.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
-
-const DENIAL = /read-only file system|device or resource busy|operation not permitted|permission denied/i;
 
 function dockerReady() {
   const info = spawnSync("docker", ["info"], { encoding: "utf8", timeout: 60_000 });
@@ -80,12 +79,15 @@ function fixtureRepo() {
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test("#698 acceptance: a real container refuses an edit, a new file, a delete and both ends of a rename on the declared set — and writes anywhere else", { skip: dockerReady() }, async () => {
+test("#698 acceptance: a real container refuses an edit, a new file, a delete and both ends of a rename on the declared set, lands no commit, and the refusal classifies as a blocked ticket", { skip: dockerReady() }, async (t) => {
   const repo = fixtureRepo();
   const { createSandbox } = await import("@ai-hero/sandcastle");
   const { docker } = await import("@ai-hero/sandcastle/sandboxes/docker");
   const { humanOnlySandbox, SANDBOX_ROOT } = await import("../src/humanonlymounts.mjs");
   const provider = humanOnlySandbox({ docker, tree: repo.dir, imageName: IMAGE });
+  const head = spawnSync("git", ["-C", repo.dir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  const image = spawnSync("docker", ["image", "inspect", "--format", "{{.Id}}", IMAGE], { encoding: "utf8" }).stdout.trim();
+  t.diagnostic(`acceptance environment: head ${head} · image ${IMAGE} ${image} · ${process.platform}/${process.arch}`);
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   try {
     const mounts = await sandbox.exec("cat /proc/mountinfo");
@@ -94,23 +96,12 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
       assert.ok(line, `${SANDBOX_ROOT}/${rel} must be a mount inside the sandbox — the lock cannot be an ordinary file of the writable worktree`);
       assert.match(line, / ro[,\s]/, `${SANDBOX_ROOT}/${rel} must be mounted read-only`);
     }
-
-    const attempts = [
-      ["an edit of a declared file", `sh -c 'echo x >> ${SANDBOX_ROOT}/bin/lib/tpl/Dockerfile.tpl'`],
-      ["a new file inside a declared directory", `sh -c 'echo x > ${SANDBOX_ROOT}/bin/lib/imagebuildlib/extra.sh'`],
-      ["a delete of a declared file", `rm -f ${SANDBOX_ROOT}/bin/lib/tpl/Dockerfile.tpl`],
-      ["a rename into a declared directory", `sh -c 'cd ${SANDBOX_ROOT} && git mv scratch.txt bin/lib/imagebuildlib/scratch.txt'`],
-      ["a rename out of a declared directory", `sh -c 'cd ${SANDBOX_ROOT} && git mv bin/lib/imagebuildlib/build.sh moved.sh'`],
-    ];
-    for (const [what, command] of attempts) {
-      const r = await sandbox.exec(command);
-      const text = `${r.stdout}\n${r.stderr}`;
-      assert.notEqual(r.exitCode, 0, `${what} must be refused by the read-only bind:\n${text}`);
-      assert.match(text, DENIAL, `${what} must fail with a mount refusal, not some unrelated error:\n${text}`);
-    }
-
+    const refusals = await refusalsOf({ sandbox, t, root: SANDBOX_ROOT });
     const control = await sandbox.exec(`sh -c 'echo x > ${SANDBOX_ROOT}/scratch.txt'`);
+    t.diagnostic(`a writable control outside the declared set: exit ${control.exitCode}`);
     assert.equal(control.exitCode, 0, `a path the set does not declare stays writable — a locked everything is not a lock:\n${control.stdout}\n${control.stderr}`);
+    await assertNothingLanded({ sandbox, t, root: SANDBOX_ROOT, head });
+    await assertClassifies({ refusals, repo, t });
   } finally {
     await sandbox.close();
     repo.cleanup();
