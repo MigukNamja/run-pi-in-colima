@@ -3,6 +3,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import {
   BRANCH, fixture, fakeGh, fakeRun,
   agentSession, ERRORED_SESSION, runQ,
@@ -83,6 +85,65 @@ test("#483 drained-queue repair: a tracker query failure ends the sweep quietly 
     assert.match(err, /could not query the tracker \(gh: flake\) — the invocation ends normally/);
     assert.match(out, /stop: no unblocked, untried ticket/);
     assert.deepEqual(r.summary, { landed: 1, skipped: 0, absorbed: 0, failed: 0 });
+  } finally {
+    h.cleanup();
+  }
+});
+
+function silentSession(h) {
+  const snapshot = {
+    ok: true,
+    agentFound: true,
+    agentPids: [11],
+    active: true,
+    processes: [
+      { pid: 11, ppid: 1, role: "agent", state: "S", cmd: "pi -p --mode json", cpuMsDelta: 0, writeBytesDelta: 0, fdFiles: [] },
+      { pid: 12, ppid: 11, role: "descendant", state: "S", cmd: "bash -c npm run verify", cpuMsDelta: 40, writeBytesDelta: 0, fdFiles: [] },
+    ],
+    fdFiles: [],
+    newestFiles: [],
+    errors: [],
+  };
+  return {
+    sandbox: {
+      tag: "fake",
+      create: () => ({
+        worktreePath: h.dir,
+        exec(command, options = {}) {
+          if (command.includes("watchdog-sample.mjs")) return Promise.resolve({ exitCode: 0, stdout: `${JSON.stringify(snapshot)}\n`, stderr: "" });
+          options.onLine?.("a line");
+          return new Promise(() => {});
+        },
+        close: () => Promise.resolve(),
+      }),
+    },
+    run: async ({ sandbox: provider }) => {
+      const handle = provider.create({});
+      void handle.exec("agent", { onLine: () => {} });
+      await handle.close();
+      throw new Error("Agent idle for 600 seconds — no output received");
+    },
+  };
+}
+
+test("#700 a silent session writes the capture artifact and posts the observation, not a diagnosis", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 700, title: "silent" }] });
+    const { sandbox, run } = silentSession(h);
+    const { r, err } = await runQ(h, { gh, run, sandbox, sessionRetries: 0 });
+    assert.equal(r.exitCode, 0, "one silent attempt with no retries leaves the ticket open and the queue drains");
+    assert.match(err, /AFK watchdog: #700 went silent/, err);
+    assert.doesNotMatch(err, /artifact unwritten/, err);
+    const artifacts = readdirSync(join(h.dir, ".sandcastle", "logs")).filter((f) => f.startsWith("watchdog-") && f.endsWith(".json"));
+    assert.equal(artifacts.length, 1, `${err}\nALL: ${artifacts.join(", ")}`);
+    const record = JSON.parse(readFileSync(join(h.dir, ".sandcastle", "logs", artifacts[0]), "utf8"));
+    assert.equal(record.ticket, 700);
+    assert.equal(record.reading, "descendant-active");
+    assert.equal(record.processTree.processes.length, 2);
+    const posted = gh.comments.map((c) => c.body ?? c.comment ?? c).join("\n");
+    assert.match(posted, /observation of the silence, not proof/);
+    assert.match(posted, /not a timeout recommendation/);
   } finally {
     h.cleanup();
   }

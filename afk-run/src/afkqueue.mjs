@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "./sessionrecord.mjs";
+import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
@@ -344,7 +345,7 @@ function mergeBlockedRepairStep(kind) {
   );
 }
 
-function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, repairFailures, update }) {
+function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, watchdog, repairFailures, update }) {
   const tail = String(detail ?? "").trim();
   return [
     `<!-- ${MERGE_BLOCKED_TAG} tip=${tip} -->`,
@@ -354,6 +355,7 @@ function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, repairFail
     update ? `- stranded at: ${new Date().toISOString()}` : null,
     `- classified reason: ${kind} — labeled ${mergeBlockedLabel(kind)} (${kind === "preflight" ? "environmental: the shared preflight refused — its named repair is the real blocker" : "see the reason below"})`,
     rejected ? `- trigger: ${String(rejected).trim()}` : null,
+    watchdogBlockedLine(watchdog),
     `- ticket refs (from the \`#<n>:\` commit subjects): ${refs.length ? refs.map((n) => `#${n}`).join(", ") : "none attributed"}`,
     `- repair attempts failed: ${repairFailures}`,
     "",
@@ -392,26 +394,26 @@ const REPAIR_RUNBOOK = [
   "Never: reset/stash the host tree, `--no-verify`, force-push, rewriting main's landed history.",
 ].join("\n");
 
-async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, repairFailures }) {
+async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures }) {
   const prevFailures = mergeBlockedFailures(bug.body);
   const failures = prevFailures + repairFailures;
   const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
   await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
   if (!haveTip || failures !== prevFailures) {
-    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, repairFailures: failures, update: true });
+    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures: failures, update: true });
     await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
   }
   return { status: "updated", number: bug.number };
 }
 
-async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, repairFailures, errOut }) {
-  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
+async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut }) {
+  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures, update: true }), "--label", mergeBlockedLabel(kind)]);
   const number = Number(String(raw).match(/issues\/(\d+)/)?.[1]);
   errOut.write(`AFK queue: stranded commits on ${STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
   return { status: "filed", number: Number.isFinite(number) ? number : null };
 }
 
-async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, repairFailures, errOut }) {
+async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, watchdog = null, repairFailures, errOut }) {
   const st = stagingAhead(root);
   if (!st.exists || st.count === 0) return null;
   const commits = revListWithSubjects(root, "HEAD", STAGING_BRANCH);
@@ -425,8 +427,8 @@ async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, r
   }
   const bug = bugForStrand(bugs, st.tip, root);
   try {
-    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, repairFailures });
-    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, repairFailures, errOut });
+    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures });
+    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut });
   } catch (e) {
     errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
     return { status: "blocked", number: bug?.number ?? null };
@@ -611,12 +613,10 @@ function boundedText(raw, max) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-const WATCHDOG_KILL = /idle for \d+ seconds|no output received/i;
-
 function previousAttemptLines(note) {
   if (!note) return [];
   const call = note.tool ? `The last call it started was \`${note.tool.name}(${note.tool.args})\`.` : "";
-  const named = WATCHDOG_KILL.test(note.message)
+  const named = isWatchdogKill(note.message)
     ? `That rejection is the runner's silence watchdog — 600 s with no line from the session's stream — not a failure of the work the attempt had done. ${call}`
     : call;
   return [
@@ -1055,6 +1055,7 @@ function loopState(startedAt) {
     retryAction: null,
     retryAttempts: 0,
     lastRejection: null,
+    lastWatchdog: null,
     resyncPending: false,
     consecutiveFailures: 0,
     consecutiveRefusals: 0,
@@ -1241,6 +1242,7 @@ function progressReset(state) {
   state.retryAction = null;
   state.retryAttempts = 0;
   state.lastRejection = null;
+  state.lastWatchdog = null;
 }
 
 function recordRejection({ state, action, detail, sessionRetries, tool }) {
@@ -1275,11 +1277,11 @@ function refusalStop(state) {
   return null;
 }
 
-async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip }) {
-  state.lastRefusal = { kind: "unknown", detail };
+async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null }) {
+  state.lastRefusal = { kind: "unknown", detail, watchdog };
   const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
-    const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail };
+    const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
     state.lastRefusal = refusal;
     if (mode !== "ticket") state.repairFailures++;
     const blame = refusalBlame({ root: syncArgs.repoRoot, startTip, refusal });
@@ -1322,8 +1324,9 @@ async function failedSessionOutcome({
   sessionRetries,
   retryBackoffMs,
   sleep,
+  watchdog = null,
 }) {
-  const landed = await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip });
+  const landed = await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog });
   if (landed.next !== "unlanded") return landed;
   state.consecutiveFailures++;
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
@@ -1358,10 +1361,11 @@ async function blockedSkip({ ticket, denial, postNote, state, summary, errOut })
   return { next: "continue" };
 }
 
-async function rejectedOutcome({ rejected, blocked, errOut }) {
+async function rejectedOutcome({ rejected, blocked, watchdog, errOut }) {
   if (blocked) return blockedSkip(blocked);
   const why = rejected?.message ?? rejected;
   errOut.write(`AFK run rejected: ${why}\n`);
+  if (watchdog) await postWatchdogNote(watchdog.postNote, errOut);
   return { next: "failed", stopReason: "run rejected", detail: `run rejected: ${why}` };
 }
 
@@ -1377,9 +1381,9 @@ async function noCommits({ blocked, mode, state, summary, errOut }) {
   return { next: "continue" };
 }
 
-async function guardRun({ rejected, runResult, mode, ticket, denial, postNote, agent, root, state, summary, errOut }) {
+async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, postNote, agent, root, state, summary, errOut }) {
   const blocked = denial && mode === "ticket" ? { ticket, denial, postNote, state, summary, errOut } : null;
-  if (rejected) return rejectedOutcome({ rejected, blocked, errOut });
+  if (rejected) return rejectedOutcome({ rejected, blocked, watchdog: watchdog ? { ...watchdog, postNote } : null, errOut });
   if (postNote) await postNote();
   const turnError = await finalTurnError(agent, root, runResult);
   if (turnError) {
@@ -1654,6 +1658,7 @@ function nightReport({ night, stopReason, summary, strandCount, refusalKind, now
     "",
     ...reportLandingRows(night.landings),
     "",
+    ...watchdogReportSection(night),
     "## Differential — host@host-macos vs container@container-linux, per step",
     "",
     ...reportDifferential(night.probeRecord),
@@ -1685,6 +1690,7 @@ async function strandedBugPiece({ gh, root, state, errOut, count }) {
     kind: state.lastRefusal?.kind ?? "unknown",
     detail: state.lastRefusal?.detail ?? "(no refusal captured this invocation — the strand predates it)",
     rejected: state.lastRefusal?.rejected ?? null,
+    watchdog: state.lastRefusal?.watchdog ?? state.lastWatchdog,
     repairFailures: state.repairFailures,
     errOut,
   }).catch((e) => {
@@ -1744,12 +1750,15 @@ function sessionLogPath(root) {
 async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks, root = null, onToolCall = null }) {
   let runResult = null;
   let rejected = null;
+  const watch = streamWatch();
+  const provider = watchdogSandbox({ provider: sandbox, watch });
   const logging =
     root && onToolCall
       ? {
           type: "file",
           path: sessionLogPath(root),
           onAgentStreamEvent: (event) => {
+            watch.event(event);
             if (event?.type === "toolCall") onToolCall(event);
           },
         }
@@ -1757,7 +1766,7 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   try {
     runResult = await run({
       agent,
-      sandbox,
+      sandbox: provider,
       maxIterations,
       branchStrategy: { type: "branch", branch: STAGING_BRANCH },
       env,
@@ -1768,10 +1777,10 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   } catch (err) {
     rejected = err;
   }
-  return { runResult, rejected };
+  return { runResult, rejected, watch };
 }
 
-async function runAction({ action, state, summary, turn }) {
+async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
   if (action.mode === "resync") {
     const sync = await boundaryAfterSession(syncArgs);
@@ -1790,7 +1799,7 @@ async function runAction({ action, state, summary, turn }) {
   const lastCall = { name: null, args: null };
   const attempts = [];
   const startTip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
-  const { runResult, rejected } = await runSession({
+  const { runResult, rejected, watch } = await runSession({
     run: turn.run,
     agent: turn.agent,
     sandbox: turn.sandbox,
@@ -1803,6 +1812,7 @@ async function runAction({ action, state, summary, turn }) {
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
   const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;
+  const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const guard = await guardRun({
     rejected,
@@ -1810,6 +1820,7 @@ async function runAction({ action, state, summary, turn }) {
     mode: action.mode,
     ticket,
     denial,
+    watchdog,
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
     agent: turn.agent,
     root,
@@ -1828,6 +1839,7 @@ async function runAction({ action, state, summary, turn }) {
       stopReason: guard.stopReason,
       detail: guard.detail,
       startTip,
+      watchdog,
       sessionRetries: turn.sessionRetries,
       retryBackoffMs: turn.retryBackoffMs,
       sleep: turn.sleep,
@@ -3372,6 +3384,7 @@ function nightState({ startedAt, minutesValue }) {
     candidate: null,
     candidateRecord: null,
     sessions: { ticket: 0, absorb: 0, repair: 0 },
+    watchdogs: [],
     p2Stop: null,
     landings: [],
   };
@@ -3454,7 +3467,7 @@ async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night
     }
     clearOutboxFor(action, outboxDir);
     clearSetupStatus(outboxDir);
-    const outcome = await runAction({ action, state, summary, turn });
+    const outcome = await runAction({ action, state, summary, turn, floor, now });
     if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
   }
 }

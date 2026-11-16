@@ -32,13 +32,14 @@ async function runQ(h, opts = {}) {
   if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
     opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
   }
-  const { gh, ghBin, run, agent, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = opts;
+  const { gh, ghBin, run, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = opts;
   const restoreEnv = queueEnvScope(env, minutesEnv);
   try {
     const r = await runQueue({
       repoRoot: h.dir,
       run,
       agent: agent ?? agentSession(HEALTHY_SESSION),
+      sandbox,
       gh,
       ghBin,
       maxTickets,
