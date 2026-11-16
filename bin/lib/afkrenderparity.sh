@@ -112,7 +112,7 @@ afkrender_matches() {
 }
 
 afkrender_is_own_render() {
-  local root tmp models="${AFKRENDER_MODELS_SRC:-$HOME/.pi/agent/models.json}" rc=1
+  local root tmp models="$HOME/.pi/agent/models.json" rc=1
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   afkrender_ready "$root" "$models" || return 1
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/afkrender.XXXXXX")" || return 1

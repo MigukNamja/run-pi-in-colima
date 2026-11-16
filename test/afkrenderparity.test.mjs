@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -35,8 +35,12 @@ function restore() {
   assert.equal(r.stdout.trim(), "", r.stderr);
 }
 
-function recognise(models = modelsFour) {
-  return sh(repo, `source ${JSON.stringify(LIB)}; afkrender_is_own_render`, { AFKRENDER_MODELS_SRC: models });
+function home(name, text) { mkdirSync(join(dir, name, ".pi", "agent"), { recursive: true });
+  writeFileSync(join(dir, name, ".pi", "agent", "models.json"), text); return join(dir, name);
+}
+
+function recognise(homeDir = modelsFour) {
+  return sh(repo, `source ${JSON.stringify(LIB)}; afkrender_is_own_render`, { HOME: homeDir });
 }
 
 before(() => {
@@ -48,12 +52,10 @@ before(() => {
   assert.equal(init.status, 0, init.stderr);
   symlinkSync(join(ROOT, "node_modules"), join(repo, "node_modules"));
   const three = JSON.parse(readFileSync(join(ROOT, "test", "fixtures", "models.json"), "utf8"));
-  modelsThree = join(dir, "three.json");
-  writeFileSync(modelsThree, JSON.stringify(three));
+  modelsThree = home("three", JSON.stringify(three));
   const four = structuredClone(three);
   four.providers.anthropic = { ...four.providers.greenpt, apiKey: "${ANTHROPIC_API_KEY}" };
-  modelsFour = join(dir, "four.json");
-  writeFileSync(modelsFour, JSON.stringify(four));
+  modelsFour = home("four", JSON.stringify(four));
 });
 
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -112,10 +114,8 @@ test("#711: an extra dirty tracked file refuses", () => {
 test("#711: a missing or unparsable provider source refuses", () => {
   dirty();
   try {
-    assert.notEqual(recognise(join(dir, "absent.json")).status, 0);
-    const bad = join(dir, "bad.json");
-    writeFileSync(bad, "{ not json");
-    assert.notEqual(recognise(bad).status, 0);
+    assert.notEqual(recognise(join(dir, "absent")).status, 0);
+    assert.notEqual(recognise(home("bad", "{ not json")).status, 0);
   } finally {
     restore();
   }
@@ -124,11 +124,11 @@ test("#711: a missing or unparsable provider source refuses", () => {
 test("#711: the preflight passes on the recognised render and still refuses other dirt", () => {
   dirty();
   try {
-    const ok = sh(repo, `source ${JSON.stringify(SYNC)}; die() { printf '%s\\n' "$*" >&2; exit 1; }; afksync_preflight`, { AFKRENDER_MODELS_SRC: modelsFour });
+    const ok = sh(repo, `source ${JSON.stringify(SYNC)}; die() { printf '%s\\n' "$*" >&2; exit 1; }; afksync_preflight`, { HOME: modelsFour });
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stderr, /provider-set render/);
     writeFileSync(join(repo, "package-lock.json"), " ");
-    const refused = sh(repo, `source ${JSON.stringify(SYNC)}; die() { printf '%s\\n' "$*" >&2; exit 1; }; afksync_preflight`, { AFKRENDER_MODELS_SRC: modelsFour });
+    const refused = sh(repo, `source ${JSON.stringify(SYNC)}; die() { printf '%s\\n' "$*" >&2; exit 1; }; afksync_preflight`, { HOME: modelsFour });
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /uncommitted changes/);
   } finally {
