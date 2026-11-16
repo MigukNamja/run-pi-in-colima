@@ -70,7 +70,7 @@ export function classifyHookFailure(
 			kind: "banned-comments",
 			lead: "gitleaks gate: commit blocked — the comment gate found banned comment syntax on lines this commit adds.",
 			headline,
-			fix: "Fix: strip the banned comment(s) — rationale belongs in the commit message, GLOSSARY.md, or docs/adr/. A kept-form comment is restored only via the gate's pinned allowlist (comment-gate/src/nocomments.mjs); never bypass the gate.",
+			fix: "Fix: strip the banned comment(s) — rationale belongs in the commit message, or GLOSSARY.md if it is vocabulary. A kept-form comment is restored only via the gate's pinned allowlist (comment-gate/src/nocomments.mjs); never bypass the gate.",
 		};
 	}
 	if (/leaks found: [1-9]\d*/.test(raw) || /(^|\n)\s*(Finding|RuleID|Fingerprint):/.test(raw)) {

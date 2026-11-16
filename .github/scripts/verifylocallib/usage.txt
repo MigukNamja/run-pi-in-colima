@@ -13,6 +13,8 @@ steps:
               whose body carries no assertion — direct, through a same-file
               helper that asserts, a vetted helper or an allowlist entry — is
               refused (#648)
+  docscope    test.yml             — every tracked .md is in .github/scripts/doc-scope.json and
+              the ADR-NNNN citation count stays at or under its shrink-only ceiling (#688)
   workflows   workflow-lint.yml    — actionlint over .github/workflows
   health      quality-gate.yml     — repowise ratchet, origin/main...HEAD, then the
               touched-file floor (ADR-0056): every file the range touches must

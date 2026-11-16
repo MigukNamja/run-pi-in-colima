@@ -59,7 +59,7 @@ const STUB_SUITE = [
   "printf '# fail 0\\n'",
   "",
 ].join("\n");
-const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "assertions-vetted.json", "assertions-allowlist.json"];
+const DOMAIN_SCRIPTS = ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"];
 const FIXTURE_MANIFEST = {
   version: 1,
   globalTriggers: ["domains.json", "package.json", ".githooks/", ".github/"],
@@ -117,7 +117,7 @@ function withRepo(fn, opts = {}) {
     chmodSync(join(dir, ".githooks", "pre-push"), 0o755);
     mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
     cpSync(VERIFY, join(dir, ".github", "scripts", "verify-local.sh"));
-    for (const script of DOMAIN_SCRIPTS) cpSync(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script));
+    for (const script of DOMAIN_SCRIPTS) cpSync(join(ROOT, ".github", "scripts", script), join(dir, ".github", "scripts", script)); writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
     cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
     cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
     cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });
@@ -232,7 +232,7 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions ccn filelength complexity suite/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions docscope ccn filelength complexity suite/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS assertions/);
@@ -266,7 +266,7 @@ test("#644: a failing domain in a scoped run blocks the push and names the domai
     assert.match(r.out, /pre-push: suite scoped — the planner scoped the suite to the touched domains/);
     assert.match(r.out, /FAIL app — bash \.github\/scripts\/suite-stub\.sh app src exited 1/, "the refusing domain is named");
     assert.match(r.out, /log {2}\S+/, "the TAP log path is named");
-    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only ccn --only filelength --only complexity --only suite/, "the re-run command is the one the hook ran");
+    assert.match(r.out, /npm run verify -- --strict --only comments --only secrets --only assertions --only docscope --only ccn --only filelength --only complexity --only suite/, "the re-run command is the one the hook ran");
     assert.match(r.out, /A suite failure is a refusal, full stop/, "the refusal separates a red test from a planning escalation");
     assert.doesNotMatch(r.out, /--no-verify/, "no bypass is suggested");
   });
@@ -382,10 +382,10 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the seven-step push command", () => {
+test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the eight-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "ccn", "filelength", "complexity", "suite"], "the hook's step list is the seven-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "ccn", "filelength", "complexity", "suite"], "the hook's step list is the eight-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
@@ -422,7 +422,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions ccn filelength complexity suite refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope ccn filelength complexity suite refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });

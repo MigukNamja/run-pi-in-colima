@@ -76,7 +76,7 @@ function reportFindings(entries, jsonOut) {
 
 function findingsExit(findings) {
   process.stderr.write(`nocomments: ${findings.length} comment(s) on checked lines across ${new Set(findings.map((f) => f.file)).size} file(s)\n`);
-  process.stderr.write("nocomments: move the text into the commit message, GLOSSARY.md, or docs/adr/ and re-stage\n");
+  process.stderr.write("nocomments: move the text into the commit message, or GLOSSARY.md if it is vocabulary, and re-stage\n");
   return EXIT_FINDINGS;
 }
 

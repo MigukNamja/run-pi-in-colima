@@ -5,7 +5,7 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEPS=(deps comments secrets assertions workflows health ccn filelength reachability complexity suite)
+STEPS=(deps comments secrets assertions docscope workflows health ccn filelength reachability complexity suite)
 ONLY=()
 LIST=0
 STRICT=0
@@ -82,6 +82,7 @@ dispatch() {
     comments) step_comments ;;
     secrets) step_secrets ;;
     assertions) step_assertions ;;
+    docscope) step_docscope ;;
     workflows) step_workflows ;;
     *) dispatch_shape "$1" ;;
   esac

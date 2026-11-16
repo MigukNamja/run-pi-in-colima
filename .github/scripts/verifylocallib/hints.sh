@@ -6,6 +6,13 @@ deps_hint() {
   fi
 }
 
+hint_extra() {
+  case "$1" in
+    docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
+    *) printf '%s\n' "the step's tool is missing" ;;
+  esac
+}
+
 hint_for() {
   case "$1" in
     deps) deps_hint ;;
@@ -16,6 +23,6 @@ hint_for() {
     ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
     filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;
     suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;
-    *) printf '%s\n' "the step's tool is missing" ;;
+    *) hint_extra "$1" ;;
   esac
 }

@@ -1,6 +1,6 @@
 /**
  * Seam: .github/scripts/human-only-paths.json + .github/scripts/humanonlygate.mjs —
- * the human-only image path set (ADR-0058, #651) pinned to the live tree in both
+ * the human-only image path set (#651) pinned to the live tree in both
  * directions. The set declares the paths a session may not author (the image
  * definitions and their templates, the build machinery and smoke batteries, the
  * two image pins) with the reason per path; the pin fails when a declared path
@@ -25,7 +25,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const SET = join(ROOT, ".github", "scripts", "human-only-paths.json");
 const GATE = join(ROOT, ".github", "scripts", "humanonlygate.mjs");
 const HOOK = join(ROOT, ".githooks", "pre-commit");
-const RULING = "docs/adr/0058-the-image-is-human-authored.md";
+const RULING = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
 
 function tracked(paths) {
   const r = spawnSync("git", ["ls-files", "--", ...paths], { cwd: ROOT, encoding: "utf8" });
@@ -105,7 +105,7 @@ test("the set names the build machinery, the launcher's image-ensure path, and t
   const set = JSON.parse(readFileSync(SET, "utf8"));
   const declared = new Set(set.paths.map((e) => e.path));
   for (const p of ["bin/lib/imagebuild.sh", "bin/lib/imagebuildlib/build.sh", "bin/lib/imagebuildlib/smoke.sh", "bin/lib/imagebuildlib/pistate.sh", "bin/lib/imagebuildlib/frontend.sh", "bin/lib/interactivebuild.sh", "bin/lib/launcherlib.sh", "test/repowisepin.test.mjs", "test/templategolden.test.mjs"]) {
-    assert.ok(declared.has(p), `${p} must be declared human-only (ADR-0058: the definition, the verdict that authorizes it, and the anchors outside the edit surface move together)`);
+    assert.ok(declared.has(p), `${p} must be declared human-only (the definition, the verdict that authorizes it, and the anchors outside the edit surface move together)`);
   }
   const imagebuild = readFileSync(join(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
   assert.match(imagebuild, /image_ensure\(\)/, "imagebuild.sh still defines the build entry the launcher calls");
@@ -126,7 +126,7 @@ test("the checker refuses a staged human-only path, naming the path, the ruling 
     const touched = sh(f.dir, ["node", join(f.dir, ".github", "scripts", "humanonlygate.mjs"), "check", "--staged"]);
     assert.equal(touched.status, 1, `stderr: ${touched.stderr}`);
     assert.match(touched.stderr, /test\/templategolden\.test\.mjs/);
-    assert.match(touched.stderr, /ADR-0058/);
+    assert.match(touched.stderr, /human-authored/);
     assert.match(touched.stderr, /ADR-0016/);
     assert.match(touched.stderr, /--no-verify/);
     assert.match(touched.stderr, /never reimplemented/);
@@ -229,7 +229,7 @@ test("the hook refuses an agent commit touching a human-only path, passes a clea
     const touched = runHook(true);
     assert.equal(touched.status, 1, `stderr: ${touched.stderr}`);
     assert.match(touched.stderr, /bin\/lib\/tpl\/Dockerfile\.afk\.tpl/);
-    assert.match(touched.stderr, /ADR-0058/);
+    assert.match(touched.stderr, /human-authored/);
     const manual = runHook(false);
     assert.equal(manual.status, 0, `a plain terminal commit is exempt by design (ADR-0016): ${manual.stderr}`);
     git(["reset", "-q", "--hard", "HEAD"]);

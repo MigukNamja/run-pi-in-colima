@@ -21,7 +21,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions ccn filelength complexity suite)
+GATE_STEPS=(comments secrets assertions docscope ccn filelength complexity suite)
 
 skip() {
   echo "pre-push: skipped — $1" >&2

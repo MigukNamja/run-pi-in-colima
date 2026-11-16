@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Seam: .github/scripts/human-only-paths.json + docs/adr/0058-the-image-is-human-authored.md
- * (the image is human-authored). The one checker behind the image-ownership gate's two
+ * Seam: .github/scripts/human-only-paths.json (the image is human-authored: bin/lib/tpl/Dockerfile*.tpl,
+ * bin/lib/imagebuild.sh). The one checker behind the image-ownership gate's two
  * layers: .githooks/pre-commit invokes `check --staged` for agent commits (the
  * PI_CODING_AGENT marker decides whether the hook judges; the human's terminal commit
  * is exempt by design, ADR-0016), and the boundary's landing gate (afk-run/src/afksync.mjs
@@ -11,7 +11,7 @@
  * either. Fail-closed throughout (ADR-0047): a missing or unparseable data file, a
  * missing base revision, an unparseable diff or a missing tool is a refusal (exit 1),
  * never a skip; exit 2 is usage. A touched path is named, with the ruling and the
- * escapes: widening the set is a deliberate edit to the ADR-backed list, never a bypass,
+ * escapes: widening the set is a deliberate edit to the declared list, never a bypass,
  * and --no-verify is git's own escape for a deliberately manual commit — named, never
  * reimplemented. Pin: test/humanonlypaths.test.mjs.
  */
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, "human-only-paths.json");
-const RULING_DEFAULT = "docs/adr/0058-the-image-is-human-authored.md";
+const RULING_DEFAULT = "bin/lib/tpl/Dockerfile*.tpl and bin/lib/imagebuild.sh — the image is human-authored";
 
 function failRefusal(lines) {
   process.stderr.write(lines.join("\n") + "\n");
@@ -65,14 +65,15 @@ function loadSet() {
   return { paths: declaredPaths(parsed), ruling: typeof parsed.ruling === "string" && parsed.ruling ? parsed.ruling : RULING_DEFAULT };
 }
 
+function diffFailure(r) {
+  if (r.error) return `git could not run (${r.error.message})`;
+  return `git diff failed: ${(r.stderr || r.stdout || "").trim() || `exit ${r.status}`}`;
+}
+
 function changedPaths(base, head) {
-  const args = ["diff", "--no-renames", "--name-only", "-z"];
-  if (base === null) args.push("--cached");
-  else args.push(`${base}..${head}`);
-  const r = spawnSync("git", args, { cwd: process.cwd(), encoding: "utf8" });
-  if (r.error || (r.status !== 0 && !r.stdout)) {
-    failUndecided(r.error ? `git could not run (${r.error.message})` : `git diff failed: ${(r.stderr || r.stdout || "").trim() || `exit ${r.status}`}`);
-  }
+  const range = base === null ? "--cached" : `${base}..${head}`;
+  const r = spawnSync("git", ["diff", "--no-renames", "--name-only", "-z", range], { cwd: process.cwd(), encoding: "utf8" });
+  if (r.error || (r.status !== 0 && !r.stdout)) failUndecided(diffFailure(r));
   return r.stdout.split("\0").filter(Boolean);
 }
 
@@ -106,14 +107,14 @@ const touched = paths.filter((p) => changed.includes(p));
 
 if (touched.length === 0) {
   const what = staged ? "the staged diff" : `${base}..${head}`;
-  process.stdout.write(`humanonly-gate: checked ${what} against ${paths.length} declared human-only paths (ADR-0058) — none touched.\n`);
+  process.stdout.write(`humanonly-gate: checked ${what} against ${paths.length} declared human-only paths — none touched.\n`);
   process.exit(0);
 }
 
 const listed = touched.map((p) => `  path: ${p}`);
 if (staged) {
   failRefusal([
-    "humanonly-gate: agentic commit blocked — the staged diff touches the human-only image path set (ADR-0058, the image is human-authored).",
+    "humanonly-gate: agentic commit blocked — the staged diff touches the human-only image path set (the image is human-authored).",
     ...listed,
     `  rule: no unattended session authors the image definition, its build machinery, its smoke batteries, or their pins — the build is docker build on the host (root, build-time egress), and a session that may edit a definition and the verdict that authorizes it would sign its own work (${ruling}).`,
     "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that ADR-backed list, never a bypass.",
@@ -121,7 +122,7 @@ if (staged) {
   ]);
 } else {
   failRefusal([
-    "humanonly-gate: refused — the diff touches the human-only image path set (ADR-0058, the image is human-authored).",
+    "humanonly-gate: refused — the diff touches the human-only image path set (the image is human-authored).",
     ...listed,
     `  rule: no unattended session authors the image definition, its build machinery, its smoke batteries, or their pins (${ruling}).`,
     "  escape: none for a landing — the boundary is the authoritative floor (ADR-0044), and the refusal routes capability → ready-for-human (#570): the repair is the human's edit to the paths above, never a session's, because the session is the party the ruling refuses.",

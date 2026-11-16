@@ -47,7 +47,7 @@ const MISSING_GITLEAKS_HOOK_STDERR = [
 const NOCOMMENTS_STDOUT = "app.sh:3: echo x # trailing\n";
 const NOCOMMENTS_STDERR =
   "nocomments: 1 comment(s) on checked lines across 1 file(s)\n" +
-  "nocomments: move the text into the commit message, GLOSSARY.md, or docs/adr/ and re-stage\n";
+  "nocomments: move the text into the commit message, or GLOSSARY.md if it is vocabulary, and re-stage\n";
 
 const GITLEAKS_FINDING_STDERR =
   "\n    ○\n    │╲\n    │ ○\n    ○ ░\n    ░    gitleaks\n\n" +
@@ -71,7 +71,7 @@ test("banned comments get the comment gate's remediation (#299)", { skip: tsxSki
   assert.match(v.headline, /app\.sh:3: echo x # trailing/, "the finding lines stay in the headline");
   assert.match(v.headline, /move the text into the commit message/);
   assert.match(v.fix, /strip the banned comment/);
-  assert.match(v.fix, /commit message, GLOSSARY\.md, or docs\/adr\//);
+  assert.match(v.fix, /commit message, or GLOSSARY\.md if it is vocabulary/);
   assert.match(v.fix, /pinned allowlist \(comment-gate\/src\/nocomments\.mjs\)/, "kept-form comments restore only via the pinned allowlist");
   assert.ok(!v.fix.includes("[[allowlists]]"), "the secret-scan remediation must not appear");
 });

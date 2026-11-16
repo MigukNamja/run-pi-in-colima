@@ -92,6 +92,12 @@ step_ccn() {
   return "$rc"
 }
 
+step_docscope() {
+  command -v node >/dev/null 2>&1 || return 3
+  node .github/scripts/docscopegate.mjs 2>&1 | sed 's/^/   /'
+  return "${PIPESTATUS[0]}"
+}
+
 step_filelength() {
   command -v python3 >/dev/null 2>&1 || return 3
   local out="$LOG.filelength" rc

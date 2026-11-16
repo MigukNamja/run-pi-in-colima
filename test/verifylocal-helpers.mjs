@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const STEPS = ["deps", "comments", "secrets", "assertions", "workflows", "health", "ccn", "filelength", "reachability", "complexity", "suite"];
+const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "workflows", "health", "ccn", "filelength", "reachability", "complexity", "suite"];
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {
@@ -43,9 +43,10 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
-  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
+  for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
     cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }
+  writeFileSync(join(dir, ".github", "scripts", "doc-scope.json"), JSON.stringify({ paths: [], adrCitations: 1000000 }));
   cpSync(join(ROOT, ".github", "scripts", "assertionslib"), join(dir, ".github", "scripts", "assertionslib"), { recursive: true });
   cpSync(join(ROOT, ".github", "scripts", "domainslib"), join(dir, ".github", "scripts", "domainslib"), { recursive: true });
   cpSync(join(ROOT, ".github", "scripts", "egresslib"), join(dir, ".github", "scripts", "egresslib"), { recursive: true });

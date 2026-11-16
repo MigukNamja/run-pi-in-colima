@@ -438,9 +438,9 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 ## Repo process and governance
 
-<a name="adr-architecture-decision-record"></a>
+<a name="decision-record"></a>
 
-**ADR (architecture decision record)** — One accepted engineering decision per numbered file, `docs/adr/NNNN-slug.md` at the repo root (this repo's convention per AGENTS.md § Domain docs). Read before working in an area the ADR touches; if your output contradicts an ADR, surface the contradiction explicitly instead of silently overriding ("Contradicts ADR-0007, but worth reopening because…"). Supersession, not editing: later ADRs mark earlier mechanisms retired (see **host deploy key**). Owning doc: `docs/agents/domain.md` (consumption rules) + the ADR index itself. Source: docs/agents/domain.md.
+**decision record** — not used in this repo. Behaviour is described by code and tests, the `why` of a change by its commit message, vocabulary by this glossary, enforcement by [`gates.md`](docs/architecture/gates.md); a new document or an `ADR-NNNN` citation is refused by `.github/scripts/docscopegate.mjs`, pinned by `test/docscope.test.mjs`. Source: #688.
 
 <a name="blocking-blocked-by-issue-dependency"></a>
 
@@ -457,10 +457,6 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 <a name="claim-ticket"></a>
 
 **claim (ticket)** — Taking a ticket before working it: `gh issue edit <n> --add-assignee @me`, the session's first write — an assigned ticket drops out of every frontier query, so double work is impossible. Source: docs/agents/issue-tracker.md § Wayfinding operations.
-
-<a name="context-scoped-adr"></a>
-
-**context-scoped ADR** — The per-context cousin in a multi-context repo: `src/<context>/docs/adr/` holds decisions specific to that one context while the root `docs/adr/` stays system-wide; explorers check both. This repo is single-context, so all ADRs live at the root. Source: docs/agents/domain.md.
 
 <a name="domain"></a>
 
@@ -504,7 +500,7 @@ Canonical vocabulary for the single-provisioning sandbox install. Source: wayfin
 
 <a name="single-context-vs-multi-context-repo"></a>
 
-**single-context vs multi-context repo** — How domain docs are laid out: single-context (this repo) keeps ONE `GLOSSARY.md` + one `docs/adr/` at the root; multi-context puts a `GLOSSARY-MAP.md` at the root pointing at one `GLOSSARY.md` per context under `src/<context>/`, with `docs/adr/` for system-wide decisions and `src/<context>/docs/adr/` for **context-scoped ADRs**. Missing files are met silently — proceed, don't scaffold on read; `/domain-modeling` creates them lazily when terms or decisions actually resolve. This repo is single-context. Source: docs/agents/domain.md.
+**single-context vs multi-context repo** — How domain docs are laid out: single-context (this repo) keeps ONE `GLOSSARY.md` at the root; multi-context puts a `GLOSSARY-MAP.md` at the root pointing at one `GLOSSARY.md` per context under `src/<context>/`. Missing files are met silently — proceed, don't scaffold on read; `/domain-modeling` creates them lazily when terms actually resolve. This repo is single-context. Source: docs/agents/domain.md.
 
 <a name="sub-domain"></a>
 

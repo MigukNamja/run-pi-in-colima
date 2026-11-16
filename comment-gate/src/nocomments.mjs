@@ -2,7 +2,7 @@
 /**
  * nocomments.mjs — the no-comments policy gate (ADR-0016), module-owned.
  *
- * Seam: AGENTS.md "Code comments" + docs/adr/0016-no-comments-in-code.md.
+ * Seam: AGENTS.md "Code comments".
  * Installer-PRIVATE: present in the tree, never shipped to provisioned
  * repos, never a SHIPMANIFEST_ENTRIES member (bin/lib/shipmanifest.sh's
  * host-only census). Who calls this at which layer is the folder contract's
@@ -41,7 +41,7 @@
  * blocks (API docs, including the test files' Seam/Catches/Misses headers),
  * shebangs, and Dockerfile parser directives. Everything else — `//`, non-doc
  * `/* ... *​/`, `#` — is a finding. Rationale lives in commit messages,
- * GLOSSARY.md, and docs/adr/.
+ * and GLOSSARY.md for vocabulary.
  *
  * Modes (check / fix / scope), their flags and the exit codes (0 clean,
  * 1 findings/failure, 2 usage or internal error) live in the folder

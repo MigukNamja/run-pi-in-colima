@@ -53,7 +53,6 @@ const sectionWalk = (() => {
 })();
 
 const FROZEN_TERMS = [
-  "ADR (architecture decision record)",
   "AFK agent",
   "AFK doctor (#355)",
   "AFK image",
@@ -76,12 +75,12 @@ const FROZEN_TERMS = [
   "close-implies-merged (#260)",
   "config staging (ADR-0007, ADR-0054)",
   "container probe (#602)",
-  "context-scoped ADR",
   "copied provider set",
   "coverage basis",
   "coverage capture (boundary, #654)",
   "credential proxy (network-boundary credential injection)",
   "credential-proxy store (stage 1)",
+  "decision record",
   "declared scope (#676)",
   "declared-name forward (#337)",
   "declared-red launch (#627)",

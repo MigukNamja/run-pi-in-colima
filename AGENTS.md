@@ -4,7 +4,7 @@
 
 - `npm test` — every domain's suite, in parallel.
 - `node --test test/<file>.test.mjs` — one suite (e.g. `node --test test/promptbudget.test.mjs`).
-- `npm run verify` — the local CI mirror over the domains this diff touches; `bash .github/scripts/verify-local.sh --list` names the steps, `--only <step>` runs one, and `--all` is the whole-tree landing form, never an interactive session's. A landing names the steps it ran and skipped (ADR-0043).
+- `npm run verify` — the local CI mirror over the domains this diff touches; `bash .github/scripts/verify-local.sh --list` names the steps, `--only <step>` runs one, and `--all` is the whole-tree landing form, never an interactive session's. A landing names the steps it ran and skipped.
 - `npm run gate` — the push layer's exact command, by hand.
 - Portable fixtures: `test/portability.test.mjs` forbids host-specific binaries in tests, scripts and `.github/scripts/`; a finding names the line, the portable replacement and the allowance path — never a bypass.
 
@@ -38,16 +38,17 @@ Lead with a **plain-language framing** before any options: name the situation in
 
 ## Gates and comments — the pointers
 
-[`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — one row per gate: what it judges, its executor command, every wiring site, the floor layer, its exit codes; ADR-0016 + ADR-0033 in `docs/adr/` are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
+[`docs/architecture/gates.md`](docs/architecture/gates.md) is the enforcement inventory — one row per gate: what it judges, its executor command, every wiring site, the floor layer, its exit codes; the suites that pin each row are the rulings; [`comment-gate/README.md`](comment-gate/README.md) holds the comment policy and its allowlist. Read `docs/architecture/gates.md` before changing a hook, a workflow, a `verify-local` step or a gate script.
 
 - Do not bypass the gate: benign findings get a scoped `[[allowlists]]` entry in `.gitleaks.toml`; a restored comment gets an allowlist entry — never a bypass.
-- Manual terminal commits are exempt **by design** (ADR-0016).
-- Never write code comments (ADR-0016): the why goes in the commit message, vocabulary in `GLOSSARY.md`, trade-offs in `docs/adr/`.
+- Manual terminal commits are exempt **by design**.
+- Never write code comments: the why goes in the commit message, vocabulary in `GLOSSARY.md`.
+- No decision records exist; behaviour is described by code and tests, the `why` by commit messages, vocabulary by `GLOSSARY.md`, enforcement by `docs/architecture/gates.md`.
 
 ## Agent skills
 
 - **Issue tracker** — GitHub Issues on `MigukNamja/run-pi-in-colima`, via the `gh` CLI. A ticket's commits carry `#<n>: <what changed>` subjects and the launcher's closure parses them; `gh issue close` is forbidden in session prompts. See `docs/agents/issue-tracker.md` for the straggler check and the triage labels.
-- **Domain docs** — single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+- **Domain docs** — single-context: one `GLOSSARY.md` at the repo root. See `docs/agents/domain.md`.
 - **Prompt prefix cost** — what one session's prompt prefix costs and what each lever would save: [`docs/agents/prefill.md`](docs/agents/prefill.md#the-lever-table).
 - **Architecture map** — `docs/architecture/domain-map.md` is the entry point. A service folder's `README.md` is authoritative over the map's summary; [`docs/architecture/host-tree.md`](docs/architecture/host-tree.md) and [`docs/architecture/scaffold-payload.md`](docs/architecture/scaffold-payload.md) carry the one-line purposes, so do not infer a domain's behaviour from `bin/lib/` file names.
 
