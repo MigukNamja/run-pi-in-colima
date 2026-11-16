@@ -57,4 +57,4 @@ __pycache__
 .repowise
 .repowise-workspace
 .repowise-workspace.yaml
-stampvalues.sh
+bin/lib/pimirrorlib/stampvalues.sh

@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { dirname, join, resolve } from "node:path";
 
 const PIMIRROR = resolve(import.meta.dirname, "..", "..", "bin", "lib", "pimirror.sh");
 
@@ -9,3 +11,44 @@ export function writeStampValues(pimirrorlibDir) {
   if (r.status !== 0) throw new Error(`stamp derive failed: ${r.stderr}`);
   writeFileSync(join(pimirrorlibDir, "stampvalues.sh"), r.stdout);
 }
+
+export const ROOT = resolve(import.meta.dirname, "..", "..");
+export const INPUTS = {
+  PIMIRROR_TPL_SHA_DOCKERFILE: [
+    "bin/lib/tpl/Dockerfile.tpl",
+    "tui-run/src/pipatch-cli.mjs",
+    "bin/lib/tpl/ghfetch.sh.tpl",
+    "bin/lib/tpl/gitcred.sh.tpl",
+    "bin/lib/tpl/tstrial.sh.tpl",
+    "bin/lib/tpl/hold.sh.tpl",
+    "bin/lib/tpl/piwork.sh.tpl",
+    "bin/lib/tpl/gitleaks.tpl",
+  ],
+  PIMIRROR_TPL_SHA_DOCKERFILE_AFK: [
+    "bin/lib/tpl/Dockerfile.afk.tpl",
+    "bin/lib/tpl/ghfetch.sh.tpl",
+    "bin/lib/tpl/gitcred.sh.tpl",
+  ],
+};
+
+export function sandboxRoot() {
+  const dir = mkdtempSync(join(tmpdir(), "pimirror-stamp-"));
+  const files = new Set(Object.values(INPUTS).flat());
+  for (const f of files) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    cpSync(join(ROOT, f), join(dir, f));
+  }
+  mkdirSync(join(dir, "bin", "lib"), { recursive: true });
+  cpSync(join(ROOT, "bin", "lib", "pimirror.sh"), join(dir, "bin", "lib", "pimirror.sh"));
+  cpSync(join(ROOT, "bin", "lib", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true });
+  return dir;
+}
+
+export function independentSha(root, files) {
+  return createHash("sha256").update(Buffer.concat(files.map((f) => readFileSync(join(root, f))))).digest("hex");
+}
+
+export function probe(root, extra = "") {
+  return spawnSync("bash", ["-c", `set -euo pipefail\nsource ${JSON.stringify(join(root, "bin", "lib", "pimirror.sh"))}\n${extra}\nprintf '%s\\n' "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`], { encoding: "utf8" });
+}
+

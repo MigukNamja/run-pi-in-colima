@@ -128,7 +128,7 @@ shipmanifest_ship_generated() {
   [[ "$SRC_DIR/lib/pimirrorlib/stampvalues.sh" -ef "$dest" ]] && return 0
   values="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "$SRC_DIR")" \
     || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$SRC_DIR" >&2; return 1; }
-  printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest"
+  printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest" || { rm -f "$dest.tmp"; return 1; }
 }
 
 shipmanifest_present() {
