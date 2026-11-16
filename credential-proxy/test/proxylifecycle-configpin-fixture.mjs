@@ -22,7 +22,7 @@ listen p_greenpt
   http-request normalize-uri path-strip-dotdot full
   http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
   http-request deny deny_status 403 if !METH_POST !METH_GET
-  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ } !{ path_reg ^/v1/messages$ }
   http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ }
   http-request del-header X-Forwarded- -m beg
   http-request del-header Forwarded
@@ -40,7 +40,7 @@ listen p_kapitsa
   http-request normalize-uri path-strip-dotdot full
   http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
   http-request deny deny_status 403 if !METH_POST !METH_GET
-  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ } !{ path_reg ^/v1/messages$ }
   http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ } !{ path_reg ^/health$ } !{ path_reg ^/props$ }
   http-request del-header X-Forwarded- -m beg
   http-request del-header Forwarded
@@ -58,7 +58,7 @@ listen p_splash
   http-request normalize-uri path-strip-dotdot full
   http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
   http-request deny deny_status 403 if !METH_POST !METH_GET
-  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ } !{ path_reg ^/v1/messages$ }
   http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ } !{ path_reg ^/health$ } !{ path_reg ^/props$ }
   http-request del-header X-Forwarded- -m beg
   http-request del-header Forwarded
@@ -76,7 +76,7 @@ listen p_tensorx
   http-request normalize-uri path-strip-dotdot full
   http-request deny deny_status 403 if { path_reg -i (%2f|%5c) }
   http-request deny deny_status 403 if !METH_POST !METH_GET
-  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ }
+  http-request deny deny_status 403 if METH_POST !{ path_reg ^/v1/chat/completions$ } !{ path_reg ^/v1/completions$ } !{ path_reg ^/v1/messages$ }
   http-request deny deny_status 403 if METH_GET !{ path_reg ^/v1/models$ }
   http-request del-header X-Forwarded- -m beg
   http-request del-header Forwarded

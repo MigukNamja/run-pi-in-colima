@@ -97,6 +97,9 @@ test("haproxyConfig: unconditional normalize first, then encoded-separator deny,
   assert.ok(lines.some((l) => l === "http-request deny deny_status 403 if !METH_POST !METH_GET"));
   assert.ok(cfg.includes("!{ path_reg ^/v1/chat/completions$ }"));
   assert.ok(cfg.includes("!{ path_reg ^/v1/completions$ }"));
+  assert.ok(cfg.includes("!{ path_reg ^/v1/messages$ }"), "the native Anthropic Messages inference path is admitted (#706) — key-management and file endpoints stay denied");
+  assert.ok(!cfg.includes("path_reg ^/v1/organizations"), "vendor key-management endpoints stay denied");
+  assert.ok(!cfg.includes("path_reg ^/v1/files"), "file/upload endpoints stay denied");
   assert.ok(cfg.includes("!{ path_reg ^/v1/models$ }"));
   assert.ok(!cfg.includes("path_reg -i ^/"), "allowlists stay case-sensitive");
 });

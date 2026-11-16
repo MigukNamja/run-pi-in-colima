@@ -1,6 +1,6 @@
 import { ProxyConfigError, isLocalUpstream } from "./proxylifecycle-shared.mjs";
 
-const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions"];
+const ALLOWED_POST_PATHS = ["/v1/chat/completions", "/v1/completions", "/v1/messages"];
 const ALLOWED_GET_PATHS = ["/v1/models"];
 const ALLOWED_GET_PATHS_LOCAL = ["/health", "/props"];
 
