@@ -1299,6 +1299,10 @@ async function failedSessionOutcome({
     );
     return { next: "continue" };
   }
+  return exhaustedOutcome({ action, state, summary, syncArgs, errOut, stopReason, kind });
+}
+
+function exhaustedOutcome({ action, state, summary, syncArgs, errOut, stopReason, kind }) {
   state.retryAttempts = 0;
   state.lastRejection = null;
   summary.failed++;
@@ -1347,6 +1351,10 @@ async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = 
   const blocked = denial && mode === "ticket" ? { ticket, denial, postNote, state, summary, errOut } : null;
   if (rejected) return rejectedOutcome({ rejected, blocked, watchdog: watchdog ? { ...watchdog, postNote } : null, errOut });
   if (postNote) await postNote();
+  return guardCommits({ runResult, mode, ticket, reviewed, observed, agent, root, state, summary, errOut, blocked });
+}
+
+async function guardCommits({ runResult, mode, ticket, reviewed = true, observed = true, agent, root, state, summary, errOut, blocked }) {
   const turnError = await finalTurnError(agent, root, runResult);
   if (turnError) {
     errOut.write(`AFK guard: final model turn errored (${turnError}) — syncing what landed before the ticket's fate is decided.\n`);
