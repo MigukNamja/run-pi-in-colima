@@ -117,8 +117,8 @@ const herdrRun = (args: string[]): string => {
   return r.status === 0 ? r.stdout || "" : "";
 };
 
-const { broker: herdrBroker } = await startHerdrBrokerChannel({ active: herdrActive, attachTarget, paneId: HERDR_PANE_ID, passthroughEnv });
 let herdrLadder;
+const { broker: herdrBroker } = await startHerdrBrokerChannel({ active: herdrActive, attachTarget, paneId: HERDR_PANE_ID, passthroughEnv, onUpstreamFailure: () => herdrLadder?.engageFallback() });
 if (herdrActive) {
   process.title = "pi";
   herdrLadder = startHerdrLadder({

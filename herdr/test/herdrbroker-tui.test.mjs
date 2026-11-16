@@ -85,6 +85,7 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
     const interactiveStart = text.indexOf("await runSession(");
     assert.ok(channelStart >= 0, `${name}: the herdr channel (broker + env delivery) must start in tui.mts`);
     assert.ok(interactiveStart > channelStart, `${name}: the broker binds BEFORE the container boots (the channel env is baked for a live listener)`);
+    assert.match(text, /onUpstreamFailure: \(\) => herdrLadder\?\.engageFallback\(\)/, `${name}: engage signal #1 is wired broker→ladder in the entry that owns the ladder (spec §5.2)`);
     assert.match(text, /startHerdrLadder\(\{\n    broker: herdrBroker,/, `${name}: the ladder owns the tier selection — the fork is the single broker-tier writer, the fallback runs only when the broker failed (spec §5.2/§5.3)`);
     assert.match(text, /herdrLadder\?\.stop\(\);/, `${name}: the ladder shares the TUI teardown and releases BOTH sources (spec §5.5)`);
     assert.match(text, /herdrBroker\?\.stop\(\);/, `${name}: the broker shares the TUI teardown (no daemon, spec §3.1)`);
@@ -94,7 +95,7 @@ test("broker tier wiring: in-process start before the container boots, fail-clos
     const brokerStart = text.indexOf("await startHerdrBroker(");
     assert.ok(brokerStart >= 0, `${name}: the broker must be started in the herdr channel module`);
     assert.match(text, /const herdrBroker = herdrActive && !attachTarget\n\s+\? await startHerdrBroker\(/, `${name}: the broker is gated byte-for-byte on the Herdr pane — inert outside one, and on an attach (no container boot, #234)`);
-    assert.match(text, /onUpstreamFailure: \(\) => herdrLadder\?\.engageFallback\(\),/, `${name}: engage signal #1 is wired broker→ladder (spec §5.2)`);
+    assert.match(text, /onUpstreamFailure,/, `${name}: the broker takes the caller's engage hook — the ladder it must engage lives in tui.mts, not this module (spec §5.2)`);
     assert.match(text, /dialHost: "192\.168\.5\.2",/, `${name}: the container dials colima's pinned user-v2 gateway — no LAN bind, ever`);
     assert.match(text, /herdr-broker\.mjs/, `${name}: the channel module imports the shipped broker module`);
   }

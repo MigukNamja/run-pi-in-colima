@@ -6,7 +6,7 @@ import { startHerdrBroker } from "./herdr-broker.mjs";
 
 const BROKER_LOG = join(dirname(fileURLToPath(import.meta.url)), "logs", "herdr-broker.log");
 let brokerLogDirReady = false;
-const brokerLog = (line: string) => {
+export const brokerLog = (line: string) => {
   try {
     if (!brokerLogDirReady) {
       mkdirSync(dirname(BROKER_LOG), { recursive: true });
@@ -22,9 +22,9 @@ export async function startHerdrBrokerChannel(opts: {
   attachTarget: string;
   paneId: string;
   passthroughEnv: Record<string, string>;
+  onUpstreamFailure: () => void;
 }) {
-  const { active: herdrActive, attachTarget, paneId: HERDR_PANE_ID, passthroughEnv } = opts;
-  let herdrLadder;
+  const { active: herdrActive, attachTarget, paneId: HERDR_PANE_ID, passthroughEnv, onUpstreamFailure } = opts;
   const herdrBroker = herdrActive && !attachTarget
     ? await startHerdrBroker({
         socketPath: process.env.HERDR_SOCKET_PATH || "",
@@ -34,7 +34,7 @@ export async function startHerdrBrokerChannel(opts: {
         containerIdPath: join(dirname(fileURLToPath(import.meta.url)), "sandbox-id"),
         term: process.env.TERM,
         colorterm: process.env.COLORTERM,
-        onUpstreamFailure: () => herdrLadder?.engageFallback(),
+        onUpstreamFailure,
         log: brokerLog,
       })
     : undefined;
@@ -48,5 +48,5 @@ export async function startHerdrBrokerChannel(opts: {
       passthroughEnv.HERDR_FORK_DEBUG = "/home/agent/workspace/.sandcastle/logs/herdr-fork.log";
     }
   }
-  return { broker: herdrBroker, ladder: herdrLadder };
+  return { broker: herdrBroker };
 }
