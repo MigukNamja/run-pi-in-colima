@@ -77,6 +77,14 @@ export function deriveStoreFromModels(modelsDoc, opts = {}) {
   };
 }
 
+const PROXY_BASE_SUFFIX = {
+  "anthropic-messages": "",
+};
+
+function proxyBaseUrl(port, api) {
+  return `http://${NETWORK_ALIAS}:${port}${PROXY_BASE_SUFFIX[api] ?? "/v1"}`;
+}
+
 export function proxyModelsDoc(modelsDoc, store) {
   const out = JSON.parse(JSON.stringify(modelsDoc));
   for (const [name, p] of Object.entries(out.providers)) {
@@ -84,7 +92,7 @@ export function proxyModelsDoc(modelsDoc, store) {
     if (!entry) {
       throw new ProxyConfigError(`store has no entry for provider '${name}' — re-derive the store or add the provider to it, then re-run migrate`);
     }
-    p.baseUrl = `http://${NETWORK_ALIAS}:${entry.port}/v1`;
+    p.baseUrl = proxyBaseUrl(entry.port, p.api);
     if (entry.apiKeyEnv) p.apiKey = KEYLESS_SENTINEL;
   }
   return out;

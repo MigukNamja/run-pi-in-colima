@@ -30,7 +30,7 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 **`startProxyLifecycle({ storeDir?, docker? })`** — the runners' entry point:
 
 - **Creates** the per-run docker network `rpi-proxy-<runId>` and the haproxy sidecar container of the same name on it — network alias `llmproxy`, `--env-file provider-keys.env` so the sidecar alone holds the key values; the generated config is copied in and verified byte-for-byte (sha256) before start.
-- **Returns** `{ network, container, ports, baseUrlFor(name), teardown, runId, configDir }`: the sandbox joins `network`; `baseUrlFor(name)` → `http://llmproxy:<port>/v1` is the addr the sandbox dials; the ports were fixed once at store derivation (providers sorted alphabetically from `DEFAULT_PORT_BASE` 8081) and live in `providers.json`.
+- **Returns** `{ network, container, ports, baseUrlFor(name), teardown, runId, configDir }`: the sandbox joins `network`; `baseUrlFor(name)` → `http://llmproxy:<port>/v1` is the OpenAI-shaped convenience helper; the addr the sandbox actually dials is the provider's `baseUrl` in models.json, which is dialect-aware (see below); the ports are assigned alphabetically at store derivation (`assignPorts`, from `DEFAULT_PORT_BASE` 8081) and live in `providers.json`.
 - **`teardown()`** is idempotent: removes the sidecar, the network and the temp config dir; a failed removal is reported on stderr and left to the reaper. Both runners call it in a `finally`; SIGINT/SIGTERM hook it.
 - **Refuses** an invalid store or key file (the same checks as `check`, plus each provider's declared key present), and a sidecar that does not stay up.
 
@@ -50,7 +50,7 @@ Every store-dir default — each subcommand's `--store-dir`, and every module ca
 
 - `~/.sandcastle-secrets/` (`DEFAULT_STORE_DIR`, 0700) — written only by `bootstrap`/`migrate` (through `bin/bootstrap-store.sh` / `bin/migrate-proxy-stage1.sh`), read by the gates, the runners and this lifecycle: `providers.json` (0600; the version-1 store — per-provider upstream, listener port, key name, local flag; format owned by `deriveStoreFromModels`), `provider-keys.env` (0600; the only copy of the real provider keys, mounted into the sidecar), `forwards.env` (0600; the forward manifest, validated by `checkForwards`), `.env.pre-proxy.bak` (migrate's backup of the env file — written on the first key-moving pass, refreshed whenever a later pass moves keys).
 - Per-run docker artifacts — the `rpi-proxy-<runId>` network + container, labelled `runpi.credproxy=stage1` (marks stage-1 artifacts for `reap`) and `runpi.credproxy-start=<epoch>` (its 15-minute age gate); reachable as `llmproxy` only inside that network.
-- `.sandcastle/models.json` — rewritten to proxy mode by `proxyModelsDoc` (baseUrls → `http://llmproxy:<port>/v1`, key references → the `no key required` sentinel); the original upstreams survive only in the store.
+- `.sandcastle/models.json` — rewritten to proxy mode by `proxyModelsDoc` (baseUrls → `http://llmproxy:<port>` for `api: anthropic-messages`, `http://llmproxy:<port>/v1` otherwise, key references → the `no key required` sentinel); the suffix follows the client dialect because pi hands `baseUrl` straight to each SDK: OpenAI-style clients append `/chat/completions` (so `/v1` is the base), while the Anthropic SDK appends `/v1/messages` (so the origin is the base — a `/v1` base would send `POST /v1/v1/messages`); the original upstreams survive only in the store.
 
 **Refusal semantics**
 

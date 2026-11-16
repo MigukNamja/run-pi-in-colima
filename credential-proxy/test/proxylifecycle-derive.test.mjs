@@ -23,6 +23,16 @@ test("deriveStoreFromModels: refusals", () => {
   assert.throws(() => deriveStoreFromModels(alreadyProxied), /already points at the proxy/);
 });
 
+test("proxyModelsDoc: an anthropic-messages provider gets the origin, so the SDK's own /v1/messages is not doubled", () => {
+  const anthropicDoc = { providers: { claude: { api: "anthropic-messages", baseUrl: "https://api.anthropic.com", apiKey: "${ANTHROPIC_API_KEY}" } } };
+  const store = deriveStoreFromModels(anthropicDoc);
+  const out = proxyModelsDoc(anthropicDoc, store);
+  assert.equal(out.providers.claude.baseUrl, "http://llmproxy:8081", "the Anthropic SDK appends /v1/messages to this base, so a /v1 suffix would double the prefix");
+  assert.equal(new URL(out.providers.claude.baseUrl + "/v1/messages?beta=true").pathname, "/v1/messages");
+  assert.equal(new URL("http://llmproxy:8081/v1" + "/v1/messages?beta=true").pathname, "/v1/v1/messages", "the uniform /v1 rewrite is what the proxy's allowlist denied");
+  assert.equal(new URL(out.providers.claude.baseUrl + "/v1/models").pathname, "/v1/models");
+});
+
 test("proxyModelsDoc: proxy baseUrls + sentinel, keyless untouched, unknown provider refused", () => {
   const store = deriveStoreFromModels(FIXTURE_MODELS);
   const out = proxyModelsDoc(FIXTURE_MODELS, store);
