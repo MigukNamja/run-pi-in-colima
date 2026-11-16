@@ -100,7 +100,7 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/tpl/Dockerfile.tpl"), t });
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   try {
-    const mounts = await sandbox.exec("cat /proc/mountinfo");
+    const mounts = await sandbox.exec("cat /proc/self/mountinfo");
     try {
       await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib"] });
     } catch (err) {

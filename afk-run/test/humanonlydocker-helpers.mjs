@@ -30,7 +30,7 @@ export async function assertReadOnlyMounts({ mounts, t, root, rels }) {
   assert.equal(
     mounts.exitCode,
     0,
-    `reading /proc/mountinfo inside the sandbox failed (exit ${mounts.exitCode}) — an unreadable table is not an empty one, and neither is a pass`,
+    `reading /proc/self/mountinfo inside the sandbox failed (exit ${mounts.exitCode}) — an unreadable table is not an empty one, and neither is a pass`,
   );
   const table = mounts.stdout
     .split("\n")
