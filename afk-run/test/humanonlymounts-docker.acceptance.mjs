@@ -27,9 +27,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { assertClassifies, assertNothingLanded, assertReadOnlyMounts, refusalsOf } from "./humanonlydocker-helpers.mjs";
+import { dirname, join, resolve } from "node:path";
+import {
+  assertClassifies,
+  assertNothingLanded,
+  assertReadOnlyMounts,
+  diagnoseLiveSandbox,
+  rawBindProbe,
+  refusalsOf,
+} from "./humanonlydocker-helpers.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
 
@@ -42,8 +48,9 @@ function dockerReady() {
   return false;
 }
 
-function fixtureRepo() {
-  const dir = mkdtempSync(join(tmpdir(), "humanonly-docker-"));
+function fixtureRepo(root) {
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, "698-acceptance-"));
   const git = (...args) => {
     const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")} failed: ${r.stderr}`);
@@ -81,7 +88,7 @@ function fixtureRepo() {
 }
 
 test("#698 acceptance: a real container refuses an edit, a new file, a delete and both ends of a rename on the declared set, lands no commit, and the refusal classifies as a blocked ticket", { skip: dockerReady() }, async (t) => {
-  const repo = fixtureRepo();
+  const repo = fixtureRepo(resolve(import.meta.dirname, "../..", "tmp"));
   const { createSandbox } = await import("@ai-hero/sandcastle");
   const { docker } = await import("@ai-hero/sandcastle/sandboxes/docker");
   const { humanOnlySandbox, SANDBOX_ROOT } = await import("../src/humanonlymounts.mjs");
@@ -89,10 +96,17 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   const head = spawnSync("git", ["-C", repo.dir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
   const image = spawnSync("docker", ["image", "inspect", "--format", "{{.Id}}", IMAGE], { encoding: "utf8" }).stdout.trim();
   t.diagnostic(`acceptance environment: head ${head} · image ${IMAGE} ${image} · ${process.platform}/${process.arch}`);
+  t.diagnostic(`fixture tree: ${repo.dir}`);
+  rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/tpl/Dockerfile.tpl"), t });
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   try {
     const mounts = await sandbox.exec("cat /proc/mountinfo");
-    await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib"] });
+    try {
+      await assertReadOnlyMounts({ mounts, t, root: SANDBOX_ROOT, rels: ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib"] });
+    } catch (err) {
+      diagnoseLiveSandbox({ t });
+      throw err;
+    }
     const refusals = await refusalsOf({ sandbox, t, root: SANDBOX_ROOT });
     const control = await sandbox.exec(`sh -c 'echo x > ${SANDBOX_ROOT}/scratch.txt'`);
     t.diagnostic(`a writable control outside the declared set: exit ${control.exitCode}`);

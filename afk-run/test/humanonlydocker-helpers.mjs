@@ -10,6 +10,7 @@
  * the acceptance covers the chain the host suites can only simulate.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 
 const DENIAL = /read-only file system|device or resource busy|operation not permitted|permission denied/i;
 const READ_ONLY = /(^|,)ro(,|$)/;
@@ -23,6 +24,14 @@ export const ATTEMPTS = [
 ];
 
 export async function assertReadOnlyMounts({ mounts, t, root, rels }) {
+  t.diagnostic(
+    `mountinfo: exit ${mounts.exitCode} · ${(mounts.stdout ?? "").length} bytes · stderr ${JSON.stringify((mounts.stderr ?? "").trim().slice(0, 300))}`,
+  );
+  assert.equal(
+    mounts.exitCode,
+    0,
+    `reading /proc/mountinfo inside the sandbox failed (exit ${mounts.exitCode}) — an unreadable table is not an empty one, and neither is a pass`,
+  );
   const table = mounts.stdout
     .split("\n")
     .filter(Boolean)
@@ -30,17 +39,45 @@ export async function assertReadOnlyMounts({ mounts, t, root, rels }) {
       const fields = line.split(" ");
       return { mountpoint: fields[4] ?? "", options: fields[5] ?? "" };
     });
-  const seen = table.filter((m) => m.mountpoint.startsWith(`${root}/bin/lib`)).map((m) => `${m.mountpoint} ${m.options}`);
+  const under = table.filter((m) => m.mountpoint === root || m.mountpoint.startsWith(`${root}/`));
+  t.diagnostic(`mountinfo: ${table.length} mountpoints, ${under.length} at or under ${root}`);
+  const seen = under.map((m) => `${m.mountpoint} ${m.options}`);
   for (const rel of rels) {
     const target = `${root}/${rel}`;
-    const covering = table.filter(
+    const covering = under.filter(
       (m) => READ_ONLY.test(m.options) && (m.mountpoint === target || target.startsWith(`${m.mountpoint}/`)),
     );
     assert.ok(
       covering.length > 0,
-      `${target} must be covered by a read-only mount — itself, or a fully-declared ancestor directory the surface promotes — and the lock cannot be an ordinary file of the writable worktree. Mounts seen under ${root}/bin/lib:\n${seen.join("\n") || "(none)"}`,
+      `${target} must be covered by a read-only mount — itself, or a fully-declared ancestor directory the surface promotes — and the lock cannot be an ordinary file of the writable worktree. Mounts at or under ${root}:\n${seen.join("\n") || "(none)"}`,
     );
     t.diagnostic(`${rel} is locked by the read-only mount ${covering[0].mountpoint} (${covering[0].options})`);
+  }
+}
+
+export function rawBindProbe({ image, file, t }) {
+  const r = spawnSync("docker", ["run", "--rm", "--entrypoint", "cat", "-v", `${file}:/probe-698:ro`, image, "/probe-698"], {
+    encoding: "utf8",
+    timeout: 180_000,
+  });
+  const out = (r.stdout ?? "").trim().slice(0, 60);
+  const err = (r.stderr ?? "").trim().slice(0, 400);
+  t.diagnostic(`raw bind probe ${file} -> /probe-698: exit ${r.status ?? r.signal} · stdout ${JSON.stringify(out)} · stderr ${JSON.stringify(err)}`);
+  assert.equal(
+    r.status,
+    0,
+    `the daemon cannot serve ${file} as a bind source in ${image} (exit ${r.status ?? r.signal}) — no sandbox built from this fixture can prove anything about the lock. stderr: ${err}`,
+  );
+  assert.match(out, /^#!\/bin\/sh/, `${file} was bind-mounted but its bytes did not arrive — the daemon served something else at that path`);
+}
+
+export function diagnoseLiveSandbox({ t }) {
+  const ps = spawnSync("docker", ["ps", "--format", "{{.Names}}", "--filter", "name=sandcastle-"], { encoding: "utf8" });
+  const names = (ps.stdout ?? "").split("\n").filter(Boolean);
+  if (names.length === 0) t.diagnostic("no live sandcastle-* container to inspect — the sandbox was already gone before the diagnosis");
+  for (const name of names) {
+    const r = spawnSync("docker", ["inspect", "--format", "{{json .HostConfig.Binds}} | {{json .Mounts}}", name], { encoding: "utf8" });
+    t.diagnostic(`container ${name}: ${(r.stdout ?? "").trim().slice(0, 1500)}`);
   }
 }
 
