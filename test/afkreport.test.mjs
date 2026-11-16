@@ -635,3 +635,16 @@ test("#262: reconcile — recorded host branch renamed falls back to the current
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#666 the entry sources the topic modules from its own dir; every afkreport function is defined exactly once across the set", () => {
+  const entry = readFileSync(MODULE, "utf8");
+  const files = ["afkreport.sh", "afkreportlib/banner.sh", "afkreportlib/tracker.sh", "afkreportlib/attribution.sh", "afkreportlib/reconcile.sh", "afkreportlib/staged.sh"];
+  const defs = new Map();
+  for (const f of files) {
+    const src = readFileSync(resolve(MODULE, "..", f), "utf8");
+    if (f !== "afkreport.sh") assert.equal([...entry.matchAll(new RegExp(`^source "\\$AFKREPORT_DIR/${f}" \\|\\| return 1$`, "gm"))].length, 1, `${f} sourced exactly once from its own dir`);
+    for (const m of src.matchAll(/^(afkreport_\w+)\(\)/gm)) defs.set(m[1], [...(defs.get(m[1]) ?? []), f]);
+  }
+  assert.deepEqual([...defs.entries()].filter(([, s]) => s.length > 1), [], "one definition site per afkreport function");
+  assert.deepEqual([...entry.matchAll(/^(afkreport_\w+)\(\)/gm)].map((m) => m[1]), ["afkreport_pin_base", "afkreport_emit"], "pin_base and emit stay in the entry with the run-base pin and the orchestrator the modules feed");
+});

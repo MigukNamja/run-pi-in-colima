@@ -3,15 +3,17 @@
     "A1_cycles": [],
     "A2_fanout": {
       "advisorstage": 2,
-      "afk": 7,
+      "afk": 10,
       "afk-doctor": 10,
       "afklogrotate": 0,
-      "afkreport": 0,
+      "afkreport": 5,
       "afkrunlog": 0,
       "afkslice": 10,
       "afksync": 0,
       "age": 0,
       "agreement": 3,
+      "attribution": 2,
+      "banner": 0,
       "bootstrap-store": 1,
       "check": 5,
       "clean": 2,
@@ -57,6 +59,7 @@
       "probe": 0,
       "providerkeys": 10,
       "proxygate": 3,
+      "reconcile": 1,
       "refresh": 1,
       "refuse": 0,
       "render": 0,
@@ -71,12 +74,14 @@
       "sentences": 0,
       "shipgate": 3,
       "shipmanifest": 0,
+      "staged": 4,
       "stageextras": 1,
       "stale": 1,
       "statsize": 0,
       "store": 2,
       "storebootstrap": 3,
       "summary": 0,
+      "tracker": 0,
       "translate": 0,
       "tsname": 0,
       "tui": 5,
@@ -100,7 +105,7 @@
         "loc_per_fn": 15
       },
       "afkreport": {
-        "loc_per_fn": 13
+        "loc_per_fn": 21
       },
       "afkrunlog": {
         "loc_per_fn": 16
@@ -116,6 +121,12 @@
       },
       "agreement": {
         "loc_per_fn": 11
+      },
+      "attribution": {
+        "loc_per_fn": 19
+      },
+      "banner": {
+        "loc_per_fn": 5
       },
       "bootstrap-store": {
         "loc": 6
@@ -252,6 +263,9 @@
       "proxygate": {
         "loc_per_fn": 14
       },
+      "reconcile": {
+        "loc_per_fn": 10
+      },
       "refresh": {
         "loc_per_fn": 16
       },
@@ -294,6 +308,9 @@
       "shipmanifest": {
         "loc_per_fn": 13
       },
+      "staged": {
+        "loc_per_fn": 13
+      },
       "stageextras": {
         "loc_per_fn": 14
       },
@@ -311,6 +328,9 @@
       },
       "summary": {
         "loc_per_fn": 18
+      },
+      "tracker": {
+        "loc_per_fn": 14
       },
       "translate": {
         "loc_per_fn": 47
@@ -375,6 +395,18 @@
         "launcherlib"
       ],
       [
+        "afk",
+        "reconcile"
+      ],
+      [
+        "afk",
+        "staged"
+      ],
+      [
+        "afk",
+        "tracker"
+      ],
+      [
         "afk-doctor",
         "age"
       ],
@@ -413,6 +445,26 @@
       [
         "afk-doctor",
         "wire"
+      ],
+      [
+        "afkreport",
+        "attribution"
+      ],
+      [
+        "afkreport",
+        "banner"
+      ],
+      [
+        "afkreport",
+        "reconcile"
+      ],
+      [
+        "afkreport",
+        "staged"
+      ],
+      [
+        "afkreport",
+        "tracker"
       ],
       [
         "afkslice",
@@ -465,6 +517,14 @@
       [
         "agreement",
         "value"
+      ],
+      [
+        "attribution",
+        "banner"
+      ],
+      [
+        "attribution",
+        "tracker"
       ],
       [
         "bootstrap-store",
@@ -935,6 +995,10 @@
         "value"
       ],
       [
+        "reconcile",
+        "banner"
+      ],
+      [
         "refresh",
         "pkg"
       ],
@@ -1021,6 +1085,22 @@
       [
         "shipgate",
         "shipmanifest"
+      ],
+      [
+        "staged",
+        "attribution"
+      ],
+      [
+        "staged",
+        "banner"
+      ],
+      [
+        "staged",
+        "reconcile"
+      ],
+      [
+        "staged",
+        "tracker"
       ],
       [
         "stageextras",

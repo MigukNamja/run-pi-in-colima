@@ -39,7 +39,7 @@ const EXPECTED_SHIPPED = [
   "bin/lib/afksync.sh",
   "bin/lib/afklog.awk",
   "bin/lib/afkmark.mjs",
-  "bin/lib/afkreport.sh",
+  "bin/lib/afkreport.sh", "bin/lib/afkreportlib/banner.sh", "bin/lib/afkreportlib/tracker.sh", "bin/lib/afkreportlib/attribution.sh", "bin/lib/afkreportlib/reconcile.sh", "bin/lib/afkreportlib/staged.sh",
   "bin/lib/afklogrotate.sh",
   "bin/lib/afkrunlog.sh",
 ];
@@ -333,7 +333,7 @@ test("shipmanifest_verify: silent on complete, pinned wording on any missing ent
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-verify-"));
   try {
     mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-    for (const lib of ["envchecklib", "pimirrorlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
+    for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
     for (const f of EXPECTED_SHIPPED) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
     const ok = runModule({ cwd: dir, call: "shipmanifest_verify" });
     assert.equal(ok.status, 0, ok.stderr);
@@ -355,7 +355,7 @@ test("shipmanifest_remove: removes every present entry with pinned reporting, em
   const dir = mkdtempSync(join(tmpdir(), "shipmanifest-remove-"));
   try {
     mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-    for (const lib of ["envchecklib", "pimirrorlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
+    for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
     for (const f of EXPECTED_SHIPPED) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
     const r = runModule({ cwd: dir, call: "shipmanifest_remove" });
     assert.equal(r.status, 0, r.stderr);
@@ -425,7 +425,7 @@ function makeFixture({ withHerdrrelease = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "shipped-fixture-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  for (const lib of ["envchecklib", "pimirrorlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
+  for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
   for (const f of EXPECTED_SHIPPED) {
     if (f === "bin/lib/herdrrelease.sh" && !withHerdrrelease) continue;
     writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");

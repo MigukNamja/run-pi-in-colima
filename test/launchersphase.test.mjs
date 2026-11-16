@@ -21,7 +21,7 @@ function fixtureRepo({ missing = null, legacy = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "launchers-"));
   mkdirSync(join(dir, ".sandcastle"), { recursive: true });
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
-  for (const lib of ["envchecklib", "pimirrorlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
+  for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
   for (const f of SHIPPED_LIBS) {
     copyFileSync(join(ROOT, f), join(dir, f));
   }

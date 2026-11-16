@@ -79,7 +79,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | `bin/lib/afkrunlog.sh` | The run-capture pipeline: one deep entry point wraps the child in the tee chains, the bounded self-tracking log follower (drained to EOF before teardown, #403), and cleanup. | sourced by `bin/afk.sh` | [`test/afkrunlog.test.mjs`](../../test/afkrunlog.test.mjs) |
 | `bin/lib/afkmark.mjs` | The byte-window re-chunker: reassembles marker lines split across stream chunks (stdin → stdout). | executed by `bin/lib/afkrunlog.sh`'s watcher | [`test/afkmark.test.mjs`](../../test/afkmark.test.mjs) |
 | `bin/lib/afklog.awk` | The console filter: reduces the full human log to the boundary lines a human tails. | executed over the capture by `bin/afk.sh` | [`test/afklog.test.mjs`](../../test/afklog.test.mjs) |
-| `bin/lib/afkreport.sh` | The run-end report: one close banner per synced commit subject, the reconcile note, the sync-failure banner. | sourced by `bin/afk.sh` | [`test/afkreport.test.mjs`](../../test/afkreport.test.mjs) |
+| `bin/lib/afkreport.sh` | The run-end report: one close banner per synced commit subject, the reconcile note, the sync-failure banner. Topic modules (`bin/lib/afkreportlib`: `banner`, `tracker`, `attribution`, `reconcile`, `staged`) are sourced by the entry from its own dir; the entry keeps the rule constants, `pin_base` and the `emit` orchestrator. | sourced by `bin/afk.sh` | [`test/afkreport.test.mjs`](../../test/afkreport.test.mjs) |
 | `bin/lib/afklogrotate.sh` | Run-end log rotation: keep-last-10 archives of the AFK logs, a one-line pointer left behind. | sourced by `bin/afk.sh` | [`test/afklogrotate.test.mjs`](../../test/afklogrotate.test.mjs) |
 
 ## The gates on our own commits

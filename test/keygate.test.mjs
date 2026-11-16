@@ -84,7 +84,7 @@ function sandbox(envContent, storeOpts = {}) {
   copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));
   copyFileSync(AFKSYNC, join(dir, "bin", "lib", "afksync.sh"));
   copyFileSync(AFKLOG, join(dir, "bin", "lib", "afklog.awk"));
-  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh"));
+  copyFileSync(AFKREPORT, join(dir, "bin", "lib", "afkreport.sh")); cpSync(join(import.meta.dirname, "..", "bin", "lib", "afkreportlib"), join(dir, "bin", "lib", "afkreportlib"), { recursive: true });
   copyFileSync(AFKLOGROTATE, join(dir, "bin", "lib", "afklogrotate.sh"));
   copyFileSync(RUNLOG, join(dir, "bin", "lib", "afkrunlog.sh"));
   copyFileSync(ADVISORSTAGE, join(dir, "bin", "lib", "advisorstage.sh"));

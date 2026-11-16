@@ -22,7 +22,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/afksync.sh"
   "bin/lib/afklog.awk"
   "bin/lib/afkmark.mjs"
-  "bin/lib/afkreport.sh"
+  "bin/lib/afkreport.sh" "bin/lib/afkreportlib/banner.sh" "bin/lib/afkreportlib/tracker.sh" "bin/lib/afkreportlib/attribution.sh" "bin/lib/afkreportlib/reconcile.sh" "bin/lib/afkreportlib/staged.sh"
   "bin/lib/afklogrotate.sh"
   "bin/lib/afkrunlog.sh"
 )
