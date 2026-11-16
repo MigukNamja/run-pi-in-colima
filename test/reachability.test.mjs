@@ -113,10 +113,10 @@ function runGate(dir, base, stubPath, stubEnv = {}) {
 }
 
 function runMirror(dir, args, env = {}) {
-  const scriptCopy = join(dir, "mirror-verify-local.sh");
-  cpSync(SCRIPT, scriptCopy);
-  cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, "verifylocallib"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
+  const scriptCopy = join(dir, ".github", "scripts", "mirror-verify-local.sh");
+  cpSync(SCRIPT, scriptCopy); cpSync(join(ROOT, ".github", "scripts", "verifylocallib"), join(dir, ".github", "scripts", "verifylocallib"), { recursive: true });
+  mkdirSync(join(dir, "bin", "lib", "tpl"), { recursive: true }); for (const f of ["repowisepin.sh", "tpl/Dockerfile.afk.tpl"]) cpSync(join(ROOT, "bin", "lib", f), join(dir, "bin", "lib", f));
   cpSync(GATE, join(dir, ".github", "scripts", "reachability-gate.mjs"));
   const r = spawnSync(BASH, [scriptCopy, ...args], {
     encoding: "utf8",
@@ -317,7 +317,7 @@ test("#646: without repowise the mirror skips the step loudly with the install l
     try {
       const r = runMirror(dir, ["--only", "reachability"], { PATH: `${bin}:/usr/bin:/bin`, HOME: home, VERIFY_BASE: "main", VERIFY_HEAD: "feature" });
       assert.equal(r.status, 0, `a missing tool must skip (exit 0), got:\n${r.out}`);
-      assert.match(r.out, /SKIP reachability — install repowise: uv tool install repowise==0\.60\.1 \(ADR-0032 pins the version and carries the arm64 parser\.h \+ CPATH recipe\)/);
+      assert.match(r.out, /SKIP reachability — install repowise: uv tool install repowise==[0-9]+\.[0-9]+\.[0-9]+ \(the arm64 parser\.h \+ CPATH recipe is in docs\/architecture\/gates\.md\)/);
       assert.match(r.out, /skipped: reachability/);
       const strict = runMirror(dir, ["--only", "reachability", "--strict"], { PATH: `${bin}:/usr/bin:/bin`, HOME: home, VERIFY_BASE: "main", VERIFY_HEAD: "feature" });
       assert.equal(strict.status, 1, "under --strict a skipped step must fail the run");

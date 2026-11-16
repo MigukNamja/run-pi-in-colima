@@ -46,27 +46,18 @@ test("#682: the invocations carry the same threshold, and CI delegates to the mi
   assert.match(workflow, /VERIFY_HEAD: HEAD/, "and its head is the checked-out push");
 });
 
-test("the repowise version is pinned once in CI and once in the hook's install hint, and they agree", () => {
+test("the workflow carries no repowise version literal and derives it from the image template", () => {
   const workflow = read(WORKFLOW);
-  const hook = read(HOOK);
-  const pin = workflow.match(/REPOWISE_VERSION:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/);
-  assert.ok(pin, "the workflow must pin REPOWISE_VERSION at workflow scope");
-  const versions = workflow.match(new RegExp(pin[1].replaceAll(".", "\\."), "g")) ?? [];
-  assert.equal(versions.length, 1, "the version literal must live only in REPOWISE_VERSION");
-  assert.ok(
-    workflow.includes('"repowise==$REPOWISE_VERSION"'),
-    "the install step must read the pin rather than repeat the literal",
-  );
-  assert.ok(
-    hook.includes(`repowise==${pin[1]}`),
-    `the hook's install hint must name the CI pin (${pin[1]})`,
-  );
+  assert.doesNotMatch(workflow, /REPOWISE_VERSION/, "the workflow must not declare a second pin");
+  assert.doesNotMatch(workflow, /repowise==\d/, "the workflow must carry no version literal for the tool");
+  assert.match(workflow, /source bin\/lib\/repowisepin\.sh/, "the install step derives the pin through the extractor");
+  assert.match(workflow, /\[\[ "\$RW" =~ \^\[0-9\]\+/, "a garbled derivation must fail the step before pip runs");
 });
 
 test("CI installs the pinned tool and gates pull requests and pushes", () => {
   const workflow = read(WORKFLOW);
   assert.match(workflow, /^on:\n  pull_request:/m, "pull requests are the primary gate");
-  assert.match(workflow, /python -m pip install[^\n]*"repowise==\$REPOWISE_VERSION"/, "the pinned install must be the only way repowise enters CI");
+  assert.match(workflow, /python -m pip install[^\n]*"repowise==\$RW"/, "the pinned install must be the only way repowise enters CI");
   assert.ok(workflow.includes("fetch-depth: 0"), "the base revision must be fetchable for the range comparison");
   assert.match(workflow, /verify-local\.sh --only health --strict/, "CI's verdict is the mirror's verdict — the GitHub-annotation format was dropped with the delegation (#682), the findings land in the run log");
 });
@@ -96,18 +87,17 @@ test("#416: the health ratchet is the advisory step, never the block — the fou
   assert.match(hook, /--strict/, "the blocking gates refuse a run whose tool is missing");
 });
 
-test("#525: the local mirror's health step carries the ADR-0032 flags and the pinned version in its skip hint, and the AFK boundary routes through it", () => {
+test("#525: the local mirror's health step carries the ADR-0032 flags and the derived pin in its skip hint, and the AFK boundary routes through it", () => {
   const mirror = read(MIRROR_STEPS);
   const hints = read(MIRROR_HINTS);
-  const workflow = read(WORKFLOW);
-  const pin = workflow.match(/REPOWISE_VERSION:\s*"([0-9]+\.[0-9]+\.[0-9]+)"/)[1];
   for (const flag of FLAGS) {
     assert.ok(mirror.includes(flag), `verify-local's health step must carry ${flag} — it is the AFK boundary's executor, and a weaker threshold there would be a bypass`);
   }
   assert.ok(
-    hints.includes(`repowise==${pin}`),
-    `the mirror's skip hint must name the CI pin (${pin}) — a skip that installs a different repowise would ratchet against a different policy`,
+    hints.includes("repowise_install_hint"),
+    "the mirror's skip hint must derive the pin through the shared emitter — a skip that installs a different repowise would ratchet against a different policy",
   );
+  assert.ok(read(HOOK).includes("repowise_install_hint"), "the hook's install hint derives the pin through the same emitter");
   const boundary = read(BOUNDARY);
   assert.match(
     boundary,

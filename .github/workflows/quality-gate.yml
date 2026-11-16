@@ -14,7 +14,6 @@ concurrency:
 
 env:
   DO_NOT_TRACK: "1"
-  REPOWISE_VERSION: "0.60.1"
 
 jobs:
   health-ratchet:
@@ -36,7 +35,10 @@ jobs:
       - name: Install the pinned ratchet
         run: |
           set -euo pipefail
-          python -m pip install --quiet --disable-pip-version-check "repowise==$REPOWISE_VERSION"
+          source bin/lib/repowisepin.sh
+          RW="$(repowise_pin)"
+          [[ "$RW" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the image template's repowise pin is unreadable: '$RW'" >&2; exit 1; }
+          python -m pip install --quiet --disable-pip-version-check "repowise==$RW"
           repowise --version
           repowise telemetry disable || true
 

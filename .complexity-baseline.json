@@ -37,7 +37,7 @@
       "hook": 1,
       "hostrender": 1,
       "humantmp": 0,
-      "imagebuild": 5,
+      "imagebuild": 6,
       "init-repo": 22,
       "interactivebuild": 3,
       "interactiveslice": 11,
@@ -74,9 +74,10 @@
       "renderdocker": 5,
       "renderherdr": 2,
       "repodeps": 2,
-      "report": 6,
+      "report": 7,
       "reportstate": 1,
       "repowise": 0,
+      "repowisepin": 0,
       "resolve": 2,
       "seamcontract": 0,
       "secretgate": 0,
@@ -328,6 +329,9 @@
         "loc_per_fn": 12
       },
       "repowise": {
+        "loc_per_fn": 15
+      },
+      "repowisepin": {
         "loc_per_fn": 15
       },
       "resolve": {
@@ -709,6 +713,10 @@
       [
         "imagebuild",
         "pistate"
+      ],
+      [
+        "imagebuild",
+        "repowisepin"
       ],
       [
         "imagebuild",
@@ -1193,6 +1201,10 @@
       [
         "report",
         "repowise"
+      ],
+      [
+        "report",
+        "repowisepin"
       ],
       [
         "report",

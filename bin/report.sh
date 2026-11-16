@@ -10,6 +10,7 @@ REPORTLIB_DIR="$(cd "${BASH_SOURCE[0]%/*}/lib/reportlib" && pwd)"
 
 source "$REPORTLIB_DIR/markers.sh"
 source "$REPORTLIB_DIR/repowise.sh"
+source "$REPORTLIB_DIR/../repowisepin.sh"; RW_HINT="$(repowise_install_hint)"
 source "$REPORTLIB_DIR/health.sh"
 source "$REPORTLIB_DIR/coverage.sh"
 source "$REPORTLIB_DIR/hostrender.sh"

@@ -43,6 +43,9 @@ function withTempRepo(fn) {
   cpSync(join(ROOT, "comment-gate", "src", "nocomments"), join(dir, "comment-gate", "src", "nocomments"), { recursive: true });
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
   cpSync(SCRIPT, join(dir, ".github", "scripts", "verify-local.sh"));
+  mkdirSync(join(dir, "bin", "lib", "tpl"), { recursive: true });
+  cpSync(join(ROOT, "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
+  cpSync(join(ROOT, "bin", "lib", "tpl", "Dockerfile.afk.tpl"), join(dir, "bin", "lib", "tpl", "Dockerfile.afk.tpl"));
   for (const sibling of ["domains.mjs", "suite-guard.mjs", "suite-heartbeat.mjs", "suite-log-verdict.sh", "deps-satisfied.mjs", "egress-deny.mjs", "assertions-gate.mjs", "docscopegate.mjs", "assertions-vetted.json", "assertions-allowlist.json"]) {
     cpSync(join(ROOT, ".github", "scripts", sibling), join(dir, ".github", "scripts", sibling));
   }

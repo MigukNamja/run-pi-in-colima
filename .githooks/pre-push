@@ -151,7 +151,7 @@ VERIFY_BASE="${MERGE_BASE:-$BASE}" bash "$VERIFY" --strict "${ONLY[@]}" ${ALL_FL
 
 RW="$(find_repowise)" || {
   echo "repowise-gate: skipped — repowise is not installed on this machine." >&2
-  echo "  local install: python3 -m pip install --user 'repowise==0.60.1'  (the pin ADR-0032 names)" >&2
+  [ -r "$ROOT/bin/lib/repowisepin.sh" ] && echo "  local install: $(source "$ROOT/bin/lib/repowisepin.sh" && repowise_install_hint)" >&2
   echo "  sandbox container: bash .scratch/repowise-mcp/setup.sh" >&2
   echo "repowise-gate: the seven blocking gates above already ran; shape debt stays unratcheted until this tool is installed." >&2
   exit 0

@@ -17,9 +17,9 @@ report_health_scores() {
   rw="$(report_find_repowise)"
   if [ -z "$rw" ]; then
     report_health_frame >"$md"
-    printf '%s\n' "repowise is not installed on this host." "" "install: uv tool install repowise==0.60.1" >>"$md"
+    printf '%s\n' "repowise is not installed on this host." "" "install: $RW_HINT" >>"$md"
     : >"$OUT/code-health.err"
-    report_skip 'code health' 'repowise missing — install: uv tool install repowise==0.60.1 (ADR-0032 pins the version)'
+    report_skip 'code health' "repowise missing — install: $RW_HINT"
     return 0
   fi
   "$rw" health --recompute --format json >"$raw" 2>"$OUT/code-health.err"

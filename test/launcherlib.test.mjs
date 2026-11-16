@@ -22,7 +22,7 @@ const stubDocker = (dir) => {
 const copyModules = (dir) => {
   const libdir = join(dir, "bin", "lib");
   mkdirSync(libdir, { recursive: true });
-  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "imagebuild", "pimirror"]) {
+  for (const m of ["launcherlib", "envcheck", "nodedeps", "tsname", "repowisepin", "imagebuild", "pimirror"]) {
     copyFileSync(resolve(ROOT, "bin", "lib", `${m}.sh`), join(libdir, `${m}.sh`));
   }
   for (const lib of ["envchecklib", "pimirrorlib", "imagebuildlib"]) cpSync(resolve(ROOT, "bin", "lib", lib), join(libdir, lib), { recursive: true });

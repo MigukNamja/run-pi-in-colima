@@ -2,6 +2,8 @@ IMAGEBUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$IMAGEBUILD_DIR/pimirror.sh" || return 1
 
+source "$IMAGEBUILD_DIR/repowisepin.sh" || return 1
+
 source "$IMAGEBUILD_DIR/imagebuildlib/build.sh" || return 1
 
 source "$IMAGEBUILD_DIR/imagebuildlib/smoke.sh" || return 1
@@ -13,8 +15,7 @@ source "$IMAGEBUILD_DIR/imagebuildlib/frontend.sh" || return 1
 GITLEAKS_VERSION=8.30.1
 
 repowise_ci_pin() {
-  sed -nE 's/^[[:space:]]*REPOWISE_VERSION:[[:space:]]*"([^"]+)".*/\1/p' \
-    "$IMAGEBUILD_DIR/../../.github/workflows/quality-gate.yml" | head -n 1
+  repowise_pin
 }
 
 image_smoke_afk() {
@@ -34,9 +35,9 @@ image_smoke_afk() {
   printf '==> smoke test passed (gh present, gitleaks pinned version present, pi config dir writable, config not baked, entrypoint wrapper in place, git credential wired).\n'
   local rw_pin
   rw_pin="$(repowise_ci_pin)" \
-    || { printf 'ERROR: cannot read REPOWISE_VERSION from the quality-gate workflow — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
+    || { printf 'ERROR: cannot read the repowise pin from the AFK image template — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
   [[ -n "$rw_pin" ]] \
-    || { printf 'ERROR: REPOWISE_VERSION not found in the quality-gate workflow — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
+    || { printf 'ERROR: the AFK image template declares no repowise pin — the repowise smoke cannot verify the pin\n' >&2; exit 1; }
   printf '==> Smoke test: repowise pinned version + offline init inside %s (--network none) ...\n' "$img"
   docker run --rm --network none --entrypoint sh --user "$(id -u):$(id -g)" -e HOME=/home/agent -e REPOWISE_EXPECT="$rw_pin" -e DO_NOT_TRACK=1 "$img" -c '
     case "$(repowise --version 2>&1)" in *"version $REPOWISE_EXPECT"*) ;; *) exit 6 ;; esac

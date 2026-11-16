@@ -59,7 +59,7 @@ test("#525, #536: a missing repowise skips the health step loudly with its insta
         env: { PATH: scratch, HOME: home, VERIFY_BASE: "main", VERIFY_HEAD: "feature" },
       });
       assert.equal(r.status, 0, `a missing tool must skip (exit 0), got:\n${r.out}`);
-      assert.match(r.out, /SKIP health — install repowise: uv tool install repowise==0\.60\.1 \(ADR-0032 pins the version and carries the arm64 parser\.h \+ CPATH recipe\)/);
+      assert.match(r.out, /SKIP health — install repowise: uv tool install repowise==[0-9]+\.[0-9]+\.[0-9]+ \(the arm64 parser\.h \+ CPATH recipe is in docs\/architecture\/gates\.md\)/);
       assert.match(r.out, /skipped: health/);
     } finally {
       rmSync(home, { recursive: true, force: true });

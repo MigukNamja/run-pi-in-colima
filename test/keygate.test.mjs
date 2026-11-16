@@ -78,7 +78,7 @@ function sandbox(envContent, storeOpts = {}) {
   copyFileSync(ENVCHECK, join(dir, "bin", "lib", "envcheck.sh"));
   cpSync(ENVLIB, join(dir, "bin", "lib", "envchecklib"), { recursive: true });
   copyFileSync(HERDRRELEASE, join(dir, "bin", "lib", "herdrrelease.sh"));
-  copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh"));
+  copyFileSync(IMAGEBUILD, join(dir, "bin", "lib", "imagebuild.sh")); copyFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "repowisepin.sh"), join(dir, "bin", "lib", "repowisepin.sh"));
   copyFileSync(PIMIRROR, join(dir, "bin", "lib", "pimirror.sh")); cpSync(join(import.meta.dirname, "..", "bin", "lib", "pimirrorlib"), join(dir, "bin", "lib", "pimirrorlib"), { recursive: true }); cpSync(join(import.meta.dirname, "..", "bin", "lib", "imagebuildlib"), join(dir, "bin", "lib", "imagebuildlib"), { recursive: true });
   copyFileSync(NODEDEPS, join(dir, "bin", "lib", "nodedeps.sh"));
   copyFileSync(TSNAME, join(dir, "bin", "lib", "tsname.sh"));

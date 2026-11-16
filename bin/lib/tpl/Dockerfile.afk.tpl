@@ -43,12 +43,13 @@ __GHFETCH_PRINTF_ARGS__
     GL_ACTUAL="$(/usr/local/bin/gitleaks version 2>&1)"; \
     case "$GL_ACTUAL" in *"${GL_VERSION}"*) ;; *) echo "gitleaks version mismatch: expected ${GL_VERSION}, got ${GL_ACTUAL}" >&2; exit 1 ;; esac
 
+ARG RW_VERSION=0.60.1
+
 RUN set -e; \
     case "$(uname -m)" in \
       x86_64|aarch64|arm64) ;; \
       *) echo "unsupported architecture for the repowise install: $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    RW_VERSION=0.60.1; \
     apt-get update && apt-get install -y python3-dev python3-venv gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*; \
     mkdir -p /opt/tree-sitter-headers/tree_sitter; \

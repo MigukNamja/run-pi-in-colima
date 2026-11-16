@@ -6,6 +6,15 @@ deps_hint() {
   fi
 }
 
+repowise_hint() {
+  local lib="$VL_DIR/../../bin/lib/repowisepin.sh"
+  if [ -r "$lib" ]; then
+    (source "$lib" && repowise_install_hint)
+  else
+    printf '%s\n' "uv tool install repowise"
+  fi
+}
+
 hint_extra() {
   case "$1" in
     docscope) printf '%s\n' "install node (the inventory gate's runtime)" ;;
@@ -19,7 +28,7 @@ hint_for() {
     secrets) printf '%s\n' "install gitleaks: a checksummed release from https://github.com/gitleaks/gitleaks/releases (or brew install gitleaks)" ;;
     assertions) printf '%s\n' "install node (the assertion floor's runtime)" ;;
     workflows) printf '%s\n' "install actionlint: brew install actionlint (the workflow pins a checksummed release)" ;;
-    health|reachability) printf '%s\n' "install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version and carries the arm64 parser.h + CPATH recipe)" ;;
+    health|reachability) printf '%s\n' "install repowise: $(repowise_hint) (the arm64 parser.h + CPATH recipe is in docs/architecture/gates.md)" ;;
     ccn) printf '%s\n' "install python3 (the census is python3 and its standard library only)" ;;
     filelength) printf '%s\n' "install python3 (the file census is python3 and its standard library only)" ;;
     suite) printf '%s\n' "install node (the suite's runtime) and bash 4.2+: brew install bash (macOS ships 3.2 at /bin/bash; the tracer needs BASH_XTRACEFD); a domain's own toolchain is named on its SKIP line" ;;

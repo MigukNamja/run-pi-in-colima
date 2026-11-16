@@ -18,7 +18,7 @@ const BRANCH = STAGING_BRANCH;
 
 const greenShapeGate = { argv: ["true"], timeoutSecs: 5 };
 const redShapeGate = { argv: ["sh", "-c", "echo 'CRITICAL src/hotspot.mjs:12 fn_runsPostRefusal CCN 25 (was 20)' >&2; exit 1"], timeoutSecs: 5 };
-const skipShapeGate = { argv: ["sh", "-c", "echo '== health'; echo '   SKIP health — install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)'; exit 0"], timeoutSecs: 5 };
+const skipShapeGate = { argv: ["sh", "-c", "echo '== health'; echo '   SKIP health — install repowise: uv tool install repowise'; exit 0"], timeoutSecs: 5 };
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "afksynrunner-"));
@@ -392,7 +392,7 @@ test("no repowise on the host: the strict gate refuses — the mirror's missing-
     const tip = h.commitOn();
     const mainBefore = h.rev("main");
     const gate = {
-      argv: ["sh", "-c", "echo '== health'; echo '   FAIL health — the step cannot run here: install repowise: uv tool install repowise==0.60.1 (ADR-0032 pins the version)'; exit 1"],
+      argv: ["sh", "-c", "echo '== health'; echo '   FAIL health — the step cannot run here: install repowise: uv tool install repowise'; exit 1"],
       timeoutSecs: 5,
     };
     const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });

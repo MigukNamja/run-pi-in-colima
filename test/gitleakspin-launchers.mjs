@@ -23,7 +23,7 @@ const TUI_SH = resolve(ROOT, "bin", "tui.sh");
  * this suite's gh/curl stubs on PATH and an npx stub that can dump the child
  * environment and the bytes pushed to the child's stdin.
  */
-const LAUNCHER_MODULES = ["envcheck", "gitleakspin", "herdrrelease", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"];
+const LAUNCHER_MODULES = ["envcheck", "gitleakspin", "herdrrelease", "repowisepin", "imagebuild", "pimirror", "nodedeps", "tsname", "launcherlib", "afksync", "afkreport", "afklogrotate", "afkrunlog", "advisorstage", "secretgate", "seamcontract"];
 
 function installLauncherModules(dir) {
   mkdirSync(join(dir, "bin", "lib"), { recursive: true });
