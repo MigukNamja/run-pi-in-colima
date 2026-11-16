@@ -71,7 +71,6 @@
   "test/libcoveragemap.test.mjs": 488,
   "test/modelsfile.test.mjs": 154,
   "test/nodedeps.test.mjs": 497,
-  "test/noegress.test.mjs": 817,
   "test/pimirror.test.mjs": 640,
   "test/portability.test.mjs": 240,
   "test/promptbudget.test.mjs": 219,
@@ -93,6 +92,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "total": 41453,
+  "total": 40636,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }
