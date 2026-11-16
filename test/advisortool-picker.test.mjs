@@ -31,7 +31,7 @@ test("#595 the picker persists the picked refs to the live copy and the workspac
 	]);
 	assert.deepEqual(ui.prompts[2].options.slice(0, 2), ["greenpt/deepseek-v4.1-flash-1017", "greenpt/glm-5.3-flash"]);
 	assert.ok(ui.prompts[2].options.includes("greenpt/kimi-k3"));
-	assert.equal(ui.prompts[4].options[0], NO_FALLBACK);
+	assert.deepEqual(ui.prompts[4].options.slice(0, 2), ["tensorx/deepseek/deepseek-v4.1-flash-1017", NO_FALLBACK], "the configured fallback is the pre-highlighted default, never hidden behind (no fallback)");
 	assert.ok(ui.prompts[4].options.includes("tensorx/deepseek/deepseek-v4.1-flash-1017"), "the configured fallback must stay selectable even off-registry");
 	assert.deepEqual(
 		ui.prompts[0].options,

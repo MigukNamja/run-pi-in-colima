@@ -59,6 +59,9 @@ const modelOptions = (current: string | undefined, refs: string[], extra: string
 const executorOptions = (executor: string | undefined, refs: string[]): string[] =>
 	executor ? [executor, ...refs.filter((ref) => ref !== executor), FOLLOW_SESSION] : [FOLLOW_SESSION, ...refs];
 
+const fallbackOptions = (current: string | undefined, refs: string[]): string[] =>
+	[...new Set([...(current ? [current] : []), NO_FALLBACK, ...refs])];
+
 const pick = async (ctx: ExtensionContext, title: string, options: string[]): Promise<string | undefined> => {
 	const choice = await ctx.ui.select(title, options);
 	return choice || undefined;
@@ -90,7 +93,7 @@ export const registerAdvisorModelsCommand = (pi: ExtensionAPI) => {
 			const advisorEffortChoice = await pick(ctx, "Select Advisor Reasoning/Thinking Level", effortChoices(config.advisorEffort));
 			if (advisorEffortChoice === undefined) return;
 
-			const fallbackChoice = await pick(ctx, "Select Fallback Advisor Model (optional)", modelOptions(config.advisorFallbackModel, refs, [NO_FALLBACK]));
+			const fallbackChoice = await pick(ctx, "Select Fallback Advisor Model (optional)", fallbackOptions(config.advisorFallbackModel, refs));
 			if (fallbackChoice === undefined) return;
 
 			const next: AdvisorModelsConfig = { ...config };

@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { box, modules } from "./advisortool-helpers.mjs";
 import { fakeEvents, listRegistry } from "./advisortool-registries.mjs";
 
+delete process.env.PI_CODING_AGENT_SESSION_DIR;
+
 export const registered = async (piOverrides = {}) => {
 	const m = await modules();
 	const tools = [];
