@@ -23,13 +23,13 @@ export async function assertClassifies({ refusals, repo, t }) {
   const { humanOnlySurface } = await import("../src/humanonlymounts.mjs");
   const { humanOnlyDenial } = await import("../src/humanonlydenial.mjs");
   const { blockedLine } = await import("../src/sessionrecord.mjs");
-  const transcripts = transcriptOf(refusals);
   const surface = humanOnlySurface(repo.dir);
-  for (const { what } of refusals) {
+  for (const { what, command, text } of refusals) {
+    const transcripts = transcriptOf([{ command, text }]);
     const hit = humanOnlyDenial({ surface, transcripts });
     assert.ok(
       what && hit,
-      `the real mount refusal behind "${what}" must classify as a human-only write denial — a real error text the classifier cannot read is a blocked ticket filed as a failure:\n${transcripts[0].split("\n").slice(0, 4).join("\n")}`,
+      `the real mount refusal behind "${what}" must classify as a human-only write denial — a real error text the classifier cannot read is a blocked ticket filed as a failure:\n${text.split("\n").slice(0, 4).join("\n")}`,
     );
     assert.match(
       blockedLine({ ticket: 698, denial: hit }),
@@ -37,6 +37,5 @@ export async function assertClassifies({ refusals, repo, t }) {
       "the classification hands the queue the blocked sentence it writes",
     );
     t.diagnostic(`"${what}" classifies as ${hit} — the queue writes the blocked line and skips the ticket`);
-    return;
   }
 }

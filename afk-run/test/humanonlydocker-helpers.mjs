@@ -84,8 +84,12 @@ export async function refusalsOf({ sandbox, t, root }) {
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 
+export function gitCommand({ root, argv }) {
+  return `sh -c 'cd ${root} && git -c safe.directory=${root} --no-optional-locks ${argv.replace(/^git\s+/, "")}'`;
+}
+
 async function gitInSandbox({ sandbox, root, argv }) {
-  const r = await sandbox.exec(`sh -c 'cd ${root} && git -c safe.directory=${root} --no-optional-locks ${argv}'`);
+  const r = await sandbox.exec(gitCommand({ root, argv }));
   assert.equal(r.exitCode, 0, `git ${argv} must run in the sandbox — a failed git is not an untouched worktree:\n${r.stdout}\n${r.stderr}`);
   return r.stdout.trim();
 }
