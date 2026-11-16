@@ -149,8 +149,9 @@ test("#194 no silent gaps: a non-direct entry must say why, and what would chang
 });
 
 test("#480 envcheck pairing: the owner suite drives the module — it sources the module and executes its gate functions, and the module answers a behaviour probe (not a name mention)", () => {
-  const owner = readFileSync(resolve(ROOT, "test", "envcheck.test.mjs"), "utf8");
-  assert.match(owner, /source "\$LIB" \|\| exit 9/, "test/envcheck.test.mjs must source the module under test — that execution channel is what the pairing claims");
+  const family = ["envcheck.test.mjs", "envcheck-helpers.mjs", ...readdirSync(join(ROOT, "test")).filter((f) => /^envcheck-.+\.test\.mjs$/.test(f)).sort()];
+  const owner = family.map((f) => readFileSync(resolve(ROOT, "test", f), "utf8")).join("\n");
+  assert.match(owner, /source "\$LIB" \|\| exit 9/, "the envcheck suite family must source the module under test — that execution channel is what the pairing claims (#667 split it into the entry + topic siblings over envcheck-helpers.mjs)");
   for (const fn of [
     "env_secret_problem",
     "env_check_forward_names",
@@ -160,7 +161,7 @@ test("#480 envcheck pairing: the owner suite drives the module — it sources th
     "env_assert_key_agreement",
     "normalize_env_value",
   ]) {
-    assert.ok(owner.includes(fn), `test/envcheck.test.mjs must exercise ${fn} — a name mention alone does not pair the owner to the module`);
+    assert.ok(owner.includes(fn), `the envcheck suite family must exercise ${fn} — a name mention alone does not pair the owner to the module`);
   }
   const dir = mkdtempSync(join(tmpdir(), "libcoveragemap-envcheck-"));
   const envf = join(dir, ".env");

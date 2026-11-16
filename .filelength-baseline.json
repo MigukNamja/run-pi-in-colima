@@ -1,5 +1,5 @@
 {
-  "total": 46846,
+  "total": 45082,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -49,7 +49,6 @@
   "test/e2e/reconcile-listing.sh": 225,
   "test/e2e/smoke.sh": 335,
   "test/e2esmoke.test.mjs": 574,
-  "test/envcheck.test.mjs": 1765,
   "test/errtrap.test.mjs": 155,
   "test/flipwizard.test.mjs": 234,
   "test/frontendtree.test.mjs": 239,
@@ -72,7 +71,7 @@
   "test/lib/healthscope.mjs": 188,
   "test/lib/netguard.cjs": 189,
   "test/lib/v8tolcov.mjs": 269,
-  "test/libcoveragemap.test.mjs": 487,
+  "test/libcoveragemap.test.mjs": 488,
   "test/modelsfile.test.mjs": 154,
   "test/nodedeps.test.mjs": 497,
   "test/noegress.test.mjs": 817,
