@@ -86,6 +86,7 @@ kg_stale_env_warn() {
       warn "$SK is still in $ENV_FILE but no copied provider declares it (the previous models.json required it) — left as-is; remove the line if the provider is gone for good."
     done
   fi
+  pk_stale_store_report "$(env_proxy_store_dir)/provider-keys.env" "$PK_REQUIRED_LIST" warn
 }
 
 kg_env_hygiene() {
@@ -112,8 +113,7 @@ fi
 }
 
 phase_key_gate() {
-ENV_DIR="$REPO/.sandcastle"
-ENV_FILE="$ENV_DIR/.env"
+ENV_DIR="$REPO/.sandcastle" ENV_FILE="$ENV_DIR/.env"
 kg_preconditions
 kg_report_providers
 kg_resolve_model
