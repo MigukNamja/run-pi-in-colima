@@ -618,12 +618,12 @@ test("#283: the four call sites delegate the decision to image_ensure with their
   assert.match(read("bin/lib/interactivebuild.sh"),
     /IMAGE_SMOKE=smoke_interactive image_ensure "\$IMAGE" "\$DF" \.sandcastle\/entrypoint\.sh \.sandcastle\/\.image-build-hash \.sandcastle\/\.pi-state 0 ""/,
     "the installer must delegate (its probe battery rides IMAGE_SMOKE) with the same empty build dockerfile as the launcher");
-  assert.match(read("bin/lib/afkslice.sh"),
+  assert.match(read("bin/lib/afkslicelib/renderbuild.sh"),
     /IMAGE_SMOKE=image_smoke_afk image_ensure "\$IMAGE_AFK" "\$AFK_DF" \.sandcastle\/entrypoint\.sh "\$HASH_FILE_AFK" "\$PISTATE_AFK" 0/,
     "the AFK slice must delegate with the same state files as the launcher");
   assert.ok(!read("bin/lib/tpl/afk.sh.tpl").includes("image_build_maybe_forced"),
     "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
-  assert.ok(!read("bin/lib/afkslice.sh").includes("image_build_maybe_forced"),
+  assert.ok(!read("bin/lib/afkslicelib/renderbuild.sh").includes("image_build_maybe_forced"),
     "no call site may keep its own decision copy — the dispatcher is reached only through image_ensure");
 });
 

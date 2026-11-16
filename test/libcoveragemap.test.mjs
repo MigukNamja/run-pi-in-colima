@@ -17,7 +17,7 @@ const MAP = {
   "bin/lib/afklogrotate.sh": { mode: "direct", owner: "afklogrotate", note: "executes rotate/prune/run over fixture log dirs (stubbed date/mv/rm; a real tail -F for the held-tail check)" },
   "bin/lib/afkrunlog.sh": { mode: "direct", owner: "afkrunlog", note: "#287: composition tests of the decorated-run pipeline (child rc passthrough, tee-chain drain ordering, watcher lifecycle, tunables, cleanup)" },
   "bin/lib/afkreport.sh": { mode: "direct", owner: "afkreport", note: "executes the run-end report against fixture runs" },
-  "bin/lib/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" },
+  "bin/lib/afkslice.sh": { mode: "direct", owner: "afkslice", note: "executes phase_afk_slice with a faked sandcastle CLI + docker" }, "bin/lib/afkslicelib": { mode: "direct", owner: "afkslice", note: "#666: the AFK-scaffold owner's topic modules (wiring, shipgate, renderbuild, stageextras) behind the 25-line entry — every suite sources the repo entry, so the tracer scores the modules directly" },
   "bin/lib/afksync.sh": { mode: "direct", owner: "afksync", note: "executes the sync engine (apply/dry-run refusals) on fixture trees" },
   "bin/lib/clean.sh": { mode: "direct", owner: "clean", note: "executes phase_clean against fixture repos; removal order pinned" },
   "bin/lib/dockerignore.sh": { mode: "direct", owner: "dockerignore", note: "executes ensure_dockerignore/clean_dockerignore merge logic" },

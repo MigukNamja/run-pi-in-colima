@@ -78,7 +78,7 @@ test("#270: the guard — the tracked .sandcastle/main.mts is byte-identical to 
     "the tracked .sandcastle/main.mts diverged from its regeneration output —",
     "it carries a hand edit the stock-init + parameterize + #260-wiring path never emits (a2dd00c's class).",
     firstDiffLine(tracked, regenerated),
-    "Make the change in the passes (bin/lib/afkslice.sh's wiring program or bin/lib/parameterize.awk),",
+    "Make the change in the passes (bin/lib/afkslicelib/wiring.sh's wiring program or bin/lib/parameterize.awk),",
     "or re-run bin/init-repo.sh and commit ITS output — hand edits do not survive regeneration.",
   ].join("\n"));
 });

@@ -51,6 +51,8 @@ vito/orchestrator/.runs
 # the #353 treatment every directory entry in this file now gets.
 node_modules
 
+__pycache__
+
 .sandcastle/.env
 .repowise
 .repowise-workspace

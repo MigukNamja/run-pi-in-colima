@@ -13,7 +13,7 @@ const RUNLOG = resolve(import.meta.dirname, "..", "bin", "lib", "afkrunlog.sh");
 const TPL = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const MANIFEST = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
-const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", "shipgate.sh");
 const COMMITTED_LAUNCHER = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 
 const SENTENCE_VALUES = (() => {
@@ -306,7 +306,7 @@ test("committed launcher carries the same tail (regenerated, not hand-edited)", 
 test("manifest + writer in lockstep (the #161 lesson): the list IS the writer now (#152 C1)", () => {
   const manifest = readFileSync(MANIFEST, "utf8");
   assert.match(manifest, /"bin\/lib\/afksync\.sh"/, "the shipped set must list the module");
-  const slice = readFileSync(AFKSLICE, "utf8");
+  const slice = readFileSync(AFK_SHIPGATE, "utf8");
   assert.match(slice, /shipmanifest_ship "\$SCRIPT_DIR"/, "the ship step must write the set via the module (a manifest entry without a writer is structurally impossible now)");
 });
 

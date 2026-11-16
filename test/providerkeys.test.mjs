@@ -9,7 +9,6 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const ENVCHECK = resolve(ROOT, "bin", "lib", "envcheck.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
-const PHASE = resolve(ROOT, "bin", "lib", "afkslice.sh");
 const LAUNCHERS = resolve(ROOT, "bin", "lib", "launchers.sh");
 const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 const MODELS = resolve(ROOT, "bin", "lib", "modelsfile.sh");

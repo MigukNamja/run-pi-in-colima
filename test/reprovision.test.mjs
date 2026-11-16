@@ -9,7 +9,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OWNER = resolve(ROOT, "bin", "lib", "providerkeys.sh");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "modelsfile.sh");
-const AFKSLICE = resolve(ROOT, "bin", "lib", "afkslice.sh");
+const AFK_RENDERBUILD = resolve(ROOT, "bin", "lib", "afkslicelib", "renderbuild.sh");
 const KEYGATE = resolve(ROOT, "bin", "lib", "keygate.sh");
 
 function runModule(script, ...args) {
@@ -388,7 +388,7 @@ test("installer wiring: phase_models_file reports via pk_report and honors its v
 
 test("models.json is never an image input (ADR-0007): the build hashes cover the Dockerfile + entrypoint only", () => {
   const src = readFileSync(INSTALLER, "utf8");
-  const afkPhase = readFileSync(AFKSLICE, "utf8");
+  const afkPhase = readFileSync(AFK_RENDERBUILD, "utf8");
   const ibuild = readFileSync(resolve(ROOT, "bin", "lib", "interactivebuild.sh"), "utf8");
   const lib = readFileSync(resolve(ROOT, "bin", "lib", "imagebuild.sh"), "utf8");
   assert.match(afkPhase, /image_hash_compute "\$AFK_DF" \.sandcastle\/entrypoint\.sh/, "AFK hash: Dockerfile.afk + entrypoint.sh");

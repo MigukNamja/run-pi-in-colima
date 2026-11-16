@@ -1,5 +1,5 @@
 {
-  "total": 48767,
+  "total": 48409,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -12,7 +12,6 @@
   "bin/afk.sh": 165,
   "bin/lib/afkreport.sh": 294,
   "bin/lib/afkrunlog.sh": 231,
-  "bin/lib/afkslice.sh": 358,
   "bin/lib/clean.sh": 164,
   "bin/lib/gitleakspin.sh": 155,
   "bin/lib/imagebuild.sh": 281,

@@ -8,7 +8,7 @@
       "afklogrotate": 0,
       "afkreport": 0,
       "afkrunlog": 0,
-      "afkslice": 7,
+      "afkslice": 10,
       "afksync": 0,
       "age": 0,
       "agreement": 3,
@@ -57,6 +57,7 @@
       "proxygate": 3,
       "refuse": 0,
       "render": 0,
+      "renderbuild": 6,
       "repodeps": 2,
       "report": 6,
       "reportstate": 1,
@@ -65,7 +66,9 @@
       "seamcontract": 0,
       "secretgate": 0,
       "sentences": 0,
+      "shipgate": 3,
       "shipmanifest": 0,
+      "stageextras": 1,
       "stale": 1,
       "statsize": 0,
       "store": 2,
@@ -77,7 +80,8 @@
       "tuirender": 2,
       "value": 0,
       "vito": 0,
-      "wire": 5
+      "wire": 5,
+      "wiring": 0
     },
     "A3_depth": {
       "advisorstage": {
@@ -99,7 +103,7 @@
         "loc_per_fn": 16
       },
       "afkslice": {
-        "loc_per_fn": 22
+        "loc_per_fn": 25
       },
       "afksync": {
         "loc_per_fn": 15
@@ -245,6 +249,9 @@
       "render": {
         "loc_per_fn": 16
       },
+      "renderbuild": {
+        "loc_per_fn": 16
+      },
       "repodeps": {
         "loc_per_fn": 17
       },
@@ -269,8 +276,14 @@
       "sentences": {
         "loc": 8
       },
+      "shipgate": {
+        "loc_per_fn": 16
+      },
       "shipmanifest": {
         "loc_per_fn": 13
+      },
+      "stageextras": {
+        "loc_per_fn": 14
       },
       "stale": {
         "loc_per_fn": 10
@@ -307,6 +320,9 @@
       },
       "wire": {
         "loc_per_fn": 16
+      },
+      "wiring": {
+        "loc_per_fn": 30
       }
     },
     "A4_edges": [
@@ -388,10 +404,6 @@
       ],
       [
         "afkslice",
-        "dockerignore"
-      ],
-      [
-        "afkslice",
         "imagebuild"
       ],
       [
@@ -404,6 +416,10 @@
       ],
       [
         "afkslice",
+        "renderbuild"
+      ],
+      [
+        "afkslice",
         "seamcontract"
       ],
       [
@@ -412,7 +428,19 @@
       ],
       [
         "afkslice",
+        "shipgate"
+      ],
+      [
+        "afkslice",
         "shipmanifest"
+      ],
+      [
+        "afkslice",
+        "stageextras"
+      ],
+      [
+        "afkslice",
+        "wiring"
       ],
       [
         "agreement",
@@ -867,6 +895,30 @@
         "value"
       ],
       [
+        "renderbuild",
+        "imagebuild"
+      ],
+      [
+        "renderbuild",
+        "pimirror"
+      ],
+      [
+        "renderbuild",
+        "render"
+      ],
+      [
+        "renderbuild",
+        "seamcontract"
+      ],
+      [
+        "renderbuild",
+        "shipgate"
+      ],
+      [
+        "renderbuild",
+        "wiring"
+      ],
+      [
         "repodeps",
         "errtrap"
       ],
@@ -909,6 +961,22 @@
       [
         "resolve",
         "launchd"
+      ],
+      [
+        "shipgate",
+        "seamcontract"
+      ],
+      [
+        "shipgate",
+        "secretgate"
+      ],
+      [
+        "shipgate",
+        "shipmanifest"
+      ],
+      [
+        "stageextras",
+        "dockerignore"
       ],
       [
         "stale",

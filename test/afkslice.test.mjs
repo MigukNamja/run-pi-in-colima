@@ -313,7 +313,7 @@ test("#358: the outbox mount's owner creates the hostPath before the sandbox is 
       "the mkdirSync must precede the runQueue call too — docker() evaluates while building runQueue's argument");
     assert.match(main, /import \{ existsSync, mkdirSync \} from "node:fs";/,
       "mkdirSync rides the existing node:fs import — no new dependency (#357: readFileSync left with the .env manifest read)");
-    const slice = readFileSync(MODULE, "utf8");
+    const slice = readFileSync(resolve(ROOT, "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
     assert.ok(slice.includes('"mkdirSync(resolve(import.meta.dirname, \\"..\\", $AFK_OUTBOX_MKARGS), { recursive: true });"'),
       "the pass verification must pin the creation line — a provisioned runner that loses the mkdir fails provisioning loudly, same mechanism as the mount pin");
     assert.ok(slice.includes("'import { existsSync, mkdirSync } from \"node:fs\";'"),
@@ -511,7 +511,7 @@ test("#218 T2: the golden main.mts's relative-import set ⊆ the ship step's sou
 });
 
 test("#218 T5: the tracked modules export the symbols the wiring imports (wiring ↔ module lockstep)", () => {
-  const slice = readFileSync(MODULE, "utf8");
+  const slice = readFileSync(resolve(ROOT, "bin", "lib", "afkslicelib", "wiring.sh"), "utf8");
   const cases = [
     { mod: "afklock.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afklock.mjs"), "utf8"), symbols: ["startupGuard"] },
     { mod: "afkqueue.mjs", src: readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8"), symbols: ["runQueue"] },

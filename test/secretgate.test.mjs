@@ -154,7 +154,7 @@ test("the gate pattern uses a portable word-start boundary (no GNU-only \\b, no 
 });
 
 test("the gate still scans both generated-file sets (AFK + interactive call sites)", () => {
-  const phase = readFileSync(PHASE, "utf8");
+  const phase = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
   const launchers = readFileSync(LAUNCHERS, "utf8");
   const ibuild = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "interactivebuild.sh"), "utf8");
   assert.match(phase, /secret_literal_gate "\$AFK_DF" "\$AFK_MAIN" \.sandcastle\/afklock\.mjs \.sandcastle\/afksync\.mjs \.sandcastle\/afkqueue\.mjs \.sandcastle\/proxylifecycle\.mjs \.sandcastle\/vmguard\.mjs \.sandcastle\/diffcov\.mjs \.sandcastle\/prompt\.md/, "AFK slice gate call site must remain, covering the shipped modules (#218; #328 adds the proxy module; #412 adds the guard module; #654 adds the diff-coverage module)");

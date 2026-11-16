@@ -12,7 +12,6 @@ const OWNER_PARSE = resolve(import.meta.dirname, "..", "bin", "lib", "providerke
 const OWNER_REFUSE = resolve(import.meta.dirname, "..", "bin", "lib", "providerkeyslib", "refuse.sh");
 const INSTALLER = resolve(import.meta.dirname, "..", "bin", "init-repo.sh");
 const KEYGATE = resolve(import.meta.dirname, "..", "bin", "lib", "keygate.sh");
-const PHASE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
 const AFK = resolve(import.meta.dirname, "..", "bin", "afk.sh");
 const TPL_AFK = resolve(import.meta.dirname, "..", "bin", "lib", "tpl", "afk.sh.tpl");
 const LAUNCHERLIB = resolve(import.meta.dirname, "..", "bin", "lib", "launcherlib.sh");
@@ -692,7 +691,7 @@ test("env-ref parse is module-owned (#56, #90, #91): no hand-copied regex+sed pa
 });
 
 test("installer ships envcheck.sh into provisioned repos (bin/lib) for the launcher", () => {
-  const phase = readFileSync(PHASE, "utf8");
+  const phase = readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", "shipgate.sh"), "utf8");
   assert.match(phase, /shipmanifest_ship "\$SCRIPT_DIR"/, "the lib must be installed next to the generated launchers (by the AFK phase, via the shipped-set module)");
 });
 

@@ -10,6 +10,8 @@ const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
 const PHASE = resolve(ROOT, "bin", "lib", "launchers.sh");
 const MODULE = resolve(import.meta.dirname, "..", "bin", "lib", "shipmanifest.sh");
 const AFKSLICE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslice.sh");
+const AFK_SHIPGATE = resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", "shipgate.sh");
+const readAfksliceSources = () => [AFKSLICE, ...["wiring", "shipgate", "renderbuild", "stageextras"].map((n) => resolve(import.meta.dirname, "..", "bin", "lib", "afkslicelib", `${n}.sh`))].map((p) => readFileSync(p, "utf8")).join("\n");
 const INTERACTIVE = resolve(import.meta.dirname, "..", "bin", "lib", "interactiveslice.sh");
 const CLEAN = resolve(import.meta.dirname, "..", "bin", "lib", "clean.sh");
 const README = resolve(import.meta.dirname, "..", "README.md");
@@ -66,10 +68,9 @@ const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "pro
 
 test("#363: the shipped AFK module list has one definition — shipmanifest.sh, not afkslice.sh", () => {
   const src = readFileSync(MODULE, "utf8");
-  const asrc = readFileSync(AFKSLICE, "utf8");
   const defs = [...src.matchAll(/^AFK_MODULES_SHIPPED=\(/gm)];
   assert.equal(defs.length, 1, "the shipped AFK module set must be defined exactly once, in bin/lib/shipmanifest.sh");
-  assert.ok(!/^AFK_MODULES_SHIPPED=\(/m.test(asrc), "afkslice.sh must not define the AFK module list — it consumes the authority");
+  assert.ok(!/^AFK_MODULES_SHIPPED=\(/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the AFK module list — it consumes the authority");
   const m = src.match(/^AFK_MODULES_SHIPPED=\(([\s\S]*?)^\)/m);
   assert.ok(m, "AFK_MODULES_SHIPPED array must be closed by a lone ) at column 0");
   const entries = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
@@ -93,11 +94,10 @@ test("#363: shipmanifest_afk_entries prints exactly the shipped AFK module set",
 
 test("#384/#386: the rendered-slice module set has one definition in shipmanifest.sh and carries the herdr modules", () => {
   const src = readFileSync(MODULE, "utf8");
-  const asrc = readFileSync(AFKSLICE, "utf8");
   const isrc = readFileSync(INTERACTIVE, "utf8");
   const defs = [...src.matchAll(/^RENDERED_SERVICE_MODULES=/gm)];
   assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/shipmanifest.sh");
-  assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(asrc), "afkslice.sh must not define the rendered set — it consumes the authority");
+  assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the rendered set — it consumes the authority");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(isrc), "interactiveslice.sh must not define the rendered set — it consumes the authority");
   const block = src.match(/^RENDERED_SERVICE_MODULES=\(([\s\S]*?)^\)$/m);
   assert.ok(block, "the rendered set must be a single closed array — a parser follows the same shape the manifest does");
@@ -173,8 +173,8 @@ test("#363: the two shipped families stay disjoint — one authority, two roots"
   assert.deepEqual(overlap, [], "bin/ shipped set and .sandcastle/ AFK module set must stay disjoint — two roots, one authority");
 });
 
-test("#363: the ship loop's #218 die text and -ef/cp semantics stay pinned in afkslice.sh", () => {
-  const asrc = readFileSync(AFKSLICE, "utf8");
+test("#363: the ship loop's #218 die text and -ef/cp semantics stay pinned in the ship step", () => {
+  const asrc = readFileSync(AFK_SHIPGATE, "utf8");
   assert.match(asrc, /the installer checkout has no AFK runtime module to provision/, "the missing-source die keeps its wording");
   assert.match(asrc, /#218/, "the die keeps its issue anchor");
   assert.match(asrc, /ERR_MODULE_NOT_FOUND before pi even starts/, "the die keeps its consequence line");
@@ -388,7 +388,7 @@ test("the shipped set has one definition; the clean leg consumes the module (#15
 
 test("all three consumers read the one owner, not hand-copied lists (#59, #152 C1)", () => {
   const lsrc = readFileSync(PHASE, "utf8");
-  const asrc = readFileSync(AFKSLICE, "utf8");
+  const asrc = readFileSync(AFK_SHIPGATE, "utf8");
   const csrc = readFileSync(CLEAN, "utf8");
   assert.ok(lsrc.includes("shipmanifest_verify"), "the launchers phase's verify loop must call shipmanifest_verify");
   assert.ok(asrc.includes("shipmanifest_ship"), "the AFK slice's ship step must call shipmanifest_ship");

@@ -123,7 +123,7 @@
           "consumers": [
             "host"
           ],
-          "because": "the hooks and bin/lib/afkslice.sh call the gate's CLI; its modes and exit codes are the consumer-facing contract"
+          "because": "the hooks and bin/lib/afkslicelib/shipgate.sh call the gate's CLI; its modes and exit codes are the consumer-facing contract"
         }
       ],
       "renderInputs": []
