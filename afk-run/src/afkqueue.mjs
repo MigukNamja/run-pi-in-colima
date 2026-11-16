@@ -1823,12 +1823,10 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
       errOut,
       stopReason: guard.stopReason,
       detail: guard.detail,
-      startTip, kind: guard.kind,
-      watchdog,
+      startTip, kind: guard.kind, watchdog,
       sessionRetries: turn.sessionRetries,
       retryBackoffMs: turn.retryBackoffMs,
-      sleep: turn.sleep,
-      turn,
+      sleep: turn.sleep, turn,
     });
   }
   if (guard.next === "continue") return guard;
