@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { planEnv } from "../src/forwards.mjs";
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
+
+const RENDERED = new Set([".sandcastle/main.mts", ".sandcastle/tui.mts"]);
+const pathOf = (file) => (RENDERED.has(file) ? renderedEntryPath(file.slice(12)) : join(import.meta.dirname, "..", "..", file));
 
 test("planEnv: static contract — the runners wire planEnv after the proxy lifecycle, keeping the literal deletes as floor", () => {
   for (const [file, hasDeletes] of [
@@ -10,7 +14,7 @@ test("planEnv: static contract — the runners wire planEnv after the proxy life
     ["tui-run/src/tui.mts.tpl", "placeholder"],
     [".sandcastle/main.mts", "literal"],
   ]) {
-    const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");
+    const text = readFileSync(pathOf(file), "utf8");
     if (hasDeletes === "placeholder") {
       assert.ok(text.includes("GUARD_DELETES"), `${file} lost the GUARD_DELETES placeholder that renders the literal floor deletes`);
     } else {
@@ -22,7 +26,7 @@ test("planEnv: static contract — the runners wire planEnv after the proxy life
     ["tui-run/src/tui-launch.mts", "proxyPlan", "env: { ...passthroughEnv, ...proxyPlan.forwarded },"],
     [".sandcastle/main.mts", "AFK_PLAN", "env: AFK_PLAN.forwarded,"],
   ]) {
-    const text = readFileSync(join(import.meta.dirname, "..", "..", file), "utf8");
+    const text = readFileSync(pathOf(file), "utf8");
     const dieAt = text.indexOf("no forwards in the credential-proxy store");
     const forwardsAt = text.indexOf("await loadForwards");
     const planAt = text.indexOf("= planEnv(");

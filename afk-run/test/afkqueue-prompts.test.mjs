@@ -1,6 +1,7 @@
 /**
  * the prompt surfaces: the pick failure's diagnosis, token hygiene, the ticket/absorb/repair bodies and landedIssueNumbers' whole-number class
  */
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -52,7 +53,7 @@ test("#260 token hygiene: the gh token rides only the spawned gh's env — never
     const src = readFileSync(join(import.meta.dirname, "..", "src", "afkqueue.mjs"), "utf8");
     assert.match(src, /if \(ghToken\) env\.GH_TOKEN = ghToken;/, "makeGh injects the token into the spawned env object only");
     assert.doesNotMatch(src, /process\.env\.GH_TOKEN =/, "the module must never write the token into process.env");
-    const main = readFileSync(join(ROOT, ".sandcastle", "main.mts"), "utf8");
+    const main = readFileSync(renderedEntryPath("main.mts"), "utf8");
     const captureAt = main.indexOf('const AFK_GH_TOKEN = process.env.GH_TOKEN ?? "";');
     const delAt = main.indexOf("delete process.env.GH_TOKEN;");
     assert.ok(captureAt > -1 && delAt > captureAt,

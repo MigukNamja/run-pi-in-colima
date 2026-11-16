@@ -5,9 +5,10 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { acquireLock, currentHead, formatDuration, lockAgeMs, readHolder, refusalMessage, HEARTBEAT_MS_DEFAULT, STALE_MS_DEFAULT } from "../src/afklock.mjs";
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 
 const MOD = resolve(import.meta.dirname, "..", "src", "afklock.mjs");
-const MAIN = resolve(import.meta.dirname, "..", "..", ".sandcastle", "main.mts");
+const MAIN = renderedEntryPath("main.mts");
 const SYNC = resolve(import.meta.dirname, "..", "..", "bin", "lib", "afksync.sh");
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));

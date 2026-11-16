@@ -1,6 +1,7 @@
 /**
  * the outbox note contract: posted on landing and on skip, consumed, preserved on gh failure, cleared when stale, never a gh comment order
  */
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -105,7 +106,7 @@ test("#356 outbox: the ticket prompt and the queue-loop rules carry the same not
 });
 
 test("#356 wiring: main.mts mounts the outbox and the queue loop owns the posting", () => {
-  const main = readFileSync(join(ROOT, ".sandcastle", "main.mts"), "utf8");
+  const main = readFileSync(renderedEntryPath("main.mts"), "utf8");
   assert.match(main, /hostPath: "\.sandcastle\/outbox", sandboxPath: "\/home\/agent\/outbox"/, "the outbox is a rw bind mount");
   const queue = readFileSync(join(import.meta.dirname, "..", "src", "afkqueue.mjs"), "utf8");
   assert.match(queue, /ghToken: AFK_GH_TOKEN|ghToken = ""/, "the host-side token remains the only credential");

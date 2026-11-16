@@ -66,3 +66,6 @@ afk-scheduler.pin.tmp.*
 # file, at any depth.
 node_modules
 esbuild-cache/
+
+/main.mts
+/tui.mts

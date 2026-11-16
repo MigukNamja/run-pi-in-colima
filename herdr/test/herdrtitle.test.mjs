@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
-const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
+const LIVE_TUI = renderedEntryPath("tui.mts");
 
 for (const [name, src] of [
   ["live tui.mts", () => readFileSync(LIVE_TUI, "utf8")],

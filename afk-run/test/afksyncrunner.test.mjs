@@ -6,10 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runQueue } from "../src/afkqueue.mjs";
 import { classifyMergeFailure, defaultShapeGate, endOfRunSync, mergeBlockedLabel, nonFfRepair, printRefusal, pruneCoverageCapturesBestEffort, readEgressDenyPlan, reconcileSubject, runCandidateHostGate, runCoverageGate, STAGING_BRANCH, tryReadJsonFile, versionAtLeast } from "../src/afksync.mjs";
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
-const MAIN_MTS = resolve(ROOT, ".sandcastle", "main.mts");
+const MAIN_MTS = renderedEntryPath("main.mts");
 const QUEUE_MTS = resolve(import.meta.dirname, "..", "src", "afkqueue.mjs");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");

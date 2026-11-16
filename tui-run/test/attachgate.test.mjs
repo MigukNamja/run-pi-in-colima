@@ -4,11 +4,12 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tsxSkipOption } from "../../test/lib/tsx-runtime.mjs";
 import { dockerLog, harness, run, SANDBOX_ID } from "./lib/attachgate-harness.mjs";
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const tsxSkip = tsxSkipOption();
 const TPL = join(ROOT, "tui-run", "src", "tui.mts.tpl");
-const RENDERED = join(ROOT, ".sandcastle", "tui.mts");
+const RENDERED = renderedEntryPath("tui.mts");
 const TSX = join(ROOT, "node_modules", ".bin", "tsx");
 
 const extract = (src) => {

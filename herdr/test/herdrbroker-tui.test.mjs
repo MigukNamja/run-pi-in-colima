@@ -5,11 +5,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 const LIVE_MODULE = resolve(import.meta.dirname, "..", "..", ".sandcastle", "herdr-broker.mjs");
 const TPL_TUI_MTS = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui.mts.tpl");
 const TPL_HERDR = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-herdr.mts.tpl");
 const TPL_LAUNCH = resolve(import.meta.dirname, "..", "..", "tui-run", "src", "tui-launch.mts");
-const LIVE_TUI = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui.mts");
+const LIVE_TUI = renderedEntryPath("tui.mts");
 const LIVE_HERDR = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-herdr.mts");
 const LIVE_LAUNCH = resolve(import.meta.dirname, "..", "..", ".sandcastle", "tui-launch.mts");
 
