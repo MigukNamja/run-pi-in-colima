@@ -559,6 +559,7 @@ const SESSION_RULES = [
   "  - gate — after committing, `npm run gate` (3.8 s measured), with the shape-gate duty below.",
   "  Whole-tree runs (`--all`, the landing form) belong to the invocation — the launch-end baseline and the boundary's landing gates — never a per-ticket step.",
   "- Commit on the staging branch with the subject `#<n>: <what changed>` — the launcher derives closure from these subjects. If `node_modules` is absent, read `/home/agent/outbox/setup-status.txt` for the provisioning outcome — a missing dependency tree is the environment, not your commit.",
+  "- Before committing, review your own work: call the `code-review` skill with the `Review base: <sha>` commit sha printed above as its range and this ticket's text as the spec — never a branch or tag name. Run it after the shape-gate output so the stream is not silent while its subagents work, fix what it finds, and record one line in the outbox note: `review: <n> findings, fixed <m>` or `review: unavailable — <why>`.",
   "- After committing, run the boundary's shape gate — `VERIFY_BASE=$(git merge-base main afk/staging) VERIFY_HEAD=afk/staging bash .github/scripts/verify-local.sh --only health --strict` — and keep committing fixes until it exits 0; record its verdict (green, or the finding) in the outbox note. The boundary re-runs this same check before landing, and a red verdict strands the whole branch on `afk/staging`.",
   "- You NEVER close the ticket: when your commits land on main at the session boundary, the launcher closes it for you with the merge sha. `gh issue close` is forbidden.",
   "- Before ending, write the what-was-done/how-to-verify note to `/home/agent/outbox/<n>.md` (plain Markdown; `<n>` is the ticket number). The launcher posts it as the ticket comment host-side. On a terminal failure write the failure reason to the same note and print `AFK✘ #<n> failed`.",
@@ -585,7 +586,7 @@ function previousAttemptLines(note) {
   ].filter((l) => l !== "");
 }
 
-export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt = null } = {}) {
+export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt = null, reviewBase = "unavailable" } = {}) {
   const comments = (issue.comments ?? [])
     .map((c) => {
       const who = typeof c.author === "string" ? c.author : (c.author?.login ?? "comment");
@@ -608,6 +609,7 @@ export function buildTicketPrompt({ issue, recentCommits = [], previousAttempt =
     `**Recent afk/staging commits (this invocation's prior sessions):**\n${log}`,
     "",
     ...previousAttemptLines(previousAttempt?.ticket === issue.number ? previousAttempt : null),
+    `Review base: ${reviewBase}`,
     SESSION_RULES,
   ]
     .filter((l) => l !== "")
@@ -1192,12 +1194,12 @@ async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root,
   return drainedQueueAction({ state, gh, pick, errOut });
 }
 
-function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template }) {
+function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection, recent, template, reviewBase }) {
   if (mode === "absorb") return buildAbsorbPrompt({ recentCommits: recent }) + "\n\n" + template;
   if (mode === "repair") {
     return buildRepairPrompt({ bugNumber: repairBugNumber, refusalKind: lastRefusal?.kind ?? null, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
   }
-  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection }) + "\n\n" + template;
+  return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection, reviewBase }) + "\n\n" + template;
 }
 
 function progressReset(state) {
@@ -1760,6 +1762,10 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   return { runResult, rejected, watch };
 }
 
+function captureReviewBase(state, mode, root) {
+  if (mode === "ticket" && !state.reviewBase) state.reviewBase = gitOut(["merge-base", "main", STAGING_BRANCH], root) || "unavailable";
+}
+
 async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
   if (action.mode === "resync") {
@@ -1767,6 +1773,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut, turn });
   }
   night.sessions[action.mode] = (night.sessions[action.mode] ?? 0) + 1;
+  captureReviewBase(state, action.mode, root);
   const prompt = composePrompt({
     mode: action.mode,
     pick: action.pick,
@@ -1774,7 +1781,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     lastRefusal: state.lastRefusal,
     lastRejection: state.lastRejection,
     recent: strandedCommitsSinceLastBoundary(root),
-    template: turn.promptTemplate,
+    template: turn.promptTemplate, reviewBase: state.reviewBase,
   });
   const lastCall = { name: null, args: null };
   const attempts = [];

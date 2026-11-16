@@ -55,3 +55,25 @@ test("#670 both prompt surfaces bound a command by its runtime, not its shape, a
     "the shipped twin stays byte-identical to its source",
   );
 });
+
+test("#701 both prompt surfaces require the code-review step with an exact Review base sha and a verdict line", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const p = buildTicketPrompt({ issue: { number: 701, title: "t", body: "b" }, recentCommits: [], reviewBase: sha });
+  assert.match(p, new RegExp(`Review base: ${sha}`), "the generated prompt renders the captured sha");
+  assert.match(p, /call the `code-review` skill with the `Review base: <sha>` commit sha/, "the session rules name the skill and the sha range");
+  assert.match(p, /never a branch or tag name/);
+  assert.match(p, /review: <n> findings, fixed <m>/);
+  assert.match(p, /review: unavailable — <why>/);
+  assert.match(p, /after the shape-gate output so the stream is not silent/, "the 600 s silence budget is mind-ed");
+
+  const template = readFileSync(join(ROOT, ".sandcastle", "prompt.md"), "utf8");
+  assert.match(template, /\*\*Review\*\* — before committing, call the `code-review` skill with the `Review base: <sha>` line/);
+  assert.match(template, /review: <n> findings, fixed <m>/);
+  assert.match(template, /review: unavailable — <why>/);
+});
+
+test("#701 the shipped afkqueue twin is byte-identical to its source", () => {
+  assert.ok(
+    readFileSync(join(ROOT, ".sandcastle", "afkqueue.mjs")).equals(readFileSync(join(ROOT, "afk-run", "src", "afkqueue.mjs"))),
+  );
+});
