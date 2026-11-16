@@ -28,11 +28,30 @@ function queueEnvScope(env, minutesEnv) {
   };
 }
 
+const rawEvent = (obj) => ({ type: "raw", line: JSON.stringify(obj), iteration: 1, timestamp: new Date() });
+
+function reviewEvents(skill = "code-review", isError = false) {
+  const toolCallId = `call_${skill}`;
+  return [
+    rawEvent({ type: "tool_execution_start", toolCallId, toolName: "skill", args: { name: skill } }),
+    rawEvent({ type: "tool_execution_end", toolCallId, toolName: "skill", isError }),
+  ];
+}
+
+function reviewing(run) {
+  if (!run) return run;
+  return async (args) => {
+    for (const event of reviewEvents()) args?.logging?.onAgentStreamEvent?.(event);
+    return run(args);
+  };
+}
+
 async function runQ(h, opts = {}) {
   if (opts.suiteGate && opts.suiteGate.captureArgv === undefined) {
     opts.suiteGate.captureArgv = ["node", "fake-capture.cjs"];
   }
-  const { gh, ghBin, run, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = opts;
+  const { gh, ghBin, run: rawRun, unreviewed = false, agent, sandbox, maxTickets, maxMinutes, now, sessionRetries, sleep, retryBackoffMs = 0, suiteGate = greenGate, shapeGate = greenShapeGate, deepGate = greenDeepGate, baselineGate = greenBaselineGate, probeGate = greenProbeGate, probeSandbox = greenProbeSandbox(), outC = collector(), errC = collector(), env, minutesEnv, hooks } = opts;
+  const run = unreviewed ? rawRun : reviewing(rawRun);
   const restoreEnv = queueEnvScope(env, minutesEnv);
   try {
     const r = await runQueue({
@@ -92,4 +111,4 @@ const statusAt = (h) => join(h.dir, ".sandcastle", "outbox", "setup-status.txt")
 const baselineRecordOf = (h) => JSON.parse(readFileSync(join(h.dir, ".sandcastle", "host-baseline.json"), "utf8"));
 const baselineLines = (err) => (err.match(/^==> AFK baseline: .*$/gm) ?? []);
 
-export { queueEnvScope, runQ, greenGate, redGate, greenDeepGate, greenShapeGate, greenBaselineGate, greenProbeGate, redShapeGate, capturingRun, writeStatus, statusAt, baselineRecordOf, baselineLines };
+export { queueEnvScope, runQ, reviewEvents, rawEvent, greenGate, redGate, greenDeepGate, greenShapeGate, greenBaselineGate, greenProbeGate, redShapeGate, capturingRun, writeStatus, statusAt, baselineRecordOf, baselineLines };

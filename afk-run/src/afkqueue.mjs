@@ -6,7 +6,7 @@ import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSu
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { unlandedParked } from "./afkparked.mjs";
 import { earlyRefusalOutcome, landParkedReporting, noteStrand, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
-import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "./sessionrecord.mjs";
+import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnreviewed, recordStreamEvent, reviewInvoked, unreviewedOutcome } from "./sessionrecord.mjs";
 import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
@@ -1299,10 +1299,9 @@ async function failedSessionOutcome({
   sessionRetries,
   retryBackoffMs,
   sleep,
-  watchdog = null,
-  turn,
+  watchdog = null, turn, kind = null,
 }) {
-  const landed = await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn });
+  const landed = kind === "unreviewed" ? { next: "unlanded" } : await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn });
   if (landed.next !== "unlanded") return landed;
   state.consecutiveFailures++;
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
@@ -1321,6 +1320,7 @@ async function failedSessionOutcome({
   state.retryAttempts = 0;
   state.lastRejection = null;
   summary.failed++;
+  if (kind === "unreviewed") parkUnreviewed({ root: syncArgs.repoRoot, ticket: action.pick.issue.number, startTip: state.ticketStartTip, errOut });
   if (action.mode === "ticket") {
     errOut.write(`AFK queue: ${stopReason} on #${action.pick.issue.number} — it stays open; the queue moves on.\n`);
     return { next: "continue" };
@@ -1357,7 +1357,7 @@ async function noCommits({ blocked, mode, state, summary, errOut }) {
   return { next: "continue" };
 }
 
-async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, postNote, agent, root, state, summary, errOut }) {
+async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, reviewed = true, postNote, agent, root, state, summary, errOut }) {
   const blocked = denial && mode === "ticket" ? { ticket, denial, postNote, state, summary, errOut } : null;
   if (rejected) return rejectedOutcome({ rejected, blocked, watchdog: watchdog ? { ...watchdog, postNote } : null, errOut });
   if (postNote) await postNote();
@@ -1368,7 +1368,7 @@ async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = 
   }
   const aheadCount = stagingCommitsAfterSession(root);
   if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut });
-  return { next: "sync" };
+  return unreviewedOutcome({ mode, reviewed, ticket }) ?? { next: "sync" };
 }
 
 function summarySkip(state, summary) {
@@ -1729,19 +1729,19 @@ function sessionLogPath(root) {
   return join(root, ".sandcastle", "logs", `${STAGING_BRANCH.replace(/[/\\:*?"<>|]/g, "-")}.log`);
 }
 
-async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks, root = null, onToolCall = null }) {
+async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hooks, root = null, onEvent = null }) {
   let runResult = null;
   let rejected = null;
   const watch = streamWatch();
   const provider = watchdogSandbox({ provider: sandbox, watch });
   const logging =
-    root && onToolCall
+    root && onEvent
       ? {
           type: "file",
           path: sessionLogPath(root),
           onAgentStreamEvent: (event) => {
             watch.event(event);
-            if (event?.type === "toolCall") onToolCall(event);
+            onEvent(event);
           },
         }
       : null;
@@ -1762,10 +1762,6 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   return { runResult, rejected, watch };
 }
 
-function captureReviewBase(state, mode, root) {
-  if (mode === "ticket" && !state.reviewBase) state.reviewBase = gitOut(["merge-base", "main", STAGING_BRANCH], root) || "unavailable";
-}
-
 async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
   if (action.mode === "resync") {
@@ -1773,7 +1769,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut, turn });
   }
   night.sessions[action.mode] = (night.sessions[action.mode] ?? 0) + 1;
-  captureReviewBase(state, action.mode, root);
+  captureTicketBases(state, action.mode, root);
   const prompt = composePrompt({
     mode: action.mode,
     pick: action.pick,
@@ -1785,6 +1781,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
   });
   const lastCall = { name: null, args: null };
   const attempts = [];
+  const ledger = newReviewLedger();
   const startTip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
   const { runResult, rejected, watch } = await runSession({
     run: turn.run,
@@ -1795,7 +1792,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     prompt,
     hooks: turn.hooks,
     root,
-    onToolCall: (event) => rememberedCall({ lastCall, attempts, event }),
+    onEvent: (event) => recordStreamEvent({ lastCall, attempts, ledger, event }),
   });
   out.write(`${setupStatusLine(outboxDir)}\n`);
   const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;
@@ -1808,6 +1805,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     ticket,
     denial,
     watchdog,
+    reviewed: reviewInvoked(ledger),
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
     agent: turn.agent,
     root,
@@ -1825,7 +1823,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
       errOut,
       stopReason: guard.stopReason,
       detail: guard.detail,
-      startTip,
+      startTip, kind: guard.kind,
       watchdog,
       sessionRetries: turn.sessionRetries,
       retryBackoffMs: turn.retryBackoffMs,

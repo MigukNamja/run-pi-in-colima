@@ -12,6 +12,9 @@
  * the queue's guard only decides WHEN a run is blocked, never what it says.
  */
 import { humanOnlyDenial } from "./humanonlydenial.mjs";
+import { execFileSync } from "node:child_process";
+import { parkStrand } from "./afkparked.mjs";
+import { STAGING_BRANCH } from "./afksync.mjs";
 import { humanOnlySurface, SET_REL } from "./humanonlymounts.mjs";
 
 const ATTEMPT_CAP = 200;
@@ -22,6 +25,65 @@ export function rememberedCall({ lastCall, attempts, event }) {
   lastCall.name = event.name;
   lastCall.args = event.formattedArgs;
   if (attempts.length < ATTEMPT_CAP) attempts.push({ name: event.name, args: event.formattedArgs });
+}
+
+function gitLine(root, args) {
+  try {
+    return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function captureTicketBases(state, mode, root) {
+  if (mode !== "ticket") return;
+  if (state.retryAttempts === 0) state.ticketStartTip = gitLine(root, ["rev-parse", "--verify", "--quiet", STAGING_BRANCH]);
+  state.reviewBase ??= gitLine(root, ["merge-base", "main", STAGING_BRANCH]) ?? "unavailable";
+}
+
+export const REVIEW_SKILL = "code-review";
+
+export function newReviewLedger() {
+  return { pending: new Map(), invoked: [] };
+}
+
+function parsedRaw(event) {
+  if (event?.type !== "raw") return null;
+  try {
+    return JSON.parse(event.line);
+  } catch {
+    return null;
+  }
+}
+
+export function noteReviewEvent(ledger, event) {
+  const obj = parsedRaw(event);
+  if (obj?.type === "tool_execution_start" && obj.toolName === "skill") ledger.pending.set(obj.toolCallId, String(obj.args?.name ?? ""));
+  if (obj?.type !== "tool_execution_end" || !ledger.pending.has(obj.toolCallId)) return;
+  if (obj.isError !== true) ledger.invoked.push(ledger.pending.get(obj.toolCallId));
+  ledger.pending.delete(obj.toolCallId);
+}
+
+export function recordStreamEvent({ lastCall, attempts, ledger, event }) {
+  if (event?.type === "toolCall") rememberedCall({ lastCall, attempts, event });
+  noteReviewEvent(ledger, event);
+}
+
+export const reviewInvoked = (ledger) => ledger.invoked.includes(REVIEW_SKILL);
+
+export function reviewRefusalDetail(ticket) {
+  return `unreviewed: the session for #${ticket} committed but the runner observed no successful \`${REVIEW_SKILL}\` skill call in its tool stream — the review step is required, and a printed review line does not count`;
+}
+
+export function unreviewedOutcome({ mode, reviewed, ticket }) {
+  if (mode !== "ticket" || reviewed) return null;
+  return { next: "failed", kind: "unreviewed", stopReason: "review skipped", detail: reviewRefusalDetail(ticket) };
+}
+
+export function parkUnreviewed({ root, ticket, startTip, errOut }) {
+  const r = parkStrand({ root, ticket, kind: "unreviewed", startTip, detail: reviewRefusalDetail(ticket) });
+  const where = r.parked ? `parked on ${r.ref} (tip ${r.parkedTip.slice(0, 7)}); afk/staging is back at the ticket's pre-session tip` : `parking refused (${r.why}) — the strand stays on afk/staging`;
+  errOut.write(`AFK queue: #${ticket}'s unreviewed commits ${where}; the ticket stays open.\n`);
 }
 
 export function attemptedCalls({ rejected, attempts }) {

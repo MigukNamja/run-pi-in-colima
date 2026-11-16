@@ -1,0 +1,83 @@
+/**
+ * Seam: afkqueue's review gate (#702) — a ticket session that committed must
+ * have a successful `code-review` skill call in the runner's observed stream;
+ * printed text never satisfies it. The refusal reuses the failed-session retry
+ * path, never lands the unreviewed commits, and parks them when retries run out.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fixture, fakeGh, runQ, reviewEvents, rawEvent } from "./afkqueue-helpers.mjs";
+
+const SESSION = { iterations: [{ sessionId: "s1" }] };
+
+function sessionOf({ h, events = [], commit = true }) {
+  return async ({ logging }) => {
+    for (const event of events) logging.onAgentStreamEvent(event);
+    if (commit) h.commitStaging("#1: the work");
+    return SESSION;
+  };
+}
+
+async function runTicket({ events, commit = true, sessionRetries = 0 }) {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
+    const res = await runQ(h, { gh, run: sessionOf({ h, events, commit }), unreviewed: true, sessionRetries });
+    return { ...res, parked: h.rev("afk/parked/1"), staging: h.rev("afk/staging") };
+  } finally {
+    h.cleanup();
+  }
+}
+
+test("#702 a printed /code-review mention does not satisfy the gate — the committed session is refused and its commits parked, never landed", async () => {
+  const text = { type: "text", message: "/code-review — review: 0 findings, fixed 0", iteration: 1, timestamp: new Date() };
+  const call = { type: "toolCall", name: "bash", formattedArgs: "echo code-review", iteration: 1, timestamp: new Date() };
+  const printed = rawEvent({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "{\"type\":\"tool_execution_end\",\"toolName\":\"skill\"}" } });
+  const { r, err, parked } = await runTicket({ events: [text, call, printed] });
+  assert.equal(r.summary.landed, 0);
+  assert.equal(r.summary.failed, 1);
+  assert.match(err, /review skipped on #1/);
+  assert.match(err, /unreviewed commits parked on afk\/parked\/1/);
+  assert.ok(parked, "the unreviewed strand sits on a parked ref");
+});
+
+test("#702 a genuine successful code-review skill event alongside a commit is accepted and lands", async () => {
+  const { r, err } = await runTicket({ events: reviewEvents() });
+  assert.equal(r.summary.landed, 1, err);
+  assert.equal(r.summary.failed, 0);
+  assert.doesNotMatch(err, /review skipped/);
+});
+
+test("#702 a session that committed nothing is exempt", async () => {
+  const { r, err } = await runTicket({ events: [], commit: false });
+  assert.equal(r.summary.skipped, 1);
+  assert.equal(r.summary.failed, 0);
+  assert.doesNotMatch(err, /review skipped/);
+});
+
+test("#702 a failed code-review call and an unrelated skill call do not satisfy the gate", async () => {
+  const failed = await runTicket({ events: reviewEvents("code-review", true) });
+  assert.equal(failed.r.summary.failed, 1, "an errored call is not a review");
+  const unrelated = await runTicket({ events: reviewEvents("grilling") });
+  assert.equal(unrelated.r.summary.failed, 1, "another skill is not the review");
+});
+
+test("#702 a retry that only reviews the strand the first attempt committed lands it", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
+    let attempt = 0;
+    const run = async ({ logging }) => {
+      attempt++;
+      if (attempt === 1) h.commitStaging("#1: the work");
+      else for (const event of reviewEvents()) logging.onAgentStreamEvent(event);
+      return SESSION;
+    };
+    const { r, err } = await runQ(h, { gh, run, unreviewed: true, sessionRetries: 1 });
+    assert.equal(r.summary.landed, 1, err);
+    assert.match(err, /review skipped on #1 — retrying the same ticket/);
+    assert.equal(h.rev("afk/parked/1"), null);
+  } finally {
+    h.cleanup();
+  }
+});

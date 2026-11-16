@@ -28,6 +28,6 @@ export {
 export { coverageVerdictRefusal, deepGateRequired, mergeBlockedLabel, STAGING_BRANCH, writeDeepRequired } from "../src/afksync.mjs";
 export { ROOT, BRANCH, fixture, collector, writeNote, noteAt, commitLandedTicket } from "./afkqueue-fixture.mjs";
 export { ghFlag, issueNumber, applyIssueEdit, GH_HANDLERS, fakeGh, fakeRun, agentSession, HEALTHY_SESSION, ERRORED_SESSION } from "./afkqueue-fakes.mjs";
-export { queueEnvScope, runQ, greenGate, redGate, greenDeepGate, greenShapeGate, greenBaselineGate, greenProbeGate, redShapeGate, capturingRun, writeStatus, statusAt, baselineRecordOf, baselineLines } from "./afkqueue-runq.mjs";
+export { queueEnvScope, runQ, reviewEvents, rawEvent, greenGate, redGate, greenDeepGate, greenShapeGate, greenBaselineGate, greenProbeGate, redShapeGate, capturingRun, writeStatus, statusAt, baselineRecordOf, baselineLines } from "./afkqueue-runq.mjs";
 export { PROBE_GREEN_OUTPUT, PROBE_RED_OUTPUT, greenProbeSandbox, localExecProbeSandbox, probeRecordOf, probeArtifactOf, probeLines } from "./afkqueue-probe.mjs";
 export { candidateRecordOf, plantCapture, candidateArtifactOf, candidateLines, onceRedShapeGate, censusHostGate, routedCensusSandbox } from "./afkqueue-candidate.mjs";
