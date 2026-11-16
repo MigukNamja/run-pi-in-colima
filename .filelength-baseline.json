@@ -1,5 +1,5 @@
 {
-  "total": 45082,
+  "total": 44041,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -83,7 +83,6 @@
   "test/reachability.test.mjs": 331,
   "test/reconcilelisting.test.mjs": 319,
   "test/refusalshape.test.mjs": 290,
-  "test/report.test.mjs": 1041,
   "test/reprovision.test.mjs": 457,
   "test/secretgate.test.mjs": 304,
   "test/servicefolder.test.mjs": 756,
