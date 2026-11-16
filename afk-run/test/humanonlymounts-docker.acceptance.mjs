@@ -31,11 +31,10 @@ import { dirname, join, resolve } from "node:path";
 import {
   assertClassifies,
   assertNothingLanded,
-  assertReadOnlyMounts,
-  diagnoseLiveSandbox,
-  rawBindProbe,
   refusalsOf,
+  sandboxIdentity,
 } from "./humanonlydocker-helpers.mjs";
+import { assertReadOnlyMounts, diagnoseLiveSandbox, rawBindProbe } from "./humanonlywitness.mjs";
 
 const IMAGE = process.env.AFK_ACCEPTANCE_IMAGE ?? "";
 
@@ -60,10 +59,10 @@ function fixtureRepo(root) {
   git("config", "user.email", "t@t");
   git("config", "user.name", "t");
   writeFileSync(join(dir, "README.md"), "fixture\n");
-  writeFileSync(join(dir, "scratch.txt"), "scratch\n");
-  for (const path of ["bin/lib/tpl/Dockerfile.tpl", "bin/lib/imagebuildlib/build.sh"]) {
+  const content = { "bin/lib/tpl/Dockerfile.tpl": "#!/bin/sh\n", "bin/lib/imagebuildlib/build.sh": "#!/bin/sh\n", "scratch.txt": "scratch\n" };
+  for (const [path, bytes] of Object.entries(content)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), "#!/bin/sh\n");
+    writeFileSync(join(dir, path), bytes);
   }
   writeFileSync(join(dir, "bin/lib/tpl/tui.sh.tpl"), "#!/bin/sh\n");
   mkdirSync(join(dir, ".github", "scripts"), { recursive: true });
@@ -84,7 +83,7 @@ function fixtureRepo(root) {
   );
   git("add", "-A", "-f");
   git("commit", "-q", "-m", "fixture");
-  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, content, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test("#698 acceptance: a real container refuses an edit, a new file, a delete and both ends of a rename on the declared set, lands no commit, and the refusal classifies as a blocked ticket", { skip: dockerReady() }, async (t) => {
@@ -97,6 +96,7 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
   const image = spawnSync("docker", ["image", "inspect", "--format", "{{.Id}}", IMAGE], { encoding: "utf8" }).stdout.trim();
   t.diagnostic(`acceptance environment: head ${head} · image ${IMAGE} ${image} · ${process.platform}/${process.arch}`);
   t.diagnostic(`fixture tree: ${repo.dir}`);
+  t.diagnostic(`image user: ${spawnSync("docker", ["image", "inspect", "--format", "{{.Config.User}}", IMAGE], { encoding: "utf8" }).stdout.trim() || "(unset — the image's own USER)"}`);
   rawBindProbe({ image: IMAGE, file: join(repo.dir, "bin/lib/tpl/Dockerfile.tpl"), t });
   const sandbox = await createSandbox({ branch: "humanonly-acceptance", sandbox: provider, cwd: repo.dir });
   try {
@@ -107,11 +107,13 @@ test("#698 acceptance: a real container refuses an edit, a new file, a delete an
       diagnoseLiveSandbox({ t });
       throw err;
     }
+    const id = await sandboxIdentity({ sandbox, root: SANDBOX_ROOT });
+    t.diagnostic(`sandbox identity: exit ${id.exitCode} · ${id.stdout.trim().split("\n").join(" · ")}${id.stderr.trim() ? ` · stderr ${id.stderr.trim()}` : ""}`);
     const refusals = await refusalsOf({ sandbox, t, root: SANDBOX_ROOT });
     const control = await sandbox.exec(`sh -c 'echo x > ${SANDBOX_ROOT}/scratch.txt'`);
     t.diagnostic(`a writable control outside the declared set: exit ${control.exitCode}`);
     assert.equal(control.exitCode, 0, `a path the set does not declare stays writable — a locked everything is not a lock:\n${control.stdout}\n${control.stderr}`);
-    await assertNothingLanded({ sandbox, t, root: SANDBOX_ROOT, head });
+    await assertNothingLanded({ sandbox, t, root: SANDBOX_ROOT, head, content: repo.content });
     await assertClassifies({ refusals, repo, t });
   } finally {
     await sandbox.close();

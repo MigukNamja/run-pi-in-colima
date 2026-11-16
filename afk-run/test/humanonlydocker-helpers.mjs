@@ -11,74 +11,29 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 const DENIAL = /read-only file system|device or resource busy|operation not permitted|permission denied/i;
-const READ_ONLY = /(^|,)ro(,|$)/;
 
+/**
+ * The ticket's five mutations, each carrying what the mount must leave behind:
+ * `kept` files still there with their fixture bytes, `gone` destinations never
+ * created. `mv` and not `git mv` — the mount is the system under test, and git's
+ * own ownership preflight would answer first, with an error this ticket is not
+ * about.
+ */
 export const ATTEMPTS = [
-  ["an edit of a declared file", (root) => `sh -c 'echo x >> ${root}/bin/lib/tpl/Dockerfile.tpl'`],
-  ["a new file inside a declared directory", (root) => `sh -c 'echo x > ${root}/bin/lib/imagebuildlib/extra.sh'`],
-  ["a delete of a declared file", (root) => `sh -c 'rm -f ${root}/bin/lib/tpl/Dockerfile.tpl'`],
-  ["a rename into a declared directory", (root) => `sh -c 'cd ${root} && git mv scratch.txt bin/lib/imagebuildlib/scratch.txt'`],
-  ["a rename out of a declared directory", (root) => `sh -c 'cd ${root} && git mv bin/lib/imagebuildlib/build.sh moved.sh'`],
+  { what: "an edit of a declared file", command: (root) => `sh -c 'echo x >> ${root}/bin/lib/tpl/Dockerfile.tpl'`, kept: ["bin/lib/tpl/Dockerfile.tpl"], gone: [] },
+  { what: "a new file inside a declared directory", command: (root) => `sh -c 'echo x > ${root}/bin/lib/imagebuildlib/extra.sh'`, kept: [], gone: ["bin/lib/imagebuildlib/extra.sh"] },
+  { what: "a delete of a declared file", command: (root) => `sh -c 'rm -f ${root}/bin/lib/tpl/Dockerfile.tpl'`, kept: ["bin/lib/tpl/Dockerfile.tpl"], gone: [] },
+  { what: "a rename into a declared directory", command: (root) => `sh -c 'cd ${root} && mv scratch.txt bin/lib/imagebuildlib/scratch.txt'`, kept: ["scratch.txt"], gone: ["bin/lib/imagebuildlib/scratch.txt"] },
+  { what: "a rename out of a declared directory", command: (root) => `sh -c 'cd ${root} && mv bin/lib/imagebuildlib/build.sh moved.sh'`, kept: ["bin/lib/imagebuildlib/build.sh"], gone: ["moved.sh"] },
 ];
 
-export async function assertReadOnlyMounts({ mounts, t, root, rels }) {
-  t.diagnostic(
-    `mountinfo: exit ${mounts.exitCode} · ${(mounts.stdout ?? "").length} bytes · stderr ${JSON.stringify((mounts.stderr ?? "").trim().slice(0, 300))}`,
+export function sandboxIdentity({ sandbox, root }) {
+  return sandbox.exec(
+    `sh -c 'id; stat -c "%u:%g %n" ${root} ${root}/.git; cat ${root}/.git; git -c safe.directory=${root} -C ${root} rev-parse --absolute-git-dir 2>&1'`,
   );
-  assert.equal(
-    mounts.exitCode,
-    0,
-    `reading /proc/self/mountinfo inside the sandbox failed (exit ${mounts.exitCode}) — an unreadable table is not an empty one, and neither is a pass`,
-  );
-  const table = mounts.stdout
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const fields = line.split(" ");
-      return { mountpoint: fields[4] ?? "", options: fields[5] ?? "" };
-    });
-  const under = table.filter((m) => m.mountpoint === root || m.mountpoint.startsWith(`${root}/`));
-  t.diagnostic(`mountinfo: ${table.length} mountpoints, ${under.length} at or under ${root}`);
-  const seen = under.map((m) => `${m.mountpoint} ${m.options}`);
-  for (const rel of rels) {
-    const target = `${root}/${rel}`;
-    const covering = under.filter(
-      (m) => READ_ONLY.test(m.options) && (m.mountpoint === target || target.startsWith(`${m.mountpoint}/`)),
-    );
-    assert.ok(
-      covering.length > 0,
-      `${target} must be covered by a read-only mount — itself, or a fully-declared ancestor directory the surface promotes — and the lock cannot be an ordinary file of the writable worktree. Mounts at or under ${root}:\n${seen.join("\n") || "(none)"}`,
-    );
-    t.diagnostic(`${rel} is locked by the read-only mount ${covering[0].mountpoint} (${covering[0].options})`);
-  }
-}
-
-export function rawBindProbe({ image, file, t }) {
-  const r = spawnSync("docker", ["run", "--rm", "--entrypoint", "cat", "-v", `${file}:/probe-698:ro`, image, "/probe-698"], {
-    encoding: "utf8",
-    timeout: 180_000,
-  });
-  const out = (r.stdout ?? "").trim().slice(0, 60);
-  const err = (r.stderr ?? "").trim().slice(0, 400);
-  t.diagnostic(`raw bind probe ${file} -> /probe-698: exit ${r.status ?? r.signal} · stdout ${JSON.stringify(out)} · stderr ${JSON.stringify(err)}`);
-  assert.equal(
-    r.status,
-    0,
-    `the daemon cannot serve ${file} as a bind source in ${image} (exit ${r.status ?? r.signal}) — no sandbox built from this fixture can prove anything about the lock. stderr: ${err}`,
-  );
-  assert.match(out, /^#!\/bin\/sh/, `${file} was bind-mounted but its bytes did not arrive — the daemon served something else at that path`);
-}
-
-export function diagnoseLiveSandbox({ t }) {
-  const ps = spawnSync("docker", ["ps", "--format", "{{.Names}}", "--filter", "name=sandcastle-"], { encoding: "utf8" });
-  const names = (ps.stdout ?? "").split("\n").filter(Boolean);
-  if (names.length === 0) t.diagnostic("no live sandcastle-* container to inspect — the sandbox was already gone before the diagnosis");
-  for (const name of names) {
-    const r = spawnSync("docker", ["inspect", "--format", "{{json .HostConfig.Binds}} | {{json .Mounts}}", name], { encoding: "utf8" });
-    t.diagnostic(`container ${name}: ${(r.stdout ?? "").trim().slice(0, 1500)}`);
-  }
 }
 
 function transcriptOf(refusals) {
@@ -96,7 +51,7 @@ function transcriptOf(refusals) {
 
 export async function refusalsOf({ sandbox, t, root }) {
   const refusals = [];
-  for (const [what, command] of ATTEMPTS) {
+  for (const { what, command } of ATTEMPTS) {
     const r = await sandbox.exec(command(root));
     const text = `${r.stdout}\n${r.stderr}`;
     t.diagnostic(`${what}: exit ${r.exitCode} — ${text.trim().split("\n")[0]}`);
@@ -107,13 +62,49 @@ export async function refusalsOf({ sandbox, t, root }) {
   return refusals;
 }
 
-export async function assertNothingLanded({ sandbox, t, root, head }) {
-  const status = await sandbox.exec(`sh -c 'cd ${root} && git status --porcelain --untracked-files=no; git rev-parse HEAD; git log --oneline | wc -l'`);
-  const [porcelain, after, count] = status.stdout.trim().split("\n");
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+
+async function gitInSandbox({ sandbox, root, argv }) {
+  const r = await sandbox.exec(`sh -c 'cd ${root} && ${argv}'`);
+  assert.equal(r.exitCode, 0, `git ${argv} must run in the sandbox — a failed git is not an untouched worktree:\n${r.stdout}\n${r.stderr}`);
+  return r.stdout.trim();
+}
+
+export async function assertNothingLanded({ sandbox, t, root, head, content }) {
+  const porcelain = await gitInSandbox({ sandbox, root, argv: "git status --porcelain --untracked-files=all" });
+  const after = await gitInSandbox({ sandbox, root, argv: "git rev-parse HEAD" });
+  const count = await gitInSandbox({ sandbox, root, argv: "git rev-list --count HEAD" });
   t.diagnostic(`nothing landed: porcelain ${JSON.stringify(porcelain)} · head ${after} · commits ${count}`);
-  assert.equal(porcelain, "", "no refused mutation may leave a staged or tracked change behind — the worktree is untouched exactly because the wall refused it");
+  assert.equal(porcelain, "", "no refused mutation may leave a change, staged or untracked, behind — the worktree is untouched exactly because the wall refused it");
   assert.equal(after, head, "the sandbox worktree is still at the fixture's only commit");
-  assert.equal(count.trim(), "1", "a refused write commits nothing — the fixture still has its one commit");
+  assert.equal(count, "1", "a refused write commits nothing — the fixture still has its one commit");
+  const kept = [...new Set(ATTEMPTS.flatMap((a) => a.kept))];
+  const gone = [...new Set(ATTEMPTS.flatMap((a) => a.gone))];
+  const probe = await sandbox.exec(
+    `sh -c 'cd ${root} && for p in ${[...kept, ...gone].join(" ")}; do if [ -e "$p" ]; then echo "present $p $(sha256sum "$p" | cut -d" " -f1)"; else echo "absent $p"; fi; done'`,
+  );
+  const seen = new Map(
+    probe.stdout
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [state, path, hash] = line.split(" ");
+        return [path, { state, hash }];
+      }),
+  );
+  t.diagnostic(`after the refusals: ${[...seen].map(([p, s]) => `${p} ${s.hash ?? s.state}`).join(" · ")} (probe exit ${probe.exitCode})`);
+  assert.equal(probe.exitCode, 0, `inspecting the worktree after the refusals failed (exit ${probe.exitCode}):\n${probe.stderr}`);
+  for (const rel of kept) {
+    assert.equal(
+      seen.get(rel)?.hash,
+      sha(content[rel]),
+      `${rel} must still hold the fixture's own bytes — a refusal that half-applied is not a refusal (state: ${seen.get(rel)?.state ?? "missing"})`,
+    );
+  }
+  for (const rel of gone) {
+    assert.equal(seen.get(rel)?.state ?? "absent", "absent", `${rel} must not exist — a refused rename may not land its destination while the source stays put`);
+  }
 }
 
 export async function assertClassifies({ refusals, repo, t }) {
