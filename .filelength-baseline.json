@@ -93,7 +93,6 @@
   "test/suiteheartbeat.test.mjs": 281,
   "test/templategolden.test.mjs": 481,
   "test/tsname.test.mjs": 268,
-  "test/verifylocal.test.mjs": 846,
-  "total": 42299,
+  "total": 41453,
   "tui-run/test/pipatch-verify.test.mjs": 159
 }
