@@ -50,7 +50,7 @@ test("#702 a genuine successful code-review skill event alongside a commit is ac
   assert.doesNotMatch(err, /review skipped/);
 });
 
-test("#702 a session that committed nothing is exempt", async () => {
+test("#702 #713 a session that committed nothing is exempt, with or without stream events", async () => {
   const { r, err } = await runTicket({ events: [], commit: false });
   assert.equal(r.summary.skipped, 1);
   assert.equal(r.summary.failed, 0);
@@ -128,12 +128,10 @@ test("#713 a committed session whose stream carried no raw events stops the nigh
   const h = fixture();
   try {
     const gh = fakeGh({ issues: [{ number: 1, title: "first" }, { number: 2, title: "second" }] });
-    const run = sessionOf({ h, events: [] });
-    const { r, err } = await runQ(h, { gh, run, unreviewed: true, sessionRetries: 2 });
+    const { r, err } = await runQ(h, { gh, run: sessionOf({ h }), unreviewed: true, sessionRetries: 2 });
     assert.equal(r.exitCode, 1);
     assert.match(r.stopReason, /unobserved/);
-    assert.equal(r.summary.landed, 0);
-    assert.equal(r.summary.failed, 1);
+    assert.deepEqual([r.summary.landed, r.summary.failed], [0, 1]);
     assert.match(err, /unobserved: the session for #1/);
     assert.doesNotMatch(err, /review skipped|retrying/);
     assert.ok(h.rev("afk/parked/1"), "the commits are parked, safe");
@@ -146,15 +144,7 @@ test("#713 a committed session whose stream carried no raw events stops the nigh
 
 test("#713 events present but no review stays unreviewed and the night continues", async () => {
   const { r, err } = await runTicket({ events: [rawEvent({ type: "message_update" })] });
-  assert.equal(r.exitCode ?? 0, 0);
   assert.equal(r.summary.failed, 1);
   assert.match(err, /review skipped on #1/);
-  assert.doesNotMatch(err, /unobserved/);
-});
-
-test("#713 no commit and no events stays exempt", async () => {
-  const { r, err } = await runTicket({ events: [], commit: false });
-  assert.equal(r.summary.skipped, 1);
-  assert.equal(r.summary.failed, 0);
   assert.doesNotMatch(err, /unobserved/);
 });

@@ -87,9 +87,8 @@ export function reviewRefusalDetail(ticket) {
   return `unreviewed: the session for #${ticket} committed but the runner observed no successful \`${REVIEW_SKILL}\` skill call in its tool stream — the review step is required, and a printed review line does not count`;
 }
 
-export function unobservedDetail(ticket) {
-  return `unobserved: the session for #${ticket} committed but the runner's tool stream carried no raw events at all — the review gate cannot judge a stream it never received (runner logging misconfigured, or the pi event shape changed), so the night stops instead of parking every ticket as unreviewed`;
-}
+export const unobservedDetail = (ticket) =>
+  `unobserved: the session for #${ticket} committed but the runner's tool stream carried no raw events at all — the review gate cannot judge a stream it never received (runner logging misconfigured, or the pi event shape changed), so the night stops instead of parking every ticket as unreviewed`;
 
 export function unreviewedOutcome({ mode, reviewed, observed = true, ticket, root, state, summary, errOut }) {
   if (mode !== "ticket" || reviewed) return null;
@@ -109,8 +108,7 @@ export function parkUnreviewed({ root, ticket, startTip, errOut }) {
 
 export function parkUnobserved({ root, ticket, startTip, errOut }) {
   const r = parkStrand({ root, ticket, kind: "unobserved", startTip, detail: unobservedDetail(ticket) });
-  const where = r.parked ? `parked on ${r.ref} (tip ${r.parkedTip.slice(0, 7)}), not landed` : `left on ${STAGING_BRANCH} (parking refused: ${r.why}), not landed`;
-  errOut.write(`AFK queue: #${ticket}'s commits ${where}; the night stops — ${unobservedDetail(ticket)}.\n`);
+  errOut.write(`AFK queue: #${ticket}'s commits ${r.parked ? `parked on ${r.ref}` : `left on ${STAGING_BRANCH} (parking refused: ${r.why})`}, not landed; the night stops — ${unobservedDetail(ticket)}.\n`);
 }
 
 export function attemptedCalls({ rejected, attempts }) {
