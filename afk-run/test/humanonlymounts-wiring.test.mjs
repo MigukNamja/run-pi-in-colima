@@ -16,7 +16,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { humanOnlyMounts, humanOnlySandbox, SANDBOX_ROOT, SET_REL } from "../src/humanonlymounts.mjs";
+import { humanOnlyMounts, humanOnlySandbox, reviewChainMounts, SANDBOX_ROOT, SET_REL } from "../src/humanonlymounts.mjs";
+
+function chainFixture(repoDir) {
+  const home = mkdtempSync(join(tmpdir(), "chainhome-"));
+  mkdirSync(join(repoDir, ".sandcastle", ".pi", "extensions", "subagent"), { recursive: true });
+  writeFileSync(join(repoDir, ".sandcastle", ".pi", "extensions", "skill-tool.ts"), "x");
+  writeFileSync(join(repoDir, ".sandcastle", ".pi", "extensions", "subagent", "index.ts"), "x");
+  mkdirSync(join(home, ".agents", "skills", "code-review"), { recursive: true });
+  writeFileSync(join(home, ".agents", "skills", "code-review", "SKILL.md"), "x");
+  mkdirSync(join(home, ".pi", "agent", "agents"), { recursive: true });
+  writeFileSync(join(home, ".pi", "agent", "agents", "reviewer.md"), "x");
+  return home;
+}
 
 function fixtureRepo({ declared, files = [], dirs = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "humanonly-"));
@@ -68,13 +80,48 @@ test("#698: the provider wrapper hands the real factory the locks appended to th
       return built;
     };
     const outbox = { hostPath: ".sandcastle/outbox", sandboxPath: "/home/agent/outbox" };
-    const provider = humanOnlySandbox({ docker, tree: repo.dir, imageName: "img", mounts: [outbox], network: "net" });
+    const home = chainFixture(repo.dir);
+    const provider = humanOnlySandbox({ docker, tree: repo.dir, home, imageName: "img", mounts: [outbox], network: "net" });
     assert.equal(provider, built, "the runner's provider is exactly what the real factory builds — no wrapper object with an invented create");
     assert.equal(calls.length, 1, "one construction, at startup, so resolveUserMounts sees every lock's hostPath");
     assert.equal(calls[0].imageName, "img");
     assert.equal(calls[0].network, "net");
     assert.deepEqual(calls[0].mounts[0], outbox, "the runner's own mounts stay first and unchanged");
-    assert.deepEqual(calls[0].mounts.slice(1), [{ hostPath: join(repo.dir, "lib"), sandboxPath: `${SANDBOX_ROOT}/lib`, readonly: true }]);
+    assert.deepEqual(calls[0].mounts.slice(1), [{ hostPath: join(repo.dir, "lib"), sandboxPath: `${SANDBOX_ROOT}/lib`, readonly: true }, ...reviewChainMounts({ tree: repo.dir, home })]);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("#716: the sandbox mounts the skill tool, the subagent extension, the code-review skill and the reviewer agent read-only at the paths pi and the skill tool read", () => {
+  const repo = fixtureRepo({ declared: ["lib/one.sh"], files: ["lib/one.sh"], dirs: ["lib"] });
+  try {
+    const home = chainFixture(repo.dir);
+    const mounts = reviewChainMounts({ tree: repo.dir, home });
+    assert.deepEqual(
+      mounts.map((m) => [m.sandboxPath, m.readonly]),
+      [
+        ["/home/agent/.pi/agent/extensions/skill-tool.ts", true],
+        ["/home/agent/.pi/agent/extensions/subagent", true],
+        ["/home/agent/.agents/skills/code-review", true],
+        ["/home/agent/.pi/agent/agents/reviewer.md", true],
+      ],
+    );
+    assert.equal(mounts[0].hostPath, join(repo.dir, ".sandcastle", ".pi", "extensions", "skill-tool.ts"), "extensions come from the host tree, never the session worktree");
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("#716: a missing piece of the review chain refuses the sandbox and names every missing piece", () => {
+  const repo = fixtureRepo({ declared: ["lib/one.sh"], files: ["lib/one.sh"], dirs: ["lib"] });
+  try {
+    const home = mkdtempSync(join(tmpdir(), "chainhome-"));
+    assert.throws(
+      () => reviewChainMounts({ tree: repo.dir, home }),
+      (err) => /skill tool/.test(err.message) && /subagent extension/.test(err.message) && /code-review skill/.test(err.message) && /reviewer agent/.test(err.message),
+    );
+    assert.throws(() => humanOnlySandbox({ docker: () => ({}), tree: repo.dir, home }), /incomplete on this host/);
   } finally {
     repo.cleanup();
   }

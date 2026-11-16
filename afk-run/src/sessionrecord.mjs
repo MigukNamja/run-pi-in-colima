@@ -57,11 +57,19 @@ function parsedRaw(event) {
   }
 }
 
+const TRUSTED_SKILL_ROOT = "/home/agent/.agents/skills";
+
+function loadedFromTrustedRoot(obj) {
+  const text = (obj.result?.content ?? []).map((c) => c?.text ?? "").join("");
+  const from = /^Loaded skill '([^']*)' from (\S+?)\/SKILL\.md\./.exec(text);
+  return from !== null && from[2] === `${TRUSTED_SKILL_ROOT}/${from[1]}`;
+}
+
 export function noteReviewEvent(ledger, event) {
   const obj = parsedRaw(event);
   if (obj?.type === "tool_execution_start" && obj.toolName === "skill") ledger.pending.set(obj.toolCallId, String(obj.args?.name ?? ""));
   if (obj?.type !== "tool_execution_end" || !ledger.pending.has(obj.toolCallId)) return;
-  if (obj.isError !== true) ledger.invoked.push(ledger.pending.get(obj.toolCallId));
+  if (obj.isError !== true && loadedFromTrustedRoot(obj)) ledger.invoked.push(ledger.pending.get(obj.toolCallId));
   ledger.pending.delete(obj.toolCallId);
 }
 

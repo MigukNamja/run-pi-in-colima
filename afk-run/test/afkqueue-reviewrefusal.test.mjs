@@ -105,3 +105,18 @@ test("#702 the review base is captured per ticket, so a later ticket's prompt ne
     h.cleanup();
   }
 });
+
+test("#716 a code-review loaded from the session's own worktree does not satisfy the gate", async () => {
+  const { newReviewLedger, noteReviewEvent, reviewInvoked } = await import("../src/sessionrecord.mjs");
+  const load = (path) => {
+    const ledger = newReviewLedger();
+    const raw = (obj) => ({ type: "raw", line: JSON.stringify(obj) });
+    noteReviewEvent(ledger, raw({ type: "tool_execution_start", toolCallId: "c", toolName: "skill", args: { name: "code-review" } }));
+    noteReviewEvent(ledger, raw({ type: "tool_execution_end", toolCallId: "c", toolName: "skill", isError: false, result: { content: [{ type: "text", text: `Loaded skill 'code-review' from ${path}/SKILL.md. References inside` }] } }));
+    return reviewInvoked(ledger);
+  };
+  assert.equal(load("/home/agent/workspace/.agents/skills/code-review"), false);
+  assert.equal(load("/home/agent/.agents/skills/../../workspace/.agents/skills/code-review"), false);
+  assert.equal(load("/home/agent/.agents/skills/other"), false);
+  assert.equal(load("/home/agent/.agents/skills/code-review"), true);
+});

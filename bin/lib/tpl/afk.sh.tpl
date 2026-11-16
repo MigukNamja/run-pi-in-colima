@@ -83,6 +83,7 @@ fi
 launcher_stage_name inert
 
 launcher_preflight
+[[ ! -f .sandcastle/humanonlymounts.mjs ]] || node .sandcastle/humanonlymounts.mjs --check-review-chain . || die "the AFK run needs the code-review chain (skill tool, code-review skill, subagent extension, reviewer agent) — the error above names the missing piece; run bin/init-repo.sh to provision the shipped parts, then relaunch."
 grep -q 'gh issue list' .sandcastle/prompt.md 2>/dev/null \
   || warn ".sandcastle/prompt.md has no 'gh issue list' snippet (blank template?) — the run would start with an empty task."
 

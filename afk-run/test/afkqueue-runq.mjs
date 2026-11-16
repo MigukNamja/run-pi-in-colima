@@ -34,7 +34,7 @@ function reviewEvents(skill = "code-review", isError = false) {
   const toolCallId = `call_${skill}`;
   return [
     rawEvent({ type: "tool_execution_start", toolCallId, toolName: "skill", args: { name: skill } }),
-    rawEvent({ type: "tool_execution_end", toolCallId, toolName: "skill", isError }),
+    rawEvent({ type: "tool_execution_end", toolCallId, toolName: "skill", isError, result: { content: [{ type: "text", text: `Loaded skill '${skill}' from /home/agent/.agents/skills/${skill}/SKILL.md. References inside` }] } }),
   ];
 }
 
