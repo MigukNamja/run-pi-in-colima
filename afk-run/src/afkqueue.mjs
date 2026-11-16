@@ -3,9 +3,9 @@ import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
-import { refusalBlame } from "./afkblame.mjs";
+import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { unlandedParked } from "./afkparked.mjs";
-import { landParkedReporting, parkOwnStrand, reconcileParkedStartup } from "./afkparkflow.mjs";
+import { earlyRefusalOutcome, landParkedReporting, noteStrand, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
 import { attemptedCalls, blockedLine, humanOnlyDenialFor, rememberedCall } from "./sessionrecord.mjs";
 import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
 
@@ -227,16 +227,6 @@ function stagingCommitsAfterSession(root) {
 
 function stagingTip(root) {
   return gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
-}
-
-function refusalAttributionText(kind, blame) {
-  if (blame.verdict === "own") return `sync refused (${kind}) — this session's commits cannot land`;
-  if (blame.verdict === "inherited") return `sync refused (${kind}) — the branch could not land before this session; it is not this session's refusal`;
-  return `sync refused (${kind}) — the refusal cannot be attributed to this session; the strand is kept and the repair guide is above`;
-}
-
-function forbiddenWorkWarning(ownPaths) {
-  return `AFK queue: this session's own commits touch the refused path(s): ${ownPaths.join(", ")} — evidence, not blame.\n`;
 }
 
 const isMergeBlockedBug = (issue) => typeof issue?.body === "string" && issue.body.includes(MERGE_BLOCKED_TAG);
@@ -1020,6 +1010,8 @@ function loopState(startedAt) {
     boundaryVia: null,
     lastRefusal: null,
     repairFailures: 0,
+    strand: null,
+    carriedFailures: 0,
     startupStop: null,
     retryAction: null,
     retryAttempts: 0,
@@ -1062,6 +1054,8 @@ async function startupBoundarySync({ syncArgs, state, errOut }) {
 function absorbStartupOutcome({ startup, state, summary, errOut }) {
   if (startup?.outcome === "synced") {
     summary.landed++;
+    state.strand = null;
+    state.carriedFailures = 0;
     errOut.write("AFK queue: the stranded commits landed via the boundary's own sync (fast-forward or gated reconcile merge) — no absorb session needed.\n");
     return;
   }
@@ -1090,6 +1084,8 @@ async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) 
   await sweepStartupBugs({ gh, root, errOut });
   const startState = stagingStranded(root);
   if (cleanStartupStrand({ startState, errOut })) return;
+  const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
+  await seedStartupStrand({ root, state, carried: async () => mergeBlockedFailures((bugForStrand(await findOpenMergeBlockedBugs(gh), tip, root) ?? {}).body) });
   const startup = await startupBoundarySync({ syncArgs, state, errOut });
   absorbStartupOutcome({ startup, state, summary, errOut });
 }
@@ -1205,6 +1201,7 @@ function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection
 }
 
 function progressReset(state) {
+  state.strand = null;
   state.consecutiveFailures = 0;
   state.consecutiveRefusals = 0;
   state.refusalStopReason = null;
@@ -1246,31 +1243,38 @@ function refusalStop(state) {
   return null;
 }
 
-async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null }) {
+async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn }) {
+  const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
+  state.lastRefusal = refusal;
+  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, startTip);
+  const early = await earlyRefusalOutcome({ turn, state, summary, refusal, failures: state.repairFailures, file: fileOrUpdateMergeBlockedBug });
+  if (early) return early;
+  const blame = refusalBlame({ root: syncArgs.repoRoot, startTip, refusal });
+  if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
+  if (blame.verdict === "inherited") {
+    errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);
+    return { next: "unlanded" };
+  }
+  summary.failed++;
+  if (blame.verdict === "own") {
+    state.consecutiveFailures++;
+    state.consecutiveRefusals++;
+    state.pendingAbsorb = false;
+    state.retryAttempts = 0;
+    state.refusalStopReason = refusalAttributionText(refusal.kind, blame);
+    return refusalStop(state) ?? { next: "continue" };
+  }
+  const stop = refusalAttributionText(refusal.kind, blame);
+  errOut.write(`AFK queue: ${stop}\n`);
+  return { next: "stop", stopReason: stop, exitCode: 1 };
+}
+
+async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
   state.lastRefusal = { kind: "unknown", detail, watchdog };
   const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
-    const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
-    state.lastRefusal = refusal;
     if (mode !== "ticket") state.repairFailures++;
-    const blame = refusalBlame({ root: syncArgs.repoRoot, startTip, refusal });
-    if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
-    if (blame.verdict === "inherited") {
-      errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);
-      return { next: "unlanded" };
-    }
-    summary.failed++;
-    if (blame.verdict === "own") {
-      state.consecutiveFailures++;
-      state.consecutiveRefusals++;
-      state.pendingAbsorb = false;
-      state.retryAttempts = 0;
-      state.refusalStopReason = refusalAttributionText(refusal.kind, blame);
-      return refusalStop(state) ?? { next: "continue" };
-    }
-    const stop = refusalAttributionText(refusal.kind, blame);
-    errOut.write(`AFK queue: ${stop}\n`);
-    return { next: "stop", stopReason: stop, exitCode: 1 };
+    return cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn });
   }
   if (cleanup.outcome === "synced") {
     summary.landed++;
@@ -1294,8 +1298,9 @@ async function failedSessionOutcome({
   retryBackoffMs,
   sleep,
   watchdog = null,
+  turn,
 }) {
-  const landed = await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog });
+  const landed = await landFailedSessionWork({ action, mode: action.mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn });
   if (landed.next !== "unlanded") return landed;
   state.consecutiveFailures++;
   if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
@@ -1418,10 +1423,12 @@ function refusedOutcome({ sync, mode, state, summary }) {
   return refusalStop(state) ?? { next: "continue" };
 }
 
-async function applySyncOutcome({ sync, mode, state, summary, errOut }) {
+async function applySyncOutcome({ sync, mode, state, summary, errOut, turn }) {
   if (sync.outcome === "synced") return syncedOutcome({ sync, mode, state, summary });
   if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
   state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
+  if (early) return early;
   if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
   if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) return repairOutcome({ sync, mode, state, errOut });
   return refusedOutcome({ sync, mode, state, summary });
@@ -1611,7 +1618,7 @@ function reportStopLines({ summary, strandCount, stopReason }) {
   ];
 }
 
-function nightReport({ night, stopReason, summary, strandCount, refusalKind, now }) {
+function nightReport({ night, stopReason, summary, strandCount, refusalKind, now, root }) {
   return [
     "# AFK night report",
     "",
@@ -1636,6 +1643,10 @@ function nightReport({ night, stopReason, summary, strandCount, refusalKind, now
     "",
     ...reportWaiverLines(night.probeRecord, night.candidateRecord),
     "",
+    "## Parked tickets",
+    "",
+    ...parkedReportLines({ root, tonight: night.parkedTonight }),
+    "",
     "## Stop",
     "",
     ...reportStopLines({ summary, strandCount, stopReason }),
@@ -1646,7 +1657,7 @@ function nightReport({ night, stopReason, summary, strandCount, refusalKind, now
 function writeNightReport({ root, night, stopReason, summary, strandCount, refusalKind, now, errOut }) {
   try {
     mkdirSync(join(root, ".sandcastle", "outbox"), { recursive: true });
-    writeFileSync(join(root, ".sandcastle", "outbox", NIGHT_REPORT), nightReport({ night, stopReason, summary, strandCount, refusalKind, now }));
+    writeFileSync(join(root, ".sandcastle", "outbox", NIGHT_REPORT), nightReport({ night, stopReason, summary, strandCount, refusalKind, now, root }));
   } catch (e) {
     errOut.write(`AFK queue: writing the night report failed (${e?.message ?? e}) — the summary line and the phase records remain.\n`);
   }
@@ -1749,20 +1760,11 @@ async function runSession({ run, agent, sandbox, maxIterations, env, prompt, hoo
   return { runResult, rejected, watch };
 }
 
-async function parkedOutcome({ sync, ticket, turn, startTip, state, summary }) {
-  if (sync.outcome !== "refused" || ticket === null) return null;
-  const args = { gh: turn.ghFn, root: turn.root, ticket, sync, startTip, file: fileOrUpdateMergeBlockedBug, errOut: turn.errOut };
-  if (!(await parkOwnStrand(args))) return null;
-  state.lastRefusal = null;
-  summary.skipped++;
-  return { next: "continue" };
-}
-
 async function runAction({ action, state, summary, turn, floor = null, now = () => Date.now() }) {
   const { root, syncArgs, errOut, out, outboxDir, night } = turn;
   if (action.mode === "resync") {
     const sync = await boundaryAfterSession(syncArgs);
-    return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut });
+    return await applySyncOutcome({ sync, mode: "resync", state, summary, errOut, turn });
   }
   night.sessions[action.mode] = (night.sessions[action.mode] ?? 0) + 1;
   const prompt = composePrompt({
@@ -1821,14 +1823,15 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
       sessionRetries: turn.sessionRetries,
       retryBackoffMs: turn.retryBackoffMs,
       sleep: turn.sleep,
+      turn,
     });
   }
   if (guard.next === "continue") return guard;
   state.boundaryVia = boundaryViaFor(action.mode);
   const sync = await boundaryAfterSession(syncArgs);
-  const parked = await parkedOutcome({ sync, ticket, turn, startTip, state, summary });
+  const parked = await parkedOutcome({ sync, ticket, turn, startTip, state, summary, file: fileOrUpdateMergeBlockedBug });
   if (parked) return parked;
-  return await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut });
+  return await applySyncOutcome({ sync, mode: action.mode, state, summary, errOut, turn });
 }
 
 export function defaultBaselineGate(env = process.env) {
@@ -3367,6 +3370,7 @@ function nightState({ startedAt, minutesValue }) {
     watchdogs: [],
     p2Stop: null,
     landings: [],
+    parkedTonight: [],
   };
 }
 

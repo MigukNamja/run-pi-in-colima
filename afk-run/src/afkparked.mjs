@@ -7,9 +7,14 @@ import { STAGING_BRANCH, endOfRunSync } from "./afksync.mjs";
 export const PARKED_PREFIX = "afk/parked/";
 export const parkedRef = (ticket) => `${PARKED_PREFIX}${ticket}`;
 const PARKABLE_KINDS = new Set(["untraceable", "capability"]);
+const BUDGET_PARKABLE_KINDS = new Set(["suite", "shape", "coverage"]);
+export const REPAIR_BUDGET = 2;
 const ABSENT = "0".repeat(40);
 
-export const parkable = ({ verdict, kind }) => verdict === "own" && PARKABLE_KINDS.has(kind);
+export const repairBudgetSpent = (failures) => failures >= REPAIR_BUDGET;
+
+export const parkable = ({ verdict, kind, budgetSpent = false }) =>
+  verdict === "own" && (PARKABLE_KINDS.has(kind) || (budgetSpent && BUDGET_PARKABLE_KINDS.has(kind)));
 
 function git(root, args) {
   try {
@@ -54,6 +59,13 @@ export function parkedBranches(root) {
     .map((line) => line.match(/^afk\/parked\/(\d+) ([0-9a-f]{40})$/))
     .filter(Boolean)
     .map((m) => ({ ticket: Number(m[1]), ref: `${PARKED_PREFIX}${m[1]}`, tip: m[2] }));
+}
+
+export function strandTickets(root, base = "HEAD") {
+  const out = git(root, ["log", "--reverse", "--format=%s", `${base ?? "HEAD"}..${STAGING_BRANCH}`]) ?? "";
+  const subjects = out.split("\n").filter(Boolean);
+  const numbers = subjects.map((line) => line.match(/^#(\d+):/)?.[1]).map((n) => (n === undefined ? null : Number(n)));
+  return { tickets: [...new Set(numbers.filter((n) => n !== null))], allPrefixed: subjects.length > 0 && numbers.every((n) => n !== null) };
 }
 
 export const unlandedParked = (root) => parkedBranches(root).filter((p) => !isAncestor(root, p.tip, "HEAD"));

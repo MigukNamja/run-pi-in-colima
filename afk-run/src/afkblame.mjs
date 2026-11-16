@@ -62,3 +62,13 @@ export function refusalBlame({ root, startTip, refusal }) {
   const verdict = unattributed ? "unattributed" : own.length > 0 ? "own" : "inherited";
   return { verdict, named, own, ambiguous };
 }
+
+export function refusalAttributionText(kind, blame) {
+  if (blame.verdict === "own") return `sync refused (${kind}) — this session's commits cannot land`;
+  if (blame.verdict === "inherited") return `sync refused (${kind}) — the branch could not land before this session; it is not this session's refusal`;
+  return `sync refused (${kind}) — the refusal cannot be attributed to this session; the strand is kept and the repair guide is above`;
+}
+
+export function forbiddenWorkWarning(ownPaths) {
+  return `AFK queue: this session's own commits touch the refused path(s): ${ownPaths.join(", ")} — evidence, not blame.\n`;
+}
