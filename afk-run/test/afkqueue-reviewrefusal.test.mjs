@@ -71,7 +71,10 @@ test("#702 a retry that only reviews the strand the first attempt committed land
     let attempt = 0;
     const run = async ({ logging }) => {
       attempt++;
-      if (attempt === 1) h.commitStaging("#1: the work");
+      if (attempt === 1) {
+        logging.onAgentStreamEvent(rawEvent({ type: "message_update" }));
+        h.commitStaging("#1: the work");
+      }
       else for (const event of reviewEvents()) logging.onAgentStreamEvent(event);
       return SESSION;
     };
@@ -119,4 +122,39 @@ test("#716 a code-review loaded from the session's own worktree does not satisfy
   assert.equal(load("/home/agent/.agents/skills/../../workspace/.agents/skills/code-review"), false);
   assert.equal(load("/home/agent/.agents/skills/other"), false);
   assert.equal(load("/home/agent/.agents/skills/code-review"), true);
+});
+
+test("#713 a committed session whose stream carried no raw events stops the night as unobserved and parks its commits unlanded", async () => {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "first" }, { number: 2, title: "second" }] });
+    const run = sessionOf({ h, events: [] });
+    const { r, err } = await runQ(h, { gh, run, unreviewed: true, sessionRetries: 2 });
+    assert.equal(r.exitCode, 1);
+    assert.match(r.stopReason, /unobserved/);
+    assert.equal(r.summary.landed, 0);
+    assert.equal(r.summary.failed, 1);
+    assert.match(err, /unobserved: the session for #1/);
+    assert.doesNotMatch(err, /review skipped|retrying/);
+    assert.ok(h.rev("afk/parked/1"), "the commits are parked, safe");
+    assert.notEqual(h.rev("afk/parked/1"), h.rev("main"), "never landed");
+    assert.equal(h.rev("afk/parked/2"), null, "the night stopped before ticket 2");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#713 events present but no review stays unreviewed and the night continues", async () => {
+  const { r, err } = await runTicket({ events: [rawEvent({ type: "message_update" })] });
+  assert.equal(r.exitCode ?? 0, 0);
+  assert.equal(r.summary.failed, 1);
+  assert.match(err, /review skipped on #1/);
+  assert.doesNotMatch(err, /unobserved/);
+});
+
+test("#713 no commit and no events stays exempt", async () => {
+  const { r, err } = await runTicket({ events: [], commit: false });
+  assert.equal(r.summary.skipped, 1);
+  assert.equal(r.summary.failed, 0);
+  assert.doesNotMatch(err, /unobserved/);
 });

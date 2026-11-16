@@ -45,7 +45,7 @@ export function captureTicketBases(state, mode, root) {
 export const REVIEW_SKILL = "code-review";
 
 export function newReviewLedger() {
-  return { pending: new Map(), invoked: [] };
+  return { pending: new Map(), invoked: [], rawSeen: 0 };
 }
 
 function parsedRaw(event) {
@@ -66,6 +66,7 @@ function loadedFromTrustedRoot(obj) {
 }
 
 export function noteReviewEvent(ledger, event) {
+  if (event?.type === "raw") ledger.rawSeen++;
   const obj = parsedRaw(event);
   if (obj?.type === "tool_execution_start" && obj.toolName === "skill") ledger.pending.set(obj.toolCallId, String(obj.args?.name ?? ""));
   if (obj?.type !== "tool_execution_end" || !ledger.pending.has(obj.toolCallId)) return;
@@ -80,12 +81,19 @@ export function recordStreamEvent({ lastCall, attempts, ledger, event }) {
 
 export const reviewInvoked = (ledger) => ledger.invoked.includes(REVIEW_SKILL);
 
+export const streamObserved = (ledger) => ledger.rawSeen > 0;
+
 export function reviewRefusalDetail(ticket) {
   return `unreviewed: the session for #${ticket} committed but the runner observed no successful \`${REVIEW_SKILL}\` skill call in its tool stream — the review step is required, and a printed review line does not count`;
 }
 
-export function unreviewedOutcome({ mode, reviewed, ticket }) {
+export function unobservedDetail(ticket) {
+  return `unobserved: the session for #${ticket} committed but the runner's tool stream carried no raw events at all — the review gate cannot judge a stream it never received (runner logging misconfigured, or the pi event shape changed), so the night stops instead of parking every ticket as unreviewed`;
+}
+
+export function unreviewedOutcome({ mode, reviewed, observed = true, ticket }) {
   if (mode !== "ticket" || reviewed) return null;
+  if (!observed) return { next: "stop", kind: "unobserved", stopReason: `review gate blind on #${ticket} — the runner's tool stream carried no events (unobserved)`, exitCode: 1, detail: unobservedDetail(ticket) };
   return { next: "failed", kind: "unreviewed", stopReason: "review skipped", detail: reviewRefusalDetail(ticket) };
 }
 
@@ -93,6 +101,12 @@ export function parkUnreviewed({ root, ticket, startTip, errOut }) {
   const r = parkStrand({ root, ticket, kind: "unreviewed", startTip, detail: reviewRefusalDetail(ticket) });
   const where = r.parked ? `parked on ${r.ref} (tip ${r.parkedTip.slice(0, 7)}); afk/staging is back at the ticket's pre-session tip` : `parking refused (${r.why}) — the strand stays on afk/staging`;
   errOut.write(`AFK queue: #${ticket}'s unreviewed commits ${where}; the ticket stays open.\n`);
+}
+
+export function parkUnobserved({ root, ticket, startTip, errOut }) {
+  const r = parkStrand({ root, ticket, kind: "unobserved", startTip, detail: unobservedDetail(ticket) });
+  const where = r.parked ? `parked on ${r.ref} (tip ${r.parkedTip.slice(0, 7)}), not landed` : `left on ${STAGING_BRANCH} (parking refused: ${r.why}), not landed`;
+  errOut.write(`AFK queue: #${ticket}'s commits ${where}; the night stops — ${unobservedDetail(ticket)}.\n`);
 }
 
 export function attemptedCalls({ rejected, attempts }) {

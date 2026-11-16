@@ -6,7 +6,7 @@ import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSu
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { unlandedParked } from "./afkparked.mjs";
 import { earlyRefusalOutcome, landParkedReporting, noteStrand, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
-import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnreviewed, recordStreamEvent, reviewInvoked, unreviewedOutcome } from "./sessionrecord.mjs";
+import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnobserved, parkUnreviewed, recordStreamEvent, reviewInvoked, streamObserved, unreviewedOutcome } from "./sessionrecord.mjs";
 import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
@@ -1357,7 +1357,7 @@ async function noCommits({ blocked, mode, state, summary, errOut }) {
   return { next: "continue" };
 }
 
-async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, reviewed = true, postNote, agent, root, state, summary, errOut }) {
+async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = null, reviewed = true, observed = true, postNote, agent, root, state, summary, errOut }) {
   const blocked = denial && mode === "ticket" ? { ticket, denial, postNote, state, summary, errOut } : null;
   if (rejected) return rejectedOutcome({ rejected, blocked, watchdog: watchdog ? { ...watchdog, postNote } : null, errOut });
   if (postNote) await postNote();
@@ -1368,7 +1368,7 @@ async function guardRun({ rejected, runResult, mode, ticket, denial, watchdog = 
   }
   const aheadCount = stagingCommitsAfterSession(root);
   if (aheadCount === null || aheadCount === "0") return noCommits({ blocked, mode, state, summary, errOut });
-  return unreviewedOutcome({ mode, reviewed, ticket }) ?? { next: "sync" };
+  return unreviewedOutcome({ mode, reviewed, observed, ticket }) ?? { next: "sync" };
 }
 
 function summarySkip(state, summary) {
@@ -1806,6 +1806,7 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     denial,
     watchdog,
     reviewed: reviewInvoked(ledger),
+    observed: streamObserved(ledger),
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
     agent: turn.agent,
     root,
@@ -1813,6 +1814,11 @@ async function runAction({ action, state, summary, turn, floor = null, now = () 
     summary,
     errOut,
   });
+  if (guard.next === "stop") {
+    parkUnobserved({ root: syncArgs.repoRoot, ticket, startTip: state.ticketStartTip, errOut });
+    summary.failed++;
+    return guard;
+  }
   if (guard.next === "failed") {
     recordRejection({ state, action, detail: guard.detail, sessionRetries: turn.sessionRetries, tool: lastCall });
     return await failedSessionOutcome({
