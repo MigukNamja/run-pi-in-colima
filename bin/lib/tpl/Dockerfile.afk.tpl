@@ -43,7 +43,7 @@ __GHFETCH_PRINTF_ARGS__
     GL_ACTUAL="$(/usr/local/bin/gitleaks version 2>&1)"; \
     case "$GL_ACTUAL" in *"${GL_VERSION}"*) ;; *) echo "gitleaks version mismatch: expected ${GL_VERSION}, got ${GL_ACTUAL}" >&2; exit 1 ;; esac
 
-ARG RW_VERSION=0.60.1
+ARG RW_VERSION=0.61.0
 
 RUN set -e; \
     case "$(uname -m)" in \

@@ -112,7 +112,7 @@ RUN set -e; \
     GL_ACTUAL="$(/usr/local/bin/gitleaks version 2>&1)"; \
     case "$GL_ACTUAL" in *"${GL_VERSION}"*) ;; *) echo "gitleaks version mismatch: expected ${GL_VERSION}, got ${GL_ACTUAL}" >&2; exit 1 ;; esac
 
-ARG RW_VERSION=0.60.1
+ARG RW_VERSION=0.61.0
 
 RUN set -e; \
     case "$(uname -m)" in \
@@ -180,4 +180,4 @@ WORKDIR /home/agent
 
 ENTRYPOINT ["/usr/local/bin/sandcastle-entrypoint.sh"]
 CMD ["sleep", "infinity"]
-# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:fee4ffaa3216e61b21a312c17420fcb84c4d63b470e6362e4bb0ea18263360f0 — template changed? run bin/init-repo.sh
+# ADR-0010 render stamp: tpl Dockerfile.afk.tpl sha256:ed00f396fb16113c87e0d86bd4c7728d231ddfbf6f81f9d6ee19c82f1a8b66f9 — template changed? run bin/init-repo.sh
