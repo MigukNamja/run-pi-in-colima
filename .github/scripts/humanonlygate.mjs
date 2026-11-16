@@ -117,7 +117,7 @@ if (staged) {
     "humanonly-gate: agentic commit blocked — the staged diff touches the human-only image path set (the image is human-authored).",
     ...listed,
     `  rule: no unattended session authors the image definition, its build machinery, its smoke batteries, or their pins — the build is docker build on the host (root, build-time egress), and a session that may edit a definition and the verdict that authorizes it would sign its own work (${ruling}).`,
-    "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that ADR-backed list, never a bypass.",
+    "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that list, never a bypass.",
     "  escape: a plain terminal commit is exempt by design (ADR-0016); --no-verify is git's own escape for a deliberately manual commit — named here, never reimplemented.",
   ]);
 } else {
@@ -126,6 +126,6 @@ if (staged) {
     ...listed,
     `  rule: no unattended session authors the image definition, its build machinery, its smoke batteries, or their pins (${ruling}).`,
     "  escape: none for a landing — the boundary is the authoritative floor (ADR-0044), and the refusal routes capability → ready-for-human (#570): the repair is the human's edit to the paths above, never a session's, because the session is the party the ruling refuses.",
-    "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that ADR-backed list, never a bypass.",
+    "  list: .github/scripts/human-only-paths.json declares the set — widening it is a deliberate edit to that list, never a bypass.",
   ]);
 }

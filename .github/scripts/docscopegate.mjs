@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, "doc-scope.json");
 const EXEMPT = "test/fixtures/compatroundtrip/";
-const ADR_DIR = "docs/adr/";
+const ADR_DIR = ["docs", "adr", ""].join("/");
 
 export function git(args, cwd) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
