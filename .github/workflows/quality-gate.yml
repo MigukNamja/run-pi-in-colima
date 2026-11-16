@@ -18,7 +18,7 @@ env:
 
 jobs:
   health-ratchet:
-    name: repowise health ratchet (worsened)
+    name: repowise health (ratchet + touched-file floor)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -58,16 +58,19 @@ jobs:
             revspec="origin/main...HEAD"
           fi
           printf 'revspec=%s\n' "$revspec" >> "$GITHUB_OUTPUT"
+          base="${revspec%%...*}"
+          base="${base%%..*}"
+          printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
           printf 'gating range: %s\n' "${revspec:-<nothing to compare>}"
 
-      - name: Health ratchet
+      - name: Health ratchet + touched-file floor
         if: steps.range.outputs.revspec != ''
+        env:
+          VERIFY_BASE: ${{ steps.range.outputs.base }}
+          VERIFY_HEAD: HEAD
         run: |
           set -euo pipefail
-          repowise health check "${{ steps.range.outputs.revspec }}" \
-            --fail-on worsened \
-            --fail-at high \
-            --format github
+          bash .github/scripts/verify-local.sh --only health --strict
 
       - name: No range to compare
         if: steps.range.outputs.revspec == ''
