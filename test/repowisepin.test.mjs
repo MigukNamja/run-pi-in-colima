@@ -29,7 +29,7 @@ function bash(script, { cwd = tmpdir(), env = {} } = {}) {
   return spawnSync("bash", ["-euo", "pipefail", "-c", script], {
     encoding: "utf8",
     cwd,
-    env: { ...process.env, LIB: PIN_LIB, ...env },
+    env: { ...process.env, BASH_ENV: "", LIB: PIN_LIB, ...env },
   });
 }
 
