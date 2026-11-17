@@ -1,5 +1,5 @@
 {
-  "total": 32110,
+  "total": 31553,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -38,7 +38,6 @@
   "test/complexity.test.mjs": 277,
   "test/coverageglobs.test.mjs": 203,
   "test/dockerignore.test.mjs": 239,
-  "test/domainmap.test.mjs": 557,
   "test/e2e/flip-wizard.sh": 394,
   "test/e2e/reconcile-listing.sh": 225,
   "test/e2e/smoke.sh": 335,
