@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { BRANCH, ROOT, fixture, collector, fakeGh, greenGate, greenShapeGate, greenDeepGate } from "./afkqueue-helpers.mjs";
-import { parkStrand } from "../src/afkparked.mjs";
+import { parkStrand, unlandedParked } from "../src/afkparked.mjs";
 import { landParkedBranch } from "../src/afkqueue.mjs";
 
 const PARKED = "afk/parked/710";
@@ -41,6 +41,28 @@ test("#710 a parked landing after main moved re-runs suite, shape and coverage o
     assert.equal(h.rev(PARKED), null, "the landing deletes the parked ref");
     assert.match(h.git(["log", "--format=%s", "main"]), /#710: parked work/);
     assert.deepEqual(gh.closes.map((c) => c.number), [710]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#821 a rebase landing leaves the old parked tip a non-ancestor, yet the basket is deleted and reads as landed", async () => {
+  const h = seeded();
+  try {
+    h.commitStagingAt("src/parked.mjs", "#710: parked work", "export const p = 1;\n");
+    const oldTip = h.rev(BRANCH);
+    assert.equal(parkStrand({ root: h.dir, ticket: 710, kind: "capability" }).parked, true);
+    h.commitMain("#711: main moved");
+    assert.equal(unlandedParked(h.dir).length, 1, "before landing the basket is unlanded");
+    const gh = fakeGh({ issues: [{ number: 710, title: "parked", labels: ["ready-for-human"] }] });
+    const outC = collector();
+    const res = await landParkedBranch({ repoRoot: h.dir, ticket: 710, gh, out: outC.stream, errOut: outC.stream, suiteGate: greenGate, shapeGate: greenShapeGate, deepGate: greenDeepGate });
+    assert.equal(res.outcome, "synced");
+    assert.equal(res.via, "rebase");
+    assert.notEqual(spawnSync("git", ["merge-base", "--is-ancestor", oldTip, "HEAD"], { cwd: h.dir }).status, 0, "the rebase rewrote the commit, so the old tip is not in main");
+    assert.equal(h.rev(PARKED), null, "the landing deleted the ref itself");
+    assert.deepEqual(unlandedParked(h.dir), []);
+    assert.match(h.git(["log", "--format=%s", "main"]), /#710: parked work/);
   } finally {
     h.cleanup();
   }
