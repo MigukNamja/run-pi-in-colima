@@ -52,3 +52,5 @@ export function probe(root, extra = "") {
   return spawnSync("bash", ["-c", `set -euo pipefail\nsource ${JSON.stringify(join(root, "bin", "lib", "pimirror.sh"))}\n${extra}\nprintf '%s\\n' "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"`], { encoding: "utf8" });
 }
 
+
+export { seedTsx } from "./tsxstub.mjs";

@@ -23,7 +23,7 @@ const TUI_MTS = 'import { interactive } from "@ai-hero/sandcastle";\ninteractive
 const MAIN_MTS = 'const AFK_AGENT = pi("greenpt/glm-5.3-flash:medium");\nrun({ docker: { imageName: "sandcastle:launcherexit-afk" } });\n';
 import { tplSha } from "../../../harness/lib/tplsha.mjs";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
-import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
+import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
 const stamp = (tpl) => `# render stamp: tpl ${tpl} sha256:${tplSha(tpl)} — template changed? run bin/init-repo.sh\n`;
 const DF =
   "FROM scratch\n" +
@@ -75,7 +75,7 @@ function sandbox() {
     npxStub,
     '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$NPX_LOG"\n[[ -n "${NPX_ENV_DUMP:-}" ]] && env > "$NPX_ENV_DUMP"\n[[ -n "${NPX_EXIT:-}" ]] && exit "$NPX_EXIT"\nexit 0\n',
   );
-  chmodSync(npxStub, 0o755);
+  chmodSync(npxStub, 0o755); seedTsx(dir);
   const curlStub = join(dir, "stub", "curl");
   writeFileSync(curlStub, '#!/usr/bin/env bash\nexit 22\n');
   chmodSync(curlStub, 0o755);

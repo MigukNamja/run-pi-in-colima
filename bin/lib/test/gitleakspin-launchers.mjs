@@ -14,6 +14,7 @@ import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
 import { BASH, ROOT } from "./gitleakspin-helpers.mjs";
 import { CURL_STUB, GH_STUB, sha256, TUI_MTS, MAIN_MTS, stamp, DF, DF_AFK, EPI, MODELS } from "./gitleakspin-stubs.mjs";
 import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
+import { seedTsx } from "../../../harness/lib/tsxstub.mjs";
 
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const TUI_SH = resolve(ROOT, "bin", "tui.sh");
@@ -111,6 +112,7 @@ function launcherSandbox() {
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   installLauncherModules(dir);
   writeLauncherStubs(dir);
+  seedTsx(dir);
   writeSandboxAssets(dir);
   const home = join(dir, "home");
   mkdirSync(home, { recursive: true });

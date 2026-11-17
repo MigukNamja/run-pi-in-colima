@@ -87,3 +87,10 @@ test("#841 npx --offline --no with tsx absent exits non-zero and never reaches a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("#841 the launcher refuses before the runner when node_modules/.bin/tsx is absent, and never asks npx", () => {
+  const src = readFileSync(join(ROOT, "bin", "afk.sh"), "utf8");
+  const guard = src.indexOf("[[ -x node_modules/.bin/tsx ]] || die");
+  const run = src.indexOf("npx --offline --no tsx .sandcastle/main.mts");
+  assert.ok(guard > 0 && run > guard, "the local-tsx check precedes the runner launch");
+});

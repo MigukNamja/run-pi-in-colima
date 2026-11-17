@@ -3,6 +3,7 @@ import { spawn, spawnSync, execSync } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { seedTsx } from "./tsxstub.mjs";
 import { AFK_SH, AFKSYNC, AFKREPORT, AWKLOG, AFKMARK, AFKLOGROTATE, ROOT, STUB_NPX, groupLaunch } from "./afklivestub.mjs";
 
 function rmFixtureSync(p) {
@@ -34,6 +35,7 @@ export function harness({ pairDelay = "", exit = "0", noPair = false, wall = "",
   execSync("git init -q -b main && git -c user.email=t@t -c user.name=t commit --allow-empty -q -m init", { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "stub", "npx"), STUB_NPX);
   chmodSync(join(dir, "stub", "npx"), 0o755);
+  seedTsx(dir);
   const GH_MODE_DEFAULT = "ok";
   writeFileSync(join(dir, "stub", "gh"), [
     "#!/usr/bin/env bash",

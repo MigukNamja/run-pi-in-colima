@@ -341,7 +341,7 @@ function failureHarness({ wall, code, fd = 2, midMerge = false }) {
     "",
   ].join("\n");
   writeFileSync(join(dir, "stub", "npx"), stub);
-  chmodSync(join(dir, "stub", "npx"), 0o755);
+  chmodSync(join(dir, "stub", "npx"), 0o755); spawnSync("bash", ["-c", "mkdir -p node_modules/.bin && printf '#!/bin/sh\\n' > node_modules/.bin/tsx && chmod +x node_modules/.bin/tsx"], { cwd: dir });
   const script = [
     "set -euo pipefail",
     'G=""; Y=""; R=""; O=""',

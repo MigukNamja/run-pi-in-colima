@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { renderableModelsFiles } from "../../../harness/lib/modelsmodes.mjs";
 import { tplSha } from "../../../harness/lib/tplsha.mjs";
 import { copyProxyFamily } from "../../../harness/lib/proxymodules.mjs";
-import { writeStampValues } from "../../../harness/lib/stampvalues.mjs";
+import { writeStampValues, seedTsx } from "../../../harness/lib/stampvalues.mjs";
 
 const TUI_SH = resolve(import.meta.dirname, "..", "..", "..", "bin", "tui.sh");
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
@@ -100,7 +100,7 @@ function sandbox(envContent, storeOpts = {}) {
   const ghStub = join(dir, "stub", "gh");
   writeFileSync(ghStub, '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GH_LOG"\nexit 0\n');
   chmodSync(dockerStub, 0o755);
-  chmodSync(npxStub, 0o755);
+  chmodSync(npxStub, 0o755); seedTsx(dir);
   chmodSync(curlStub, 0o755);
   chmodSync(ghStub, 0o755);
   writeFileSync(join(dir, ".sandcastle", "tui.mts"), TUI_MTS);
