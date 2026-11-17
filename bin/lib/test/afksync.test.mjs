@@ -224,7 +224,7 @@ test("launcher wiring: the tpl sources the recovery and run-capture modules and 
   assert.match(tpl, /source bin\/lib\/afksync\.sh/, "the launcher must source the recovery module");
   assert.match(tpl, /source bin\/lib\/afkrunlog\.sh/, "the launcher must source the run-capture module (#287)");
   assert.doesNotMatch(tpl, /^exec npx /m, "the exec must be gone — there must be a post-run moment (#162)");
-  assert.match(tpl, /npx --yes tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
+  assert.match(tpl, /npx --no tsx \.sandcastle\/main\.mts/, "the run itself is unchanged");
 });
 
 test("launcher wiring: the run is delegated to the modules — the decorated run and the title map fetched at launch", () => {
@@ -669,7 +669,7 @@ test("#158: the launcher sources the module once, at preflight, before the run",
   const tpl = readFileSync(TPL, "utf8");
   const sourceAt = tpl.indexOf("source bin/lib/afksync.sh");
   const pfAt = tpl.indexOf("afksync_preflight");
-  const runAt = tpl.indexOf("npx --yes tsx .sandcastle/main.mts");
+  const runAt = tpl.indexOf("npx --no tsx .sandcastle/main.mts");
   assert.ok(sourceAt !== -1 && pfAt !== -1 && runAt !== -1);
   assert.ok(pfAt > sourceAt, "the preflight call must follow the source");
   assert.ok(pfAt < runAt, "the preflight must run BEFORE the run — launch-time, not post-mortem");

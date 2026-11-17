@@ -138,7 +138,7 @@ if [[ -n "$_recnote" ]]; then info "$_recnote"; fi
 info "AFK run starting (image $IMG) — human log: $AFKLOG"
 RC=0
 afk_run_logged "$AFKLOG" "$AFKLOG_AWK" "$AFKLOG_TITLEMAP" \
-  npx --yes tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" || RC=$?
+  npx --no tsx .sandcastle/main.mts "${ARGS[@]+"${ARGS[@]}"}" || RC=$?
 ERRCAP=$AFKRUNLOG_ERRCAP
 if [[ "$RC" -eq 130 || "$RC" -eq 143 ]]; then
   afkrunlog_cleanup

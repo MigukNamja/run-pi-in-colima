@@ -400,7 +400,7 @@ test("#617 afk: the AFK launch promotes the pending pick before the runner start
     assert.equal(readFileSync(join(dir, ".sandcastle", "advisor.json"), "utf8"), pickBody, "the AFK launch stages the pick — the file main.mts mounts is the newest generation");
     assert.equal(readFileSync(join(dir, "home", ".pi", "agent", "advisor.json"), "utf8"), pickBody, "the host config is brought up to the pick too");
     assert.ok(!existsSync(join(dir, ".sandcastle", "advisor.pick.json")), "the pick is consumed — no pending generation is left behind");
-    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the promotion precedes the AFK runner, and the runner still runs once");
+    assert.deepEqual(npxLog(dir), ["--no tsx .sandcastle/main.mts"], "the promotion precedes the AFK runner, and the runner still runs once");
   } finally {
     rmFixtureSync(dir);
   }
@@ -465,7 +465,7 @@ test("#617 both AFK surfaces promote the pick after the preflight and before the
     assert.ok(promote > 0, `${name} must promote the advisor pick on the launch path (#617 — the AFK launch stages newest-of(host, pick))`);
     assert.ok(clean.indexOf("launcher_preflight") < promote, `${name}: the promotion runs after the preflight`);
     assert.ok(promote < clean.indexOf("launcher_ensure_image"), `${name}: the promotion runs before the image ensure`);
-    assert.ok(promote < clean.indexOf("npx --yes tsx .sandcastle/main.mts"), `${name}: the promotion runs before the runner builds its mounts`);
+    assert.ok(promote < clean.indexOf("npx --no tsx .sandcastle/main.mts"), `${name}: the promotion runs before the runner builds its mounts`);
     assert.ok(clean.includes("source bin/lib/advisorstage.sh"), `${name} must source the shipped module, not the installer-only phase module`);
     assert.ok(clean.indexOf("if [[ $PROBE -eq 1 ]]") < promote, `${name}: --preflight writes nothing`);
   }

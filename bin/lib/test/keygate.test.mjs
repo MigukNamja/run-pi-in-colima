@@ -282,7 +282,7 @@ test("#126: an absent .env is FINE since #357 — the store is the one source, b
     const r = launch(afk, "afk.sh");
     assert.equal(r.status, 0, `afk.sh must launch with no .env (the store's forwards.env is the one manifest): ${r.stderr}`);
     assert.ok(!refusalLine(r), "no refusal for a store-only launch");
-    assert.deepEqual(npxLog(afk), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd");
+    assert.deepEqual(npxLog(afk), ["--no tsx .sandcastle/main.mts"], "the runner is exec'd");
   } finally {
     rmSync(afk, { recursive: true, force: true });
   }
@@ -304,7 +304,7 @@ test("#357: a stray .env from the pre-#357 era is the user's file — names-only
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `a names-only .env must not refuse the launch: ${r.stderr}`);
     assert.ok(!refusalLine(r), "no refusal for the de-keyed legacy file");
-    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd");
+    assert.deepEqual(npxLog(dir), ["--no tsx .sandcastle/main.mts"], "the runner is exec'd");
   } finally {
     rmFixtureSync(dir);
   }
@@ -381,7 +381,7 @@ test("#113: keyless sentinel and absent-field providers stay non-fatal — gate 
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
     assert.ok(!refusalLine(r), "no refusal for the soft shapes (#91: copied verbatim, reported, never fatal)");
-    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd as before");
+    assert.deepEqual(npxLog(dir), ["--no tsx .sandcastle/main.mts"], "the runner is exec'd as before");
   } finally {
     rmFixtureSync(dir);
   }
@@ -517,7 +517,7 @@ test("#219/#357: the SAME forwards.env (GH_TOKEN only) launches bin/afk.sh — t
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `afk.sh must launch without TAILSCALE_AUTHKEY: ${r.stderr}`);
     assert.ok(!r.stderr.includes("TAILSCALE_AUTHKEY"), "afk.sh must not mention the tui-scoped key");
-    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; no refusal");
+    assert.deepEqual(npxLog(dir), ["--no tsx .sandcastle/main.mts"], "the runner is exec'd; no refusal");
   } finally {
     rmFixtureSync(dir);
   }
@@ -530,7 +530,7 @@ test("valid keys → afk.sh passes the gate and execs the runner (no build)", ()
     const r = launch(dir, "afk.sh");
     assert.equal(r.status, 0, `expected launch, got rc=${r.status}; stderr: ${r.stderr}`);
     assert.ok(!refusalLine(r), "no refusal on a valid .env");
-    assert.deepEqual(npxLog(dir), ["--yes tsx .sandcastle/main.mts"], "the runner is exec'd; the build is never invoked");
+    assert.deepEqual(npxLog(dir), ["--no tsx .sandcastle/main.mts"], "the runner is exec'd; the build is never invoked");
   } finally {
     rmFixtureSync(dir);
   }
