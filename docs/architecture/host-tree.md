@@ -108,6 +108,7 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 |---|---|---|---|
 | `bin/lib/seamcontract.sh` | The container-boundary seam facts declared once: the shared path-level values, the per-template render values, the AFK wiring values. | sourced by `bin/lib/afkslice.sh`, `bin/lib/interactiveslice.sh` and `bin/lib/advisorstage.sh` | [`test/seamcontract.test.mjs`](../../test/seamcontract.test.mjs) |
 | `bin/lib/shipmanifest.sh` | The shipped-set owner: what provisioning ships, what `--clean` removes, and the module → service-folder source mapping. | sourced by `bin/init-repo.sh`, `bin/lib/launchers.sh`, `bin/lib/afkslice.sh` | [`test/shippedmanifest.test.mjs`](../../test/shippedmanifest.test.mjs) |
+| `bin/lib/shipmanifestlib` | The shipped-set owner's generated-file module (`generated.sh`): source-tree-or-consumer decided by physical root, `shipmanifest_required` — the one reader of the generated-file list — the ship step for it, and the post-run verify with its stamp-file checks. | sourced by `bin/lib/shipmanifest.sh` | [`test/shipmanifest-topology.test.mjs`](../../test/shipmanifest-topology.test.mjs) |
 
 ## Cross-module contracts
 

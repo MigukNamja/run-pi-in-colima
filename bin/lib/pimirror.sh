@@ -7,7 +7,7 @@ source "$PIMIRROR_DIR/pimirrorlib/pkg.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/drift.sh" || return 1
 source "$PIMIRROR_DIR/pimirrorlib/refresh.sh" || return 1
 
-pimirror_stamp_derive "$(cd "$PIMIRROR_DIR/../.." && pwd)" "$PIMIRROR_DIR/pimirrorlib/stampvalues.sh"
+pimirror_stamp_derive "$(cd "$PIMIRROR_DIR/../.." && pwd)" "$PIMIRROR_DIR/pimirrorlib/stampvalues.sh" || return 1
 
 pimirror_stamp_line() {
   printf '# ADR-0010 render stamp: tpl %s sha256:%s — template changed? run bin/init-repo.sh\n' "$1" "$2"

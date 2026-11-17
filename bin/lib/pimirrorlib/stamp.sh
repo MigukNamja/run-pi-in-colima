@@ -26,19 +26,26 @@ pimirror_stamp_sha() {
   fi
 }
 
+pimirror_stamp_valid() {
+  [[ "$PIMIRROR_TPL_SHA_DOCKERFILE" =~ ^[0-9a-f]{64}$ && "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" =~ ^[0-9a-f]{64}$ ]]
+}
+
 pimirror_stamp_derive() {
   local root="$1" values="$2"
   PIMIRROR_TPL_SHA_DOCKERFILE="$(pimirror_stamp_sha "$root" "${PIMIRROR_STAMP_DOCKERFILE_INPUTS[@]}")"
   PIMIRROR_TPL_SHA_DOCKERFILE_AFK="$(pimirror_stamp_sha "$root" "${PIMIRROR_STAMP_AFK_INPUTS[@]}")"
-  if [[ -z "$PIMIRROR_TPL_SHA_DOCKERFILE" || -z "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" ]]; then
-    PIMIRROR_TPL_SHA_DOCKERFILE="" PIMIRROR_TPL_SHA_DOCKERFILE_AFK=""
-    [[ -f "$values" ]] && source "$values"
-  fi
-  return 0
+  [[ -n "$PIMIRROR_TPL_SHA_DOCKERFILE" && -n "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" ]] && return 0
+  PIMIRROR_TPL_SHA_DOCKERFILE="" PIMIRROR_TPL_SHA_DOCKERFILE_AFK=""
+  [[ -f "$values" ]] || return 0
+  source "$values"
+  pimirror_stamp_valid && return 0
+  PIMIRROR_TPL_SHA_DOCKERFILE="" PIMIRROR_TPL_SHA_DOCKERFILE_AFK=""
+  printf 'pimirror: %s holds empty or partial stamp values — re-run bin/init-repo.sh to re-ship it.\n' "$values" >&2
+  return 1
 }
 
 pimirror_stamp_values_print() {
-  [[ "$PIMIRROR_TPL_SHA_DOCKERFILE" =~ ^[0-9a-f]{64}$ && "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK" =~ ^[0-9a-f]{64}$ ]] \
+  pimirror_stamp_valid \
     || { printf 'pimirror: cannot derive the render stamps from the template sources — nothing to ship.\n' >&2; return 1; }
   printf 'PIMIRROR_TPL_SHA_DOCKERFILE="%s"\nPIMIRROR_TPL_SHA_DOCKERFILE_AFK="%s"\n' \
     "$PIMIRROR_TPL_SHA_DOCKERFILE" "$PIMIRROR_TPL_SHA_DOCKERFILE_AFK"

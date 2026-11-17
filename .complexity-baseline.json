@@ -31,6 +31,7 @@
       "fail": 0,
       "forward": 2,
       "frontend": 2,
+      "generated": 1,
       "gitleakspin": 0,
       "health": 3,
       "herdrrelease": 0,
@@ -194,6 +195,9 @@
       "frontend": {
         "loc_per_fn": 14
       },
+      "generated": {
+        "loc_per_fn": 12
+      },
       "gitleakspin": {
         "loc_per_fn": 12
       },
@@ -354,7 +358,7 @@
         "loc_per_fn": 16
       },
       "shipmanifest": {
-        "loc_per_fn": 13
+        "loc_per_fn": 14
       },
       "smoke": {
         "loc_per_fn": 8
@@ -372,7 +376,7 @@
         "loc_per_fn": 11
       },
       "stamp": {
-        "loc_per_fn": 15
+        "loc_per_fn": 13
       },
       "statsize": {
         "loc_per_fn": 7
@@ -681,6 +685,10 @@
       [
         "frontend",
         "smoke"
+      ],
+      [
+        "generated",
+        "stamp"
       ],
       [
         "health",
@@ -1252,7 +1260,7 @@
       ],
       [
         "shipmanifest",
-        "stamp"
+        "generated"
       ],
       [
         "stage",

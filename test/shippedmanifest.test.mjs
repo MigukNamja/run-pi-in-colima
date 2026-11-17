@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { writeStampValues } from "./lib/stampvalues.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const INSTALLER = resolve(ROOT, "bin", "init-repo.sh");
@@ -255,7 +256,6 @@ test("#597 every lib the launcher templates source, transitively, is shipped to 
   assert.ok(seen.has("bin/lib/advisorstage.sh"), "the closure walk must reach the shipped advisor promotion module — a scanner that matches no source idiom proves nothing");
 });
 
-
 function runModule({ cwd, call }) {
   return spawnSync(
     "bash",
@@ -264,7 +264,7 @@ function runModule({ cwd, call }) {
       `set -euo pipefail\n` +
         `die() { printf '%s\\n' "ERROR: $*" >&2; exit 1; }\n` +
         `info() { printf '%s\\n' "$*"; }\n` +
-        `source "${MODULE}"\n` +
+        `SCRIPT_DIR="${resolve(MODULE, "..", "..")}"; source "${MODULE}"\n` +
         `${call}`,
     ],
     { encoding: "utf8", cwd },
@@ -335,7 +335,7 @@ test("shipmanifest_verify: silent on complete, pinned wording on any missing ent
     mkdirSync(join(dir, "bin", "lib"), { recursive: true });
     for (const lib of ["envchecklib", "pimirrorlib", "afkreportlib", "imagebuildlib"]) mkdirSync(join(dir, "bin", "lib", lib), { recursive: true });
     for (const f of EXPECTED_SHIPPED) writeFileSync(join(dir, f), "#!/usr/bin/env bash\n");
-    writeFileSync(join(dir, "bin", "lib", "pimirrorlib", "stampvalues.sh"), "\n");
+    writeStampValues(join(dir, "bin", "lib", "pimirrorlib"));
     const ok = runModule({ cwd: dir, call: "shipmanifest_verify" });
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(ok.stdout, "", "verify must be silent on success — the run continues to the done banner");

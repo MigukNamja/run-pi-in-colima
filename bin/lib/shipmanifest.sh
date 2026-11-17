@@ -1,4 +1,7 @@
 
+SHIPMANIFEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SHIPMANIFEST_DIR/shipmanifestlib/generated.sh" || return 1
+
 SHIPMANIFEST_ENTRIES=(
   "bin/afk.sh"
   "bin/tui.sh"
@@ -123,27 +126,17 @@ shipmanifest_ship() {
   shipmanifest_ship_generated "$SRC_DIR"
 }
 
-shipmanifest_ship_generated() {
-  local SRC_DIR="$1" dest="bin/lib/pimirrorlib/stampvalues.sh" values
-  [[ "$SRC_DIR/lib/pimirrorlib" -ef "${dest%/*}" ]] && return 0
-  values="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "$SRC_DIR")" \
-    || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$SRC_DIR" >&2; return 1; }
-  printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest" || { rm -f "$dest.tmp"; return 1; }
-}
-
 shipmanifest_present() {
-  local f
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
+  local f gen
+  gen="$(shipmanifest_required "$PWD" required)" || return 1
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} $gen; do
     if [[ -f $f ]]; then return 0; fi
   done
   return 1
 }
 
 shipmanifest_verify() {
-  local f
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
-    [[ -f $f ]] || die "provisioning incomplete: $f missing after the run (bug in bin/init-repo.sh — please report)."
-  done
+  shipmanifest_verify_all
 }
 
 shipmanifest_remove_entry() {
@@ -156,11 +149,12 @@ shipmanifest_remove_entry() {
 }
 
 shipmanifest_remove() {
-  local f
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
+  local f gen
+  gen="$(shipmanifest_required "$PWD" required)" || return 1
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} $gen; do
     shipmanifest_remove_entry "$f" || true
   done
-  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} "${SHIPMANIFEST_GENERATED[@]}"; do
+  for f in ${SHIPMANIFEST_ENTRIES[@]+"${SHIPMANIFEST_ENTRIES[@]}"} $gen; do
     case "$f" in
       bin/lib/*/*) rmdir "${f%/*}" 2>/dev/null || true ;;
     esac

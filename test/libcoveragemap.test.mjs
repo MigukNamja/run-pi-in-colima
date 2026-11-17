@@ -6,7 +6,6 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { readAllFiles } from "./lib/readall.mjs";
 import { repoFiles, unaccounted } from "./lib/repofiles.mjs";
-
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
@@ -48,6 +47,7 @@ const MAP = {
   "bin/lib/seamcontract.sh": { mode: "direct", owner: "seamcontract", note: "#364: the container-boundary seam facts declare once (data emitters, per-template render values, AFK wiring values); the negative scan re-flags any converted consumer that re-declares a contract-owned literal" },
   "bin/lib/secretgate.sh": { mode: "direct", owner: "secretgate", note: "executes the key-shape matchers over fixture payloads" },
   "bin/lib/sentences.sh": { mode: "direct", owner: "sentences", note: "#194: direct unit tests of the module contract (was refusaltable-only, which is template-side lockstep)" },
+  "bin/lib/shipmanifestlib": { mode: "direct", owner: "shipmanifest-topology", note: "#828: the shipped-set owner's generated-file module (topology, required, ship, verify) — the entry sources them from its own dir; shipmanifest-topology runs them over source-tree and consumer fixtures" },
   "bin/lib/shipmanifest.sh": { mode: "direct", owner: "shippedmanifest", note: "executes ship/verify/remove over fixture repos" },
   "bin/lib/statsize.sh": { mode: "direct", owner: "statsize", note: "executes the GNU-first size collection over fixture paths (#152)" },
   "bin/lib/storebootstrap.sh": { mode: "direct", owner: "storebootstrap", note: "#359: the interactive store bootstrap (hidden read -rs prompts under set +x, providers.json derived via proxylifecycle.mjs bootstrap from a pre-proxy models.json, forwards.env written through the FORWARDABLE_NAMES allowlist, never a provider key name); sourced via the bin/bootstrap-store.sh entrypoint — the lib source() seam is exercised directly for the forwards refusal" },
