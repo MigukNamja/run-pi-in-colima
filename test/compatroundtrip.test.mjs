@@ -71,7 +71,7 @@ const NPM_EXTENSIONS = [
 
 const TOOLS = [
   "awk", "basename", "bash", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env",
-  "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node", "od",
+  "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node",
   "paste", "printf", "readlink", "rm", "rmdir", "sed", "sh", "sha256sum", "shasum", "sleep", "sort", "stat",
   "tail", "tee", "test", "touch", "tr", "true", "uname", "uniq", "wc", "xargs",
 ];

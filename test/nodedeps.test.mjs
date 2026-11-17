@@ -250,7 +250,7 @@ test("a failed fetch dies loudly, names the by-hand command, and leaves the tree
     assert.equal(r.status, 1);
     assert.match(r.stderr, new RegExp(`could not fetch the @esbuild/${HOST}@${VER} binary into the esbuild cache`));
     assert.match(r.stderr, /Nothing was removed/);
-    assert.match(r.stderr, new RegExp(`npm install --no-save --force --ignore-scripts @esbuild/${HOST}@${VER}`), "the exact host-side by-hand fallback");
+    assert.match(r.stderr, new RegExp(`bash bin/lib/safeinstall.sh host install --no-save --force --ignore-scripts @esbuild/${HOST}@${VER}`), "the exact host-side by-hand fallback");
     assert.match(r.stderr, /Could not resolve host/, "curl's own tail is the only diagnostic");
     assert.ok(!existsSync(cacheBin(s, HOST)), "nothing half-fetched is published");
     assert.ok(!readdirSync(cacheRoot(s)).some((e) => e.startsWith(".fetch")), "no staging or log residue");

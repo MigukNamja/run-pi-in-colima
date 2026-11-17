@@ -125,7 +125,7 @@ nd_fetch_download() {
     nd_die "${ctx}: could not fetch the @esbuild/${plat}@${ver} binary into the esbuild cache (${root}) — curl's output tail is above.
   Nothing was removed: node_modules and the cache are intact, and the launch stays refused until a binary resolves.
   Check connectivity and re-run ${ctx}; the fetch is one curl per platform per version, cached under the version it was verified for.
-  By hand on the host (never inside the sandbox): npm install --no-save --force --ignore-scripts @esbuild/${plat}@${ver} — then re-run ${ctx}."
+  By hand on the host (never inside the sandbox): bash bin/lib/safeinstall.sh host install --no-save --force --ignore-scripts @esbuild/${plat}@${ver} — then re-run ${ctx}."
   fi
   rm -f "$log"
   actual="$(nd_tgz_integrity "$tgz")" || actual=""
@@ -196,7 +196,7 @@ nd_fetch() {
   [[ -n "$ver" ]] || { ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""; }
   if [[ -z "$ver" ]]; then
     nd_die "${ctx}: @esbuild/${plat} is not in package-lock.json and node_modules/esbuild does not pin it, so the repair cannot know a version.
-  Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && npm ci
+  Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && bash bin/lib/safeinstall.sh host ci
   then re-run ${ctx}."
   fi
   root="$(nd_cache_root)"
@@ -205,7 +205,7 @@ nd_fetch() {
   integrity="$(nd_lock_field "$plat" integrity)" || integrity=""
   if [[ -z "$integrity" ]]; then
     nd_die "${ctx}: package-lock.json carries no @esbuild/${plat} entry, so the ${ver} download cannot be verified against a known checksum.
-  Refresh the lockfile on the host (never inside the sandbox): npm install
+  Refresh the lockfile on the host (never inside the sandbox): bash bin/lib/safeinstall.sh host install
   then re-run ${ctx}."
   fi
   mkdir -p "$root" 2>/dev/null || true
@@ -219,7 +219,7 @@ nd_ensure() {
   ver="$(nd_esbuild_version "$nm" "$plat")" || ver=""
   if [[ -z "$ver" ]]; then
     nd_die "${ctx}: @esbuild/${plat} is not in package-lock.json and node_modules/esbuild does not pin it, so the repair cannot know a version.
-  Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && npm ci
+  Reinstall the dependency tree on the host (never inside the sandbox): rm -rf node_modules && bash bin/lib/safeinstall.sh host ci
   then re-run ${ctx}."
   fi
   if bin="$(nd_resolved "$nm" "$plat" "$ver")"; then

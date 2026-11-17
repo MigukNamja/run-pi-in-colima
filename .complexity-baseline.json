@@ -289,7 +289,7 @@
         "loc_per_fn": 16
       },
       "platform": {
-        "loc_per_fn": 9
+        "loc_per_fn": 8
       },
       "preflight": {
         "loc_per_fn": 13

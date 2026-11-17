@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fakeBinary } from "./lib/fakebinary.mjs";
@@ -41,15 +41,28 @@ test("si_binary_id names the format and architecture from the header bytes alone
 test("si_binary_ok refuses a wrong-OS binary and accepts a universal Mach-O for any darwin arch", () => {
   scratch((dir) => {
     writeFileSync(join(dir, "mac"), fakeBinary("darwin-arm64"));
-    const universal = Buffer.alloc(64);
-    universal.write("cafebabe", 0, "hex");
-    writeFileSync(join(dir, "uni"), universal);
+    writeFileSync(join(dir, "uni"), fakeBinary("darwin-universal"));
     const ok = (f, p) => sh(`source ${PLATFORM}; si_binary_ok ${join(dir, f)} ${p}`).status === 0;
     assert.ok(ok("mac", "darwin-arm64"));
     assert.ok(!ok("mac", "linux-arm64"), "a darwin binary must not satisfy a linux reader");
     assert.ok(!ok("mac", "darwin-x64"));
     assert.ok(ok("uni", "darwin-x64"));
     assert.ok(!ok("uni", "linux-x64"));
+  });
+});
+
+test("a wrong-architecture ELF is not the host's, and a Java class file is not a fat Mach-O", () => {
+  scratch((dir) => {
+    writeFileSync(join(dir, "elf"), fakeBinary("linux-x64"));
+    const java = Buffer.alloc(64);
+    java.write("cafebabe00000034", 0, "hex");
+    writeFileSync(join(dir, "java"), java);
+    const ok = (f, p) => sh(`source ${PLATFORM}; si_binary_ok ${join(dir, f)} ${p}`).status === 0;
+    assert.ok(ok("elf", "linux-x64"));
+    assert.ok(!ok("elf", "linux-arm64"), "an x64 ELF must not satisfy an arm64 reader");
+    assert.notEqual(sh(`source ${PLATFORM}; si_binary_id ${join(dir, "java")}`).status, 0);
+    writeFileSync(join(dir, "short"), Buffer.alloc(8));
+    assert.notEqual(sh(`source ${PLATFORM}; si_binary_id ${join(dir, "short")}`).status, 0, "a truncated file is not a binary");
   });
 });
 
@@ -107,4 +120,18 @@ test("no tracked script outside the wrapper runs a bare npm ci or install", () =
   const r = spawnSync("git", ["grep", "-nE", "(^|[^a-zA-Z_./-])npm (ci|install|i)( |$)", "--", "bin", "afk-run/src", ":!bin/lib/safeinstall.sh", ":!bin/lib/nodedeps.sh", ":!bin/lib/imagebuildlib/frontend.sh"], { cwd: ROOT, encoding: "utf8" });
   const hits = r.stdout.split("\n").filter((l) => l && !/^\S+:\d+:\s*(#|\/\/|\*)/.test(l) && !/npm (ci|install|i) -g|(info|warn) "|cause=/.test(l));
   assert.deepEqual(hits, [], "route the install through bin/lib/safeinstall.sh so the OS is checked");
+});
+
+test("the wrapper runs from a tree holding only the shipped manifest files", () => {
+  scratch((dir) => {
+    const list = sh(`source ${join(ROOT, "bin", "lib", "shipmanifest.sh")}; printf '%s\n' "\${SHIPMANIFEST_ENTRIES[@]}"`, { cwd: ROOT }).stdout.split("\n").filter((e) => /^bin\/lib\/(safeinstall|platform|nodedeps)\.sh$/.test(e));
+    assert.equal(list.length, 3, "the manifest must ship the wrapper and everything it sources");
+    for (const rel of list) {
+      mkdirSync(join(dir, "tree", "bin", "lib"), { recursive: true });
+      writeFileSync(join(dir, "tree", rel), readFileSync(join(ROOT, rel)));
+    }
+    const env = npmShim(dir, "exit 0");
+    const r = spawnSync("bash", [join(dir, "tree", "bin", "lib", "safeinstall.sh"), OTHER_OS, "ci"], { cwd: dir, env, encoding: "utf8" });
+    assert.match(r.stderr, /refusing to install or download anything/, "the shipped copy must reach its own refusal, not a missing-file error");
+  });
 });

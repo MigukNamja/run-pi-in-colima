@@ -55,15 +55,25 @@ si_macho_id() {
   esac
 }
 
+si_header_hex() {
+  node -e 'const fs=require("fs");const b=Buffer.alloc(20);let n=0;try{const f=fs.openSync(process.argv[1],"r");n=fs.readSync(f,b,0,20,0)}catch(e){}if(n===20)process.stdout.write(b.toString("hex"))' "$1"
+}
+
+si_fat_id() {
+  local n=$((16#${1:8:8}))
+  [[ $n -ge 1 && $n -le 8 ]] || return 1
+  printf 'darwin-universal'
+}
+
 si_binary_id() {
   local h
   [[ -f "$1" ]] || return 1
-  h="$(od -An -v -tx1 -N20 "$1" 2>/dev/null | tr -d ' \n')" || return 1
+  h="$(si_header_hex "$1")" || return 1
   [[ ${#h} -eq 40 ]] || return 1
   case "${h:0:8}" in
     7f454c46) si_elf_id "$h" ;;
     cffaedfe) si_macho_id "$h" ;;
-    cafebabe) printf 'darwin-universal' ;;
+    cafebabe) si_fat_id "$h" ;;
     *) return 1 ;;
   esac
 }
