@@ -11,8 +11,7 @@ import { renderedEntryPath } from "../../test/lib/renderedentry.mjs";
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
 const MAIN_MTS = renderedEntryPath("main.mts");
-const QUEUE_MTS = resolve(import.meta.dirname, "..", "src", "afkqueue.mjs");
-const OUTCOME_MJS = resolve(import.meta.dirname, "..", "src", "afkoutcome.mjs");
+const QUEUE_MTS = resolve(import.meta.dirname, "..", "src", "afkqueue.mjs"); const OUTCOME_MJS = resolve(import.meta.dirname, "..", "src", "afkoutcome.mjs");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const BRANCH = STAGING_BRANCH;
@@ -1293,8 +1292,7 @@ test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync
 });
 
 test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the sync", () => {
-  const src = readFileSync(QUEUE_MTS, "utf8");
-  const outSrc = readFileSync(OUTCOME_MJS, "utf8");
+  const src = readFileSync(QUEUE_MTS, "utf8"); const outSrc = readFileSync(OUTCOME_MJS, "utf8");
   const guardAt = src.indexOf("async function finalTurnError(");
   const turnErrAt = src.indexOf("if (turnError) {");
   const routeAt = src.indexOf('return { next: "failed", stopReason: "errored final turn"', turnErrAt);
