@@ -23,15 +23,8 @@ providerdoc_read() {
   ' 2>/dev/null
 }
 
-providerdoc_load() {
-  PD_NAMES=(); PD_KINDS=(); PD_CREDS=(); PD_ENVS=(); PD_MODEL_OWNERS=(); PD_MODEL_IDS=()
-  local wire rc=0 name kind cred envname count id i
-  wire="$(mktemp "${TMPDIR:-/tmp}/providerdoc.XXXXXX")" || return 3
-  providerdoc_read "$1" "$wire" || rc=$?
-  if [[ "$rc" -ne 0 ]]; then
-    rm -f "$wire"
-    return "$rc"
-  fi
+providerdoc_parse_wire() {
+  local name kind cred envname count id i
   while IFS= read -r -d '' name && IFS= read -r -d '' kind && IFS= read -r -d '' cred \
     && IFS= read -r -d '' envname && IFS= read -r -d '' count; do
     PD_NAMES+=("$name"); PD_KINDS+=("$kind"); PD_CREDS+=("$cred"); PD_ENVS+=("$envname")
@@ -39,7 +32,17 @@ providerdoc_load() {
       IFS= read -r -d '' id
       PD_MODEL_OWNERS+=("$name"); PD_MODEL_IDS+=("$id")
     done
-  done < "$wire"
+  done < "$1"
+}
+
+providerdoc_load() {
+  PD_NAMES=(); PD_KINDS=(); PD_CREDS=(); PD_ENVS=(); PD_MODEL_OWNERS=(); PD_MODEL_IDS=()
+  local wire rc=0
+  wire="$(mktemp "${TMPDIR:-/tmp}/providerdoc.XXXXXX")" || return 3
+  providerdoc_read "$1" "$wire" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    providerdoc_parse_wire "$wire"
+  fi
   rm -f "$wire"
-  return 0
+  return "$rc"
 }
