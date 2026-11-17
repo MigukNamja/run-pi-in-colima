@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bashcovStubLines, npmStubLines, repowiseStubLines, skipProbeSource, v8EmitLines } from "./report-stubs.mjs";
@@ -82,6 +82,7 @@ function scopingFixture(opts = {}) {
   const f = gitFixture(opts);
   mkdirSync(join(f.dir, "bin", "lib"), { recursive: true });
   copyFileSync(join(ROOT, "bin", "lib", "shipmanifest.sh"), join(f.dir, "bin", "lib", "shipmanifest.sh"));
+  cpSync(join(ROOT, "bin", "lib", "shipmanifestlib"), join(f.dir, "bin", "lib", "shipmanifestlib"), { recursive: true });
   if (opts.renderedModule) {
     const manifest = join(f.dir, "bin", "lib", "shipmanifest.sh");
     writeFileSync(manifest, readFileSync(manifest, "utf8").replace('"vmguard-docker.mjs"\n)', `"vmguard-docker.mjs"\n  "${opts.renderedModule}"\n)`));

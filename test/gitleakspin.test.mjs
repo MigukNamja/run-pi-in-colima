@@ -75,6 +75,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     const workdir = join(dir, "work");
     mkdirSync(join(workdir, "bin", "lib"), { recursive: true });
     copyFileSync(resolve(ROOT, "bin", "lib", "shipmanifest.sh"), join(workdir, "bin", "lib", "shipmanifest.sh"));
+    cpSync(resolve(ROOT, "bin", "lib", "shipmanifestlib"), join(workdir, "bin", "lib", "shipmanifestlib"), { recursive: true });
     writeFileSync(join(workdir, "bin", "lib", "gitleakspin.sh"), "GITLEAKS_VERSION=drifted\n");
     const repair = spawnSync(BASH, ["-c", `set -euo pipefail; source bin/lib/shipmanifest.sh; shipmanifest_ship ${JSON.stringify(tree)}`], { cwd: workdir, encoding: "utf8" });
     assert.equal(repair.status, 0, `ship failed: ${repair.stderr}`);
