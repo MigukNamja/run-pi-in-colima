@@ -72,11 +72,25 @@ afkslice_verify_main_pins() {
   done
 }
 
+afkslice_gate_paths() {
+  local entries name
+  entries="$(shipmanifest_afk_entries)" || die "secret-literal gate: shipmanifest_afk_entries failed, so no shipped module list to scan — refusing the build."
+  [[ -n "$entries" ]] || die "secret-literal gate: shipmanifest_afk_entries answered empty, so the gate would scan no shipped module — refusing the build."
+  while IFS= read -r name; do
+    printf '.sandcastle/%s\n' "$name"
+  done <<< "$entries"
+  printf '.sandcastle/prompt.md\n'
+}
+
 afkslice_ship_and_gate() {
+  local gate_out gate_path
+  local -a gate_paths=()
   afkslice_verify_main_pins "$AFK_MAIN"
   mkdir -p bin
   shipmanifest_ship "$SCRIPT_DIR"
   afkslice_ship_modules
   afkslice_verify_main_imports
-  secret_literal_gate "$AFK_DF" "$AFK_MAIN" .sandcastle/afklock.mjs .sandcastle/afksync.mjs .sandcastle/afkqueue.mjs .sandcastle/proxylifecycle.mjs .sandcastle/vmguard.mjs .sandcastle/diffcov.mjs .sandcastle/prompt.md .sandcastle/humanonlymounts.mjs .sandcastle/humanonlydenial.mjs .sandcastle/sessionrecord.mjs .sandcastle/watchdogcapture.mjs .sandcastle/watchdog-sample.mjs .sandcastle/watchdogproc.mjs .sandcastle/watchdogtree.mjs .sandcastle/watchdogevidence.mjs .sandcastle/watchdogreport.mjs .sandcastle/afkblame.mjs .sandcastle/afkparked.mjs .sandcastle/afkparkflow.mjs .sandcastle/afkepilogue.mjs
+  gate_out="$(afkslice_gate_paths)" || die "secret-literal gate: could not derive the scanned file list — refusing the build."
+  while IFS= read -r gate_path; do gate_paths+=("$gate_path"); done <<< "$gate_out"
+  secret_literal_gate "$AFK_DF" "$AFK_MAIN" "${gate_paths[@]}"
 }
