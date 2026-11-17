@@ -711,12 +711,12 @@ function floorMeasurements({ baseline, candidate }) {
   return out.sort((a, b) => b.secs - a.secs);
 }
 
-function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed }) {
+function computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed, staged = null }) {
   const suite = suiteGate ?? defaultSuiteGate(process.env);
   const shape = shapeGate ?? defaultShapeGate();
   const deep = deepGate ?? deepDefaults;
   const measured = floorMeasurements({ baseline, candidate })[0] ?? null;
-  const deepSecs = deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: landed, extraTickets: 1 }) ? deep.timeoutSecs : 0;
+  const deepSecs = deepGateRequired({ root, branch: STAGING_BRANCH, gate: deep, landedTickets: staged ? new Set([...(landed ?? []), ...staged]) : landed, extraTickets: 1 }) ? deep.timeoutSecs : 0;
   const floor = boundaryFloorSecs({
     wholeTreeSecs: measured?.secs ?? suite.timeoutSecs,
     shapeSecs: shape.timeoutSecs,
@@ -842,7 +842,13 @@ async function startupBoundarySync({ syncArgs, state, errOut }) {
   return startup;
 }
 
-function absorbStartupOutcome({ startup, state, summary, errOut }) {
+function skippedForDirtyHost({ startup, syncArgs, errOut }) {
+  if (startup?.outcome !== "refused" || startup.kind !== "preflight" || !syncArgs?.gateStaging) return false;
+  errOut.write(`AFK queue: the host tree is dirty at startup, so the land of ${STAGING_BRANCH} is skipped — the night keeps building on staging and the end-of-run landing retries.\n`);
+  return true;
+}
+
+function absorbStartupOutcome({ startup, state, summary, errOut, syncArgs = null }) {
   if (startup?.outcome === "synced") {
     summary.landed++;
     state.strand = null;
@@ -850,6 +856,7 @@ function absorbStartupOutcome({ startup, state, summary, errOut }) {
     errOut.write("AFK queue: the stranded commits landed via the boundary's own sync (fast-forward or gated reconcile merge) — no absorb session needed.\n");
     return;
   }
+  if (skippedForDirtyHost({ startup, syncArgs, errOut })) return;
   if (startup?.outcome === "refused" || startup === null) {
     if (startup?.outcome === "refused") state.lastRefusal = { kind: startup.kind ?? "unknown", detail: startup.detail ?? startup.kind };
     const kind = state.lastRefusal?.kind ?? "unknown";
@@ -878,7 +885,7 @@ async function startupReconcile({ gh, root, syncArgs, state, summary, errOut }) 
   const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
   await seedStartupStrand({ root, state, carried: async () => mergeBlockedFailures((bugForStrand(await findOpenMergeBlockedBugs(gh), tip, root) ?? {}).body) });
   const startup = await startupBoundarySync({ syncArgs, state, errOut });
-  absorbStartupOutcome({ startup, state, summary, errOut });
+  absorbStartupOutcome({ startup, state, summary, errOut, syncArgs });
 }
 
 async function drainedQueueRepair({ state, gh, errOut }) {
@@ -3076,7 +3083,7 @@ async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, 
   const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
   if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
   const probe = probeOutcome.probe;
-  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed });
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed, staged: state.staged });
   night.floor = floor;
   const candidateOutcome = await candidatePhase({
     root,
@@ -3097,7 +3104,7 @@ async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, 
     minutesValue,
     startedAt: state.startedAt,
     initialFloor: floor,
-    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed }),
+    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed, staged: state.staged }),
     stop,
   });
   if (candidateOutcome.stopped) return { stopped: true, exit: candidateOutcome.exit };

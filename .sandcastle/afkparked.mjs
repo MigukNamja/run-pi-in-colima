@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { STALE_MS_DEFAULT, lockAgeMs, readHolder } from "./afklock.mjs";
 import { STAGING_BRANCH, endOfRunSync } from "./afksync.mjs";
 
 export const PARKED_PREFIX = "afk/parked/";
@@ -132,9 +133,14 @@ export function reconcileParking(root) {
   return { outcome, ...rec, ref };
 }
 
+const lockDirOf = (root) => join(root, ".sandcastle", "afk.lock");
+const runInFlight = (root) => Boolean(readHolder(lockDirOf(root))) && lockAgeMs(lockDirOf(root)) < STALE_MS_DEFAULT;
+const MID_RUN = "an AFK run holds the single-flight lock — a parked landing is end-of-run or human-only, never mid-run; nothing moved";
+
 export async function landParked({ root, ticket, syncArgs = {} }) {
   const ref = parkedRef(ticket);
   if (!rev(root, ref)) return { outcome: "absent", ref };
+  if (!syncArgs.endOfRun && runInFlight(root)) return { outcome: "refused", kind: "preflight", ref, deleted: false, commits: 0, detail: MID_RUN };
   return { ...(await endOfRunSync({ ...syncArgs, repoRoot: root, branch: ref, deleteOnSuccess: true })), ref };
 }
 

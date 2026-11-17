@@ -1717,7 +1717,7 @@ test("#529 exitFunnel: a merge-blocked filing whose catch-write throws still fun
     const gh = async () => {
       throw new Error("gh: outage");
     };
-    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, probeSandbox: greenProbeSandbox, out: outC.stream, errOut: errC.stream });
+    const r = await runQueue({ repoRoot: h.dir, run: async () => ({ iterations: [] }), gh, gateStaging: false, maxTickets: 10, shapeGate: greenShapeGate, suiteGate: syncedSuiteGate, baselineGate: { argv: ["true"], timeoutSecs: 5, targetSecs: 300 }, probeSandbox: greenProbeSandbox, out: outC.stream, errOut: errC.stream });
     assert.equal(r.exitCode, 1);
     assert.ok(r.summary.failed >= 1);
     assert.match(errC.text(), /filing the merge-blocked bug failed/, "the funnel's own guard caught the escape and relayed it");

@@ -15,8 +15,10 @@ function queueEnvScope(env, minutesEnv) {
     AFK_MAX_TICKETS: env === undefined ? undefined : process.env.AFK_MAX_TICKETS,
     AFK_MAX_MINUTES: process.env.AFK_MAX_MINUTES,
     AFKREPORT_BASE: process.env.AFKREPORT_BASE,
+    AFK_GATE_STAGING: process.env.AFK_GATE_STAGING,
   };
   delete process.env.AFKREPORT_BASE;
+  if (process.env.AFK_GATE_STAGING === undefined) process.env.AFK_GATE_STAGING = "0";
   delete process.env.AFK_MAX_MINUTES;
   if (minutesEnv !== undefined) process.env.AFK_MAX_MINUTES = minutesEnv;
   if (env !== undefined) process.env.AFK_MAX_TICKETS = env;

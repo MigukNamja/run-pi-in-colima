@@ -1,9 +1,10 @@
 {
-  "total": 37511,
+  "total": 37671,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
-  "afk-run/src/afkqueue.mjs": 3225,
+  "afk-run/src/afkparked.mjs": 153,
+  "afk-run/src/afkqueue.mjs": 3232,
   "afk-run/src/afksync.mjs": 2097,
   "afk-run/src/diffcov.mjs": 581,
   "afk-run/test/afklock.test.mjs": 514,

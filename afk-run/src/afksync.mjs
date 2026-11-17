@@ -2005,7 +2005,7 @@ export async function endOfRunSync(options = {}) {
 export const GATE_STAGING_ENV = "AFK_GATE_STAGING";
 
 export function gateStagingFromEnv(env = process.env) {
-  return ["1", "true", "on", "yes"].includes(String(env[GATE_STAGING_ENV] ?? "").trim().toLowerCase());
+  return !["0", "false", "off", "no"].includes(String(env[GATE_STAGING_ENV] ?? "").trim().toLowerCase());
 }
 
 function conflictResult(commits, pinnedMain, detail) {
