@@ -128,8 +128,8 @@ function linkNodeModules(dst) {
 function stubPlatformPackage(dir, plat, version) {
   mkdirSync(join(dir, "bin"), { recursive: true });
   writeFileSync(join(dir, "package.json"), `${JSON.stringify({ name: `@esbuild/${plat}`, version }, null, 2)}\n`);
-  writeFileSync(join(dir, "bin", "esbuild"), fakeBinary(plat));
-  chmodSync(join(dir, "bin", "esbuild"), 0o755);
+  const real = join(ROOT, ".sandcastle", "esbuild-cache", version, plat, "bin", "esbuild");
+  writeFileSync(join(dir, "bin", "esbuild"), existsSync(real) ? readFileSync(real) : fakeBinary(plat), { mode: 0o755 });
 }
 
 function materialize(work, { modelRefMutation = "" } = {}) {
