@@ -20,12 +20,12 @@ start_steward() {
 }
 
 preflight_cockpit() {
-  [ -x "$front/node_modules/.bin/vite" ] || vito_die "front-end deps are not installed — run: (cd vito/front-end && npm ci)"
+  [ -x "$front/node_modules/.bin/vite" ] || vito_die "front-end deps are not installed — run: bash bin/lib/safeinstall.sh host --prefix vito/front-end ci"
   [ -d "$front/server/fixtures" ] || vito_die "missing $front/server/fixtures (the steward's fixture allowlist)"
   local probe_out=""
   if ! probe_out="$(cd "$front" && node_modules/.bin/vite --version 2>&1)"; then
     printf 'vito: the installed front-end deps cannot start vite:\n%s\n' "$(printf '%s\n' "$probe_out" | tail -n 6)" >&2
-    vito_die "repair with: (cd vito/front-end && npm ci) — node_modules must carry this machine's platform bindings"
+    vito_die "repair with: bash bin/lib/safeinstall.sh host --prefix vito/front-end ci — node_modules must carry this machine's platform bindings"
   fi
 }
 
