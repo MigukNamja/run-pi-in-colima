@@ -12,6 +12,7 @@ const ROOT = resolve(import.meta.dirname, "..", "..");
 const AFKSYNC_SH = resolve(ROOT, "bin", "lib", "afksync.sh");
 const MAIN_MTS = renderedEntryPath("main.mts");
 const QUEUE_MTS = resolve(import.meta.dirname, "..", "src", "afkqueue.mjs");
+const OUTCOME_MJS = resolve(import.meta.dirname, "..", "src", "afkoutcome.mjs");
 const AFK_TPL = resolve(ROOT, "bin", "lib", "tpl", "afk.sh.tpl");
 const AFK_SH = resolve(ROOT, "bin", "afk.sh");
 const BRANCH = STAGING_BRANCH;
@@ -1280,7 +1281,7 @@ test("printRefusal: a merge failure carries git's real captured output — never
 
 test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync live in afkqueue", () => {
   const src = readFileSync(MAIN_MTS, "utf8");
-  const queueSrc = readFileSync(QUEUE_MTS, "utf8");
+  const queueSrc = readFileSync(QUEUE_MTS, "utf8") + "\n" + readFileSync(OUTCOME_MJS, "utf8");
   assert.match(src, /queueResult = await runQueue\(\{/, "main.mts must hand the loop over to afkqueue.mjs");
   assert.match(src, /process\.exit\(queueResult\.exitCode\);/, "main.mts must exit with runQueue's exit code");
   assert.match(queueSrc, /branchStrategy: \{ type: "branch", branch: STAGING_BRANCH \}/, "sandcastle must commit onto afk/staging in its worktree, never merge-to-head");
@@ -1293,11 +1294,12 @@ test("main.mts wiring (#260): the queue loop is wired; the staging branch + sync
 
 test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the sync", () => {
   const src = readFileSync(QUEUE_MTS, "utf8");
+  const outSrc = readFileSync(OUTCOME_MJS, "utf8");
   const guardAt = src.indexOf("async function finalTurnError(");
   const turnErrAt = src.indexOf("if (turnError) {");
   const routeAt = src.indexOf('return { next: "failed", stopReason: "errored final turn"', turnErrAt);
-  const failedFnAt = src.indexOf("async function landFailedSessionWork(");
-  const syncAt = src.indexOf("await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });", failedFnAt);
+  const failedFnAt = outSrc.indexOf("async function landFailedSessionWork(");
+  const syncAt = outSrc.indexOf("await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });", failedFnAt);
   const loopAt = src.indexOf("await failedSessionOutcome({");
   assert.ok(
     guardAt > -1 && turnErrAt > -1 && routeAt > -1 && failedFnAt > -1 && syncAt > -1 && loopAt > -1,
@@ -1307,7 +1309,7 @@ test("afkqueue wiring: the errored-turn exit (#18) is deferred until after the s
   assert.ok(failedFnAt < syncAt, "the no-delete sync lives in the shared failed-session decision, which runs after the guard");
   assert.ok(loopAt > guardAt, "the loop hands a failed session to the shared decision instead of exiting inline");
   assert.match(
-    src.slice(failedFnAt, failedFnAt + 700),
+    outSrc.slice(failedFnAt, failedFnAt + 700),
     /if \(mode !== "ticket"\) state\.repairFailures\+\+;/,
     "the cleanup still counts a failed repair attempt when its own sync refuses",
   );
