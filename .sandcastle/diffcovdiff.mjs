@@ -30,28 +30,26 @@ function hunkNewStart(raw) {
   return m ? Number.parseInt(m[1], 10) : -1;
 }
 
+function applyHeader(state, raw) {
+  if (raw.startsWith("diff --git ")) state.path = null;
+  else if (raw.startsWith("+++ ")) state.path = diffNewPath(raw);
+  else if (raw.startsWith("@@ ")) state.newLine = state.path ? hunkNewStart(raw) : -1;
+  else return false;
+  return true;
+}
+
+function applyAdded(state, byFile, raw) {
+  if (state.newLine < 0 || !raw.startsWith("+")) return;
+  if (state.path) recordAddedLine(byFile, state.path, state.newLine);
+  state.newLine += 1;
+}
+
 export function addedLinesByFile({ root, base, head = null }) {
   const out = gitOut(root, ["diff", "-U0", "--no-renames", base, ...(head === null ? [] : [head])]);
   const byFile = new Map();
-  let path = null;
-  let newLine = -1;
+  const state = { path: null, newLine: -1 };
   for (const raw of out.split("\n")) {
-    if (raw.startsWith("diff --git ")) {
-      path = null;
-      continue;
-    }
-    if (raw.startsWith("+++ ")) {
-      path = diffNewPath(raw);
-      continue;
-    }
-    if (raw.startsWith("@@ ")) {
-      newLine = path ? hunkNewStart(raw) : -1;
-      continue;
-    }
-    if (newLine >= 0 && raw.startsWith("+")) {
-      if (path) recordAddedLine(byFile, path, newLine);
-      newLine += 1;
-    }
+    if (!applyHeader(state, raw)) applyAdded(state, byFile, raw);
   }
   return byFile;
 }

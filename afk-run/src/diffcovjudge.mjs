@@ -1,44 +1,51 @@
 import { readFileSync } from "node:fs";
 import { classifyPath, isCandidateLine } from "./diffcovscope.mjs";
-import { gitOut, lineTexts, parseLcovDA } from "./diffcovdiff.mjs";
+import { addedLinesByFile, gitOut, lineTexts, parseLcovDA, twinMapFromTreeish } from "./diffcovdiff.mjs";
+
+const SKIPPED_KINDS = new Set(["out", "excluded"]);
+
+function remapTarget({ norm, added, twins, skipped }) {
+  if (!norm.startsWith(".sandcastle/")) return norm;
+  const mapped = twins.get(norm);
+  if (!mapped) {
+    skipped.outOfScope += added.size;
+    return null;
+  }
+  skipped.twinsRemapped += added.size;
+  return mapped;
+}
+
+function addJudged(judged, target, norm, added) {
+  let entry = judged.get(target);
+  if (!entry) judged.set(target, (entry = { diffLines: new Set(), twinPaths: [] }));
+  if (target !== norm) entry.twinPaths.push(norm);
+  for (const line of added) entry.diffLines.add(line);
+}
 
 export function judgeDiffPaths(diffLines, twins, skipped) {
   const judged = new Map();
   const shellFiles = [];
   const exemptShell = [];
-  const skippedKinds = new Set(["out", "excluded"]);
   for (const [path, added] of diffLines) {
     const norm = path.replace(/\\/g, "/");
-    const cls = classifyPath(norm);
-    if (skippedKinds.has(cls.kind)) {
-      skipped.outOfScope += added.size;
-      continue;
-    }
-    if (cls.kind === "exempt-shell") {
+    const { kind } = classifyPath(norm);
+    if (SKIPPED_KINDS.has(kind)) skipped.outOfScope += added.size;
+    else if (kind === "exempt-shell") {
       exemptShell.push(norm);
       skipped.exemptShell += added.size;
-      continue;
+    } else if (kind === "shell") shellFiles.push(norm);
+    else {
+      const target = remapTarget({ norm, added, twins, skipped });
+      if (target) addJudged(judged, target, norm, added);
     }
-    if (cls.kind === "shell") {
-      shellFiles.push(norm);
-      continue;
-    }
-    let target = norm;
-    if (norm.startsWith(".sandcastle/")) {
-      const mapped = twins.get(norm);
-      if (!mapped) {
-        skipped.outOfScope += added.size;
-        continue;
-      }
-      target = mapped;
-      skipped.twinsRemapped += added.size;
-    }
-    let entry = judged.get(target);
-    if (!entry) judged.set(target, (entry = { diffLines: new Set(), twinPaths: [] }));
-    if (target !== norm) entry.twinPaths.push(norm);
-    for (const line of added) entry.diffLines.add(line);
   }
   return { judged, shellFiles, exemptShell };
+}
+
+export function judgeDiff({ root, base, head }) {
+  const skipped = { nonCandidates: 0, outOfScope: 0, twinsRemapped: 0, exemptShell: 0 };
+  const judgement = judgeDiffPaths(addedLinesByFile({ root, base, head }), twinMapFromTreeish(root, head), skipped);
+  return { ...judgement, skipped };
 }
 
 function candidateLineSet(lines, diffLines) {
