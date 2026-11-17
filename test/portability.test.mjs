@@ -158,6 +158,11 @@ const ALLOWANCES = [
     why: "orphan-follower guard: same trade as test/afklive.test.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
   },
   {
+    file: "test/lib/afkrunlogfixture.mjs",
+    match: 'spawnSync("ps", ["axo", "args"]',
+    why: "orphan-follower guard: same trade as test/afklive.test.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
+  },
+  {
     file: "afk-run/test/humanonlywitness.mjs",
     match: 'stat -c "%u:%g %n" ${root}',
     why: "container-side identity probe: the sh -c string runs through sandbox.exec inside the sandcastle container (AFK_ACCEPTANCE_IMAGE), where GNU stat exists by construction — never on the macOS host",
