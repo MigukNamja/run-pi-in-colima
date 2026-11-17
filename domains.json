@@ -21,8 +21,7 @@
     "package-lock.json",
     ".gitleaks.toml",
     ".complexity-baseline.json",
-    ".filelength-baseline.json",
-    ".prefixgroup-baseline.json",
+    ".filelength-baseline.json", ".prefixgroup-baseline.json",
     ".functionlength-baseline.json",
     ".githooks/",
     ".github/"

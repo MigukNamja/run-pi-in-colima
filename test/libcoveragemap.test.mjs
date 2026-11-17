@@ -9,7 +9,6 @@ import { repoFiles, unaccounted } from "./lib/repofiles.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const LIB = resolve(ROOT, "bin", "lib");
 const BIN = resolve(ROOT, "bin");
-
 const MAP = {
   "bin/lib/afklog.awk": { mode: "direct", owner: "afklog", note: "executes the awk parser over synthetic AFK logs" },
   "bin/lib/afkmark.mjs": { mode: "direct", owner: "afkmark", note: "#266: pipe-semantics tests of the byte-window marker re-chunker (incremental appends, no EOF-carried final record)" },
@@ -27,6 +26,8 @@ const MAP = {
   "bin/lib/graphscan.py": { mode: "direct", owner: "complexity", note: "executes the scanner (python3) over the tree; rebaseline script is the escape hatch" }, "bin/lib/graphscanlib": { mode: "direct", owner: "complexity", note: "#666: the scanner's topic modules (lex, resolve, scc, edges, scan, churn, report) behind the 86-line entry — the owner suite spawns the entry, so the package is covered through it byte-stably" },
   "bin/lib/ccnscan.py": { mode: "direct", owner: "ccnscan", note: "#622: executes the per-function census over a fixture corpus pinning each construct (regex, template, heredoc, substitution, case, [[ ]]) plus the whole tree; an uncloseable body refuses with exit 2" },
   "bin/lib/ccnscanlib": { mode: "direct", owner: "ccnscan", note: "the census's measurement modules (lexers, counters, ratchets) — the entry bin/lib/ccnscan.py resolves them from its own directory, and the owner suite exercises them through that entry" },
+  "bin/lib/prefixscan.py": { mode: "direct", owner: "prefixscan", note: "#842: executes the prefix-grouping scanner over fixture trees pinning the 5-file boundary, longest prefix, clashes, exclusions and the shrink-only baseline" },
+  "bin/lib/prefixscanlib": { mode: "direct", owner: "prefixscan", note: "the scanner's grouping, baseline and report modules — the entry bin/lib/prefixscan.py resolves them from its own directory, and the owner suite exercises them through that entry" },
   "bin/lib/herdrrelease.sh": { mode: "direct", owner: "herdr/test/herdrrelease", note: "executes the release-payload writers on fixture repos" },
   "bin/lib/humantmp.sh": { mode: "direct", owner: "humantmp", note: "executes ensure_human_tmp create/append/no-op states" },
   "bin/lib/imagebuild.sh": { mode: "direct", owner: "imagebuild", note: "executes build-if-needed policy with a faked docker CLI" }, "bin/lib/imagebuildlib": { mode: "direct", owner: "imagebuild", note: "#666: the build-if-needed owner's topic modules (build, smoke, pistate, frontend) — the entry sources them from its own dir; every suite sources the repo entry, so the tracer scores them directly" },
@@ -71,7 +72,6 @@ const MAP = {
   "comment-gate/src/nocomments.mjs": { mode: "direct", owner: "comment-gate/test/nocomments", note: "#277: differential lexer fixtures against real bash/awk/node/python3 (hash word-boundary, regex literals, strings, heredocs, block scalars), staged/index scoping, fix fail-safes (#275 refusals); #422: relocated from bin/lib into the gate's own host-only folder" },
   "comment-gate/src/nocomments": { mode: "direct", owner: "comment-gate/test/nocomments", note: "#407: the gate's single-purpose modules (spans/lang/git/scanners/allowlist/findings/fix/commands) behind the thin entry; #422: the owner suite covers the package through the entry's differential fixtures and hook e2e, from comment-gate/test/" },
 };
-
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
     .filter((f) => f !== "tpl" && !f.startsWith("."))
