@@ -535,8 +535,8 @@ test("#218 T5: the tracked modules export the symbols the wiring imports (wiring
     }
   }
   const queueSrc = readFileSync(resolve(ROOT, "afk-run", "src", "afkqueue.mjs"), "utf8");
-  assert.match(queueSrc, /import \{ candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired \} from "\.\/afksync\.mjs";/,
-    'afkqueue.mjs must import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from ./afksync.mjs (#601: the baseline reuses runBounded; #570\'s hostToolGap routing; #604: the landing candidate\'s host run reuses the boundary\'s whole-tree executor through runCandidateHostGate/candidateHostGatePrecheck, defaultSuiteGate its fallback gate; #607: the boundary floor reads the shape gate\'s bound through defaultShapeGate and the deep threshold through deepGateRequired)');
+  assert.match(queueSrc, /import \{ candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired \} from "\.\/afksync\.mjs";/,
+    'afkqueue.mjs must import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from ./afksync.mjs (#601: the baseline reuses runBounded; #570\'s hostToolGap routing; #604: the landing candidate\'s host run reuses the boundary\'s whole-tree executor through runCandidateHostGate/candidateHostGatePrecheck, defaultSuiteGate its fallback gate; #607: the boundary floor reads the shape gate\'s bound through defaultShapeGate and the deep threshold through deepGateRequired)');
 });
 
 test("#528 afkslice_decide_build takes the build arm when --skip-build is unset (image_ensure runs, smoke-tagged)", () => {

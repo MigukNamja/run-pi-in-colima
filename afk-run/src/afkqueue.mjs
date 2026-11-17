@@ -1,27 +1,27 @@
 
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, mergeBlockedLabel, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
-import { forbiddenWorkWarning, noteRejectionSignature, recordRejection, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
+import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { noteRejectionSignature, recordRejection } from "./afkblame.mjs";
+import { gitOut, gitStatus, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "./afkgit.mjs";
+import { bugForStrand, findOpenMergeBlockedBugs, isAgentActionable, MERGE_BLOCKED_TITLE, mergeBlockedFailures, mergeBlockedRefs, mergeBlockedTips } from "./afkbugbody.mjs";
+import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
+import { applySyncOutcome, boundaryAfterSession, landFailedSessionWork, MAX_CONSECUTIVE_FAILURES, noProgressStop, refusalStop } from "./afkoutcome.mjs";
 import { unlandedParked } from "./afkparked.mjs";
 import { runEpilogue } from "./afkepilogue.mjs";
-import { earlyRefusalOutcome, landParkedReporting, noteStrand, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
+import { landParkedReporting, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
 import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnreviewed, recordStreamEvent, reviewInvoked, streamObserved, unreviewedOutcome } from "./sessionrecord.mjs";
-import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogBlockedLine, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
+import { captureWatchdog, isWatchdogKill, postWatchdogNote, watchdogReportSection, watchdogSandbox, streamWatch } from "./watchdogcapture.mjs";
 
 const GH_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_TICKETS = 0;
 const DEFAULT_MAX_MINUTES = 720;
 const MS_PER_MINUTE = 60_000;
 const DEFAULT_SESSION_RETRIES = 2;
-const MAX_CONSECUTIVE_FAILURES = 3;
-const MAX_CONSECUTIVE_REFUSALS = 3;
 const DEFAULT_RETRY_BACKOFF_MS = 2000;
 const SUBJECT_SCAN_LIMIT = 500;
-const MERGE_BLOCKED_TAG = "afk:merge-blocked";
 const OUTBOX_FILE = (number) => `${number}.md`;
-const MERGE_BLOCKED_TITLE = "AFK cannot merge afk/staging to main";
 const BASELINE_TARGET_SECS = 300;
 const BASELINE_BOUND_FALLBACK_SECS = 600;
 const BASELINE_RECORD = "host-baseline.json";
@@ -84,14 +84,6 @@ function setupStatusLine(outboxDir) {
 }
 
 
-function gitOut(args, root) {
-  try {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  } catch {
-    return null;
-  }
-}
-
 export function landedIssueNumbers(root, limit = SUBJECT_SCAN_LIMIT) {
   const subjects = gitOut(["log", "--format=%s", `-n${limit}`, "HEAD"], root);
   if (!subjects) return new Set();
@@ -100,42 +92,9 @@ export function landedIssueNumbers(root, limit = SUBJECT_SCAN_LIMIT) {
   return out;
 }
 
-function revListWithSubjects(root, from, to) {
-  const out = gitOut(["log", "--reverse", "--format=%H %s", `${from}..${to}`], root);
-  if (!out) return [];
-  const commits = [];
-  for (const line of out.split("\n")) {
-    const m = line.match(/^([0-9a-f]{40}) (.*)$/);
-    if (m) commits.push({ sha: m[1], short: m[1].slice(0, 7), subject: m[2] });
-  }
-  return commits;
-}
-
-function orderedIssueNumbers(commits) {
-  const out = [];
-  const seen = new Set();
-  for (const { subject } of commits) {
-    const m = subject.match(/^#(\d+):/);
-    if (!m) continue;
-    const n = Number(m[1]);
-    if (!seen.has(n)) {
-      seen.add(n);
-      out.push(n);
-    }
-  }
-  return out;
-}
 
 function strandedCommitsSinceLastBoundary(root) {
   return revListWithSubjects(root, "HEAD", STAGING_BRANCH).slice(-5);
-}
-
-function gitStatus(args, root) {
-  try {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).status ?? 0;
-  } catch (e) {
-    return e.status ?? 1;
-  }
 }
 
 export function stagingStranded(root) {
@@ -212,125 +171,12 @@ async function ghIssueState(gh, number) {
 }
 
 
-function stagingAhead(root) {
-  const tip = gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
-  if (!tip) return { exists: false, tip: null, count: 0 };
-  const c = gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
-  return { exists: true, tip, count: Number.parseInt(c ?? "0", 10) || 0 };
-}
-
 function stagingCommitsAfterSession(root) {
   return gitOut(["rev-list", "--count", `HEAD..${STAGING_BRANCH}`], root);
 }
 
 function stagingTip(root) {
   return gitOut(["rev-parse", "--verify", "--quiet", STAGING_BRANCH], root);
-}
-
-const isMergeBlockedBug = (issue) => typeof issue?.body === "string" && issue.body.includes(MERGE_BLOCKED_TAG);
-
-function mergeBlockedTips(body) {
-  return [...String(body ?? "").matchAll(new RegExp(`${MERGE_BLOCKED_TAG} tip=([0-9a-f]{40})`, "g"))].map((m) => m[1]);
-}
-
-function mergeBlockedRefs(body) {
-  const refs = [];
-  for (const m of String(body ?? "").matchAll(/^refs: ((?:#\d+)(?:, #\d+)*)$/gm)) {
-    for (const r of m[1].matchAll(/#(\d+)/g)) {
-      const n = Number(r[1]);
-      if (!refs.includes(n)) refs.push(n);
-    }
-  }
-  return refs;
-}
-
-function mergeBlockedFailures(body) {
-  const all = [...String(body ?? "").matchAll(/repair attempts failed: (\d+)/g)].map((m) => Number(m[1]));
-  return all.length ? all[all.length - 1] : 0;
-}
-
-async function findOpenMergeBlockedBugs(gh) {
-  const raw = await gh(["issue", "list", "--state", "open", "--limit", "200", "--json", "number,body,labels"]);
-  const parsed = JSON.parse(raw);
-  if (!Array.isArray(parsed)) throw new Error("gh issue list did not return a JSON array");
-  return parsed.filter(isMergeBlockedBug).sort((a, b) => a.number - b.number);
-}
-
-const isAgentActionable = (bug) => (bug?.labels ?? []).some((l) => l?.name === "ready-for-agent");
-
-const PARKED_TAG = "afk:parked";
-const isParkedBug = (bug) => String(bug?.body ?? "").includes(PARKED_TAG);
-
-function bugForStrand(bugs, tip, root, parked = false) {
-  const landed = (t) => gitStatus(["merge-base", "--is-ancestor", t, "HEAD"], root) === 0;
-  const inStrand = (t) => !landed(t) && gitStatus(["merge-base", "--is-ancestor", t, tip], root) === 0;
-  return bugs.find((bug) => mergeBlockedTips(bug.body).some(inStrand)) ?? (parked ? null : bugs.find((bug) => !isParkedBug(bug))) ?? null;
-}
-
-function mergeBlockedRepairStep(kind) {
-  if (kind === "untraceable") {
-    return (
-      `2. A human lands this strand — the landing touches shell no boundary capture can measure (ADR-0061), so no repair session can clear it: run \`bash bin/lib/afksync.sh --preflight\`, then merge \`${STAGING_BRANCH}\` into main yourself (a human's merge never meets the coverage gate, ADR-0060 decision 5), push, and delete \`${STAGING_BRANCH}\`.`
-    );
-  }
-  if (kind === "shape") {
-    return (
-      `2. Fix the finding and commit to \`${STAGING_BRANCH}\`: the shape gate refuses an unchanged re-run, so \`bin/afk.sh\` alone would re-refuse — ` +
-      `reduce the finding named in the captured output (repowise's lines carry the file:line), \`npm test\` green, commit; the next boundary re-runs the gate ` +
-      `(\`VERIFY_BASE=$(git merge-base main ${STAGING_BRANCH}) VERIFY_HEAD=${STAGING_BRANCH} bash .github/scripts/verify-local.sh --only health --strict\`) and lands.`
-    );
-  }
-  return (
-    `2. Re-run \`bin/afk.sh\`: the boundary itself reconcile-merges a clean non-ff (gates: read-only merge-tree pre-check, the whole-tree gate — \`CI=true npm run verify -- --all --strict\` — under a hard bound, hooks active) — ` +
-    `or, in a repair session, merge main INTO \`${STAGING_BRANCH}\` OR rebase \`${STAGING_BRANCH}\` onto main, the gate green either way; the boundary then lands.`
-  );
-}
-
-function parkedLines(parked) {
-  if (!parked) return [];
-  return [
-    `<!-- ${PARKED_TAG} ref=${parked.ref} ticket=${parked.ticket} kind=${parked.kind} start=${parked.startTip ?? "none"} tip=${parked.parkedTip} -->`,
-    `PARKED (#710): ticket #${parked.ticket}'s own commits were unlandable (${parked.kind}); they moved off \`${STAGING_BRANCH}\` to \`${parked.ref}\` (start tip ${parked.startTip ?? "none"}, parked tip ${parked.parkedTip}) so every later ticket lands. Land them with \`node afk-run/src/afkparked.mjs land ${parked.ticket}\` — the boundary re-runs the merge-tree pre-check, whole-tree gate, shape and coverage against current main; never a bare \`git merge\`.`,
-  ];
-}
-
-const parkedRepairStep = (parked) => `2. A dependent ticket editing a file this branch changed surfaces as a conflict at the landing and is reported here — resolve it on \`${parked.ref}\`, never auto-resolved.`;
-
-function mergeBlockedBody({ tip, count, kind, refs, detail, rejected, watchdog, repairFailures, update, parked = null }) {
-  const tail = String(detail ?? "").trim();
-  return [
-    `<!-- ${MERGE_BLOCKED_TAG} tip=${tip} -->`,
-    ...parkedLines(parked),
-    "The end-of-run sync could not land the run's commits — they are stranded on `afk/staging` and nothing reached main (the landing rule: work that never reached main has not happened). This bug is the tracked, queued artifact of that refusal (#267 directive 3): the next invocation picks the repair up from here.",
-    "",
-    `- stranded tip: ${tip.slice(0, 7)} (${count} commit${count === 1 ? "" : "s"})`,
-    update ? `- stranded at: ${new Date().toISOString()}` : null,
-    `- classified reason: ${kind} — labeled ${mergeBlockedLabel(kind)} (${kind === "preflight" ? "environmental: the shared preflight refused — its named repair is the real blocker" : "see the reason below"})`,
-    rejected ? `- trigger: ${String(rejected).trim()}` : null,
-    watchdogBlockedLine(watchdog),
-    `- ticket refs (from the \`#<n>:\` commit subjects): ${refs.length ? refs.map((n) => `#${n}`).join(", ") : "none attributed"}`,
-    `- repair attempts failed: ${repairFailures}`,
-    "",
-    "Captured refusal output (tail):",
-    ...tail.split("\n").map((l) => `    ${l}`),
-    "",
-    "Refusal record: `.sandcastle/last-sync-refused` (machine-local — a cache; THIS bug is the dedupe key).",
-    "",
-    "Repair (the launcher's own path only):",
-    "1. `bash bin/lib/afksync.sh --preflight` — fix only what it names; its refusal is the floor.",
-    parked ? parkedRepairStep(parked) : mergeBlockedRepairStep(kind),
-    `Never: hand-merge \`${STAGING_BRANCH}\` host-side without the preflight, reset or stash the host tree, bypass hooks (\`--no-verify\`), force-push, or rewrite main's landed history.`,
-    "Acceptance: staging merged or repaired-and-landed — every recorded tip an ancestor of the host branch (or patch-equivalent after a rebase repair), staging deleted, this bug closed with the landing sha.",
-  ]
-    .filter((l) => l != null)
-    .join("\n");
-}
-
-function mergeBlockedComment({ tip, count, kind, status }) {
-  return [
-    `The strand persists (tip ${tip.slice(0, 7)}, ${count} commit${count === 1 ? "" : "s"}; classified reason: ${kind}) — this bug is ${status === "filed" ? "filed" : "updated"} by the launcher's exit hook (#267).`,
-    `Repair: \`bash bin/lib/afksync.sh --preflight\` first, then re-run \`bin/afk.sh\` (the boundary reconcile-merges a clean non-ff) or work a repair session (merge main INTO \`${STAGING_BRANCH}\`, or rebase \`${STAGING_BRANCH}\` onto main — suite green either way). Never reset/stash the host tree, never \`--no-verify\`, never force-push.`,
-  ].join("\n");
 }
 
 const REPAIR_RUNBOOK = [
@@ -345,52 +191,6 @@ const REPAIR_RUNBOOK = [
   "",
   "Never: reset/stash the host tree, `--no-verify`, force-push, rewriting main's landed history.",
 ].join("\n");
-
-async function updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures, parked = null }) {
-  const prevFailures = mergeBlockedFailures(bug.body);
-  const failures = prevFailures + repairFailures;
-  const haveTip = mergeBlockedTips(bug.body).includes(st.tip);
-  await gh(["issue", "comment", String(bug.number), "--body", mergeBlockedComment({ tip: st.tip, count: st.count, kind, status: "updated" })]);
-  if (!haveTip || failures !== prevFailures) {
-    const section = mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures: failures, update: true, parked });
-    await gh(["issue", "edit", String(bug.number), "--body", `${bug.body.trimEnd()}\n\n${section}\n`]);
-  }
-  return { status: "updated", number: bug.number };
-}
-
-async function fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut, parked = null }) {
-  const raw = await gh(["issue", "create", "--title", `${MERGE_BLOCKED_TITLE} — ${kind}`, "--body", mergeBlockedBody({ tip: st.tip, count: st.count, kind, refs, detail, rejected, watchdog, repairFailures, update: true, parked }), "--label", mergeBlockedLabel(kind)]);
-  const number = Number(String(raw).match(/issues\/(\d+)/)?.[1]);
-  errOut.write(`AFK queue: stranded commits on ${parked ? parked.ref : STAGING_BRANCH} (tip ${st.tip.slice(0, 7)}, ${st.count} commit${st.count === 1 ? "" : "s"}) — merge-blocked bug ${Number.isFinite(number) ? `#${number} filed` : "created"} (label ${mergeBlockedLabel(kind)}).\n`);
-  return { status: "filed", number: Number.isFinite(number) ? number : null };
-}
-
-function strandAhead(root, parked) {
-  if (!parked) return stagingAhead(root);
-  return { exists: true, tip: parked.parkedTip, count: Number(gitOut(["rev-list", "--count", `HEAD..${parked.parkedTip}`], root)) || 0 };
-}
-
-async function fileOrUpdateMergeBlockedBug({ gh, root, kind, detail, rejected, watchdog = null, repairFailures, errOut, parked = null }) {
-  const st = strandAhead(root, parked);
-  if (!st.exists || st.count === 0) return null;
-  const commits = revListWithSubjects(root, "HEAD", parked ? parked.parkedTip : STAGING_BRANCH);
-  const refs = orderedIssueNumbers(commits);
-  let bugs = [];
-  try {
-    bugs = await findOpenMergeBlockedBugs(gh);
-  } catch (e) {
-    errOut.write(`AFK queue: the merge-blocked bug could not be filed — gh failed (${e?.message ?? e}); the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
-    return { status: "blocked", number: null };
-  }
-  const bug = bugForStrand(bugs, st.tip, root, Boolean(parked));
-  try {
-    if (bug) return await updateMergeBlockedBug({ gh, bug, st, kind, refs, detail, rejected, watchdog, repairFailures, parked });
-    return await fileMergeBlockedBug({ gh, st, kind, refs, detail, rejected, watchdog, repairFailures, errOut, parked });
-  } catch (e) {
-    errOut.write(`AFK queue: filing the merge-blocked bug failed — ${e?.message ?? e}; the refusal record and the guide remain the floor; filing retries on the next invocation while the commits stay stranded.\n`);
-    return { status: "blocked", number: bug?.number ?? null };
-  }
-}
 
 function tipIsAncestor(tip, root) {
   return gitStatus(["merge-base", "--is-ancestor", tip, "HEAD"], root) === 0;
@@ -1196,77 +996,6 @@ function composePrompt({ mode, pick, repairBugNumber, lastRefusal, lastRejection
   return buildTicketPrompt({ issue: pick.issue, recentCommits: recent, previousAttempt: lastRejection, reviewBase }) + "\n\n" + template;
 }
 
-function progressReset(state) {
-  state.strand = null;
-  state.consecutiveFailures = 0;
-  state.consecutiveRefusals = 0;
-  state.refusalStopReason = null;
-  state.retryAction = null;
-  state.retryAttempts = 0;
-  state.lastRejection = null;
-  state.envStreak = null;
-  state.lastWatchdog = null;
-}
-
-function noProgressStop(state, why) {
-  return {
-    next: "stop",
-    stopReason: `${MAX_CONSECUTIVE_FAILURES} sessions in a row made no progress — ${why}`,
-    exitCode: 1,
-  };
-}
-
-function refusalStop(state) {
-  if (state.consecutiveRefusals >= MAX_CONSECUTIVE_REFUSALS) {
-    return { next: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
-  }
-  if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    return noProgressStop(state, "the boundary cannot land the work");
-  }
-  return null;
-}
-
-async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn }) {
-  const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
-  state.lastRefusal = refusal;
-  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, startTip);
-  const early = await earlyRefusalOutcome({ turn, state, summary, refusal, failures: state.repairFailures, file: fileOrUpdateMergeBlockedBug });
-  if (early) return early;
-  const blame = refusalBlame({ root: syncArgs.repoRoot, startTip, refusal });
-  if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
-  if (blame.verdict === "inherited") {
-    errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);
-    return { next: "unlanded" };
-  }
-  summary.failed++;
-  if (blame.verdict === "own") {
-    state.consecutiveFailures++;
-    state.consecutiveRefusals++;
-    state.pendingAbsorb = false;
-    state.retryAttempts = 0;
-    state.refusalStopReason = refusalAttributionText(refusal.kind, blame);
-    return refusalStop(state) ?? { next: "continue" };
-  }
-  const stop = refusalAttributionText(refusal.kind, blame);
-  errOut.write(`AFK queue: ${stop}\n`);
-  return { next: "stop", stopReason: stop, exitCode: 1 };
-}
-
-async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
-  state.lastRefusal = { kind: "unknown", detail, watchdog };
-  const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
-  if (cleanup.outcome === "refused") {
-    if (mode !== "ticket") state.repairFailures++;
-    return cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn });
-  }
-  if (cleanup.outcome === "synced") {
-    summary.landed++;
-    progressReset(state);
-    errOut.write(`AFK queue: ${stopReason} — the work the session did commit landed anyway, so the queue moves on.\n`);
-    return { next: "continue" };
-  }
-  return { next: "unlanded" };
-}
 
 async function landedOrEnvStop({ action, state, kind, detail, ...rest }) {
   const landed = kind === "unreviewed" ? { next: "unlanded" } : await landFailedSessionWork({ action, mode: action.mode, state, detail, ...rest });
@@ -1371,63 +1100,6 @@ function summarySkip(state, summary) {
   state.consecutiveFailures = 0;
   state.retryAttempts = 0;
   state.lastRejection = null;
-}
-
-function syncedOutcome({ sync, mode, state, summary }) {
-  if (mode === "absorb") summary.absorbed++;
-  else if ((sync?.commits ?? 1) > 0) summary.landed++;
-  progressReset(state);
-  state.pendingAbsorb = false;
-  return { next: "continue" };
-}
-
-function nothingToSyncOutcome({ mode, summary }) {
-  if (mode !== "resync") summary.skipped++;
-  return { next: "continue" };
-}
-
-function nonFfOutcome({ sync, mode, state, summary, errOut }) {
-  if (mode !== "absorb" && !state.pendingAbsorb) {
-    if (mode === "repair") state.repairFailures++;
-    state.pendingAbsorb = true;
-    errOut.write(
-      `AFK queue: the boundary refused the fast-forward (the gated reconcile found a conflict) — the next session absorbs main into ${STAGING_BRANCH} (merge or rebase), then the boundary lands.\n`,
-    );
-    return { next: "continue" };
-  }
-  return refusedOutcome({ sync, mode, state, summary });
-}
-
-function repairOutcome({ sync, mode, state, errOut }) {
-  if (mode !== "ticket") state.repairFailures++;
-  state.repairExtraUsed = true;
-  state.repairPending = true;
-  errOut.write(
-    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — exactly one repair session is spent on it this invocation; the budget is then spent.\n`,
-  );
-  return { next: "continue" };
-}
-
-function refusedOutcome({ sync, mode, state, summary }) {
-  if (mode !== "ticket") state.repairFailures++;
-  summary.failed++;
-  state.consecutiveFailures++;
-  state.consecutiveRefusals++;
-  state.pendingAbsorb = false;
-  state.retryAttempts = 0;
-  state.refusalStopReason = `sync refused (${sync.kind ?? "unknown"}) — this session's commits are safe on ${STAGING_BRANCH}; the repair guide is above`;
-  return refusalStop(state) ?? { next: "continue" };
-}
-
-async function applySyncOutcome({ sync, mode, state, summary, errOut, turn }) {
-  if (sync.outcome === "synced") return syncedOutcome({ sync, mode, state, summary });
-  if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
-  state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
-  const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
-  if (early) return early;
-  if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
-  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) return repairOutcome({ sync, mode, state, errOut });
-  return refusedOutcome({ sync, mode, state, summary });
 }
 
 function landedVia(viaParam, boundaryVia) {
@@ -1704,10 +1376,6 @@ function postNoteFor({ action, ghFn, outboxDir, errOut }) {
 
 function boundaryViaFor(mode) {
   return mode === "absorb" ? "absorb" : null;
-}
-
-function boundaryAfterSession(syncArgs) {
-  return endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
 }
 
 function sessionLogPath(root) {

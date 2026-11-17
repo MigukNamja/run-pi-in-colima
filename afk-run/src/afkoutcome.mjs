@@ -1,0 +1,140 @@
+import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
+import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
+import { earlyRefusalOutcome, noteStrand } from "./afkparkflow.mjs";
+import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from "./afksync.mjs";
+
+export const MAX_CONSECUTIVE_FAILURES = 3;
+const MAX_CONSECUTIVE_REFUSALS = 3;
+
+export function progressReset(state) {
+  state.strand = null;
+  state.consecutiveFailures = 0;
+  state.consecutiveRefusals = 0;
+  state.refusalStopReason = null;
+  state.retryAction = null;
+  state.retryAttempts = 0;
+  state.lastRejection = null;
+  state.envStreak = null;
+  state.lastWatchdog = null;
+}
+
+export function noProgressStop(state, why) {
+  return {
+    next: "stop",
+    stopReason: `${MAX_CONSECUTIVE_FAILURES} sessions in a row made no progress — ${why}`,
+    exitCode: 1,
+  };
+}
+
+export function refusalStop(state) {
+  if (state.consecutiveRefusals >= MAX_CONSECUTIVE_REFUSALS) {
+    return { next: "stop", stopReason: state.refusalStopReason, exitCode: 1 };
+  }
+  if (state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+    return noProgressStop(state, "the boundary cannot land the work");
+  }
+  return null;
+}
+
+async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn }) {
+  const refusal = { kind: cleanup.kind ?? "unknown", detail: cleanup.detail ?? cleanup.kind, rejected: detail, watchdog };
+  state.lastRefusal = refusal;
+  if (mode === "ticket") noteStrand(state, action.pick?.issue?.number, startTip);
+  const early = await earlyRefusalOutcome({ turn, state, summary, refusal, failures: state.repairFailures, file: fileOrUpdateMergeBlockedBug });
+  if (early) return early;
+  const blame = refusalBlame({ root: syncArgs.repoRoot, startTip, refusal });
+  if (blame.own.length > 0) errOut.write(forbiddenWorkWarning(blame.own));
+  if (blame.verdict === "inherited") {
+    errOut.write(`AFK queue: ${refusalAttributionText(refusal.kind, blame)}\n`);
+    return { next: "unlanded" };
+  }
+  summary.failed++;
+  if (blame.verdict === "own") {
+    state.consecutiveFailures++;
+    state.consecutiveRefusals++;
+    state.pendingAbsorb = false;
+    state.retryAttempts = 0;
+    state.refusalStopReason = refusalAttributionText(refusal.kind, blame);
+    return refusalStop(state) ?? { next: "continue" };
+  }
+  const stop = refusalAttributionText(refusal.kind, blame);
+  errOut.write(`AFK queue: ${stop}\n`);
+  return { next: "stop", stopReason: stop, exitCode: 1 };
+}
+
+export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
+  state.lastRefusal = { kind: "unknown", detail, watchdog };
+  const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
+  if (cleanup.outcome === "refused") {
+    if (mode !== "ticket") state.repairFailures++;
+    return cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn });
+  }
+  if (cleanup.outcome === "synced") {
+    summary.landed++;
+    progressReset(state);
+    errOut.write(`AFK queue: ${stopReason} — the work the session did commit landed anyway, so the queue moves on.\n`);
+    return { next: "continue" };
+  }
+  return { next: "unlanded" };
+}
+
+function syncedOutcome({ sync, mode, state, summary }) {
+  if (mode === "absorb") summary.absorbed++;
+  else if ((sync?.commits ?? 1) > 0) summary.landed++;
+  progressReset(state);
+  state.pendingAbsorb = false;
+  return { next: "continue" };
+}
+
+function nothingToSyncOutcome({ mode, summary }) {
+  if (mode !== "resync") summary.skipped++;
+  return { next: "continue" };
+}
+
+function nonFfOutcome({ sync, mode, state, summary, errOut }) {
+  if (mode !== "absorb" && !state.pendingAbsorb) {
+    if (mode === "repair") state.repairFailures++;
+    state.pendingAbsorb = true;
+    errOut.write(
+      `AFK queue: the boundary refused the fast-forward (the gated reconcile found a conflict) — the next session absorbs main into ${STAGING_BRANCH} (merge or rebase), then the boundary lands.\n`,
+    );
+    return { next: "continue" };
+  }
+  return refusedOutcome({ sync, mode, state, summary });
+}
+
+function repairOutcome({ sync, mode, state, errOut }) {
+  if (mode !== "ticket") state.repairFailures++;
+  state.repairExtraUsed = true;
+  state.repairPending = true;
+  errOut.write(
+    `AFK queue: the boundary refused (${sync.kind ?? "unknown"}) — exactly one repair session is spent on it this invocation; the budget is then spent.\n`,
+  );
+  return { next: "continue" };
+}
+
+function refusedOutcome({ sync, mode, state, summary }) {
+  if (mode !== "ticket") state.repairFailures++;
+  summary.failed++;
+  state.consecutiveFailures++;
+  state.consecutiveRefusals++;
+  state.pendingAbsorb = false;
+  state.retryAttempts = 0;
+  state.refusalStopReason = `sync refused (${sync.kind ?? "unknown"}) — this session's commits are safe on ${STAGING_BRANCH}; the repair guide is above`;
+  return refusalStop(state) ?? { next: "continue" };
+}
+
+export async function applySyncOutcome({ sync, mode, state, summary, errOut, turn }) {
+  if (sync.outcome === "synced") return syncedOutcome({ sync, mode, state, summary });
+  if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
+  state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
+  if (early) return early;
+  if (sync.kind === "non-ff") return nonFfOutcome({ sync, mode, state, summary, errOut });
+  if (mergeBlockedLabel(sync.kind ?? "unknown") === "ready-for-agent" && !state.repairExtraUsed) return repairOutcome({ sync, mode, state, errOut });
+  return refusedOutcome({ sync, mode, state, summary });
+}
+
+export function boundaryAfterSession(syncArgs) {
+  return endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
+}
