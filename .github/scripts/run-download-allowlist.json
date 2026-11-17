@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "note": "The AFK run path's known network fetches (#841). A fetch not listed here fails guards/rundownloads.test.mjs; a listed fetch that is gone fails it too, so the list only shrinks. Entries with fate remove are the #841 work still to land.",
+  "entries": [
+    {
+      "file": "afk-run/src/sandbox-setup.sh",
+      "label": "safeinstall",
+      "count": 1,
+      "fate": "remove",
+      "reason": "npm ci inside every fresh sandbox; dependencies belong in the image, verified against the lockfile hash"
+    },
+    {
+      "file": "bin/lib/nodedeps.sh",
+      "label": "safeinstall",
+      "count": 4,
+      "fate": "remove",
+      "reason": "by-hand remedy text and ensure calls that run npm; the run path must refuse with a remedy, never install"
+    },
+    {
+      "file": "bin/lib/nodedeps.sh",
+      "label": "si_curl",
+      "count": 1,
+      "fate": "remove",
+      "reason": "esbuild platform tarball fetch from the npm registry when neither cache nor node_modules has it"
+    },
+    {
+      "file": "bin/lib/safeinstall.sh",
+      "label": "npm",
+      "count": 1,
+      "fate": "keep",
+      "reason": "the one host-side npm wrapper; the run path must not call it, the human provisioning commands do"
+    },
+    {
+      "file": "bin/lib/platform.sh",
+      "label": "curl",
+      "count": 1,
+      "fate": "keep",
+      "reason": "the si_curl shim that wraps the real curl; callers are counted at their own call sites"
+    },
+    {
+      "file": "bin/lib/gitleakspin.sh",
+      "label": "gh-network",
+      "count": 1,
+      "fate": "remove",
+      "reason": "live releases/latest tag read at launch; nondeterministic and open to rate limits, pin it instead"
+    },
+    {
+      "file": "bin/lib/gitleakspin.sh",
+      "label": "curl",
+      "count": 1,
+      "fate": "remove",
+      "reason": "the curl arm of the same live tag read"
+    },
+    {
+      "file": "bin/lib/imagebuildlib/build.sh",
+      "label": "npx-fetch",
+      "count": 2,
+      "fate": "remove",
+      "reason": "npx --yes @ai-hero/sandcastle build-image reached from a launch whose image drifted; drift must refuse the launch and name the rebuild command"
+    },
+    {
+      "file": "bin/lib/imagebuildlib/frontend.sh",
+      "label": "docker-pull",
+      "count": 1,
+      "fate": "remove",
+      "reason": "docker build of the front-end image at launch pulls its base and runs its install steps"
+    }
+  ]
+}
