@@ -39,6 +39,19 @@ si_expect() {
   A tree installed here would carry ${os} binaries for a ${want} reader. Run it on the ${want} side."
 }
 
+si_curl_ready() {
+  local want="$1" ctx="$2"
+  si_expect "$want" "$ctx"
+  command -v curl >/dev/null 2>&1 || si_die "${ctx}: curl is not on PATH — refusing to download anything."
+}
+
+si_curl() {
+  local want="$1" ctx="$2"
+  shift 2
+  si_curl_ready "$want" "$ctx"
+  command curl "$@"
+}
+
 si_elf_id() {
   case "${1:36:2}" in
     b7) printf 'linux-arm64' ;;

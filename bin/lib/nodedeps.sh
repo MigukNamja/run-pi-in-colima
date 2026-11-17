@@ -119,7 +119,7 @@ nd_fetch_download() {
   tgz="$root/.fetch-${plat}.$$.tgz"
   log="$root/.fetch-${plat}.$$.log"
   printf '==> no esbuild binary for %s@%s in the cache or node_modules — fetching it once into %s (one curl; npm is not involved) …\n' "$plat" "$ver" "$root" >&2
-  if ! nd_bounded "$ND_FETCH_BUDGET_DS" curl -fsSL --retry 2 --retry-delay 1 -o "$tgz" "$url" >"$log" 2>&1; then
+  if ! nd_bounded "$ND_FETCH_BUDGET_DS" si_curl host "${ctx}: curl fetch of @esbuild/${plat}@${ver}" -fsSL --retry 2 --retry-delay 1 -o "$tgz" "$url" >"$log" 2>&1; then
     tail -n 5 "$log" >&2
     rm -rf "$tgz" "$log"
     nd_die "${ctx}: could not fetch the @esbuild/${plat}@${ver} binary into the esbuild cache (${root}) — curl's output tail is above.
