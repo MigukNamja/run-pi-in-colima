@@ -15,14 +15,13 @@ const idle = () => {
   throw new Error("Agent idle for 600 seconds — no output received");
 };
 
-const blockParking = (h, n) => h.git(["branch", `afk/parked/${n}`, "main"]);
+const strandOwnedByTwo = (h) => { h.commitStagingAt("src/prior.mjs", "#259: prior", "export {};\n"); h.commitStagingAt(IMAGE_PIN, "#260: an image pin"); };
 
 async function strandThen(nextRun) {
   const h = fixture();
   try {
-    blockParking(h, 260);
     const gh = fakeGh({ issues: [{ number: 260, title: "the pin" }, { number: 261, title: "goes silent" }] });
-    const run = fakeRun(h, [() => h.commitStagingAt(IMAGE_PIN, "#260: an image pin"), nextRun(h), () => idle()]);
+    const run = fakeRun(h, [() => strandOwnedByTwo(h), nextRun(h), () => idle()]);
     const { r, out, err } = await runQ(h, { gh, run });
     return { h, gh, r, out, err, strandTip: h.rev(BRANCH) };
   } catch (e) {
@@ -40,8 +39,8 @@ test("#699 a dead session over an inherited strand is not the culprit — the ti
     assert.doesNotMatch(out, /this session's commits cannot land/);
     assert.match(err, /retrying the same ticket \(attempt 2 of 3\)/, "the ordinary retry ladder still runs");
     assert.doesNotMatch(out, /the environment cannot run a session/, "#715: one ticket's exhausted attempts never read as an environment fault");
-    assert.match(err, /stranded commits on afk\/staging \(tip [0-9a-f]{7}, 1 commit\) — merge-blocked bug #400 filed \(label ready-for-human\)/, "the strand is preserved and filed, untouched");
-    assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "1", "the dead session added nothing to the strand");
+    assert.match(err, /stranded commits on afk\/staging \(tip [0-9a-f]{7}, 2 commits\) — merge-blocked bug #400 filed \(label ready-for-human\)/, "the strand is preserved and filed, untouched");
+    assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "2", "the dead session added nothing to the strand");
     assert.match(h.git(["diff", "--name-only", `main..${BRANCH}`]), /^test\/templategolden\.test\.mjs$/m);
   } finally {
     h.cleanup();
@@ -57,7 +56,7 @@ test("#699 a clean commit on top of an inherited strand is not the culprit — t
     assert.equal(r.exitCode, 1);
     assert.match(err, /the branch could not land before this session; it is not this session's refusal/, "the refusal is the strand's, not the session's");
     assert.doesNotMatch(err, /own commits touch the refused path/, "the session's clean file is not refused");
-    assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "2", "the session did move the tip");
+    assert.equal(h.git(["rev-list", "--count", `main..${BRANCH}`]), "3", "the session did move the tip");
     assert.notEqual(strandTip, null);
     assert.match(h.git(["diff", "--name-only", `main..${BRANCH}`]), /f-\d+\.txt/);
   } finally {
@@ -88,10 +87,9 @@ test("#699 a refusal naming no path cannot be attributed — the night stops hon
 test("#699 a named path both inherited and touched by the session stays unattributed — the honest stop, never a guess", async () => {
   const h = fixture();
   try {
-    blockParking(h, 260);
     const gh = fakeGh({ issues: [{ number: 260, title: "the pin" }, { number: 261, title: "edits the pin too" }] });
     const run = fakeRun(h, [
-      () => h.commitStagingAt(IMAGE_PIN, "#260: an image pin"),
+      () => strandOwnedByTwo(h),
       () => {
         h.commitStagingAt(IMAGE_PIN, "#261: edits the same pin", "#261\n");
         idle();

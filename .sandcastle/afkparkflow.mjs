@@ -1,5 +1,6 @@
 import { refusalBlame, refusalNamedPaths } from "./afkblame.mjs";
-import { landParked, parkable, parkedBranches, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
+import { relabelParkedTickets } from "./afkparkrelabel.mjs";
+import { PARKED_REF_EXISTS, landParked, parkable, parkedBranches, parkedRef, parkStrand, reconcileParking, repairBudgetSpent, strandTickets } from "./afkparked.mjs";
 
 async function announce({ gh, root, rec, file, errOut }) {
   const filed = await file({ gh, root, kind: rec.kind, detail: rec.detail, rejected: null, repairFailures: 0, errOut, parked: rec }).catch(() => null);
@@ -18,6 +19,7 @@ export async function parkOwnStrand({ gh, root, ticket, sync, startTip, file, er
     if (!parkable({ verdict: blame.verdict, kind: sync.kind, budgetSpent })) return null;
     const r = parkStrand({ root, ticket, kind: sync.kind, startTip, detail: sync.detail });
     if (!r.parked) errOut.write(`AFK queue: parking #${ticket} refused (${r.why}) — fail closed, the strand stays on afk/staging.\n`);
+    if (r.why === PARKED_REF_EXISTS) return { breach: true, ticket, ref: parkedRef(ticket) };
     rec = r.parked ? r : null;
   } catch (e) {
     errOut.write(`AFK queue: classifying the refusal for parking failed (${e?.message ?? e}) — fail closed, nothing moved.\n`);
@@ -33,9 +35,10 @@ export async function reconcileParkedStartup({ gh, root, file, errOut }) {
   } catch (e) {
     errOut.write(`AFK queue: reconciling the parking journal failed (${e?.message ?? e}) — it retries at the next startup.\n`);
   }
-  if (!rec) return;
+  if (!rec) return relabelParkedTickets({ gh, root, errOut });
   errOut.write(`AFK queue: the parking journal for #${rec.ticket} was ${rec.outcome} at startup.\n`);
   if (rec.outcome === "completed") await announce({ gh, root, rec: { ...rec, ref: rec.ref }, file, errOut });
+  await relabelParkedTickets({ gh, root, errOut });
 }
 
 export async function landParkedReporting({ gh, root, ticket, syncArgs, findBugs, bugFor }) {
@@ -77,7 +80,7 @@ export async function parkSpentStrand({ gh, root, state, sync, failures, file, e
     return null;
   }
   const rec = await parkOwnStrand({ gh, root, ticket, sync, startTip, file, errOut, budgetSpent: true });
-  if (rec) Object.assign(state, SETTLED);
+  if (rec && !rec.breach) Object.assign(state, SETTLED);
   return rec;
 }
 
@@ -90,9 +93,17 @@ export async function earlyRefusalOutcome({ turn, state, summary, refusal, failu
   }
   const rec = await parkSpentStrand({ gh: turn.ghFn, root: turn.root, state, sync: refusal, failures, file, errOut: turn.errOut });
   if (!rec) return null;
+  if (rec.breach) return parkBreachStop({ turn, summary, rec });
   turn.night.parkedTonight.push(rec.ticket);
   summary.skipped++;
   return { next: "continue" };
+}
+
+function parkBreachStop({ turn, summary, rec }) {
+  summary.failed++;
+  const stopReason = `${rec.ref} already exists for #${rec.ticket} — the park was refused and nothing was overwritten; land or delete that ref, then rerun`;
+  turn.errOut.write(`AFK queue: ${stopReason}.\n`);
+  return { next: "stop", stopReason: `parked ref ${PARKED_REF_EXISTS}: ${stopReason}`, exitCode: 1 };
 }
 
 export async function parkedOutcome({ sync, ticket, turn, startTip, state, summary, file }) {
@@ -100,6 +111,7 @@ export async function parkedOutcome({ sync, ticket, turn, startTip, state, summa
   noteStrand(state, ticket, startTip);
   const rec = await parkOwnStrand({ gh: turn.ghFn, root: turn.root, ticket, sync, startTip, file, errOut: turn.errOut });
   if (!rec) return null;
+  if (rec.breach) return parkBreachStop({ turn, summary, rec });
   state.lastRefusal = null;
   turn.night.parkedTonight.push(rec.ticket);
   if (state.strand?.ticket === rec.ticket) state.strand = null;

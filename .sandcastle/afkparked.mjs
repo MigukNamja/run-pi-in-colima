@@ -8,8 +8,9 @@ export const PARKED_PREFIX = "afk/parked/";
 export const parkedRef = (ticket) => `${PARKED_PREFIX}${ticket}`;
 const PARKABLE_KINDS = new Set(["untraceable", "capability"]);
 const BUDGET_PARKABLE_KINDS = new Set(["suite", "shape", "coverage"]);
-export const REPAIR_BUDGET = 2;
+export const REPAIR_BUDGET = 1;
 const ABSENT = "0".repeat(40);
+export const PARKED_REF_EXISTS = "a parked ref for this ticket already exists";
 
 export const repairBudgetSpent = (failures) => failures >= REPAIR_BUDGET;
 
@@ -70,13 +71,24 @@ export function strandTickets(root, base = "HEAD") {
 
 export const unlandedParked = (root) => parkedBranches(root).filter((p) => !isAncestor(root, p.tip, "HEAD"));
 
-function planRefusal({ root, ticket, startTip, tip }) {
+const stagingCheckedOut = (root) => (git(root, ["worktree", "list", "--porcelain"]) ?? "").split("\n").includes(`branch refs/heads/${STAGING_BRANCH}`);
+
+function tipRefusal({ root, ticket, startTip, tip }) {
   if (!Number.isInteger(ticket) || ticket <= 0) return "no ticket owns the strand";
   if (!tip || isAncestor(root, tip, "HEAD")) return "nothing is stranded";
   if (startTip && (startTip === tip || !isAncestor(root, startTip, tip))) return "the start tip is not behind the tip";
-  if (readJournal(root) || rev(root, parkedRef(ticket))) return "a parking for this ticket is already recorded";
   return null;
 }
+
+function stateRefusal({ root, ticket, startTip }) {
+  if (strandTickets(root, startTip).tickets.some((n) => n !== ticket)) return "the strand also carries another ticket's commits";
+  if (stagingCheckedOut(root)) return `${STAGING_BRANCH} is checked out in a worktree`;
+  if (rev(root, parkedRef(ticket))) return PARKED_REF_EXISTS;
+  if (readJournal(root)) return "a parking for this ticket is already recorded";
+  return null;
+}
+
+const planRefusal = (args) => tipRefusal(args) ?? stateRefusal(args);
 
 function parkPlan({ root, ticket, kind, startTip, detail }) {
   const tip = rev(root, STAGING_BRANCH);

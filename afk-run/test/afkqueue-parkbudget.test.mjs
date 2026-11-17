@@ -1,6 +1,6 @@
 /**
  * Seam: afkqueue's park-after-the-repair-budget (#712) — a suite, shape or coverage refusal of a session's OWN strand
- * parks only once the #267 budget (two failed repairs) is spent; host-environmental refusals stop the night instead; night.md lists the parked refs.
+ * parks only once the #267 budget (one failed repair) is spent; host-environmental refusals stop the night instead; night.md lists the parked refs.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BRANCH, fixture, fakeGh, fakeRun, runQ, landedIssueNumbers, stagingStranded } from "./afkqueue-helpers.mjs";
 import { parkedBranches, parkable, repairBudgetSpent } from "../src/afkparked.mjs";
+import { parkSpentStrand } from "../src/afkparkflow.mjs";
 
 const HOT = "src/hotspot.mjs";
 const PARKED = "afk/parked/712";
@@ -30,36 +31,28 @@ test("#712 parkable: the budget kinds park only with the budget spent and an own
     assert.equal(parkable({ verdict: "unattributed", kind, budgetSpent: true }), false);
   }
   for (const kind of ["preflight", "capture", "plumbing", "unknown", "non-ff"]) assert.equal(parkable({ verdict: "own", kind, budgetSpent: true }), false);
-  assert.equal(repairBudgetSpent(1), false);
-  assert.equal(repairBudgetSpent(2), true);
+  assert.equal(repairBudgetSpent(0), false);
+  assert.equal(repairBudgetSpent(1), true);
 });
 
-test("#712 two failed repairs park the strand with its repair commits: no extra bug, the next ticket lands on the pre-strand tip", async () => {
+test("#712 one failed repair parks the strand with its repair commit: no extra bug, the next ticket lands on the pre-strand tip", async () => {
   const h = seeded();
   try {
-    const issues = [{ number: 712, title: "hot", labels: ["ready-for-agent"] }];
+    const issues = [{ number: 712, title: "hot", labels: ["ready-for-agent"] }, { number: 713, title: "ok", labels: [] }];
     const gh = fakeGh({ issues });
-    const night1 = await runQ(h, { gh, run: fakeRun(h, [ticketWork(h), () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n")]), shapeGate: hotShape });
-    assert.equal(night1.r.exitCode, 1);
-    assert.equal(gh.creates.length, 1, "the first night files the ordinary merge-blocked bug");
-    assert.match(gh.creates[0].body, /repair attempts failed: 1/);
-    assert.deepEqual(parkedBranches(h.dir), []);
     const mainTip = h.rev("main");
-    gh.edits.length = 0;
-    const run2 = fakeRun(h, [() => h.commitStagingAt(HOT, "#712: absorb attempt", "export const a = 3;\n"), () => h.commitStagingAt("src/ok.mjs", "#713: ok", "export {};\n")]);
-    gh.creates.length = 0;
-    issues.push({ number: 713, title: "ok", labels: [] });
-    const night2 = await runQ(h, { gh, run: run2, shapeGate: hotShape });
+    const run = fakeRun(h, [ticketWork(h), () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n"), () => h.commitStagingAt("src/ok.mjs", "#713: ok", "export {};\n")]);
+    const { r, err } = await runQ(h, { gh, run, shapeGate: hotShape });
     const parkedTip = h.rev(PARKED);
-    assert.notEqual(parkedTip, null, night2.err);
-    assert.equal(h.git(["rev-list", "--count", `${mainTip}..${PARKED}`]), "3", "ticket, repair and absorb commits all park together");
-    assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#712: absorb attempt");
+    assert.notEqual(parkedTip, null, err);
+    assert.equal(h.git(["rev-list", "--count", `${mainTip}..${PARKED}`]), "2", "ticket and repair commits park together");
+    assert.equal(h.git(["log", "-1", "--format=%s", PARKED]), "#712: repair attempt");
     assert.match(h.git(["log", "--format=%s", "main"]), /#713: ok/);
     assert.doesNotMatch(h.git(["log", "--format=%s", "main"]), /#712:/);
     assert.equal(stagingStranded(h.dir).stranded, false);
     assert.equal(landedIssueNumbers(h.dir).has(712), false);
-    assert.equal(night2.r.exitCode, 0, night2.err);
-    assert.equal(gh.creates.length, 0, "the park re-uses the strand's bug — it never files a second one");
+    assert.equal(r.exitCode, 0, err);
+    assert.equal(gh.creates.length, 1, "the merge-blocked bug is filed once and the park re-uses it");
     assert.ok(issues.find((i) => i.number === 400).body.includes(`afk:parked ref=${PARKED} ticket=712 kind=shape start=none tip=${parkedTip}`));
     assert.deepEqual(gh.edits.filter((e) => e.number === 712).map((e) => [e.addLabel, e.removeLabel]), [["ready-for-human", "ready-for-agent"]]);
     const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
@@ -69,25 +62,18 @@ test("#712 two failed repairs park the strand with its repair commits: no extra 
   }
 });
 
-test("#712 one failed repair does not park: the strand stays for the next repair", async () => {
-  const h = seeded();
-  try {
-    const gh = fakeGh({ issues: [{ number: 712, title: "hot" }] });
-    const { r } = await runQ(h, { gh, run: fakeRun(h, [ticketWork(h), () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n")]), shapeGate: hotShape });
-    assert.equal(r.exitCode, 1);
-    assert.deepEqual(parkedBranches(h.dir), []);
-    assert.notEqual(h.rev(BRANCH), null);
-  } finally {
-    h.cleanup();
-  }
+test("#821 a refusal with zero failed repairs never parks", async () => {
+  const state = { carriedFailures: 0, strand: { ticket: 712, startTip: null } };
+  const errOut = { write() {} };
+  assert.equal(await parkSpentStrand({ gh: null, root: "/nonexistent", state, sync: { kind: "shape" }, failures: 0, file: null, errOut }), null);
 });
 
 test("#712 a stacked prior ticket on the strand blocks the park — never parked under another ticket's name", async () => {
   const h = seeded();
   try {
-    h.commitStagingAt("src/prior.mjs", "#700: prior", "export {};\n");
     const gh = fakeGh({ issues: [{ number: 712, title: "hot" }] });
-    const run = fakeRun(h, [ticketWork(h), null]);
+    const both = () => { h.commitStagingAt("src/prior.mjs", "#700: prior", "export {};\n"); ticketWork(h)(); };
+    const run = fakeRun(h, [both, () => h.commitStagingAt(HOT, "#712: repair attempt", "export const a = 2;\n")]);
     const { err } = await runQ(h, { gh, run, shapeGate: hotShape });
     assert.deepEqual(parkedBranches(h.dir), [], err);
     assert.notEqual(h.rev(BRANCH), null);
