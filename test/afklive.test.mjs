@@ -108,5 +108,5 @@ test("#263 e2e: the log-only firehose stays off the console, and no replayed art
 
 test("#186 e2e: no orphan tail process is left behind", () => {
   const { h } = bannersRun();
-  assertNoOrphanTail(h.dir);
+  assert.doesNotThrow(() => assertNoOrphanTail(h.dir), "an orphaned tail outlived the launch");
 });
