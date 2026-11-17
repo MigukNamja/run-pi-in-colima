@@ -1,33 +1,18 @@
 pk_model_index() {
   PK_MODEL_PROVIDERS=""; PK_MODEL_IDS=""
-  local file="$1" tmp rec
-  tmp="$(mktemp "${TMPDIR:-/tmp}/pkmodelidx.XXXXXX")" || return 3
-  if ! PK_FILE="$file" node -e '
-    const fs = require("fs");
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8")); }
-    catch (e) { process.stderr.write("pk_model_index: cannot parse " + process.env.PK_FILE + " as JSON\n"); process.exit(3); }
-    const provs = doc && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
-    if (!provs) { process.stderr.write("pk_model_index: no providers object in " + process.env.PK_FILE + "\n"); process.exit(3); }
-    for (const name of Object.keys(provs)) {
-      process.stdout.write("P\t" + name + "\0");
-      const p = provs[name];
-      if (!p || typeof p !== "object" || Array.isArray(p) || !Array.isArray(p.models)) continue;
-      for (const m of p.models) {
-        if (m && typeof m === "object" && typeof m.id === "string") process.stdout.write("M\t" + name + "\t" + m.id + "\0");
-      }
-    }
-  ' > "$tmp"; then
-    rm -f "$tmp"
-    return 3
-  fi
-  while IFS= read -r -d '' rec; do
-    case "${rec%%$'\t'*}" in
-      P) PK_MODEL_PROVIDERS+="${rec#*$'\t'}"$'\n' ;;
-      *) PK_MODEL_IDS+="${rec#*$'\t'}"$'\n' ;;
-    esac
-  done < "$tmp"
-  rm -f "$tmp"
+  local rc=0 i
+  providerdoc_load "$1" || rc=$?
+  case "$rc" in
+    0) ;;
+    2) printf 'pk_model_index: cannot parse %s as JSON\n' "$1" >&2; return 3 ;;
+    *) printf 'pk_model_index: no providers object in %s\n' "$1" >&2; return 3 ;;
+  esac
+  for i in "${!PD_NAMES[@]}"; do
+    PK_MODEL_PROVIDERS+="${PD_NAMES[$i]}"$'\n'
+  done
+  for i in "${!PD_MODEL_IDS[@]}"; do
+    PK_MODEL_IDS+="${PD_MODEL_OWNERS[$i]}"$'\t'"${PD_MODEL_IDS[$i]}"$'\n'
+  done
   return 0
 }
 

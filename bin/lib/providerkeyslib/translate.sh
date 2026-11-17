@@ -1,15 +1,19 @@
-pk_translate() {
-  PK_TRANSLATED=""; PK_LINKLOCAL=""
-  local file="$1" dest="$2" tmp wire bucket rec
-  tmp="$(mktemp "${TMPDIR:-/tmp}/pktrans.XXXXXX")" || return 3
-  wire="$(mktemp "${TMPDIR:-/tmp}/pktransw.XXXXXX")" || { rm -f "$tmp"; return 3; }
-  if ! PK_FILE="$file" PK_WIRE="$wire" node -e '
+pk_translate_check() {
+  local rc=0
+  providerdoc_read "$1" "$2" || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) printf 'pk_translate: cannot read %s\n' "$1" >&2 ;;
+    *) printf 'pk_translate: no providers object in %s\n' "$1" >&2 ;;
+  esac
+  return 3
+}
+
+pk_translate_rewrite() {
+  PK_FILE="$1" PK_WIRE="$2" node -e '
     const fs = require("fs");
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8")); }
-    catch (e) { process.stderr.write("pk_translate: cannot read " + process.env.PK_FILE + "\n"); process.exit(3); }
-    const provs = doc && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
-    if (!provs) { process.stderr.write("pk_translate: no providers object in " + process.env.PK_FILE + "\n"); process.exit(3); }
+    const doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8"));
+    const provs = doc.providers;
     const translated = [], linklocal = [];
     for (const [name, p] of Object.entries(provs)) {
       const u0 = p && typeof p === "object" && typeof p.baseUrl === "string" ? p.baseUrl : "";
@@ -30,7 +34,19 @@ pk_translate() {
       "PK_TRANSLATED\n" + translated.join("\n") + "\0" +
       "PK_LINKLOCAL\n" + linklocal.join("\n") + "\0");
     fs.writeFileSync(process.argv[1], JSON.stringify(doc, null, 2) + "\n");
-  ' "$tmp"; then
+  ' "$3"
+}
+
+pk_translate() {
+  PK_TRANSLATED=""; PK_LINKLOCAL=""
+  local file="$1" dest="$2" tmp wire bucket rec
+  tmp="$(mktemp "${TMPDIR:-/tmp}/pktrans.XXXXXX")" || return 3
+  wire="$(mktemp "${TMPDIR:-/tmp}/pktransw.XXXXXX")" || { rm -f "$tmp"; return 3; }
+  if ! pk_translate_check "$file" "$wire"; then
+    rm -f "$tmp" "$wire"
+    return 3
+  fi
+  if ! pk_translate_rewrite "$file" "$wire" "$tmp"; then
     rm -f "$tmp" "$wire"
     return 3
   fi

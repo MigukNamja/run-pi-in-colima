@@ -17,19 +17,12 @@ env_proxy_store_has_keys() {
 env_store_provider_key_names() {
   command -v node >/dev/null 2>&1 || return 1
   [[ -f "$1" ]] || return 1
-  STORE_PROVIDERS_FILE="$1" node -e '
-    const fs = require("fs");
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(process.env.STORE_PROVIDERS_FILE, "utf8")); }
-    catch { process.exit(1); }
-    const provs = doc && typeof doc === "object" && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
-    if (!provs) process.exit(1);
-    const out = [];
-    for (const p of Object.values(provs)) {
-      if (p && typeof p.apiKeyEnv === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p.apiKeyEnv)) out.push(p.apiKeyEnv);
-    }
-    if (out.length) process.stdout.write(out.join("\n") + "\n");
-  ' 2>/dev/null
+  providerdoc_load "$1" || return 1
+  local e
+  for e in "${PD_ENVS[@]}"; do
+    [[ "$e" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && printf '%s\n' "$e"
+  done
+  return 0
 }
 
 env_check_permissions() {

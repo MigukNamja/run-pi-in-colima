@@ -11,7 +11,7 @@
       "afkslice": 10,
       "afksync": 0,
       "age": 0,
-      "agreement": 3,
+      "agreement": 4,
       "attribution": 2,
       "banner": 0,
       "bootstrap-store": 1,
@@ -26,7 +26,7 @@
       "dockerignore": 0,
       "donesummary": 1,
       "drift": 1,
-      "envcheck": 6,
+      "envcheck": 7,
       "errtrap": 0,
       "fail": 0,
       "forward": 2,
@@ -48,12 +48,12 @@
       "launchers": 4,
       "markers": 0,
       "migrate-proxy-stage1": 2,
-      "modelindex": 0,
+      "modelindex": 1,
       "modelref": 1,
       "modelsfile": 7,
       "net": 1,
       "nodedeps": 0,
-      "parsewire": 0,
+      "parsewire": 1,
       "payload": 0,
       "pimirror": 4,
       "pin": 3,
@@ -64,9 +64,10 @@
       "preflight": 0,
       "probe": 0,
       "proc": 0,
+      "providerdoc": 0,
       "providerkeys": 10,
       "provision": 0,
-      "proxygate": 3,
+      "proxygate": 4,
       "reconcile": 1,
       "refresh": 1,
       "refuse": 0,
@@ -90,14 +91,14 @@
       "stage": 1,
       "staged": 4,
       "stageextras": 1,
-      "stale": 2,
+      "stale": 3,
       "stamp": 0,
       "statsize": 0,
-      "store": 2,
+      "store": 3,
       "storebootstrap": 3,
       "summary": 0,
       "tracker": 0,
-      "translate": 0,
+      "translate": 1,
       "tsname": 0,
       "tui": 5,
       "tuirender": 2,
@@ -136,7 +137,7 @@
         "loc_per_fn": 9
       },
       "agreement": {
-        "loc_per_fn": 11
+        "loc_per_fn": 10
       },
       "attribution": {
         "loc_per_fn": 19
@@ -181,7 +182,7 @@
         "loc_per_fn": 19
       },
       "envcheck": {
-        "loc": 14
+        "loc": 15
       },
       "errtrap": {
         "loc_per_fn": 10
@@ -247,7 +248,7 @@
         "loc": 56
       },
       "modelindex": {
-        "loc_per_fn": 11
+        "loc_per_fn": 8
       },
       "modelref": {
         "loc_per_fn": 13
@@ -262,7 +263,7 @@
         "loc_per_fn": 13
       },
       "parsewire": {
-        "loc_per_fn": 45
+        "loc_per_fn": 13
       },
       "payload": {
         "loc": 14
@@ -293,6 +294,9 @@
       },
       "proc": {
         "loc_per_fn": 27
+      },
+      "providerdoc": {
+        "loc_per_fn": 23
       },
       "providerkeys": {
         "loc": 20
@@ -382,7 +386,7 @@
         "loc_per_fn": 7
       },
       "store": {
-        "loc_per_fn": 10
+        "loc_per_fn": 9
       },
       "storebootstrap": {
         "loc_per_fn": 14
@@ -394,7 +398,7 @@
         "loc_per_fn": 14
       },
       "translate": {
-        "loc_per_fn": 47
+        "loc_per_fn": 21
       },
       "tsname": {
         "loc_per_fn": 9
@@ -576,6 +580,10 @@
       ],
       [
         "agreement",
+        "providerdoc"
+      ],
+      [
+        "agreement",
         "store"
       ],
       [
@@ -657,6 +665,10 @@
       [
         "envcheck",
         "forward"
+      ],
+      [
+        "envcheck",
+        "providerdoc"
       ],
       [
         "envcheck",
@@ -987,6 +999,10 @@
         "store"
       ],
       [
+        "modelindex",
+        "providerdoc"
+      ],
+      [
         "modelref",
         "modelindex"
       ],
@@ -1021,6 +1037,10 @@
       [
         "net",
         "fail"
+      ],
+      [
+        "parsewire",
+        "providerdoc"
       ],
       [
         "pimirror",
@@ -1113,6 +1133,10 @@
       [
         "proxygate",
         "forward"
+      ],
+      [
+        "proxygate",
+        "providerdoc"
       ],
       [
         "proxygate",
@@ -1292,11 +1316,19 @@
       ],
       [
         "stale",
+        "providerdoc"
+      ],
+      [
+        "stale",
         "value"
       ],
       [
         "store",
         "die"
+      ],
+      [
+        "store",
+        "providerdoc"
       ],
       [
         "store",
@@ -1313,6 +1345,10 @@
       [
         "storebootstrap",
         "store"
+      ],
+      [
+        "translate",
+        "providerdoc"
       ],
       [
         "tui",

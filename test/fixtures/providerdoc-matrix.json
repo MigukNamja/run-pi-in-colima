@@ -1,0 +1,272 @@
+{
+ "agreement/valid": {
+  "stdout": "",
+  "stderr": "ERROR: <D>/valid.json has an empty-string apiKey (provider(s): gamma, eps) — pi rejects the entire file at run start ('invalid_state — zero models'), so this launcher refuses it before any image build. Set \"apiKey\": \"${<PROVIDER>_API_KEY}\" (the key value goes in <D>/.sandcastle-secrets/provider-keys.env) or remove the field, then re-run.\n",
+  "status": 1
+ },
+ "agreement/malformed": {
+  "stdout": "",
+  "stderr": "envcheck: cannot parse <D>/malformed.json as JSON\nERROR: cannot read <D>/malformed.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/malformed.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "status": 1
+ },
+ "agreement/noProviders": {
+  "stdout": "",
+  "stderr": "envcheck: no providers object in <D>/noProviders.json\nERROR: cannot read <D>/noProviders.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/noProviders.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "status": 1
+ },
+ "agreement/providersArray": {
+  "stdout": "",
+  "stderr": "envcheck: no providers object in <D>/providersArray.json\nERROR: cannot read <D>/providersArray.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/providersArray.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "status": 1
+ },
+ "agreement/missingCredential": {
+  "stdout": "",
+  "stderr": "ERROR: <D>/missingCredential.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "status": 1
+ },
+ "agreement/nullDoc": {
+  "stdout": "",
+  "stderr": "envcheck: no providers object in <D>/nullDoc.json\nERROR: cannot read <D>/nullDoc.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/nullDoc.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "status": 1
+ },
+ "agreementWire/valid": {
+  "stdout": "alpha|s|${ALPHA_API_KEY}|beta|s|no key required|gamma|s||delta|s|!cmd|eps|o||zeta|a||eta|a||theta|a||iota|s|literal-secret|\n",
+  "stderr": "",
+  "status": 0
+ },
+ "agreementWire/malformed": {
+  "stdout": "\n",
+  "stderr": "envcheck: cannot parse <D>/malformed.json as JSON\nERROR: cannot read <D>/malformed.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n",
+  "status": 0
+ },
+ "agreementWire/noProviders": {
+  "stdout": "\n",
+  "stderr": "envcheck: no providers object in <D>/noProviders.json\nERROR: cannot read <D>/noProviders.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n",
+  "status": 0
+ },
+ "agreementWire/providersArray": {
+  "stdout": "\n",
+  "stderr": "envcheck: no providers object in <D>/providersArray.json\nERROR: cannot read <D>/providersArray.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n",
+  "status": 0
+ },
+ "agreementWire/missingCredential": {
+  "stdout": "solo|a||\n",
+  "stderr": "",
+  "status": 0
+ },
+ "agreementWire/nullDoc": {
+  "stdout": "\n",
+  "stderr": "envcheck: no providers object in <D>/nullDoc.json\nERROR: cannot read <D>/nullDoc.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n",
+  "status": 0
+ },
+ "proxygate/valid": {
+  "stdout": "ALPHA_API_KEY\n",
+  "stderr": "",
+  "status": 0
+ },
+ "proxygate/malformed": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "proxygate/noProviders": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "proxygate/providersArray": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "proxygate/missingCredential": {
+  "stdout": "",
+  "stderr": "",
+  "status": 0
+ },
+ "proxygate/nullDoc": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "store/valid": {
+  "stdout": "ALPHA_KEY\n",
+  "stderr": "",
+  "status": 0
+ },
+ "store/malformed": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "store/noProviders": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "store/providersArray": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "store/missingCredential": {
+  "stdout": "",
+  "stderr": "",
+  "status": 0
+ },
+ "store/nullDoc": {
+  "stdout": "",
+  "stderr": "",
+  "status": 1
+ },
+ "parsewire/valid": {
+  "stdout": "alpha\u0000y\u0000${ALPHA_API_KEY}\u0000beta\u0000y\u0000no key required\u0000gamma\u0000y\u0000\u0000delta\u0000y\u0000!cmd\u0000eps\u0000o\u0000\u0000zeta\u0000a\u0000\u0000eta\u0000n\u0000\u0000theta\u0000n\u0000\u0000iota\u0000y\u0000literal-secret\u0000rc=0\nalpha\ta1|alpha\ta2|beta\tb1|zeta\tz1|",
+  "stderr": "",
+  "status": 0
+ },
+ "parsewire/malformed": {
+  "stdout": "rc=3\nalpha\ta1|alpha\ta2|beta\tb1|zeta\tz1|",
+  "stderr": "providerkeys: cannot parse <D>/malformed.json as JSON\n",
+  "status": 0
+ },
+ "parsewire/noProviders": {
+  "stdout": "rc=3\nalpha\ta1|alpha\ta2|beta\tb1|zeta\tz1|",
+  "stderr": "providerkeys: no providers object in <D>/noProviders.json\n",
+  "status": 0
+ },
+ "parsewire/providersArray": {
+  "stdout": "rc=3\nalpha\ta1|alpha\ta2|beta\tb1|zeta\tz1|",
+  "stderr": "providerkeys: no providers object in <D>/providersArray.json\n",
+  "status": 0
+ },
+ "parsewire/missingCredential": {
+  "stdout": "solo\u0000a\u0000\u0000rc=0\nsolo\tm|",
+  "stderr": "",
+  "status": 0
+ },
+ "parsewire/nullDoc": {
+  "stdout": "rc=3\nsolo\tm|",
+  "stderr": "providerkeys: no providers object in <D>/nullDoc.json\n",
+  "status": 0
+ },
+ "parsewireSel/valid": {
+  "stdout": "alpha|y|${ALPHA_API_KEY}|nosuch|n||zeta|a||constructor|n||rc=0\nalpha\ta1|alpha\ta2|zeta\tz1|",
+  "stderr": "",
+  "status": 0
+ },
+ "parsewireSel/malformed": {
+  "stdout": "rc=3\nalpha\ta1|alpha\ta2|zeta\tz1|",
+  "stderr": "providerkeys: cannot parse <D>/malformed.json as JSON\n",
+  "status": 0
+ },
+ "parsewireSel/noProviders": {
+  "stdout": "rc=3\nalpha\ta1|alpha\ta2|zeta\tz1|",
+  "stderr": "providerkeys: no providers object in <D>/noProviders.json\n",
+  "status": 0
+ },
+ "parsewireSel/providersArray": {
+  "stdout": "rc=3\nalpha\ta1|alpha\ta2|zeta\tz1|",
+  "stderr": "providerkeys: no providers object in <D>/providersArray.json\n",
+  "status": 0
+ },
+ "parsewireSel/missingCredential": {
+  "stdout": "alpha|n||nosuch|n||zeta|n||constructor|n||rc=0\n",
+  "stderr": "",
+  "status": 0
+ },
+ "parsewireSel/nullDoc": {
+  "stdout": "rc=3\n",
+  "stderr": "providerkeys: no providers object in <D>/nullDoc.json\n",
+  "status": 0
+ },
+ "modelindex/valid": {
+  "stdout": "rc=0\nalpha\nbeta\ngamma\ndelta\neps\nzeta\neta\ntheta\niota\n|alpha\ta1\nalpha\ta2\nbeta\tb1\nzeta\tz1\n",
+  "stderr": "",
+  "status": 0
+ },
+ "modelindex/malformed": {
+  "stdout": "rc=3\n|",
+  "stderr": "pk_model_index: cannot parse <D>/malformed.json as JSON\n",
+  "status": 0
+ },
+ "modelindex/noProviders": {
+  "stdout": "rc=3\n|",
+  "stderr": "pk_model_index: no providers object in <D>/noProviders.json\n",
+  "status": 0
+ },
+ "modelindex/providersArray": {
+  "stdout": "rc=3\n|",
+  "stderr": "pk_model_index: no providers object in <D>/providersArray.json\n",
+  "status": 0
+ },
+ "modelindex/missingCredential": {
+  "stdout": "rc=0\nsolo\n|solo\tm\n",
+  "stderr": "",
+  "status": 0
+ },
+ "modelindex/nullDoc": {
+  "stdout": "rc=3\n|",
+  "stderr": "pk_model_index: no providers object in <D>/nullDoc.json\n",
+  "status": 0
+ },
+ "stale/valid": {
+  "stdout": "alpha\nbeta\ngamma\ndelta\neps\nzeta\neta\ntheta\niota\n",
+  "stderr": "",
+  "status": 0
+ },
+ "stale/malformed": {
+  "stdout": "",
+  "stderr": "pk_provider_names: cannot parse <D>/malformed.json as JSON\n",
+  "status": 3
+ },
+ "stale/noProviders": {
+  "stdout": "",
+  "stderr": "pk_provider_names: no providers object in <D>/noProviders.json\n",
+  "status": 3
+ },
+ "stale/providersArray": {
+  "stdout": "",
+  "stderr": "pk_provider_names: no providers object in <D>/providersArray.json\n",
+  "status": 3
+ },
+ "stale/missingCredential": {
+  "stdout": "solo\n",
+  "stderr": "",
+  "status": 0
+ },
+ "stale/nullDoc": {
+  "stdout": "",
+  "stderr": "pk_provider_names: no providers object in <D>/nullDoc.json\n",
+  "status": 3
+ },
+ "translate/valid": {
+  "stdout": "rc=0\n{\n  \"providers\": {\n    \"alpha\": {\n      \"baseUrl\": \"http://host.docker.internal:1234/v1\",\n      \"apiKey\": \"${ALPHA_API_KEY}\",\n      \"apiKeyEnv\": \"ALPHA_KEY\",\n      \"models\": [\n        {\n          \"id\": \"a1\"\n        },\n        {\n          \"id\": \"a2\"\n        },\n        {\n          \"nope\": 1\n        }\n      ]\n    },\n    \"beta\": {\n      \"baseUrl\": \"http://169.254.1.1/x\",\n      \"apiKey\": \"no key required\",\n      \"models\": [\n        {\n          \"id\": \"b1\"\n        }\n      ]\n    },\n    \"gamma\": {\n      \"apiKey\": \"\",\n      \"apiKeyEnv\": \"bad-name\"\n    },\n    \"delta\": {\n      \"apiKey\": \"!cmd\"\n    },\n    \"eps\": {\n      \"apiKey\": 5,\n      \"models\": \"x\"\n    },\n    \"zeta\": {\n      \"models\": [\n        {\n          \"id\": \"z1\"\n        }\n      ]\n    },\n    \"eta\": \"scalar\",\n    \"theta\": [\n      1\n    ],\n    \"iota\": {\n      \"apiKey\": \"literal-secret\",\n      \"baseUrl\": \"https://host.docker.internal:99/p\"\n    }\n  }\n}\nalpha\niota|beta\t169.254.1.1",
+  "stderr": "",
+  "status": 0
+ },
+ "translate/malformed": {
+  "stdout": "rc=3\n{\n  \"providers\": {\n    \"alpha\": {\n      \"baseUrl\": \"http://host.docker.internal:1234/v1\",\n      \"apiKey\": \"${ALPHA_API_KEY}\",\n      \"apiKeyEnv\": \"ALPHA_KEY\",\n      \"models\": [\n        {\n          \"id\": \"a1\"\n        },\n        {\n          \"id\": \"a2\"\n        },\n        {\n          \"nope\": 1\n        }\n      ]\n    },\n    \"beta\": {\n      \"baseUrl\": \"http://169.254.1.1/x\",\n      \"apiKey\": \"no key required\",\n      \"models\": [\n        {\n          \"id\": \"b1\"\n        }\n      ]\n    },\n    \"gamma\": {\n      \"apiKey\": \"\",\n      \"apiKeyEnv\": \"bad-name\"\n    },\n    \"delta\": {\n      \"apiKey\": \"!cmd\"\n    },\n    \"eps\": {\n      \"apiKey\": 5,\n      \"models\": \"x\"\n    },\n    \"zeta\": {\n      \"models\": [\n        {\n          \"id\": \"z1\"\n        }\n      ]\n    },\n    \"eta\": \"scalar\",\n    \"theta\": [\n      1\n    ],\n    \"iota\": {\n      \"apiKey\": \"literal-secret\",\n      \"baseUrl\": \"https://host.docker.internal:99/p\"\n    }\n  }\n}\n|",
+  "stderr": "pk_translate: cannot read <D>/malformed.json\n",
+  "status": 0
+ },
+ "translate/noProviders": {
+  "stdout": "rc=3\n{\n  \"providers\": {\n    \"alpha\": {\n      \"baseUrl\": \"http://host.docker.internal:1234/v1\",\n      \"apiKey\": \"${ALPHA_API_KEY}\",\n      \"apiKeyEnv\": \"ALPHA_KEY\",\n      \"models\": [\n        {\n          \"id\": \"a1\"\n        },\n        {\n          \"id\": \"a2\"\n        },\n        {\n          \"nope\": 1\n        }\n      ]\n    },\n    \"beta\": {\n      \"baseUrl\": \"http://169.254.1.1/x\",\n      \"apiKey\": \"no key required\",\n      \"models\": [\n        {\n          \"id\": \"b1\"\n        }\n      ]\n    },\n    \"gamma\": {\n      \"apiKey\": \"\",\n      \"apiKeyEnv\": \"bad-name\"\n    },\n    \"delta\": {\n      \"apiKey\": \"!cmd\"\n    },\n    \"eps\": {\n      \"apiKey\": 5,\n      \"models\": \"x\"\n    },\n    \"zeta\": {\n      \"models\": [\n        {\n          \"id\": \"z1\"\n        }\n      ]\n    },\n    \"eta\": \"scalar\",\n    \"theta\": [\n      1\n    ],\n    \"iota\": {\n      \"apiKey\": \"literal-secret\",\n      \"baseUrl\": \"https://host.docker.internal:99/p\"\n    }\n  }\n}\n|",
+  "stderr": "pk_translate: no providers object in <D>/noProviders.json\n",
+  "status": 0
+ },
+ "translate/providersArray": {
+  "stdout": "rc=3\n{\n  \"providers\": {\n    \"alpha\": {\n      \"baseUrl\": \"http://host.docker.internal:1234/v1\",\n      \"apiKey\": \"${ALPHA_API_KEY}\",\n      \"apiKeyEnv\": \"ALPHA_KEY\",\n      \"models\": [\n        {\n          \"id\": \"a1\"\n        },\n        {\n          \"id\": \"a2\"\n        },\n        {\n          \"nope\": 1\n        }\n      ]\n    },\n    \"beta\": {\n      \"baseUrl\": \"http://169.254.1.1/x\",\n      \"apiKey\": \"no key required\",\n      \"models\": [\n        {\n          \"id\": \"b1\"\n        }\n      ]\n    },\n    \"gamma\": {\n      \"apiKey\": \"\",\n      \"apiKeyEnv\": \"bad-name\"\n    },\n    \"delta\": {\n      \"apiKey\": \"!cmd\"\n    },\n    \"eps\": {\n      \"apiKey\": 5,\n      \"models\": \"x\"\n    },\n    \"zeta\": {\n      \"models\": [\n        {\n          \"id\": \"z1\"\n        }\n      ]\n    },\n    \"eta\": \"scalar\",\n    \"theta\": [\n      1\n    ],\n    \"iota\": {\n      \"apiKey\": \"literal-secret\",\n      \"baseUrl\": \"https://host.docker.internal:99/p\"\n    }\n  }\n}\n|",
+  "stderr": "pk_translate: no providers object in <D>/providersArray.json\n",
+  "status": 0
+ },
+ "translate/missingCredential": {
+  "stdout": "rc=0\n{\n  \"providers\": {\n    \"solo\": {\n      \"baseUrl\": \"http://x/v1\",\n      \"models\": [\n        {\n          \"id\": \"m\"\n        }\n      ]\n    }\n  }\n}\n|",
+  "stderr": "",
+  "status": 0
+ },
+ "translate/nullDoc": {
+  "stdout": "rc=3\n{\n  \"providers\": {\n    \"solo\": {\n      \"baseUrl\": \"http://x/v1\",\n      \"models\": [\n        {\n          \"id\": \"m\"\n        }\n      ]\n    }\n  }\n}\n|",
+  "stderr": "pk_translate: no providers object in <D>/nullDoc.json\n",
+  "status": 0
+ }
+}

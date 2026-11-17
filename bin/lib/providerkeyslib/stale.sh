@@ -1,13 +1,14 @@
 pk_provider_names() {
-  PK_FILE="$1" node -e '
-    const fs = require("fs");
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8")); }
-    catch (e) { process.stderr.write("pk_provider_names: cannot parse " + process.env.PK_FILE + " as JSON\n"); process.exit(3); }
-    const provs = doc && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
-    if (!provs) { process.stderr.write("pk_provider_names: no providers object in " + process.env.PK_FILE + "\n"); process.exit(3); }
-    for (const name of Object.keys(provs)) process.stdout.write(name + "\n");
-  '
+  local rc=0 name
+  providerdoc_load "$1" || rc=$?
+  case "$rc" in
+    0) ;;
+    2) printf 'pk_provider_names: cannot parse %s as JSON\n' "$1" >&2; return 3 ;;
+    *) printf 'pk_provider_names: no providers object in %s\n' "$1" >&2; return 3 ;;
+  esac
+  for name in ${PD_NAMES[@]+"${PD_NAMES[@]}"}; do
+    printf '%s\n' "$name"
+  done
 }
 
 pk_required_names() {

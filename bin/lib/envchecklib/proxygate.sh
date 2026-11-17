@@ -30,21 +30,16 @@ env_refuse_proxy_valued_nonprovider_entries() {
 env_models_env_ref_names() {
   command -v node >/dev/null 2>&1 || return 1
   [[ -f "$1" ]] || return 1
-  MODELS_FILE="$1" ENV_KEYLESS_SENTINEL="$ENV_KEYLESS_SENTINEL" node -e '
-    const fs = require("fs");
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(process.env.MODELS_FILE, "utf8")); }
-    catch { process.exit(1); }
-    const provs = doc && typeof doc === "object" && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers) ? doc.providers : null;
-    if (!provs) process.exit(1);
-    let out = "";
-    for (const p of Object.values(provs)) {
-      if (!p || typeof p.apiKey !== "string" || p.apiKey === process.env.ENV_KEYLESS_SENTINEL) continue;
-      const m = p.apiKey.match(/^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/);
-      if (m) out += m[1] + "\n";
-    }
-    process.stdout.write(out);
-  ' 2>/dev/null
+  providerdoc_load "$1" || return 1
+  local i cred
+  for i in "${!PD_NAMES[@]}"; do
+    [[ "${PD_KINDS[$i]}" == "s" ]] || continue
+    cred="${PD_CREDS[$i]}"
+    [[ "$cred" == "$ENV_KEYLESS_SENTINEL" ]] && continue
+    if [[ "$cred" =~ ^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$ ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+    fi
+  done
 }
 
 env_refuse_proxy_models_shape() {

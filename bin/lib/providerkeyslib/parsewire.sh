@@ -1,45 +1,50 @@
+pk_parse_wire_load() {
+  local rc=0
+  providerdoc_load "$1" || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) printf 'providerkeys: cannot parse %s as JSON\n' "$1" >&2 ;;
+    *) printf 'providerkeys: no providers object in %s\n' "$1" >&2 ;;
+  esac
+  return 3
+}
+
+pk_parse_wire_models() {
+  local j
+  for j in "${!PD_MODEL_IDS[@]}"; do
+    [[ "${PD_MODEL_OWNERS[$j]}" == "$1" ]] && printf '%s\t%s\0' "$1" "${PD_MODEL_IDS[$j]}"
+  done
+  return 0
+}
+
+pk_parse_wire_record() {
+  local name="$1" mw="$2" found="" i
+  for i in "${!PD_NAMES[@]}"; do
+    [[ "${PD_NAMES[$i]}" == "$name" ]] && { found="$i"; break; }
+  done
+  if [[ -z "$found" || "${PD_KINDS[$found]}" == "n" ]]; then
+    printf '%s\0n\0\0' "$name"
+    return 0
+  fi
+  [[ -z "$mw" ]] || pk_parse_wire_models "$name" >> "$mw"
+  case "${PD_KINDS[$found]}" in
+    a) printf '%s\0a\0\0' "$name" ;;
+    o) printf '%s\0o\0\0' "$name" ;;
+    *) printf '%s\0y\0%s\0' "$name" "${PD_CREDS[$found]}" ;;
+  esac
+}
+
 pk_parse_wire() {
-  PK_FILE="$1" PK_SEL="$2" PK_MODELS_WIRE="$3" node -e "$(cat <<'PKNODE_EOF'
-const fs = require("fs");
-let doc;
-try {
-  doc = JSON.parse(fs.readFileSync(process.env.PK_FILE, "utf8"));
-} catch (e) {
-  process.stderr.write("providerkeys: cannot parse " + process.env.PK_FILE + " as JSON\n");
-  process.exit(3);
-}
-const provs = doc && typeof doc === "object" && doc.providers && typeof doc.providers === "object" && !Array.isArray(doc.providers)
-  ? doc.providers : null;
-if (!provs) {
-  process.stderr.write("providerkeys: no providers object in " + process.env.PK_FILE + "\n");
-  process.exit(3);
-}
-const sel = (process.env.PK_SEL || "").split(" ").filter(Boolean);
-const names = sel.length ? sel : Object.keys(provs);
-const mw = process.env.PK_MODELS_WIRE;
-const models = [];
-for (const name of names) {
-  const p = provs[name];
-  if (!p || typeof p !== "object" || Array.isArray(p)) {
-    process.stdout.write(name + "\0n\0\0");
-    continue;
-  }
-  if (Array.isArray(p.models)) {
-    for (const m of p.models) {
-      if (m && typeof m === "object" && typeof m.id === "string") models.push(name + "\t" + m.id + "\0");
-    }
-  }
-  if (!("apiKey" in p) || p.apiKey === undefined) {
-    process.stdout.write(name + "\0a\0\0");
-    continue;
-  }
-  if (typeof p.apiKey !== "string") {
-    process.stdout.write(name + "\0o\0\0");
-    continue;
-  }
-  process.stdout.write(name + "\0y\0" + p.apiKey + "\0");
-}
-if (mw) fs.writeFileSync(mw, models.join(""));
-PKNODE_EOF
-)"
+  local sel name
+  pk_parse_wire_load "$1" || return 3
+  read -r -a sel <<< "$2"
+  if [[ "${#sel[@]}" -eq 0 ]]; then
+    sel=(${PD_NAMES[@]+"${PD_NAMES[@]}"})
+  fi
+  if [[ -n "$3" ]]; then
+    : > "$3"
+  fi
+  for name in ${sel[@]+"${sel[@]}"}; do
+    pk_parse_wire_record "$name" "$3"
+  done
 }

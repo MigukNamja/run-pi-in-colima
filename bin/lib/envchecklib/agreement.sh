@@ -1,27 +1,21 @@
 env_agreement_wire() {
-  local wiref
+  local wiref rc=0 i kind
   wiref="$(mktemp "${TMPDIR:-/tmp}/envagree.XXXXXX")" || env_die "cannot create a temp file — refusing."
-  if ! MODELS_FILE="$1" WIRE_OUT="$wiref" node -e '
-    const fs = require("fs");
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(process.env.MODELS_FILE, "utf8")); }
-    catch { process.stderr.write("envcheck: cannot parse " + process.env.MODELS_FILE + " as JSON\n"); process.exit(3); }
-    const provs = doc && typeof doc === "object" && doc.providers
-      && typeof doc.providers === "object" && !Array.isArray(doc.providers)
-      ? doc.providers : null;
-    if (!provs) { process.stderr.write("envcheck: no providers object in " + process.env.MODELS_FILE + "\n"); process.exit(3); }
-    let out = "";
-    for (const [name, p] of Object.entries(provs)) {
-      const raw = p && typeof p === "object" && Object.prototype.hasOwnProperty.call(p, "apiKey")
-        ? p.apiKey : undefined;
-      out += name + "\0" + (raw === undefined ? "a" : typeof raw === "string" ? "s" : "o") + "\0"
-        + (typeof raw === "string" ? raw : "") + "\0";
-    }
-    fs.writeFileSync(process.env.WIRE_OUT, out);
-  '; then
+  providerdoc_load "$1" || rc=$?
+  case "$rc" in
+    0) ;;
+    2) printf 'envcheck: cannot parse %s as JSON\n' "$1" >&2 ;;
+    *) printf 'envcheck: no providers object in %s\n' "$1" >&2 ;;
+  esac
+  if [[ "$rc" -ne 0 ]]; then
     rm -f "$wiref"
     env_die "cannot read $1 as a providers file — run bin/init-repo.sh to re-provision, then re-run."
   fi
+  for i in "${!PD_NAMES[@]}"; do
+    kind="${PD_KINDS[$i]}"
+    [[ "$kind" == "n" ]] && kind="a"
+    printf '%s\0%s\0%s\0' "${PD_NAMES[$i]}" "$kind" "${PD_CREDS[$i]}" >> "$wiref"
+  done
   printf '%s' "$wiref"
 }
 

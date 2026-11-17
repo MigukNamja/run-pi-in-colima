@@ -11,6 +11,7 @@ SHIPMANIFEST_ENTRIES=(
   "bin/lib/seamcontract.sh"
   "bin/lib/envcheck.sh"
   "bin/lib/envchecklib/die.sh"
+  "bin/lib/envchecklib/providerdoc.sh"
   "bin/lib/envchecklib/value.sh"
   "bin/lib/envchecklib/store.sh"
   "bin/lib/envchecklib/forward.sh"
