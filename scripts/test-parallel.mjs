@@ -38,7 +38,7 @@ if (globs.length === 0) {
 }
 
 const A_PREFIXES = ["test/", "credential-proxy/", "comment-gate/"];
-const B_FILES = new Set(["test/afklive.test.mjs", "test/afkrunlog.test.mjs", "test/afkrunlogawk.test.mjs", "test/afkrunlogdrain.test.mjs", "test/afkrunloglocale.test.mjs", "test/interactivebuild.test.mjs"]);
+const B_FILES = new Set(["test/afklive.test.mjs", "test/afklive-failure.test.mjs", "test/afklive-inflight.test.mjs", "test/afklive-titles.test.mjs", "test/afkrunlog.test.mjs", "test/afkrunlogawk.test.mjs", "test/afkrunlogdrain.test.mjs", "test/afkrunloglocale.test.mjs", "test/interactivebuild.test.mjs"]);
 const shardA = [];
 const shardB = [];
 globs.forEach((g) => {

@@ -1,5 +1,5 @@
 {
-  "total": 31553,
+  "total": 31001,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -21,7 +21,6 @@
   "domains.json": 454,
   "herdr/test/callerhandles.test.mjs": 333,
   "herdr/test/contractcodes.test.mjs": 257,
-  "test/afklive.test.mjs": 552,
   "test/afklog.test.mjs": 457,
   "test/afklogrotate.test.mjs": 299,
   "test/afkmark.test.mjs": 189,
