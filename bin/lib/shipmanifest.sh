@@ -43,6 +43,7 @@ AFK_MODULES_SHIPPED=(
   "proxylifecycle-lifecycle.mjs" "proxylifecycle-migrate.mjs" "proxylifecycle-bootstrap.mjs" "proxylifecycle-smoke.mjs" "proxylifecycle-cli.mjs"
   "forwards.mjs" "vmguard.mjs" "vmguard-docker.mjs" "diffcov.mjs" "humanonlymounts.mjs" "humanonlydenial.mjs" "sessionrecord.mjs"
   "watchdogcapture.mjs" "watchdog-sample.mjs" "watchdogproc.mjs" "watchdogtree.mjs" "watchdogevidence.mjs" "watchdogreport.mjs" "afkblame.mjs" "afkparked.mjs" "afkred.mjs" "afkparkrelabel.mjs" "afkparkflow.mjs" "afkepilogue.mjs" "afkgit.mjs" "afkgatemount.mjs" "afkbugbody.mjs" "afkmergebug.mjs" "afkoutcome.mjs" "afkpick.mjs"
+  "afkq-actions.mjs" "afkq-baseline.mjs" "afkq-baselineparse.mjs" "afkq-baselinerecord.mjs" "afkq-candidateartifact.mjs" "afkq-candidaterecord.mjs" "afkq-candidaterun.mjs" "afkq-candidateselect.mjs" "afkq-close.mjs" "afkq-closeticket.mjs" "afkq-constants.mjs" "afkq-containerprobe.mjs" "afkq-declaredred.mjs" "afkq-exit.mjs" "afkq-gh.mjs" "afkq-guards.mjs" "afkq-landingcandidate.mjs" "afkq-loop.mjs" "afkq-mainred-evidence.mjs" "afkq-mainred.mjs" "afkq-nightreport.mjs" "afkq-outcomes.mjs" "afkq-phases-baseline.mjs" "afkq-phases-candidate.mjs" "afkq-probeartifact.mjs" "afkq-probered-evidence.mjs" "afkq-probered.mjs" "afkq-proberefusal.mjs" "afkq-probeverdict.mjs" "afkq-prompt.mjs" "afkq-reporttext.mjs" "afkq-runaction.mjs" "afkq-session.mjs" "afkq-settings.mjs" "afkq-setup.mjs" "afkq-startup.mjs" "afkq-summary.mjs" "afkq-sweep.mjs" "afkq-waivers.mjs"
 )
 
 HOST_ONLY_FOLDERS=(
@@ -100,7 +101,7 @@ shipmanifest_host_only_folders() {
 shipmanifest_service_source() {
   case "$1" in
     proxylifecycle.mjs|proxylifecycle-shared.mjs|proxylifecycle-derive.mjs|proxylifecycle-store.mjs|proxylifecycle-config.mjs|proxylifecycle-validate.mjs|proxylifecycle-docker.mjs|proxylifecycle-postmortem.mjs|proxylifecycle-lifecycle.mjs|proxylifecycle-migrate.mjs|proxylifecycle-bootstrap.mjs|proxylifecycle-smoke.mjs|proxylifecycle-cli.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
-    afkqueue.mjs|afksync.mjs|afklock.mjs|diffcov.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkgatemount.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs) printf 'afk-run\n' ;;
+    afkqueue.mjs|afkq-*.mjs|afksync.mjs|afklock.mjs|diffcov.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkgatemount.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
     tui.mts|tui-*.mts|pipatch.mjs) printf 'tui-run\n' ;;
     vmguard*.mjs) printf 'vmguard\n' ;;

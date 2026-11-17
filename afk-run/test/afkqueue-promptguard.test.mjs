@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   buildTicketPrompt, ROOT,
 } from "./afkqueue-helpers.mjs";
+import { queueModuleNames } from "./queuesource.mjs";
 
 test("#525 the generated ticket prompt carries the boundary's shape-gate command and the verdict-line duty", () => {
   const p = buildTicketPrompt({ issue: { number: 525, title: "the work", body: "the spec body" }, recentCommits: [] });
@@ -51,7 +52,7 @@ test("#670 both prompt surfaces bound a command by its runtime, not its shape, a
   assert.match(p, /the bare follower — `tail -f`, `watch`, a never-closing pipe — stays forbidden/, "the session rules keep the follower prohibition");
 
   assert.ok(
-    readFileSync(join(ROOT, ".sandcastle", "afkqueue.mjs")).equals(readFileSync(join(ROOT, "afk-run", "src", "afkqueue.mjs"))),
+    queueModuleNames().every((f) => readFileSync(join(ROOT, ".sandcastle", f)).equals(readFileSync(join(ROOT, "afk-run", "src", f)))),
     "the shipped twin stays byte-identical to its source",
   );
 });
@@ -74,6 +75,6 @@ test("#701 both prompt surfaces require the code-review step with an exact Revie
 
 test("#701 the shipped afkqueue twin is byte-identical to its source", () => {
   assert.ok(
-    readFileSync(join(ROOT, ".sandcastle", "afkqueue.mjs")).equals(readFileSync(join(ROOT, "afk-run", "src", "afkqueue.mjs"))),
+    queueModuleNames().every((f) => readFileSync(join(ROOT, ".sandcastle", f)).equals(readFileSync(join(ROOT, "afk-run", "src", f)))),
   );
 });

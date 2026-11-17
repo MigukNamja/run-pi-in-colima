@@ -5,12 +5,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { queueModuleNames } from "./queuesource.mjs";
 
 const SRC = resolve(import.meta.dirname, "..", "src");
 
 test("#823 invariant: endOfRunSync is called from startup, the exit funnel, and the flag-off arm only", () => {
   const sites = [];
-  for (const file of ["afkqueue.mjs", "afkoutcome.mjs"]) {
+  for (const file of [...queueModuleNames(), "afkoutcome.mjs"]) {
     const lines = readFileSync(join(SRC, file), "utf8").split("\n");
     let fn = null;
     lines.forEach((line, i) => {
@@ -20,7 +21,7 @@ test("#823 invariant: endOfRunSync is called from startup, the exit funnel, and 
     });
   }
   const names = sites.map((s) => `${s.file}:${s.fn}`).sort();
-  assert.deepEqual(names, ["afkoutcome.mjs:landFailedSessionWork", "afkqueue.mjs:endLanding", "afkqueue.mjs:startupBoundarySync"]);
+  assert.deepEqual(names, ["afkoutcome.mjs:landFailedSessionWork", "afkq-exit.mjs:endLanding", "afkq-startup.mjs:startupBoundarySync"]);
   const failed = sites.find((s) => s.fn === "landFailedSessionWork");
   assert.match(failed.line, /syncArgs\.gateStaging \? await gateStaging\(/, "the per-session call is the flag-off arm of a ternary");
 });

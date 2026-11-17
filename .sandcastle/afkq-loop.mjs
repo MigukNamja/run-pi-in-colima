@@ -1,0 +1,131 @@
+import { revListWithSubjects } from "./afkgit.mjs";
+import { nextAction } from "./afkq-actions.mjs";
+import { candidateRecord } from "./afkq-candidaterecord.mjs";
+import { closeLandedTickets, landedVia } from "./afkq-closeticket.mjs";
+import { probeRecord } from "./afkq-containerprobe.mjs";
+import { baselinePhase, probePhase } from "./afkq-phases-baseline.mjs";
+import { candidatePhase, computeInvocationFloor } from "./afkq-phases-candidate.mjs";
+import { runAction } from "./afkq-runaction.mjs";
+import { clearOutboxFor } from "./afkq-session.mjs";
+import { maxMinutesSetting, maxTicketsSetting } from "./afkq-settings.mjs";
+import { clearSetupStatus } from "./afkq-setup.mjs";
+
+export function queueBudgets({ maxTickets, maxMinutes, errOut }) {
+  const tickets = maxTickets !== undefined ? { value: maxTickets, warning: null } : maxTicketsSetting(process.env.AFK_MAX_TICKETS);
+  const minutes = maxMinutes !== undefined ? { value: maxMinutes, warning: null } : maxMinutesSetting(process.env.AFK_MAX_MINUTES);
+  for (const warning of [tickets.warning, minutes.warning]) if (warning) errOut.write(`${warning}\n`);
+  return { tickets, minutes };
+}
+
+export function nightState({ startedAt, minutesValue }) {
+  return {
+    startedAt: new Date(startedAt).toISOString(),
+    deadlineMinutes: minutesValue,
+    floor: null,
+    baseline: null,
+    probe: null,
+    probeRecord: null,
+    probeRepair: null,
+    candidate: null,
+    candidateRecord: null,
+    sessions: { ticket: 0, absorb: 0, repair: 0 },
+    watchdogs: [],
+    p2Stop: null,
+    landings: [],
+    parkedTonight: [],
+  };
+}
+
+export function landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets }) {
+  return ({ preMergeHead, head, hostBranch, via, rebaseFrom }) => {
+    night.landings.push({
+      head: head ? String(head).slice(0, 7) : null,
+      via: landedVia(via, state.boundaryVia) ?? "ff",
+      commits: preMergeHead && head ? revListWithSubjects(root, preMergeHead, head) : [],
+    });
+    return closeLandedTickets({ gh: ghFn, root, state, out, errOut, preMergeHead, head, hostBranch, via, rebaseFrom, deepMinTickets });
+  };
+}
+
+export function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging = false }) {
+  return {
+    repoRoot: root,
+    ...(gateStaging ? { gateStaging: true } : {}),
+    onLanded,
+    out: errOut,
+    landedTickets: state.landed,
+    ...(suiteGate ? { suiteGate } : {}),
+    ...(shapeGate ? { shapeGate } : {}),
+    ...(deepGate ? { deepGate } : {}),
+  };
+}
+
+export function deepMinTicketsOf(deepGate, deepDefaults) {
+  return Number(deepGate?.minTickets) > 0 ? Number(deepGate.minTickets) : deepDefaults.minTickets;
+}
+
+export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSandbox, suiteGate, shapeGate, deepGate, deepDefaults, baselineGate, turn, state, summary, night, now, errOut, out, outboxDir, minutesValue, stop }) {
+  const baselineOutcome = await baselinePhase({ root, baselineGate, ghFn: turn.ghFn, turn, state, summary, night, now, errOut, out, stop });
+  if (baselineOutcome.stopped) return { stopped: true, exit: baselineOutcome.exit };
+  const baseline = baselineOutcome.baseline;
+  const probeOutcome = await probePhase({ root, sandbox, hooks, probeGate, probeSandbox, baseline, night, now, errOut, out, outboxDir, state, summary, gh: turn.ghFn, turn, stop });
+  if (probeOutcome.stopped) return { stopped: true, exit: probeOutcome.exit };
+  const probe = probeOutcome.probe;
+  const floor = computeInvocationFloor({ root, baseline, candidate: null, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed, staged: state.staged });
+  night.floor = floor;
+  const candidateOutcome = await candidatePhase({
+    root,
+    sandbox,
+    hooks,
+    probeGate,
+    probeSandbox,
+    suiteGate,
+    baseline,
+    probe,
+    turn,
+    state,
+    night,
+    now,
+    errOut,
+    out,
+    outboxDir,
+    minutesValue,
+    startedAt: state.startedAt,
+    initialFloor: floor,
+    computeFloor: (candidate) => computeInvocationFloor({ root, baseline, candidate, suiteGate, shapeGate, deepGate, deepDefaults, landed: state.landed, staged: state.staged }),
+    stop,
+  });
+  if (candidateOutcome.stopped) return { stopped: true, exit: candidateOutcome.exit };
+  return { stopped: false, floor: candidateOutcome.floor };
+}
+
+export function stopPiece(stopKind, floor) {
+  if (stopKind === "floor") return `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
+  if (stopKind === "deadline") return "not started — the AFK_MAX_MINUTES budget expired";
+  return null;
+}
+
+export async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir }) {
+  while (true) {
+    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut });
+    if (action.mode === "stop") {
+      night.p2Stop = stopPiece(action.stopKind, floor);
+      return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
+    }
+    clearOutboxFor(action, outboxDir);
+    clearSetupStatus(outboxDir);
+    const outcome = await runAction({ action, state, summary, turn, floor, now });
+    if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
+  }
+}
+
+export async function guardedTicketLoop(args) {
+  try {
+    return await ticketLoop(args);
+  } catch (e) {
+    args.errOut.write(`AFK queue: the loop crashed — ${e?.stack ?? e?.message ?? e}\n`);
+    args.state.lastRefusal = { kind: "unknown", detail: `loop crashed: ${e?.message ?? e}` };
+    args.summary.failed++;
+    return args.stop("queue loop crashed", 1);
+  }
+}

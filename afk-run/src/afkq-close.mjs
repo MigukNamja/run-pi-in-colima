@@ -1,0 +1,47 @@
+import { STAGING_BRANCH } from "./afksync.mjs";
+import { MERGE_BLOCKED_TITLE } from "./afkbugbody.mjs";
+import { pickVerdict } from "./afkpick.mjs";
+import { ghBlockedBy, ghIssueList } from "./afkq-gh.mjs";
+import { landedIssueNumbers } from "./afkq-setup.mjs";
+
+export async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = null, rebaseFrom = null }) {
+  const lines = commits.map((c) => `- \`${c.short}\` ${c.subject}`);
+  const viaLine =
+    via === "absorb"
+      ? "This boundary first absorbed main into the staging branch (main had moved under the run) — landed via staging absorb."
+      : via === "reconcile"
+        ? "This boundary landed via the launcher's gated non-ff reconcile merge (read-only merge-tree pre-check; the whole tree passed the landing gate under a hard bound; hooks active) — no agent session was spent on the divergence."
+        : via === "rebase"
+          ? `This boundary landed via the launcher's gated rebase (ADR-0014 §1: the staging branch was rebased onto main's tip in a throwaway worktree, the rebased tree passed the whole-tree gate, and main fast-forwarded — no merge commit, no agent session was spent on the divergence; pre-rebase tip \`${(rebaseFrom || "").slice(0, 12)}\` → landed \`${(head || "").slice(0, 12)}\`).`
+          : "";
+  const body = [
+    `Landed on main in ${head} — the launcher's boundary sync fast-forwarded ${commits.length} commit${commits.length === 1 ? "" : "s"} from \`${STAGING_BRANCH}\` to \`${hostBranch}\`.`,
+    viaLine,
+    "",
+    "Synced commits:",
+    ...lines,
+    "",
+    "(closed by the launcher's boundary sync, derived from the `#N:` commit subjects that reached main — the run itself never closes tickets)",
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
+  try {
+    await gh(["issue", "close", String(number), "--comment", body]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null } = {}) {
+  const open = (await ghIssueList(gh)).sort((a, b) => a.number - b.number);
+  if (open.length === 0) return { picked: false, reason: "queue drained" };
+  const landedSet = landed ?? landedIssueNumbers(repoRoot);
+  for (const issue of open) {
+    if ([tried, staged, parked, landedSet].some((set) => set.has(issue.number)) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE)) continue;
+    const verdict = await pickVerdict(gh, issue.number, { blockedBy: await ghBlockedBy(gh, issue.number), staged, parked });
+    if (verdict.pickable) return { picked: true, issue, relied: verdict.relied };
+    if (verdict.parkedRoot !== null && skipped) skipped.set(issue.number, verdict.parkedRoot);
+  }
+  return { picked: false, reason: "no unblocked, untried ticket" };
+}
