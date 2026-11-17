@@ -28,11 +28,9 @@ shipmanifest_required() {
   esac
 }
 
-shipmanifest_ship_generated() {
-  local SRC_DIR="$1" dest values f forbidden required
-  forbidden="$(shipmanifest_required "$PWD" forbidden "$SRC_DIR")" || return 1
-  required="$(shipmanifest_required "$PWD" required "$SRC_DIR")" || return 1
-  for f in $forbidden; do
+shipmanifest_drop_forbidden() {
+  local f
+  for f in $1; do
     [[ -e "$f" ]] || continue
     if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
       printf 'ERROR: %s is tracked in the source tree — it is generated for consumers only (#691); run git rm --cached %s, then re-run bin/init-repo.sh.\n' "$f" "$f" >&2
@@ -41,11 +39,23 @@ shipmanifest_ship_generated() {
     rm -f "$f"
     info "removed stale $f (generated for consumers only; the source tree derives the stamps live)"
   done
+}
+
+shipmanifest_write_stamp() {
+  local src_dir="$1" dest="$2" values
+  mkdir -p "${dest%/*}"
+  values="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "$src_dir")" \
+    || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$src_dir" >&2; return 1; }
+  printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest" || { rm -f "$dest.tmp"; return 1; }
+}
+
+shipmanifest_ship_generated() {
+  local SRC_DIR="$1" dest forbidden required
+  forbidden="$(shipmanifest_required "$PWD" forbidden "$SRC_DIR")" || return 1
+  required="$(shipmanifest_required "$PWD" required "$SRC_DIR")" || return 1
+  shipmanifest_drop_forbidden "$forbidden" || return 1
   for dest in $required; do
-    mkdir -p "${dest%/*}"
-    values="$(bash -c 'source "$1/lib/pimirror.sh" && pimirror_stamp_values_print' _ "$SRC_DIR")" \
-      || { printf 'ERROR: could not derive the render stamps from %s/lib/tpl — re-pull (git pull) or re-clone, then re-run bin/init-repo.sh.\n' "$SRC_DIR" >&2; return 1; }
-    printf '%s\n' "$values" > "$dest.tmp" && mv -f "$dest.tmp" "$dest" || { rm -f "$dest.tmp"; return 1; }
+    shipmanifest_write_stamp "$SRC_DIR" "$dest" || return 1
   done
 }
 
