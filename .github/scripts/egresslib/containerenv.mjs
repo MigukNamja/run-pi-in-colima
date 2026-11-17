@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { treeContainerBinary } from "./containerbinary.mjs";
 import { CONTAINER_ALIAS, MARKER_ENV, secretSafeKey } from "./probe.mjs";
 
 const CONTAINER_LOCALE = "C.UTF-8";
@@ -23,8 +24,9 @@ export const FORWARDED_ENV = [
   },
   {
     key: "ESBUILD_BINARY_PATH",
-    because: "rewritten to the container platform's sibling and forwarded only when that sibling exists in the mounted tree, dropped otherwise",
-    rewrite: (value, plan) => containerBinaryPath(value, plan.containerPlatform),
+    derive: true,
+    because: "the container platform's ELF binary resolved from the mounted tree itself (version-keyed cache, then node_modules), else the host value rewritten to its sibling when that exists; dropped otherwise",
+    rewrite: (value, plan) => treeContainerBinary(plan.root, plan.containerPlatform) ?? containerBinaryPath(value, plan.containerPlatform),
   },
   {
     key: "NODE_V8_COVERAGE",
@@ -54,7 +56,8 @@ export function containerBinaryPath(hostPath, platform, hostPlatform = `${proces
 
 function forwardEntry(entry, env, plan) {
   const value = env?.[entry.key];
-  if (value == null || !secretSafeKey(entry.key)) return null;
+  if (!secretSafeKey(entry.key)) return null;
+  if (value == null && !entry.derive) return null;
   return entry.rewrite ? entry.rewrite(value, plan) : value;
 }
 

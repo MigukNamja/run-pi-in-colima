@@ -2,6 +2,13 @@
 source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/nodedeps.sh"
 
+si_ensure_container() {
+  local cp
+  cp="$(nd_container_platform)" || return 0
+  [[ "$cp" == "$1" ]] && return 0
+  nd_ensure node_modules "$cp" "$2" >/dev/null
+}
+
 si_npm() {
   local want="$1" rc=0 plat
   shift
@@ -14,6 +21,8 @@ si_npm() {
   [[ -d node_modules/esbuild ]] || return 0
   plat="$(si_platform)" || si_die "npm $1: cannot name this platform after the install."
   nd_ensure node_modules "$plat" "npm $1" >/dev/null || return 1
+  [[ "$want" == host ]] || return 0
+  si_ensure_container "$plat" "npm $1"
 }
 
 if [[ ${#BASH_SOURCE[@]} -eq 1 ]]; then
