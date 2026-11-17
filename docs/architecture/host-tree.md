@@ -48,7 +48,7 @@ The surface is held in lockstep by the coverage census: `test/libcoveragemap.tes
 | `bin/lib/dockerignore.sh` | The `.dockerignore` merge for image builds: ensure and clean the generated entries. | sourced by `bin/init-repo.sh` | [`test/dockerignore.test.mjs`](../../test/dockerignore.test.mjs) |
 | `bin/lib/errtrap.sh` | The ERR banner: names the failing phase and the last recorded step on any installer error. | sourced by `bin/init-repo.sh` | [`test/errtrap.test.mjs`](../../test/errtrap.test.mjs) |
 | `bin/lib/humantmp.sh` | The shared human-scratch hygiene: create tmp/, gitignore it, no-op when already present. | sourced by `bin/init-repo.sh` | [`test/humantmp.test.mjs`](../../test/humantmp.test.mjs) |
-| `bin/lib/clean.sh` | The `--clean` removal phase: provisioned artifacts removed in a pinned order. | sourced by `bin/init-repo.sh --clean` | [`test/clean.test.mjs`](../../test/clean.test.mjs) |
+| `bin/lib/clean.sh` | The `--clean` removal phase: provisioned artifacts removed in a pinned order. | sourced by `bin/init-repo.sh --clean` | [`test/clean.test.mjs`](../../test/clean.test.mjs) and its siblings `clean-seams`, `clean-lock`, `clean-tty`, `clean-toolchain` |
 | `bin/lib/herdrrelease.sh` | Wraps a command so the herdr pane releases its agent afterwards (the TUI stop path). | sourced by `bin/tui.sh` | [`herdr/test/herdrrelease.test.mjs`](../../herdr/test/herdrrelease.test.mjs) |
 
 ## The image build & freshness
