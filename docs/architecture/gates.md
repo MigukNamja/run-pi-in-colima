@@ -84,7 +84,7 @@ The map has one home: [`domains.json`](../../domains.json), read by [`domains.mj
 What the runner reads, in order:
 
 1. **The touched set** is every path in `base...HEAD`, the index, the worktree, and untracked non-ignored files. A path the diff does not touch cannot select a domain.
-2. **A global trigger selects every domain** — `domains.json`, `package.json`, `package-lock.json`, `.gitleaks.toml`, `.complexity-baseline.json`, `.filelength-baseline.json`, `.githooks/`, `.github/`. The verification surface itself moved, so a reduction is not safe.
+2. **A global trigger selects every domain** — `domains.json`, `package.json`, `package-lock.json`, `.gitleaks.toml`, `.complexity-baseline.json`, `.filelength-baseline.json`, `.prefixgroup-baseline.json`, `.githooks/`, `.github/`. The verification surface itself moved, so a reduction is not safe.
 3. **A touched path selects its owning domain.** Ownership is a prefix, and exactly one domain owns a path.
 4. **A touched contract path selects its consumers.** A service's `README.md` (its `## Interface`) or the source a consumer imports or spawns: moving the steward's README runs `vito/front-end`, whose cockpit consumes its `/api/v1` table. Rendering inputs — the `src/` a service is rendered from — select the host, because the host ships them.
 5. **The contract group always runs** — the root pins that read across domains (this map, the enforcement inventory, the service-folder contract, the glossary structure, the path-level seam values, the scaffold payload, the AFK slice, the contract codes, the coverage map, the offline half of the docker smoke). A domain-only run still proves the change did not break what the other domains read.

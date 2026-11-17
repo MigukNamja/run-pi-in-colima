@@ -10,7 +10,8 @@ def judge(root, items, entries, baseline_path):
     problems = []
     for item in items:
         if entry_key(item) not in held:
-            problems.append(f"new violation: {entry_key(item)} is not in the baseline — group the files, never baseline them")
+            hint = "a human-only path, so a human records it in the baseline" if item["humanOnly"] else "group the files, never baseline them"
+            problems.append(f"new violation: {entry_key(item)} is not in the baseline — {hint}")
     for stale in sorted(held - keys):
         problems.append(f"stale baseline entry: {stale} no longer violates — remove it in this commit")
     before = main_entries(root, baseline_path)

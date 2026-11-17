@@ -37,7 +37,8 @@ def main():
         sys.exit(rebaseline(path, entries, items, args))
     if entries is None and items:
         die(f"{path}: the baseline is missing while {len(items)} prefixes violate — create it with --rebaseline --reset --grew-because \"<why>\"")
-    views = [view(item, set(entries or []), derived_copies(root, items)) for item in items]
+    held, derived = set(entries or []), derived_copies(root, items)
+    views = [view(item, held, derived) for item in items]
     problems = judge(root, items, entries, path)
     print(render(views, problems, args.json))
     sys.exit(1 if problems and args.check else 0)
