@@ -19,7 +19,7 @@ env_store_provider_key_names() {
   [[ -f "$1" ]] || return 1
   providerdoc_load "$1" || return 1
   local e
-  for e in "${PD_ENVS[@]}"; do
+  for e in ${PD_ENVS[@]+"${PD_ENVS[@]}"}; do
     [[ "$e" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && printf '%s\n' "$e"
   done
   return 0

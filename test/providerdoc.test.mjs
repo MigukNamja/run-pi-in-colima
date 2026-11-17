@@ -1,10 +1,3 @@
-/**
- * Seam: bin/lib/envchecklib/providerdoc.sh — the one provider-document reader.
- * The return-code contract on five fixtures, the equivalence matrix of the
- * seven consumers through their real entry points, and the one-parse
- * structure.
- */
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -49,6 +42,8 @@ test("no consumer carries its own JSON.parse(fs.readFileSync) heredoc", () => {
     "bin/lib/envchecklib/agreement.sh", "bin/lib/envchecklib/proxygate.sh", "bin/lib/envchecklib/store.sh",
     "bin/lib/providerkeyslib/parsewire.sh", "bin/lib/providerkeyslib/modelindex.sh", "bin/lib/providerkeyslib/stale.sh",
   ];
+  const rewriter = "bin/lib/providerkeyslib/translate.sh";
   const offenders = consumers.filter((f) => /JSON\.parse\(fs\.readFileSync/.test(readFileSync(join(root, f), "utf8")));
   assert.deepEqual(offenders, []);
+  assert.match(readFileSync(join(root, rewriter), "utf8"), /JSON\.parse\(fs\.readFileSync/);
 });
