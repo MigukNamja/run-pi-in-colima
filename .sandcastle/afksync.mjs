@@ -2,9 +2,9 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { mountedTreeRefusal } from "./afkgatemount.mjs";
 
 export const STAGING_BRANCH = "afk/staging";
-
 export const RECONCILE_MIN_GIT = "2.38";
 export const SUITE_MIN_BASH = "4.2";
 const BASH_INSTALL_HINT =
@@ -794,7 +794,7 @@ export function readEgressDenyPlan(wt, execPath = process.execPath) {
   const facts = probeSpawnFacts({ wt, execPath });
   if (!existsSync(wt)) return { error: "the throwaway worktree was gone before the probe ran", spawn: true, facts };
   if (!existsSync(join(wt, ".github", "scripts", "egress-deny.mjs"))) return { absent: true };
-  const r = spawnSync(execPath, [".github/scripts/egress-deny.mjs", "plan", "--json"], { cwd: wt, encoding: "utf8", timeout: 30000 });
+  const r = spawnSync(execPath, [".github/scripts/egress-deny.mjs", "plan", "--json"], { cwd: wt, encoding: "utf8", timeout: 30000, env: { ...process.env, PWD: wt } });
   if (r.error) return { error: `${r.error.code ?? String(r.error)} — the probe's spawn never ran a process`, spawn: true, facts };
   const line = String(r.stdout ?? "").split("\n").find((l) => l.trim().startsWith("{"));
   try {
@@ -827,7 +827,7 @@ function egressProbeRepair(deny) {
   return `the subprocess egress deny could not be established for the whole-tree gate (#568) — the plan probe itself failed (${deny.error}) — the landing refuses to test the tree with unknown network state, so nothing lands (fail closed). Fix the deny (unshare on Linux, docker with the repo's images on macOS) and re-run.`;
 }
 
-function egressProbeRefusal({ deny, logPath }) {
+function egressProbeRefusal({ deny, logPath, wt }) {
   if (deny.error) {
     return gateStepRefusal({
       repair: egressProbeRepair(deny),
@@ -836,7 +836,7 @@ function egressProbeRefusal({ deny, logPath }) {
     });
   }
   if (deny.plan.mode === "none") return egressDenyRefusal(deny.plan);
-  return null;
+  return mountedTreeRefusal({ wt, deny });
 }
 
 function suiteEnv({ verifyLog }) {
@@ -1478,7 +1478,7 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
   if (installed) return { refusal: keepGateLog({ root, wt, logPath, refusal: installed, verifyLog }) };
   const deny = readEgressDenyPlan(wt);
   if (!deny.absent) {
-    const probe = egressProbeRefusal({ deny, logPath });
+    const probe = egressProbeRefusal({ deny, logPath, wt });
     if (probe) return { refusal: keepGateLog({ root, wt, logPath, refusal: probe, verifyLog }) };
   }
   const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, deny });
@@ -1521,7 +1521,7 @@ async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, o
     if (installed) return keepGateLog({ root, wt, logPath, refusal: installed });
     const deny = readEgressDenyPlan(wt);
     if (!deny.absent) {
-      const probe = egressProbeRefusal({ deny, logPath });
+      const probe = egressProbeRefusal({ deny, logPath, wt });
       if (probe) return keepGateLog({ root, wt, logPath, refusal: probe });
     }
     const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny });

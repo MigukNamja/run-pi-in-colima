@@ -67,7 +67,7 @@ const LADDER_MODULES = ["herdr-ladder-channel.mjs", "herdr-ladder-tier.mjs", "he
 const RENDERED = [...BROKER_MODULES, ...LADDER_MODULES, "herdr-ladder.mjs", "herdr-working.mjs", "pipatch.mjs", "tui.mts", "tui-setup.mts", "tui-attachgate.mts", "tui-herdr.mts", "tui-tailscale.mts", "tui-launch.mts", "vmguard.mjs", "vmguard-docker.mjs"];
 
 const PL_SIBLINGS = ["shared", "derive", "store", "config", "validate", "docker", "postmortem", "lifecycle", "migrate", "bootstrap", "smoke", "cli"].map((s) => `proxylifecycle-${s}.mjs`);
-const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", ...PL_SIBLINGS, "forwards.mjs", "vmguard.mjs", "vmguard-docker.mjs", "diffcov.mjs", "humanonlymounts.mjs", "humanonlydenial.mjs", "sessionrecord.mjs", "watchdogcapture.mjs", "watchdog-sample.mjs", "watchdogproc.mjs", "watchdogtree.mjs", "watchdogevidence.mjs", "watchdogreport.mjs", "afkblame.mjs", "afkparked.mjs", "afkred.mjs", "afkparkrelabel.mjs", "afkparkflow.mjs", "afkepilogue.mjs", "afkgit.mjs", "afkbugbody.mjs", "afkmergebug.mjs", "afkoutcome.mjs", "afkpick.mjs"];
+const EXPECTED_AFK_MODULES = ["afklock.mjs", "afksync.mjs", "afkqueue.mjs", "proxylifecycle.mjs", ...PL_SIBLINGS, "forwards.mjs", "vmguard.mjs", "vmguard-docker.mjs", "diffcov.mjs", "humanonlymounts.mjs", "humanonlydenial.mjs", "sessionrecord.mjs", "watchdogcapture.mjs", "watchdog-sample.mjs", "watchdogproc.mjs", "watchdogtree.mjs", "watchdogevidence.mjs", "watchdogreport.mjs", "afkblame.mjs", "afkparked.mjs", "afkred.mjs", "afkparkrelabel.mjs", "afkparkflow.mjs", "afkepilogue.mjs", "afkgit.mjs", "afkgatemount.mjs", "afkbugbody.mjs", "afkmergebug.mjs", "afkoutcome.mjs", "afkpick.mjs"];
 
 test("#363: the shipped AFK module list has one definition — shipmanifest.sh, not afkslice.sh", () => {
   const src = readFileSync(MODULE, "utf8");
@@ -151,7 +151,7 @@ test("#384/ADR-0024: shipmanifest_service_source names each module's source root
     assert.equal(
       r.stdout,
       [
-        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(14).fill("credential-proxy"), "vmguard", "vmguard", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run"][i]}`),
+        ...EXPECTED_AFK_MODULES.map((m, i) => `${m} ${["afk-run", "afk-run", "afk-run", ...Array(14).fill("credential-proxy"), "vmguard", "vmguard", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run", "afk-run"][i]}`),
         ...BROKER_MODULES.map((m) => `${m} herdr`),
         ...LADDER_MODULES.map((m) => `${m} herdr`),
         "herdr-ladder.mjs herdr",

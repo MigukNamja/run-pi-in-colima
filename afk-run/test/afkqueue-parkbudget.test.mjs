@@ -89,7 +89,7 @@ test("#712 a host-environmental refusal stops the night with the cause named and
     const run = fakeRun(h, [() => { ticketWork(h)(); writeFileSync(join(h.dir, ".gitignore"), "dirty\n"); }]);
     const { r, out } = await runQ(h, { gh, run });
     assert.equal(r.exitCode, 1);
-    assert.match(out, /stop: sync refused \((?:plumbing|unknown|preflight|capture|capability)\) — a host-environmental refusal/);
+    assert.match(out, /stop: sync refused \((?:plumbing|unknown|preflight|capability)\) — a host-environmental refusal/);
     assert.equal(gh.edits.filter((e) => e.number === 712 || e.number === 713).length, 0);
     assert.deepEqual(parkedBranches(h.dir), []);
     assert.ok(readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8").includes("# AFK night report"));

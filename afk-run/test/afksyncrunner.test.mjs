@@ -2796,9 +2796,11 @@ function writeEgressStub(dir, planJson) {
     join(dir, ".github", "scripts", "egress-deny.mjs"),
     [
       "import { appendFileSync } from 'node:fs';",
+      "import { execFileSync } from 'node:child_process';",
       `const trace = ${JSON.stringify(join(dir, "egress-trace.jsonl"))};`,
       `const plan = ${JSON.stringify(planJson)};`,
       "if (process.argv[2] === 'plan') { process.stdout.write(JSON.stringify(plan) + '\\n'); process.exit(0); }",
+      "if (process.argv[2] === 'exec' && process.argv.includes('rev-parse')) { process.stdout.write(execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' })); process.exit(0); }",
       "if (process.argv[2] === 'exec') { appendFileSync(trace, JSON.stringify(process.argv.slice(2)) + '\\n'); process.exit(0); }",
       "process.exit(2);",
       "",

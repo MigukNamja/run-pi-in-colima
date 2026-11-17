@@ -42,7 +42,7 @@ AFK_MODULES_SHIPPED=(
   "proxylifecycle-store.mjs" "proxylifecycle-config.mjs" "proxylifecycle-validate.mjs" "proxylifecycle-docker.mjs" "proxylifecycle-postmortem.mjs"
   "proxylifecycle-lifecycle.mjs" "proxylifecycle-migrate.mjs" "proxylifecycle-bootstrap.mjs" "proxylifecycle-smoke.mjs" "proxylifecycle-cli.mjs"
   "forwards.mjs" "vmguard.mjs" "vmguard-docker.mjs" "diffcov.mjs" "humanonlymounts.mjs" "humanonlydenial.mjs" "sessionrecord.mjs"
-  "watchdogcapture.mjs" "watchdog-sample.mjs" "watchdogproc.mjs" "watchdogtree.mjs" "watchdogevidence.mjs" "watchdogreport.mjs" "afkblame.mjs" "afkparked.mjs" "afkred.mjs" "afkparkrelabel.mjs" "afkparkflow.mjs" "afkepilogue.mjs" "afkgit.mjs" "afkbugbody.mjs" "afkmergebug.mjs" "afkoutcome.mjs" "afkpick.mjs"
+  "watchdogcapture.mjs" "watchdog-sample.mjs" "watchdogproc.mjs" "watchdogtree.mjs" "watchdogevidence.mjs" "watchdogreport.mjs" "afkblame.mjs" "afkparked.mjs" "afkred.mjs" "afkparkrelabel.mjs" "afkparkflow.mjs" "afkepilogue.mjs" "afkgit.mjs" "afkgatemount.mjs" "afkbugbody.mjs" "afkmergebug.mjs" "afkoutcome.mjs" "afkpick.mjs"
 )
 
 HOST_ONLY_FOLDERS=(
@@ -100,7 +100,7 @@ shipmanifest_host_only_folders() {
 shipmanifest_service_source() {
   case "$1" in
     proxylifecycle.mjs|proxylifecycle-shared.mjs|proxylifecycle-derive.mjs|proxylifecycle-store.mjs|proxylifecycle-config.mjs|proxylifecycle-validate.mjs|proxylifecycle-docker.mjs|proxylifecycle-postmortem.mjs|proxylifecycle-lifecycle.mjs|proxylifecycle-migrate.mjs|proxylifecycle-bootstrap.mjs|proxylifecycle-smoke.mjs|proxylifecycle-cli.mjs|forwards.mjs) printf 'credential-proxy\n' ;;
-    afkqueue.mjs|afksync.mjs|afklock.mjs|diffcov.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs) printf 'afk-run\n' ;;
+    afkqueue.mjs|afksync.mjs|afklock.mjs|diffcov.mjs|humanonlymounts.mjs|humanonlydenial.mjs|sessionrecord.mjs|watchdogcapture.mjs|watchdog-sample.mjs|watchdogproc.mjs|watchdogtree.mjs|watchdogevidence.mjs|watchdogreport.mjs|afkblame.mjs|afkparked.mjs|afkred.mjs|afkparkrelabel.mjs|afkparkflow.mjs|afkepilogue.mjs|afkgit.mjs|afkgatemount.mjs|afkbugbody.mjs|afkmergebug.mjs|afkoutcome.mjs|afkpick.mjs) printf 'afk-run\n' ;;
     herdr-*.mjs) printf 'herdr\n' ;;
     tui.mts|tui-*.mts|pipatch.mjs) printf 'tui-run\n' ;;
     vmguard*.mjs) printf 'vmguard\n' ;;

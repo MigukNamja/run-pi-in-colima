@@ -53,7 +53,7 @@ export async function landParkedReporting({ gh, root, ticket, syncArgs, findBugs
 
 export function hostEnvironmentalRefusal(kind, detail = "") {
   if (kind === "capability") return refusalNamedPaths(detail).length === 0;
-  return kind === "capture" || ["preflight", "plumbing", "unknown"].includes(kind ?? "unknown");
+  return ["preflight", "plumbing", "unknown"].includes(kind ?? "unknown");
 }
 
 export function noteStrand(state, ticket, startTip) {

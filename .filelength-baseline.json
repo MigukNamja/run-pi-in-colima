@@ -8,7 +8,7 @@
   "afk-run/src/afksync.mjs": 2097,
   "afk-run/src/diffcov.mjs": 581,
   "afk-run/test/afklock.test.mjs": 514,
-  "afk-run/test/afksyncrunner.test.mjs": 2932,
+  "afk-run/test/afksyncrunner.test.mjs": 2934,
   "afk-run/test/diffcov.test.mjs": 436,
   "bin/afk.sh": 166,
   "bin/lib/afkrunlog.sh": 231,
