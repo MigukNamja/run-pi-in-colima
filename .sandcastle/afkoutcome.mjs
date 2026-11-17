@@ -1,7 +1,7 @@
 import { forbiddenWorkWarning, refusalAttributionText, refusalBlame } from "./afkblame.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { earlyRefusalOutcome, noteStrand } from "./afkparkflow.mjs";
-import { endOfRunSync, mergeBlockedLabel, STAGING_BRANCH } from "./afksync.mjs";
+import { endOfRunSync, gateStaging, mergeBlockedLabel, sessionBoundary, STAGING_BRANCH } from "./afksync.mjs";
 
 export const MAX_CONSECUTIVE_FAILURES = 3;
 const MAX_CONSECUTIVE_REFUSALS = 3;
@@ -64,18 +64,22 @@ async function cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, e
 
 export async function landFailedSessionWork({ action, mode, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog = null, turn }) {
   state.lastRefusal = { kind: "unknown", detail, watchdog };
-  const cleanup = await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
+  const cleanup = syncArgs.gateStaging ? await gateStaging({ ...syncArgs, deleteOnSuccess: false }) : await endOfRunSync({ ...syncArgs, deleteOnSuccess: false });
   if (cleanup.outcome === "refused") {
     if (mode !== "ticket") state.repairFailures++;
     return cleanupRefusedOutcome({ action, mode, state, summary, syncArgs, errOut, cleanup, detail, startTip, watchdog, turn });
   }
-  if (cleanup.outcome === "synced") {
+  if (workReachedBoundary(cleanup)) {
     summary.landed++;
     progressReset(state);
     errOut.write(`AFK queue: ${stopReason} — the work the session did commit landed anyway, so the queue moves on.\n`);
     return { next: "continue" };
   }
   return { next: "unlanded" };
+}
+
+export function workReachedBoundary(sync) {
+  return sync.outcome === "synced" || sync.outcome === "staged" || sync.outcome === "conflict";
 }
 
 function syncedOutcome({ sync, mode, state, summary }) {
@@ -125,7 +129,7 @@ function refusedOutcome({ sync, mode, state, summary }) {
 }
 
 export async function applySyncOutcome({ sync, mode, state, summary, errOut, turn }) {
-  if (sync.outcome === "synced") return syncedOutcome({ sync, mode, state, summary });
+  if (workReachedBoundary(sync)) return syncedOutcome({ sync, mode, state, summary });
   if (sync.outcome === "nothing-to-sync") return nothingToSyncOutcome({ mode, summary });
   state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
   const early = await earlyRefusalOutcome({ turn, state, summary, refusal: state.lastRefusal, failures: state.repairFailures + Number(mode !== "ticket"), file: fileOrUpdateMergeBlockedBug });
@@ -136,5 +140,5 @@ export async function applySyncOutcome({ sync, mode, state, summary, errOut, tur
 }
 
 export function boundaryAfterSession(syncArgs) {
-  return endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
+  return sessionBoundary({ ...syncArgs, deleteOnSuccess: true });
 }

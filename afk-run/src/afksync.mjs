@@ -427,8 +427,8 @@ function shapeMisconfigRefusal() {
   };
 }
 
-function shapeBaseOf({ root, branch }) {
-  const mb = git(["merge-base", "HEAD", branch], root);
+function shapeBaseOf({ root, branch, baseRef = "HEAD" }) {
+  const mb = git(["merge-base", baseRef, branch], root);
   if (mb.status !== 0) return null;
   return (mb.stdout || "").trim() || null;
 }
@@ -460,9 +460,9 @@ function shapeGateVerdict({ r, tail, gate, hostBranch, branch }) {
   return shapeSkipRefusal({ skipLine, captured: tail });
 }
 
-async function runShapeGate({ root, branch, hostBranch, gate }) {
+async function runShapeGate({ root, branch, hostBranch, gate, baseRef = "HEAD" }) {
   if (!Array.isArray(gate.argv) || gate.argv.length === 0) return shapeMisconfigRefusal();
-  const base = shapeBaseOf({ root, branch });
+  const base = shapeBaseOf({ root, branch, baseRef });
   if (!base) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
   const stamp = `afk-shape-${process.pid}-${Date.now().toString(36)}`;
@@ -537,15 +537,15 @@ function imageOwnershipVerdict({ r, tail, gate, branch }) {
   return null;
 }
 
-async function runImageOwnershipGate({ root, branch, gate }) {
+async function runImageOwnershipGate({ root, branch, gate, baseRef = "HEAD" }) {
   if (!Array.isArray(gate.argv) || gate.argv.length < 1) {
     return imageOwnershipScriptRefusal("the gate config carries no command — the runner's module tree does not resolve .github/scripts/humanonlygate.mjs");
   }
   if (gate.argv.length >= 2 && gate.argv[0] === "node" && !existsSync(gate.argv[1])) {
     return imageOwnershipScriptRefusal(`${gate.argv[1]} does not exist beside the runner`);
   }
-  const base = shapeBaseOf({ root, branch });
-  if (!base) return imageOwnershipScriptRefusal(`the merge base of HEAD and ${branch} does not resolve`);
+  const base = shapeBaseOf({ root, branch, baseRef });
+  if (!base) return imageOwnershipScriptRefusal(`the merge base of ${baseRef} and ${branch} does not resolve`);
   mkdirSync(join(root, "tmp"), { recursive: true });
   const stamp = `afk-imageownership-${process.pid}-${Date.now().toString(36)}`;
   const logPath = join(root, "tmp", `${stamp}.log`);
@@ -2000,4 +2000,98 @@ export async function endOfRunSync(options = {}) {
     return land({ root, branch, hostBranch, deleteOnSuccess, onLanded, out, commits: state.commits, preMergeHead: state.preMergeHead, via: "ff" });
   }
   return reconcileFailedFf({ root, syncPath, branch, hostBranch, commits: state.commits, preMergeHead: state.preMergeHead, gateConfigs, out, merge, deleteOnSuccess, onLanded, landedTickets, declaredRed });
+}
+
+export const GATE_STAGING_ENV = "AFK_GATE_STAGING";
+
+export function gateStagingFromEnv(env = process.env) {
+  return ["1", "true", "on", "yes"].includes(String(env[GATE_STAGING_ENV] ?? "").trim().toLowerCase());
+}
+
+function conflictResult(commits, pinnedMain, detail) {
+  return { outcome: "conflict", kind: null, deleted: false, commits, detail, pinnedMain };
+}
+
+function stagedResult({ commits, pinnedMain, candidate, tree, stagingTip }) {
+  return { outcome: "staged", kind: null, deleted: false, commits, detail: null, pinnedMain, candidate, tree, stagingTip };
+}
+
+function stagingCommits({ root, branch, base, deleteOnSuccess, pinnedMain }) {
+  if (git(["rev-parse", "--verify", "--quiet", branch], root).status !== 0) return null;
+  if (!deleteOnSuccess && !baseRangeHasCommits({ root, base, branch })) return null;
+  return revCount(root, `${pinnedMain}..${branch}`);
+}
+
+function plumbingRefusal(repair, r) {
+  return { kind: "plumbing", repair, mergeErr: r.stderr, detail: r.stderr.trim() };
+}
+
+function candidateOf({ root, pinnedMain, branch, mainBranch }) {
+  const mt = git(["merge-tree", "--write-tree", pinnedMain, branch], root);
+  if (mt.status === 1) return { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
+  const tree = (mt.stdout || "").split("\n")[0].trim();
+  if (mt.status !== 0 || !tree) {
+    return { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
+  }
+  const commit = git(["commit-tree", tree, "-p", pinnedMain, "-p", branch, "-m", `staging gate candidate: ${branch} merged onto ${mainBranch}@${pinnedMain.slice(0, 12)} (never referenced by any branch)`], root);
+  const sha = (commit.stdout || "").trim();
+  if (commit.status !== 0 || !sha) {
+    return { refusal: plumbingRefusal("materializing the staging gate candidate (git commit-tree) failed — git's real output below; nothing was gated.", commit) };
+  }
+  return { tree, candidate: sha };
+}
+
+async function candidatePhaseRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, out }) {
+  const phases = await runPhaseGates({ phase: "pre-ff", gateConfigs, args: { root, branch, hostBranch, baseRef: pinnedMain }, out });
+  if (!phases) return null;
+  return reportRefused({ branch, hostBranch, refusal: phases.refusal, commits, out, fallbackKind: phases.gate.refusalKind });
+}
+
+async function candidateGateRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, tree, candidate, out, landedTickets, declaredRed }) {
+  const gateKeys = { tip: candidate, head: pinnedMain, tree };
+  try {
+    const pub = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree, branch, hostBranch, commit: candidate, landedTickets, gateKeys, treeKeyed: true }, out });
+    if (pub) return reportRefused({ branch, hostBranch, refusal: pub.refusal, commits, out, fallbackKind: pub.gate.refusalKind });
+    const veto = await containerVeto({ declaredRed, root, commit: candidate, out });
+    return veto ? reportRefused({ branch, hostBranch, refusal: veto, commits, out }) : null;
+  } catch (e) {
+    return reportRefused({
+      branch,
+      hostBranch,
+      refusal: { repair: `a gate over the staging candidate failed unexpectedly (${e?.message ?? e}) — nothing left ${branch}; the refusal stands.`, mergeErr: null, detail: String(e?.message ?? e) },
+      fallbackKind: "unknown",
+      commits,
+      out,
+    });
+  }
+}
+
+export async function gateStaging(options = {}) {
+  const { repoRoot, branch, base, deleteOnSuccess, landedTickets, declaredRed, out } = endOfRunOptions(options);
+  const gateConfigs = resolveGateConfigs(options);
+  const root = resolve(repoRoot);
+  const hostBranch = options.mainBranch ?? "main";
+  const pinnedMain = revOf(root, `refs/heads/${hostBranch}`);
+  if (!pinnedMain) {
+    return reportRefused({ branch, hostBranch, refusal: { kind: "plumbing", repair: `${hostBranch} does not resolve to a commit — nothing was gated (fail closed).`, mergeErr: null, detail: `${hostBranch} unresolved` }, commits: 0, out });
+  }
+  const commits = stagingCommits({ root, branch, base, deleteOnSuccess, pinnedMain });
+  if (commits === null || commits <= 0) return nothingToSyncResult();
+  const stagingTip = revOf(root, branch);
+  const built = candidateOf({ root, pinnedMain, branch, mainBranch: hostBranch });
+  if (built.conflict) {
+    out.write(`AFK gate: ${branch} conflicts with ${hostBranch}@${pinnedMain.slice(0, 12)} (merge-tree) — neither green nor red; the ticket is not parked and the end landing handles it.\n`);
+    return conflictResult(commits, pinnedMain, built.conflict);
+  }
+  if (built.refusal) return reportRefused({ branch, hostBranch, refusal: built.refusal, commits, out });
+  const refused =
+    (await candidatePhaseRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, out })) ??
+    (await candidateGateRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, tree: built.tree, candidate: built.candidate, out, landedTickets, declaredRed }));
+  if (refused) return { ...refused, pinnedMain };
+  out.write(`AFK gate: ${branch} gated green as a candidate over ${hostBranch}@${pinnedMain.slice(0, 12)} (${commits} commit${commits === 1 ? "" : "s"}); nothing reached ${hostBranch}.\n`);
+  return stagedResult({ commits, pinnedMain, candidate: built.candidate, tree: built.tree, stagingTip });
+}
+
+export function sessionBoundary(options = {}) {
+  return options.gateStaging ? gateStaging(options) : endOfRunSync(options);
 }

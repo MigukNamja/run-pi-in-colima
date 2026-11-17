@@ -2,12 +2,12 @@
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, hostToolGap, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
+import { candidateHostGatePrecheck, defaultDeepGate, defaultShapeGate, defaultSuiteGate, deepGateRequired, endOfRunSync, gateStagingFromEnv, hostToolGap, sessionBoundary, runBounded, runCandidateHostGate, STAGING_BRANCH, writeDeepRequired } from "./afksync.mjs";
 import { noteRejectionSignature, recordRejection } from "./afkblame.mjs";
 import { gitOut, gitStatus, orderedIssueNumbers, revListWithSubjects, stagingAhead } from "./afkgit.mjs";
 import { bugForStrand, findOpenMergeBlockedBugs, isAgentActionable, MERGE_BLOCKED_TITLE, mergeBlockedFailures, mergeBlockedRefs, mergeBlockedTips } from "./afkbugbody.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
-import { applySyncOutcome, boundaryAfterSession, landFailedSessionWork, MAX_CONSECUTIVE_FAILURES, noProgressStop, refusalStop } from "./afkoutcome.mjs";
+import { applySyncOutcome, boundaryAfterSession, landFailedSessionWork, MAX_CONSECUTIVE_FAILURES, noProgressStop, refusalStop, workReachedBoundary } from "./afkoutcome.mjs";
 import { unlandedParked } from "./afkparked.mjs";
 import { notePick, parkedTickets, pickState, pickVerdict } from "./afkpick.mjs";
 import { runEpilogue } from "./afkepilogue.mjs";
@@ -1355,7 +1355,19 @@ async function sweepExitBugs({ gh, root, errOut }) {
   }
 }
 
-async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now }) {
+async function endLanding({ syncArgs, state, errOut }) {
+  if (!syncArgs?.gateStaging) return;
+  try {
+    const sync = await endOfRunSync({ ...syncArgs, deleteOnSuccess: true });
+    if (sync?.outcome === "refused") state.lastRefusal = { kind: sync.kind ?? "unknown", detail: sync.detail ?? sync.kind };
+  } catch (e) {
+    errOut.write(`AFK queue: the end-of-run landing crashed (${e?.message ?? e}) — treating it as a refusal; afk/staging is untouched.\n`);
+    state.lastRefusal = { kind: "unknown", detail: `end landing crashed: ${e?.message ?? e}` };
+  }
+}
+
+async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now, syncArgs = null }) {
+  await endLanding({ syncArgs, state, errOut });
   const st = stagingAhead(root);
   const stranded = Boolean(st.exists && st.count > 0);
   const piece = stranded ? await strandedBugPiece({ gh, root, state, errOut, count: st.count }) : "";
@@ -1875,7 +1887,7 @@ async function runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumbe
   if (rejected || turnError) {
     errOut.write(`AFK queue: the ${what} repair session ${rejected ? "was rejected" : `errored in its final turn (${turnError})`} — the boundary still judges what it committed.\n`);
   }
-  return await endOfRunSync({ ...turn.syncArgs, deleteOnSuccess: true });
+  return await sessionBoundary({ ...turn.syncArgs, deleteOnSuccess: true });
 }
 
 function landedMainRedRepair({ sync, summary, state, errOut, issueNumber }) {
@@ -1920,7 +1932,7 @@ async function runMainRedRepair({ root, gh, turn, baseline, state, summary, errO
   state.tried.add(issueNumber);
   const prompt = `${buildMainRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "main-red" });
-  if (sync.outcome === "synced") return landedMainRedRepair({ sync, summary, state, errOut, issueNumber });
+  if (workReachedBoundary(sync)) return landedMainRedRepair({ sync, summary, state, errOut, issueNumber });
   return await refusedMainRedRepair({ gh, errOut, issueNumber, sync, summary, state, baseline });
 }
 
@@ -2056,7 +2068,7 @@ async function runProbeRedRepair({ root, gh, turn, state, summary, errOut, out, 
   if (record?.verdict === "red") state.tried.add(issueNumber);
   const prompt = `${buildProbeRedRepairPrompt({ issueNumber, evidence, recentCommits: strandedCommitsSinceLastBoundary(root) })}\n\n${turn.promptTemplate}`;
   const sync = await runRepairSessionAndSync({ root, gh, turn, errOut, out, issueNumber, prompt, what: "probe-red" });
-  if (sync.outcome === "synced") return landedProbeRedRepair({ sync, summary, state, issueNumber });
+  if (workReachedBoundary(sync)) return landedProbeRedRepair({ sync, summary, state, issueNumber });
   return await refusedProbeRedRepair({ gh, errOut, issueNumber, sync, summary, probe });
 }
 
@@ -3040,9 +3052,10 @@ function landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets
   };
 }
 
-function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate }) {
+function boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging = false }) {
   return {
     repoRoot: root,
+    ...(gateStaging ? { gateStaging: true } : {}),
     onLanded,
     out: errOut,
     landedTickets: state.landed,
@@ -3144,6 +3157,7 @@ export async function runQueue({
   suiteGate = null,
   shapeGate = null,
   deepGate = null,
+  gateStaging = gateStagingFromEnv(process.env),
   baselineGate = null,
   probeGate = null,
   probeSandbox = null,
@@ -3158,11 +3172,11 @@ export async function runQueue({
   mkdirSync(outboxDir, { recursive: true });
   const night = nightState({ startedAt: state.startedAt, minutesValue: minutes.value });
   const stop = (stopReason, exitCode, stopKind = null) =>
-    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now });
+    exitFunnel({ stopReason, exitCode, stopKind, gh: ghFn, root, state, summary, out, errOut, night, now, syncArgs });
   const deepDefaults = defaultDeepGate(process.env);
   const deepMinTickets = deepMinTicketsOf(deepGate, deepDefaults);
   const onLanded = landingRecorder({ root, ghFn, state, out, errOut, night, deepMinTickets });
-  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate });
+  const syncArgs = boundarySyncArgs({ root, onLanded, errOut, state, suiteGate, shapeGate, deepGate, gateStaging });
 
   for (const n of landedIssueNumbers(root)) state.landed.add(n);
   await reconcileParkedStartup({ gh: ghFn, root, file: fileOrUpdateMergeBlockedBug, errOut });
