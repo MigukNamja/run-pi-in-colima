@@ -9,6 +9,7 @@ import { bugForStrand, findOpenMergeBlockedBugs, isAgentActionable, MERGE_BLOCKE
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { applySyncOutcome, boundaryAfterSession, landFailedSessionWork, MAX_CONSECUTIVE_FAILURES, noProgressStop, refusalStop } from "./afkoutcome.mjs";
 import { unlandedParked } from "./afkparked.mjs";
+import { notePick, parkedTickets, pickState, pickVerdict } from "./afkpick.mjs";
 import { runEpilogue } from "./afkepilogue.mjs";
 import { landParkedReporting, parkedOutcome, parkedReportLines, reconcileParkedStartup, seedStartupStrand } from "./afkparkflow.mjs";
 import { attemptedCalls, blockedLine, captureTicketBases, humanOnlyDenialFor, newReviewLedger, parkUnreviewed, recordStreamEvent, reviewInvoked, streamObserved, unreviewedOutcome } from "./sessionrecord.mjs";
@@ -325,22 +326,15 @@ async function ghCloseOnMerge(gh, number, { head, commits, hostBranch, via = nul
   }
 }
 
-export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null } = {}) {
+export async function pickNext(gh, { repoRoot, tried = new Set(), landed = null, staged = new Set(), parked = new Set(), skipped = null } = {}) {
   const open = (await ghIssueList(gh)).sort((a, b) => a.number - b.number);
   if (open.length === 0) return { picked: false, reason: "queue drained" };
   const landedSet = landed ?? landedIssueNumbers(repoRoot);
-  let filtered = 0;
   for (const issue of open) {
-    if (tried.has(issue.number) || landedSet.has(issue.number) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE)) {
-      filtered++;
-      continue;
-    }
-    const blockedBy = await ghBlockedBy(gh, issue.number);
-    if (blockedBy > 0) {
-      filtered++;
-      continue;
-    }
-    return { picked: true, issue };
+    if ([tried, staged, parked, landedSet].some((set) => set.has(issue.number)) || String(issue.title ?? "").startsWith(MERGE_BLOCKED_TITLE)) continue;
+    const verdict = await pickVerdict(gh, issue.number, { blockedBy: await ghBlockedBy(gh, issue.number), staged, parked });
+    if (verdict.pickable) return { picked: true, issue, relied: verdict.relied };
+    if (verdict.parkedRoot !== null && skipped) skipped.set(issue.number, verdict.parkedRoot);
   }
   return { picked: false, reason: "no unblocked, untried ticket" };
 }
@@ -795,6 +789,7 @@ function loopState(startedAt) {
     startedAt,
     tried: new Set(),
     landed: new Set(),
+    ...pickState(),
     tickets: 0,
     pendingAbsorb: false,
     absorbUsed: false,
@@ -947,7 +942,11 @@ function ticketBudgetAction(state, maxTickets) {
 
 async function pickOrStop({ gh, root, state, errOut }) {
   try {
-    return { pick: await pickNext(gh, { repoRoot: root, tried: state.tried, landed: state.landed }) };
+    const parked = parkedTickets(root, state, errOut);
+    const skipped = new Map();
+    const pick = await pickNext(gh, { repoRoot: root, tried: state.tried, landed: state.landed, staged: state.staged, parked, skipped });
+    notePick(state, pick, skipped, errOut);
+    return { pick };
   } catch (e) {
     errOut.write(`AFK queue: the pick failed — ${e?.message ?? e}\n`);
     return { action: { mode: "stop", stopReason: "queue query failed", exitCode: 1 } };

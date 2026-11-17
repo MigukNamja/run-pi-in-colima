@@ -21,7 +21,8 @@ const GH_HANDLERS = {
     t.issues.map((i) => ({ number: i.number, title: i.title, body: i.body ?? "", comments: [], labels: (i.labels ?? []).map((name) => ({ name })) })),
   ),
   api: (args, t) => {
-    const n = issueNumber(args[1]);
+    const n = issueNumber(String(args[1]).replace(/\/dependencies\/blocked_by$/, ""));
+    if (/\/dependencies\/blocked_by$/.test(args[1])) return JSON.stringify(t.blockers[n] ?? []);
     return JSON.stringify({ number: n, issue_dependencies_summary: { blocked_by: t.blocked[n] ?? 0 } });
   },
   "issue view": (args, t) => {
@@ -66,8 +67,8 @@ const GH_HANDLERS = {
   },
 };
 
-function fakeGh({ issues = [], blocked = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [] } = {}) {
-  const t = { issues, blocked, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [], edits: [] };
+function fakeGh({ issues = [], blocked = {}, blockers = {}, states = {}, failView = [], failClose = [], failCreate = false, failComment = [], failEdit = [] } = {}) {
+  const t = { issues, blocked, blockers, states, failView, failClose, failCreate, failComment, failEdit, calls: [], closes: [], creates: [], comments: [], edits: [] };
   const gh = async (args) => {
     t.calls.push(args);
     const handle = GH_HANDLERS[args[0] === "issue" ? `${args[0]} ${args[1]}` : args[0]];
