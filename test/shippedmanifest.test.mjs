@@ -35,6 +35,8 @@ const EXPECTED_SHIPPED = [
   "bin/lib/imagebuild.sh", "bin/lib/imagebuildlib/build.sh", "bin/lib/imagebuildlib/smoke.sh", "bin/lib/imagebuildlib/pistate.sh", "bin/lib/imagebuildlib/frontend.sh",
   "bin/lib/pimirror.sh", "bin/lib/pimirrorlib/stamp.sh", "bin/lib/pimirrorlib/pkg.sh", "bin/lib/pimirrorlib/drift.sh", "bin/lib/pimirrorlib/refresh.sh",
   "bin/lib/nodedeps.sh",
+  "bin/lib/platform.sh",
+  "bin/lib/safeinstall.sh",
   "bin/lib/tsname.sh",
   "bin/lib/gitleakspin.sh",
   "bin/lib/afksync.sh",

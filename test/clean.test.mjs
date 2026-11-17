@@ -204,7 +204,7 @@ const SHIPPED_LOCK_FILES = [
   "bin/lib/herdrrelease.sh",
   "bin/lib/imagebuild.sh",
   "bin/lib/pimirror.sh",
-  "bin/lib/nodedeps.sh",
+  "bin/lib/nodedeps.sh", "bin/lib/platform.sh", "bin/lib/safeinstall.sh",
   "bin/lib/afksync.sh",
 ];
 

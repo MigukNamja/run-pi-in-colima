@@ -30,6 +30,7 @@ frontend_bake_stage() {
   cat <<'AFK_FRONTEND_BAKE'
 COPY vito/front-end/package.json vito/front-end/package-lock.json /tmp/fe-bake/
 RUN set -e; \
+    [ "$(uname -s)" = Linux ] || { echo "front-end bake must run on Linux, not $(uname -s)" >&2; exit 1; }; \
     cd /tmp/fe-bake; \
     FE_LOCK_SHA="$(sha256sum package-lock.json | awk '{print $1}')"; \
     npm_config_cache=/tmp/npm-cache-fe npm ci --no-audit --no-fund --loglevel=error; \

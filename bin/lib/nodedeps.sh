@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-
+source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
 ND_FETCH_BUDGET_DS="${ND_FETCH_BUDGET_DS:-2400}"
 
 nd_die() {
@@ -8,12 +8,12 @@ nd_die() {
 }
 
 nd_ok() {
-  [[ -f "$1/bin/esbuild" ]]
+  [[ -f "$1/bin/esbuild" ]] && si_binary_ok "$1/bin/esbuild" "$2"
 }
 
 nd_have() {
   local nm="$1" plat="$2" want="${3:-}" pj v
-  nd_ok "$nm/@esbuild/$plat" || return 1
+  nd_ok "$nm/@esbuild/$plat" "$plat" || return 1
   [[ "$want" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 0
   pj="$nm/@esbuild/$plat/package.json"
   [[ -f "$pj" ]] || return 1
@@ -106,7 +106,7 @@ nd_abspath() {
 nd_resolved() {
   local cache
   cache="$(nd_cache_bin "$3" "$2")"
-  [[ -x "$cache" ]] && { nd_abspath "$cache"; return 0; }
+  [[ -x "$cache" ]] && si_binary_ok "$cache" "$2" && { nd_abspath "$cache"; return 0; }
   if nd_have "$1" "$2" "$3"; then
     nd_abspath "$1/@esbuild/$2/bin/esbuild"
     return 0
@@ -146,9 +146,9 @@ nd_fetch_unpack() {
   Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
   fi
   rm -f "$tgz"
-  if [[ ! -f "$stage/package/bin/esbuild" ]]; then
+  if ! si_binary_ok "$stage/package/bin/esbuild" "$plat"; then
     rm -rf "$stage"
-    nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball carries no bin/esbuild binary — nothing was cached.
+    nd_die "${ctx}: the @esbuild/${plat}@${ver} tarball carries no ${plat} bin/esbuild binary — nothing was cached.
   Re-run ${ctx} to retry; nothing was removed: node_modules and the cache are intact."
   fi
   printf '%s' "$stage"
@@ -231,7 +231,7 @@ nd_ensure() {
 
 nd_require_host_platform() {
   local nm="$1" host="$2" ctx="${3:-launch}" cp bin=""
-  [[ -d "$nm/esbuild" ]] || return 0
+  unset ESBUILD_BINARY_PATH; [[ -d "$nm/esbuild" ]] || return 0
   if ! bin="$(nd_ensure "$nm" "$host" "$ctx")"; then
     exit 1
   fi

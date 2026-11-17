@@ -133,7 +133,7 @@ export function defaultSuiteGate(env = process.env) {
   return {
     gitVersion: null,
     bashVersion: null,
-    installArgv: ["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
+    installArgv: ["bash", [resolve(import.meta.dirname, "..", "bin", "lib", "safeinstall.sh"), resolve(import.meta.dirname, "..", "..", "bin", "lib", "safeinstall.sh")].find(existsSync) ?? "bin/lib/safeinstall.sh", "host", "ci", "--no-audit", "--no-fund", "--loglevel=error"],
     testArgv: ["npm", "run", "verify", "--", "--all", "--strict"],
     captureArgv: ["node", ".github/scripts/suite-guard.mjs", ...COVERAGE_CAPTURE_GLOBS],
     convertArgv: ["node", "test/lib/v8tolcov.mjs", "--v8", "coverage/v8", "--out", "coverage", "--min-files", "40", "--strict"],
@@ -1364,7 +1364,7 @@ export const LANDING_GATES = [
     option: "suiteGate",
     phase: "publish",
     judges: "the whole tree of the publishable head — the staging branch's tip when the boundary can fast-forward, the staging branch rebased onto the host branch's tip (the throwaway rebase worktree; the rebase path of ADR-0014 §1) when main has moved and the rebase is clean, the staging branch merged into the host branch (the throwaway probe commit + temp worktree) when the reconcile lands it — against the landing battery, strictly (ADR-0014's gate ③ on the non-ff path; mandatory before every landing since #541)",
-    executor: "npm ci --no-audit --no-fund --loglevel=error, then CI=true npm run verify -- --all --strict, cwd = the throwaway worktree",
+    executor: "bin/lib/safeinstall.sh host ci --no-audit --no-fund --loglevel=error, then CI=true npm run verify -- --all --strict, cwd = the throwaway worktree",
     boundSecs: 600,
     refusalKind: "suite",
     defaults: (env) => defaultSuiteGate(env),

@@ -2,6 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { fakeBinary } from "./lib/fakebinary.mjs";
 import {
   chmodSync,
   existsSync,
@@ -35,16 +36,15 @@ const HOST = "darwin-arm64";
 const CONTAINER = "linux-arm64";
 const VER = "0.28.2";
 const TMP = realpathSync(tmpdir());
-
 const REGISTRY_TGZ = (plat, version = VER) => `https://registry.npmjs.org/@esbuild/${plat}/-/${plat}-${version}.tgz`;
 
-function buildTgz(dir, version = VER) {
-  const stage = join(dir, "pkgstage");
+function buildTgz(dir, version = VER, plat = CONTAINER) {
+  const stage = join(dir, `pkgstage-${plat}`);
   mkdirSync(join(stage, "package", "bin"), { recursive: true });
-  writeFileSync(join(stage, "package", "bin", "esbuild"), "#!/bin/sh\nexit 0\n");
+  writeFileSync(join(stage, "package", "bin", "esbuild"), fakeBinary(plat));
   writeFileSync(join(stage, "package", "package.json"), JSON.stringify({ name: "@esbuild/fake", version }));
   chmodSync(join(stage, "package", "bin", "esbuild"), 0o755);
-  const out = join(dir, "fixture.tgz");
+  const out = join(dir, `${plat}.tgz`);
   const r = spawnSync("bash", ["-c", `tar -czf "$1" -C "$2" package`, "tgz", out, stage], { encoding: "utf8" });
   assert.equal(r.status, 0, `fixture tarball build failed: ${r.stderr}`);
   const integrity = "sha512-" + createHash("sha512").update(readFileSync(out)).digest("base64");
@@ -52,8 +52,8 @@ function buildTgz(dir, version = VER) {
 }
 
 const FIXTURE_TGZ = ((dir) => {
-  const fx = buildTgz(dir);
-  return { ...fx, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  const integrities = { [HOST]: buildTgz(dir, VER, HOST).integrity, [CONTAINER]: buildTgz(dir, VER, CONTAINER).integrity };
+  return { tgz: dir, integrity: "fixture", integrities, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 })(mkdtempSync(join(TMP, "nodedeps-tgz-")));
 
 function tree(platforms, { withEsbuild = true, integrity = "sha512-fixture" } = {}) {
@@ -68,8 +68,8 @@ function tree(platforms, { withEsbuild = true, integrity = "sha512-fixture" } = 
     join(dir, "package-lock.json"),
     JSON.stringify({
       packages: {
-        [`node_modules/@esbuild/${HOST}`]: { version: VER, resolved: REGISTRY_TGZ(HOST), integrity },
-        [`node_modules/@esbuild/${CONTAINER}`]: { version: VER, resolved: REGISTRY_TGZ(CONTAINER), integrity },
+        [`node_modules/@esbuild/${HOST}`]: { version: VER, resolved: REGISTRY_TGZ(HOST), integrity: integrity === "fixture" ? FIXTURE_TGZ.integrities[HOST] : integrity },
+        [`node_modules/@esbuild/${CONTAINER}`]: { version: VER, resolved: REGISTRY_TGZ(CONTAINER), integrity: integrity === "fixture" ? FIXTURE_TGZ.integrities[CONTAINER] : integrity },
       },
     }),
   );
@@ -79,7 +79,7 @@ function tree(platforms, { withEsbuild = true, integrity = "sha512-fixture" } = 
 
 function withBinary(nm, plat, version = VER) {
   mkdirSync(join(nm, "@esbuild", plat, "bin"), { recursive: true });
-  writeFileSync(join(nm, "@esbuild", plat, "bin", "esbuild"), "#!/bin/sh\nexit 0\n");
+  writeFileSync(join(nm, "@esbuild", plat, "bin", "esbuild"), fakeBinary(plat));
   writeFileSync(join(nm, "@esbuild", plat, "package.json"), JSON.stringify({ name: `@esbuild/${plat}`, version }));
 }
 
@@ -101,7 +101,7 @@ function sandbox({ platforms, withEsbuild = true, dockerArch = "aarch64", curlBo
         'prev=""',
         'for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done',
         '[ -n "$out" ] || exit 1',
-        'cp "$CURL_TGZ" "$out"',
+        'if [ -d "$CURL_TGZ" ]; then case "$*" in *linux-*) f="$CURL_TGZ/linux-arm64.tgz";; *) f="$CURL_TGZ/darwin-arm64.tgz";; esac; else f="$CURL_TGZ"; fi; cp "$f" "$out"',
         "exit 0",
       ].join("\n"),
   );
@@ -181,7 +181,7 @@ test("the host package was pruned by a container-side npm ci: the cache resolves
   s.curlTgz = FIXTURE_TGZ.tgz;
   try {
     mkdirSync(join(cacheRoot(s), VER, HOST, "bin"), { recursive: true });
-    writeFileSync(cacheBin(s, HOST), "#!/bin/sh\nexit 0\n");
+    writeFileSync(cacheBin(s, HOST), fakeBinary(HOST));
     chmodSync(cacheBin(s, HOST), 0o755);
     const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh; printf \'%s\' "$ESBUILD_BINARY_PATH"');
     assert.equal(r.status, 0, r.stderr);
@@ -199,7 +199,7 @@ test("a stale platform package is not trusted — the binary and its version mov
   try {
     withBinary(s.nm, HOST, "0.27.0");
     mkdirSync(join(cacheRoot(s), VER, HOST, "bin"), { recursive: true });
-    writeFileSync(cacheBin(s, HOST), "#!/bin/sh\nexit 0\n");
+    writeFileSync(cacheBin(s, HOST), fakeBinary(HOST));
     chmodSync(cacheBin(s, HOST), 0o755);
     const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh; printf \'%s\' "$ESBUILD_BINARY_PATH"');
     assert.equal(r.status, 0, r.stderr);
@@ -217,7 +217,7 @@ test("a cache entry for the wrong version is never picked — the fetch is keyed
   try {
     const oldVer = "0.27.0";
     mkdirSync(join(cacheRoot(s), oldVer, HOST, "bin"), { recursive: true });
-    writeFileSync(join(cacheRoot(s), oldVer, HOST, "bin", "esbuild"), "#!/bin/sh\nexit 0\n");
+    writeFileSync(join(cacheRoot(s), oldVer, HOST, "bin", "esbuild"), fakeBinary(HOST));
     chmodSync(join(cacheRoot(s), oldVer, HOST, "bin", "esbuild"), 0o755);
     const r = run(s, 'nd_require_host_platform "$1" "$2" bin/tui.sh');
     assert.equal(r.status, 0, r.stderr);
@@ -355,7 +355,7 @@ test("two concurrent repairs converge: both exit 0, one complete cache artifact,
       'prev=""',
       'for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done',
       '[ -n "$out" ] || exit 1',
-      'cp "$CURL_TGZ" "$out"',
+      'if [ -d "$CURL_TGZ" ]; then case "$*" in *linux-*) f="$CURL_TGZ/linux-arm64.tgz";; *) f="$CURL_TGZ/darwin-arm64.tgz";; esac; else f="$CURL_TGZ"; fi; cp "$f" "$out"',
       "exit 0",
     ].join("\n"),
   });

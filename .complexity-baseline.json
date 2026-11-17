@@ -52,7 +52,7 @@
       "modelref": 1,
       "modelsfile": 7,
       "net": 1,
-      "nodedeps": 0,
+      "nodedeps": 1,
       "parsewire": 1,
       "payload": 0,
       "pimirror": 4,
@@ -61,6 +61,7 @@
       "pistate": 1,
       "pkg": 0,
       "pkparse": 3,
+      "platform": 0,
       "preflight": 0,
       "probe": 0,
       "proc": 0,
@@ -81,6 +82,7 @@
       "repowise": 0,
       "repowisepin": 0,
       "resolve": 2,
+      "safeinstall": 2,
       "seamcontract": 0,
       "secretgate": 0,
       "sentences": 0,
@@ -286,6 +288,9 @@
       "pkparse": {
         "loc_per_fn": 16
       },
+      "platform": {
+        "loc_per_fn": 9
+      },
       "preflight": {
         "loc_per_fn": 13
       },
@@ -345,6 +350,9 @@
       },
       "resolve": {
         "loc_per_fn": 25
+      },
+      "safeinstall": {
+        "loc_per_fn": 22
       },
       "seamcontract": {
         "loc_per_fn": 3
@@ -1039,6 +1047,10 @@
         "fail"
       ],
       [
+        "nodedeps",
+        "platform"
+      ],
+      [
         "parsewire",
         "providerdoc"
       ],
@@ -1261,6 +1273,14 @@
       [
         "resolve",
         "launchd"
+      ],
+      [
+        "safeinstall",
+        "nodedeps"
+      ],
+      [
+        "safeinstall",
+        "platform"
       ],
       [
         "servers",

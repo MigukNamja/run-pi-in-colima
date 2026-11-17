@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readAllFiles } from "./lib/readall.mjs";
+import { fakeBinary } from "./lib/fakebinary.mjs";
 
 /**
  * Seam: ticket #316 — offline backward-compatibility contract. The checked-in
@@ -70,7 +71,7 @@ const NPM_EXTENSIONS = [
 
 const TOOLS = [
   "awk", "basename", "bash", "cat", "chmod", "cmp", "comm", "cp", "cut", "date", "diff", "dirname", "du", "env",
-  "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node",
+  "expr", "false", "find", "git", "grep", "head", "id", "jq", "ln", "ls", "mkdir", "mktemp", "mv", "node", "od",
   "paste", "printf", "readlink", "rm", "rmdir", "sed", "sh", "sha256sum", "shasum", "sleep", "sort", "stat",
   "tail", "tee", "test", "touch", "tr", "true", "uname", "uniq", "wc", "xargs",
 ];
@@ -127,7 +128,7 @@ function linkNodeModules(dst) {
 function stubPlatformPackage(dir, plat, version) {
   mkdirSync(join(dir, "bin"), { recursive: true });
   writeFileSync(join(dir, "package.json"), `${JSON.stringify({ name: `@esbuild/${plat}`, version }, null, 2)}\n`);
-  writeFileSync(join(dir, "bin", "esbuild"), "#!/bin/sh\nexit 1\n");
+  writeFileSync(join(dir, "bin", "esbuild"), fakeBinary(plat));
   chmodSync(join(dir, "bin", "esbuild"), 0o755);
 }
 
@@ -296,7 +297,7 @@ test("a stubbed platform package with the lock's version satisfies the installer
     const nm = join(work, "node_modules");
     mkdirSync(join(nm, "@esbuild"), { recursive: true });
     symlinkSync(join(ROOT, "node_modules", "esbuild"), join(nm, "esbuild"));
-    const plat = "linux-ppc64";
+    const plat = containerPlatform().plat === "linux-x64" ? "linux-arm64" : "linux-x64";
     const versions = JSON.parse(readFileSync(join(ROOT, "node_modules", "esbuild", "package.json"), "utf8")).optionalDependencies;
     for (const p of [plat, containerPlatform().plat]) stubPlatformPackage(join(nm, "@esbuild", p), p, versions[`@esbuild/${p}`]);
     const pathDir = join(work, "path");

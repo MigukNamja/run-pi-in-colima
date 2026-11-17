@@ -11,7 +11,7 @@ if [[ -d node_modules/@ai-hero/sandcastle && -d node_modules/tsx && -d node_modu
   info "devDependencies already present (@ai-hero/sandcastle ${SC_VER})"
 else
   info "installing devDependencies: @ai-hero/sandcastle tsx zod …"
-  npm install --save-dev @ai-hero/sandcastle tsx zod
+  bash "$SCRIPT_DIR/lib/safeinstall.sh" host install --save-dev @ai-hero/sandcastle tsx zod
 fi
 nd_require_host_platform node_modules "$(node -p 'process.platform + "-" + process.arch' 2>/dev/null || echo unknown)" bin/init-repo.sh
 }

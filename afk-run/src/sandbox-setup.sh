@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 status=/home/agent/outbox/setup-status.txt
 start=$(date +%s)
-if timeout 240 npm ci --no-audit --no-fund --loglevel=error --fetch-retries=3 >/tmp/afk-setup-npm.log 2>&1; then
+if timeout 240 bash bin/lib/safeinstall.sh linux ci --no-audit --no-fund --loglevel=error --fetch-retries=3 >/tmp/afk-setup-npm.log 2>&1; then
   end=$(date +%s)
   line="ok in $((end - start))s"
 else

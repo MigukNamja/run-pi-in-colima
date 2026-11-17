@@ -81,6 +81,7 @@ if [ -n "${TAILSCALE_AUTHKEY:-}" ] && command -v tailscaled >/dev/null 2>&1; the
   ) || true
 fi
 
+unset ESBUILD_BINARY_PATH
 ESBUILD_ARCH="$(uname -m 2>/dev/null)" || ESBUILD_ARCH=""
 case "$ESBUILD_ARCH" in
   aarch64|arm64) ESBUILD_ARCH=arm64 ;;
@@ -98,7 +99,7 @@ esac
 if [ -n "$ESBUILD_VER" ]; then
   ESBUILD_BIN="__SEAM_WORKSPACE__/.sandcastle/esbuild-cache/$ESBUILD_VER/linux-$ESBUILD_ARCH/bin/esbuild"
   [ -x "$ESBUILD_BIN" ] || ESBUILD_BIN="__SEAM_WORKSPACE__/node_modules/@esbuild/linux-$ESBUILD_ARCH/bin/esbuild"
-  if [ -x "$ESBUILD_BIN" ]; then
+  if [ "$(uname -s 2>/dev/null)" = Linux ] && [ -x "$ESBUILD_BIN" ] && [ "$(od -An -v -tx1 -N4 "$ESBUILD_BIN" 2>/dev/null | tr -d ' \n')" = 7f454c46 ]; then
     export ESBUILD_BINARY_PATH="$ESBUILD_BIN"
   fi
 fi

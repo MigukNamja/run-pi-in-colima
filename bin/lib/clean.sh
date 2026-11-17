@@ -102,7 +102,7 @@ clean_install_devdeps() {
   done
   [[ -n "$REMOVED_DEPS" ]] || return 0
   info "removing devDependencies:$REMOVED_DEPS (npm install syncs package-lock.json and prunes node_modules)…"
-  npm install --no-fund --no-audit || { CLEAN_FAILED=1; warn "npm install failed — run it manually to sync package-lock.json and prune node_modules."; }
+  bash "$SCRIPT_DIR/lib/safeinstall.sh" host install --no-fund --no-audit || { CLEAN_FAILED=1; warn "npm install failed — run it manually to sync package-lock.json and prune node_modules."; }
 }
 
 clean_remove_devdeps() {
