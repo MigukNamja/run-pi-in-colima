@@ -1,3 +1,5 @@
+import sys
+
 from prefixscanlib.baseline import main_entries
 from prefixscanlib.walk import entry_key
 
@@ -12,7 +14,9 @@ def judge(root, items, entries, baseline_path):
     for stale in sorted(held - keys):
         problems.append(f"stale baseline entry: {stale} no longer violates — remove it in this commit")
     before = main_entries(root, baseline_path)
-    if before is not None:
+    if before is None:
+        print("note: the added-entry check was skipped — no baseline on main to compare against", file=sys.stderr)
+    else:
         for added in sorted(held - set(before)):
             problems.append(f"added baseline entry: {added} is not in the baseline on main — the ratchet only shrinks")
     return problems

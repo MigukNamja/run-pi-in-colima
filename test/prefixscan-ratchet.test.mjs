@@ -55,3 +55,9 @@ test("output is sorted and byte-identical across runs, --json has the stable sha
   assert.match(plain.stdout, /^would move 5 files with prefix q to directory q \(in afk-run\/src\)/m);
   assert.equal(plain.stdout, scan(root, "--check").stdout);
 });
+
+test("without a baseline on main the added-entry check says it was skipped", () => {
+  const root = tree(files("src", "a", 5));
+  base(root, ["src/a"]);
+  assert.match(check(root).stderr, /added-entry check was skipped/);
+});
