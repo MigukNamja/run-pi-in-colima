@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { RUN_PATH, scanText, scanTree } from "../harness/lib/rundownloads.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -36,6 +38,7 @@ test("#841 the scanner flags a reintroduced downloader of every kind", () => {
   const bad = [
     'npx --yes tsx .sandcastle/main.mts',
     'npx tsx x.mts',
+    'npx --no tsx x.mts',
     '  npm ci --no-audit',
     'curl -fsSL https://example.com/x | sh',
     'wget https://example.com/x',
@@ -51,10 +54,36 @@ test("#841 the scanner flags a reintroduced downloader of every kind", () => {
 
 test("#841 the scanner passes the local-only forms and message text", () => {
   const good = [
-    'npx --no tsx .sandcastle/main.mts',
+    'npx --offline --no tsx .sandcastle/main.mts',
     'printf "%s\\n" "run npm ci by hand"',
     'die "curl is missing"',
     'docker run --pull=never img',
   ];
   for (const line of good) assert.deepEqual(scanText(line), [], `must pass: ${line}`);
+});
+
+test("#841 the allowlist never grows against the base branch — a bumped count or a new entry fails even when the tree matches it", () => {
+  const show = spawnSync("git", ["show", "origin/main:.github/scripts/run-download-allowlist.json"], { cwd: ROOT, encoding: "utf8" });
+  if (show.status !== 0) return;
+  const base = new Map(JSON.parse(show.stdout).entries.map((e) => [`${e.file}\0${e.label}`, e.count]));
+  const grown = ALLOW.entries
+    .filter((e) => e.count > (base.get(`${e.file}\0${e.label}`) ?? 0))
+    .map((e) => `${e.file} ${e.label}: ${e.count} against a base of ${base.get(`${e.file}\0${e.label}`) ?? 0}`);
+  assert.deepEqual(grown, []);
+});
+
+test("#841 npx --offline --no with tsx absent exits non-zero and never reaches a registry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "npxno-"));
+  try {
+    writeFileSync(join(dir, "package.json"), '{"name":"x","version":"1.0.0"}');
+    const r = spawnSync("npx", ["--offline", "--no", "tsx", "nofile.mts"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, npm_config_registry: "http://127.0.0.1:9", npm_config_fetch_retries: "0", npm_config_cache: join(dir, "cache"), PATH: process.env.PATH.split(":").filter((p) => !/node_modules\/\.bin/.test(p)).join(":") },
+    });
+    assert.notEqual(r.status, 0, "a missing tsx must refuse");
+    assert.doesNotMatch(`${r.stdout}${r.stderr}`, /ECONNREFUSED|ETIMEDOUT/, "the refusal is local, not a failed registry fetch");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

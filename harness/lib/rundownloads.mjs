@@ -17,7 +17,7 @@ export const RUN_PATH = [
 const START = String.raw`(?:^|[;&|(]|\$\(|\b(?:then|do|else|exec|command|run|si_curl\s+\w+\s+"[^"]*")\s)\s*`;
 
 export const DOWNLOADERS = [
-  { label: "npx-fetch", re: new RegExp(START + String.raw`npx\b(?!\s+--no\b)`) },
+  { label: "npx-fetch", re: new RegExp(START + String.raw`npx\b(?!\s+--offline\b)`) },
   { label: "npm", re: new RegExp(START + String.raw`npm\b`) },
   { label: "curl", re: new RegExp(START + String.raw`curl\b`) },
   { label: "si_curl", re: /\bsi_curl\s+(?:host|linux)\b/ },
