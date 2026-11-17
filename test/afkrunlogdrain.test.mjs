@@ -5,20 +5,6 @@ import { join } from "node:path";
 import { FULL_SCRIPT, MODULE, makeSandbox, orphanFollowers, run, tagOf } from "./lib/afkrunlogfixture.mjs";
 import { laggedTailStub, paddedWcStub } from "./lib/afkrunlogstubs.mjs";
 
-/**
- * Seam: #403 — the follower's teardown must drain it to EOF before stopping
- * it. This pin lags the follower through a portable `tail` shim on PATH (a
- * lagged one-shot emulation for the -F invocation, a plain sleep before exec
- * for the follower's own one-shot window reads — no GNU-only flags), so the
- * child's LAST-act marker (written and immediately followed by exit, no read
- * window) can only reach the log through teardown-time draining. The lag
- * stays inside the drain bound: AFKRUNLOG_DRAIN_TRIES is widened via env
- * (30 × 0.1s) and the lag (0.3s) is an order below it — this pin covers the
- * DRAIN path only; the fallback-kill path (lag > tries × tick) is exempt
- * from its silence assertions. On bash-3.2 macOS the shim and every
- * construct it and the follower use are POSIX (sh, tail -c +N, head -c,
- * wc -c, sleep).
- */
 test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: the child's last-act banner lands exactly once on both sinks, no Terminated notice, prompt teardown (drain path; the fallback-kill path is exempt from the silence assertions)", () => {
   const dir = makeSandbox();
   try {
@@ -54,16 +40,6 @@ test("#403 afk_run_logged drains a lagged follower to EOF before stopping it: th
   }
 });
 
-/**
- * Seam: the follower decides whether to read the run log by comparing
- * `wc -c`'s output against the previous integer, and it rejects the value
- * outright when it is not all digits. BSD wc right-aligns the count in a
- * fixed-width field, so on macOS every legitimate size arrived as
- * "    1543", matched the garbage guard, and reset the offset — the follower
- * then never read a byte and no live banner could reach the human log. This
- * pin runs the same pipeline with that padding on PATH, so the class stays
- * guarded on Linux, where GNU wc never exposes it.
- */
 test("#186 the follower reads a run log whose size wc pads with leading blanks (BSD wc): padding must not read as garbage", () => {
   const dir = makeSandbox();
   try {
@@ -106,15 +82,6 @@ test("#528 afkrunlog_stop_tail kills a live follower pid and drains a second tim
   }
 });
 
-/**
- * Seam: #320 — macOS bash 3.2 prints a multi-line "Terminated: 15" job-death
- * notice for a signal-killed background job, emitted by the parent shell past
- * every tee/awk filter chain, so the #263 four-signal console contract breaks.
- * The watcher traps TERM to a clean exit 0 and the teardown kill only fires
- * while kill -0 still accepts the PID; on bash 5.x these tests are the
- * silence + rc-passthrough regression guard, on bash 3.2 the source pins are
- * the differential guard (no bash 3.2 in CI).
- */
 test("#320 the watcher traps TERM to a clean exit and the teardown kill is kill -0-guarded", () => {
   const src = readFileSync(MODULE, "utf8");
   const watcherAt = src.indexOf("afkrunlog_follower_launch() {\n  trap 'exit 0' TERM\n");
