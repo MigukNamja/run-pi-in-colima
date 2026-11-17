@@ -14,7 +14,7 @@ function usage() {
   return `usage: node diffcov.mjs --root <repo> --base <ref> [--head <treeish|worktree>] --lcov <js-lcov.info> [--json <out>]\n       node diffcov.mjs --scope-check --root <repo> --base <ref> [--head <treeish|worktree>] [--json <out>]`;
 }
 
-function earlyRefusal({ judged, shellFiles, basis, lcovPath }) {
+function earlyRefusal({ shellFiles, basis, lcovPath }) {
   if (shellFiles.length > 0) return untraceableVerdict(shellFiles);
   if (!basis.readable) return noCaptureVerdict(lcovPath);
   return null;
@@ -36,7 +36,7 @@ export function scoreDiffCoverage({ root, base, head = null, lcovPath }) {
   const basis = readLcovBasis(lcovPath);
   const { judged, shellFiles, exemptShell, skipped } = judgeDiff({ root, base, head });
   if (judged.size === 0 && shellFiles.length === 0) return emptyDiffVerdict(skipped, basis.readable, lcovPath, exemptShell);
-  const refusal = earlyRefusal({ judged, shellFiles, basis, lcovPath }) ?? foreignRefusal({ root, head, basis, judged });
+  const refusal = earlyRefusal({ shellFiles, basis, lcovPath }) ?? foreignRefusal({ root, head, basis, judged });
   if (refusal) return refusal;
   const scored = candidateAndUncovered({ root, head, judged, da: basis.da, skipped });
   return scoredVerdict({ scored, judged, skipped, lcovPath, exemptShell });
@@ -99,10 +99,6 @@ export function runCli(argv) {
   if (jsonPath) writeVerdictFile(jsonPath, verdict);
   console.log(JSON.stringify(verdict, null, 2));
   process.exit(reportVerdict(verdict, scopeOnly));
-}
-
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runCli(process.argv.slice(2));
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
