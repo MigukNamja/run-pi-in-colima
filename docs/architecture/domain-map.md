@@ -71,7 +71,7 @@ The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mt
 
 #### Index
 
-ADRs 0002, 0003, 0014, 0022, 0023, 0027. Tests: `test/afkslicebuild.test.mjs`, `test/afkslicedockerfile.test.mjs`, `test/afkslicelabel.test.mjs`, `test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `afk-run/test/afkqueue.test.mjs`, `afk-run/test/afksyncrunner.test.mjs`, `afk-run/test/afklock.test.mjs`, `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
+ADRs 0002, 0003, 0014, 0022, 0023, 0027. Tests: `test/afkslicebuild.test.mjs`, `test/afkslicedockerfile.test.mjs`, `test/afkslicelabel.test.mjs`, `test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `afk-run/test/afkqueue.test.mjs`, `afk-run/test/afksyncrunner.test.mjs`, `afk-run/test/afklock.test.mjs`, `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`, `test/e2esmoke-ambient.test.mjs`, `test/e2esmoke-controlflow.test.mjs`, `test/e2esmoke-dockerabsent.test.mjs`, `test/e2esmoke-probes.test.mjs`, `test/e2esmoke-reprovision.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
 
 ### 3. Sandboxes → model proxy
 

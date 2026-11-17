@@ -1,5 +1,3 @@
-// actionlint's expression lint (no binary in the suite — the same policy as
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
