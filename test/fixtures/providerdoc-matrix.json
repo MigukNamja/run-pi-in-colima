@@ -6,17 +6,17 @@
  },
  "agreement/malformed": {
   "stdout": "",
-  "stderr": "envcheck: cannot parse <D>/malformed.json as JSON\nERROR: cannot read <D>/malformed.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/malformed.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "stderr": "envcheck: cannot parse <D>/malformed.json as JSON\nERROR: cannot read <D>/malformed.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n<R>/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/malformed.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
   "status": 1
  },
  "agreement/noProviders": {
   "stdout": "",
-  "stderr": "envcheck: no providers object in <D>/noProviders.json\nERROR: cannot read <D>/noProviders.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/noProviders.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "stderr": "envcheck: no providers object in <D>/noProviders.json\nERROR: cannot read <D>/noProviders.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n<R>/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/noProviders.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
   "status": 1
  },
  "agreement/providersArray": {
   "stdout": "",
-  "stderr": "envcheck: no providers object in <D>/providersArray.json\nERROR: cannot read <D>/providersArray.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/providersArray.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "stderr": "envcheck: no providers object in <D>/providersArray.json\nERROR: cannot read <D>/providersArray.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n<R>/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/providersArray.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
   "status": 1
  },
  "agreement/missingCredential": {
@@ -26,7 +26,7 @@
  },
  "agreement/nullDoc": {
   "stdout": "",
-  "stderr": "envcheck: no providers object in <D>/nullDoc.json\nERROR: cannot read <D>/nullDoc.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n/home/agent/workspace/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/nullDoc.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
+  "stderr": "envcheck: no providers object in <D>/nullDoc.json\nERROR: cannot read <D>/nullDoc.json as a providers file — run bin/init-repo.sh to re-provision, then re-run.\n<R>/bin/lib/envchecklib/agreement.sh: line N: : No such file or directory\nERROR: <D>/nullDoc.json declares key refs [] but this launcher was built for [ALPHA_API_KEY] — re-run bin/init-repo.sh (models.json, the guards and both launchers must agree).\n",
   "status": 1
  },
  "agreementWire/valid": {

@@ -41,7 +41,8 @@ export function runMatrix() {
     const F = join(d, fn + ".json"); writeFileSync(F, text);
     const script = `source "$ROOT/bin/lib/providerkeys.sh"; ${body}`;
     const r = spawnSync("bash", ["-c", script], { env: { ...process.env, ROOT: root, F, D: d, HOME: d, XDG_CONFIG_HOME: d }, encoding: "utf8" });
-    out[cn + "/" + fn] = { stdout: r.stdout.replaceAll(d, "<D>").replace(/line \d+:/g, "line N:"), stderr: r.stderr.replaceAll(d, "<D>").replace(/line \d+:/g, "line N:"), status: r.status };
+    const norm = (t) => t.replaceAll(d, "<D>").replaceAll(root, "<R>").replace(/line \d+:/g, "line N:");
+    out[cn + "/" + fn] = { stdout: norm(r.stdout), stderr: norm(r.stderr), status: r.status };
   }
   return out;
 }
