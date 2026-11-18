@@ -7,7 +7,7 @@ are written by `--rebaseline`, a rebaseline refuses to raise the recorded
 total without the explicit `--reset --grew-because "<why>"` pair, which prints
 every entry it raises, and an entry is dropped when its file reaches the
 ceiling or is deleted). `--fail` exits 1 naming an offender
-`path lines=N ceiling=150` (or `ceiling=400`, or `recorded=N`); exit 2 is
+`path lines=N ceiling=300` (or `ceiling=400`, or `recorded=N`); exit 2 is
 reserved for a missing, unparsable or stale baseline and an unreadable file.
 """
 

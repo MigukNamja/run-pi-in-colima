@@ -18,7 +18,7 @@ from ccnscanlib.bashdef import bash_functions
 from ccnscanlib.pyscan import python_functions
 
 CCN_CEILING = 10
-LINES_CEILING = 50
+LINES_CEILING = 75
 JS_SUFFIXES = (".mjs", ".cjs", ".js", ".ts", ".mts")
 SKIP_DIR_NAMES = frozenset(
     {

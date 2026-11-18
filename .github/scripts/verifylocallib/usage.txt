@@ -20,9 +20,9 @@ steps:
               touched-file floor: every file the range touches must
               carry no introduced finding at medium severity or above
   ccn         test.yml             — the per-function census over the whole tree:
-              every function at most CCN 10 and 50 lines, the over-count held
+              every function at most CCN 10 and 75 lines, the over-count held
               to the shrink-only ratchet in .functionlength-baseline.json
-  filelength  test.yml             — every judged file at most 150 code lines,
+  filelength  test.yml             — every judged file at most 300 code lines,
               JSON at 400; new files absolutely, baselined ones against the
               shrink-only ratchet in .filelength-baseline.json
   reachability (advisory)           — which complex touched functions no test

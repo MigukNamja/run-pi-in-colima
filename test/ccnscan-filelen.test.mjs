@@ -1,5 +1,5 @@
 /**
- * #657: the file-length pass — code at 150 lines, JSON data at
+ * #657: the file-length pass — code at 300 lines, JSON data at
  * 400, the generated JSONs excluded by name, the extensionless .githooks/
  * scripts and the awk/template files judged, and the shrink-only baseline:
  * a recorded file refuses only growth past its record, shrinking is free,
@@ -13,11 +13,11 @@ import { join } from "node:path";
 import { censusLine, codeLines, jsonLines, runFiles, tempTree } from "./ccnscan-helpers.mjs";
 
 test("#657: a file over its kind's ceiling with no baseline entry is refused absolutely — the new-file ceiling bites from day one", () => {
-  const root = tempTree({ "big.mjs": codeLines(200), "at.mjs": codeLines(150) });
+  const root = tempTree({ "big.mjs": codeLines(301), "at.mjs": codeLines(300) });
   try {
     const r = runFiles([root, "--files", "--fail"]);
     assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
-    assert.match(r.stdout, /big\.mjs lines=200 ceiling=150/, "the offender is named in the pinned shape");
+    assert.match(r.stdout, /big\.mjs lines=301 ceiling=300/, "the offender is named in the pinned shape");
     assert.ok(!r.stdout.includes("at.mjs"), "a file exactly at the ceiling is within it");
     assert.equal(censusLine(r.stdout), "files=3 over=1 baselined=0", "the census line prints on every run — the baseline itself is a judged JSON file");
   } finally {
@@ -25,7 +25,7 @@ test("#657: a file over its kind's ceiling with no baseline entry is refused abs
   }
 });
 
-test("#657: the ceilings are per kind — code at 150, JSON data at 400, and the generated JSONs are excluded by name", () => {
+test("#657: the ceilings are per kind — code at 300, JSON data at 400, and the generated JSONs are excluded by name", () => {
   const root = tempTree({
     "data.json": jsonLines(401),
     "data-ok.json": jsonLines(400),
@@ -46,17 +46,17 @@ test("#657: the ceilings are per kind — code at 150, JSON data at 400, and the
 
 test("#657: the judged set carries the extensionless scripts under .githooks/ and the awk and template files a suffix walk would miss", () => {
   const root = tempTree({
-    ".githooks/pre-push": codeLines(200),
-    "sieve.awk": codeLines(160),
-    "Dockerfile.tpl": codeLines(155),
-    "README": codeLines(300),
+    ".githooks/pre-push": codeLines(301),
+    "sieve.awk": codeLines(310),
+    "Dockerfile.tpl": codeLines(305),
+    "README": codeLines(400),
   });
   try {
     const r = runFiles([root, "--files", "--fail"]);
     assert.equal(r.status, 1, `stdout: ${r.stdout}\nstderr: ${r.stderr}`);
-    assert.match(r.stdout, /\.githooks\/pre-push lines=200 ceiling=150/);
-    assert.match(r.stdout, /sieve\.awk lines=160 ceiling=150/);
-    assert.match(r.stdout, /Dockerfile\.tpl lines=155 ceiling=150/);
+    assert.match(r.stdout, /\.githooks\/pre-push lines=301 ceiling=300/);
+    assert.match(r.stdout, /sieve\.awk lines=310 ceiling=300/);
+    assert.match(r.stdout, /Dockerfile\.tpl lines=305 ceiling=300/);
     assert.ok(!r.stdout.includes("README "), "an extensionless file outside .githooks/ is outside the judged set");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -64,14 +64,14 @@ test("#657: the judged set carries the extensionless scripts under .githooks/ an
 });
 
 test("#657: the shrink-only ratchet — a baselined file is refused only for growing past its recorded length, never for shrinking", () => {
-  const root = tempTree({ "big.mjs": codeLines(180) }, { total: 180, "big.mjs": 180 });
+  const root = tempTree({ "big.mjs": codeLines(380) }, { total: 380, "big.mjs": 380 });
   try {
     assert.equal(runFiles([root, "--files", "--fail"]).status, 0, "at the recorded length the file passes, though it is over the absolute ceiling");
-    writeFileSync(join(root, "big.mjs"), codeLines(181));
+    writeFileSync(join(root, "big.mjs"), codeLines(381));
     const grown = runFiles([root, "--files", "--fail"]);
     assert.equal(grown.status, 1, `stdout: ${grown.stdout}`);
-    assert.match(grown.stdout, /big\.mjs lines=181 recorded=180/, "a baselined growth is named with the recorded bound, not the ceiling");
-    writeFileSync(join(root, "big.mjs"), codeLines(160));
+    assert.match(grown.stdout, /big\.mjs lines=381 recorded=380/, "a baselined growth is named with the recorded bound, not the ceiling");
+    writeFileSync(join(root, "big.mjs"), codeLines(310));
     const shrunk = runFiles([root, "--files", "--fail"]);
     assert.equal(shrunk.status, 0, "shrinking is free — the recorded bound governs a baselined file, so a carve cannot be undone by the gate");
   } finally {

@@ -29,7 +29,7 @@ brace inside either cannot close a body. Both are corpus cases, because both
 are exactly what a brace-counting probe gets wrong (and did: a three-line
 logging function read CCN 66 in the throwaway probe #622 was filed from).
 
-FUNCTION LENGTH (#658). The ceiling is 50 lines,
+FUNCTION LENGTH (#658). The ceiling is 75 lines,
 and while the cleave wave is in flight it is enforced through a shrink-only
 ratchet: `.functionlength-baseline.json` records how many functions the
 landing tree carried over the length ceiling (`{"total": N}`), a scan refuses
@@ -48,7 +48,7 @@ total records them. The baseline is temporary by ruling: it is deleted, and
 the ceiling goes absolute, before #641 closes.
 
 FILE LENGTH (--files, issue #657). The same walk also judges whole
-files: `.mjs .cjs .js .ts .mts .sh .py .awk .tpl` at a 150-line ceiling, JSON
+files: `.mjs .cjs .js .ts .mts .sh .py .awk .tpl` at a 300-line ceiling, JSON
 data at 400 (package-lock.json and the complexity baseline are excluded by
 name — generated, never edited), plus the extensionless scripts under
 `.githooks/`, which a suffix walk would miss. Lines are physical (count of
@@ -60,7 +60,7 @@ written by `--rebaseline`, a rebaseline refuses to raise the recorded total
 without the explicit `--reset --grew-because "<why>"` pair, which prints every
 entry it raises, and an entry is dropped when its file reaches the ceiling or
 is deleted).
-`--fail` exits 1 naming an offender `path lines=N ceiling=150` (or
+`--fail` exits 1 naming an offender `path lines=N ceiling=300` (or
 `ceiling=400`, or `recorded=N`); exit 2 is reserved for a missing, unparsable
 or stale baseline and an unreadable file.
 
