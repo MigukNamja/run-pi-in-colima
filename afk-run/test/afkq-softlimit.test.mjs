@@ -18,14 +18,14 @@ test("#837 the line is absent for zero or unreadable results", () => {
   assert.match(softLimitLine({ unacknowledged: 1, acknowledged: 1 }), /^soft-limit: 2 warnings .*1 unacknowledged, 1 acknowledged/);
 });
 
-test("#837 the base is the first landing's pre-merge head; no base reads nothing", () => {
-  assert.equal(nightStartBase({ landings: [{ preMergeHead: null }, { preMergeHead: "abc" }] }), "abc");
+test("#837 the base is the parent of the first landed commit; no base reads nothing", () => {
+  assert.equal(nightStartBase({ landings: [{ commits: [] }, { commits: [{ sha: "abc" }, { sha: "def" }] }] }), "abc^");
   assert.equal(readSoftCount({ root: ".", base: null, run: () => assert.fail("must not run") }), null);
   assert.equal(readSoftCount({ root: ".", base: "abc", run: fakeRun("soft-limit: 1 warnings\n", 1) }), null);
 });
 
 test("#837 the night report carries the line only when warnings exist", () => {
-  const night = { landings: [{ preMergeHead: "abc" }] };
+  const night = { landings: [{ commits: [{ sha: "abc" }] }] };
   assert.deepEqual(softLimitReportLines({ root: ".", night, run: fakeRun("soft-limit: 1 unacknowledged, 0 acknowledged\n") }).length, 2);
   assert.deepEqual(softLimitReportLines({ root: ".", night, run: fakeRun("") }), []);
   assert.deepEqual(softLimitReportLines({ root: ".", night: { landings: [] } }), []);

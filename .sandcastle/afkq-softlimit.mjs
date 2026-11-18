@@ -17,7 +17,8 @@ export function softLimitLine(count) {
 }
 
 export function nightStartBase(night) {
-  return night?.landings?.find((l) => l.preMergeHead)?.preMergeHead ?? null;
+  const first = night?.landings?.flatMap((l) => l.commits ?? []).find((c) => c.sha);
+  return first ? `${first.sha}^` : null;
 }
 
 export function readSoftCount({ root, base, run = spawnSync }) {
