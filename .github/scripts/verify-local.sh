@@ -5,7 +5,7 @@ VL_DIR="${BASH_SOURCE[0]%/*}"
 [ "$VL_DIR" = "${BASH_SOURCE[0]}" ] && VL_DIR=.
 VL_DIR="$(cd "$VL_DIR" && pwd)"
 
-STEPS=(deps comments secrets assertions docscope workflows health ccn filelength reachability complexity suite)
+STEPS=(deps comments secrets assertions docscope workflows health ccn filelength reachability complexity suite soft)
 ONLY=()
 LIST=0
 STRICT=0
@@ -73,6 +73,15 @@ FAILED=()
 PASSED=()
 SKIPPED=()
 
+SOFT_OUT="${VERIFY_SOFT_FILE:-$LOG.soft}"
+: > "$SOFT_OUT"
+print_soft_block() {
+  [ -n "${VERIFY_SOFT_FILE:-}" ] && return 0
+  [ -s "$SOFT_OUT" ] && { printf '\n'; cat "$SOFT_OUT"; }
+  return 0
+}
+trap print_soft_block EXIT
+
 pass() { PASSED+=("$1"); printf '   PASS %s\n' "$1"; }
 fail_run() { FAILED+=("$1"); printf '   FAIL %s\n' "$1"; }
 
@@ -96,6 +105,7 @@ dispatch_shape() {
     reachability) step_reachability ;;
     complexity) step_complexity ;;
     suite) step_suite ;;
+    soft) step_soft ;;
   esac
 }
 
