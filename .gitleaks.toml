@@ -22,7 +22,7 @@ condition = "AND"
 # Same scoping discipline as the fixtures entry above.
 [[allowlists]]
 description = "interactiveslice dirty-advisor dummy key (#128)"
-paths = ['''^test/interactiveslice\.test\.mjs$''']
+paths = ['''^test/interactiveslice-provision\.test\.mjs$''', '''^test/lib/interactiveslicekit\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 

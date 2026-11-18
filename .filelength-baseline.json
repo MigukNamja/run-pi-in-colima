@@ -1,5 +1,5 @@
 {
-  "total": 30452,
+  "total": 29906,
   ".githooks/pre-push": 169,
   ".github/scripts/reachability-gate.mjs": 243,
   "afk-run/src/afklock.mjs": 233,
@@ -49,7 +49,6 @@
   "test/humantmp.test.mjs": 226,
   "test/init-repo-behavior.test.mjs": 210,
   "test/interactivebuild.test.mjs": 433,
-  "test/interactiveslice.test.mjs": 546,
   "test/keygate.test.mjs": 644,
   "test/keygatephase.test.mjs": 288,
   "test/launcherexit.test.mjs": 472,
