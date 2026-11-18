@@ -69,10 +69,26 @@ async function absorbOnce({ runAbsorb, rungs, errOut, n }) {
   }
 }
 
-const REAL = { attempts: EXIT_LANDING_ATTEMPTS, land: (args) => endOfRunSync(args), tipOf: hostTip, conflictGuard: humanOnlyConflict };
+const REAL = { attempts: EXIT_LANDING_ATTEMPTS, tipOf: hostTip, conflictGuard: humanOnlyConflict };
+
+async function applyStep({ step, tip, tips, rungs, errOut, runAbsorb, absorbs, tipOf, root }) {
+  if (step.stop) {
+    rungs.push(step.stop);
+    return true;
+  }
+  if (step.retry) {
+    tips.push(tip);
+    errOut.write(`AFK exit landing: main moved to ${tip.slice(0, 12)} during the attempt — trying again with the new tip.\n`);
+    return false;
+  }
+  const ran = await absorbOnce({ runAbsorb, rungs, errOut, n: absorbs });
+  const after = tipOf(root);
+  if (after !== tips[tips.length - 1]) tips.push(after);
+  return !ran;
+}
 
 export async function exitLanding({ syncArgs, state, errOut, runAbsorb, ...inject }) {
-  const { attempts, land, tipOf, conflictGuard } = { ...REAL, ...inject };
+  const { attempts, land, tipOf, conflictGuard } = { ...REAL, land: (args) => endOfRunSync(args), ...inject };
   const root = syncArgs.repoRoot;
   const rungs = [];
   const tips = [tipOf(root)];
@@ -87,18 +103,8 @@ export async function exitLanding({ syncArgs, state, errOut, runAbsorb, ...injec
     rungs.push(`attempt ${n}: fast-forward, gated rebase and gated reconcile refused (${sync.kind ?? "unknown"}: ${sync.detail ?? sync.kind})`);
     const tip = tipOf(root);
     const step = decide({ sync, tips, tip, absorbs, runAbsorb, guard: () => conflictGuard(root) });
-    if (step.stop) {
-      rungs.push(step.stop);
-      ended = true;
-    } else if (step.retry) {
-      tips.push(tip);
-      errOut.write(`AFK exit landing: main moved to ${tip.slice(0, 12)} during the attempt — trying again with the new tip.\n`);
-    } else {
-      absorbs++;
-      ended = !(await absorbOnce({ runAbsorb, rungs, errOut, n: absorbs }));
-      const after = tipOf(root);
-      if (after !== tips[tips.length - 1]) tips.push(after);
-    }
+    if (step.absorb) absorbs++;
+    ended = await applyStep({ step, tip, tips, rungs, errOut, runAbsorb, absorbs, tipOf, root });
   }
   if (!ended) rungs.push("attempt bound reached");
   state.lastRefusal = { kind: last.kind ?? "unknown", detail: refusalDetail({ rungs, tips, final: last }) };
