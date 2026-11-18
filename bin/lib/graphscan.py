@@ -6,7 +6,7 @@ phase modules; .tpl never matches; the scanner itself is .py. A module is a
 file, named by its basename; duplicate module basenames fail loudly.
 
 Correctness requirements (each pinned by a corpus case in
-test/complexity.test.mjs — they ARE the research note's §3.2 hazards):
+bin/lib/ccnscanlib/test/complexity.test.mjs — they ARE the research note's §3.2 hazards):
 - Comment stripping is line-wise and quote-aware: full-line comments are
   dropped, trailing `#…` is stripped — a name mentioned only in a comment is
   not a call (comment-mention).

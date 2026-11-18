@@ -12,7 +12,7 @@ import { copyProxyFamily } from "../harness/lib/proxymodules.mjs";
  * entry missing from the committed copy makes every bin/init-repo.sh run
  * dirty the tree — a standing blocker of the end-of-run sync merge (the #187
  * shape). This pin proves the committed file is a fixed point of the real
- * phase's appends, the same guarantee test/dockerignore.test.mjs gives the
+ * phase's appends, the same guarantee bin/lib/test/dockerignore.test.mjs gives the
  * two .dockerignore files (which is why #291 and #373 are the same class
  * landing twice). The fixture copies the committed file from the working
  * tree — never an embedded copy — into a throwaway repo and runs the real

@@ -334,7 +334,7 @@ function gateRowSuitePaths() {
   const rowPaths = [];
   for (const cells of gateRows()) {
     const suite = cells[cells.length - 1];
-    const paths = backticked(suite, "(?:[A-Za-z0-9_-]+/)?test/[A-Za-z0-9_./-]+\\.test\\.mjs");
+    const paths = backticked(suite, "(?:[A-Za-z0-9_.-]+/)*test/[A-Za-z0-9_./-]+\\.test\\.mjs");
     if (suite.includes("no in-repo suite")) {
       assert.equal(paths.length, 0, `a row claiming "no in-repo suite" names one anyway: ${suite}`);
       continue;

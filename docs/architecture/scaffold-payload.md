@@ -196,7 +196,7 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 4. **Tailscale userspace bring-up** — only when `TAILSCALE_AUTHKEY` is set and `tailscaled` exists (skipped in the AFK image: no binaries, and the key is excluded from the AFK env). A placeholder key writes a degraded status naming the host-side remedy; otherwise `ts-trial start` plus up to five `tailscale up --authkey … --hostname pi-tui-<label>-<hostname> --accept-dns=false --ssh` attempts. Every outcome lands in `.sandcastle/logs/tailscale-status` (`pending` / `ok` / `degraded: …`). Backgrounded and `|| true` — a tailnet failure never blocks the session.
 5. **`exec "$@"`** — the wrapper never inspects or wraps the command.
 
-**The naming twin:** `ts_name_label()` is the POSIX-sh copy of `bin/lib/tsname.sh` — the sanitize-don't-refuse tailnet-label rule's baked enforcement floor, held drift-free by the differential matrix in `test/tsname.test.mjs`.
+**The naming twin:** `ts_name_label()` is the POSIX-sh copy of `bin/lib/tsname.sh` — the sanitize-don't-refuse tailnet-label rule's baked enforcement floor, held drift-free by the differential matrix in `bin/lib/test/tsname.test.mjs`.
 
 **Failure modes:** every step is conditional or best-effort; the only unconditional work is the mkdir and the config copies, which tolerate absence. Degradations (placeholder key, failed `ts-trial`, failed `up`) write the status file and let the session run without a tailnet.
 
@@ -205,14 +205,14 @@ The split into single-purpose modules (#408) moved no contract: the tool surface
 - **The herdr fork** — `.sandcastle/.pi/extensions/herdr-agent-state.ts`: its contract, invariants and transport-only diff vs the official extension are owned by [`herdr/README.md`](../../herdr/README.md). Not restated here.
 - **The patch payload** — `.sandcastle/pipatch.mjs` (rendered from `tui-run/src/pipatch-cli.mjs`): the image build's fail-closed edit of the installed pi renderer, one `RUN` step in `Dockerfile.tpl`; its contract is in [`tui-run/README.md`](../../tui-run/README.md). Not an extension, not a runner.
 - **The runners** — `.sandcastle/main.mts` (headless) and `.sandcastle/tui.mts` (interactive, rendered from `tui-run/src/tui.mts.tpl`): the AFK runner's contract is [`afk-run/README.md`](../../afk-run/README.md), the TUI runner's [`tui-run/README.md`](../../tui-run/README.md).
-- **The seam values** — every path-level literal the entrypoint bakes declares once in `bin/lib/seamcontract.sh` (pinned by `test/seamcontract.test.mjs`); this page names the tokens, never the values.
+- **The seam values** — every path-level literal the entrypoint bakes declares once in `bin/lib/seamcontract.sh` (pinned by `bin/lib/test/seamcontract.test.mjs`); this page names the tokens, never the values.
 - **The pi-work wrapper and the stop-path holder** — baked into the interactive image from the part templates `bin/lib/tpl/piwork.sh.tpl` and `bin/lib/tpl/hold.sh.tpl` (rendered in as `PIWORK_PRINTF_ARGS`/`HOLD_PRINTF_ARGS`, alongside `gitcred.sh.tpl`/`tstrial.sh.tpl`/`gitleaks.tpl`); the holder's contract is in the GLOSSARY.
 
 ## Index
 
-- **Pinning suites**: `test/servicefolder.test.mjs` and `test/seamcontract.test.mjs`.
+- **Pinning suites**: `test/servicefolder.test.mjs` and `bin/lib/test/seamcontract.test.mjs`.
 - **Map**: `docs/architecture/domain-map.md` — the scaffold-tree row (where these files run) and seam 1 (the interactive boundary the payload rides).
 - **Provisioners**: `bin/lib/interactiveslicelib/provision.sh` — `provision_herdr_fork`, `provision_skill_tool`, `provision_repo_extensions`; the loose-extension staging and symlink refusal sit in `bin/lib/interactiveslicelib/stage.sh`; `render_entrypoint` stays in `bin/lib/render.sh`.
 - **Consumers**: `bin/lib/tpl/Dockerfile.tpl` and `bin/lib/tpl/Dockerfile.afk.tpl` (the COPY steps), `tui-run/src/tui.mts.tpl` (the start-hook re-sync).
-- **Tests**: `test/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `test/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `test/askuserquestion.test.mjs`, `test/advisortool.test.mjs`, `test/skilltool.test.mjs`, `test/copycode.test.mjs`, `test/tsname.test.mjs` (the entrypoint's naming twin).
+- **Tests**: `test/scaffoldjs.test.mjs` (this page's lockstep pin, plus the payload's `node --check` render surface), `test/npmpackagecensus.test.mjs` (the census above vs `NPM_EXTENSIONS`), `bin/lib/test/interactivebuild.test.mjs` (the in-image extension probe), `tui-run/test/agentsregistry.test.mjs` (the registry mount and warning), `test/askuserquestion.test.mjs`, `test/advisortool.test.mjs`, `test/skilltool.test.mjs`, `test/copycode.test.mjs`, `bin/lib/test/tsname.test.mjs` (the entrypoint's naming twin).
 - **Excluded on purpose**: `.sandcastle/.pi/extensions/herdr-agent-state.ts` → [`herdr/README.md`](../../herdr/README.md).

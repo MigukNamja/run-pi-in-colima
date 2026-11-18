@@ -64,7 +64,7 @@ is deleted).
 `ceiling=400`, or `recorded=N`); exit 2 is reserved for a missing, unparsable
 or stale baseline and an unreadable file.
 
-EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
+EXCLUSIONS, named here and pinned in bin/lib/ccnscanlib/test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · harness/fixtures/ ·
   .sandcastle/ (provisioned output — it carries rendered copies of

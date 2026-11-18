@@ -1,7 +1,7 @@
 name: Install gitleaks (checksum-pinned)
 description: >-
   Fetches the pinned gitleaks release, verifies its sha256, and exports
-  GITLEAKS_BIN — the variable test/secretgate.test.mjs looks for before it
+  GITLEAKS_BIN — the variable bin/lib/test/secretgate.test.mjs looks for before it
   skips its #119 bite test. Used by test.yml (so the bite test runs) and
   secret-scan.yml (so the scan runs).
 

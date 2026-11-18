@@ -369,7 +369,7 @@ test("#654 the capture glob set has one definition: afksync's COVERAGE_CAPTURE_G
   const { COVERAGE_CAPTURE_GLOBS } = await import(join(SRC, "afksync.mjs"));
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const globs = [...pkg.scripts.coverage.matchAll(/"([^"]+\.test\.mjs)"/g)].map((m) => m[1]);
-  assert.equal(globs.length, 9, "the coverage script drives nine node globs");
+  assert.ok(globs.length >= 9, "the coverage script drives at least the nine service-folder node globs");
   assert.deepEqual(COVERAGE_CAPTURE_GLOBS, globs, "drift between the capture's globs and the coverage script unmeasures a domain — the pin fires");
 });
 

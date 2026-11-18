@@ -12,7 +12,7 @@ description = "secretgate test fixtures (deliberate dummy tokens)"
 # secret-shaped string anywhere else in the file is flagged, never
 # auto-allowed. Anchored to the full assignment line so a longer token that
 # merely STARTS with a dummy cannot ride the exemption.
-paths = ['''^test/secretgate\.test\.mjs$''']
+paths = ['''^bin/lib/test/secretgate\.test\.mjs$''']
 regexes = ['''^ghp_0123456789abcdef$''', '''^xoxb-123456789-abc$''']
 condition = "AND"
 
@@ -22,19 +22,19 @@ condition = "AND"
 # Same scoping discipline as the fixtures entry above.
 [[allowlists]]
 description = "interactiveslice dirty-advisor dummy key (#128)"
-paths = ['''^test/interactiveslice-provision\.test\.mjs$''', '''^harness/lib/interactiveslicekit\.mjs$''']
+paths = ['''^bin/lib/test/interactiveslice-provision\.test\.mjs$''', '''^harness/lib/interactiveslicekit\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 
 [[allowlists]]
 description = "launcherexit secret-shaped advisor-pick dummy key (#597)"
-paths = ['''^test/launcherexit\.test\.mjs$''']
+paths = ['''^bin/lib/test/launcherexit\.test\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 
 [[allowlists]]
 description = "modelsfile dirty-host dummy key (#130)"
-paths = ['''^test/modelsfile\.test\.mjs$''']
+paths = ['''^bin/lib/test/modelsfile\.test\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 
@@ -46,7 +46,7 @@ condition = "AND"
 
 [[allowlists]]
 description = "interactivebuild gate-trip dummy key (#152 C4)"
-paths = ['''^test/interactivebuild\.test\.mjs$''']
+paths = ['''^bin/lib/test/interactivebuild\.test\.mjs$''']
 regexes = ['''^sk-0123456789abcdef$''']
 condition = "AND"
 

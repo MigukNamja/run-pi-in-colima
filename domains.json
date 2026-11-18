@@ -76,7 +76,7 @@
       "because": "the scaffold payload's navigator names exactly the tracked extension set"
     },
     {
-      "path": "test/seamcontract.test.mjs",
+      "path": "bin/lib/test/seamcontract.test.mjs",
       "because": "the path-level seam values declare once and every consumer domain reads the declaration"
     },
     {
@@ -106,14 +106,10 @@
         ".gitignore"
       ],
       "suite": [
-        {
-          "command": "node --test \"test/*.test.mjs\"",
-          "tap": true,
-          "bite": true,
-          "rootGlobs": [
-            "test/*.test.mjs"
-          ]
-        }
+        { "command": "node --test \"test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs"] },
+        { "command": "node --test \"bin/lib/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["bin/lib/test/*.test.mjs"] },
+        { "command": "node --test \"bin/lib/tpl/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["bin/lib/tpl/test/*.test.mjs"] },
+        { "command": "node --test \"bin/lib/ccnscanlib/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["bin/lib/ccnscanlib/test/*.test.mjs"] }
       ],
       "requires": [],
       "contracts": [],

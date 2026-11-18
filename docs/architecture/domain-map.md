@@ -33,13 +33,13 @@ Four trees map onto those services. Not "host vs container" — the scaffold tre
 
 Six contracts. Four carry the four-section shape here (no folder, so no `## Interface`); the interactive runner and the model proxy have folder contracts and get links instead.
 
-The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (pinned by `test/seamcontract.test.mjs`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
+The path-level values every container boundary shares (the workspace bind target, the config stage, the session/outbox rels) declare once in `bin/lib/seamcontract.sh` (pinned by `bin/lib/test/seamcontract.test.mjs`) — consumers read them as render values, wiring values, or run args, and never re-declare the literals.
 
 Where both sandbox seams put the workspace matters to an agent reasoning about "the human's machine": the container mounts the host main tree at that target, so the tree a session commits in **is** the human's tree — one git dir, one HEAD. A step handed back as "run this on your Mac" is therefore usually already done where the agent stands, and "their tree is behind" is a claim about a tree the agent can read itself (AGENTS.md's handoff precondition).
 
 ### 1. Mac host → interactive sandbox container
 
-The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mts`, rendered from `tui-run/src/tui.mts.tpl`) that creates and owns the container, wraps the pi session in tmux, stages the mounts, gates the env and owns the graceful stop path — lives in the `tui-run/` folder: its runner-half contract is [`tui-run/README.md`](../../tui-run/README.md); the path-level values are `bin/lib/seamcontract.sh`, pinned by `test/seamcontract.test.mjs` (the provisioning half — image build, baked payload, config/registry staging — is seam 6's).
+The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mts`, rendered from `tui-run/src/tui.mts.tpl`) that creates and owns the container, wraps the pi session in tmux, stages the mounts, gates the env and owns the graceful stop path — lives in the `tui-run/` folder: its runner-half contract is [`tui-run/README.md`](../../tui-run/README.md); the path-level values are `bin/lib/seamcontract.sh`, pinned by `bin/lib/test/seamcontract.test.mjs` (the provisioning half — image build, baked payload, config/registry staging — is seam 6's).
 
 ### 2. Mac host → AFK sandbox container
 
@@ -70,7 +70,7 @@ The seam's host-side runner — the interactive TUI wrapper (`.sandcastle/tui.mt
 
 #### Index
 
-Tests: `test/afkslicebuild.test.mjs`, `test/afkslicedockerfile.test.mjs`, `test/afkslicelabel.test.mjs`, `test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `afk-run/test/afkqueue.test.mjs`, `afk-run/test/afksyncrunner.test.mjs`, `afk-run/test/afklock.test.mjs` (plus its `afklock-*.test.mjs` siblings), `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`, `test/e2esmoke-ambient.test.mjs`, `test/e2esmoke-controlflow.test.mjs`, `test/e2esmoke-dockerabsent.test.mjs`, `test/e2esmoke-probes.test.mjs`, `test/e2esmoke-reprovision.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
+Tests: `bin/lib/test/afkslicebuild.test.mjs`, `bin/lib/test/afkslicedockerfile.test.mjs`, `bin/lib/test/afkslicelabel.test.mjs`, `bin/lib/test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `afk-run/test/afkqueue.test.mjs`, `afk-run/test/afksyncrunner.test.mjs`, `afk-run/test/afklock.test.mjs` (plus its `afklock-*.test.mjs` siblings), `test/afkdoctor.test.mjs`, `test/regenerationparity.test.mjs`, `test/e2esmoke.test.mjs`, `test/e2esmoke-ambient.test.mjs`, `test/e2esmoke-controlflow.test.mjs`, `test/e2esmoke-dockerabsent.test.mjs`, `test/e2esmoke-probes.test.mjs`, `test/e2esmoke-reprovision.test.mjs`. Code sides: host `bin/afk.sh` + `.sandcastle/main.mts` + `.sandcastle/afkqueue.mjs` + `.sandcastle/afksync.mjs` + `.sandcastle/afklock.mjs` + `bin/afk-doctor.sh`, runner-side contract [`afk-run/README.md`](../../afk-run/README.md); container `bin/lib/tpl/Dockerfile.afk.tpl` + `bin/lib/tpl/entrypoint.sh.tpl`.
 
 ### 3. Sandboxes → model proxy
 
@@ -105,7 +105,7 @@ The herdr pane service's host-side reporting plane (the narrow broker, the degra
 
 #### Index
 
-Tests: `test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `test/keygatescope.test.mjs`, `afk-run/test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
+Tests: `bin/lib/test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `bin/lib/test/keygatescope.test.mjs`, `afk-run/test/afkqueue.test.mjs` (outbox + closure), `test/e2e/smoke.sh` (the live credential-matrix probes). Code sides: images `bin/lib/tpl/Dockerfile.tpl` + `bin/lib/tpl/Dockerfile.afk.tpl` (baked helper + rewrites); env `.sandcastle/forwards.mjs`; host `bin/lib/keygate.sh` + `.sandcastle/afkqueue.mjs` (outbox post, closure) + `.github/scripts/straggler-close.sh` (CI complement).
 
 ### 6. Provisioning and image build
 
@@ -132,7 +132,7 @@ Tests: `test/keygate.test.mjs`, `test/keygatephase.test.mjs`, `test/keygatescope
 
 #### Index
 
-Specs: `docs/specs/install-refactor.md`; the move recipe is the "Relocating a service" section at the end of this map. Tests: `test/imagebuild.test.mjs`, `test/imagetag.test.mjs`, `test/interactivebuild.test.mjs`, `test/afkslicebuild.test.mjs`, `test/afkslicedockerfile.test.mjs`, `test/afkslicelabel.test.mjs`, `test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `test/interactiveslice.test.mjs`, `test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `test/modelsfile.test.mjs`, `test/pimirror.test.mjs`, `test/providerkeys.test.mjs`, `test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
+Specs: `docs/specs/install-refactor.md`; the move recipe is the "Relocating a service" section at the end of this map. Tests: `bin/lib/test/imagebuild.test.mjs`, `bin/lib/test/imagetag.test.mjs`, `bin/lib/test/interactivebuild.test.mjs`, `bin/lib/test/afkslicebuild.test.mjs`, `bin/lib/test/afkslicedockerfile.test.mjs`, `bin/lib/test/afkslicelabel.test.mjs`, `bin/lib/test/afkslicemainmts.test.mjs`, `test/afkslice.test.mjs`, `bin/lib/test/interactiveslice.test.mjs`, `bin/lib/test/render.test.mjs`, `test/templategolden.test.mjs`, `test/regenerationparity.test.mjs`, `test/compatroundtrip.test.mjs`, `bin/lib/test/modelsfile.test.mjs`, `bin/lib/tpl/test/pimirror.test.mjs`, `bin/lib/test/providerkeys.test.mjs`, `bin/lib/test/storebootstrap.test.mjs`, `test/servicefolder.test.mjs`, `test/shippedmanifest.test.mjs`, `test/init-repo-static.test.mjs`, `test/init-repo-behavior.test.mjs`. Code sides: host `bin/init-repo.sh` + `bin/lib/render.sh` + `bin/lib/imagebuild.sh` + `bin/lib/pimirror.sh` + `bin/lib/shipmanifest.sh` + `bin/lib/storebootstrap.sh` + `bin/lib/modelsfile.sh` + `bin/lib/providerkeys.sh`; images `bin/lib/tpl/`.
 
 ## Reading order for a new navigator
 

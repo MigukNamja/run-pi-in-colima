@@ -150,7 +150,7 @@ export function defaultSuiteGate(env = process.env) {
  * domain.
  */
 export const COVERAGE_CAPTURE_GLOBS = [
-  "test/*.test.mjs",
+  "test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/test/*.test.mjs",
   "credential-proxy/test/*.test.mjs",
   "afk-run/test/*.test.mjs",
   "herdr/test/*.test.mjs",

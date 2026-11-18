@@ -76,7 +76,7 @@ const DENYLIST = [
   },
   {
     label: "mapfile",
-    remedy: "bash 4 — the host bash is 3.2 (test/bash32compat.test.mjs); read with a while-read loop or node",
+    remedy: "bash 4 — the host bash is 3.2 (bin/lib/tpl/test/bash32compat.test.mjs); read with a while-read loop or node",
     res: [/(?:^[ \t]*|[;&|(][ \t]*|\b(?:then|do|else)\s+)mapfile[ \t]+(?!=)/],
   },
   {
@@ -108,7 +108,7 @@ const ALLOWANCES = [
     why: "byte-pin of the rendered entrypoint template — mirrors the container-side tpl allowance",
   },
   {
-    file: "test/holdscript.test.mjs",
+    file: "bin/lib/tpl/test/holdscript.test.mjs",
     match: "/timeout 6 ts-trial teardown",
     why: "the assertion PINS the container-side tpl's bounded teardown — it matches template text, it invokes nothing",
   },
@@ -135,15 +135,15 @@ const ALLOWANCES = [
   {
     file: "bin/lib/statsize.sh",
     match: 's="$(stat -c %s "$1" 2>/dev/null)" && { printf',
-    why: "GNU-first arm whose BSD fallback (stat -f %z) sits on the following line — separate substitutions keep a failed first attempt's partial stdout out of the size, the pollution case test/statsize.test.mjs pins",
+    why: "GNU-first arm whose BSD fallback (stat -f %z) sits on the following line — separate substitutions keep a failed first attempt's partial stdout out of the size, the pollution case bin/lib/test/statsize.test.mjs pins",
   },
   {
-    file: "test/statsize.test.mjs",
+    file: "bin/lib/test/statsize.test.mjs",
     match: 'code.indexOf("stat -c %s")',
     why: "assertion pinning the helper's GNU-first order by string search — a source pin, not an invocation",
   },
   {
-    file: "test/statsize.test.mjs",
+    file: "bin/lib/test/statsize.test.mjs",
     match: '"helper must use GNU syntax (stat -c %s)"',
     why: "the pin's failure message — prose naming the GNU form, not an invocation",
   },
@@ -153,7 +153,7 @@ const ALLOWANCES = [
     why: "orphan-tail guard: macOS ps supports axo args and the filter substring-matches only, so truncation degrades gracefully; a ps failure is a vacuous pass, recorded in test/HOST_DEPENDENCE.md — best-effort by design",
   },
   {
-    file: "test/afkrunlog.test.mjs",
+    file: "bin/lib/test/afkrunlog.test.mjs",
     match: 'spawnSync("ps", ["axo", "args"]',
     why: "orphan-follower guard: same trade as harness/lib/afkliveassert.mjs — macOS ps supports axo args, the filter substring-matches only, and a ps failure degrades to a vacuous pass (test/HOST_DEPENDENCE.md)",
   },

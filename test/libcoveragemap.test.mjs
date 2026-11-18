@@ -72,9 +72,10 @@ const MAP = {
   "comment-gate/src/nocomments.mjs": { mode: "direct", owner: "comment-gate/test/nocomments", note: "#277: differential lexer fixtures against real bash/awk/node/python3 (hash word-boundary, regex literals, strings, heredocs, block scalars), staged/index scoping, fix fail-safes (#275 refusals); #422: relocated from bin/lib into the gate's own host-only folder" },
   "comment-gate/src/nocomments": { mode: "direct", owner: "comment-gate/test/nocomments", note: "#407: the gate's single-purpose modules (spans/lang/git/scanners/allowlist/findings/fix/commands) behind the thin entry; #422: the owner suite covers the package through the entry's differential fixtures and hook e2e, from comment-gate/test/" },
 };
+const relOf = ({ owner }) => (owner.includes("/") ? `${owner}.test.mjs` : [...["bin/lib/test", "bin/lib/tpl/test", "bin/lib/ccnscanlib/test", "bin/test", ".github/scripts/test", "guards", "payload"], "test"].map((d) => `${d}/${owner}.test.mjs`).find((p) => existsSync(resolve(ROOT, p))) ?? `test/${owner}.test.mjs`);
 test("#194 the map covers exactly the module surface — no drift, no silence", () => {
   const libFiles = readdirSync(LIB)
-    .filter((f) => f !== "tpl" && !f.startsWith("."))
+    .filter((f) => f !== "tpl" && f !== "test" && !f.startsWith("."))
     .sort()
     .map((f) => `bin/lib/${f}`);
   const entrypoints = readdirSync(BIN)
@@ -91,7 +92,6 @@ test("#194 the map covers exactly the module surface — no drift, no silence", 
 });
 
 test("#194 every entry's owner test file exists and references the module", () => {
-  const relOf = (entry) => (entry.owner.includes("/") ? `${entry.owner}.test.mjs` : `test/${entry.owner}.test.mjs`);
   const entries = Object.entries(MAP);
   for (const [mod, entry] of entries) {
     assert.ok(existsSync(resolve(ROOT, relOf(entry))), `${mod}: owner ${entry.owner}.test.mjs must exist`);
@@ -128,6 +128,7 @@ test("#399 the navigator doc names exactly the mapped surface — every MAP key,
   const named = new Set(
     [...doc.matchAll(/`([^`\n]+)`/g)]
       .map((m) => m[1])
+      .filter((span) => !/\/test\/\S+\.test\.mjs$/.test(span))
       .filter((span) => /^bin\/\S+$/.test(span) || /^comment-gate\/\S+$/.test(span) || span === "push.config.sh")
       .map((span) => (span.startsWith("bin/lib/tpl/") ? "bin/lib/tpl" : span)),
   );
@@ -151,8 +152,8 @@ test("#194 no silent gaps: a non-direct entry must say why, and what would chang
 });
 
 test("#480 envcheck pairing: the owner suite drives the module — it sources the module and executes its gate functions, and the module answers a behaviour probe (not a name mention)", () => {
-  const family = ["envcheck.test.mjs", "envcheck-helpers.mjs", ...readdirSync(join(ROOT, "test")).filter((f) => /^envcheck-.+\.test\.mjs$/.test(f)).sort()];
-  const owner = family.map((f) => readFileSync(resolve(ROOT, "test", f), "utf8")).join("\n");
+  const family = ["envcheck.test.mjs", "envcheck-helpers.mjs", ...readdirSync(join(ROOT, "bin", "lib", "test")).filter((f) => /^envcheck-.+\.test\.mjs$/.test(f)).sort()];
+  const owner = family.map((f) => readFileSync(resolve(ROOT, "bin", "lib", "test", f), "utf8")).join("\n");
   assert.match(owner, /source "\$LIB" \|\| exit 9/, "the envcheck suite family must source the module under test — that execution channel is what the pairing claims (#667 split it into the entry + topic siblings over envcheck-helpers.mjs)");
   for (const fn of [
     "env_secret_problem",
@@ -383,7 +384,6 @@ test("#476 the JS map covers exactly the JS surface — service sources, rendere
 });
 
 test("#476 every JS entry's owner test exists and references the module (or its via name), and no entry is silent about how it is exercised", () => {
-  const relOf = (entry) => (entry.owner.includes("/") ? `${entry.owner}.test.mjs` : `test/${entry.owner}.test.mjs`);
   const entries = Object.entries(JS_MAP);
   for (const [mod, entry] of entries) {
     assert.ok(existsSync(resolve(ROOT, relOf(entry))), `${mod}: owner ${entry.owner}.test.mjs must exist`);

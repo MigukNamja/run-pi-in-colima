@@ -37,7 +37,7 @@ test("#552: the dropped packages are gone from every copy of the list, not just 
   const copies = [
     resolve(ROOT, "test", "compatroundtrip.test.mjs"),
     resolve(ROOT, "test", "templategolden.test.mjs"),
-    resolve(ROOT, "test", "imagebuild.test.mjs"),
+    resolve(ROOT, "bin", "lib", "test", "imagebuild.test.mjs"),
     resolve(ROOT, "README.md"),
     resolve(ROOT, ".sandcastle", ".pi", "agent", "settings.json"),
   ];
