@@ -28,7 +28,10 @@ const GH_HANDLERS = {
   "issue view": (args, t) => {
     const n = issueNumber(args[2]);
     if (t.failView.includes(n)) throw new Error("gh: simulated view failure");
-    return JSON.stringify({ state: t.states[n] ?? "OPEN" });
+    const issue = t.issues.find((i) => i.number === n);
+    const labels = (issue?.labels ?? ["ready-for-agent"]).map((name) => ({ name }));
+    const comments = t.comments.filter((c) => c.number === n).map((c) => ({ body: c.body }));
+    return JSON.stringify({ state: t.states[n] ?? "OPEN", labels, comments });
   },
   "issue create": (args, t) => {
     if (t.failCreate) throw new Error("gh: simulated create failure");

@@ -29,7 +29,7 @@ export async function failedSessionOutcome({
   sessionRetries,
   retryBackoffMs,
   sleep,
-  watchdog = null, turn, kind = null,
+  watchdog = null, turn, kind = null, escalate = null,
 }) {
   const landed = await landedOrEnvStop({ action, state, summary, syncArgs, errOut, stopReason, detail, startTip, watchdog, turn, kind });
   if (landed.next !== "unlanded") return landed;
@@ -41,6 +41,9 @@ export async function failedSessionOutcome({
       `AFK queue: ${stopReason} on #${action.pick.issue.number} — retrying the same ticket (attempt ${state.retryAttempts + 1} of ${sessionRetries + 1}).\n`,
     );
     return { next: "continue" };
+  }
+  if (escalate && kind === "unreviewed") {
+    await escalate({ why: `the session committed its work but skipped the required self-review on every attempt (${state.retryAttempts + 1} of them).`, tried: `Each attempt's commits were held back and parked, never landed. Last failure: ${detail}` });
   }
   return exhaustedOutcome({ action, state, summary, syncArgs, errOut, stopReason, kind });
 }

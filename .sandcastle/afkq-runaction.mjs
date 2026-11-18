@@ -6,6 +6,8 @@ import { applySyncOutcome, boundaryAfterSession } from "./afkoutcome.mjs";
 import { parkedOutcome } from "./afkparkflow.mjs";
 import { captureTicketBases, humanOnlyDenialFor, newReviewLedger, recordStreamEvent, reviewInvoked, streamObserved } from "./sessionrecord.mjs";
 import { captureWatchdog } from "./watchdogcapture.mjs";
+import { escalationFor } from "./afkq-escalate.mjs";
+import { preLandingCheck } from "./afkq-labels.mjs";
 import { guardRun } from "./afkq-guards.mjs";
 import { composePrompt, failedSessionOutcome } from "./afkq-outcomes.mjs";
 import { boundaryViaFor, postNoteFor, runSession } from "./afkq-session.mjs";
@@ -47,6 +49,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
   const ticket = action.mode === "ticket" ? (action.pick?.issue?.number ?? null) : null;
   const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
+  const escalate = escalationFor({ turn, ticket, state, summary });
   const guard = await guardRun({
     rejected,
     runResult,
@@ -56,6 +59,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     watchdog,
     reviewed: reviewInvoked(ledger), observed: streamObserved(ledger),
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
+    escalate,
     agent: turn.agent,
     root,
     state,
@@ -75,10 +79,11 @@ export async function runAction({ action, state, summary, turn, floor = null, no
       startTip, kind: guard.kind, watchdog,
       sessionRetries: turn.sessionRetries,
       retryBackoffMs: turn.retryBackoffMs,
-      sleep: turn.sleep, turn,
+      sleep: turn.sleep, turn, escalate,
     });
   }
   if (guard.next === "continue" || guard.next === "stop") return guard;
+  await preLandingCheck({ ghFn: turn.ghFn, ticket, state, errOut });
   state.boundaryVia = boundaryViaFor(action.mode);
   const sync = await boundaryAfterSession(syncArgs);
   const parked = await parkedOutcome({ sync, ticket, turn, startTip, state, summary, file: fileOrUpdateMergeBlockedBug });

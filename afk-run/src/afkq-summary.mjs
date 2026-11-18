@@ -6,8 +6,12 @@ export function parseNonNegative(v, fallback) {
   return /^\d+$/.test(s) ? Number.parseInt(s, 10) : fallback;
 }
 
+export function escalatedPiece(summary) {
+  return summary.escalated > 0 ? ` · escalated ${summary.escalated}` : "";
+}
+
 export function summaryLine(summary, stopReason, strandedPiece = "", phasesPieceText = "") {
-  return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${strandedPiece}${phasesPieceText} · stop: ${stopReason}`;
+  return `AFK queue summary — landed ${summary.landed} · skipped ${summary.skipped} · absorbed ${summary.absorbed} · failed ${summary.failed}${escalatedPiece(summary)}${strandedPiece}${phasesPieceText} · stop: ${stopReason}`;
 }
 
 export function sessionCountText(n, label) {

@@ -79,7 +79,7 @@ export function reportWaiverLines(probeRecord, candidateRecord) {
 export function reportStopLines({ summary, strandCount, stopReason }) {
   const stranded = strandCount > 0 ? ` · ${strandCount} commit(s) stranded on ${STAGING_BRANCH}` : "";
   return [
-    `${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${stranded}`,
+    `${summary.landed} landed · ${summary.skipped} skipped · ${summary.absorbed} absorbed · ${summary.failed} failed${summary.escalated > 0 ? ` · ${summary.escalated} escalated to ready-for-human` : ""}${stranded}`,
     `stop: ${stopReason}`,
   ];
 }
