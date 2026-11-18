@@ -15,10 +15,12 @@ function parsedRaw(event) {
   }
 }
 
+const resultText = (obj, sep) => (obj.result?.content ?? []).map((c) => c?.text ?? "").join(sep);
+
 const TRUSTED_SKILL_ROOT = "/home/agent/.agents/skills";
 
 function loadedFromTrustedRoot(obj) {
-  const text = (obj.result?.content ?? []).map((c) => c?.text ?? "").join("");
+  const text = resultText(obj, "");
   const from = /^Loaded skill '([^']*)' from (\S+?)\/SKILL\.md\./.exec(text);
   return from !== null && from[2] === `${TRUSTED_SKILL_ROOT}/${from[1]}`;
 }
@@ -44,7 +46,7 @@ export function noteReviewEvent(ledger, event) {
 
 function failureReason(obj) {
   if (obj.isError !== true) return "the skill loaded from outside the trusted skills root";
-  const text = (obj.result?.content ?? []).map((c) => c?.text ?? "").join(" ").replace(/\s+/g, " ").trim();
+  const text = resultText(obj, " ").replace(/\s+/g, " ").trim();
   return `the call errored${text ? `: ${text.slice(0, FAILURE_TEXT_MAX)}` : ""}`;
 }
 
@@ -72,4 +74,3 @@ export const reviewLine = ({ verdict, reason }) => `review: ${verdict} — ${rea
 
 export const unobservedDetail = (ticket) =>
   `unobserved: the session for #${ticket} committed but the runner's tool stream carried no raw events at all — the review gate cannot judge a stream it never received (runner logging misconfigured, or the pi event shape changed), so the night stops instead of parking every ticket as unreviewed`;
-

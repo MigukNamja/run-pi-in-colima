@@ -5,7 +5,7 @@ import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { applySyncOutcome, boundaryAfterSession } from "./afkoutcome.mjs";
 import { parkedOutcome } from "./afkparkflow.mjs";
 import { captureTicketBases, humanOnlyDenialFor, recordStreamEvent } from "./sessionrecord.mjs";
-import { newReviewLedger, reviewInvoked, reviewLine, reviewVerdict, streamObserved } from "./afkq-review.mjs";
+import { newReviewLedger, reviewLine, reviewVerdict } from "./afkq-review.mjs";
 import { captureWatchdog } from "./watchdogcapture.mjs";
 import { escalationFor } from "./afkq-escalate.mjs";
 import { preLandingCheck } from "./afkq-labels.mjs";
@@ -82,7 +82,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
     ticket,
     denial,
     watchdog,
-    reviewed: reviewInvoked(ledger), observed: streamObserved(ledger), review,
+    review,
     postNote: postNoteFor({ action, ghFn: turn.ghFn, outboxDir, errOut }),
     escalate,
     agent: turn.agent,

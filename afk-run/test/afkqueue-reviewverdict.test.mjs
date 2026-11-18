@@ -98,3 +98,31 @@ test("#857 the night report tallies the review verdicts", async () => {
     h.cleanup();
   }
 });
+
+async function retried(events) {
+  const h = fixture();
+  try {
+    const gh = fakeGh({ issues: [{ number: 1, title: "the ticket" }] });
+    const prompts = [];
+    let attempt = 0;
+    const run = async ({ logging, prompt }) => {
+      prompts.push(prompt);
+      if (++attempt === 1) {
+        for (const event of events) logging.onAgentStreamEvent(event);
+        h.commitStaging("#1: the work");
+      }
+      return SESSION;
+    };
+    const res = await runQ(h, { gh, run, unreviewed: true, sessionRetries: 1 });
+    return { ...res, prompts };
+  } finally {
+    h.cleanup();
+  }
+}
+
+test("#857 the retry prompt quotes the call-failed and subagent-instead reasons", async () => {
+  const failed = await retried(toolEvents("skill", { isError: true, args: { name: "code-review" }, text: "skill exploded" }));
+  assert.match(failed.prompts[1], /unreviewed \[call-failed\]: .*the call errored: skill exploded/);
+  const sub = await retried([...toolEvents("subagent", { args: { agent: "reviewer" } }), rawEvent({ type: "message_update" })]);
+  assert.match(sub.prompts[1], /unreviewed \[subagent-instead\]: a subagent was used but a subagent does not count/);
+});
