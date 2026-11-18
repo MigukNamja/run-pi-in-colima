@@ -23,11 +23,11 @@ test("#835: the soft block is the last text printed, even when an earlier step f
   const env = { VERIFY_BASE: base(dir) };
   const ok = runMirror(dir, ["--only", "soft"], env);
   assert.equal(ok.status, 0);
-  assert.match(ok.stdout.trimEnd().split("\n").pop(), /^soft-limit: 1 warnings$/);
+  assert.match(ok.stdout.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
   assert.ok(ok.stdout.indexOf("== summary") < ok.stdout.indexOf("soft-limit src/fresh.mjs"));
   const failing = runMirror(dir, ["--only", "filelength", "--only", "soft", "--strict"], env);
   assert.equal(failing.status, 1);
-  assert.match(failing.stdout.trimEnd().split("\n").pop(), /^soft-limit: 1 warnings$/);
+  assert.match(failing.stdout.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
   assert.equal(runMirror(dir, ["--only", "soft"], env).status, 0);
 });
 

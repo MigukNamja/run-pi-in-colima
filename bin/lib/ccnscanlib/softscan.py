@@ -11,6 +11,7 @@ from ccnscanlib.walk import is_source, scan_file, skip_entry
 
 SOFT_FILE_LINES = 200
 SOFT_FUNCTION_LINES = 50
+TRAILER_KEY = "Soft-limit"
 
 
 def git(root, *argv):
@@ -90,10 +91,37 @@ def warnings_for(root, rel):
     return out
 
 
+def trailer_entry(line):
+    key, _, rest = line.partition(": ")
+    if key != TRAILER_KEY:
+        return None
+    path, sep, reason = rest.partition(": ")
+    return (path, reason.strip()) if sep and path and reason.strip() else None
+
+
+def commit_trailers(root, message):
+    done = subprocess.run(["git", "-C", str(root), "interpret-trailers", "--parse"], input=message, capture_output=True, text=True)
+    return [entry for entry in map(trailer_entry, done.stdout.splitlines()) if entry] if done.returncode == 0 else []
+
+
+def acknowledgements(root, merge_base):
+    code, out = git(root, "log", f"{merge_base}..HEAD", "-z", "--format=%B")
+    if code != 0:
+        return {}
+    found = {}
+    for message in out.split("\0"):
+        for path, reason in commit_trailers(root, message):
+            found.setdefault(path, reason)
+    return found
+
+
 def warning_line(warning):
     if warning["kind"] == "file":
-        return f"soft-limit {warning['path']} lines={warning['lines']} soft={warning['soft']}"
-    return f"soft-limit {warning['path']}:{warning['line']} {warning['name']} lines={warning['lines']} soft={warning['soft']}"
+        text = f"soft-limit {warning['path']} lines={warning['lines']} soft={warning['soft']}"
+    else:
+        text = f"soft-limit {warning['path']}:{warning['line']} {warning['name']} lines={warning['lines']} soft={warning['soft']}"
+    reason = warning.get("acknowledged")
+    return f"{text} acknowledged: {reason}" if reason else text
 
 
 def soft_report(args, note, warnings):
@@ -105,7 +133,8 @@ def soft_report(args, note, warnings):
     for warning in warnings:
         print(warning_line(warning))
     if warnings:
-        print(f"soft-limit: {len(warnings)} warnings")
+        acked = sum(1 for w in warnings if w.get("acknowledged"))
+        print(f"soft-limit: {len(warnings) - acked} unacknowledged, {acked} acknowledged")
 
 
 def soft_pass(root, args):
@@ -115,5 +144,9 @@ def soft_pass(root, args):
         return 0
     note = "soft limit: base is HEAD, only uncommitted files judged" if merge_base == head else None
     warnings = [w for rel_warnings in map(partial(warnings_for, root), new_judged_files(root, merge_base)) for w in rel_warnings]
+    acks = acknowledgements(root, merge_base)
+    for warning in warnings:
+        if warning["path"] in acks:
+            warning["acknowledged"] = acks[warning["path"]]
     soft_report(args, note, warnings)
     return 0

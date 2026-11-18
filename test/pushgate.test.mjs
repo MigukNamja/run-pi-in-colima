@@ -487,14 +487,14 @@ test("#835: the soft block is the hook's last output on a blocked push and on a 
     repo.commit("a new long file", { "src/long.mjs": manyLines });
     const clean = push(repo);
     assert.equal(clean.status, 0, clean.out);
-    assert.match(clean.out.trimEnd().split("\n").pop(), /^soft-limit: 1 warnings$/);
-    assert.ok(clean.out.lastIndexOf("soft-limit: 1 warnings") > clean.out.lastIndexOf("repowise-gate"), "the block follows every other line");
+    assert.match(clean.out.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
+    assert.ok(clean.out.lastIndexOf("soft-limit: 1 unacknowledged, 0 acknowledged") > clean.out.lastIndexOf("repowise-gate"), "the block follows every other line");
   });
   withRepo((repo) => {
     repo.commit("a new long file", { "src/long.mjs": manyLines });
     const blocked = push(repo, "", { FAKE_GITLEAKS_RC: "1" });
     assert.equal(blocked.status, 1, blocked.out);
-    assert.ok(blocked.out.lastIndexOf("soft-limit: 1 warnings") > blocked.out.lastIndexOf("push blocked"), "the block follows the refusal text");
-    assert.match(blocked.out.trimEnd().split("\n").pop(), /^soft-limit: 1 warnings$/);
+    assert.ok(blocked.out.lastIndexOf("soft-limit: 1 unacknowledged, 0 acknowledged") > blocked.out.lastIndexOf("push blocked"), "the block follows the refusal text");
+    assert.match(blocked.out.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
   });
 });
