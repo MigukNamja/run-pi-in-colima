@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const SCRIPT = join(ROOT, ".github", "scripts", "verify-local.sh");
-const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "workflows", "health", "ccn", "filelength", "reachability", "complexity", "suite"];
+const STEPS = ["deps", "comments", "secrets", "assertions", "docscope", "workflows", "health", "ccn", "filelength", "reachability", "complexity", "suite", "soft"];
 const BASH = spawnSync("bash", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
 
 function run(args, opts = {}) {

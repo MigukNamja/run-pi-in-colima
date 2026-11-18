@@ -71,7 +71,7 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   const hints = readFileSync(resolve(REPO, ".github", "scripts", "verifylocallib", "hints.sh"), "utf8");
   assert.match(
     verify,
-    /STEPS=\(deps comments secrets assertions docscope workflows health ccn filelength reachability complexity suite\)/,
+    /STEPS=\(deps comments secrets assertions docscope workflows health ccn filelength reachability complexity suite soft\)/,
     "the census sits with the other whole-tree shape steps, after the ratchet",
   );
   assert.match(verify, /ccn\) step_ccn ;;/, "the dispatch arm exists");
@@ -82,7 +82,7 @@ test("#653: the wiring — the mirror's step, the hook's step list, test.yml, np
   );
   assert.match(hints, /ccn\) printf '%s\\n' "install python3 \(the census is python3 and its standard library only\)"/, "the hint names the missing interpreter");
   const hook = readFileSync(resolve(REPO, ".githooks", "pre-push"), "utf8");
-  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength complexity suite\)/, "the push gate runs the census for every committer");
+  assert.match(hook, /GATE_STEPS=\(comments secrets assertions docscope ccn filelength complexity suite soft\)/, "the push gate runs the census for every committer");
   const workflow = readFileSync(resolve(REPO, ".github", "workflows", "test.yml"), "utf8");
   assert.match(workflow, /verify-local\.sh --only ccn --strict/, "test.yml runs the step fail-fast and strictly");
   const pkg = JSON.parse(readFileSync(resolve(REPO, "package.json"), "utf8"));

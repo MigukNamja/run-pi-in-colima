@@ -65,7 +65,7 @@ test("a new 201-line file warns once with exit 0; 200 lines does not", () => {
   assert.equal(r.status, 0);
   assert.match(r.out, /^soft-limit a\.mjs lines=201 soft=200$/m);
   assert.doesNotMatch(r.out, /b\.mjs/);
-  assert.match(r.out, /^soft-limit: 1 warnings$/m);
+  assert.match(r.out, /^soft-limit: 1 unacknowledged, 0 acknowledged$/m);
 });
 
 test("a function in a new file warns at 51 lines, not at 50", () => {

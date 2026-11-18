@@ -21,7 +21,7 @@
 
 set -u
 
-GATE_STEPS=(comments secrets assertions docscope ccn filelength complexity suite)
+GATE_STEPS=(comments secrets assertions docscope ccn filelength complexity suite soft)
 
 skip() {
   echo "pre-push: skipped — $1" >&2
@@ -83,6 +83,14 @@ fi
 cd "$ROOT" || exit 1
 
 unset VERIFY_LOG
+
+SOFT_FILE="$(mktemp -t pre-push-soft-XXXXXX)"
+print_soft_block() {
+  [ -s "$SOFT_FILE" ] && { echo >&2; cat "$SOFT_FILE" >&2; }
+  rm -f "$SOFT_FILE"
+}
+trap print_soft_block EXIT
+export VERIFY_SOFT_FILE="$SOFT_FILE"
 
 VERIFY=".github/scripts/verify-local.sh"
 [ -f "$VERIFY" ] || block "$VERIFY is missing, so the push gate cannot run."

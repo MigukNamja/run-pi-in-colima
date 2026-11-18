@@ -111,6 +111,12 @@ step_filelength() {
   return "$rc"
 }
 
+step_soft() {
+  command -v python3 >/dev/null 2>&1 || return 0
+  python3 bin/lib/ccnscan.py . --soft > "$SOFT_OUT" 2>&1
+  return 0
+}
+
 step_reachability() {
   command -v node >/dev/null 2>&1 || return 3
   local rw

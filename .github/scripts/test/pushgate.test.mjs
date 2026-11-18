@@ -232,7 +232,7 @@ test("#416: a clean push runs the comment gate, the secret scan, the assertion f
     repo.commit("a clean change", { "app.mjs": "export const BASE = 1;\nexport const NEXT = 2;\n" });
     const r = push(repo);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions docscope ccn filelength complexity suite/);
+    assert.match(r.out, /pre-push: gating origin\/main\.\.HEAD \(1 commit\(s\)\) — comments secrets assertions docscope ccn filelength complexity suite soft/);
     assert.match(r.out, /PASS comments/);
     assert.match(r.out, /PASS secrets/);
     assert.match(r.out, /PASS assertions/);
@@ -382,10 +382,10 @@ test("#644: a missing declared dependency blocks with the hint and the one-time 
   }, { manifest });
 });
 
-test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the eight-step push command", () => {
+test("#644, #653, #657: package.json's gate script, the hook's re-run line and GATE_STEPS agree on the nine-step push command", () => {
   const src = readFileSync(HOOK, "utf8");
   const steps = src.match(/GATE_STEPS=\(([^)]*)\)/)[1].trim().split(/\s+/);
-  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "ccn", "filelength", "complexity", "suite"], "the hook's step list is the eight-step push command");
+  assert.deepEqual(steps, ["comments", "secrets", "assertions", "docscope", "ccn", "filelength", "complexity", "suite", "soft"], "the hook's step list is the nine-step push command");
   assert.ok(!steps.includes("deps"), "deps stays out of the push gate: provisioning is a one-time act, not a per-push gate");
   const gate = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.gate;
   const flags = (s) => s.match(/--only [a-z]+/g) ?? [];
@@ -422,7 +422,7 @@ test("#416: a banned comment on a pushed commit blocks the push and names the fi
     const r = push(repo);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /FAIL comments/);
-    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope ccn filelength complexity suite refused these commits/);
+    assert.match(r.out, /pre-push: push blocked — one of: comments secrets assertions docscope ccn filelength complexity suite soft refused these commits/);
     assert.match(r.out, /npm run verify -- --strict --only comments/, "the human is handed the same command the hook ran");
   });
 });
@@ -479,4 +479,22 @@ test("#416: the hook is executable, delegating, and carries no bypass switch", (
   assert.ok(!/SKIP_GATE|REPOWISE_GATE|--no-verify|skip.*force/i.test(src.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n")),
     "no environment switch may turn the floor off");
   assert.match(src, /git push --no-verify/, "the one real bypass is documented in the hook itself");
+});
+
+test("#835: the soft block is the hook's last output on a blocked push and on a clean one, and never changes the verdict", () => {
+  const manyLines = Array.from({ length: 210 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+  withRepo((repo) => {
+    repo.commit("a new long file", { "src/long.mjs": manyLines });
+    const clean = push(repo);
+    assert.equal(clean.status, 0, clean.out);
+    assert.match(clean.out.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
+    assert.ok(clean.out.lastIndexOf("soft-limit: 1 unacknowledged, 0 acknowledged") > clean.out.lastIndexOf("repowise-gate"), "the block follows every other line");
+  });
+  withRepo((repo) => {
+    repo.commit("a new long file", { "src/long.mjs": manyLines });
+    const blocked = push(repo, "", { FAKE_GITLEAKS_RC: "1" });
+    assert.equal(blocked.status, 1, blocked.out);
+    assert.ok(blocked.out.lastIndexOf("soft-limit: 1 unacknowledged, 0 acknowledged") > blocked.out.lastIndexOf("push blocked"), "the block follows the refusal text");
+    assert.match(blocked.out.trimEnd().split("\n").pop(), /^soft-limit: 1 unacknowledged, 0 acknowledged$/);
+  });
 });

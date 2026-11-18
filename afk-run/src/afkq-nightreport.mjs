@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { STAGING_BRANCH } from "./afksync.mjs";
 import { parkedReportLines } from "./afkparkflow.mjs";
 import { watchdogReportSection } from "./watchdogcapture.mjs";
+import { softLimitReportLines } from "./afkq-softlimit.mjs";
 import { candidateRecord } from "./afkq-candidaterecord.mjs";
 import { probeRecord } from "./afkq-containerprobe.mjs";
 import { boundaryPhaseText, candidatePhaseText, landedRows, p2PhaseText, phaseVerdictText, reviewTallyLines } from "./afkq-reporttext.mjs";
@@ -101,6 +102,7 @@ export function nightReport({ night, stopReason, summary, strandCount, refusalKi
     "",
     ...reportLandingRows(night.landings),
     "",
+    ...softLimitReportLines({ root, night }),
     ...watchdogReportSection(night),
     "## Differential — host@host-macos vs container@container-linux, per step",
     "",

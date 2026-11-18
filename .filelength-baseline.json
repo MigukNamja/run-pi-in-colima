@@ -1,8 +1,8 @@
 {
-  "total": 18780,
+  "total": 18798,
   ".github/scripts/test/assertions.test.mjs": 401,
   ".github/scripts/test/citestjob.test.mjs": 370,
-  ".github/scripts/test/pushgate.test.mjs": 482,
+  ".github/scripts/test/pushgate.test.mjs": 500,
   ".github/scripts/test/reachability.test.mjs": 331,
   ".github/scripts/test/straggler.test.mjs": 306,
   "afk-run/src/afksync.mjs": 2048,

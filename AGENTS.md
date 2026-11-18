@@ -8,6 +8,8 @@
 - `npm run gate` — the push layer's exact command, by hand.
 - Portable fixtures: `guards/portability.test.mjs` forbids host-specific binaries in tests, scripts and `.github/scripts/`; a finding names the line, the portable replacement and the allowance path — never a bypass.
 
+New files aim for at most 200 lines and functions at most 50, the hard fail is 300 / 75, and a new file over soft carries a `Soft-limit: <path>: <reason>` commit trailer.
+
 ## Shell command prefixes
 
 - Prefix all but `git`, `gh`, `npm` or `node` commands with `bash`.
