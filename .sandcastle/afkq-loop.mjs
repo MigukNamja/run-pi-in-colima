@@ -139,6 +139,12 @@ export function stopPiece(stopKind, floor) {
   return null;
 }
 
+function prepareSession({ action, state, root, errOut, outboxDir }) {
+  if (action.mode === "ticket" && state.retryAttempts === 0) recordTitle({ root, issue: action.pick.issue, errOut });
+  clearOutboxFor(action, outboxDir);
+  clearSetupStatus(outboxDir);
+}
+
 export async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir }) {
   while (true) {
     const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut, beforePick: () => earlyAbsorbAction({ state, root, errOut }) });
@@ -147,9 +153,7 @@ export async function ticketLoop({ state, summary, turn, tickets, minutes, floor
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
     }
     if (await sessionStartGate({ action, state, ghFn, errOut })) continue;
-    if (action.mode === "ticket" && state.retryAttempts === 0) recordTitle({ root, issue: action.pick.issue, errOut });
-    clearOutboxFor(action, outboxDir);
-    clearSetupStatus(outboxDir);
+    prepareSession({ action, state, root, errOut, outboxDir });
     const snapshot = action.early ? earlyAbsorbSnapshot(state, summary, root) : null;
     const ran = await runAction({ action, state, summary, turn, floor, now });
     const outcome = snapshot ? settleEarlyAbsorb({ outcome: ran, snapshot, state, summary, errOut }) : ran;
