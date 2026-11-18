@@ -1236,7 +1236,46 @@ async function runDeepSmoke({ wt, gate, logPath }) {
     if (!skipReason) return { refusal: null };
     return deepSkipRefusal({ skipReason, tail: step.tail });
   }
-  return deepFailRefusal({ r: step.r, gate, tail: step.tail });
+  const network = step.r.timedOut ? null : networkSignatureOf(step.full);
+  return { ...deepFailRefusal({ r: step.r, gate, tail: step.tail }), network };
+}
+
+const NETWORK_SIGNATURES = ["URLError", "Read timed out", "Connection reset by peer", "Temporary failure in name resolution", "Max retries exceeded"];
+
+export function networkSignatureOf(full) {
+  const text = String(full ?? "");
+  if (/docker unavailable \(CLI or daemon\)/.test(text)) return null;
+  return NETWORK_SIGNATURES.find((sig) => text.includes(sig)) ?? null;
+}
+
+function deepNetworkRefusal({ first, second, refusal }) {
+  return {
+    kind: "network",
+    repair: `the deep gate failed twice on a transient network signature (${first}, then ${second}) — no repair session is spent on it: the deepRequired marker stands, nothing is published, and the next boundary or run retries the gate. A real red would have kept the repair path.`,
+    mergeErr: refusal.mergeErr,
+    detail: `deep gate transient network failure twice (${first}; ${second})`,
+  };
+}
+
+async function deepAttemptInWorktree({ root, tree, branch, commit, gate, out, trigger, announce }) {
+  const { wt, logPath } = gateTempPaths(root, "afk-deep");
+  try {
+    const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the deep gate" });
+    if (added.refusal) return { refusal: added.refusal };
+    if (announce) deepAnnounce({ gate, out, trigger });
+    return await runDeepSmoke({ wt, gate, logPath });
+  } finally {
+    removeGateWorktree({ root, wt, logPath });
+  }
+}
+
+async function deepRetryOnNetwork({ first, attempt }) {
+  const sig = first.network;
+  if (!sig) return first;
+  attempt.out.write(`==> The AFK run's deep gate hit a transient network failure (${sig}) — retrying the same gate once in a fresh throwaway worktree; counted apart from the repair budget (deep-gate network retry 1 of 1).\n`);
+  const second = await deepAttemptInWorktree({ ...attempt, announce: false });
+  if (!second.refusal || !second.network) return second;
+  return { refusal: deepNetworkRefusal({ first: sig, second: second.network, refusal: second.refusal }) };
 }
 
 function deepTrigger({ root, branch, gate, landedTickets, out }) {
@@ -1312,19 +1351,13 @@ async function gateDeepTest({ root, tree, branch, gate, out, commit = null, land
   const keys = gateKeysFor({ root, tree, branch, gateKeys });
   if (deepFreshPass({ root, keys, branch, out, treeKeyed })) return null;
   mkdirSync(join(root, "tmp"), { recursive: true });
-  const { wt, logPath } = gateTempPaths(root, "afk-deep");
-  try {
-    const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the deep gate" });
-    if (added.refusal) return added.refusal;
-    deepAnnounce({ gate, out, trigger });
-    const result = await runDeepSmoke({ wt, gate, logPath });
-    if (result.refusal) return result.refusal;
-    recordDeepPass({ root, keys, out });
-    clearDeepRequired(root);
-    return null;
-  } finally {
-    removeGateWorktree({ root, wt, logPath });
-  }
+  const attempt = { root, tree, branch, commit, gate, out, trigger };
+  const first = await deepAttemptInWorktree({ ...attempt, announce: true });
+  const result = first.refusal ? await deepRetryOnNetwork({ first, attempt }) : first;
+  if (result.refusal) return result.refusal;
+  recordDeepPass({ root, keys, out });
+  clearDeepRequired(root);
+  return null;
 }
 
 export const LANDING_GATES = [
