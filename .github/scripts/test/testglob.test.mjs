@@ -28,3 +28,13 @@ test("the npm-test globs sweep every *.test.mjs in the tree — a new service fo
     );
   }
 });
+
+test("every npm-test glob matches at least one suite — a moved folder cannot leave a glob silently empty", () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const globs = (pkg.scripts.test.match(/"([^"]+\.test\.mjs)"/g) ?? []).map((g) => g.slice(1, -1));
+  const files = testFiles();
+  for (const g of globs) {
+    const dir = g.slice(0, -"/*.test.mjs".length);
+    assert.ok(files.some((f) => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes("/")), `${g} matches no tracked suite`);
+  }
+});
