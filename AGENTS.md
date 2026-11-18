@@ -3,10 +3,10 @@
 ## Running the checks
 
 - `npm test` — every domain's suite, in parallel.
-- `node --test test/<file>.test.mjs` — one suite (e.g. `node --test test/promptbudget.test.mjs`).
+- `node --test test/<file>.test.mjs` — one suite (e.g. `node --test guards/promptbudget.test.mjs`).
 - `npm run verify` — the local CI mirror over the domains this diff touches; `bash .github/scripts/verify-local.sh --list` names the steps, `--only <step>` runs one, and `--all` is the whole-tree landing form, never an interactive session's. A landing names the steps it ran and skipped.
 - `npm run gate` — the push layer's exact command, by hand.
-- Portable fixtures: `test/portability.test.mjs` forbids host-specific binaries in tests, scripts and `.github/scripts/`; a finding names the line, the portable replacement and the allowance path — never a bypass.
+- Portable fixtures: `guards/portability.test.mjs` forbids host-specific binaries in tests, scripts and `.github/scripts/`; a finding names the line, the portable replacement and the allowance path — never a bypass.
 
 ## Shell command prefixes
 
@@ -65,7 +65,7 @@ Probes, recon scripts and throwaway experiments go in `.scratch/` (gitignored) �
 An AFK run may be in flight at any moment, so an interactive session must **not leave uncommitted tracked edits in the host main tree** when it idles or ends its turn: commit the work to a side branch, or `git stash push -m "<session> <what>"` before stepping away. The end-of-run sync (#188) merges into exactly this tree; git refuses a dirty one, and the run's commits stay stranded on `afk/staging` until a human repairs it.
 
 - **Self-check before stepping away**: `git status --porcelain --untracked-files=no` — empty output means launch-safe. Untracked or ignored scratch (`.scratch/`, `docs/research/`, `tmp/`) is exempt: the preflight and git's refusal trigger on **tracked** files only.
-- **Never prune worktrees.** No code or session runs `git worktree prune`: it silently deletes the registration of a worktree whose path cannot be statted (a sandbox restart does this), and the strand it carried goes with it. A registered worktree that will not stat is repaired (`git worktree repair <path>`); `bin/afk-doctor.sh worktrees` reports them, and `test/noprune.test.mjs` pins the absence in runner and script code.
+- **Never prune worktrees.** No code or session runs `git worktree prune`: it silently deletes the registration of a worktree whose path cannot be statted (a sandbox restart does this), and the strand it carried goes with it. A registered worktree that will not stat is repaired (`git worktree repair <path>`); `bin/afk-doctor.sh worktrees` reports them, and `guards/noprune.test.mjs` pins the absence in runner and script code.
 - **"Inert for the in-flight run" is an invalid judgment.** No session can know which files a future sync will need to rewrite.
 - If the preflight refuses, follow the repair it names on stderr (`bash bin/lib/afksync.sh --preflight`): commit, stash, or discard — never mid-merge, never force.
 - Pi session transcripts (JSONL, one per run) land in `.sandcastle/pi-sessions/`, machine-local and gitignored: read them to reconstruct a past session, and quote findings into ticket comments rather than the files.

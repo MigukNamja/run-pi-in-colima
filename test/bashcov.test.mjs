@@ -300,7 +300,7 @@ test("#317 tracer-blind rows carry the marker and the legend; unlisted 0% rows s
     const legend = lines[legendIdx];
     assert.match(legend, /tracer-blind/, "the legend names the tracer-blind set");
     assert.match(legend, /these tests spawn bash in a way the tracer does not reliably observe/, "the claim is mechanism-scoped, never 'cannot see' or 'unmeasured'");
-    assert.match(legend, /test\/libcoveragemap\.test\.mjs/, "the legend points to the coverage map for the per-module why");
+    assert.match(legend, /guards\/libcoveragemap\.test\.mjs/, "the legend points to the coverage map for the per-module why");
     const blind = lines.find((l) => l.startsWith("bin/afk-doctor.sh"));
     assert.ok(blind, "a listed module's row is present");
     assert.ok(blind.trim().endsWith("*"), `a listed row is marked even where it shows 0%: ${JSON.stringify(blind)}`);

@@ -10,7 +10,7 @@
  * it), served (the baked tree matches the current lockfile) or stale (the
  * baked tree names an older lockfile — the served tree is rebuilt by the
  * image, never repaired in place, and the refusers name both hashes).
- * Pin: test/frontendtree.test.mjs and test/verifylocal.test.mjs.
+ * Pin: guards/frontendtree.test.mjs and test/verifylocal.test.mjs.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";

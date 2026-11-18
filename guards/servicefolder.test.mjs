@@ -1,7 +1,7 @@
 /**
  * Service-folder family — the ship manifest's folder contracts.
  *
- * `test/servicefolder.test.mjs`, the owner suite, judges the manifest's own
+ * `guards/servicefolder.test.mjs`, the owner suite, judges the manifest's own
  * promise: every service folder it names exists, owns its sources and
  * suites, carries the README contract — and the relocation recipe stays
  * reachable from the guard that enforces it. Topic siblings:

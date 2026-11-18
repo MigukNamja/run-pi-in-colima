@@ -2,7 +2,7 @@
 
 The navigator's index into **the host tree**: everything a human or launcher executes on the Mac — the `bin` entrypoints, the bin/lib modules they source, and the push config — plus the comment gate's own top-level folder, the one directory-scale gate relocated by #422. [`domain-map.md`](domain-map.md) maps the services and seams this tree serves; this page answers the narrower question — what does a given module do, who runs it, and which suite owns it?
 
-The surface is held in lockstep by the coverage census: `test/libcoveragemap.test.mjs`'s `MAP` carries exactly one entry per module (every file under bin/lib, the template directory, every entrypoint in `bin`, `push.config.sh`, and the comment gate's host-only folder), and its last test pins this page to that set. A module added without a row here fails `npm test`, and so does a path named here that the map does not know — the navigator doc and the census are one registry, deliberately. The map owns the *why* (coverage rationale, fixture shapes, tracer-blind flags); this page keeps the *what*.
+The surface is held in lockstep by the coverage census: `guards/libcoveragemap.test.mjs`'s `MAP` carries exactly one entry per module (every file under bin/lib, the template directory, every entrypoint in `bin`, `push.config.sh`, and the comment gate's host-only folder), and its last test pins this page to that set. A module added without a row here fails `npm test`, and so does a path named here that the map does not know — the navigator doc and the census are one registry, deliberately. The map owns the *why* (coverage rationale, fixture shapes, tracer-blind flags); this page keeps the *what*.
 
 **Reading rule:** one line per module below; for depth, follow the owning suite in the last column — it pins the module's refusals, fixtures, and contract. For decisions, follow the domain map's seam sections.
 
@@ -110,7 +110,7 @@ The repo also gates its own content. The gitleaks scan of staged content lives i
 | Module | What it does | How it runs | Owning suite |
 |---|---|---|---|
 | `bin/lib/seamcontract.sh` | The container-boundary seam facts declared once: the shared path-level values, the per-template render values, the AFK wiring values. | sourced by `bin/lib/afkslice.sh`, `bin/lib/interactiveslice.sh` and `bin/lib/advisorstage.sh` | [`bin/lib/test/seamcontract.test.mjs`](../../bin/lib/test/seamcontract.test.mjs) |
-| `bin/lib/shipmanifest.sh` | The shipped-set owner: what provisioning ships, what `--clean` removes, and the module → service-folder source mapping. | sourced by `bin/init-repo.sh`, `bin/lib/launchers.sh`, `bin/lib/afkslice.sh` | [`test/shippedmanifest.test.mjs`](../../test/shippedmanifest.test.mjs) |
+| `bin/lib/shipmanifest.sh` | The shipped-set owner: what provisioning ships, what `--clean` removes, and the module → service-folder source mapping. | sourced by `bin/init-repo.sh`, `bin/lib/launchers.sh`, `bin/lib/afkslice.sh` | [`guards/shippedmanifest.test.mjs`](../../guards/shippedmanifest.test.mjs) |
 | `bin/lib/shipmanifestlib` | The shipped-set owner's generated-file module (`generated.sh`): source-tree-or-consumer decided by physical root, `shipmanifest_required` — the one reader of the generated-file list — the ship step for it, and the post-run verify with its stamp-file checks. | sourced by `bin/lib/shipmanifest.sh` | [`bin/lib/test/shipmanifest-topology.test.mjs`](../../bin/lib/test/shipmanifest-topology.test.mjs) |
 
 ## Cross-module contracts

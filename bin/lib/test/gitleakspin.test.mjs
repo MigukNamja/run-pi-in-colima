@@ -105,7 +105,7 @@ test("#498 the provisioned repo: the module ships byte-identical, the launchers 
     const gitignore = readFileSync(resolve(ROOT, ".sandcastle", ".gitignore"), "utf8");
     assertCacheGitignored(gitignore);
 
-    const mapSrc = readFileSync(resolve(ROOT, "test", "libcoveragemap.test.mjs"), "utf8");
+    const mapSrc = readFileSync(resolve(ROOT, "guards", "libcoveragemap.test.mjs"), "utf8");
     assert.match(mapSrc, /owner: "gitleakspin"/, "the coverage map owns the module");
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -8,7 +8,7 @@
  * host-only census). Who calls this at which layer is the folder contract's
  * business — comment-gate/README.md carries the enforcement layers, and
  * docs/architecture/gates.md (row "comments") the inventory of all of them.
- * The coverage map (test/libcoveragemap.test.mjs) pins this module's owner
+ * The coverage map (guards/libcoveragemap.test.mjs) pins this module's owner
  * test at comment-gate/test/nocomments.test.mjs.
  *
  * This file is the thin CLI entry and the contract path: argument dispatch,

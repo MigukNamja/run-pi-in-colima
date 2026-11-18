@@ -5,7 +5,7 @@ from ccnscanlib.walk import skip_entry
 from prefixscanlib.group import clash_for, group_names, list_dir
 from prefixscanlib.humanonly import is_human_only, load_human_only
 
-ROOT_DIR_NAMES = ("src", "test")
+ROOT_DIR_NAMES = ("src", "test", "guards", "payload")
 
 
 def join_rel(rel_dir, name):

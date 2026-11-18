@@ -63,7 +63,7 @@ in `src/nocomments/allowlist.mjs`.
   `docs/architecture/gates.md`. No other gate may move into this folder.
 - **Owner tests stay adjacent**: `src/nocomments.mjs` and `src/nocomments/`
   are pinned to `test/nocomments.test.mjs` by
-  `test/libcoveragemap.test.mjs` (coverage census), whose owner-test
+  `guards/libcoveragemap.test.mjs` (coverage census), whose owner-test
   references must name the module.
 
 ## Error modes
@@ -92,4 +92,4 @@ in `src/nocomments/allowlist.mjs`.
 - Policy: the `AGENTS.md` pointers block carries the one-line rule;
   enforcement inventory: [`docs/architecture/gates.md`](../docs/architecture/gates.md)
   (row "comments"); census: `bin/lib/shipmanifest.sh` (host-only) +
-  `test/servicefolder.test.mjs`.
+  `guards/servicefolder.test.mjs`.

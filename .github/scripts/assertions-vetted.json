@@ -1,6 +1,6 @@
 [
   {
-    "file": "test/servicefolder-surfacekit.mjs",
+    "file": "guards/servicefolder-surfacekit.mjs",
     "name": "assertInterfaceCovers",
     "sha256": "e206106e8db1cdb88119888cc983186caac7da41eb9733af95a6e0d6ec7065db",
     "because": "the servicefolder interface siblings assert the README Interface section through this surfacekit helper (the section pins are the assertions); the helper's own body carries the assert.ok calls"

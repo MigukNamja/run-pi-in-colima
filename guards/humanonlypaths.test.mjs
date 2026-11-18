@@ -5,7 +5,7 @@
  * definitions and their templates, the build machinery and smoke batteries, the
  * two image pins) with the reason per path; the pin fails when a declared path
  * stops existing, and when the image renderer consumes a bin/lib/tpl template the
- * set stops naming — the same one-registry discipline test/gatesmap.test.mjs
+ * set stops naming — the same one-registry discipline guards/gatesmap.test.mjs
  * applies to the enforcement inventory. The checker behind the gate's two layers
  * (.githooks/pre-commit for agent commits by the PI_CODING_AGENT marker, the
  * boundary's image-ownership gate in afk-run/src/afksync.mjs's LANDING_GATES) is

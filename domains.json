@@ -60,7 +60,7 @@
       "because": "the offline half of the live docker smoke pins every seam across the domains"
     },
     {
-      "path": "test/gatesmap.test.mjs",
+      "path": "guards/gatesmap.test.mjs",
       "because": "the enforcement inventory is derived from the live wiring in both directions"
     },
     {
@@ -68,11 +68,11 @@
       "because": "this map, derived from the tree, package.json and docs/architecture/gates.md"
     },
     {
-      "path": "test/libcoveragemap.test.mjs",
+      "path": "guards/libcoveragemap.test.mjs",
       "because": "every tracked JS module must have a map row and an owner suite \u2014 a new module in any domain fails it"
     },
     {
-      "path": "test/scaffoldjs.test.mjs",
+      "path": "guards/scaffoldjs.test.mjs",
       "because": "the scaffold payload's navigator names exactly the tracked extension set"
     },
     {
@@ -80,11 +80,11 @@
       "because": "the path-level seam values declare once and every consumer domain reads the declaration"
     },
     {
-      "path": "test/servicefolder.test.mjs",
+      "path": "guards/servicefolder.test.mjs",
       "because": "every service folder's five-section contract, for domains a cockpit-only diff would otherwise never touch"
     },
     {
-      "path": "test/glossarystructure.test.mjs",
+      "path": "guards/glossarystructure.test.mjs",
       "because": "the vocabulary every domain's docs speak, pinned to GLOSSARY.md's structure"
     }
   ],
@@ -95,7 +95,7 @@
       "paths": [
         "bin/",
         "scripts/",
-        "test/", "harness/",
+        "test/", "harness/", "guards/", "payload/",
         ".sandcastle/",
         ".pi/",
         "AGENTS.md",
@@ -106,7 +106,7 @@
         ".gitignore"
       ],
       "suite": [
-        { "command": "node --test \"test/*.test.mjs\" \"bin/lib/test/*.test.mjs\" \"bin/lib/tpl/test/*.test.mjs\" \"bin/lib/ccnscanlib/test/*.test.mjs\" \"bin/test/*.test.mjs\" \".github/scripts/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/test/*.test.mjs", ".github/scripts/test/*.test.mjs"] }
+        { "command": "node --test \"test/*.test.mjs\" \"guards/*.test.mjs\" \"payload/*.test.mjs\" \"bin/lib/test/*.test.mjs\" \"bin/lib/tpl/test/*.test.mjs\" \"bin/lib/ccnscanlib/test/*.test.mjs\" \"bin/test/*.test.mjs\" \".github/scripts/test/*.test.mjs\"", "tap": true, "bite": true, "rootGlobs": ["test/*.test.mjs", "guards/*.test.mjs", "payload/*.test.mjs", "bin/lib/test/*.test.mjs", "bin/lib/tpl/test/*.test.mjs", "bin/lib/ccnscanlib/test/*.test.mjs", "bin/test/*.test.mjs", ".github/scripts/test/*.test.mjs"] }
       ],
       "requires": [],
       "contracts": [],

@@ -32,5 +32,5 @@ This table is per workflow **file**. The inventory per **gate** — one row acro
 all four wiring layers (extension, hooks, this directory, npm scripts), with the
 executor command, the floor today, and the owning suite — is
 [`../../docs/architecture/gates.md`](../../docs/architecture/gates.md)
-. A workflow added here needs a row there; `test/gatesmap.test.mjs`
+. A workflow added here needs a row there; `guards/gatesmap.test.mjs`
 enforces both directions.

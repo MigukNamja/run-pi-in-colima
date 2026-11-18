@@ -6,7 +6,7 @@ EXCLUSIONS, pinned in bin/lib/ccnscanlib/test/ccnscan.test.mjs:
   .sandcastle/ (provisioned output — it carries rendered copies of
   afk-run/src, herdr/src, credential-proxy/src, vmguard/src and tui-run/src,
   byte-identical to their sources and refused on drift by
-  test/servicefolder.test.mjs; editing one is never the fix, so counting one
+  guards/servicefolder.test.mjs; editing one is never the fix, so counting one
   would double-count the tree).
 """
 

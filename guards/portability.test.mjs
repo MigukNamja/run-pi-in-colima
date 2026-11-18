@@ -18,7 +18,7 @@ const TREES = [
   "vito/orchestrator/test",
   "vito/back-end/test",
 ];
-const SELF = "test/portability.test.mjs";
+const SELF = "guards/portability.test.mjs";
 
 const ls = spawnSync("git", ["ls-files", "--", ...TREES], { cwd: ROOT, encoding: "utf8" });
 assert.equal(ls.status, 0, `git ls-files must run (the guard discovers its scan set via the index): ${ls.stderr}`);
@@ -202,7 +202,7 @@ test("the tracked scan trees never invoke host-specific binaries (#575)", () => 
   assert.deepEqual(
     findings,
     [],
-    `host-specific invocations found. The divergence surfaces only on the platform lacking the binary — for this repo a macOS handoff hours later (#571 cost 27 red tests and four handoffs). Replace with the portable form, or pin a reasoned allowance entry in test/portability.test.mjs (content-pinned, staleness-checked — never a bypass). Scan set (${scanned.length} tracked files): ${TREES.join(", ")}. Prose (.md) never executes and is not judged; the guard's own source is likewise out — it carries the denylisted spellings as data (labels, remedies, the canonical corpus) and is judged by the non-vacuity test instead:\n${findings.join("\n")}`,
+    `host-specific invocations found. The divergence surfaces only on the platform lacking the binary — for this repo a macOS handoff hours later (#571 cost 27 red tests and four handoffs). Replace with the portable form, or pin a reasoned allowance entry in guards/portability.test.mjs (content-pinned, staleness-checked — never a bypass). Scan set (${scanned.length} tracked files): ${TREES.join(", ")}. Prose (.md) never executes and is not judged; the guard's own source is likewise out — it carries the denylisted spellings as data (labels, remedies, the canonical corpus) and is judged by the non-vacuity test instead:\n${findings.join("\n")}`,
   );
 });
 

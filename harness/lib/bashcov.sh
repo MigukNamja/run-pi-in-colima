@@ -204,14 +204,14 @@ TP="100.0"
   printf 'bashcov — bash line coverage (#194, vendored xtrace tracer)\n'
   printf 'percentages are a lower bound on executed candidate lines (multi-line\n'
   printf 'strings cannot trace); the per-module answers are the coverage map\n'
-  printf '(test/libcoveragemap.test.mjs), not this table.\n'
+  printf '(guards/libcoveragemap.test.mjs), not this table.\n'
   printf 'suite exit status: %s\n' "$STATUS"
   printf 'lcov written: %s (SF paths are repo-relative; candidates only — the\n'
   printf 'same candidate model as the table, so LF is the table total)\n\n' "${LCOV#"$OUT"/}"
   printf '%-46s %13s %8s\n' 'file' 'covered/total' 'pct'
   cat "$TABLE"
   printf '%-46s %6s/%-5s %6s%%\n' 'TOTAL' "$TOTAL_COV" "$TOTAL_ALL" "$TP"
-  printf '%s\n' '* tracer-blind set — these tests spawn bash in a way the tracer does not reliably observe; the 0% is measured signal, not missing tests — the per-module why is the coverage map (test/libcoveragemap.test.mjs)'
+  printf '%s\n' '* tracer-blind set — these tests spawn bash in a way the tracer does not reliably observe; the 0% is measured signal, not missing tests — the per-module why is the coverage map (guards/libcoveragemap.test.mjs)'
 } >"$SUMMARY"
 cat "$SUMMARY"
 

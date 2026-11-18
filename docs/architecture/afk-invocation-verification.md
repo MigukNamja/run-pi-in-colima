@@ -240,6 +240,6 @@ code changes — `bin/afk.sh`, `afk-run/src/afksync.mjs`, `domains.json` and the
 untouched. The gates inventory's rows for the probe and the rebase path land with the tickets that
 write their wiring, per the pinned-table rule and the ordering constraint (a
 boundary gate ships before or with the per-ticket change). The vocabulary is pinned where the repo
-pins vocabulary — `test/glossarystructure.test.mjs` gained `system-min` and `system-full` with this
+pins vocabulary — `guards/glossarystructure.test.mjs` gained `system-min` and `system-full` with this
 ticket. Every later ticket in this epic cites this note's picture and decisions table instead of
 restating them.

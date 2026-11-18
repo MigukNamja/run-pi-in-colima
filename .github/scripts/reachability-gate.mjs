@@ -95,7 +95,7 @@ function judgedProduction(paths) {
   return paths.filter((p) => {
     if (!p.endsWith(".mjs") && !p.endsWith(".sh")) return false;
     if (p.endsWith(".test.mjs")) return false;
-    if (p.startsWith("vito/front-end/") || p.startsWith(".sandcastle/")) return false;
+    if (/^(vito\/front-end|\.sandcastle|guards|payload)\//.test(p)) return false;
     const segments = p.split("/");
     if (segments.includes("test") || segments.includes("harness") || segments.includes("fixtures")) return false;
     return true;
