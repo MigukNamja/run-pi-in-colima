@@ -5,7 +5,7 @@ import { parkedReportLines } from "./afkparkflow.mjs";
 import { watchdogReportSection } from "./watchdogcapture.mjs";
 import { candidateRecord } from "./afkq-candidaterecord.mjs";
 import { probeRecord } from "./afkq-containerprobe.mjs";
-import { boundaryPhaseText, candidatePhaseText, landedRows, p2PhaseText, phaseVerdictText } from "./afkq-reporttext.mjs";
+import { boundaryPhaseText, candidatePhaseText, landedRows, p2PhaseText, phaseVerdictText, reviewTallyLines } from "./afkq-reporttext.mjs";
 
 export const NIGHT_REPORT = "night.md";
 
@@ -49,6 +49,7 @@ export function reportPhaseLines(night, strandCount, refusalKind) {
     `- P1 container probe: ${phaseVerdictText(night.probe)}${probeRepairText(night)}`,
     `- landing candidate (diagnostic): ${candidatePhaseText(night.candidate)}`,
     `- P2 sessions: ${p2PhaseText(night)}`,
+    ...reviewTallyLines(night),
     `- P3/P4 boundary: ${boundaryPhaseText(night, strandCount, refusalKind)}`,
   ];
 }

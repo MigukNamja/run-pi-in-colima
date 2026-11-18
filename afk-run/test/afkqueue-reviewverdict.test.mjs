@@ -93,7 +93,7 @@ test("#857 the night report tallies the review verdicts", async () => {
     const res = await runQ(h, { gh, run: sessionOf({ h, events: reviewEvents() }), unreviewed: true });
     assert.ok(res.r);
     const report = readFileSync(join(h.dir, ".sandcastle", "outbox", "night.md"), "utf8");
-    assert.match(report, /review verdicts: reviewed 1/);
+    assert.match(report, /^- review verdicts: reviewed 1$/m);
   } finally {
     h.cleanup();
   }
