@@ -47,6 +47,7 @@ export function loopState(startedAt) {
     tickets: 0,
     pendingAbsorb: false,
     absorbUsed: false,
+    earlyAbsorbUsed: false,
     repairExtraUsed: false,
     probeRepairUsed: false,
     repairPending: false,

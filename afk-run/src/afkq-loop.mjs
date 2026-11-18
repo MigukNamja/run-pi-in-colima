@@ -1,5 +1,6 @@
 import { revListWithSubjects } from "./afkgit.mjs";
 import { nextAction } from "./afkq-actions.mjs";
+import { earlyAbsorbAction, earlyAbsorbSnapshot, settleEarlyAbsorb } from "./afkq-earlyabsorb.mjs";
 import { STOP_FILE } from "./afkq-constants.mjs";
 import { candidateRecord } from "./afkq-candidaterecord.mjs";
 import { closeLandedTickets, landedVia } from "./afkq-closeticket.mjs";
@@ -110,7 +111,7 @@ export function stopPiece(stopKind, floor) {
 
 export async function ticketLoop({ state, summary, turn, tickets, minutes, floor, night, now, ghFn, root, errOut, stop, outboxDir }) {
   while (true) {
-    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut });
+    const action = await nextAction({ state, maxTickets: tickets.value, maxMinutes: minutes.value, floor, now, gh: ghFn, root, errOut, beforePick: () => earlyAbsorbAction({ state, root, errOut }) });
     if (action.mode === "stop") {
       night.p2Stop = stopPiece(action.stopKind, floor);
       return stop(action.stopReason, action.exitCode, action.stopKind ?? null);
@@ -119,7 +120,9 @@ export async function ticketLoop({ state, summary, turn, tickets, minutes, floor
     if (action.mode === "ticket" && state.retryAttempts === 0) recordTitle({ root, issue: action.pick.issue, errOut });
     clearOutboxFor(action, outboxDir);
     clearSetupStatus(outboxDir);
-    const outcome = await runAction({ action, state, summary, turn, floor, now });
+    const snapshot = action.early ? earlyAbsorbSnapshot(state, summary) : null;
+    const ran = await runAction({ action, state, summary, turn, floor, now });
+    const outcome = snapshot ? settleEarlyAbsorb({ outcome: ran, snapshot, state, summary, errOut }) : ran;
     if (outcome.next === "stop") return stop(outcome.stopReason, outcome.exitCode);
   }
 }

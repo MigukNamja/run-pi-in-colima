@@ -107,9 +107,11 @@ export function earlyAction({ state, maxTickets, maxMinutes, floor, now, root })
   return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? stopFileAction(root) ?? ticketBudgetAction(state, maxTickets);
 }
 
-export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut }) {
+export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut, beforePick = null }) {
   const early = earlyAction({ state, maxTickets, maxMinutes, floor, now, root });
   if (early) return early;
+  const absorbEarly = beforePick?.();
+  if (absorbEarly) return absorbEarly;
   const { pick, action } = await pickOrStop({ gh, root, state, errOut });
   if (action) return action;
   if (pick.picked) {
