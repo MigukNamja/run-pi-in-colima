@@ -1,0 +1,121 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pruneCoverageCapturesBestEffort, runCoverageGate, tryReadJsonFile } from "../src/afksync.mjs";
+import { BRANCH, fixture, runSync, plantCapture, greenGate } from "./afksyncrunner-kit.mjs";
+
+test("#654 an unresolvable base refuses before any scoring — the gate never scores a diff it cannot name", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const tree = h.git(["rev-parse", "HEAD^{tree}"]).stdout.trim();
+    plantCapture(h, tree);
+    renameSync(join(h.dir, ".git"), join(h.dir, ".git-away"));
+    try {
+      const refusal = await runCoverageGate({ root: h.dir, tree, gateKeys: null, gate: { timeoutSecs: 5 }, out: { write: () => {} } });
+      assert.equal(refusal.kind, "coverage");
+      assert.match(refusal.repair, /the base to diff the landing against does not resolve/);
+    } finally {
+      renameSync(join(h.dir, ".git-away"), join(h.dir, ".git"));
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#654 the capture directory keeps the four newest captures plus the judged tree's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "covprune-"));
+  try {
+    const keepTree = "k".repeat(40);
+    for (let i = 0; i < 7; i++) {
+      const f = join(dir, `${String(i).padStart(40, "0")}.info`);
+      writeFileSync(f, "");
+      utimesSync(f, new Date(2026, 0, 1, 0, 0, i), new Date(2026, 0, 1, 0, 0, i));
+    }
+    const kept = join(dir, `${keepTree}.info`);
+    writeFileSync(kept, "");
+    pruneCoverageCapturesBestEffort(dir, keepTree);
+    const left = readdirSync(dir).filter((f) => f.endsWith(".info")).sort();
+    assert.equal(left.length, 4, `the four newest survive: ${left.join(", ")}`);
+    assert.ok(left.includes(`${keepTree}.info`), "the judged tree's capture always survives");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#654 pruning is best-effort: an unreadable capture directory is left alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "covprune2-"));
+  try {
+    const blocker = join(dir, "not-a-dir");
+    writeFileSync(blocker, "x");
+    assert.doesNotThrow(() => pruneCoverageCapturesBestEffort(blocker, "k"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#654 the verdict reader returns null on a missing or corrupt verdict file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "covread-"));
+  try {
+    assert.equal(tryReadJsonFile(join(dir, "absent.json")), null);
+    writeFileSync(join(dir, "bad.json"), "{not json");
+    assert.equal(tryReadJsonFile(join(dir, "bad.json")), null);
+    writeFileSync(join(dir, "ok.json"), '{"verdict":"pass"}');
+    assert.deepEqual(tryReadJsonFile(join(dir, "ok.json")), { verdict: "pass" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#651 the image-ownership gate cannot decide without its inputs — a did-not-run is a refusal, never a skip", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, {
+      imageOwnershipGate: { argv: ["node", "/nonexistent/humanonlygate.mjs", "check"], timeoutSecs: 5 },
+    });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capability");
+    assert.match(stderr, /could not decide/);
+    assert.match(stderr, /never a skip/);
+    assert.ok(h.rev(BRANCH), "the staging branch must survive every refusal");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("#651 an image-ownership gate that exits 0 without a checked verdict refuses — silence is not a pass", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    const { r, stderr } = await runSync(h, { imageOwnershipGate: { argv: ["true"], timeoutSecs: 5 } });
+    assert.equal(r.outcome, "refused", `stderr: ${stderr}`);
+    assert.equal(r.kind, "capability");
+    assert.match(stderr, /no checked verdict/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("the reconcile path runs the shape gate exactly once — before the ff attempt, never again inside the gated reconcile", async () => {
+  const h = fixture();
+  try {
+    h.commitOn();
+    writeFileSync(join(h.dir, "moved.txt"), "main moved\n");
+    h.git(["add", "moved.txt"]);
+    h.git(["commit", "-q", "-m", "human commit mid-run"]);
+    writeFileSync(join(h.dir, "gate-count.txt"), "0");
+    const gate = {
+      argv: ["sh", "-c", "printf %s \"$(($(cat gate-count.txt) + 1))\" > gate-count.txt"],
+      timeoutSecs: 5,
+    };
+    const { r, stderr } = await runSync(h, { shapeGate: gate, suiteGate: greenGate });
+    assert.equal(r.outcome, "synced", `stderr: ${stderr}`);
+    assert.equal(r.via, "rebase");
+    assert.equal(readFileSync(join(h.dir, "gate-count.txt"), "utf8").trim(), "1", "one shape-gate run for a landing that crosses the ff attempt and the rebase");
+  } finally {
+    h.cleanup();
+  }
+});
