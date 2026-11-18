@@ -77,7 +77,7 @@ test("#542 a red deep gate at the boundary refuses the landing: the run is not s
 
 function networkGate(dir, script) {
   const counter = join(dir, "deep-runs");
-  const body = `echo run >> '${counter}'; n=$(wc -l < '${counter}'); ${script}`;
+  const body = `echo run >> '${counter}'; n=$(($(wc -l < '${counter}'))); ${script}`;
   return { counter, gate: { argv: ["sh", "-c", body], minTickets: 5, timeoutSecs: 5 } };
 }
 
