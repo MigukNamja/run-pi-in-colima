@@ -1,5 +1,5 @@
 {
-  "total": 18787,
+  "total": 18805,
   "afk-run/src/afksync.mjs": 2048,
   "afk-run/test/afksyncrunner.test.mjs": 2934,
   "afk-run/test/diffcov.test.mjs": 436,
@@ -23,7 +23,7 @@
   "test/nodedeps.test.mjs": 497,
   "test/pimirror.test.mjs": 617,
   "test/providerkeys.test.mjs": 682,
-  "test/pushgate.test.mjs": 482,
+  "test/pushgate.test.mjs": 500,
   "test/reachability.test.mjs": 331,
   "test/reconcilelisting.test.mjs": 319,
   "test/reprovision.test.mjs": 452,
