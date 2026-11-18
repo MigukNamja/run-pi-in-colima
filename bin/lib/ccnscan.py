@@ -64,6 +64,13 @@ is deleted).
 `ceiling=400`, or `recorded=N`); exit 2 is reserved for a missing, unparsable
 or stale baseline and an unreadable file.
 
+SOFT LIMIT (--soft, #834). A warning, never a failure: new files (absent at
+the merge-base, or any status but a pure R100 rename; untracked non-ignored
+files included) over 200 lines, and functions over 50 lines inside them. The
+base is --base, $VERIFY_BASE, origin/main, then main; none prints
+`soft limit: skipped (no base ref)`. Always exits 0. The hard ceilings above
+still decide pass or fail.
+
 EXCLUSIONS, named here and pinned in test/ccnscan.test.mjs:
   node_modules/ · tmp/ · coverage/ · .git/ · .scratch/ · dist/ ·
   .venv/ · __pycache__/ · vito/front-end/ (vendored) · test/fixtures/ ·
@@ -98,6 +105,7 @@ from ccnscanlib.common import die
 from ccnscanlib.filepass import file_args_given, file_pass
 from ccnscanlib.filescan import DATA_LINES_CEILING, FILE_LINES_CEILING
 from ccnscanlib.funclen import function_baseline_path, function_pass, function_rebaseline
+from ccnscanlib.softscan import soft_pass
 from ccnscanlib.walk import CCN_CEILING, LINES_CEILING
 
 
@@ -112,6 +120,8 @@ def build_parser():
     parser.add_argument("--files", action="store_true", help="judge file lengths instead of functions (#657)")
     parser.add_argument("--max-file-lines", type=int, default=None, metavar="N", help=f"code file ceiling (default {FILE_LINES_CEILING})")
     parser.add_argument("--max-data-lines", type=int, default=None, metavar="N", help=f"JSON data ceiling (default {DATA_LINES_CEILING})")
+    parser.add_argument("--soft", action="store_true", help="warn about new files over 200 lines and functions over 50 in them; always exits 0 (#834)")
+    parser.add_argument("--base", metavar="REF", default=None, help="with --soft: the base ref (default $VERIFY_BASE, origin/main, main)")
     parser.add_argument("--baseline", metavar="PATH", default=None, help=f"the shrink-only ratchet baseline (default {BASELINE_NAME} at the root)")
     parser.add_argument("--function-baseline", metavar="PATH", default=None, help=f"the function over-count ratchet (default {FUNCTION_BASELINE_NAME} at the root)")
     parser.add_argument("--rebaseline-functions", action="store_true", help="rewrite the function ratchet from the current scan; refuses to raise the total")
@@ -121,6 +131,11 @@ def build_parser():
     return parser
 
 
+def reject_double_rebaseline(args):
+    if args.rebaseline and args.rebaseline_functions:
+        die("--rebaseline writes the file baseline and --rebaseline-functions the function ratchet; pass one")
+
+
 def main():
     args = build_parser().parse_args()
 
@@ -128,8 +143,9 @@ def main():
     if not root.is_dir():
         die(f"{root} is not a directory")
 
-    if args.rebaseline and args.rebaseline_functions:
-        die("--rebaseline writes the file baseline and --rebaseline-functions the function ratchet; pass one")
+    if args.soft:
+        sys.exit(soft_pass(root, args))
+    reject_double_rebaseline(args)
     if args.rebaseline_functions:
         sys.exit(function_rebaseline(function_baseline_path(args, root), args, root))
     if args.files or args.rebaseline:

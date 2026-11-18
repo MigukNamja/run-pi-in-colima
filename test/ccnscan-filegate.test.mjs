@@ -79,7 +79,7 @@ test("#657: the mirror's filelength step passes a clean tree and prints the cens
     const green = runMirror(dir, ["--only", "filelength"]);
     assert.equal(green.status, 0, `stdout: ${green.stdout}\nstderr: ${green.stderr}`);
     assert.match(green.stdout, /PASS filelength/);
-    assert.match(green.stdout, /files=25 over=0 baselined=0/, "the copied gate script now fits its own ceiling, so the mirror's clean tree carries no entries and the census says so; the tree is still green");
+    assert.match(green.stdout, /files=26 over=0 baselined=0/, "the copied gate script now fits its own ceiling, so the mirror's clean tree carries no entries and the census says so; the tree is still green");
     writeFileSync(join(dir, "canary.mjs"), codeLines(301));
     const red = runMirror(dir, ["--only", "filelength", "--strict"]);
     assert.equal(red.status, 1, `stdout: ${red.stdout}\nstderr: ${red.stderr}`);
