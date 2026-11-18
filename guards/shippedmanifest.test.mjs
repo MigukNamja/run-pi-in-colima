@@ -97,11 +97,11 @@ test("#363: shipmanifest_afk_entries prints exactly the shipped AFK module set",
 
 test("#384/#386: the rendered-slice module set has one definition in shipmanifest.sh and carries the herdr modules", () => {
   const src = readFileSync(MODULE, "utf8");
-  const isrc = readFileSync(INTERACTIVE, "utf8");
   const defs = [...src.matchAll(/^RENDERED_SERVICE_MODULES=/gm)];
   assert.equal(defs.length, 1, "the rendered-slice module set must be defined exactly once, in bin/lib/shipmanifest.sh");
   assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readAfksliceSources()), "afkslice.sh (entry or afkslicelib module) must not define the rendered set — it consumes the authority");
-  assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(isrc), "interactiveslice.sh must not define the rendered set — it consumes the authority");
+  assert.ok(!/^RENDERED_SERVICE_MODULES=/m.test(readFileSync(INTERACTIVE, "utf8")), "interactiveslice.sh must not define the rendered set — it consumes the authority");
+  for (const f of ["interactiveslicelib/renderherdr.sh", "tuirender.sh", "pipatchrender.sh"]) assert.ok(!/\b(?:local\s+)?-a\s+\w+=\(|^\s*\w+=\(\s*$/m.test(readFileSync(resolve(import.meta.dirname, "..", "bin", "lib", f), "utf8")), `${f} must not declare a module name array — it selects from shipmanifest_rendered_entries`);
   const block = src.match(/^RENDERED_SERVICE_MODULES=\(([\s\S]*?)^\)$/m);
   assert.ok(block, "the rendered set must be a single closed array — a parser follows the same shape the manifest does");
   const names = block[1].split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.replace(/"/g, ""));

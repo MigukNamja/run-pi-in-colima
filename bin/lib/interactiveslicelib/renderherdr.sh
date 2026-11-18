@@ -1,38 +1,17 @@
 render_broker_modules() {
   local HERDR_BROKER_MODULE
-  local -a HERDR_BROKER_MODULES=(
-    herdr-broker.mjs
-    herdr-broker-auth.mjs
-    herdr-broker-connection.mjs
-    herdr-broker-context.mjs
-    herdr-broker-inspect.mjs
-    herdr-broker-listen.mjs
-    herdr-broker-pause.mjs
-    herdr-broker-report.mjs
-    herdr-broker-request.mjs
-    herdr-broker-resume.mjs
-    herdr-broker-session-meta.mjs
-    herdr-broker-upstream.mjs
-    herdr-broker-watchdog.mjs
-    herdr-broker-wire.mjs
-  )
-  for HERDR_BROKER_MODULE in "${HERDR_BROKER_MODULES[@]}"; do
+  while IFS= read -r HERDR_BROKER_MODULE; do
     render_template ".sandcastle/$HERDR_BROKER_MODULE" "$SCRIPT_DIR/../herdr/src/$HERDR_BROKER_MODULE" \
       || return 1
-  done
+  done < <(shipmanifest_rendered_entries | grep -E '^herdr-broker')
 }
 
 render_ladder_modules() {
   local HERDR_LADDER_MODULE
-  local -a HERDR_LADDER_MODULES=(
-    herdr-ladder-channel.mjs
-    herdr-ladder-tier.mjs
-    herdr-ladder-wire.mjs
-  )
-  for HERDR_LADDER_MODULE in "${HERDR_LADDER_MODULES[@]}"; do
+  while IFS= read -r HERDR_LADDER_MODULE; do
     render_template ".sandcastle/$HERDR_LADDER_MODULE" "$SCRIPT_DIR/../herdr/src/$HERDR_LADDER_MODULE" \
       || return 1
-  done
+  done < <(shipmanifest_rendered_entries | grep -E '^herdr-ladder-')
 }
 
 interactiveslice_render_herdr() {
@@ -50,8 +29,8 @@ render_vmguard_module
 
 render_vmguard_module() {
 local VMGUARD_MODULE
-for VMGUARD_MODULE in vmguard.mjs vmguard-docker.mjs; do
+while IFS= read -r VMGUARD_MODULE; do
 render_template ".sandcastle/$VMGUARD_MODULE" "$SCRIPT_DIR/../vmguard/src/$VMGUARD_MODULE" \
   || die "template render failed: .sandcastle/$VMGUARD_MODULE (vmguard/src/$VMGUARD_MODULE missing or corrupt?)"
-done
+done < <(shipmanifest_rendered_entries | grep -E '^vmguard')
 }
