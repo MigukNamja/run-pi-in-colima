@@ -76,7 +76,6 @@ function recoverLiveValue(live, label, shape) {
   return hits[0][1];
 }
 
-
 function bakedValues() {
   const r = spawnSync(
     "bash",
@@ -84,6 +83,7 @@ function bakedValues() {
       "set -euo pipefail",
       `source ${JSON.stringify(RENDER)}`,
       `printf '%s\\0' "GITLEAKS_RUN=$(cat ${JSON.stringify(join(TPL_DIR, "gitleaks.tpl"))})"`,
+      `printf '%s\\0' "RW_VERSION=$(source ${JSON.stringify(resolve(import.meta.dirname, "..", "bin", "lib", "repowisepin.sh"))} && repowise_pin)"`,
       `printf '%s\\0' "GHFETCH_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "ghfetch.sh.tpl"))})"`,
       `printf '%s\\0' "GITCRED_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "gitcred.sh.tpl"))})"`,
       `printf '%s\\0' "TSTRIAL_PRINTF_ARGS=$(render_printf_args ${JSON.stringify(join(TPL_DIR, "tstrial.sh.tpl"))})"`,

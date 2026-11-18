@@ -5,7 +5,7 @@ NPM_LIST=$(printf '"%s" ' ${NPM_EXTENSIONS[@]+"${NPM_EXTENSIONS[@]}"})
 NPM_LIST="$(pimirror_decorate_list "$NPM_LIST")"
 info "extension list is repo-owned (NPM_EXTENSIONS in bin/init-repo.sh, ${#NPM_EXTENSIONS[@]} packages) — a host-side pi install/remove is noted at the next launch; syncing the image means editing that array + re-running this installer (rebuild)."
 render_template "$DF" "$SCRIPT_DIR/lib/tpl/Dockerfile.tpl" \
-  "GITLEAKS_RUN=$(cat "$SCRIPT_DIR/lib/tpl/gitleaks.tpl")" \
+  "GITLEAKS_RUN=$(cat "$SCRIPT_DIR/lib/tpl/gitleaks.tpl")" "RW_VERSION=$(repowise_pin)" \
   "GHFETCH_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/ghfetch.sh.tpl")" \
   "GITCRED_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/gitcred.sh.tpl")" \
   "TSTRIAL_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/tstrial.sh.tpl")" "HOLD_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/hold.sh.tpl")" "PIWORK_PRINTF_ARGS=$(render_printf_args "$SCRIPT_DIR/lib/tpl/piwork.sh.tpl")" \

@@ -74,7 +74,7 @@
       "refuse": 0,
       "render": 0,
       "renderbuild": 9,
-      "renderdocker": 5,
+      "renderdocker": 6,
       "renderherdr": 2,
       "repodeps": 2,
       "report": 7,
@@ -1213,6 +1213,10 @@
       [
         "renderdocker",
         "render"
+      ],
+      [
+        "renderdocker",
+        "repowisepin"
       ],
       [
         "renderdocker",
