@@ -937,34 +937,26 @@ async function recordCapture({ root, keys, produced, wt }) {
   pruneCoverageCapturesBestEffort(dir, keys.tree);
 }
 
+function captureStepRefusal({ gate, cap }) {
+  const timedOut = cap.r.timedOut;
+  const phase = `the suite run under NODE_V8_COVERAGE (${timedOut ? `timed out at ${gate.timeoutSecs}s` : "failed"})`;
+  return coverageCaptureFailRefusal({ gate, phase, tail: cap.tail, why: `the V8-captured suite run ${timedOut ? "timed out" : "failed"}` });
+}
+
+async function runConvertStep({ wt, gate, logPath }) {
+  const conv = await runCaptureStep({ cwd: wt, argv: gate.convertArgv, gate, logPath });
+  if (conv.r.status === 0) return null;
+  const refused = conv.r.status === 4;
+  const why = `the lcov conversion ${refused ? "refused the record as defective" : "failed"}`;
+  return coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: conv.tail, why, kind: refused ? "capture" : "suite" });
+}
+
 async function runCapturePhases({ wt, gate, logPath, deny, env }) {
-  const cap = await runCaptureStep({
-    cwd: wt,
-    argv: deny.absent ? gate.captureArgv : egressWrappedArgv(deny, gate.captureArgv),
-    gate,
-    logPath,
-    env,
-  });
-  if (cap.r.status !== 0) {
-    return {
-      refusal: coverageCaptureFailRefusal({
-        gate,
-        phase: `the suite run under NODE_V8_COVERAGE (${cap.r.timedOut ? `timed out at ${gate.timeoutSecs}s` : "failed"})`,
-        tail: cap.tail,
-        why: cap.r.timedOut ? "the V8-captured suite run timed out" : "the V8-captured suite run failed",
-      }),
-      cap,
-    };
-  }
-  if (Array.isArray(gate.convertArgv) && gate.convertArgv.length > 0) {
-    const conv = await runCaptureStep({ cwd: wt, argv: gate.convertArgv, gate, logPath });
-    if (conv.r.status !== 0) {
-      const refused = conv.r.status === 4;
-      const why = refused ? "the lcov conversion refused the record as defective" : "the lcov conversion failed";
-      return { refusal: coverageCaptureFailRefusal({ gate, phase: "the lcov conversion (node test/lib/v8tolcov.mjs)", tail: conv.tail, why, kind: refused ? "capture" : "suite" }), cap };
-    }
-  }
-  return { refusal: null, cap };
+  const argv = deny.absent ? gate.captureArgv : egressWrappedArgv(deny, gate.captureArgv);
+  const cap = await runCaptureStep({ cwd: wt, argv, gate, logPath, env });
+  if (cap.r.status !== 0) return { refusal: captureStepRefusal({ gate, cap }), cap };
+  const hasConvert = Array.isArray(gate.convertArgv) && gate.convertArgv.length > 0;
+  return { refusal: hasConvert ? await runConvertStep({ wt, gate, logPath }) : null, cap };
 }
 
 async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
@@ -1469,22 +1461,30 @@ function clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out }) {
   }
 }
 
+function hasCaptureStep(gate) {
+  return Array.isArray(gate.captureArgv) && gate.captureArgv.length > 0;
+}
+
+async function prepareGateWorktree({ root, wt, gate, logPath, verifyLog = null }) {
+  const keep = (refusal) => ({ refusal: keepGateLog({ root, wt, logPath, refusal, verifyLog }) });
+  const installed = await installMergedDeps({ wt, gate, logPath });
+  if (installed) return keep(installed);
+  const deny = readEgressDenyPlan(wt);
+  const probe = deny.absent ? null : egressProbeRefusal({ deny, logPath, wt });
+  return probe ? keep(probe) : { deny };
+}
+
 async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, logPath, verifyLog, wtBase, keys, out, commit, rebase = false, what, subject }) {
   const added = addGateWorktree({ root, tree, branch, commit, wt, what });
   if (added.refusal) return { refusal: added.refusal };
   mkdirSync(dirname(verifyLog), { recursive: true });
   out.write(gateProgressLine({ branch, hostBranch, gate, ff: commit != null, rebase }));
-  const installed = await installMergedDeps({ wt, gate, logPath });
-  if (installed) return { refusal: keepGateLog({ root, wt, logPath, refusal: installed, verifyLog }) };
-  const deny = readEgressDenyPlan(wt);
-  if (!deny.absent) {
-    const probe = egressProbeRefusal({ deny, logPath, wt });
-    if (probe) return { refusal: keepGateLog({ root, wt, logPath, refusal: probe, verifyLog }) };
-  }
-  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, deny });
+  const prep = await prepareGateWorktree({ root, wt, gate, logPath, verifyLog });
+  if (prep.refusal) return prep;
+  const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, deny: prep.deny });
   if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
-  if (Array.isArray(gate.captureArgv) && gate.captureArgv.length > 0) {
-    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny });
+  if (hasCaptureStep(gate)) {
+    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });
     if (capture) return { refusal: keepGateLog({ root, wt, logPath, refusal: capture, verifyLog }) };
   }
   recordPassBestEffort({ root, keys, out });
@@ -1504,7 +1504,7 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
  * stands and the coverage gate refuses it measured-only.
  */
 async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit = null }) {
-  if (!Array.isArray(gate.captureArgv) || gate.captureArgv.length === 0) return null;
+  if (!hasCaptureStep(gate)) return null;
   const state = captureRecordState({ root, tree });
   if (state.fresh) return null;
   out.write(
@@ -1517,14 +1517,9 @@ async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, o
   try {
     const added = addGateWorktree({ root, tree, branch, commit, wt, what: " for the reuse path's capture" });
     if (added.refusal) return added.refusal;
-    const installed = await installMergedDeps({ wt, gate, logPath });
-    if (installed) return keepGateLog({ root, wt, logPath, refusal: installed });
-    const deny = readEgressDenyPlan(wt);
-    if (!deny.absent) {
-      const probe = egressProbeRefusal({ deny, logPath, wt });
-      if (probe) return keepGateLog({ root, wt, logPath, refusal: probe });
-    }
-    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny });
+    const prep = await prepareGateWorktree({ root, wt, gate, logPath });
+    if (prep.refusal) return prep.refusal;
+    const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });
     if (capture) return keepGateLog({ root, wt, logPath, refusal: capture });
     return null;
   } finally {
@@ -1726,6 +1721,18 @@ function performMerge({ root, branch, hostBranch, commits }) {
   };
 }
 
+async function mergedTreeVeto({ root, tree, declaredRed, out }) {
+  const candidate = declaredRed == null ? null : git(["commit-tree", tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root);
+  const candidateSha = (candidate?.stdout ?? "").trim();
+  const candidateRef = "refs/afk/declared-red-candidate";
+  if (candidateSha) git(["update-ref", candidateRef, candidateSha], root);
+  try {
+    return await containerVeto({ declaredRed, root, commit: candidateSha, out });
+  } finally {
+    if (candidateSha) git(["update-ref", "-d", candidateRef], root);
+  }
+}
+
 async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, out, landedTickets = null, declaredRed = null }) {
   const capability = checkCapability({ root, gate: gateConfigs.get("suite") });
   if (capability) return capability;
@@ -1733,16 +1740,7 @@ async function reconcileNonFf({ root, branch, hostBranch, commits, gateConfigs, 
   if (probed.refusal) return probed.refusal;
   const phases = await runPhaseGates({ phase: "publish", gateConfigs, args: { root, tree: probed.tree, branch, hostBranch, landedTickets }, out });
   if (phases) return phases.refusal;
-  const candidate = declaredRed == null ? null : git(["commit-tree", probed.tree, "-p", "HEAD", "-m", "afk: declared-red candidate"], root);
-  const candidateSha = (candidate?.stdout ?? "").trim();
-  const candidateRef = "refs/afk/declared-red-candidate";
-  if (candidateSha) git(["update-ref", candidateRef, candidateSha], root);
-  let mergedVeto = null;
-  try {
-    mergedVeto = await containerVeto({ declaredRed, root, commit: candidateSha, out });
-  } finally {
-    if (candidateSha) git(["update-ref", "-d", candidateRef], root);
-  }
+  const mergedVeto = await mergedTreeVeto({ root, tree: probed.tree, declaredRed, out });
   if (mergedVeto) return mergedVeto;
   const merged = performMerge({ root, branch, hostBranch, commits });
   if (merged) return merged;
@@ -2026,19 +2024,21 @@ function plumbingRefusal(repair, r) {
   return { kind: "plumbing", repair, mergeErr: r.stderr, detail: r.stderr.trim() };
 }
 
-function candidateOf({ root, pinnedMain, branch, mainBranch }) {
+function mergeTreeOf({ root, pinnedMain, branch, mainBranch }) {
   const mt = git(["merge-tree", "--write-tree", pinnedMain, branch], root);
   if (mt.status === 1) return { conflict: (mt.stdout || mt.stderr).trim() || "merge-tree conflict" };
   const tree = (mt.stdout || "").split("\n")[0].trim();
-  if (mt.status !== 0 || !tree) {
-    return { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
-  }
-  const commit = git(["commit-tree", tree, "-p", pinnedMain, "-p", branch, "-m", `staging gate candidate: ${branch} merged onto ${mainBranch}@${pinnedMain.slice(0, 12)} (never referenced by any branch)`], root);
+  if (mt.status === 0 && tree) return { tree };
+  return { refusal: plumbingRefusal(`the read-only merge pre-check (git merge-tree) of ${branch} against ${mainBranch}@${pinnedMain.slice(0, 12)} failed — git's real output below; nothing was gated (fail closed).`, mt) };
+}
+
+function candidateOf({ root, pinnedMain, branch, mainBranch }) {
+  const merged = mergeTreeOf({ root, pinnedMain, branch, mainBranch });
+  if (!merged.tree) return merged;
+  const commit = git(["commit-tree", merged.tree, "-p", pinnedMain, "-p", branch, "-m", `staging gate candidate: ${branch} merged onto ${mainBranch}@${pinnedMain.slice(0, 12)} (never referenced by any branch)`], root);
   const sha = (commit.stdout || "").trim();
-  if (commit.status !== 0 || !sha) {
-    return { refusal: plumbingRefusal("materializing the staging gate candidate (git commit-tree) failed — git's real output below; nothing was gated.", commit) };
-  }
-  return { tree, candidate: sha };
+  if (commit.status === 0 && sha) return { tree: merged.tree, candidate: sha };
+  return { refusal: plumbingRefusal("materializing the staging gate candidate (git commit-tree) failed — git's real output below; nothing was gated.", commit) };
 }
 
 async function candidatePhaseRefusal({ root, branch, hostBranch, pinnedMain, commits, gateConfigs, out }) {
