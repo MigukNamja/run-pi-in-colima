@@ -955,8 +955,7 @@ async function runCapturePhases({ wt, gate, logPath, deny, env }) {
   const argv = deny.absent ? gate.captureArgv : egressWrappedArgv(deny, gate.captureArgv);
   const cap = await runCaptureStep({ cwd: wt, argv, gate, logPath, env });
   if (cap.r.status !== 0) return { refusal: captureStepRefusal({ gate, cap }), cap };
-  const hasConvert = Array.isArray(gate.convertArgv) && gate.convertArgv.length > 0;
-  return { refusal: hasConvert ? await runConvertStep({ wt, gate, logPath }) : null, cap };
+  return { refusal: hasArgv(gate.convertArgv) ? await runConvertStep({ wt, gate, logPath }) : null, cap };
 }
 
 async function runCoverageCapture({ root, wt, gate, logPath, keys, deny }) {
@@ -1461,8 +1460,8 @@ function clearVerifyLogBestEffort({ verifyLog, wtBase, subject, out }) {
   }
 }
 
-function hasCaptureStep(gate) {
-  return Array.isArray(gate.captureArgv) && gate.captureArgv.length > 0;
+function hasArgv(argv) {
+  return Array.isArray(argv) && argv.length > 0;
 }
 
 async function prepareGateWorktree({ root, wt, gate, logPath, verifyLog = null }) {
@@ -1483,7 +1482,7 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
   if (prep.refusal) return prep;
   const suite = await runMergedSuite({ wt, gate, logPath, verifyLog, deny: prep.deny });
   if (suite) return { refusal: keepGateLog({ root, wt, logPath, refusal: suite, verifyLog }) };
-  if (hasCaptureStep(gate)) {
+  if (hasArgv(gate.captureArgv)) {
     const capture = await runCoverageCapture({ root, wt, gate, logPath, keys, deny: prep.deny });
     if (capture) return { refusal: keepGateLog({ root, wt, logPath, refusal: capture, verifyLog }) };
   }
@@ -1504,7 +1503,7 @@ async function runWholeTreeSteps({ root, tree, branch, hostBranch, gate, wt, log
  * stands and the coverage gate refuses it measured-only.
  */
 async function reuseCaptureTopUp({ root, tree, branch, hostBranch, gate, keys, out, commit = null }) {
-  if (!hasCaptureStep(gate)) return null;
+  if (!hasArgv(gate.captureArgv)) return null;
   const state = captureRecordState({ root, tree });
   if (state.fresh) return null;
   out.write(
