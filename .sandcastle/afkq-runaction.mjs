@@ -4,7 +4,8 @@ import { gitOut } from "./afkgit.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { applySyncOutcome, boundaryAfterSession } from "./afkoutcome.mjs";
 import { parkedOutcome } from "./afkparkflow.mjs";
-import { captureTicketBases, humanOnlyDenialFor, newReviewLedger, recordStreamEvent, reviewInvoked, reviewLine, reviewVerdict, streamObserved } from "./sessionrecord.mjs";
+import { captureTicketBases, humanOnlyDenialFor, recordStreamEvent } from "./sessionrecord.mjs";
+import { newReviewLedger, reviewInvoked, reviewLine, reviewVerdict, streamObserved } from "./afkq-review.mjs";
 import { captureWatchdog } from "./watchdogcapture.mjs";
 import { escalationFor } from "./afkq-escalate.mjs";
 import { preLandingCheck } from "./afkq-labels.mjs";
@@ -18,7 +19,8 @@ function commitsBetween(root, from, to) {
   return Number.isInteger(n) ? n : 0;
 }
 
-function sessionReview({ ledger, mode, state, startTip, root, ticket, errOut, night }) {
+function sessionReview({ rejected, ledger, mode, state, startTip, root, ticket, errOut, night }) {
+  if (rejected) return null;
   const review = judgeReview({ ledger, mode, state, startTip, root });
   errOut.write(reviewLine(review));
   night.reviews.push({ ticket, ...review });
@@ -72,7 +74,7 @@ export async function runAction({ action, state, summary, turn, floor = null, no
   const watchdog = rejected ? captureWatchdog({ watch, rejected, now, floor, ticket, mode: action.mode, root, outboxDir, state, night, errOut }) : null;
   const denial = await humanOnlyDenialFor({ agent: turn.agent, root, runResult, rejected, attempts });
   const escalate = escalationFor({ turn, ticket, state, summary });
-  const review = rejected ? null : sessionReview({ ledger, mode: action.mode, state, startTip, root, ticket, errOut, night });
+  const review = sessionReview({ rejected, ledger, mode: action.mode, state, startTip, root, ticket, errOut, night });
   const guard = await guardRun({
     rejected,
     runResult,

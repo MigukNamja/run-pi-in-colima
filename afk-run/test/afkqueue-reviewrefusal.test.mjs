@@ -112,7 +112,7 @@ test("#702 the review base is captured per ticket, so a later ticket's prompt ne
 });
 
 test("#716 a code-review loaded from the session's own worktree does not satisfy the gate", async () => {
-  const { newReviewLedger, noteReviewEvent, reviewInvoked } = await import("../src/sessionrecord.mjs");
+  const { newReviewLedger, noteReviewEvent, reviewInvoked } = await import("../src/afkq-review.mjs");
   const load = (path) => {
     const ledger = newReviewLedger();
     const raw = (obj) => ({ type: "raw", line: JSON.stringify(obj) });
