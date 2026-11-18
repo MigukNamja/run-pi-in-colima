@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,8 @@ const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 const denyUrl = new URL("../../../.github/scripts/egress-deny.mjs", import.meta.url);
 const { planForTree, wrapArgv, FORWARDED_ENV, CONTAINER_ALIAS } = await import(denyUrl.href);
 
-const afksyncSrc = readFileSync(join(ROOT, "afk-run", "src", "afksync.mjs"), "utf8");
+const SYNC_DIR = join(ROOT, "afk-run", "src");
+const afksyncSrc = readdirSync(SYNC_DIR).filter((f) => f.startsWith("afksync")).map((f) => readFileSync(join(SYNC_DIR, f), "utf8")).join("\n");
 const convSrc = readFileSync(join(ROOT, "harness", "lib", "v8tolcov.mjs"), "utf8");
 
 function fakeDeps(handlers) {
