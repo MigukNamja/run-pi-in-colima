@@ -480,3 +480,21 @@ test("#416: the hook is executable, delegating, and carries no bypass switch", (
     "no environment switch may turn the floor off");
   assert.match(src, /git push --no-verify/, "the one real bypass is documented in the hook itself");
 });
+
+test("#835: the soft block is the hook's last output on a blocked push and on a clean one, and never changes the verdict", () => {
+  const manyLines = Array.from({ length: 210 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+  withRepo((repo) => {
+    repo.commit("a new long file", { "src/long.mjs": manyLines });
+    const clean = push(repo);
+    assert.equal(clean.status, 0, clean.out);
+    assert.match(clean.out.trimEnd().split("\n").pop(), /^soft-limit: 1 warnings$/);
+    assert.ok(clean.out.lastIndexOf("soft-limit: 1 warnings") > clean.out.lastIndexOf("repowise-gate"), "the block follows every other line");
+  });
+  withRepo((repo) => {
+    repo.commit("a new long file", { "src/long.mjs": manyLines });
+    const blocked = push(repo, "", { FAKE_GITLEAKS_RC: "1" });
+    assert.equal(blocked.status, 1, blocked.out);
+    assert.ok(blocked.out.lastIndexOf("soft-limit: 1 warnings") > blocked.out.lastIndexOf("push blocked"), "the block follows the refusal text");
+    assert.match(blocked.out.trimEnd().split("\n").pop(), /^soft-limit: 1 warnings$/);
+  });
+});

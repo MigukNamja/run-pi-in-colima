@@ -74,10 +74,11 @@ PASSED=()
 SKIPPED=()
 
 SOFT_OUT="${VERIFY_SOFT_FILE:-$LOG.soft}"
-: > "$SOFT_OUT"
+rm -f "$SOFT_OUT"
 print_soft_block() {
   [ -n "${VERIFY_SOFT_FILE:-}" ] && return 0
   [ -s "$SOFT_OUT" ] && { printf '\n'; cat "$SOFT_OUT"; }
+  rm -f "$SOFT_OUT"
   return 0
 }
 trap print_soft_block EXIT
