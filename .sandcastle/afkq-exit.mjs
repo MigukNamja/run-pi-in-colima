@@ -1,3 +1,6 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { STOP_FILE } from "./afkq-constants.mjs";
 import { exitLanding } from "./afkq-exitlanding.mjs";
 import { stagingAhead } from "./afkgit.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
@@ -41,6 +44,14 @@ export async function endLanding({ syncArgs, state, errOut, runAbsorb = null }) 
   }
 }
 
+export function consumeStopFile({ root, errOut }) {
+  try {
+    rmSync(join(root, STOP_FILE), { force: true });
+  } catch (e) {
+    errOut.write(`AFK queue: removing ${STOP_FILE} failed (${e?.message ?? e}) — remove it by hand before the next launch.\n`);
+  }
+}
+
 export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, root, state, summary, out, errOut, night, now, syncArgs = null, runAbsorb = null }) {
   await endLanding({ syncArgs, state, errOut, runAbsorb });
   const st = stagingAhead(root);
@@ -49,5 +60,6 @@ export async function exitFunnel({ stopReason, exitCode, stopKind = null, gh, ro
   await sweepExitBugs({ gh, root, errOut });
   writeNightReport({ root, night, stopReason, summary, strandCount: stranded ? st.count : 0, refusalKind: state.lastRefusal?.kind ?? null, now, errOut });
   out.write(summaryLine(summary, stopReason, piece, stopKind ? phasesPiece(night) : "") + "\n");
+  consumeStopFile({ root, errOut });
   return { exitCode: await runEpilogue({ gh, root, refusal: stranded ? state.lastRefusal : null, exitCode, out, errOut }), summary, stopReason };
 }

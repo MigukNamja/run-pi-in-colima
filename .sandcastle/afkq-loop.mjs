@@ -1,5 +1,6 @@
 import { revListWithSubjects } from "./afkgit.mjs";
 import { nextAction } from "./afkq-actions.mjs";
+import { STOP_FILE } from "./afkq-constants.mjs";
 import { candidateRecord } from "./afkq-candidaterecord.mjs";
 import { closeLandedTickets, landedVia } from "./afkq-closeticket.mjs";
 import { probeRecord } from "./afkq-containerprobe.mjs";
@@ -102,6 +103,7 @@ export async function runLaunchPhases({ root, sandbox, hooks, probeGate, probeSa
 export function stopPiece(stopKind, floor) {
   if (stopKind === "floor") return `not started — the boundary floor (${floor.secs}s) holds the rest of the budget`;
   if (stopKind === "deadline") return "not started — the AFK_MAX_MINUTES budget expired";
+  if (stopKind === "stopfile") return `not started — the stop file (${STOP_FILE}) asked the run to stop`;
   return null;
 }
 

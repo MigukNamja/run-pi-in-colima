@@ -1,5 +1,7 @@
 export const MS_PER_MINUTE = 60_000;
 
+export const STOP_FILE = ".sandcastle/afk.stop";
+
 export const OUTBOX_FILE = (number) => `${number}.md`;
 
 export const BASELINE_TARGET_SECS = 300;

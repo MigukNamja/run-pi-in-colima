@@ -2,7 +2,9 @@ import { findOpenMergeBlockedBugs, isAgentActionable } from "./afkbugbody.mjs";
 import { refusalStop } from "./afkoutcome.mjs";
 import { notePick, parkedTickets } from "./afkpick.mjs";
 import { pickNext } from "./afkq-close.mjs";
-import { MS_PER_MINUTE } from "./afkq-constants.mjs";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { MS_PER_MINUTE, STOP_FILE } from "./afkq-constants.mjs";
 import { floorStopAction } from "./afkq-phases-candidate.mjs";
 
 export async function drainedQueueRepair({ state, gh, errOut }) {
@@ -90,16 +92,23 @@ export function wallClockAction(state, maxMinutes, now) {
   return { mode: "stop", stopReason: `AFK_MAX_MINUTES budget reached (${maxMinutes} min this invocation)`, exitCode: 0, stopKind: "deadline" };
 }
 
-export function earlyAction({ state, maxTickets, maxMinutes, floor, now }) {
+export const stopFilePresent = (root) => existsSync(join(root, STOP_FILE));
+
+export function stopFileAction(root) {
+  if (!stopFilePresent(root)) return null;
+  return { mode: "stop", stopReason: `stop file ${STOP_FILE} present`, exitCode: 0, stopKind: "stopfile" };
+}
+
+export function earlyAction({ state, maxTickets, maxMinutes, floor, now, root }) {
   const budget = wallClockAction(state, maxMinutes, now);
   if (budget) return budget;
   const floorStop = floorStopAction({ state, maxMinutes, floor, now });
   if (floorStop) return resyncAction(state) ?? floorStop;
-  return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? ticketBudgetAction(state, maxTickets);
+  return retryAction(state) ?? resyncAction(state) ?? repairResumeAction(state) ?? absorbAction(state) ?? stopFileAction(root) ?? ticketBudgetAction(state, maxTickets);
 }
 
 export async function nextAction({ state, maxTickets, maxMinutes, floor, now, gh, root, errOut }) {
-  const early = earlyAction({ state, maxTickets, maxMinutes, floor, now });
+  const early = earlyAction({ state, maxTickets, maxMinutes, floor, now, root });
   if (early) return early;
   const { pick, action } = await pickOrStop({ gh, root, state, errOut });
   if (action) return action;

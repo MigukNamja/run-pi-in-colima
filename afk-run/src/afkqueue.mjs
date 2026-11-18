@@ -5,6 +5,8 @@ import { bugForStrand, findOpenMergeBlockedBugs } from "./afkbugbody.mjs";
 import { fileOrUpdateMergeBlockedBug } from "./afkmergebug.mjs";
 import { unlandedParked } from "./afkparked.mjs";
 import { landParkedReporting, reconcileParkedStartup } from "./afkparkflow.mjs";
+import { stopFilePresent } from "./afkq-actions.mjs";
+import { STOP_FILE } from "./afkq-constants.mjs";
 import { exitFunnel } from "./afkq-exit.mjs";
 import { makeGh } from "./afkq-gh.mjs";
 import { boundarySyncArgs, deepMinTicketsOf, guardedTicketLoop, landingRecorder, nightState, queueBudgets, runLaunchPhases } from "./afkq-loop.mjs";
@@ -80,6 +82,10 @@ export async function runQueue({
   errOut = process.stderr,
 } = {}) {
   const root = resolve(repoRoot);
+  if (stopFilePresent(root)) {
+    errOut.write(`AFK run refused: ${STOP_FILE} exists — remove it (rm ${STOP_FILE}) to start\n`);
+    return { exitCode: 1, summary: { landed: 0, skipped: 0, absorbed: 0, failed: 0 }, stopReason: "stop file present at launch" };
+  }
   const ghFn = gh ?? makeGh({ ghToken, repoRoot: root, ghBin });
   const summary = { landed: 0, skipped: 0, absorbed: 0, failed: 0 };
   const { tickets, minutes } = queueBudgets({ maxTickets, maxMinutes, errOut });
