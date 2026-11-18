@@ -24,7 +24,7 @@
       "cron": 0,
       "die": 0,
       "dockerignore": 0,
-      "donesummary": 1,
+      "donesummary": 0,
       "drift": 1,
       "envcheck": 7,
       "errtrap": 0,
@@ -653,10 +653,6 @@
       [
         "coverage",
         "repowise"
-      ],
-      [
-        "donesummary",
-        "render"
       ],
       [
         "drift",
