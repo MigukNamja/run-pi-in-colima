@@ -1,6 +1,7 @@
 {
   "entries": [
     "afk-run/src/afkq",
+    "afk-run/test/afklock",
     "afk-run/test/afkqueue",
     "comment-gate/test/nocomments",
     "credential-proxy/src/proxylifecycle",
@@ -13,6 +14,7 @@
     "test/afkdoctor",
     "test/ccnscan",
     "test/dockerfetch",
+    "test/e2esmoke",
     "test/envcheck",
     "test/gitleakspin",
     "test/imagebuild",
